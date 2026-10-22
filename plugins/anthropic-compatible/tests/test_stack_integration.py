@@ -15,6 +15,8 @@ from anthropic_plugins import (
     AnthropicReasoningExtension,
     AnthropicToolsExtension,
     AnthropicUsageExtension,
+    AnthropicWebFetchExtension,
+    AnthropicWebSearchExtension,
 )
 
 
@@ -330,6 +332,298 @@ def test_full_stack_persists_reasoning_usage_and_native_history() -> None:
         "signature": "sig",
     }
     assert native[-1]["_metadata"]["usage_input_tokens_cumulative"] == 13
+
+
+def test_server_web_tools_persist_and_reuse_native_history() -> None:
+    ScriptedMessages.calls = []
+    search_use = {
+        "type": "server_tool_use",
+        "id": "search_1",
+        "name": "web_search",
+        "input": {"query": "example domain"},
+    }
+    search_result = {
+        "type": "web_search_tool_result",
+        "tool_use_id": "search_1",
+        "content": [
+            {
+                "type": "web_search_result",
+                "url": "https://example.com",
+                "title": "Example Domain",
+                "encrypted_content": "opaque-search-continuation",
+            }
+        ],
+    }
+    fetch_use = {
+        "type": "server_tool_use",
+        "id": "fetch_1",
+        "name": "web_fetch",
+        "input": {"url": "https://example.com"},
+    }
+    fetch_result = {
+        "type": "web_fetch_tool_result",
+        "tool_use_id": "fetch_1",
+        "content": {
+            "type": "web_fetch_result",
+            "url": "https://example.com",
+            "retrieved_at": "2026-08-24T12:00:00Z",
+            "content": {
+                "type": "document",
+                "title": "Example Domain",
+                "source": {
+                    "type": "text",
+                    "media_type": "text/plain",
+                    "data": "provider continuation body",
+                },
+            },
+        },
+    }
+    text = {
+        "type": "text",
+        "text": "Example is reserved.",
+        "citations": [
+            {
+                "type": "web_search_result_location",
+                "url": "https://example.com",
+                "title": "Example Domain",
+                "cited_text": "reserved",
+                "encrypted_index": "opaque-index",
+            }
+        ],
+    }
+    ScriptedMessages.responses = [
+        _message(
+            content=[search_use, search_result, fetch_use, fetch_result, text],
+            usage={
+                "input_tokens": 5,
+                "output_tokens": 4,
+                "server_tool_use": {
+                    "web_search_requests": 1,
+                    "web_fetch_requests": 1,
+                },
+            },
+        ),
+        _message(
+            content=[{"type": "text", "text": "follow-up"}],
+            usage={"input_tokens": 8, "output_tokens": 2},
+        ),
+    ]
+    core = _core(
+        extensions=[
+            AnthropicWebSearchExtension,
+            AnthropicWebFetchExtension,
+            AnthropicUsageExtension,
+        ]
+    )
+    config = {
+        "provider": "anthropic",
+        "model": "scripted",
+        "api_key": "test",
+        "capabilities": {
+            "anthropic_server_web_search": True,
+            "anthropic_server_web_fetch": True,
+        },
+        "enable_anthropic_server_web_search": True,
+        "enable_anthropic_server_web_fetch": True,
+    }
+    session = core.add_message(core.create_session(), "user", "research", config=config)
+
+    session, finals = core.send_request(session, config)
+
+    request_tools = ScriptedMessages.calls[0]["tools"]
+    assert [tool["type"] for tool in request_tools] == [
+        "web_search_20250305",
+        "web_fetch_20250910",
+    ]
+    metadata = finals[-1]["metadata"]
+    assert metadata["web_search_sources"] == [
+        {"url": "https://example.com", "title": "Example Domain"}
+    ]
+    assert metadata["url_citations"][0]["url"] == "https://example.com"
+    assert metadata["anthropic_server_web_usage"] == {
+        "web_search_requests": 1,
+        "web_fetch_requests": 1,
+    }
+    assert "tool_calls" not in metadata
+    assert "opaque-search-continuation" not in repr(metadata)
+    assert "provider continuation body" not in repr(metadata)
+    assert session.metadata["native_messages"][-1]["content"] == [
+        search_use,
+        search_result,
+        fetch_use,
+        fetch_result,
+        text,
+    ]
+
+    reloaded = Session.from_dict(session.to_dict())
+    reloaded = core.add_message(reloaded, "user", "continue", config=config)
+    reloaded, follow_up = core.send_request(reloaded, config)
+
+    assert follow_up[-1]["content"] == "follow-up"
+    replayed_blocks = [
+        block
+        for message in ScriptedMessages.calls[-1]["messages"]
+        if message.get("role") == "assistant"
+        for block in (
+            message.get("content") if isinstance(message.get("content"), list) else []
+        )
+        if isinstance(block, dict)
+    ]
+    assert search_use in replayed_blocks
+    assert search_result in replayed_blocks
+    assert fetch_use in replayed_blocks
+    assert fetch_result in replayed_blocks
+
+
+def test_streamed_server_web_events_citations_and_sources_are_chunk_local() -> None:
+    ScriptedMessages.calls = []
+    ScriptedMessages.responses = [
+        [
+            Dumpable(
+                {
+                    "type": "message_start",
+                    "message": {
+                        "id": "msg_stream",
+                        "model": "scripted",
+                        "content": [],
+                        "usage": {"input_tokens": 5, "output_tokens": 0},
+                    },
+                }
+            ),
+            Dumpable(
+                {
+                    "type": "content_block_start",
+                    "index": 0,
+                    "content_block": {
+                        "type": "server_tool_use",
+                        "id": "search_stream",
+                        "name": "web_search",
+                        "input": {},
+                    },
+                }
+            ),
+            Dumpable(
+                {
+                    "type": "content_block_delta",
+                    "index": 0,
+                    "delta": {
+                        "type": "input_json_delta",
+                        "partial_json": '{"query":"streamed query"}',
+                    },
+                }
+            ),
+            Dumpable({"type": "content_block_stop", "index": 0}),
+            Dumpable(
+                {
+                    "type": "content_block_start",
+                    "index": 1,
+                    "content_block": {
+                        "type": "web_search_tool_result",
+                        "tool_use_id": "search_stream",
+                        "content": [
+                            {
+                                "type": "web_search_result",
+                                "url": "https://example.com/stream",
+                                "title": "Stream source",
+                                "encrypted_content": "opaque",
+                            }
+                        ],
+                    },
+                }
+            ),
+            Dumpable({"type": "content_block_stop", "index": 1}),
+            Dumpable(
+                {
+                    "type": "content_block_start",
+                    "index": 2,
+                    "content_block": {"type": "text", "text": ""},
+                }
+            ),
+            Dumpable(
+                {
+                    "type": "content_block_delta",
+                    "index": 2,
+                    "delta": {"type": "text_delta", "text": "Streamed answer."},
+                }
+            ),
+            Dumpable(
+                {
+                    "type": "content_block_delta",
+                    "index": 2,
+                    "delta": {
+                        "type": "citations_delta",
+                        "citation": {
+                            "type": "web_search_result_location",
+                            "url": "https://example.com/stream",
+                            "title": "Stream source",
+                            "cited_text": "Streamed",
+                            "encrypted_index": "opaque-index",
+                        },
+                    },
+                }
+            ),
+            Dumpable({"type": "content_block_stop", "index": 2}),
+            Dumpable(
+                {
+                    "type": "message_delta",
+                    "delta": {"stop_reason": "end_turn"},
+                    "usage": {
+                        "output_tokens": 4,
+                        "server_tool_use": {
+                            "web_search_requests": 1,
+                            "web_fetch_requests": 0,
+                        },
+                    },
+                }
+            ),
+            Dumpable({"type": "message_stop"}),
+        ]
+    ]
+    core = _core(
+        extensions=[
+            AnthropicWebSearchExtension,
+            AnthropicWebFetchExtension,
+            AnthropicUsageExtension,
+        ]
+    )
+    config = {
+        "provider": "anthropic",
+        "model": "scripted",
+        "api_key": "test",
+        "capabilities": {"anthropic_server_web_search": True},
+        "enable_anthropic_server_web_search": True,
+    }
+    session = core.add_message(core.create_session(), "user", "research", config=config)
+
+    server_events: list[dict[str, Any]] = []
+    final_event = None
+    for event in core.send_request_stream(session, config):
+        if event.get("type") == "partial":
+            metadata = (event.get("message") or {}).get("metadata") or {}
+            server_events.extend(metadata.get("server_tool_events") or [])
+        elif event.get("type") == "final":
+            final_event = event
+
+    assert [event["phase"] for event in server_events] == [
+        "started",
+        "completed",
+    ]
+    assert server_events[0]["input"] == {"query": "streamed query"}
+    assert final_event is not None
+    final = final_event["messages"][-1]
+    assert final["content"] == "Streamed answer."
+    assert final["metadata"]["web_search_sources"] == [
+        {
+            "url": "https://example.com/stream",
+            "title": "Stream source",
+        }
+    ]
+    assert final["metadata"]["url_citations"][0]["url"] == (
+        "https://example.com/stream"
+    )
+    assert final["metadata"]["anthropic_server_web_usage"] == {"web_search_requests": 1}
+    native = final_event["session"].metadata["native_messages"][-1]
+    assert native["content"][2]["citations"][0]["encrypted_index"] == "opaque-index"
 
 
 def test_compaction_stack_persists_and_reuses_complete_native_block() -> None:

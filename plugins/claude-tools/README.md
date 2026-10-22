@@ -24,9 +24,18 @@ affiliated with, sponsored by, or endorsed by Anthropic.
 - `WebSearch`: Claude Code-compatible web search tool with Anthropic-native schemas and Claude-shaped result formatting backed by Gemini or Tavily providers.
 - `ClaudeMCPTool`: Claude Code-compatible MCP tool wrapper that exposes discovered MCP server tools with Claude's `mcp__server__tool` naming and Anthropic-native result formatting.
 
-`WebSearch` contributes an ordinary session checkbox and a compact composer
-toggle. The toggle remains visible but muted/disabled when neither Gemini nor
-Tavily credentials are configured.
+`WebSearch` contributes an ordinary `Enable client web search
+(Gemini/Tavily)` checkbox and a compact `Client web search` toggle. The toggle
+remains visible but muted/disabled when neither Gemini nor Tavily credentials
+are configured.
+
+`WebFetch` contributes an ordinary `Enable client web fetch` checkbox and a
+compact `Client web fetch` toggle. Both controls use the existing
+`web_fetch_enabled` setting.
+
+These tools execute from the Crystal Lattice runtime. They are distinct from
+Anthropic provider-native server web search/fetch, which use separate
+Anthropic-prefixed settings, credentials, billing, and result blocks.
 
 ## Implemented Session Actions
 
@@ -100,6 +109,15 @@ For custom templates, the tool-usage variants are available as `files` variables
 `WebFetch` currently supports public HTTP(S) fetches, `http` to `https` upgrade, the observed cross-host redirect message shape, and Claude-compatible invalid-URL and timeout strings for the investigated cases.
 
 `WebSearch` currently supports the Claude `WebSearch` schema and Claude-shaped text results while letting the app choose either `gemini_api` or `tavily` as the backend provider through config.
+
+Client web-tool enablement settings:
+
+- `web_search_enabled`: expose/execute client `WebSearch` (default `true`);
+- `web_fetch_enabled`: expose/execute client `WebFetch` (default `true`).
+
+Set both false when using only Anthropic server web tools or when no web
+access should be available. Enabling Anthropic server tools does not remove or
+rename these client tools.
 
 `ClaudeMCPTool` currently supports stdio/SSE/HTTP MCP servers through the shared `mcp-shared` runtime package. It keeps runtime lifecycle, discovery, and raw tool calls in `mcp-shared`, while this package owns the Claude-facing schema and result shape observed in `investigation/fixtures/mcp/`. Successful text MCP results are returned as Claude-style Anthropic `tool_result` blocks containing a JSON string such as `{"content":"..."}`; MCP errors are returned with `is_error: true`. Large successful MCP outputs follow Claude Code's observed `<persisted-output>` shape with a first-2KB preview and the full JSON output saved under `.crystal/mcp-tool-results/` by default; large MCP errors are truncated with a Claude-style middle marker.
 

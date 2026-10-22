@@ -274,6 +274,10 @@ class AnthropicProvider(ProviderPlugin):
         capabilities = capabilities if isinstance(capabilities, dict) else {}
         if capabilities.get("prompt_caching") is True:
             tags.append("supports_prompt_caching")
+        if capabilities.get("anthropic_server_web_search") is True:
+            tags.append("supports_anthropic_server_web_search")
+        if capabilities.get("anthropic_server_web_fetch") is True:
+            tags.append("supports_anthropic_server_web_fetch")
         if compaction_supported(config, models):
             tags.append("supports_anthropic_compaction")
         if context_editing_supported(config, models):

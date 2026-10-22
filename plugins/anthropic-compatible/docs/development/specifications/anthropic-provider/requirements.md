@@ -26,14 +26,16 @@ These requirements track the live implementation of the
 | ANTH-019 | Anthropic model discovery produces the portable searchable custom-capable `model` dropdown with nested validation, an ordinary fallback icon, and self-contained compact presentation; Anthropic reasoning effort retains an ordinary fallback icon while using a simple text-only compact composer dropdown across mobile and desktop. | Implemented | Automated | Documented | provider/reasoning unit tests, public backend integration, frontend production-screen suites, iOS/Android Detox, and macOS XCUITest |
 | ANTH-020 | Anthropic native context management provides capability-gated automatic compaction and independent context-editing policy while preserving provider-native continuation blocks and complete reported usage. | Implemented | Automated | Documented | [native context-management requirements](../native-compaction-and-context-editing/requirements.md); subtask 013; package guide and implementation map |
 | ANTH-021 | The direct provider consumes plugin-owned OAuth credentials only on the official host, preserves `api` / `oauth` / `auto` precedence without fallback, applies the approved OAuth compatibility shaping, and permits one pre-output 401 refresh/retry without persisting runtime auth. | Implemented | Automated | Documented | `tests/test_oauth_provider.py`; `tests/test_requests_transport.py`; `anthropic-auth-app` auth/store tests and lifecycle specification |
+| ANTH-022 | Anthropic server web search and fetch are independently opt-in, expose only supported basic controls, coexist with client web tools, project bounded safe metadata, and preserve complete provider-native continuation history. | Implemented | Automated | Documented | [server web-tools requirements](../server-web-tools/requirements.md); subtask 011; deterministic Core/application and local Ollama tests |
 
 ## Deferred provider features
 
-Server web tools, fast mode/service tiers, Files/PDFs/document citations,
-token counting, and advanced server tools are owned by subtasks 011, 012, and
-014 through 016. Native compaction/context editing is tracked by ANTH-020 and
-subtask 013. Image attachments, cost estimation, and portable provider request
-errors are owned by subtasks 017 through 019. Their implementation must add or
-refine stable requirement IDs before execution.
+Server web tools are tracked by ANTH-022 and subtask 011. Fast mode/service
+tiers, Files/PDFs/document citations, token counting, and advanced server tools
+remain owned by subtasks 012 and 014 through 016. Native compaction/context
+editing is tracked by ANTH-020 and subtask 013. Image attachments, cost
+estimation, and portable provider request errors are owned by subtasks 017
+through 019. Their implementation must add or refine stable requirement IDs
+before execution.
 
 Message Batches and structured outputs are not planned by this task group.

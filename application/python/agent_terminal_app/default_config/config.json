@@ -664,7 +664,9 @@
       "anthropic_tool_uses_to_keep": 5,
       "capabilities": {
         "anthropic_reasoning_controls": true,
-        "prompt_caching": true
+        "prompt_caching": true,
+        "anthropic_server_web_search": true,
+        "anthropic_server_web_fetch": true
       }
     },
     "openrouter_image_generation": {

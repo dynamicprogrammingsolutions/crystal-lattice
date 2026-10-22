@@ -92,6 +92,36 @@ Generic cold-path behavior that is portable across providers may remain a
 feature plugin. Multi-session, persistence, login, or background operation
 behavior belongs in an application plugin.
 
+### Optional provider-native server tools
+
+Provider-native server tools are executed by the upstream provider inside a
+model request. They are not application tool calls.
+
+When implemented:
+
+- provider extensions own capability gating, controls, request descriptors,
+  response projection, tests, and documentation;
+- server calls never enter executable `metadata.tool_calls`, synthesize core
+  tool-result messages, or trigger the local tool loop;
+- complete provider-native calls/results needed for continuation remain in
+  native history and survive reload;
+- `metadata.server_tool_events` may expose bounded started/completed/failed
+  summaries for generic displays;
+- every event identifies the provider, tool, lifecycle phase, and safe
+  correlation/input/result fields needed by the display;
+- arbitrary tool inputs, retrieved bodies, binary/base64 data, encrypted
+  payloads, caller internals, and credentials remain outside public metadata;
+- truncation is explicit when the bounded projection omits entries or shortens
+  fields;
+- provider-specific citations and sources should reuse an established
+  portable display contract where one exists;
+- compatible endpoints without support omit the extension tag, controls, and
+  automatic request fields.
+
+`server_tool_events` is optional and non-executable. Its presence does not make
+server tools a mandatory provider capability or imply that all providers use
+the same wire blocks.
+
 ### Optional native context maintenance
 
 Provider-native compaction and context editing are optional protocol features,
