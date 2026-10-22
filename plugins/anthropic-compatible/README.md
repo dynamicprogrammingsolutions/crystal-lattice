@@ -6,7 +6,7 @@ Agent Platform.
 The package currently provides:
 
 - ordinary and streaming Messages requests through the Anthropic Python SDK;
-- API-key configuration;
+- API-key and saved Anthropic subscription OAuth consumption;
 - model discovery;
 - discovered-model dropdowns, manual model IDs, and compact composer model
   selection through one searchable, validated configuration UI contract;
@@ -32,8 +32,9 @@ The package currently provides:
 - local Ollama compatibility for discovery, text, streaming, tools, thinking,
   usage, duration/TPS, and reasoning-effort passthrough.
 
-Image attachments, OAuth, cost estimation, and server tools are not part of
-the current implementation.
+Image attachments, cost estimation, and server tools are not part of the
+current implementation. OAuth acquisition and persistence live in the
+separate `anthropic-auth-app` package.
 
 ## Installation
 
@@ -87,6 +88,47 @@ Example application configuration:
 Resolved `api_key` configuration is authoritative. Direct
 `ANTHROPIC_API_KEY` lookup is a fallback for direct Core use.
 
+## Anthropic subscription OAuth configuration
+
+Load both packages:
+
+```json
+{
+  "plugins": [
+    "path:/absolute/path/to/plugins/anthropic-compatible",
+    "path:/absolute/path/to/plugins/anthropic-auth-app"
+  ]
+}
+```
+
+OAuth-only provider:
+
+```json
+{
+  "provider": "anthropic",
+  "auth_mode": "oauth",
+  "base_url": "https://api.anthropic.com",
+  "anthropic_oauth_credentials_path": "${env:CONFIG_DIR}/auth/anthropic-oauth.json",
+  "model": "<discovered model id>"
+}
+```
+
+`auto` prefers a saved OAuth credential on the official Anthropic host and
+uses the existing API-key path only when no OAuth credential exists. Once
+OAuth owns a request, refresh or request failure does not fall through to an
+API key, compatible endpoint, or OpenRouter.
+
+OAuth is rejected for nonofficial base URLs. The auth feature preflight
+refreshes expiring credentials under the shared credential lock. The provider
+uses bearer auth, the approved Claude Code identity headers and system block,
+the two required OAuth betas, and known-tool canonicalization only in effective
+OAuth mode. One HTTP 401 may refresh and retry before any output event; no
+post-output auth retry occurs.
+
+The saved token and refresh adapter remain private runtime state. They are not
+copied into provider config, session/native history, logs, or diagnostics.
+Hosted subscription acceptance remains separately gated.
+
 ## Ollama configuration
 
 Start Ollama and install a model with the required capabilities:
@@ -134,10 +176,12 @@ explicit boolean thinking mode precedence.
 Provider-owned keys:
 
 - `provider`: `anthropic`;
-- `auth_mode`: currently `api`;
+- `auth_mode`: `api`, `oauth`, or `auto`;
 - `provider_transport`: `sdk` by default, or `requests` for fixed runtimes
   without the Anthropic SDK dependency closure;
 - `api_key`: resolved API key;
+- `anthropic_oauth_credentials_path`: optional path to the versioned OAuth
+  credential file; defaults to `${CONFIG_DIR}/auth/anthropic-oauth.json`;
 - `base_url`: API root, default `https://api.anthropic.com`;
 - `model`: selected model ID;
 - `anthropic_version`: API version header, default `2023-06-01`;

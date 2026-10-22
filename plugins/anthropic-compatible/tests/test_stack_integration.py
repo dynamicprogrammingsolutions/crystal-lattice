@@ -51,7 +51,12 @@ class ScriptedClient:
 
 
 class ScriptedAnthropicProvider(AnthropicProvider):
-    def _client(self, config: dict[str, Any]) -> ScriptedClient:
+    def _client(
+        self,
+        config: dict[str, Any],
+        oauth_runtime: Any | None = None,
+    ) -> ScriptedClient:
+        _ = oauth_runtime
         return ScriptedClient()
 
 

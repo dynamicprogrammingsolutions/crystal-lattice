@@ -90,6 +90,24 @@ callback listener and closes it after success, failure, cancellation, or
 expiry. Device code is the remote/headless fallback. Neither flow requires
 separate status commands; Ctrl-C cancels the active attempt.
 
+The optional Anthropic auth plugin contributes:
+
+```bash
+crystal-lattice auth login anthropic --method browser
+crystal-lattice auth login anthropic --method manual --no-open
+```
+
+```text
+/login anthropic method=browser
+/login anthropic method=manual
+```
+
+Browser mode is a same-host flow using the plugin-owned localhost listener.
+Manual mode keeps the same command active and prompts privately for a
+state-bearing callback URL, `code#state`, or query string. The secret
+continuation is never a command argument. Saved OAuth credentials are not yet
+consumed by the Anthropic provider in the current lifecycle slice.
+
 ## Running action UI elements
 
 `/action` exposes applicable action-oriented UI elements, not every procedure

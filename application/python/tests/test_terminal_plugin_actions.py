@@ -182,6 +182,201 @@ def test_standalone_foreground_interrupt_cancels_once_and_exits_130(
     ]
 
 
+def test_standalone_secret_foreground_continuation_is_not_rendered_or_argv(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls: list[tuple[str, dict]] = []
+    secret = "callback-code-canary#state-canary"
+
+    class _App:
+        def execute_action_with_metadata(
+            self,
+            _plugin: str,
+            action_id: str,
+            params: dict,
+            **_kwargs: object,
+        ) -> SimpleNamespace:
+            calls.append((action_id, dict(params)))
+            state = "manual_input_required" if action_id == "start" else "authenticated"
+            return SimpleNamespace(
+                result={
+                    "auth_status": {
+                        "login_id": "attempt-1",
+                        "state": state,
+                    }
+                }
+            )
+
+    command = {
+        "plugin": "fixture",
+        "action_id": "start",
+        "foreground": {
+            "attempt_id_path": "auth_status.login_id",
+            "state_path": "auth_status.state",
+            "pending_states": ["pending"],
+            "success_states": ["authenticated"],
+            "failure_states": ["failed"],
+            "cancelled_states": ["canceled"],
+            "expired_states": ["expired"],
+            "poll_interval_seconds": 0.1,
+            "status": {"action_id": "status", "attempt_param": "login_id"},
+            "cancel": {"action_id": "cancel", "attempt_param": "login_id"},
+            "continuation": {
+                "states": ["manual_input_required"],
+                "action_id": "complete",
+                "attempt_param": "login_id",
+                "input_param": "manual_input",
+                "prompt": "Paste callback",
+                "secret": True,
+            },
+        },
+    }
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(
+        "agent_terminal_app.__main__.getpass.getpass",
+        lambda _prompt: secret,
+    )
+
+    from agent_terminal_app.__main__ import _run_standalone_command_element
+
+    _run_standalone_command_element(_App(), command, {})
+
+    assert calls == [
+        ("start", {}),
+        (
+            "complete",
+            {"login_id": "attempt-1", "manual_input": secret},
+        ),
+    ]
+    assert secret not in capsys.readouterr().out
+
+
+def test_continuation_contract_requires_secret_input() -> None:
+    element = {
+        "ui_type": "cli_command",
+        "plugin": "fixture",
+        "id": "login",
+        "path": ["login"],
+        "action_id": "start",
+        "foreground": {
+            "attempt_id_path": "auth_status.login_id",
+            "state_path": "auth_status.state",
+            "pending_states": ["pending"],
+            "success_states": ["authenticated"],
+            "failure_states": ["failed"],
+            "cancelled_states": ["canceled"],
+            "expired_states": ["expired"],
+            "poll_interval_seconds": 0.1,
+            "status": {"action_id": "status"},
+            "cancel": {"action_id": "cancel"},
+            "continuation": {
+                "states": ["manual_input_required"],
+                "action_id": "complete",
+                "attempt_param": "login_id",
+                "input_param": "manual_input",
+                "prompt": "Paste callback",
+                "secret": False,
+            },
+        },
+    }
+
+    with pytest.raises(CommandCatalogError, match="continuation.secret"):
+        build_command_catalog([element], ui_type="cli_command")
+
+    element["foreground"]["continuation"]["secret"] = True
+    element["foreground"]["continuation"]["states"] = []
+    with pytest.raises(CommandCatalogError, match="continuation.states"):
+        build_command_catalog([element], ui_type="cli_command")
+
+
+@pytest.mark.asyncio
+async def test_interactive_secret_foreground_continuation_and_cancel() -> None:
+    secret = "interactive-code#interactive-state"
+    calls: list[tuple[str, dict]] = []
+    output: list[str] = []
+
+    class _App:
+        def action_context(self) -> dict:
+            return {}
+
+        def execute_ui_element(
+            self,
+            element: dict,
+            **_kwargs: object,
+        ) -> dict:
+            action_id = element["action_id"]
+            params = dict(element.get("fixed_params") or {})
+            calls.append((action_id, params))
+            states = {
+                "start": "manual_input_required",
+                "complete": "authenticated",
+                "cancel": "canceled",
+            }
+            return {
+                "auth_status": {
+                    "login_id": "attempt-1",
+                    "state": states[action_id],
+                }
+            }
+
+    element = {
+        "plugin": "fixture",
+        "id": "login",
+        "action_id": "start",
+        "foreground": {
+            "attempt_id_path": "auth_status.login_id",
+            "state_path": "auth_status.state",
+            "pending_states": ["pending"],
+            "success_states": ["authenticated"],
+            "failure_states": ["failed"],
+            "cancelled_states": ["canceled"],
+            "expired_states": ["expired"],
+            "poll_interval_seconds": 0.1,
+            "status": {"action_id": "status", "attempt_param": "login_id"},
+            "cancel": {"action_id": "cancel", "attempt_param": "login_id"},
+            "continuation": {
+                "states": ["manual_input_required"],
+                "action_id": "complete",
+                "attempt_param": "login_id",
+                "input_param": "manual_input",
+                "prompt": "Paste callback",
+                "secret": True,
+            },
+        },
+    }
+
+    await terminal._execute_command_element(
+        _App(),  # type: ignore[arg-type]
+        element,
+        {},
+        output.append,
+        {"action_responses": [secret]},
+    )
+    assert calls == [
+        ("start", {}),
+        (
+            "complete",
+            {"login_id": "attempt-1", "manual_input": secret},
+        ),
+    ]
+    assert secret not in "\n".join(output)
+
+    calls.clear()
+    with pytest.raises(TerminalUserError, match="foreground command cancelled"):
+        await terminal._execute_command_element(
+            _App(),  # type: ignore[arg-type]
+            element,
+            {},
+            output.append,
+            {"action_responses": [None]},
+        )
+    assert calls == [
+        ("start", {}),
+        ("cancel", {"login_id": "attempt-1"}),
+    ]
+
+
 def test_standalone_browser_opening_honors_result_condition(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

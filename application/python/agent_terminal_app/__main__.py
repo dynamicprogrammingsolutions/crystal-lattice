@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import logging
 import os
@@ -539,8 +540,24 @@ def _parse_contributed_command(
     return values
 
 
-def _render_command_result(result: dict[str, Any]) -> None:
-    render_action_result(result, print)
+def _redact_command_text(text: str, sensitive_values: list[str]) -> str:
+    redacted = text
+    for value in sorted(set(sensitive_values), key=len, reverse=True):
+        if value:
+            redacted = redacted.replace(value, "[redacted]")
+    return redacted
+
+
+def _render_command_result(
+    result: dict[str, Any],
+    *,
+    sensitive_values: list[str] | None = None,
+) -> None:
+    known_sensitive_values = sensitive_values or []
+    render_action_result(
+        result,
+        lambda line: print(_redact_command_text(line, known_sensitive_values)),
+    )
 
 
 def _parse_command_ui_args(
@@ -748,8 +765,54 @@ def _run_standalone_command_element(
         interval = 0.5
     interval = min(float(interval), 5.0)
     state = _command_result_path(result, state_path)
+    sensitive_values: list[str] = []
     try:
-        while state in pending:
+        while True:
+            continuation = foreground.get("continuation")
+            continuation_states = (
+                set(continuation.get("states") or [])
+                if isinstance(continuation, dict)
+                else set()
+            )
+            if isinstance(continuation, dict) and state in continuation_states:
+                if not sys.stdin.isatty():
+                    raise RuntimeError(
+                        "foreground command continuation requires an interactive terminal"
+                    )
+                secret_value = getpass.getpass(
+                    f"{continuation.get('prompt') or 'Secret value'}: "
+                )
+                sensitive_values.append(secret_value)
+                continuation_params = dict(continuation.get("fixed_params") or {})
+                attempt_param = continuation.get("attempt_param")
+                input_param = continuation.get("input_param")
+                if isinstance(attempt_param, str) and attempt_param:
+                    continuation_params[attempt_param] = attempt_id
+                if isinstance(input_param, str) and input_param:
+                    continuation_params[input_param] = secret_value
+                try:
+                    result = app.execute_action_with_metadata(
+                        continuation.get("plugin") or command["plugin"],
+                        continuation["action_id"],
+                        continuation_params,
+                        action_owner=(
+                            continuation.get("action_owner")
+                            or command.get("action_owner")
+                        ),
+                    ).result
+                except Exception as exc:
+                    message = _redact_command_text(str(exc), sensitive_values)
+                    if message != str(exc):
+                        raise RuntimeError(message) from None
+                    raise
+                _render_command_result(
+                    result,
+                    sensitive_values=sensitive_values,
+                )
+                state = _command_result_path(result, state_path)
+                continue
+            if state not in pending:
+                break
             time.sleep(interval)
             status = foreground.get("status")
             if not isinstance(status, dict):
@@ -766,7 +829,10 @@ def _run_standalone_command_element(
             ).result
             next_state = _command_result_path(result, state_path)
             if next_state != state or next_state in terminal:
-                _render_command_result(result)
+                _render_command_result(
+                    result,
+                    sensitive_values=sensitive_values,
+                )
             state = next_state
     except KeyboardInterrupt as exc:
         cancel = foreground.get("cancel")

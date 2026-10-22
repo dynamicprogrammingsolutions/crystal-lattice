@@ -19,7 +19,7 @@ All seven extension classes plus the provider are registered by
 `AnthropicProvider` owns:
 
 - Anthropic SDK client construction;
-- API-key consumption;
+- mutually exclusive API-key or private runtime OAuth bearer consumption;
 - model discovery;
 - ordinary and streaming transport;
 - generic ordered content-block accumulation;
@@ -28,6 +28,16 @@ All seven extension classes plus the provider are registered by
 - request cancellation;
 - provider-owned SDK retry configuration;
 - safe generic request failures.
+
+`AnthropicOAuthFeature` in `anthropic-auth-app` owns credential-path matching,
+mode selection, validation, preflight refresh, and the private refresh
+adapter. `AnthropicProvider` consumes the resulting private runtime object,
+performs one pre-output 401 refresh/rebuild/retry, and never persists it.
+
+Effective OAuth mode additionally owns the compatibility mechanics that must
+be applied at the provider boundary: Claude Code identity headers, required
+OAuth betas, the fixed identity system block, and known-tool canonicalization.
+Those mechanics are absent from API-key and compatible-endpoint requests.
 
 The provider's content-block reducer preserves text, thinking,
 redacted-thinking, tool-use, and unknown block data. Preserving native data

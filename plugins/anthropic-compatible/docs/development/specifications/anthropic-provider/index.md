@@ -18,7 +18,9 @@ It covers:
 The baseline does not include OAuth acquisition, server web tools, fast mode,
 native compaction, the Files API, PDFs, token counting, advanced server tools,
 image attachments, model-price cost estimation, a portable structured provider
-request-error contract, batch processing, or structured outputs. OAuth and
+request-error contract, batch processing, or structured outputs. OAuth
+acquisition remains application-plugin-owned; request-time OAuth consumption
+is implemented through the linked auth package. The other
 selected provider features are tracked by separate tasks and must refine this
 package specification before implementation.
 

@@ -740,6 +740,7 @@
   "plugins": [
     "path:${env:BUILTIN_PLUGINS}/openrouter",
     "path:${env:BUILTIN_PLUGINS}/anthropic-compatible",
+    "path:${env:BUILTIN_PLUGINS}/anthropic-auth-app",
     "plugins.tool_gating_feature.ToolGatingFeature",
     "path:${env:BUILTIN_PLUGINS}/feature-request-options",
     "path:${env:BUILTIN_PLUGINS}/feature-system-message",
@@ -820,6 +821,7 @@
     },
     "generate_title_max_messages": 999,
     "chatgpt_auth": {},
+    "anthropic_auth": {},
     "cloud_agent": {
       "orchestrator_url": "${env:CLOUD_ORCHESTRATOR_URL}",
       "orchestrator_token": "${env:CLOUD_ORCHESTRATOR_TOKEN}",

@@ -1,0 +1,640 @@
+"""Anthropic OAuth application lifecycle and deferred provider feature."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from .auth import (
+    AnthropicAuthRequiredError,
+    OAuthRuntimeAuth,
+    register_application_credentials_path,
+    resolve_runtime_auth,
+    unregister_application_credentials_path,
+)
+from .attempts import AttemptLifecycleError, AttemptStatus
+from .credentials import DEFAULT_CREDENTIALS_RELATIVE_PATH
+from .lifecycle import (
+    LoginLifecycle,
+    LoginLifecycleConfig,
+    LoginLifecycleError,
+)
+from .protocol import (
+    ANTHROPIC_AUTHORIZE_ENDPOINT,
+    ANTHROPIC_CALLBACK_BIND_HOST,
+    ANTHROPIC_CALLBACK_PATH,
+    ANTHROPIC_CALLBACK_PORT,
+    ANTHROPIC_CLIENT_ID,
+    ANTHROPIC_SCOPES,
+    ANTHROPIC_TOKEN_ENDPOINT,
+    OAuthProtocolClient,
+    OAuthProtocolConfig,
+)
+
+
+def _configured_credentials_path(config: dict[str, Any]) -> Path:
+    raw = config.get("anthropic_oauth_credentials_path") or config.get(
+        "credentials_path"
+    )
+    if isinstance(raw, str) and raw.strip():
+        return Path(raw).expanduser().absolute()
+    config_dir = os.environ.get("CONFIG_DIR")
+    root = Path(config_dir).expanduser() if config_dir else Path.cwd()
+    return (root / DEFAULT_CREDENTIALS_RELATIVE_PATH).absolute()
+
+
+def _fixture_config(config: dict[str, Any]) -> dict[str, Any]:
+    raw = config.get("fixture")
+    return raw if isinstance(raw, dict) else {}
+
+
+def _string(value: Any, fallback: str) -> str:
+    return value if isinstance(value, str) and value else fallback
+
+
+def _positive_int(value: Any, fallback: int) -> int:
+    return (
+        value
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0
+        else fallback
+    )
+
+
+def _positive_float(value: Any, fallback: float) -> float:
+    return (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+        else fallback
+    )
+
+
+def _build_lifecycle(
+    config: dict[str, Any],
+    credential_path: Path,
+) -> LoginLifecycle:
+    fixture = _fixture_config(config)
+    callback_port = _positive_int(
+        fixture.get("callback_port"),
+        ANTHROPIC_CALLBACK_PORT,
+    )
+    callback_path = _string(
+        fixture.get("callback_path"),
+        ANTHROPIC_CALLBACK_PATH,
+    )
+    advertised_host = _string(
+        fixture.get("advertised_host"),
+        "localhost",
+    )
+    lifecycle_config = LoginLifecycleConfig(
+        callback_bind_host=_string(
+            fixture.get("callback_bind_host"),
+            ANTHROPIC_CALLBACK_BIND_HOST,
+        ),
+        callback_port=callback_port,
+        callback_path=callback_path,
+        advertised_host=advertised_host,
+        login_timeout_seconds=_positive_int(
+            config.get("login_timeout_seconds"),
+            10 * 60,
+        ),
+    )
+    raw_scopes = fixture.get("scopes")
+    scopes = (
+        tuple(raw_scopes)
+        if isinstance(raw_scopes, list)
+        and raw_scopes
+        and all(isinstance(value, str) and value for value in raw_scopes)
+        else ANTHROPIC_SCOPES
+    )
+    protocol_config = OAuthProtocolConfig(
+        client_id=_string(fixture.get("client_id"), ANTHROPIC_CLIENT_ID),
+        scopes=scopes,
+        authorize_endpoint=_string(
+            fixture.get("authorize_endpoint"),
+            ANTHROPIC_AUTHORIZE_ENDPOINT,
+        ),
+        token_endpoint=_string(
+            fixture.get("token_endpoint"),
+            ANTHROPIC_TOKEN_ENDPOINT,
+        ),
+        redirect_uri=_string(
+            fixture.get("redirect_uri"),
+            lifecycle_config.redirect_uri,
+        ),
+        timeout_seconds=_positive_float(
+            fixture.get("timeout_seconds"),
+            30.0,
+        ),
+        max_response_bytes=_positive_int(
+            fixture.get("max_response_bytes"),
+            64 * 1024,
+        ),
+    )
+    return LoginLifecycle(
+        credential_path,
+        protocol=OAuthProtocolClient(protocol_config),
+        config=lifecycle_config,
+    )
+
+
+class AnthropicAuthAppPlugin:
+    """Application plugin implementing Anthropic subscription OAuth lifecycle."""
+
+    name = "anthropic_auth"
+    version = "0.2.0"
+
+    def get_config_schema(self) -> dict[str, Any]:
+        return {
+            "anthropic_auth": {
+                "type": "object",
+                "description": "Anthropic subscription OAuth settings.",
+            }
+        }
+
+    def init(self, app_config: dict[str, Any]) -> dict[str, Any]:
+        application = app_config.get("application")
+        application = application if isinstance(application, dict) else {}
+        raw = application.get("anthropic_auth")
+        config = raw if isinstance(raw, dict) else {}
+        credential_path = _configured_credentials_path(config)
+        lifecycle = _build_lifecycle(config, credential_path)
+        register_application_credentials_path(credential_path)
+        return {
+            "config": config,
+            "credentials_path": str(credential_path),
+            "_registered_credentials_path": str(credential_path),
+            "_lifecycle": lifecycle,
+        }
+
+    def close(self, state: dict[str, Any]) -> None:
+        lifecycle = state.get("_lifecycle")
+        if isinstance(lifecycle, LoginLifecycle):
+            lifecycle.close()
+        registered_path = state.get("_registered_credentials_path")
+        if isinstance(registered_path, str) and registered_path:
+            unregister_application_credentials_path(registered_path)
+            state["_registered_credentials_path"] = None
+
+    def get_actions(self, state: dict[str, Any]) -> list[dict[str, Any]]:
+        _ = state
+        return [
+            {
+                "id": "login_start",
+                "label": "Sign in to Anthropic",
+                "description": "Start browser or manual Anthropic OAuth login.",
+                "inputs": {
+                    "method": {
+                        "type": "string",
+                        "required": False,
+                        "default": "browser",
+                    }
+                },
+            },
+            {
+                "id": "complete_login_callback",
+                "label": "Complete Anthropic browser login",
+                "description": "Complete the active login from its callback URL.",
+                "inputs": {
+                    "redirect_url": {"type": "string", "required": True},
+                },
+            },
+            {
+                "id": "complete_manual_login",
+                "label": "Complete manual Anthropic login",
+                "description": "Complete one attempt from state-bearing secret input.",
+                "inputs": {
+                    "login_id": {"type": "string", "required": True},
+                    "manual_input": {"type": "string", "required": True},
+                },
+            },
+            {
+                "id": "check_status",
+                "label": "Show Anthropic login status",
+                "description": "Return current or attempt-specific login status.",
+                "inputs": {
+                    "login_id": {"type": "string", "required": False},
+                },
+            },
+            {
+                "id": "cancel_login",
+                "label": "Cancel Anthropic login",
+                "description": "Cancel one pending Anthropic login attempt.",
+                "inputs": {
+                    "login_id": {"type": "string", "required": False},
+                },
+            },
+            {
+                "id": "refresh",
+                "label": "Refresh Anthropic login",
+                "description": "Refresh saved Anthropic OAuth credentials.",
+                "inputs": {},
+            },
+            {
+                "id": "logout",
+                "label": "Log out of Anthropic",
+                "description": "Cancel login and delete saved Anthropic credentials.",
+                "inputs": {},
+            },
+        ]
+
+    def get_ui_elements(
+        self,
+        state: dict[str, Any],
+        config: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        _ = state
+        command_elements = [
+            {
+                "ui_type": "cli_command",
+                "id": "anthropic_login_cli",
+                "label": "Sign in to Anthropic",
+                "description": "Sign in with Anthropic Claude Pro/Max.",
+                "path": ["auth", "login", "anthropic"],
+                "scope": "application",
+                "action_id": "login_start",
+                "param_map": {"method": "$dialog.method"},
+                "dialog": self._method_dialog(),
+                "foreground": self._foreground_contract(),
+                "browser": self._browser_contract(),
+            }
+        ]
+        if not self._session_applicable(config, context):
+            return command_elements
+        return [
+            *command_elements,
+            {
+                "ui_type": "slash_command",
+                "id": "anthropic_login_slash",
+                "label": "Sign in to Anthropic",
+                "description": "Sign in with Anthropic Claude Pro/Max.",
+                "path": ["login", "anthropic"],
+                "scope": "session",
+                "action_id": "login_start",
+                "param_map": {"method": "$dialog.method"},
+                "dialog": self._method_dialog(),
+                "foreground": self._foreground_contract(),
+                "browser": self._browser_contract(),
+            },
+            {
+                "ui_type": "session_action",
+                "id": "anthropic_login_start",
+                "label": "Sign in to Anthropic",
+                "icon": "log-in",
+                "order": 5,
+                "action_id": "login_start",
+                "param_map": {"method": "$dialog.method"},
+                "dialog": self._method_dialog(),
+            },
+            {
+                "ui_type": "session_action_callback",
+                "id": "anthropic_oauth_callback",
+                "label": "Complete Anthropic browser login",
+                "action_id": "complete_login_callback",
+                "param_map": {"redirect_url": "$callback.redirect_url"},
+            },
+            {
+                "ui_type": "session_action",
+                "id": "anthropic_login_status",
+                "label": "Show Anthropic login status",
+                "icon": "shield",
+                "order": 6,
+                "action_id": "check_status",
+                "dialog": {"kind": "none"},
+            },
+            {
+                "ui_type": "session_action",
+                "id": "anthropic_login_cancel",
+                "label": "Cancel Anthropic login",
+                "icon": "x-circle",
+                "order": 7,
+                "action_id": "cancel_login",
+                "dialog": {"kind": "none"},
+            },
+            {
+                "ui_type": "session_action",
+                "id": "anthropic_login_refresh",
+                "label": "Refresh Anthropic login",
+                "icon": "refresh-cw",
+                "order": 8,
+                "action_id": "refresh",
+                "dialog": {"kind": "none"},
+            },
+            {
+                "ui_type": "session_action",
+                "id": "anthropic_logout",
+                "label": "Log out of Anthropic",
+                "icon": "log-out",
+                "order": 9,
+                "action_id": "logout",
+                "dialog": {"kind": "none"},
+            },
+        ]
+
+    def get_commands(self, state: dict[str, Any]) -> list[dict[str, Any]]:
+        _ = state
+        return []
+
+    def execute_action(
+        self,
+        app: Any,
+        action_id: str,
+        params: dict[str, Any],
+        context: dict[str, Any] | None,
+        state: dict[str, Any],
+    ) -> dict[str, Any]:
+        _ = (app, context)
+        lifecycle = self._lifecycle(state)
+        try:
+            if action_id == "login_start":
+                method = params.get("method") or "browser"
+                if method not in {"browser", "manual"}:
+                    raise LoginLifecycleError("invalid_method")
+                started = lifecycle.start(str(method))
+                return self._result(
+                    started.status,
+                    authorization_url=started.authorization_url,
+                )
+            if action_id == "complete_login_callback":
+                redirect_url = params.get("redirect_url")
+                if not isinstance(redirect_url, str) or not redirect_url:
+                    raise LoginLifecycleError("callback_url_required")
+                return self._result(lifecycle.complete_callback_url(redirect_url))
+            if action_id == "complete_manual_login":
+                login_id = params.get("login_id")
+                manual_input = params.get("manual_input")
+                if not isinstance(login_id, str) or not login_id:
+                    raise LoginLifecycleError("login_id_required")
+                if not isinstance(manual_input, str) or not manual_input:
+                    raise LoginLifecycleError("manual_input_required")
+                return self._result(lifecycle.complete_manual(login_id, manual_input))
+            if action_id == "check_status":
+                login_id = params.get("login_id")
+                if login_id is not None and not isinstance(login_id, str):
+                    raise LoginLifecycleError("invalid_login_id")
+                status = lifecycle.check_status(login_id=login_id)
+                return self._mapping_result(status)
+            if action_id == "cancel_login":
+                login_id = params.get("login_id")
+                if login_id is not None and not isinstance(login_id, str):
+                    raise LoginLifecycleError("invalid_login_id")
+                return self._result(lifecycle.cancel(login_id=login_id))
+            if action_id == "refresh":
+                return self._mapping_result(lifecycle.refresh())
+            if action_id == "logout":
+                return self._mapping_result(lifecycle.logout())
+        except (AttemptLifecycleError, LoginLifecycleError) as exc:
+            raise ValueError(str(exc)) from None
+        raise KeyError(f"Unknown action_id {action_id!r}")
+
+    @staticmethod
+    def _method_dialog() -> dict[str, Any]:
+        return {
+            "kind": "form",
+            "title": "Choose Anthropic login method",
+            "inputs": [
+                {
+                    "name": "method",
+                    "type": "select",
+                    "label": "Login method",
+                    "default": "browser",
+                    "required": False,
+                    "options": [
+                        {"value": "browser", "label": "Browser (same host)"},
+                        {"value": "manual", "label": "Manual callback"},
+                    ],
+                }
+            ],
+        }
+
+    @staticmethod
+    def _foreground_contract() -> dict[str, Any]:
+        return {
+            "attempt_id_path": "auth_status.login_id",
+            "state_path": "auth_status.state",
+            "pending_states": ["pending_callback"],
+            "success_states": ["authenticated"],
+            "failure_states": ["failed", "superseded"],
+            "cancelled_states": ["canceled"],
+            "expired_states": ["expired"],
+            "poll_interval_seconds": 0.2,
+            "status": {
+                "action_id": "check_status",
+                "attempt_param": "login_id",
+            },
+            "cancel": {
+                "action_id": "cancel_login",
+                "attempt_param": "login_id",
+            },
+            "continuation": {
+                "states": ["manual_input_required"],
+                "action_id": "complete_manual_login",
+                "attempt_param": "login_id",
+                "input_param": "manual_input",
+                "prompt": "Paste the callback URL or code#state",
+                "secret": True,
+            },
+        }
+
+    @staticmethod
+    def _browser_contract() -> dict[str, Any]:
+        return {
+            "auto_open_local": True,
+            "when": {
+                "result_path": "auth_status.method",
+                "equals": "browser",
+            },
+        }
+
+    @staticmethod
+    def _session_applicable(
+        config: dict[str, Any] | None,
+        context: dict[str, Any] | None,
+    ) -> bool:
+        if not isinstance(config, dict):
+            return False
+        tags = (context or {}).get("tags")
+        provider_match = config.get("provider") == "anthropic"
+        tag_match = isinstance(tags, list) and "provider:anthropic" in tags
+        mode = str(config.get("auth_mode") or "api").strip().lower()
+        return (provider_match or tag_match) and mode in {"oauth", "auto"}
+
+    @staticmethod
+    def _lifecycle(state: dict[str, Any]) -> LoginLifecycle:
+        lifecycle = state.get("_lifecycle")
+        if not isinstance(lifecycle, LoginLifecycle):
+            raise RuntimeError("Anthropic OAuth lifecycle is unavailable")
+        return lifecycle
+
+    def _result(
+        self,
+        status: AttemptStatus,
+        *,
+        authorization_url: str | None = None,
+    ) -> dict[str, Any]:
+        return self._mapping_result(
+            status.to_dict(),
+            authorization_url=authorization_url,
+        )
+
+    def _mapping_result(
+        self,
+        status: dict[str, Any],
+        *,
+        authorization_url: str | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "auth_status": status,
+            "display": self._display(status, authorization_url=authorization_url),
+        }
+
+    def _display(
+        self,
+        status: dict[str, Any],
+        *,
+        authorization_url: str | None,
+    ) -> dict[str, Any]:
+        state = str(status.get("state") or "failed")
+        method = status.get("method")
+        variant = (
+            "success"
+            if state == "authenticated"
+            else (
+                "info"
+                if state in {"pending_callback", "manual_input_required"}
+                else (
+                    "warning"
+                    if state in {"canceled", "expired", "superseded", "logged_out"}
+                    else "error"
+                )
+            )
+        )
+        body_by_state = {
+            "pending_callback": "Complete Anthropic sign-in in the browser.",
+            "manual_input_required": (
+                "Complete sign-in, then paste the state-bearing callback "
+                "URL or code#state."
+            ),
+            "authenticated": "Anthropic subscription login is ready.",
+            "failed": "Anthropic login failed. Start a new login attempt.",
+            "canceled": "Anthropic login was canceled.",
+            "expired": "Anthropic login expired. Start a new attempt.",
+            "superseded": "Anthropic login was replaced by a newer attempt.",
+            "logged_out": "Saved Anthropic credentials are not present.",
+        }
+        display: dict[str, Any] = {
+            "format": "text",
+            "title": "Anthropic Login",
+            "body": body_by_state.get(state, f"Anthropic login state: {state}."),
+            "variant": variant,
+            "presentation": "inline",
+            "dismissible": True,
+            "display_id": "anthropic-oauth-login",
+        }
+        actions: list[dict[str, Any]] = []
+        if authorization_url is not None and state in {
+            "pending_callback",
+            "manual_input_required",
+        }:
+            actions.extend(
+                [
+                    {
+                        "kind": "open_url",
+                        "id": "open-anthropic-login",
+                        "label": "Open Anthropic login",
+                        "url": authorization_url,
+                    },
+                    {
+                        "kind": "copy_text",
+                        "id": "copy-anthropic-login",
+                        "label": "Copy login URL",
+                        "text": authorization_url,
+                    },
+                ]
+            )
+        if state == "manual_input_required":
+            display["form"] = {
+                "kind": "form",
+                "inputs": [
+                    {
+                        "name": "manual_input",
+                        "type": "secret",
+                        "label": "Callback URL or code#state",
+                        "required": True,
+                    }
+                ],
+            }
+            actions.append(
+                {
+                    "kind": "run_action",
+                    "id": "complete-anthropic-manual-login",
+                    "label": "Complete login",
+                    "plugin": self.name,
+                    "action_id": "complete_manual_login",
+                    "fixed_params": {"login_id": status.get("login_id")},
+                    "param_map": {"manual_input": "$form.manual_input"},
+                    "preserve_display": True,
+                }
+            )
+        if actions:
+            display["actions"] = actions
+        if method is not None:
+            display["method"] = method
+        return display
+
+
+class AnthropicOAuthFeature:
+    """Request-time credential owner for the direct Anthropic provider."""
+
+    name = "anthropic_oauth_auth"
+    version = "0.2.0"
+    priority = 10
+
+    def get_config_schema(self) -> dict[str, Any]:
+        return {
+            "anthropic_oauth_credentials_path": {
+                "type": "string",
+                "description": "Path to the versioned Anthropic OAuth credential file.",
+            }
+        }
+
+    def required_tags(self) -> list[str]:
+        return ["provider:anthropic"]
+
+    def init(
+        self,
+        config: dict[str, Any],
+        state: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            runtime_auth = resolve_runtime_auth(config)
+        except AnthropicAuthRequiredError as exc:
+            runtime_auth = OAuthRuntimeAuth.required(exc.classification)
+        updated = {
+            **state,
+            "_anthropic_oauth_foundation": {
+                "credentials_path": str(_configured_credentials_path(config)),
+            },
+        }
+        updated["_anthropic_oauth_runtime"] = runtime_auth
+        return updated
+
+    def initialize_request(
+        self,
+        native_messages: list[dict[str, Any]],
+        state: dict[str, Any],
+        *,
+        context: dict[str, Any] | None = None,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        _ = context
+        config = state.get("config")
+        config = config if isinstance(config, dict) else {}
+        try:
+            runtime_auth = resolve_runtime_auth(config)
+        except AnthropicAuthRequiredError as exc:
+            runtime_auth = OAuthRuntimeAuth.required(exc.classification)
+        return list(native_messages), {
+            **state,
+            "_anthropic_oauth_runtime": runtime_auth,
+        }

@@ -546,6 +546,27 @@ is always printed. A local interactive terminal may best-effort open the first
 `open_url` follow-up when the condition matches; `--no-open` disables opening.
 Noninteractive, SSH/remote, headless, and device-code flows do not auto-open.
 
+When one foreground state requires a secret value after start, a command may
+declare one provider-neutral continuation:
+
+```python
+"continuation": {
+    "states": ["manual_input_required"],
+    "action_id": "complete_manual_login",
+    "attempt_param": "login_id",
+    "input_param": "manual_input",
+    "prompt": "Paste the callback URL or code#state",
+    "secret": True,
+}
+```
+
+The continuation action is validated with status and cancel before start.
+`secret` must be `true`. The standalone CLI requires an interactive terminal
+and uses a non-echoing prompt; the interactive terminal uses its secret action
+prompt. The value is not accepted through command arguments or inline slash
+assignments and is redacted from rendering and action errors. Commands without
+`foreground.continuation` retain the existing polling behavior unchanged.
+
 ### Session actions (`ui_type == "session_action"`)
 
 Session-scoped actions displayed in session menus or toolbars. Used by application plugins to expose actions like "Compact range", "Export session", etc.

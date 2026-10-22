@@ -14,6 +14,12 @@ from agent_core.tool_interop import (
 )
 from agent_core.types import ProviderExtensionPlugin
 
+from .oauth_compat import (
+    canonicalize_tool_name,
+    runtime_auth,
+    runtime_is_oauth,
+)
+
 ANTHROPIC_SCHEMA_FORMAT = "anthropic.messages.tool_schema"
 ANTHROPIC_CALL_FORMAT = "anthropic.messages.tool_use"
 
@@ -164,6 +170,28 @@ def _tool_use_blocks(native: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _canonicalize_native_tool_names(native: dict[str, Any]) -> dict[str, Any]:
+    content = native.get("content")
+    if not isinstance(content, list):
+        return dict(native)
+    changed = False
+    blocks: list[Any] = []
+    for block in content:
+        if isinstance(block, dict) and block.get("type") in {
+            "tool_use",
+            "tool_reference",
+        }:
+            key = "name" if block.get("type") == "tool_use" else "tool_name"
+            name = block.get(key)
+            if isinstance(name, str):
+                canonical = canonicalize_tool_name(name)
+                blocks.append({**block, key: canonical})
+                changed = changed or canonical != name
+                continue
+        blocks.append(block)
+    return {**native, "content": blocks} if changed else dict(native)
+
+
 class AnthropicToolsExtension(ProviderExtensionPlugin):
     name = "anthropic_tools"
     version = "0.1.0"
@@ -237,6 +265,15 @@ class AnthropicToolsExtension(ProviderExtensionPlugin):
                 for schema in tools
                 if (result := _fallback_schema(schema)) is not None
             ]
+        if runtime_is_oauth(runtime_auth(state)):
+            converted = [
+                {
+                    **tool,
+                    "name": canonicalize_tool_name(str(tool.get("name") or "")),
+                }
+                for tool in converted
+                if isinstance(tool, dict)
+            ]
         request = dict(state.get("request") or {})
         payload = dict(request.get("payload") or {})
         if converted:
@@ -259,10 +296,13 @@ class AnthropicToolsExtension(ProviderExtensionPlugin):
     ) -> list[dict[str, Any]]:
         if len(messages) != len(native_messages):
             return list(native_messages)
+        oauth = runtime_is_oauth(runtime_auth(state or {}))
         output: list[dict[str, Any]] = []
         for message, native in zip(messages, native_messages):
             if message.get("role") != "tool":
-                output.append(dict(native))
+                output.append(
+                    _canonicalize_native_tool_names(native) if oauth else dict(native)
+                )
                 continue
             metadata = dict(message.get("metadata") or {})
             call_id = metadata.get("tool_call_id")

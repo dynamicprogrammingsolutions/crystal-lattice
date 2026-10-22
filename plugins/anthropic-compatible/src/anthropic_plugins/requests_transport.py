@@ -71,9 +71,11 @@ class _ModelsResource:
             params={"limit": limit},
         )
         data = payload.get("data")
-        return [item for item in data if isinstance(item, dict)] if isinstance(
-            data, list
-        ) else []
+        return (
+            [item for item in data if isinstance(item, dict)]
+            if isinstance(data, list)
+            else []
+        )
 
 
 class _MessagesResource:
@@ -115,14 +117,18 @@ class RequestsAnthropicClient:
     def __init__(
         self,
         *,
-        api_key: str,
+        api_key: str | None = None,
+        auth_token: str | None = None,
         base_url: str,
         timeout: float,
         max_retries: int = 0,
         default_headers: Mapping[str, str] | None = None,
-        session: requests.Session | None = None,
+        session: Any | None = None,
     ) -> None:
+        if bool(api_key) == bool(auth_token):
+            raise ValueError("exactly one of api_key or auth_token is required")
         self.api_key = api_key
+        self.auth_token = auth_token
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max(0, max_retries)
@@ -141,10 +147,15 @@ class RequestsAnthropicClient:
         self,
         extra: Mapping[str, str] | None,
     ) -> dict[str, str]:
+        auth_headers = (
+            {"x-api-key": self.api_key}
+            if self.api_key is not None
+            else {"Authorization": f"Bearer {self.auth_token}"}
+        )
         return {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "x-api-key": self.api_key,
+            **auth_headers,
             "anthropic-version": "2023-06-01",
             **self.default_headers,
             **dict(extra or {}),
