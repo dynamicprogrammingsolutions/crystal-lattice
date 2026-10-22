@@ -182,6 +182,48 @@ def normalize_command_element(raw: Mapping[str, Any]) -> dict[str, Any]:
                 raise CommandCatalogError(
                     f"{plugin}.{element_id}.foreground.{field} must bind an action"
                 )
+        continuation = foreground.get("continuation")
+        if continuation is not None:
+            if not isinstance(continuation, Mapping):
+                raise CommandCatalogError(
+                    f"{plugin}.{element_id}.foreground.continuation "
+                    "must be a mapping"
+                )
+            states = continuation.get("states")
+            if not isinstance(states, list) or not states or any(
+                not isinstance(value, str) or not value for value in states
+            ):
+                raise CommandCatalogError(
+                    f"{plugin}.{element_id}.foreground.continuation.states "
+                    "must be a string list"
+                )
+            for field in (
+                "action_id",
+                "attempt_param",
+                "input_param",
+                "prompt",
+            ):
+                if not isinstance(continuation.get(field), str) or not continuation.get(
+                    field
+                ):
+                    raise CommandCatalogError(
+                        f"{plugin}.{element_id}.foreground.continuation.{field} "
+                        "must be a string"
+                    )
+            if continuation.get("secret") is not True:
+                raise CommandCatalogError(
+                    f"{plugin}.{element_id}.foreground.continuation.secret "
+                    "must be true"
+                )
+            continuation_fixed = continuation.get("fixed_params")
+            if continuation_fixed is not None and not isinstance(
+                continuation_fixed,
+                Mapping,
+            ):
+                raise CommandCatalogError(
+                    f"{plugin}.{element_id}.foreground.continuation.fixed_params "
+                    "must be a mapping"
+                )
     browser = raw.get("browser")
     if browser is not None and (
         not isinstance(browser, Mapping) or browser.get("auto_open_local") is not True

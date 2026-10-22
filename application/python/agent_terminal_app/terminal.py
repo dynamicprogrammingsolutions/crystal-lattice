@@ -782,7 +782,7 @@ def _execute_ui_element_redacted(
     except Exception as exc:
         message = _redact_sensitive_text(str(exc), sensitive_values)
         if message != str(exc):
-            raise TerminalUserError(message) from exc
+            raise TerminalUserError(message) from None
         raise
 
 
@@ -880,6 +880,23 @@ def _foreground_step_element(
     }
 
 
+def _foreground_continuation_element(
+    command: Dict[str, Any],
+    continuation: Dict[str, Any],
+    attempt_id: Any,
+    secret_value: str,
+) -> Dict[str, Any]:
+    element = _foreground_step_element(command, continuation, attempt_id)
+    fixed_params = dict(element.get("fixed_params") or {})
+    input_param = continuation.get("input_param")
+    if isinstance(input_param, str) and input_param:
+        fixed_params[input_param] = secret_value
+    return {
+        **element,
+        "fixed_params": fixed_params,
+    }
+
+
 async def _execute_command_element(
     app: TerminalApplication,
     element: Dict[str, Any],
@@ -940,7 +957,65 @@ async def _execute_command_element(
     poll_interval = min(float(poll_interval), 5.0)
     state = _result_path(result, state_path)
     try:
-        while state in pending:
+        while True:
+            continuation = foreground.get("continuation")
+            continuation_states = (
+                set(continuation.get("states") or [])
+                if isinstance(continuation, dict)
+                else set()
+            )
+            if isinstance(continuation, dict) and state in continuation_states:
+                secret_value = await _action_prompt(
+                    ui_state,
+                    prompt=str(continuation.get("prompt") or "Secret value"),
+                    secret=True,
+                )
+                if secret_value is None:
+                    cancel_step = foreground.get("cancel")
+                    if isinstance(cancel_step, dict):
+                        cancel_element = _foreground_step_element(
+                            element,
+                            cancel_step,
+                            attempt_id,
+                        )
+                        cancel_result = _execute_ui_element_redacted(
+                            app,
+                            cancel_element,
+                            context=context,
+                            sensitive_values=sensitive_values,
+                        )
+                        _render_action_result(
+                            app,
+                            cancel_result,
+                            write,
+                            context=context,
+                            sensitive_values=sensitive_values,
+                        )
+                    raise TerminalUserError("foreground command cancelled")
+                sensitive_values.append(secret_value)
+                continuation_element = _foreground_continuation_element(
+                    element,
+                    continuation,
+                    attempt_id,
+                    secret_value,
+                )
+                result = _execute_ui_element_redacted(
+                    app,
+                    continuation_element,
+                    context=context,
+                    sensitive_values=sensitive_values,
+                )
+                _render_action_result(
+                    app,
+                    result,
+                    write,
+                    context=context,
+                    sensitive_values=sensitive_values,
+                )
+                state = _result_path(result, state_path)
+                continue
+            if state not in pending:
+                break
             await asyncio.sleep(poll_interval)
             status_step = foreground.get("status")
             if not isinstance(status_step, dict):
@@ -1233,7 +1308,7 @@ async def _cmd_action(
         except Exception as exc:
             message = _redact_sensitive_text(str(exc), sensitive_values)
             if message != str(exc):
-                raise TerminalUserError(message) from exc
+                raise TerminalUserError(message) from None
             raise
         _render_action_result(
             app,

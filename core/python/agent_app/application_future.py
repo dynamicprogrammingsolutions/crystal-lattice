@@ -3593,7 +3593,10 @@ class AgentApplication:
                 ) from exc
             foreground = element.get("foreground")
             if isinstance(foreground, Mapping):
-                for step_name in ("status", "cancel"):
+                step_names = ["status", "cancel"]
+                if isinstance(foreground.get("continuation"), Mapping):
+                    step_names.append("continuation")
+                for step_name in step_names:
                     step = foreground[step_name]
                     step_plugin = step.get("plugin") or element["plugin"]
                     step_action_id = step.get("action_id")

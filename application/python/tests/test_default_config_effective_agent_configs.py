@@ -70,6 +70,8 @@ def test_default_config_declares_provider_qualified_claude_agents() -> None:
     assert variants[4]["anthropic_compaction_trigger_tokens"] == 800000
     assert variants[4]["anthropic_tool_use_clear_trigger_tokens"] == 200000
     assert "path:${env:BUILTIN_PLUGINS}/anthropic-compatible" in config["plugins"]
+    assert "path:${env:BUILTIN_PLUGINS}/anthropic-auth-app" in config["plugins"]
+    assert config["application"]["anthropic_auth"] == {}
     assert config["providers"]["anthropic"] == {
         "mixin_refs": ["provider_defaults"],
         "provider": "anthropic",

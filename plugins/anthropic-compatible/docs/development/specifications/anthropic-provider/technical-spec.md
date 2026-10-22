@@ -60,8 +60,9 @@ Provider-owned baseline keys:
 | Key | Purpose |
 |---|---|
 | `provider` | Provider selector; value `anthropic` |
-| `auth_mode` | Baseline value `api`; future values `oauth` and `auto` |
+| `auth_mode` | `api`, `oauth`, or `auto` |
 | `api_key` | Resolved API key; primary credential input |
+| `anthropic_oauth_credentials_path` | Versioned saved OAuth credential path |
 | `base_url` | Messages API root |
 | `model` | Selected discovered or explicitly entered model ID |
 | `anthropic_version` | API version header value |
@@ -85,6 +86,19 @@ precedence. Beta-only fields require matching configured beta identifiers.
 
 Config wins over direct environment lookup. A missing `api_key` may use
 `ANTHROPIC_API_KEY` as a fallback only for API auth.
+
+The separate `anthropic-auth-app` feature resolves OAuth credentials and
+injects one private runtime auth object without changing config. `oauth`
+requires the official HTTPS Anthropic host and a valid refreshable credential.
+`auto` selects OAuth when that credential exists on the official host,
+otherwise API auth; an OAuth failure never falls through on the same request.
+Compatible endpoints always use API auth.
+
+OAuth SDK clients use `auth_token`; requests transport uses
+`Authorization: Bearer` and omits `x-api-key`. Effective OAuth mode applies
+the approved `claude-cli` / `x-app` identity, required Claude Code/OAuth betas,
+fixed identity system block, and known-tool canonicalization. One 401 can
+refresh/rebuild/retry before output. Mid-stream auth recovery is forbidden.
 
 ## Model discovery
 
@@ -173,13 +187,15 @@ must not replace unknown accumulator keys.
    state, and empty accumulator.
 4. Extensions add tool schemas, official reasoning controls, usage state,
    caching, and response interpretation state.
-5. Generic request options add or override direct provider request fields.
-6. The provider performs ordinary or streaming transport.
-7. The provider reduces native content-block events into complete native
+5. The auth feature resolves private runtime auth and preflight refreshes.
+6. Generic request options add or override direct provider request fields.
+7. The provider performs ordinary or streaming transport, with at most one
+   pre-output OAuth 401 refresh/retry.
+8. The provider reduces native content-block events into complete native
    assistant history.
-8. Extensions finalize tool calls, reasoning, usage, and caching metadata.
-9. The provider and extensions convert finals to core messages.
-10. Core persists the complete provider-native history.
+9. Extensions finalize tool calls, reasoning, usage, and caching metadata.
+10. The provider and extensions convert finals to core messages.
+11. Core persists the complete provider-native history without runtime auth.
 
 ## Provider and extension boundary
 

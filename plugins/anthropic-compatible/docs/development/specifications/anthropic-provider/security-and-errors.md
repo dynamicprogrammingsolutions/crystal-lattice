@@ -12,8 +12,16 @@ The resolved credential exists only in request/runtime state. It is not copied
 to native history, core messages, session metadata, model descriptors, UI
 schemas, or action results.
 
-OAuth credentials and refresh state are outside the baseline and will be
-defined by the OAuth task.
+OAuth acquisition and persistence are owned by `anthropic-auth-app`.
+Request-time credentials are resolved into a private runtime object. Tokens
+and refresh adapters never enter normalized config, native history, core
+messages, session metadata, model descriptors, UI schemas, logs, diagnostics,
+or action results.
+
+OAuth is restricted to the official Anthropic HTTPS host. Compatible
+endpoints cannot receive subscription tokens. API-key and OAuth headers are
+mutually exclusive, and an OAuth-owned request never falls through to API-key
+or OpenRouter behavior.
 
 ## Header and log redaction
 
@@ -47,6 +55,11 @@ classification only inside provider runtime state and tests.
 Provider retries remain inside `AnthropicProvider`. Authentication acquisition,
 refresh, login status, and logout remain application-plugin responsibilities.
 Frontends display actions and error detail without owning credential lifecycle.
+
+The provider may invoke the plugin-owned refresh adapter once after an OAuth
+401 only when no response event has been emitted. The refreshed credential is
+revision-checked and atomically rotated under the credential lock. A 401 after
+stream output is surfaced safely without retry.
 
 The portable structured contract below is the target of subtask 019 rather
 than a prerequisite for 010.

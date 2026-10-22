@@ -1,0 +1,105 @@
+# Anthropic Auth App
+
+Backend and terminal lifecycle package for Anthropic Claude Pro/Max
+subscription OAuth in Crystal Lattice.
+
+The current package provides:
+
+- approved `pi`-compatible OAuth constants and request construction;
+- an injectable, bounded JSON token transport that rejects redirects;
+- versioned owner-only credential persistence with atomic replacement;
+- per-path in-process and cross-process credential locking;
+- serialized login, refresh, and logout storage operations;
+- private in-memory login-attempt lifecycle primitives;
+- browser and state-bearing manual login actions;
+- an attempt-scoped strict localhost callback listener;
+- status, cancellation, explicit refresh, and logout actions;
+- `crystal-lattice auth login anthropic` and `/login anthropic` foreground
+  commands;
+- session actions and one provider-neutral `session_action_callback` for
+  backend/same-host desktop use;
+- request-time `api` / `oauth` / `auto` credential resolution for the direct
+  Anthropic provider;
+- preflight refresh, one provider-owned pre-output 401 refresh/retry, and
+  OAuth bearer/identity/beta/system/tool shaping.
+
+The current implementation does **not** declare `session_browser_auth`,
+implement mobile browser adoption, or establish hosted Anthropic acceptance.
+API-key, compatible-endpoint, Ollama, and OpenRouter behavior remain separate.
+
+## Installation and tests
+
+From the repository root:
+
+```bash
+python -m pip install -e core/python
+python -m pip install -e "plugins/anthropic-auth-app[dev]"
+pytest plugins/anthropic-auth-app/tests -q
+```
+
+The tests use injected responses and local loopback HTTP fixtures only. They
+do not contact Anthropic.
+
+## Package entrypoints
+
+`agent_plugin.json` registers:
+
+- `anthropic_auth_app.AnthropicAuthAppPlugin`;
+- `anthropic_auth_app.AnthropicOAuthFeature`.
+
+The application plugin owns the complete backend login lifecycle. The feature
+owns request-time credential path matching, mode selection, saved-credential
+validation, preflight refresh, and private runtime auth injection.
+
+## Provider configuration
+
+OAuth-only direct Anthropic:
+
+```json
+{
+  "provider": "anthropic",
+  "auth_mode": "oauth",
+  "base_url": "https://api.anthropic.com",
+  "anthropic_oauth_credentials_path": "${env:CONFIG_DIR}/auth/anthropic-oauth.json",
+  "model": "<model id>"
+}
+```
+
+`auto` uses saved OAuth on the official Anthropic host when present and uses
+the existing API-key path only when no OAuth credential exists. A failed OAuth
+refresh or request never falls through on the same request. Explicit `oauth`
+is rejected for compatible hosts.
+
+## Terminal login
+
+Same-host browser flow:
+
+```bash
+crystal-lattice auth login anthropic --method browser
+```
+
+Manual state-bearing continuation:
+
+```bash
+crystal-lattice auth login anthropic --method manual --no-open
+```
+
+In a direct Anthropic session configured with `auth_mode: oauth` or `auto`:
+
+```text
+/login anthropic method=browser
+/login anthropic method=manual
+```
+
+The manual callback value is collected through a secret foreground prompt
+after the command starts. It is never accepted as a command argument.
+
+## Development documentation
+
+See the [OAuth lifecycle specification](docs/development/specifications/anthropic-oauth-foundation/index.md)
+for the exact protocol constants, security deviations, credential contract,
+locking semantics, listener policy, action/command lifecycle, provider
+consumption, and deferred hosted/mobile work.
+
+Third-party implementation provenance is recorded in
+[PROVENANCE.md](PROVENANCE.md).

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anthropic-auth-app"
+version = "0.2.0"
+description = "Anthropic subscription OAuth lifecycle for Crystal Lattice"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+dependencies = [
+  "certifi>=2024.2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "agent-core>=0.3.0",
+  "pytest>=7.0.0",
+  "pytest-timeout>=2.0.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["anthropic_auth_app*"]
+
+[tool.setuptools.data-files]
+"" = ["agent_plugin.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-m 'not integration'"
+markers = [
+  "integration: integration tests that call real services",
+  "anthropic: tests requiring Anthropic credentials",
+  "manual_integration: semiautomated tests requiring a human to complete login",
+]
