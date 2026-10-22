@@ -247,6 +247,10 @@ class AnthropicProvider(ProviderPlugin):
         capabilities = capabilities if isinstance(capabilities, dict) else {}
         if capabilities.get("prompt_caching") is True:
             tags.append("supports_prompt_caching")
+        if capabilities.get("anthropic_server_web_search") is True:
+            tags.append("supports_anthropic_server_web_search")
+        if capabilities.get("anthropic_server_web_fetch") is True:
+            tags.append("supports_anthropic_server_web_fetch")
         if compaction_supported(config, models):
             tags.append("supports_anthropic_compaction")
         if context_editing_supported(config, models):
@@ -279,9 +283,7 @@ class AnthropicProvider(ProviderPlugin):
 
             return RequestsAnthropicClient(
                 api_key=api_key or "missing",
-                base_url=str(
-                    config.get("base_url") or "https://api.anthropic.com"
-                ),
+                base_url=str(config.get("base_url") or "https://api.anthropic.com"),
                 timeout=float(config.get("timeout") or 300),
                 max_retries=max(0, int(config.get("max_retries") or 0)),
                 default_headers=default_headers,

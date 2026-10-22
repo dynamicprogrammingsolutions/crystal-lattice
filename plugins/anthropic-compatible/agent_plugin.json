@@ -9,7 +9,9 @@
     "anthropic_plugins.context_editing_extension.AnthropicContextEditingExtension",
     "anthropic_plugins.compaction_extension.AnthropicCompactionExtension",
     "anthropic_plugins.usage_extension.AnthropicUsageExtension",
-    "anthropic_plugins.prompt_caching_extension.AnthropicPromptCachingExtension"
+    "anthropic_plugins.prompt_caching_extension.AnthropicPromptCachingExtension",
+    "anthropic_plugins.web_search_extension.AnthropicWebSearchExtension",
+    "anthropic_plugins.web_fetch_extension.AnthropicWebFetchExtension"
   ],
   "kinds": {
     "anthropic_plugins.provider.AnthropicProvider": "providers",
@@ -19,6 +21,8 @@
     "anthropic_plugins.context_editing_extension.AnthropicContextEditingExtension": "extensions",
     "anthropic_plugins.compaction_extension.AnthropicCompactionExtension": "extensions",
     "anthropic_plugins.usage_extension.AnthropicUsageExtension": "extensions",
-    "anthropic_plugins.prompt_caching_extension.AnthropicPromptCachingExtension": "extensions"
+    "anthropic_plugins.prompt_caching_extension.AnthropicPromptCachingExtension": "extensions",
+    "anthropic_plugins.web_search_extension.AnthropicWebSearchExtension": "extensions",
+    "anthropic_plugins.web_fetch_extension.AnthropicWebFetchExtension": "extensions"
   }
 }

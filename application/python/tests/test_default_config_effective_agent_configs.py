@@ -85,6 +85,8 @@ def test_default_config_declares_provider_qualified_claude_agents() -> None:
         "capabilities": {
             "anthropic_reasoning_controls": True,
             "prompt_caching": True,
+            "anthropic_server_web_search": True,
+            "anthropic_server_web_fetch": True,
         },
     }
     app_config = config["application"]["application_config"]
@@ -369,6 +371,20 @@ def test_default_config_claude_anthropic_variants_follow_model_override(
         sonnet_ui_by_key["anthropic_tool_use_clear_trigger_tokens"]["default"] == 200000
     )
     assert sonnet_ui_by_key["anthropic_tool_uses_to_keep"]["default"] == 5
+    assert (
+        sonnet_ui_by_key["enable_anthropic_server_web_search"]["label"]
+        == "Enable Anthropic server web search"
+    )
+    assert (
+        sonnet_ui_by_key["enable_anthropic_server_web_fetch"]["label"]
+        == "Enable Anthropic server web fetch"
+    )
+    assert (
+        sonnet_ui_by_key["web_search_enabled"]["label"]
+        == "Enable client web search (Gemini/Tavily)"
+    )
+    assert sonnet_ui_by_key["web_fetch_enabled"]["label"] == "Enable client web fetch"
+    assert "anthropic_server_web_search_max_results" not in sonnet_ui_by_key
     assert "anthropic_compaction_instructions" not in sonnet_ui_by_key
     assert "anthropic_thinking_turns_to_keep" not in sonnet_ui_by_key
     assert "anthropic_clear_tool_inputs" not in sonnet_ui_by_key

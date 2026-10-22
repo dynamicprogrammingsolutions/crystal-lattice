@@ -65,7 +65,23 @@ def _fixture(name: str) -> dict:
 
 def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
     tool, state = _wrapper(tmp_path)
-    assert tool.get_tool_schemas(state)[0] == _fixture("success-text-file")["tool_schema"]
+    assert (
+        tool.get_tool_schemas(state)[0] == _fixture("success-text-file")["tool_schema"]
+    )
+
+
+def test_client_fetch_enablement_schema_and_ui_are_explicit(tmp_path: Path) -> None:
+    tool, state = _wrapper(tmp_path)
+
+    assert tool.get_config_schema()["web_fetch_enabled"] == {
+        "type": "boolean",
+        "default": True,
+        "description": "Enable the client-executed Claude-compatible WebFetch tool.",
+    }
+    ui = tool.get_ui_elements(state["config"])
+    assert ui[0]["key"] == "web_fetch_enabled"
+    assert ui[0]["label"] == "Enable client web fetch"
+    assert ui[0]["rich_ui"]["label"] == "Client web fetch"
 
 
 def test_anthropic_schema_converts_to_openai_chat_schema(tmp_path: Path) -> None:
@@ -87,7 +103,9 @@ def test_anthropic_schema_converts_to_openai_chat_schema(tmp_path: Path) -> None
 
 def test_success_text_result_matches_observed_shape(tmp_path: Path) -> None:
     tool, state = _wrapper(tmp_path)
-    expected = _fixture("success-text-file")["tool_result_message"]["content"][0]["content"]
+    expected = _fixture("success-text-file")["tool_result_message"]["content"][0][
+        "content"
+    ]
     tool._execute_async = AsyncMock(return_value=(True, expected))
     result = tool.execute_tool(
         "WebFetch",
@@ -106,9 +124,9 @@ def test_success_text_result_matches_observed_shape(tmp_path: Path) -> None:
 
 def test_redirect_message_matches_fixture(tmp_path: Path) -> None:
     tool, state = _wrapper(tmp_path)
-    redirect_text = _fixture("success-redirect-different-host")["tool_result_message"]["content"][0][
+    redirect_text = _fixture("success-redirect-different-host")["tool_result_message"][
         "content"
-    ]
+    ][0]["content"]
     tool._execute_async = AsyncMock(return_value=(True, redirect_text))
     result = tool.execute_tool(
         "WebFetch",
@@ -135,7 +153,9 @@ def test_invalid_private_url_matches_fixture(tmp_path: Path) -> None:
         tool_call={"id": "call_web_fetch_1"},
     )
 
-    expected = _fixture("error-invalid-private-url")["tool_result_message"]["content"][0]
+    expected = _fixture("error-invalid-private-url")["tool_result_message"]["content"][
+        0
+    ]
     assert result["text"] == expected["content"]
     assert result["anthropic_content"][0]["is_error"] is True
 

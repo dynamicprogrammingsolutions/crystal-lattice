@@ -151,6 +151,16 @@ continuation block is sent on the follow-up request and that provider-reported
 compaction usage is included exactly once. See
 [Provider-native context maintenance](native-context-maintenance.md).
 
+Provider-native server-tool tests additionally verify:
+
+- server calls are not offered to the local tool loop;
+- bounded lifecycle metadata excludes retrieved/encrypted bodies;
+- citations and sources survive ordinary and streaming normalization;
+- complete native call/result blocks survive reload and appear on the
+  follow-up wire request;
+- unsupported compatible profiles expose no controls or automatic request
+  descriptors.
+
 ## Acceptance of a provider configuration
 
 A configuration is accepted only when:

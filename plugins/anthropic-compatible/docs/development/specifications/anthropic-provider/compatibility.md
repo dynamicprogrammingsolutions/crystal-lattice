@@ -40,13 +40,16 @@ this contract for official reasoning controls and prompt caching:
 {
   "capabilities": {
     "anthropic_reasoning_controls": true,
-    "prompt_caching": true
+    "prompt_caching": true,
+    "anthropic_server_web_search": true,
+    "anthropic_server_web_fetch": true
   }
 }
 ```
 
-`anthropic_reasoning_controls: true` and `prompt_caching: true` emit the tags
-required by their owning extensions. False or omission emits no tag.
+Each true value emits the tag required by its owning extension. False or
+omission emits no tag. Server-web capability flags advertise endpoint support;
+their separate enable settings remain false by default.
 
 The mapping does not:
 

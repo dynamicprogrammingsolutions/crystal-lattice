@@ -85,6 +85,17 @@ def test_ui_exposes_disabled_or_enabled_rich_toggle(monkeypatch) -> None:
     assert enabled["rich_ui"]["options"][1]["tone"] == "success"
 
 
+def test_config_and_ui_distinguish_client_search_from_server_search() -> None:
+    tool = ClaudeWebSearchTool()
+    schema = tool.get_config_schema()
+    element = tool.get_ui_elements({"gemini_api_key": "gemini-test"})[0]
+
+    assert schema["web_search_enabled"]["default"] is True
+    assert "client-executed" in schema["web_search_enabled"]["description"]
+    assert element["label"] == "Enable client web search (Gemini/Tavily)"
+    assert element["rich_ui"]["label"] == "Client web search"
+
+
 def test_anthropic_schema_converts_to_openai_chat_schema(tmp_path: Path) -> None:
     tool, state = _wrapper(
         tmp_path,

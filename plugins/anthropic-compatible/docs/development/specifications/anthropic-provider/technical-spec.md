@@ -25,6 +25,12 @@ AnthropicUsageExtension
 
 AnthropicPromptCachingExtension
   automatic cache configuration, UI, request shaping, selectable TTL
+
+AnthropicWebSearchExtension
+  basic server search controls, request descriptor, events, sources, citations
+
+AnthropicWebFetchExtension
+  basic server fetch controls, request descriptor, retrieval/citation metadata
 ```
 
 The provider remains functional without the extensions. The 010 bundle
@@ -32,7 +38,9 @@ registers five extensions, and tag/capability resolution decides which are
 active for a request.
 
 `AnthropicAttachmentsExtension`, portable cost estimation, and portable
-structured request errors are separate follow-ups.
+structured request errors are separate follow-ups. Server web search/fetch are
+defined by the linked
+[server web-tools refinement](../server-web-tools/index.md).
 
 ## Transport
 
@@ -280,9 +288,9 @@ with selectable TTL, reported cache usage, and selective hosted verification.
 
 ## Follow-up feature boundary
 
-Server web tools, fast mode/service tiers, higher-level native
-compaction/context-editing policy,
-Files/PDFs/citations, token counting, advanced server tools, image attachments,
-cost estimation, and portable request errors extend this package through
+Basic server web tools and higher-level native compaction/context-editing
+policy extend the baseline through linked package refinements. Fast
+mode/service tiers, Files/PDFs/citations, token counting, advanced server
+tools, image attachments, cost estimation, and portable request errors remain
 separate tasks. Each must update this specification or add a linked package
 refinement before implementation.

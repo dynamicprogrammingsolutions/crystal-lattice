@@ -29,11 +29,14 @@ The package currently provides:
   `AnthropicCompactionExtension`;
 - independent thinking-retention and tool-use context editing through
   `AnthropicContextEditingExtension`;
+- opt-in Anthropic server web search and web fetch through separate
+  capability-gated extensions, with bounded citations/sources/activity
+  metadata and reusable provider-native history;
 - local Ollama compatibility for discovery, text, streaming, tools, thinking,
   usage, duration/TPS, and reasoning-effort passthrough.
 
-Image attachments, OAuth, cost estimation, and server tools are not part of
-the current implementation.
+Image attachments, OAuth, cost estimation, and advanced server tools are not
+part of the current implementation.
 
 ## Installation
 
@@ -70,7 +73,9 @@ Example application configuration:
       "model": "<discovered model id>",
       "capabilities": {
         "anthropic_reasoning_controls": true,
-        "prompt_caching": true
+        "prompt_caching": true,
+        "anthropic_server_web_search": true,
+        "anthropic_server_web_fetch": true
       },
       "timeout": 300,
       "max_tokens": 4096
@@ -155,6 +160,20 @@ The official SDK remains the default for ordinary installations.
 The provider owns transport, native Messages history, cancellation, model
 discovery, and redacted request failures. It remains usable for plain text when
 all provider extensions are disabled.
+
+## Server web tools
+
+Official configurations can advertise optional server web search/fetch
+capabilities while leaving both tools disabled by default. The extensions use
+the supported basic direct-call descriptors, expose only upstream-supported
+controls, map bounded server activity/citations/sources into public metadata,
+and retain complete native result blocks for follow-up turns.
+
+These tools are independent from the client-executed Claude-compatible
+`WebSearch` and `WebFetch` tools. See
+[Anthropic server web tools](docs/server-web-tools.md) for configuration,
+version scope, result-size semantics, client/server selection, costs, and
+troubleshooting.
 
 ## Tools extension
 
