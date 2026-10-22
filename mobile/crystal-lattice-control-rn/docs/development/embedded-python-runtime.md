@@ -344,12 +344,15 @@ product guarantee.
 This bounded request background task is not evidence that a mobile-owned OAuth
 localhost listener can survive an external-browser sign-in or MFA interval.
 The iOS host has no durable listener background mode for that flow, and the
-Android app has no corresponding native listener service. Deterministic
-callback routing can prove opaque forwarding to a
-`session_action_callback`, but it cannot prove OS suspension behavior or an
-automatic secret-free return from the browser. Browser login is therefore not
-productized for mobile; Codex device code remains the supported mobile method.
-No embedded WebView or public callback relay is used.
+Android app has no corresponding native listener service. The embedded
+transport now exposes parity for the existing `session_action_callback`
+endpoint, and the app-level browser-auth controller can forward one opaque
+callback to the exact named connection and session. That routing evidence
+still cannot prove OS suspension behavior or an automatic secret-free return
+from the browser. Browser login is therefore not productized for mobile; Codex
+device code remains the supported mobile method. Embedded Python does not own
+a browser callback listener, and no embedded WebView or public callback relay
+is used.
 
 ## Focused verification
 

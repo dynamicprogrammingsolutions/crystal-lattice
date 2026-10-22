@@ -31,6 +31,7 @@ import Clipboard from "@react-native-clipboard/clipboard";
 import type {
   AgentBackend,
   ChatController as FrontendChatController,
+  SessionBrowserAuthElement,
   SessionNotification,
 } from "@crystal-lattice/frontend-sdk";
 import {
@@ -62,6 +63,7 @@ import {
   getDefaultPinnedConfigRichUiKeys,
   getTranscriptRangeControlPresentation,
   isSessionActionPlacedAt,
+  normalizeSessionBrowserAuthElements,
   normalizeSessionActionRichUiElements,
   planTranscriptRangeControlAction,
   resolveConfigRichUiMenuStateLabel,
@@ -187,6 +189,10 @@ import {
 } from "./transcriptRange";
 import { getMobileHeaderMaxPinnedActions } from "./responsiveHeaderActions";
 import { useHomeWorkspace } from "./HomeWorkspaceContext";
+import {
+  sessionBrowserAuthActionKey,
+  useSessionBrowserAuth,
+} from "./browserAuth/SessionBrowserAuthContext";
 
 interface SessionChatScreenProps {
   backend: AgentBackend | null;
@@ -1157,7 +1163,9 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
     useState<ComposerRichConfigControl | null>(null);
   const [activeRichSessionAction, setActiveRichSessionAction] =
     useState<SessionActionRichUiElement | null>(null);
-  const { actionsById, sessionListFields } = useApplicationPlugins();
+  const { actionsById, actionsByKey, sessionListFields } =
+    useApplicationPlugins();
+  const browserAuth = useSessionBrowserAuth();
 
   const listRef = useRef<MobileTranscriptListHandle | null>(null);
   const composerRef = useRef<ChatComposerHandle | null>(null);
@@ -1633,7 +1641,7 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
 
   // Session-scoped application UI elements (from /sessions/{id}/application/ui-schema)
   // These are config-aware and filter based on the session's agent config.
-  // Used ONLY for session_action and message_action in the chat context.
+  // Used only for session, message, and browser-auth UI in the chat context.
   // Do NOT combine with global application UI elements from useApplicationPlugins().
   const sessionAppUiElements = sessionAppUiSchemaState?.elements ?? [];
 
@@ -1666,6 +1674,29 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
         uiType: "message_action",
       }),
     [sessionAppUiElements, uiSchemaElements]
+  );
+
+  const visibleBrowserAuth = useMemo(
+    () =>
+      normalizeSessionBrowserAuthElements({
+        elements: sessionAppUiElements,
+        actionsByKey: actionsByKey ?? {},
+        context: currentSessionSummary ?? {
+          session_id: sessionId,
+          metadata: {},
+        },
+      }).elements,
+    [actionsByKey, currentSessionSummary, sessionAppUiElements, sessionId]
+  );
+  const browserAuthByActionKey = useMemo(
+    () =>
+      Object.fromEntries(
+        visibleBrowserAuth.map((element) => [
+          sessionBrowserAuthActionKey(element),
+          element,
+        ])
+      ) as Record<string, SessionBrowserAuthElement>,
+    [visibleBrowserAuth]
   );
 
   // const composerAttachmentElements: ComposerAttachmentUiElement[] = useMemo(() => {
@@ -2092,38 +2123,67 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
     attachmentsManageVisible,
   ]);
 
-  const pluginSessionActionDefs = useMemo(
-    () =>
-      headerSessionActions.map((el) => {
-        const richState = el.rich_ui
-          ? resolveSessionListRichActionState(
-              el as any,
-              currentSessionSummary ?? {
-                session_id: sessionId,
-                modified: 0,
-                preview: "",
-                metadata: {},
-              }
-            )
-          : null;
-        return {
-          key: el.id,
-          label: el.label,
-          iconName: (el as any).icon || "zap",
-          menuStateLabel:
-            richState?.kind === "toggle"
-              ? richState.active
-                ? "On"
-                : "Off"
-              : richState?.kind === "list"
-              ? richState.currentOption?.label
-              : undefined,
-          defaultPinned: false,
-          order: typeof el.order === "number" ? el.order : undefined,
-        };
-      }),
-    [currentSessionSummary, headerSessionActions, sessionId]
-  );
+  const pluginSessionActionDefs = useMemo(() => {
+    const ordinary = headerSessionActions.map((el) => {
+      const richState = el.rich_ui
+        ? resolveSessionListRichActionState(
+            el as any,
+            currentSessionSummary ?? {
+              session_id: sessionId,
+              modified: 0,
+              preview: "",
+              metadata: {},
+            }
+          )
+        : null;
+      return {
+        key: el.id,
+        label: el.label,
+        iconName: (el as any).icon || "zap",
+        menuStateLabel:
+          richState?.kind === "toggle"
+            ? richState.active
+              ? "On"
+              : "Off"
+            : richState?.kind === "list"
+            ? richState.currentOption?.label
+            : undefined,
+        defaultPinned: false,
+        order: typeof el.order === "number" ? el.order : undefined,
+      };
+    });
+    const browser = visibleBrowserAuth.map((element) => {
+      const flowIsActive =
+        browserAuth.snapshot.connectionId === connectionId &&
+        browserAuth.snapshot.sessionId === sessionId &&
+        browserAuth.snapshot.elementId === element.id &&
+        !["idle", "authenticated", "failed", "canceled", "expired"].includes(
+          browserAuth.snapshot.status
+        );
+      return {
+        key: sessionBrowserAuthActionKey(element),
+        label: element.label,
+        iconName: element.icon || "log-in",
+        menuStateLabel: flowIsActive
+          ? "In progress"
+          : !browserAuth.available
+          ? "Unavailable"
+          : undefined,
+        defaultPinned: false,
+        order: typeof element.order === "number" ? element.order : undefined,
+        testID: `session-browser-auth-${element.id}`,
+      };
+    });
+    return [...ordinary, ...browser];
+  }, [
+    browserAuth.available,
+    browserAuth.snapshot,
+    connectionId,
+    currentSessionSummary,
+    headerSessionActions,
+    sessionId,
+    visibleBrowserAuth,
+  ]);
   const sessionProgramActionDefs = useMemo(
     () => [
       ...ALL_SESSION_ACTIONS,
@@ -4230,6 +4290,16 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
       return;
     }
 
+    const browserAuthElement = browserAuthByActionKey[String(action)];
+    if (browserAuthElement && connectionId) {
+      await browserAuth.start({
+        connectionId,
+        sessionId,
+        element: browserAuthElement,
+      });
+      return;
+    }
+
     const pluginEl = headerSessionActions.find((el) => el.id === action);
     if (pluginEl) {
       refreshSessionContextInBackground();
@@ -5059,6 +5129,24 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
                 isActionDisabled={(action) => {
                   if (isLocalSessionActionKey(String(action))) {
                     return !homeWorkspaceHydrated || connectionId == null;
+                  }
+                  const browserAuthElement =
+                    browserAuthByActionKey[String(action)];
+                  if (browserAuthElement) {
+                    const flowIsActive = ![
+                      "idle",
+                      "authenticated",
+                      "failed",
+                      "canceled",
+                      "expired",
+                    ].includes(browserAuth.snapshot.status);
+                    return (
+                      !backend ||
+                      !connectionId ||
+                      !browserAuth.available ||
+                      browserAuthElement.disabled === true ||
+                      flowIsActive
+                    );
                   }
                   return (
                     runningHeaderActionIds.has(String(action)) ||

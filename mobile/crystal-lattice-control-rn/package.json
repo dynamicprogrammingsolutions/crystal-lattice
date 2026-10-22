@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "android": "react-native run-android --port 8082",
+    "browser-auth:fixture": "node scripts/run_browser_auth_fixture.js",
     "pod-install": "python3 scripts/prepare_ios_python_runtime.py && cd ios && pod install",
     "ios": "react-native run-ios",
     "ios:icons": "scripts/generate_ios_app_icons.sh",
@@ -27,6 +28,7 @@
     "detox:test:connections-settings:ios": "detox test -c ios.sim.release e2e/connectionsSettings.e2e.test.ts --cleanup",
     "detox:test:connections-settings:android": "scripts/prepare_android_detox_emulator.sh && detox test -c android.emu.e2e e2e/connectionsSettings.e2e.test.ts --cleanup",
     "detox:test:action-forms:ios": "detox test -c ios.sim.release e2e/actionForms.e2e.test.ts --cleanup",
+    "detox:test:browser-auth-native:ios": "detox test -c ios.sim.release e2e/browserAuthNative.e2e.test.ts --cleanup",
     "detox:test:action-forms:android": "scripts/prepare_android_detox_emulator.sh && detox test -c android.emu.e2e e2e/actionForms.e2e.test.ts --cleanup",
     "detox:test:transcript:ios": "detox test -c ios.sim.release e2e/transcriptScroll.e2e.test.ts --cleanup",
     "detox:test:transcript:android": "scripts/prepare_android_detox_emulator.sh && detox test -c android.emu.e2e e2e/transcriptScroll.e2e.test.ts --cleanup",

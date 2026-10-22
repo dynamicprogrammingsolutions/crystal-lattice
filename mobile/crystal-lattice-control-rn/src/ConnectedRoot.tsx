@@ -8,7 +8,12 @@ import React, {
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Feather';
-import type { AgentBackend, ConnectionRecord, Transport } from '@crystal-lattice/frontend-sdk';
+import type {
+  AgentBackend,
+  ConnectionRecord,
+  SessionBrowserAuthNativeAdapter,
+  Transport,
+} from '@crystal-lattice/frontend-sdk';
 import type { SessionsCache } from '../App';
 import type { DebugTimelineEntry } from './debugTimeline';
 import type { MessagesCache } from './cache/types';
@@ -35,9 +40,11 @@ import { HumanTimeTelemetryProvider } from './humanTimeTelemetry/HumanTimeTeleme
 import EmbeddedRuntimeSettingsModal from './embeddedRuntime/EmbeddedRuntimeSettingsModal';
 import type { EmbeddedRuntimePublicConfiguration } from './embeddedRuntime/embeddedPythonRuntime';
 import { ChatWorkspaceProvider } from '@crystal-lattice/frontend-sdk-react';
+import { SessionBrowserAuthProvider } from './browserAuth/SessionBrowserAuthContext';
 
 interface ConnectedRootProps {
   developmentSettings?: DevelopmentSettingsState;
+  browserAuthNativeAdapter?: SessionBrowserAuthNativeAdapter;
   backend: AgentBackend | null;
   transport: Transport | null;
   onDisconnect: () => void;
@@ -112,6 +119,7 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
   onAppendDebugTimelineEntry,
   onEmbeddedSettingsChanged,
   developmentSettings,
+  browserAuthNativeAdapter,
 }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -311,16 +319,25 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
 
   return (
     <View style={styles.container}>
-      <ApplicationPluginsProvider backend={backend} connectionId={activeConnectionId}>
-        <GlobalDisplayLayer
+      <SessionBrowserAuthProvider
+        connections={connections}
+        activeConnectionId={activeConnectionId}
+        backend={backend}
+        nativeAdapter={browserAuthNativeAdapter}
+      >
+        <ApplicationPluginsProvider
           backend={backend}
           connectionId={activeConnectionId}
         >
-        <HumanTimeTelemetryProvider
-          backend={backend}
-          connectionId={activeConnectionId}
-          activeSessionId={tab === 'messages' ? selectedSessionId : null}
-        >
+          <GlobalDisplayLayer
+            backend={backend}
+            connectionId={activeConnectionId}
+          >
+          <HumanTimeTelemetryProvider
+            backend={backend}
+            connectionId={activeConnectionId}
+            activeSessionId={tab === 'messages' ? selectedSessionId : null}
+          >
         <View style={styles.contentArea} testID="connected-root-content">
         <View
           testID="home-tab-content"
@@ -538,9 +555,10 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
           onRequestClose={() => setGlobalSettingsVisible(false)}
           onEmbeddedSettingsChanged={onEmbeddedSettingsChanged}
         />
-        </HumanTimeTelemetryProvider>
-        </GlobalDisplayLayer>
-      </ApplicationPluginsProvider>
+          </HumanTimeTelemetryProvider>
+          </GlobalDisplayLayer>
+        </ApplicationPluginsProvider>
+      </SessionBrowserAuthProvider>
 
       <ServerSettingsModal
         backend={backend}

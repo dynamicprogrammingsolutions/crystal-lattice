@@ -778,6 +778,129 @@ Because callback links require a frontend connection id, link-generating
 session actions should request it through generic action context mapping, such
 as a `param_map` entry from `$context.connectionId`.
 
+#### Session browser authentication (`session_browser_auth`)
+
+An application plugin can declare a complete browser-authentication workflow
+for a session with `ui_type: "session_browser_auth"`. This is a dedicated
+orchestration contract, not an ordinary action. Frontends that implement it
+must bind the declared UI-owned loopback receiver before invoking `start`,
+present the returned authorization URL with the declared system browser
+surface, poll the attempt through `foreground`, and forward the captured URL
+through the referenced `session_action_callback`.
+
+```python
+{
+    "ui_type": "session_browser_auth",
+    "id": "account_browser_login",
+    "label": "Sign in in browser",
+    "icon": "log-in",
+    "order": 20,
+    "start": {
+        "action_id": "login_start",
+        "fixed_params": {"method": "browser"},
+        "result_condition": {
+            "path": "auth_status.method",
+            "eq": "browser",
+        },
+    },
+    "authorization_url_path": "auth_status.verification_url",
+    "foreground": {
+        "attempt_id_path": "auth_status.login_id",
+        "state_path": "auth_status.state",
+        "expires_at_path": "auth_status.expires_at",
+        "pending_states": ["pending"],
+        "success_states": ["authenticated"],
+        "failure_states": ["failed"],
+        "cancelled_states": ["canceled"],
+        "expired_states": ["expired"],
+        "poll_interval_seconds": 0.5,
+        "status": {
+            "action_id": "check_status",
+            "attempt_param": "login_id",
+        },
+        "cancel": {
+            "action_id": "cancel_login",
+            "attempt_param": "login_id",
+        },
+    },
+    "callback": {
+        "plugin": "account_auth",
+        "element_id": "account_browser_callback",
+    },
+    "loopback_receiver": {
+        "owner": "ui",
+        "bind_host": "127.0.0.1",
+        "advertised_host": "localhost",
+        "ports": [1455, 1457],
+        "path": "/auth/callback",
+        "bind_before_start": True,
+        "redirect_uri_param": "redirect_uri",
+        "one_shot": True,
+    },
+    "presentation": {
+        "ios": {
+            "kind": "as_web_authentication_session",
+            "prefers_ephemeral": False,
+        },
+        "android": {
+            "kind": "custom_tabs",
+        },
+    },
+}
+```
+
+The `start`, `foreground.status`, and `foreground.cancel` application-action
+bindings default to the contributing plugin. Each may declare `plugin` to bind
+an action from another application plugin. `start.fixed_params` supplies
+static action inputs. `start.result_condition` prevents a frontend from
+presenting an authorization URL returned for another method or attempt. The
+receiver writes its exact advertised URI into the action input named by
+`redirect_uri_param`.
+
+The frontend SDK's `normalizeSessionBrowserAuthElements(...)` discovery helper
+accepts only elements whose complete contract validates. It also requires all
+three actions to exist and the callback reference to resolve to exactly one
+applicable, enabled `session_action_callback` whose bound action exists.
+Malformed, missing, ambiguous, or disabled bindings produce diagnostics and
+are not returned as browser-auth workflows.
+
+`foreground.expires_at_path` must resolve to the provider attempt's absolute
+expiry. The host-neutral `SessionBrowserAuthController` uses that value to
+bound polling, queued cancellation, and the one permitted in-memory opaque
+callback while the exact named connection reconnects. It never substitutes
+the focused connection, persists a flow, or requests navigation.
+
+The loopback contract is intentionally strict:
+
+- the UI owns the listener;
+- it binds `127.0.0.1` and advertises `localhost`;
+- ports are non-empty, unique, valid TCP ports;
+- the callback path is absolute and contains no query or fragment;
+- binding occurs before `start`;
+- only one callback is accepted.
+
+`session_browser_auth` is absent from ordinary action menus, command catalogs,
+and `/action`. A frontend without browser-auth orchestration support ignores
+the element as an unknown UI type. Keep device-code login as a separate
+ordinary `session_action` with fixed parameters rather than adding a method
+selector to either element:
+
+```python
+{
+    "ui_type": "session_action",
+    "id": "account_device_code_login",
+    "label": "Sign in using device code",
+    "action_id": "login_start",
+    "fixed_params": {"method": "device-code"},
+    "dialog": {"kind": "none"},
+}
+```
+
+The backend remains responsible for OAuth state, PKCE, token exchange, and
+credential persistence. The frontend treats the callback URL as opaque and
+invokes the referenced callback element; it never calls the callback action
+directly.
+
 ### Message actions (`ui_type == "message_action"`)
 
 Message-scoped actions displayed on individual message bubbles. Similar to `session_action` but with additional `$message.*` parameter mappings.
@@ -1600,6 +1723,10 @@ GET /sessions/{session_id}/application/ui-schema
 Returns session-contextual UI elements from application plugins. Used for:
 - `ui_type == "session_action"`: Session-scoped actions
 - `ui_type == "message_action"`: Message-scoped actions
+- `ui_type == "session_browser_auth"`: Validated browser-auth orchestration
+  declarations for capable frontends
+- `ui_type == "session_action_callback"`: Non-menu callback exposure
+  declarations resolved authoritatively by the callback endpoint
 
 Optional query parameter `?plugin=name` filters elements by plugin.
 

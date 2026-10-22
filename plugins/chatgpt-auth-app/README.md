@@ -39,9 +39,10 @@ exchanges the code, and closes the listener on every terminal outcome. The URL
 is always printed; a local interactive terminal may open it best-effort unless
 `--no-open` is supplied. No pasted callback/code flow is supported.
 
-Device code remains the production method for mobile, remote, and headless
-arrangements. It prints the verification URL and code while the plugin-owned
-worker polls. No public bridge callback relay or embedded WebView is used.
+Device code remains the production method for current mobile, remote, and
+headless arrangements. It prints the verification URL and code while the
+plugin-owned worker polls. No public bridge callback relay or embedded WebView
+is used.
 
 Both methods return only at authentication, failure, cancellation, or expiry.
 Ctrl-C requests cancellation for that exact attempt; a stale worker or
@@ -54,12 +55,18 @@ actions.
 
 ## Actions
 
-The plugin exposes session actions for OpenAI Responses sessions with
+The plugin exposes session UI for OpenAI Responses sessions with
 `auth_mode` set to `auto` or `chatgpt`:
 
-- **Sign in with ChatGPT**: selects browser (same-host only) or device-code
-  login. The visible session action defaults to device code for cross-device
-  safety.
+- **Sign in with ChatGPT in browser**: a `session_browser_auth` declaration
+  for frontends that implement UI-owned localhost reception and system-browser
+  orchestration. Mobile iOS has a simulator-verified primary implementation,
+  uses it in ordinary sessions when this backend-contributed element is
+  applicable, and has physical-device deterministic lifecycle evidence.
+  Hosted-provider acceptance remains pending.
+- **Sign in with ChatGPT using device code**: a separate ordinary
+  `session_action` with fixed `method=device-code`; it has no browser method
+  selector.
 - **Show ChatGPT login status**: returns the current login state.
 - **Show ChatGPT account status**: returns the account and current
   usage-limit status, plus estimated usage accumulated since the last usage
@@ -76,6 +83,14 @@ The plugin exposes session actions for OpenAI Responses sessions with
   zeroed-total row to the simplified usage summary CSV.
 - **Cancel ChatGPT login** / **Log out of ChatGPT**: login lifecycle
   controls.
+
+The browser start action accepts an optional UI-provided `redirect_uri` only
+when it is exactly `http://localhost:1455/auth/callback` or
+`http://localhost:1457/auth/callback`. That branch does not bind a Python
+listener; the applicable `session_action_callback` remains the only completion
+boundary. Omitting `redirect_uri` preserves the existing terminal and
+same-host behavior, including the plugin-owned listener and automatic
+cleanup.
 
 ## HTTPS and fixed runtimes
 

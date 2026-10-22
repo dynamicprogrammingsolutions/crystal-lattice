@@ -1,0 +1,63 @@
+# Session browser-auth orchestration
+
+The frontend SDK implements the host-neutral orchestration for validated
+`session_browser_auth` UI elements. It does not implement a browser or a
+localhost listener.
+
+Maintainer entry points:
+
+- `src/plugins/sessionBrowserAuth.ts`
+- `src/plugins/sessionBrowserAuthController.ts`
+- `src/backend/restBackend.ts`
+
+`normalizeSessionBrowserAuthElements(...)` validates the complete declaration,
+all start/status/cancel application-action bindings, and the referenced
+applicable `session_action_callback`. Ordinary session-action selectors do not
+include this UI type.
+
+`SessionBrowserAuthController` owns at most one in-memory flow. It:
+
+1. asks an injected native adapter to bind the declared receiver;
+2. validates the returned localhost URI;
+3. starts the action for the exact connection and session;
+4. passes the authorization URL directly to the adapter;
+5. polls with the declared attempt ID and terminal states;
+6. consumes one opaque callback URL from the adapter;
+7. invokes `executeSessionActionCallback(...)` for the declared callback
+   element and exact named connection/session;
+8. closes the adapter and retires callback memory on every terminal outcome.
+
+The public snapshot contains only safe flow identity, state, expiry, fixed
+messages, and fixed error codes. Authorization URLs and callback URLs are
+never included. The authorization URL remains a local variable only until
+presentation. An accepted callback may remain in one private in-memory slot
+while the exact connection is unavailable, never beyond the provider-declared
+expiry.
+
+After an uncertain callback transport result, reconnect first queries status.
+It retries the callback only if the attempt is still pending. Another
+connection is never substituted, and the controller requests no navigation or
+focus changes.
+
+Cancellation closes local resources immediately. If the named backend is
+unavailable, one attempt-scoped cancel remains in memory and is sent once when
+that connection returns before expiry. Removing the named connection cancels
+the local flow and drops queued callback data immediately. Controller teardown
+clears all flow and callback state; there is no persistence or process-recovery
+format.
+
+The native boundary is `SessionBrowserAuthNativeAdapter`. Mobile iOS supplies
+its Network.framework plus `ASWebAuthenticationSession` implementation whenever
+the native module is linked. Android and missing-module iOS builds inject the
+unavailable adapter. The backend-contributed `session_browser_auth` element,
+not native capability alone, controls ordinary session UI exposure.
+Deterministic tests may inject another adapter without changing the production
+protocol. Simulator evidence does not establish hosted-provider support.
+
+Focused verification:
+
+```bash
+npm --workspace @crystal-lattice/frontend-sdk test -- \
+  src/plugins/sessionBrowserAuth.test.ts \
+  src/plugins/sessionBrowserAuthController.test.ts
+```

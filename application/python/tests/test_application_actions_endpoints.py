@@ -611,7 +611,8 @@ def test_session_application_ui_schema_hides_chatgpt_actions_for_api_mode(
         session.session_id, app_instance=app
     )
     labels = {element.get("label") for element in resp["elements"]}
-    assert "Sign in with ChatGPT" not in labels
+    assert "Sign in with ChatGPT in browser" not in labels
+    assert "Sign in with ChatGPT using device code" not in labels
     assert "Show ChatGPT account status" not in labels
 
 
@@ -627,6 +628,21 @@ def test_session_application_ui_schema_shows_chatgpt_actions_for_auto_mode(
     resp = server_mod.get_session_application_ui_schema(
         session.session_id, app_instance=app
     )
-    labels = {element.get("label") for element in resp["elements"]}
-    assert "Sign in with ChatGPT" in labels
+    elements = resp["elements"]
+    labels = {element.get("label") for element in elements}
+    assert "Sign in with ChatGPT in browser" in labels
+    assert "Sign in with ChatGPT using device code" in labels
     assert "Show ChatGPT account status" in labels
+    browser = next(
+        element
+        for element in elements
+        if element.get("ui_type") == "session_browser_auth"
+    )
+    assert browser["start"]["fixed_params"] == {"method": "browser"}
+    device_code = next(
+        element
+        for element in elements
+        if element.get("id") == "chatgpt_auth_login_start"
+    )
+    assert device_code["ui_type"] == "session_action"
+    assert device_code["fixed_params"] == {"method": "device-code"}

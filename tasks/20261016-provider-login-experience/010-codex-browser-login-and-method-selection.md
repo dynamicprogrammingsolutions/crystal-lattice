@@ -348,8 +348,8 @@ the requirements.
 `session_browser_auth` is a dedicated browser workflow declaration. It binds:
 
 - a start action and its static parameters/mappings;
-- a status action, attempt-id mapping, pending/success/failure/cancelled/expired
-  states, and bounded polling;
+- a status action, attempt-id and absolute-expiry mappings,
+  pending/success/failure/cancelled/expired states, and bounded polling;
 - an attempt-scoped cancel action;
 - one existing applicable `session_action_callback` element;
 - one UI-owned loopback receiver declaration;
@@ -726,13 +726,25 @@ the capability-probe turn.
 - [x] Add decisive protocol, command, frontend, lifecycle, security,
   credential-consumer, and refresh evidence.
 - [x] Update maintained documentation.
-- [ ] Approve the materially amended `session_browser_auth` receiver contract,
+- [x] Approve the materially amended `session_browser_auth` receiver contract,
   listener primitive criteria, process-death semantics, and failure thresholds.
-- [ ] Split mobile presentation into one browser orchestration element and one
+- [x] Implement and document slice 1: provider-neutral
+  `session_browser_auth` validation/discovery, separate browser and fixed
+  device-code declarations, and the strictly allow-listed UI-provided
+  redirect branch without frontend or native orchestration.
+- [x] Split mobile presentation into one browser orchestration element and one
   ordinary device-code `session_action` with fixed `method=device-code`,
   without changing completed CLI/slash grammar or behavior.
-- [ ] Build and verify the iOS `ASWebAuthenticationSession` plus UI-owned
+- [x] Implement slices 2 and 3: host-neutral in-memory flow ownership, abstract
+  mobile adapter wiring, exact named callback/reconnect routing, and embedded
+  iOS callback-endpoint parity without native browser/listener modules.
+- [x] Build and verify the iOS `ASWebAuthenticationSession` plus UI-owned
   one-shot localhost harness without background execution time.
+- [x] Add and verify exact-original-port iOS foreground receiver recovery,
+  including callback retry and occupied-original-port terminal failure.
+- [x] Remove the temporary iOS rollout gate, expose linked native capability
+  to ordinary sessions, and verify the backend `session_browser_auth` element
+  remains the sole feature-exposure gate.
 - [ ] Run the full iOS simulator and physical-device lifecycle/security matrix;
   open the `SFSafariViewController` gate only after qualifying primary failure.
 - [ ] Build and verify the Android Custom Tabs plus UI-owned one-shot localhost
@@ -871,6 +883,207 @@ the capability-probe turn.
 
 ## Implementation Notes
 
+- 2026-10-20: Hosted ordinary-app acceptance passed on the signed iPhone 12
+  mini build. The complete Crystal Lattice app, launched without harness or
+  rollout arguments, connected over direct HTTP to an isolated minimal
+  backend. The session exposed browser login and device-code login as separate
+  backend-contributed UI elements. The user completed real ChatGPT browser
+  sign-in through `ASWebAuthenticationSession`; the phone-local callback
+  returned through the named callback element and saved owner-only credentials
+  on the backend. After a backend restart, the provider reloaded those
+  credentials, model discovery succeeded, and a `gpt-5.6-sol` request
+  completed from the mobile app. The first send attempts exposed omissions in
+  the ad hoc minimal test config: its application and provider credential
+  paths differed, then it omitted
+  `OpenAIResponsesChatGPTAuthFeature`. Aligning the isolated paths and loading
+  the same auth feature as the maintained default config fixed the test
+  runtime; the product configuration already includes that feature. Forced
+  token-refresh acceptance remains open, so the combined
+  reload/refresh/model-request checklist item remains incomplete.
+- 2026-10-20: The user approved ordinary iOS on-device browser login as a
+  product path and superseded the temporary `clcEnableIOSBrowserAuth` rollout
+  gate. Implementation began by making linked native-module availability the
+  production iOS capability condition while preserving Android and
+  missing-module unavailability. The backend-contributed applicable
+  `session_browser_auth` element remains the sole ordinary-session exposure
+  gate. The explicit native harness, exact-port foreground recovery,
+  device-code alternative, secret boundaries, process-death behavior, and
+  browser/listener security constraints remain unchanged. Hosted human sign-in
+  is the next manual checkpoint. Implementation removed the launch property
+  from app composition and AppDelegate forwarding; linked iOS modules now
+  create the production adapter directly, while Android and explicit
+  missing-module cases remain unavailable. Focused tests prove all three
+  availability states and prove that no browser action appears when the
+  backend omits `session_browser_auth`. The production RestAgentBackend
+  integration completed start and callback through the public backend path,
+  the rebuilt Release simulator app completed the real native
+  `ASWebAuthenticationSession` localhost flow, and the generic Debug device
+  build passed strict code-signature verification. No physical app launch or
+  hosted sign-in was performed for this decision.
+- 2026-10-20: The rebuilt foreground-recovery app completed its physical
+  checkpoint on the connected iPhone 12 mini running iOS 26.6.2. With the
+  manual-completion fixture reachable at the Mac's LAN address, the user left
+  the `ASWebAuthenticationSession` page open, switched to Mail for one minute,
+  returned to Crystal Lattice, selected **Complete sign-in**, and confirmed
+  the harness reached `completed`. Earlier runs during the same physical
+  checkpoint also confirmed normal completion, explicit browser-session
+  cancellation (`canceled`), Home/background/foreground completion,
+  lock/unlock completion, and completion after a five-minute foreground
+  interaction delay. The deterministic native suite separately proved actual
+  listener loss plus exact-original-port retry and occupied-original-port
+  terminal failure. Competing-auth-session, process-termination/relaunch,
+  physical port-conflict, duplicate/late-callback, and device-log/persisted
+  canary inspection remain open, so the full physical lifecycle/security
+  matrix is not complete. The later user-approved product-path decision
+  superseded the temporary rollout gate; hosted ordinary-app sign-in is now
+  the acceptance boundary.
+- 2026-10-20: Physical testing added an approved foreground-recovery
+  requirement for an active iOS localhost receiver. Implementation began at
+  the native lifecycle boundary: a ready listener is retained; a
+  failed/cancelled/missing listener may rebind on activation only to its
+  originally advertised port and callback path with the same in-memory flow
+  identity. Exact-port rebind failure is terminal and never attempts the
+  alternate approved port. Deterministic simulator fault injection is
+  simulator-only, launch-argument gated, and adds no React Native API. The
+  rebuilt physical checkpoint will switch to Mail for one minute, not five.
+- 2026-10-20: Exact-original-port foreground recovery is implemented and
+  simulator-verified. The native module observes activation without requesting
+  background time, retains an existing listener, and rebinds a
+  failed/cancelled/missing listener only to the flow's stored port and callback
+  path while retaining its flow id and lifetime bound. Rebind failure emits
+  safe terminal failure, closes the flow, and never tries the alternate port.
+  Simulator-only launch-argument fault injection deterministically proved a
+  callback refusal while backgrounded followed by successful retry after
+  foreground recovery, and proved failure with 1455 occupied while 1457
+  remained closed. The rebuilt Release simulator app passed all
+  eight native browser-auth scenarios. A final activation-order review armed
+  recovery before a delayed listener-state callback; both affected foreground
+  scenarios passed again afterward. Maintained physical instructions now use
+  the manual-completion fixture and a one-minute switch to Mail. The final
+  Release simulator build and generic Debug device build both passed, and the
+  generated device app passes strict code-signature verification. The rebuilt
+  physical-device checkpoint remains for the user; no app was installed or
+  launched on a device, and no hosted check or fallback implementation was
+  started.
+- 2026-10-20: The user authorized the iOS primary slice only. Implementation
+  began with a separate production React Native module using Network.framework
+  for the UI-owned one-shot loopback receiver and
+  `ASWebAuthenticationSession` with shared-session behavior. Android,
+  embedded-Python listener ownership, background execution, fallback browser
+  surfaces, public relays, and physical-device or hosted acceptance remain
+  outside this slice.
+- 2026-10-20: The iOS primary slice completed its deterministic simulator
+  checkpoint on the iPhone 17 Pro simulator running iOS 26.1. The local
+  `CrystalLatticeBrowserAuth` pod compiled in Debug and Release for simulator,
+  and the production adapter completed a real `ASWebAuthenticationSession`
+  redirect through the Network.framework listener on `127.0.0.1:1455`,
+  returned the fixed no-store response, emitted only callback-ready plus
+  opaque flow id, consumed the callback once in memory, and displayed no code
+  or state canaries. The first simulator attempt exposed duplicate
+  Network.framework port specification; the second exposed missing strong
+  ownership of the pre-ready flow. Both were corrected within the primary
+  design. The final Detox scenario passed. No embedded-Python listener,
+  background task/mode, `SFSafariViewController`, WebView, public relay,
+  Android implementation, physical-device run, or hosted provider login was
+  added or claimed. The full lifecycle/security matrix and physical-device
+  checkpoint remain open. Verification passed mobile TypeScript, five focused
+  mobile JS tests, 22 frontend contract/controller tests, CocoaPods
+  integration, Debug and Release simulator builds, strict Swift formatting,
+  and one real-native Detox completion scenario. The Release build initially
+  exposed an unrelated missing generated `react-native-syntax-highlighter`
+  artifact from the local scriptless dependency install; rebuilding that
+  dependency in `node_modules` allowed the unchanged app bundle to build.
+- 2026-10-20: Before ordinary-session exposure, the user required a temporary
+  explicit rollout/capability gate while retaining the deterministic native
+  harness. Mobile composition now defaults the iOS adapter gate off even when
+  the native module is linked. Only `clcEnableIOSBrowserAuth=true` or `"1"`
+  enables it for ordinary app sessions; the native harness opts in directly,
+  and Android remains unavailable. This is an internal composition control
+  with no browser-auth contract, callback boundary, persistence, navigation,
+  CLI, or slash-grammar change. Focused tests prove default-off, explicit iOS
+  enablement, and Android unavailability. The Release simulator build passed,
+  and the unchanged deterministic real-native harness passed through
+  `ASWebAuthenticationSession` and the localhost socket after the gate was
+  added. Its first post-build attempt timed out before `device.launchApp`
+  completed and never reached the browser flow; the immediate retry completed
+  the same scenario successfully. This automated gate verification did not
+  itself run a physical-device or hosted checkpoint.
+- 2026-10-20: The primary iOS happy path also completed on a physical
+  iPhone 12 mini running iOS 26.6.2. A signed development build was installed
+  over USB and launched with the deterministic authorize fixture at the Mac's
+  LAN address. `ASWebAuthenticationSession` redirected to the phone-local
+  `http://localhost:1455/auth/callback` receiver, dismissed directly, and the
+  harness reached `completed`, as confirmed by the user. This proves normal
+  physical-device completion without an app-return deep link, iOS background
+  execution request, embedded-Python listener, or fallback browser surface.
+  It does not complete the remaining denial/cancellation, delayed-MFA,
+  Home/background/foreground, lock/unlock, competing-auth-session,
+  process-termination, port-conflict, duplicate/late-callback, log/store
+  inspection, or hosted-provider checkpoints.
+- 2026-10-20: The deterministic native harness was extended through the
+  existing production adapter rather than a test-only native API. Simulator
+  evidence now covers the fixed no-store/no-reflection response, one-shot
+  closure, 1455-to-1457 fallback, Host rejection, non-GET rejection, the
+  16 KiB header bound, and the 10-second accepted-request timeout. Five
+  combined receiver/primary-browser scenarios passed in one run, followed by
+  the added non-GET scenario in a focused run.
+- 2026-10-20: The user approved slice 1 and authorized slices 2 and 3 only:
+  host-neutral frontend orchestration, mobile app-level memory ownership and
+  separate browser-auth UI wiring through an abstract native adapter, exact
+  named callback/reconnect behavior, and embedded iOS transport parity for the
+  existing callback endpoint. Native iOS/Android browser and listener modules
+  remain explicitly unstarted. Implementation began with no unresolved
+  material product decision; the controller adds the explicit expiry-result
+  path mechanically required by the already-approved rule that pending
+  callback memory never outlive the provider attempt.
+- 2026-10-20: Slices 2 and 3 completed without opening a material decision.
+  The frontend controller binds before start,
+  exposes no authorization/callback secrets in public state, routes only to
+  the recorded connection/session/callback element, reconciles uncertain
+  callback delivery before retry, queues at most one in-memory callback or
+  cancel until provider expiry, cancels on connection removal, and clears all
+  state on teardown. Mobile owns it above session navigation, renders browser
+  and device code as independent rows, and uses an unavailable production
+  adapter until native work is authorized. The embedded iOS transport now
+  mirrors the existing callback endpoint without owning a listener. A local
+  OAuth fixture completed browser login through the production FastAPI server,
+  `FetchTransport`, `RestAgentBackend`, callback-element resolver, token
+  exchange, and credential commit. Verification passed the complete frontend
+  SDK suite (56 files, 410 tests), ChatGPT plugin suite (35 passed, 2 manual
+  deselected), embedded mobile runtime suite (26), focused mobile component
+  and existing ConnectedRoot/session regressions (13), the real-backend mobile
+  integration (1), mobile and source-only SDK TypeScript checks, focused
+  application schema tests, Ruff, Black, and `git diff --check`. The local
+  mobile dependency checkout required a test-only Jest module mapping because
+  its git dependency lacked generated `dist` files; no manifest or lockfile
+  changed. Native modules, native lifecycle claims, bridge-backed callback
+  acceptance, and physical-device claims remain unstarted.
+- 2026-10-20: The user approved the concrete remaining-mobile implementation
+  plan and authorized only slice 1: the provider-neutral
+  `session_browser_auth` contract and validation/discovery, separate browser
+  and fixed device-code UI declarations, and a strictly allow-listed
+  UI-provided `redirect_uri` branch that leaves the existing plugin-owned
+  listener unchanged when omitted. Frontend orchestration and native iOS or
+  Android work remain unstarted.
+- 2026-10-20: Slice 1 completed without opening a material decision. The
+  frontend SDK exports the typed contract and rejects malformed receiver,
+  state, platform-presentation, action, or callback bindings while keeping the
+  new UI type out of ordinary session-action discovery. `chatgpt-auth-app`
+  preserves the exact CLI/slash method grammar, contributes independent
+  browser and fixed device-code declarations, accepts only exact
+  `http://localhost:1455/auth/callback` or `:1457` UI redirects, and skips its
+  listener only when one is supplied. A production callback-element test
+  completed the UI-owned branch through
+  `execute_session_action_callback(...)`; omission still passed the existing
+  real loopback-socket tests. Verification passed the complete frontend SDK
+  suite (55 files, 401 tests), ChatGPT plugin suite (35 passed, 2 manual
+  deselected), application action-endpoint file (16), focused terminal
+  inventory/command tests (4), source-only TypeScript strict checking, Ruff,
+  Black, and `git diff --check`. Package-wide TypeScript checking remains
+  blocked by existing test-fixture type errors outside this slice; focused
+  Pyright likewise reported the plugin's existing baseline errors and none in
+  the new redirect/UI paths. Frontend flow-controller and native platform work
+  remain unstarted.
 - 2026-10-19: Completed only the approved limited pre-sign-in capability
   probe. Each candidate used fresh in-memory OAuth state and PKCE
   verifier/challenge values, an independently constructed HTTP client with no

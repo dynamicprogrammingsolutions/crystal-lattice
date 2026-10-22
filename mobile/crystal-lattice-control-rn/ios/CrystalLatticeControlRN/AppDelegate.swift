@@ -34,7 +34,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       } ?? false
     let moduleName: String
     var initialProperties: [String: Any] = [:]
-    for name in ["clcChatOperationsBaseUrl", "clcChatOperationsSessions", "clcDisplayPreset"] {
+    for name in [
+      "clcChatOperationsBaseUrl",
+      "clcChatOperationsSessions",
+      "clcDisplayPreset",
+      "clcBrowserAuthAuthorizeUrl",
+      "clcBrowserAuthScenario",
+    ] {
       if let index = arguments.firstIndex(where: { $0 == "-\(name)" || $0 == name }),
          arguments.indices.contains(index + 1) {
         initialProperties[name] = arguments[index + 1]
@@ -42,6 +48,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     if initialProperties["clcChatOperationsBaseUrl"] != nil {
       moduleName = "MobileChatOperationsHarness"
+    } else if arguments.contains(where: {
+      $0 == "-clcBrowserAuthHarness" || $0 == "clcBrowserAuthHarness"
+    }) {
+      moduleName = "MobileBrowserAuthNativeHarness"
     } else if arguments.contains(where: {
       $0 == "-clcSessionListHarness" || $0 == "clcSessionListHarness"
     }) {

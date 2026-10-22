@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -202,6 +203,88 @@ def test_in_process_transport_session_request_flow(tmp_path: Path) -> None:
         )
     finally:
         module.shutdown_runtime()
+
+
+def test_embedded_transport_routes_session_action_callbacks_opaquely(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    module = load_runtime_module()
+    created = call(
+        module,
+        tmp_path,
+        "POST",
+        "/sessions",
+        {"agent_id": "local"},
+    )
+    session_id = created["session"]["session_id"]
+    callback_url = (
+        "http://localhost:1455/auth/callback"
+        "?code=callback-secret&state=state-secret"
+    )
+    captured: dict[str, object] = {}
+
+    def execute_callback(
+        target_session_id,
+        callback_element_id,
+        redirect_url,
+        *,
+        plugin_id=None,
+    ):
+        captured.update(
+            {
+                "session_id": target_session_id,
+                "callback_element_id": callback_element_id,
+                "redirect_url": redirect_url,
+                "plugin_id": plugin_id,
+            }
+        )
+        return SimpleNamespace(
+            plugin_id="chatgpt_auth",
+            action_id="complete_browser_login",
+            action_owner="application",
+            result={"message": "Browser login completed."},
+        )
+
+    assert module._runtime is not None
+    monkeypatch.setattr(
+        module._runtime.application,
+        "execute_session_action_callback",
+        execute_callback,
+    )
+
+    response = call(
+        module,
+        tmp_path,
+        "POST",
+        (
+            f"/sessions/{session_id}/action-callbacks/"
+            "chatgpt_browser_oauth_callback"
+        ),
+        {
+            "plugin": "chatgpt_auth",
+            "redirect_url": callback_url,
+        },
+    )
+
+    assert captured == {
+        "session_id": session_id,
+        "callback_element_id": "chatgpt_browser_oauth_callback",
+        "redirect_url": callback_url,
+        "plugin_id": "chatgpt_auth",
+    }
+    assert response == {
+        "status": "ok",
+        "plugin": "chatgpt_auth",
+        "action_id": "complete_browser_login",
+        "action_owner": "application",
+        "callback_element_id": "chatgpt_browser_oauth_callback",
+        "result": {"message": "Browser login completed."},
+    }
+    serialized = json.dumps(response)
+    assert "callback-secret" not in serialized
+    assert "state-secret" not in serialized
+    module.shutdown_runtime()
 
 
 @pytest.mark.parametrize("route", ["send", "send_message"])

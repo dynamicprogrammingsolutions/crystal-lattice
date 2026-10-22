@@ -709,6 +709,78 @@ def _execute_action_response(
     }
 
 
+def _execute_action_callback_response(
+    application: AgentApplication,
+    session_id: str,
+    callback_element_id: str,
+    body: dict[str, Any],
+) -> dict[str, Any]:
+    plugin_id = body.get("plugin")
+    redirect_url = body.get("redirect_url")
+    try:
+        if not isinstance(redirect_url, str) or not redirect_url:
+            raise ValueError("redirect_url must be a non-empty string")
+        executed = application.execute_session_action_callback(
+            session_id,
+            callback_element_id,
+            redirect_url,
+            plugin_id=plugin_id if "plugin" in body else None,
+        )
+        return {
+            "status": "ok",
+            "plugin": executed.plugin_id,
+            "action_id": executed.action_id,
+            "action_owner": executed.action_owner,
+            "callback_element_id": callback_element_id,
+            "result": executed.result,
+        }
+    except AgentApplication._ApplicationActionResolutionError as error:
+        return {
+            "status": "error",
+            "plugin": plugin_id,
+            "callback_element_id": callback_element_id,
+            "error_type": getattr(error, "error_type", "unknown_callback"),
+            "message": str(error),
+            "details": getattr(error, "details", {}) or {},
+        }
+    except AgentApplication._ApplicationActionValidationError as error:
+        return {
+            "status": "error",
+            "plugin": plugin_id,
+            "callback_element_id": callback_element_id,
+            "error_type": "validation",
+            "message": str(error),
+            "details": getattr(error, "details", {}) or {},
+        }
+    except KeyError as error:
+        return {
+            "status": "error",
+            "plugin": plugin_id,
+            "callback_element_id": callback_element_id,
+            "error_type": "not_found",
+            "message": str(error),
+            "details": {},
+        }
+    except ValueError as error:
+        return {
+            "status": "error",
+            "plugin": plugin_id,
+            "callback_element_id": callback_element_id,
+            "error_type": "validation",
+            "message": str(error),
+            "details": {},
+        }
+    except Exception:
+        return {
+            "status": "error",
+            "plugin": plugin_id,
+            "callback_element_id": callback_element_id,
+            "error_type": "internal",
+            "message": "Session action callback failed",
+            "details": {},
+        }
+
+
 def _handle_session_request(
     runtime: MobileRuntime,
     method: str,
@@ -1056,6 +1128,17 @@ def _handle_session_request(
                 application,
                 body,
                 session_id=session_id,
+            ),
+        )
+
+    if len(tail) == 2 and tail[0] == "action-callbacks" and method == "POST":
+        return _response(
+            200,
+            _execute_action_callback_response(
+                application,
+                session_id,
+                tail[1],
+                body,
             ),
         )
 
