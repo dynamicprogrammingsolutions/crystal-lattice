@@ -17,6 +17,7 @@ import Icon from "react-native-vector-icons/Feather";
 import type {
   AgentBackend,
   ConnectionRecord,
+  SessionBrowserAuthNativeAdapter,
   Transport,
 } from "@crystal-lattice/frontend-sdk";
 import type { SessionsCache } from "../App";
@@ -46,9 +47,11 @@ import EmbeddedRuntimeSettingsModal from "./embeddedRuntime/EmbeddedRuntimeSetti
 import type { EmbeddedRuntimePublicConfiguration } from "./embeddedRuntime/embeddedPythonRuntime";
 import { ChatWorkspaceProvider } from "@crystal-lattice/frontend-sdk-react";
 import { DEFAULT_TRANSCRIPT_ANCHOR_STRATEGY } from "./transcriptAnchorStrategy";
+import { SessionBrowserAuthProvider } from "./browserAuth/SessionBrowserAuthContext";
 
 interface ConnectedRootProps {
   developmentSettings?: DevelopmentSettingsState;
+  browserAuthNativeAdapter?: SessionBrowserAuthNativeAdapter;
   backend: AgentBackend | null;
   transport: Transport | null;
   onDisconnect: () => void;
@@ -126,6 +129,7 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
   onAppendDebugTimelineEntry,
   onEmbeddedSettingsChanged,
   developmentSettings,
+  browserAuthNativeAdapter,
 }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -336,271 +340,286 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
 
   return (
     <View style={styles.container}>
-      <ApplicationPluginsProvider
+      <SessionBrowserAuthProvider
+        connections={connections}
+        activeConnectionId={activeConnectionId}
         backend={backend}
-        connectionId={activeConnectionId}
+        nativeAdapter={browserAuthNativeAdapter}
       >
-        <GlobalDisplayLayer backend={backend} connectionId={activeConnectionId}>
-          <HumanTimeTelemetryProvider
+        <ApplicationPluginsProvider
+          backend={backend}
+          connectionId={activeConnectionId}
+        >
+          <GlobalDisplayLayer
             backend={backend}
             connectionId={activeConnectionId}
-            activeSessionId={tab === "messages" ? selectedSessionId : null}
           >
-            <View style={styles.contentArea} testID="connected-root-content">
-              <View
-                testID="home-tab-content"
-                style={[
-                  styles.connectionsTabContainer,
-                  tab !== "home" && { display: "none" },
-                ]}
-              >
-                <HomeScreen
-                  renderConnectionSection={(onCollapse) => (
-                    <HomeConnectionsSection
-                      connections={connections}
-                      loading={connectionsLoading}
-                      activeConnectionId={activeConnectionId}
-                      transport={transport}
-                      onConnectionCardPress={(record) => {
-                        navigationIntentRef.current += 1;
-                        setTab("sessions");
-                        if (
-                          record.id !== activeConnectionId ||
-                          transport === null
-                        ) {
+            <HumanTimeTelemetryProvider
+              backend={backend}
+              connectionId={activeConnectionId}
+              activeSessionId={tab === "messages" ? selectedSessionId : null}
+            >
+              <View style={styles.contentArea} testID="connected-root-content">
+                <View
+                  testID="home-tab-content"
+                  style={[
+                    styles.connectionsTabContainer,
+                    tab !== "home" && { display: "none" },
+                  ]}
+                >
+                  <HomeScreen
+                    renderConnectionSection={(onCollapse) => (
+                      <HomeConnectionsSection
+                        connections={connections}
+                        loading={connectionsLoading}
+                        activeConnectionId={activeConnectionId}
+                        transport={transport}
+                        onConnectionCardPress={(record) => {
+                          navigationIntentRef.current += 1;
+                          setTab("sessions");
+                          if (
+                            record.id !== activeConnectionId ||
+                            transport === null
+                          ) {
+                            void onSelectConnectionRecord(record);
+                          }
+                        }}
+                        onOpenConnection={(record) => {
                           void onSelectConnectionRecord(record);
+                        }}
+                        onNewSession={(record) => {
+                          void handleNewConnectionSession(record);
+                        }}
+                        onNewConnection={onNewConnectionRequested}
+                        onOpenServerSettings={() =>
+                          setServerSettingsVisible(true)
                         }
-                      }}
-                      onOpenConnection={(record) => {
-                        void onSelectConnectionRecord(record);
-                      }}
-                      onNewSession={(record) => {
-                        void handleNewConnectionSession(record);
-                      }}
-                      onNewConnection={onNewConnectionRequested}
-                      onOpenServerSettings={() =>
-                        setServerSettingsVisible(true)
-                      }
-                      onDisconnect={onDisconnect}
-                      onDeleteConnection={onDeleteConnectionRecord}
-                      onCollapse={onCollapse}
-                    />
-                  )}
-                  connections={connections}
-                  sessionsCache={sessionsCache}
-                  statusesByConnection={statusesByConnection}
-                  onOpenGlobalSettings={() => setGlobalSettingsVisible(true)}
-                  onOpenDevelopmentSettings={
-                    developmentSettings
-                      ? () => setDevelopmentSettingsVisible(true)
-                      : undefined
-                  }
-                  onOpenEmbeddedSettings={
-                    Platform.OS === "ios"
-                      ? () => setEmbeddedSettingsVisible(true)
-                      : undefined
-                  }
-                  onNewConnection={() => {
-                    navigationIntentRef.current += 1;
-                    onNewConnectionRequested();
-                  }}
-                  onSelectSession={(connectionId, sessionId) => {
-                    void handleSelectHomeSession(connectionId, sessionId);
-                  }}
-                />
-              </View>
+                        onDisconnect={onDisconnect}
+                        onDeleteConnection={onDeleteConnectionRecord}
+                        onCollapse={onCollapse}
+                      />
+                    )}
+                    connections={connections}
+                    sessionsCache={sessionsCache}
+                    statusesByConnection={statusesByConnection}
+                    onOpenGlobalSettings={() => setGlobalSettingsVisible(true)}
+                    onOpenDevelopmentSettings={
+                      developmentSettings
+                        ? () => setDevelopmentSettingsVisible(true)
+                        : undefined
+                    }
+                    onOpenEmbeddedSettings={
+                      Platform.OS === "ios"
+                        ? () => setEmbeddedSettingsVisible(true)
+                        : undefined
+                    }
+                    onNewConnection={() => {
+                      navigationIntentRef.current += 1;
+                      onNewConnectionRequested();
+                    }}
+                    onSelectSession={(connectionId, sessionId) => {
+                      void handleSelectHomeSession(connectionId, sessionId);
+                    }}
+                  />
+                </View>
 
-              {/* Sessions tab content (kept mounted, visibility toggled) */}
-              <View
-                testID="sessions-tab-content"
-                style={[
-                  styles.connectionsTabContainer,
-                  tab !== "sessions" && { display: "none" },
-                ]}
-              >
-                {(() => {
-                  const connectionId = activeConnectionId;
-                  const cacheEntry = connectionId
-                    ? sessionsCache[connectionId] ?? null
-                    : null;
-
-                  if (!backend && !cacheEntry) {
-                    return (
-                      <View style={styles.placeholderContainer}>
-                        <Text style={styles.placeholderText}>
-                          No sessions loaded yet. Open a connection from Home to
-                          connect to a server.
-                        </Text>
-                      </View>
-                    );
-                  }
-
-                  return (
-                    <SessionsScreen
-                      backend={backend}
-                      connectionId={connectionId}
-                      connectionName={activeConnectionName}
-                      cachedSessions={cacheEntry?.sessions ?? null}
-                      lastLoadedAt={cacheEntry?.lastLoadedAt ?? null}
-                      isActive={tab === "sessions"}
-                      onUpdateCache={handleUpdateSessionSummaries}
-                      onSelectSession={handleSelectSession}
-                      requestStatuses={
-                        connectionId
-                          ? statusesByConnection[connectionId] ?? {}
-                          : {}
-                      }
-                      newSessionRequestToken={newSessionRequestToken}
-                      onNewSessionRequestHandled={(token) => {
-                        setNewSessionRequestToken((current) =>
-                          current === token ? 0 : current
-                        );
-                      }}
-                    />
-                  );
-                })()}
-              </View>
-
-              {/* Messages tab content (kept mounted, visibility toggled) */}
-              <View
-                testID="messages-tab-content"
-                style={[
-                  styles.connectionsTabContainer,
-                  tab !== "messages" && { display: "none" },
-                ]}
-              >
-                {selectedSessionId ? (
-                  (() => {
+                {/* Sessions tab content (kept mounted, visibility toggled) */}
+                <View
+                  testID="sessions-tab-content"
+                  style={[
+                    styles.connectionsTabContainer,
+                    tab !== "sessions" && { display: "none" },
+                  ]}
+                >
+                  {(() => {
                     const connectionId = activeConnectionId;
-                    const bySession = connectionId
-                      ? messagesCache[connectionId] ?? {}
-                      : {};
-                    const cacheEntry =
-                      connectionId && selectedSessionId
-                        ? bySession[selectedSessionId] ?? null
-                        : null;
-
-                    const sessionsEntry = connectionId
+                    const cacheEntry = connectionId
                       ? sessionsCache[connectionId] ?? null
                       : null;
-                    const sessionSummary: SessionSummary | null =
-                      sessionsEntry?.sessions
-                        ? sessionsEntry.sessions.find(
-                            (s) => s.session_id === selectedSessionId
-                          ) ?? null
-                        : null;
 
                     if (!backend && !cacheEntry) {
                       return (
                         <View style={styles.placeholderContainer}>
                           <Text style={styles.placeholderText}>
-                            No messages loaded yet. Connect to a server to load
-                            this session.
+                            No sessions loaded yet. Open a connection from Home
+                            to connect to a server.
                           </Text>
                         </View>
                       );
                     }
 
                     return (
-                      <SessionChatScreen
-                        key={selectedSessionId}
+                      <SessionsScreen
                         backend={backend}
                         connectionId={connectionId}
-                        isActive={tab === "messages"}
-                        sessionId={selectedSessionId}
-                        sessionSummary={sessionSummary}
-                        cachedMessages={cacheEntry?.messages ?? null}
+                        connectionName={activeConnectionName}
+                        cachedSessions={cacheEntry?.sessions ?? null}
                         lastLoadedAt={cacheEntry?.lastLoadedAt ?? null}
-                        cachedEventsCursorId={
-                          cacheEntry?.eventsCursorId ??
-                          cacheEntry?.cursorEventId ??
-                          null
+                        isActive={tab === "sessions"}
+                        onUpdateCache={handleUpdateSessionSummaries}
+                        onSelectSession={handleSelectSession}
+                        requestStatuses={
+                          connectionId
+                            ? statusesByConnection[connectionId] ?? {}
+                            : {}
                         }
-                        cachedActiveRequestId={
-                          cacheEntry?.activeRequestId ?? null
-                        }
-                        initialComposeText={cacheEntry?.composeText ?? ""}
-                        initialScrollAnchor={cacheEntry?.scrollAnchor ?? null}
-                        initialRangeStartText={
-                          cacheEntry?.rangeStartText ??
-                          DEFAULT_MOBILE_TRANSCRIPT_RANGE.startText
-                        }
-                        initialRangeEndText={
-                          cacheEntry?.rangeEndText ??
-                          DEFAULT_MOBILE_TRANSCRIPT_RANGE.endText
-                        }
-                        transcriptAnchorStrategy={
-                          developmentSettings?.transcriptAnchorStrategy ??
-                          DEFAULT_TRANSCRIPT_ANCHOR_STRATEGY
-                        }
-                        onUpdateCache={handleUpdateMessagesCache}
-                        onUpdateSessionSummaries={(sessions) => {
-                          if (connectionId) {
-                            onUpdateSessionsCache(connectionId, sessions);
-                          }
+                        newSessionRequestToken={newSessionRequestToken}
+                        onNewSessionRequestHandled={(token) => {
+                          setNewSessionRequestToken((current) =>
+                            current === token ? 0 : current
+                          );
                         }}
-                        onBack={() => {
-                          navigationIntentRef.current += 1;
-                          setTab("sessions");
-                        }}
-                        onNavigateToSession={(sessionId) => {
-                          navigationIntentRef.current += 1;
-                          setSelectedSessionId(sessionId);
-                          setTab("messages");
-                        }}
-                        onSaveComposeText={(composeText) => {
-                          const connectionId = activeConnectionId;
-                          if (connectionId) {
-                            onSaveMessagesComposeText(
-                              connectionId,
-                              selectedSessionId,
-                              composeText
-                            );
-                          }
-                        }}
-                        onSaveScrollAnchor={(scrollAnchor) => {
-                          const connectionId = activeConnectionId;
-                          if (connectionId) {
-                            onSaveMessagesScrollAnchor(
-                              connectionId,
-                              selectedSessionId,
-                              scrollAnchor
-                            );
-                          }
-                        }}
-                        onSaveHistoryRange={(rangeStartText, rangeEndText) => {
-                          const connectionId = activeConnectionId;
-                          if (connectionId) {
-                            onSaveMessagesHistoryRange(
-                              connectionId,
-                              selectedSessionId,
-                              rangeStartText,
-                              rangeEndText
-                            );
-                          }
-                        }}
-                        debugTimeline={debugTimeline}
-                        onAppendDebugTimelineEntry={onAppendDebugTimelineEntry}
                       />
                     );
-                  })()
-                ) : (
-                  <View style={styles.placeholderContainer}>
-                    <Text style={styles.placeholderText}>
-                      Select a session from the Sessions tab.
-                    </Text>
-                  </View>
-                )}
+                  })()}
+                </View>
+
+                {/* Messages tab content (kept mounted, visibility toggled) */}
+                <View
+                  testID="messages-tab-content"
+                  style={[
+                    styles.connectionsTabContainer,
+                    tab !== "messages" && { display: "none" },
+                  ]}
+                >
+                  {selectedSessionId ? (
+                    (() => {
+                      const connectionId = activeConnectionId;
+                      const bySession = connectionId
+                        ? messagesCache[connectionId] ?? {}
+                        : {};
+                      const cacheEntry =
+                        connectionId && selectedSessionId
+                          ? bySession[selectedSessionId] ?? null
+                          : null;
+
+                      const sessionsEntry = connectionId
+                        ? sessionsCache[connectionId] ?? null
+                        : null;
+                      const sessionSummary: SessionSummary | null =
+                        sessionsEntry?.sessions
+                          ? sessionsEntry.sessions.find(
+                              (s) => s.session_id === selectedSessionId
+                            ) ?? null
+                          : null;
+
+                      if (!backend && !cacheEntry) {
+                        return (
+                          <View style={styles.placeholderContainer}>
+                            <Text style={styles.placeholderText}>
+                              No messages loaded yet. Connect to a server to
+                              load this session.
+                            </Text>
+                          </View>
+                        );
+                      }
+
+                      return (
+                        <SessionChatScreen
+                          key={selectedSessionId}
+                          backend={backend}
+                          connectionId={connectionId}
+                          isActive={tab === "messages"}
+                          sessionId={selectedSessionId}
+                          sessionSummary={sessionSummary}
+                          cachedMessages={cacheEntry?.messages ?? null}
+                          lastLoadedAt={cacheEntry?.lastLoadedAt ?? null}
+                          cachedEventsCursorId={
+                            cacheEntry?.eventsCursorId ??
+                            cacheEntry?.cursorEventId ??
+                            null
+                          }
+                          cachedActiveRequestId={
+                            cacheEntry?.activeRequestId ?? null
+                          }
+                          initialComposeText={cacheEntry?.composeText ?? ""}
+                          initialScrollAnchor={cacheEntry?.scrollAnchor ?? null}
+                          initialRangeStartText={
+                            cacheEntry?.rangeStartText ??
+                            DEFAULT_MOBILE_TRANSCRIPT_RANGE.startText
+                          }
+                          initialRangeEndText={
+                            cacheEntry?.rangeEndText ??
+                            DEFAULT_MOBILE_TRANSCRIPT_RANGE.endText
+                          }
+                          transcriptAnchorStrategy={
+                            developmentSettings?.transcriptAnchorStrategy ??
+                            DEFAULT_TRANSCRIPT_ANCHOR_STRATEGY
+                          }
+                          onUpdateCache={handleUpdateMessagesCache}
+                          onUpdateSessionSummaries={(sessions) => {
+                            if (connectionId) {
+                              onUpdateSessionsCache(connectionId, sessions);
+                            }
+                          }}
+                          onBack={() => {
+                            navigationIntentRef.current += 1;
+                            setTab("sessions");
+                          }}
+                          onNavigateToSession={(sessionId) => {
+                            navigationIntentRef.current += 1;
+                            setSelectedSessionId(sessionId);
+                            setTab("messages");
+                          }}
+                          onSaveComposeText={(composeText) => {
+                            const connectionId = activeConnectionId;
+                            if (connectionId) {
+                              onSaveMessagesComposeText(
+                                connectionId,
+                                selectedSessionId,
+                                composeText
+                              );
+                            }
+                          }}
+                          onSaveScrollAnchor={(scrollAnchor) => {
+                            const connectionId = activeConnectionId;
+                            if (connectionId) {
+                              onSaveMessagesScrollAnchor(
+                                connectionId,
+                                selectedSessionId,
+                                scrollAnchor
+                              );
+                            }
+                          }}
+                          onSaveHistoryRange={(
+                            rangeStartText,
+                            rangeEndText
+                          ) => {
+                            const connectionId = activeConnectionId;
+                            if (connectionId) {
+                              onSaveMessagesHistoryRange(
+                                connectionId,
+                                selectedSessionId,
+                                rangeStartText,
+                                rangeEndText
+                              );
+                            }
+                          }}
+                          debugTimeline={debugTimeline}
+                          onAppendDebugTimelineEntry={
+                            onAppendDebugTimelineEntry
+                          }
+                        />
+                      );
+                    })()
+                  ) : (
+                    <View style={styles.placeholderContainer}>
+                      <Text style={styles.placeholderText}>
+                        Select a session from the Sessions tab.
+                      </Text>
+                    </View>
+                  )}
+                </View>
               </View>
-            </View>
-            <GlobalSettingsModal
-              visible={globalSettingsVisible}
-              onRequestClose={() => setGlobalSettingsVisible(false)}
-              onEmbeddedSettingsChanged={onEmbeddedSettingsChanged}
-            />
-          </HumanTimeTelemetryProvider>
-        </GlobalDisplayLayer>
-      </ApplicationPluginsProvider>
+              <GlobalSettingsModal
+                visible={globalSettingsVisible}
+                onRequestClose={() => setGlobalSettingsVisible(false)}
+                onEmbeddedSettingsChanged={onEmbeddedSettingsChanged}
+              />
+            </HumanTimeTelemetryProvider>
+          </GlobalDisplayLayer>
+        </ApplicationPluginsProvider>
+      </SessionBrowserAuthProvider>
 
       <ServerSettingsModal
         backend={backend}

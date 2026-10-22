@@ -263,6 +263,36 @@ export type {
   ActionDeepLinkRoutingResult,
 } from "./plugins/actionDeepLinkRouting";
 export type {
+  SessionBrowserAuthActionBinding,
+  SessionBrowserAuthAttemptBinding,
+  SessionBrowserAuthCallbackBinding,
+  SessionBrowserAuthDiagnostic,
+  SessionBrowserAuthElement,
+  SessionBrowserAuthForeground,
+  SessionBrowserAuthLoopbackReceiver,
+  SessionBrowserAuthNormalizationOptions,
+  SessionBrowserAuthNormalizationResult,
+  SessionBrowserAuthPresentation,
+  SessionBrowserAuthStartBinding,
+} from "./plugins/sessionBrowserAuth";
+export {
+  normalizeSessionBrowserAuthElements,
+} from "./plugins/sessionBrowserAuth";
+export type {
+  PreparedSessionBrowserAuthReceiver,
+  SessionBrowserAuthControllerOptions,
+  SessionBrowserAuthFlowSnapshot,
+  SessionBrowserAuthFlowStatus,
+  SessionBrowserAuthNativeAdapter,
+  SessionBrowserAuthNativeAvailability,
+  SessionBrowserAuthNativeEvent,
+  StartSessionBrowserAuthOptions,
+} from "./plugins/sessionBrowserAuthController";
+export {
+  SessionBrowserAuthController,
+  UnavailableSessionBrowserAuthNativeAdapter,
+} from "./plugins/sessionBrowserAuthController";
+export type {
   ActionDisplayHost,
   ActionDisplaySurface,
 } from "./plugins/actionDisplayPolicy";

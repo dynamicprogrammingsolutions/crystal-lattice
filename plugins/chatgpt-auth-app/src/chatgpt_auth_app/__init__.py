@@ -60,6 +60,18 @@ def _normalize_login_method(value: Any) -> str:
     raise ValueError("method must be browser or device-code")
 
 
+def _normalize_ui_browser_redirect_uri(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    allowed = {
+        f"http://localhost:{port}{_BROWSER_CALLBACK_PATH}"
+        for port in _DEFAULT_BROWSER_CALLBACK_PORTS
+    }
+    if not isinstance(value, str) or value not in allowed:
+        raise ValueError("redirect_uri must be an approved Codex localhost callback")
+    return value
+
+
 def _verified_ssl_context() -> ssl.SSLContext:
     try:
         import certifi
@@ -318,7 +330,7 @@ class ChatGPTAuthAppPlugin:
         ]
         if not self._should_show_session_actions(config, tags):
             return command_elements
-        return [
+        session_elements: List[Dict[str, Any]] = [
             *command_elements,
             {
                 "ui_type": "slash_command",
@@ -342,91 +354,137 @@ class ChatGPTAuthAppPlugin:
                     },
                 },
             },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_login_start",
-                "label": "Sign in with ChatGPT",
-                "icon": "log-in",
-                "order": 5,
+        ]
+        if browser_enabled:
+            session_elements.append(self._session_browser_auth_element())
+        session_elements.extend(
+            [
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_login_start",
+                    "label": "Sign in with ChatGPT using device code",
+                    "icon": "key",
+                    "order": 5,
+                    "action_id": "login_start",
+                    "fixed_params": {"method": "device-code"},
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action_callback",
+                    "id": "chatgpt_browser_oauth_callback",
+                    "label": "Complete ChatGPT browser login",
+                    "action_id": "complete_browser_login",
+                    "param_map": {"redirect_url": "$callback.redirect_url"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_check_status",
+                    "label": "Show ChatGPT login status",
+                    "icon": "shield",
+                    "order": 6,
+                    "action_id": "check_status",
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_show_account_status",
+                    "label": "Show ChatGPT account status",
+                    "icon": "gauge",
+                    "order": 7,
+                    "action_id": "show_account_status",
+                    "param_map": {"session_id": "$session.session_id"},
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_show_usage_report",
+                    "label": "Show ChatGPT usage report",
+                    "icon": "bar-chart",
+                    "order": 8,
+                    "action_id": "show_usage_report",
+                    "param_map": {"session_id": "$session.session_id"},
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_reset_usage_tracking",
+                    "label": "Reset ChatGPT usage tracking",
+                    "icon": "rotate-ccw",
+                    "order": 9,
+                    "action_id": "reset_usage_tracking",
+                    "param_map": {"session_id": "$session.session_id"},
+                    "dialog": {
+                        "kind": "confirm",
+                        "title": "Reset usage tracking",
+                        "message": (
+                            "Append a reset marker so usage totals start from now? "
+                            "Previous journal history stays inspectable."
+                        ),
+                    },
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_cancel_login",
+                    "label": "Cancel ChatGPT login",
+                    "icon": "x-circle",
+                    "order": 10,
+                    "action_id": "cancel_login",
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_logout",
+                    "label": "Log out of ChatGPT",
+                    "icon": "log-out",
+                    "order": 11,
+                    "action_id": "logout",
+                    "dialog": {"kind": "none"},
+                },
+            ]
+        )
+        return session_elements
+
+    def _session_browser_auth_element(self) -> Dict[str, Any]:
+        return {
+            "ui_type": "session_browser_auth",
+            "id": "chatgpt_auth_browser_login",
+            "label": "Sign in with ChatGPT in browser",
+            "icon": "log-in",
+            "order": 4,
+            "start": {
                 "action_id": "login_start",
-                "param_map": {"method": "$dialog.method"},
-                "dialog": self._method_dialog(
-                    default="device-code",
-                    include_browser=browser_enabled,
-                ),
-            },
-            {
-                "ui_type": "session_action_callback",
-                "id": "chatgpt_browser_oauth_callback",
-                "label": "Complete ChatGPT browser login",
-                "action_id": "complete_browser_login",
-                "param_map": {"redirect_url": "$callback.redirect_url"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_check_status",
-                "label": "Show ChatGPT login status",
-                "icon": "shield",
-                "order": 6,
-                "action_id": "check_status",
-                "dialog": {"kind": "none"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_show_account_status",
-                "label": "Show ChatGPT account status",
-                "icon": "gauge",
-                "order": 7,
-                "action_id": "show_account_status",
-                "param_map": {"session_id": "$session.session_id"},
-                "dialog": {"kind": "none"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_show_usage_report",
-                "label": "Show ChatGPT usage report",
-                "icon": "bar-chart",
-                "order": 8,
-                "action_id": "show_usage_report",
-                "param_map": {"session_id": "$session.session_id"},
-                "dialog": {"kind": "none"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_reset_usage_tracking",
-                "label": "Reset ChatGPT usage tracking",
-                "icon": "rotate-ccw",
-                "order": 9,
-                "action_id": "reset_usage_tracking",
-                "param_map": {"session_id": "$session.session_id"},
-                "dialog": {
-                    "kind": "confirm",
-                    "title": "Reset usage tracking",
-                    "message": (
-                        "Append a reset marker so usage totals start from now? "
-                        "Previous journal history stays inspectable."
-                    ),
+                "fixed_params": {"method": "browser"},
+                "result_condition": {
+                    "path": "auth_status.method",
+                    "eq": "browser",
                 },
             },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_cancel_login",
-                "label": "Cancel ChatGPT login",
-                "icon": "x-circle",
-                "order": 10,
-                "action_id": "cancel_login",
-                "dialog": {"kind": "none"},
+            "authorization_url_path": "auth_status.verification_url",
+            "foreground": self._login_foreground_contract(),
+            "callback": {
+                "plugin": self.name,
+                "element_id": "chatgpt_browser_oauth_callback",
             },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_logout",
-                "label": "Log out of ChatGPT",
-                "icon": "log-out",
-                "order": 11,
-                "action_id": "logout",
-                "dialog": {"kind": "none"},
+            "loopback_receiver": {
+                "owner": "ui",
+                "bind_host": "127.0.0.1",
+                "advertised_host": "localhost",
+                "ports": list(_DEFAULT_BROWSER_CALLBACK_PORTS),
+                "path": _BROWSER_CALLBACK_PATH,
+                "bind_before_start": True,
+                "redirect_uri_param": "redirect_uri",
+                "one_shot": True,
             },
-        ]
+            "presentation": {
+                "ios": {
+                    "kind": "as_web_authentication_session",
+                    "prefers_ephemeral": False,
+                },
+                "android": {
+                    "kind": "custom_tabs",
+                },
+            },
+        }
 
     @staticmethod
     def _method_dialog(
@@ -460,6 +518,7 @@ class ChatGPTAuthAppPlugin:
         return {
             "attempt_id_path": "auth_status.login_id",
             "state_path": "auth_status.state",
+            "expires_at_path": "auth_status.expires_at",
             "pending_states": ["pending"],
             "success_states": ["authenticated"],
             "failure_states": ["failed"],
@@ -619,6 +678,10 @@ class ChatGPTAuthAppPlugin:
                         "required": False,
                         "default": "device-code",
                     },
+                    "redirect_uri": {
+                        "type": "string",
+                        "required": False,
+                    },
                 },
             },
             {
@@ -712,6 +775,9 @@ class ChatGPTAuthAppPlugin:
                 app,
                 state,
                 method=_normalize_login_method(params.get("method")),
+                redirect_uri=_normalize_ui_browser_redirect_uri(
+                    params.get("redirect_uri")
+                ),
             )
         if action_id == "complete_browser_login":
             auth_status = self._complete_browser_redirect(
@@ -1119,13 +1185,34 @@ class ChatGPTAuthAppPlugin:
         state: Dict[str, Any],
         *,
         method: str,
+        redirect_uri: Optional[str],
     ) -> Dict[str, Any]:
+        if method != "browser" and redirect_uri is not None:
+            raise ValueError("redirect_uri is supported only for browser login")
         with self._lock:
             current_attempt = state.get("active_attempt")
             if (
                 isinstance(current_attempt, dict)
                 and current_attempt.get("state") == "pending"
             ):
+                requested_listener_owner = (
+                    "ui"
+                    if method == "browser" and redirect_uri is not None
+                    else "plugin"
+                )
+                if (
+                    current_attempt.get("method") != method
+                    or (
+                        method == "browser"
+                        and current_attempt.get("listener_owner")
+                        != requested_listener_owner
+                    )
+                    or (
+                        redirect_uri is not None
+                        and current_attempt.get("redirect_uri") != redirect_uri
+                    )
+                ):
+                    raise ValueError("Another ChatGPT login attempt is already active")
                 auth_status = self._attempt_status(current_attempt)
                 return {
                     "display": self._status_display_payload(
@@ -1135,7 +1222,11 @@ class ChatGPTAuthAppPlugin:
                 }
 
             if method == "browser":
-                return self._start_browser_login(app, state)
+                return self._start_browser_login(
+                    app,
+                    state,
+                    redirect_uri=redirect_uri,
+                )
 
             device_code_response = self._start_device_code(state)
             attempt = self._normalized_attempt(device_code_response, state)
@@ -1160,6 +1251,8 @@ class ChatGPTAuthAppPlugin:
         self,
         app: Any,
         state: Dict[str, Any],
+        *,
+        redirect_uri: Optional[str],
     ) -> Dict[str, Any]:
         cfg = self._config(state)
         if cfg.get("browser_login_enabled") is False:
@@ -1195,10 +1288,13 @@ class ChatGPTAuthAppPlugin:
             "cancel_event": threading.Event(),
             "error": None,
             "plan_type": None,
+            "listener_owner": "ui" if redirect_uri is not None else "plugin",
         }
-        server = self._bind_browser_callback_server(app, state, attempt)
-        actual_port = int(server.server_address[1])
-        redirect_uri = f"http://localhost:{actual_port}{_BROWSER_CALLBACK_PATH}"
+        server: Optional[ThreadingHTTPServer] = None
+        if redirect_uri is None:
+            server = self._bind_browser_callback_server(app, state, attempt)
+            actual_port = int(server.server_address[1])
+            redirect_uri = f"http://localhost:{actual_port}{_BROWSER_CALLBACK_PATH}"
         attempt["redirect_uri"] = redirect_uri
         authorization_url = "{}?{}".format(
             str(authorize_endpoint),
@@ -1218,17 +1314,18 @@ class ChatGPTAuthAppPlugin:
             ),
         )
         attempt["verification_url"] = authorization_url
-        attempt["listener"] = server
         state["active_attempt"] = attempt
         state["last_status"] = self._attempt_status(attempt)
 
-        listener_thread = threading.Thread(
-            target=server.serve_forever,
-            kwargs={"poll_interval": 0.1},
-            daemon=True,
-        )
-        attempt["listener_thread"] = listener_thread
-        listener_thread.start()
+        if server is not None:
+            attempt["listener"] = server
+            listener_thread = threading.Thread(
+                target=server.serve_forever,
+                kwargs={"poll_interval": 0.1},
+                daemon=True,
+            )
+            attempt["listener_thread"] = listener_thread
+            listener_thread.start()
         worker = threading.Thread(
             target=self._monitor_browser_attempt,
             args=(app, state, attempt),

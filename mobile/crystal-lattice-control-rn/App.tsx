@@ -80,6 +80,9 @@ import { useConnectionSetup } from './src/connections/useConnectionSetup';
 import { useSavedBridgeUrls } from './src/connections/useSavedBridgeUrls';
 import { useDevelopmentSettings } from './src/settings/useDevelopmentSettings';
 import { bridgeConnectionErrorMessage } from './src/connections/bridgeErrors';
+import {
+  createProductionSessionBrowserAuthNativeAdapter,
+} from './src/browserAuth/iosSessionBrowserAuthNativeAdapter';
 
 const connectionsStore: KeyValueStore = {
   get: (key) => AsyncStorage.getItem(key),
@@ -229,6 +232,10 @@ function isBridgeConnectionTransport(
 function App(): React.JSX.Element {
   const colorScheme = useColorScheme();
   const baseTheme = colorScheme === 'dark' ? darkTheme : lightTheme;
+  const browserAuthNativeAdapter = useMemo(
+    () => createProductionSessionBrowserAuthNativeAdapter(),
+    [],
+  );
 
   const [connectionMethod, setConnectionMethod] = useState<ConnectionMethod | null>(null);
   const [showConnectionWizard, setShowConnectionWizard] = useState(false);
@@ -1491,6 +1498,7 @@ function App(): React.JSX.Element {
                   return (
                     <ConnectedRoot
                       developmentSettings={developmentSettings}
+                      browserAuthNativeAdapter={browserAuthNativeAdapter}
                       backend={backend}
                       transport={transport}
                       onDisconnect={handleDisconnect}

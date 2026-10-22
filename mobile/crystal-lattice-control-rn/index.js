@@ -19,6 +19,7 @@ import { MobileHomeHarness } from "./src/testing/MobileHomeHarness";
 import { MobileWebsiteVisualHarness } from "./src/testing/MobileWebsiteVisualHarness";
 import { MobileRichSessionUiHarness } from "./src/testing/MobileRichSessionUiHarness";
 import { MobileChatOperationsHarness } from "./src/testing/MobileChatOperationsHarness";
+import { MobileBrowserAuthNativeHarness } from "./src/testing/MobileBrowserAuthNativeHarness";
 import { EmbeddedPythonRuntimeDiagnosticsScreen } from "./src/embeddedRuntime/EmbeddedPythonRuntimeDiagnosticsScreen";
 import { EmbeddedPythonWebFetchDiagnosticsScreen } from "./src/embeddedRuntime/EmbeddedPythonWebFetchDiagnosticsScreen";
 import { EmbeddedProviderMatrixDiagnosticsScreen } from "./src/embeddedRuntime/EmbeddedProviderMatrixDiagnosticsScreen";
@@ -65,6 +66,10 @@ const MobileSessionListLargestPresetHarness = () =>
 
 AppRegistry.registerComponent(appName, () => RootComponent);
 AppRegistry.registerComponent("MobileChatOperationsHarness", () => MobileChatOperationsHarness);
+AppRegistry.registerComponent(
+  "MobileBrowserAuthNativeHarness",
+  () => MobileBrowserAuthNativeHarness
+);
 AppRegistry.registerComponent(
   "MobileTranscriptScrollHarness",
   () => MobileTranscriptScrollHarness

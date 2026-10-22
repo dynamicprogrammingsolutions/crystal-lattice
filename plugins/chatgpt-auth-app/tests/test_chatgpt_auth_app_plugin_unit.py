@@ -273,6 +273,7 @@ def _write_openai_responses_config(
     *,
     auth_mode: str = "auto",
     provider_extras: Dict[str, Any] | None = None,
+    auth_extras: Dict[str, Any] | None = None,
 ) -> Path:
     provider_cfg: Dict[str, Any] = {
         "provider": "openai_responses",
@@ -282,6 +283,12 @@ def _write_openai_responses_config(
     }
     if provider_extras:
         provider_cfg.update(provider_extras)
+    auth_config: Dict[str, Any] = {
+        "credentials_path": "${env:CONFIG_DIR}/auth/chatgpt-auth.json",
+        "rate_limits_path": "${env:CONFIG_DIR}/auth/chatgpt-rate-limits.json",
+    }
+    if auth_extras:
+        auth_config.update(auth_extras)
     cfg: Dict[str, Any] = {
         "plugin_cache_dir": str(tmp_path / ".plugin_cache"),
         "providers": {"chatgpt": provider_cfg},
@@ -299,10 +306,7 @@ def _write_openai_responses_config(
             "default": {"provider": "chatgpt"},
         },
         "application": {
-            "chatgpt_auth": {
-                "credentials_path": "${env:CONFIG_DIR}/auth/chatgpt-auth.json",
-                "rate_limits_path": "${env:CONFIG_DIR}/auth/chatgpt-rate-limits.json",
-            }
+            "chatgpt_auth": auth_config,
         },
     }
     path = tmp_path / f"config_chatgpt_auth_openai_responses_{auth_mode}.json"
@@ -325,9 +329,13 @@ def _build_openai_responses_app(
     *,
     auth_mode: str = "auto",
     provider_extras: Dict[str, Any] | None = None,
+    auth_extras: Dict[str, Any] | None = None,
 ) -> AgentApplication:
     config_path = _write_openai_responses_config(
-        tmp_path, auth_mode=auth_mode, provider_extras=provider_extras
+        tmp_path,
+        auth_mode=auth_mode,
+        provider_extras=provider_extras,
+        auth_extras=auth_extras,
     )
     return AgentApplication(
         str(config_path),
@@ -644,6 +652,152 @@ def test_browser_login_uses_pkce_loopback_and_persists_compatible_credentials(
         server.server_close()
 
 
+def test_browser_login_accepts_ui_owned_allowlisted_redirect_without_listener(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, state = _start_fake_server(succeed_after_polls=0)
+    app: AgentApplication | None = None
+    try:
+        issuer = f"http://127.0.0.1:{server.server_address[1]}"
+        app = _build_openai_responses_app(
+            tmp_path,
+            auth_mode="auto",
+            auth_extras={
+                "issuer": issuer,
+                "http_timeout_seconds": 5,
+                "login_timeout_seconds": 30,
+            },
+        )
+        wrapper = app._app_plugins["chatgpt_auth"]
+        _core, _base_config, session = app.create_session("default")
+        app.save_session(session)
+
+        def fail_if_bound(*args: Any, **kwargs: Any) -> Any:
+            _ = (args, kwargs)
+            raise AssertionError(
+                "UI-owned browser login must not bind a plugin listener"
+            )
+
+        monkeypatch.setattr(
+            wrapper.plugin,
+            "_bind_browser_callback_server",
+            fail_if_bound,
+        )
+        redirect_uri = "http://localhost:1455/auth/callback"
+        started = app.execute_application_action(
+            "chatgpt_auth",
+            "login_start",
+            {
+                "method": "browser",
+                "redirect_uri": redirect_uri,
+            },
+        )
+        auth_status = started["auth_status"]
+        authorization_query = parse_qs(urlparse(auth_status["verification_url"]).query)
+        assert authorization_query["redirect_uri"] == [redirect_uri]
+        attempt = wrapper.state["active_attempt"]
+        assert attempt["listener_owner"] == "ui"
+        assert attempt["redirect_uri"] == redirect_uri
+        assert "listener" not in attempt
+        assert "listener_thread" not in attempt
+
+        callback_url = (
+            f"{redirect_uri}?code=ui-browser-code"
+            f"&state={authorization_query['state'][0]}"
+        )
+        executed = app.execute_session_action_callback(
+            session.session_id,
+            "chatgpt_browser_oauth_callback",
+            callback_url,
+            plugin_id="chatgpt_auth",
+        )
+        completed = executed.result["auth_status"]
+
+        assert executed.action_id == "complete_browser_login"
+        assert completed["state"] == "authenticated"
+        assert state["exchange_requests"][-1]["redirect_uri"] == redirect_uri
+        saved = json.loads(
+            (tmp_path / "auth" / "chatgpt-auth.json").read_text(encoding="utf-8")
+        )
+        assert saved["access_token"] == "codex-access-token"
+    finally:
+        if app is not None:
+            app.close()
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize(
+    "redirect_uri",
+    [
+        "",
+        "http://127.0.0.1:1455/auth/callback",
+        "http://localhost:1456/auth/callback",
+        "http://localhost:1455/other",
+        "https://localhost:1455/auth/callback",
+        "http://localhost:1455/auth/callback?state=leak",
+        "crystal-lattice://oauth/callback",
+    ],
+)
+def test_browser_login_rejects_non_allowlisted_ui_redirects(
+    redirect_uri: str,
+) -> None:
+    plugin = ChatGPTAuthAppPlugin()
+    state = plugin.init({})
+
+    with pytest.raises(
+        ValueError,
+        match="redirect_uri must be an approved Codex localhost callback",
+    ):
+        plugin.execute_action(
+            None,
+            "login_start",
+            {
+                "method": "browser",
+                "redirect_uri": redirect_uri,
+            },
+            None,
+            state,
+        )
+
+
+@pytest.mark.parametrize(
+    "redirect_uri",
+    [
+        "http://localhost:1455/auth/callback",
+        "http://localhost:1457/auth/callback",
+    ],
+)
+def test_browser_login_accepts_only_registered_ui_redirects(
+    redirect_uri: str,
+) -> None:
+    assert (
+        chatgpt_auth_app._normalize_ui_browser_redirect_uri(redirect_uri)
+        == redirect_uri
+    )
+
+
+def test_device_code_login_rejects_ui_browser_redirect() -> None:
+    plugin = ChatGPTAuthAppPlugin()
+    state = plugin.init({})
+
+    with pytest.raises(
+        ValueError,
+        match="redirect_uri is supported only for browser login",
+    ):
+        plugin.execute_action(
+            None,
+            "login_start",
+            {
+                "method": "device-code",
+                "redirect_uri": "http://localhost:1455/auth/callback",
+            },
+            None,
+            state,
+        )
+
+
 def test_browser_login_cancellation_closes_listener_without_credentials(
     tmp_path: Path,
 ) -> None:
@@ -763,7 +917,8 @@ def test_session_ui_elements_are_gated_by_provider_and_auth_mode(
         tags=["provider:openai_responses"],
     )
     labels = {element.get("label") for element in visible}
-    assert "Sign in with ChatGPT" in labels
+    assert "Sign in with ChatGPT in browser" in labels
+    assert "Sign in with ChatGPT using device code" in labels
     assert "Show ChatGPT account status" in labels
 
     hidden_for_api = app.get_application_ui_schema(
@@ -786,6 +941,29 @@ def test_session_ui_elements_are_gated_by_provider_and_auth_mode(
         (element["ui_type"], element["path"])
         for element in app.get_application_ui_schema()
     ] == [("cli_command", ["auth", "login", "codex"])]
+
+
+def test_browser_auth_and_callback_elements_stay_out_of_action_inventory(
+    tmp_path: Path,
+) -> None:
+    from agent_terminal_app.terminal_app import TerminalApplication
+
+    app = _build_openai_responses_app(tmp_path, auth_mode="auto")
+    frontend = TerminalApplication(
+        config_path=tmp_path / "config_chatgpt_auth_openai_responses_auto.json",
+        session_root=tmp_path / "sessions",
+        agent_app=app,
+    )
+    try:
+        frontend.start_new_session("default")
+        elements = frontend.action_elements()
+        element_ids = {element["id"] for element in elements}
+
+        assert "chatgpt_auth_login_start" in element_ids
+        assert "chatgpt_auth_browser_login" not in element_ids
+        assert "chatgpt_browser_oauth_callback" not in element_ids
+    finally:
+        app.close()
 
 
 def test_show_account_status_reads_saved_rate_limits(tmp_path: Path) -> None:
@@ -1304,6 +1482,61 @@ def test_codex_command_elements_bind_method_selection_without_logout() -> None:
     assert callback["id"] == "chatgpt_browser_oauth_callback"
     assert callback["action_id"] == "complete_browser_login"
 
+    browser = next(
+        element
+        for element in session_elements
+        if element.get("ui_type") == "session_browser_auth"
+    )
+    assert browser == {
+        "ui_type": "session_browser_auth",
+        "id": "chatgpt_auth_browser_login",
+        "label": "Sign in with ChatGPT in browser",
+        "icon": "log-in",
+        "order": 4,
+        "start": {
+            "action_id": "login_start",
+            "fixed_params": {"method": "browser"},
+            "result_condition": {
+                "path": "auth_status.method",
+                "eq": "browser",
+            },
+        },
+        "authorization_url_path": "auth_status.verification_url",
+        "foreground": plugin._login_foreground_contract(),
+        "callback": {
+            "plugin": "chatgpt_auth",
+            "element_id": "chatgpt_browser_oauth_callback",
+        },
+        "loopback_receiver": {
+            "owner": "ui",
+            "bind_host": "127.0.0.1",
+            "advertised_host": "localhost",
+            "ports": [1455, 1457],
+            "path": "/auth/callback",
+            "bind_before_start": True,
+            "redirect_uri_param": "redirect_uri",
+            "one_shot": True,
+        },
+        "presentation": {
+            "ios": {
+                "kind": "as_web_authentication_session",
+                "prefers_ephemeral": False,
+            },
+            "android": {
+                "kind": "custom_tabs",
+            },
+        },
+    }
+    device_code = next(
+        element
+        for element in session_elements
+        if element.get("id") == "chatgpt_auth_login_start"
+    )
+    assert device_code["ui_type"] == "session_action"
+    assert device_code["fixed_params"] == {"method": "device-code"}
+    assert device_code["dialog"] == {"kind": "none"}
+    assert "param_map" not in device_code
+
 
 def test_browser_method_can_be_disabled_for_mobile_runtime() -> None:
     plugin = ChatGPTAuthAppPlugin()
@@ -1322,14 +1555,26 @@ def test_browser_method_can_be_disabled_for_mobile_runtime() -> None:
         ["provider:openai_responses"],
         [],
     )
-    login_elements = [
-        element for element in elements if element.get("action_id") == "login_start"
+    command_elements = [
+        element
+        for element in elements
+        if element.get("ui_type") in {"cli_command", "slash_command"}
     ]
-    assert login_elements
-    for element in login_elements:
+    assert command_elements
+    for element in command_elements:
         method = element["dialog"]["inputs"][0]
         assert method["default"] == "device-code"
         assert method["options"] == [{"value": "device-code", "label": "Device code"}]
+    assert not any(
+        element.get("ui_type") == "session_browser_auth" for element in elements
+    )
+    device_code = next(
+        element
+        for element in elements
+        if element.get("id") == "chatgpt_auth_login_start"
+    )
+    assert device_code["fixed_params"] == {"method": "device-code"}
+    assert device_code["dialog"] == {"kind": "none"}
 
     with pytest.raises(ValueError, match="disabled in this runtime"):
         plugin.execute_action(

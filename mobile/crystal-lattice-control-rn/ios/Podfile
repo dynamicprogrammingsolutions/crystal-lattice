@@ -49,6 +49,7 @@ end
 target 'CrystalLatticeControlRN' do
   config = use_native_modules!
 
+  pod 'CrystalLatticeBrowserAuth', :path => './CrystalLatticeBrowserAuth'
   pod 'CrystalLatticePythonRuntime', :path => './CrystalLatticePythonRuntime'
 
   use_react_native!(
