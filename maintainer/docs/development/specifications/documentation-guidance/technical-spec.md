@@ -27,9 +27,16 @@ maintained source or generator.
 ## Specification and requirements model
 
 A specification may lead implementation. Requirements carry stable IDs when
-independent implementation, verification, documentation, or human-confirmation
-state benefits from tracking. Requirements state outcomes and constraints, not
-work steps or evidence inventories.
+durable tracking helps. Requirements state outcomes and constraints, not work
+steps or evidence inventories.
+
+A requirement record may include an optional descriptive title and only the
+current-state dimensions that independently help review. Shown dimensions use
+explicit labels and may share a line or split for readability. Irrelevant
+dimensions are omitted, while relevant incomplete or unverified dimensions
+remain visible. Additional fields require substantial independent review
+value. Evidence uses one decisive reference by default and at most two for
+materially different boundaries.
 
 Unapproved public, persisted, compatibility, security, privacy, or user-visible
 choices remain questions or non-normative recommendations. A quality goal does

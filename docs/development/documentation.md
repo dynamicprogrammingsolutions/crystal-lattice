@@ -56,7 +56,7 @@ or summarize only what their readers need.
 | `docs/development/index.md` | Maps a multi-page developer area, including architecture, testing, specifications, and maintenance. |
 | Developer documentation | Explains current internals, code entry points, architecture, debugging, testing, operations, and maintenance. |
 | Specification | Describes intended behavior, constraints, and important design decisions. It may lead implementation. |
-| `requirements.md` | Lists necessary outcomes and records their implementation, verification, and documentation state. |
+| `requirements.md` | Lists necessary outcomes and records the relevant current state and decisive evidence needed to judge them. |
 | `testing-strategy.md` | Records important risks, selected test boundaries, manual or hosted checks, and deliberate exclusions when those choices need durable explanation. |
 | Reference | Gives exact API, type, schema, command, or protocol details. It may be maintained by hand or generated from source declarations. |
 | Decision record | Preserves one material choice among credible alternatives and the reason for it. |
@@ -133,7 +133,7 @@ These records answer different questions:
 | Record | Question it answers |
 |---|---|
 | Specification | What behavior and design are we trying to establish? |
-| Requirements | Which necessary outcomes currently exist, are verified, and are documented? |
+| Requirements | Which necessary outcomes currently exist, and what relevant state and evidence supports them? |
 | Task | What was approved, how will the work proceed, and what happened during execution? |
 | User and developer documentation | What can readers use or maintain now? |
 
@@ -178,7 +178,8 @@ version only when one evolving specification would be confusing.
 Requirements are the detailed progress record. A specification may contain a
 short implementation note when the difference between target and implementation
 would otherwise confuse readers. Point to the relevant requirements instead of
-copying their status table, and remove the note when it is no longer useful.
+copying their current assessment, and remove the note when it is no longer
+useful.
 
 User documentation may be drafted before implementation on a development
 branch. Mark target-only sections `Not implemented` while reviewing them.
@@ -220,18 +221,19 @@ and implementation until approved.
 More analysis may discover more relevant considerations; it does not enlarge
 the approved completion state.
 
-Use stable identifiers when durable tracking helps. Keep implementation,
-verification, and documentation states separate. A concise table can use:
+Use stable identifiers when durable tracking helps. A title is optional; add
+it only when it improves scanning or cross-reference.
 
-```markdown
-| ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
-|---|---|---|---|---|---|
-| EVT-001 | External events have stable identifiers. | Implemented | Automated | Documented | `test_public_type` |
-| EVT-002 | Internal checkpoints stay private. | In progress | Unverified | Pending | — |
-```
+Show only labelled fields with independent review value.
+Implementation is normally useful, verification appears when proof is
+separate, and documentation appears only when it is an independent obligation.
+Other concise fields require substantial value. Omit irrelevant fields, but
+keep incomplete or unverified state visible. Keep fields together or
+split them for readability.
 
-Use the smallest direct evidence for each state. Record shared delivery
-references once below the table; longer ID-keyed notes are exceptional.
+Use one decisive evidence reference by default, or at most two for materially
+different boundaries. Tables suit short homogeneous records but must not force
+irrelevant columns or long requirements into unreadable rows.
 
 ## Plan testing around risks and boundaries
 

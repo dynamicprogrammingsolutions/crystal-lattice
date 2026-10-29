@@ -24,13 +24,15 @@ benefits from that separation.
 The guidance introduces each document role before placement and workflow rules
 use it. User and developer documentation describes current supported behavior.
 Specifications describe intended targets. Requirements track necessary
-approved outcomes and their implementation, verification, and documentation
-state. Tasks track approval and execution.
+approved outcomes and the relevant current state and evidence needed to judge
+them. Tasks track approval and execution.
 
 Requirements remain minimal and traceable. They do not absorb implementation
 steps, test cases, documentation work, possible improvements, or unapproved
-public choices. Testing guidance selects the least expensive reliable boundary,
-retains important real crossings, and avoids duplicated, combinatorial, or
+public choices. Their presentation stays concise: titles and assessment fields
+appear only when they improve review, while relevant gaps remain explicit.
+Testing guidance selects the least expensive reliable boundary, retains
+important real crossings, and avoids duplicated, combinatorial, or
 implementation-coupled checks.
 
 Portable repository-guidance sections reinforce only the concise rules that
@@ -48,6 +50,8 @@ priority; the consuming runtime documents how the compiled file is delivered.
   tracking.
 - Keep requirements necessary, approved, traceable, and proportionately
   grouped.
+- Keep requirement titles, current-state fields, and evidence proportional to
+  their independent review value.
 - Make testing decisive and proportionate at the cheapest reliable boundary.
 - Preserve audience, source-of-truth, validation, and generated-output
   boundaries when normal workflows are blocked.

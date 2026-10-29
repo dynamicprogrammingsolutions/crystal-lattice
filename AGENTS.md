@@ -128,9 +128,9 @@ See `cloud-orchestrator/AGENTS.md` for orchestrator-specific test realism rules 
   being changed.
 - User and developer documentation describes current supported behavior.
   Specifications may describe an intended target. Requirements track necessary
-  outcomes and their implementation, verification, and documentation state.
-  Tasks track approval and execution. Target-only user text may be drafted with
-  a visible `Not implemented` marker, but is not current guidance.
+  outcomes and the relevant current state and evidence needed to judge them.
+  Tasks track approval and execution. Target-only user text may be drafted
+  with a visible `Not implemented` marker, but is not current guidance.
 - Update the affected maintained documentation when behavior changes. Keep new
   public claims in the same reviewed change as the code or configuration that
   makes them true.
