@@ -121,9 +121,19 @@ class LoginLifecycle:
         self._runtime: _AttemptRuntime | None = None
         self._closed = False
 
-    def start(self, method: str) -> LoginStart:
+    def start(
+        self,
+        method: str,
+        *,
+        redirect_uri: str | None = None,
+    ) -> LoginStart:
         if method not in {"browser", "manual"}:
             raise LoginLifecycleError("invalid_method")
+        if redirect_uri is not None:
+            if method != "browser":
+                raise LoginLifecycleError("redirect_uri_requires_browser")
+            if redirect_uri != self.config.redirect_uri:
+                raise LoginLifecycleError("redirect_uri_not_allowed")
         self._claim_path_ownership()
         with self._lock:
             if self._closed:
@@ -141,7 +151,7 @@ class LoginLifecycle:
                 stop_event=threading.Event(),
             )
             self._runtime = runtime
-            if method == "browser":
+            if method == "browser" and redirect_uri is None:
                 try:
                     self._start_listener_locked(runtime)
                 except OSError:

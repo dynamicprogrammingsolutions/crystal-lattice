@@ -483,6 +483,9 @@ class ChatGPTAuthAppPlugin:
                 "android": {
                     "kind": "custom_tabs",
                 },
+                "macos": {
+                    "kind": "default_system_browser",
+                },
             },
         }
 

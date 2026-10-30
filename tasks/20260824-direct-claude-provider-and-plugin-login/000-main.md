@@ -75,7 +75,7 @@ terminal while preserving the existing OpenRouter Claude option.
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/017-anthropic-image-attachments.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/018-provider-cost-estimation-and-pricing-catalog.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/019-portable-provider-request-errors.md`
-- [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/020-claude-authentication-plugin.md`
+- [x] `tasks/20260824-direct-claude-provider-and-plugin-login/020-claude-authentication-plugin.md`
 - [x] `tasks/20260824-direct-claude-provider-and-plugin-login/021-application-config-variants-and-recursive-merge.md`
 - [x] `tasks/20260824-direct-claude-provider-and-plugin-login/022-portable-rich-session-settings-and-model-picker-ui.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/030-claude-client-and-terminal-integration.md`

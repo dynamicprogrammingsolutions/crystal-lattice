@@ -49,6 +49,7 @@ prerequisite.
 ## Subtasks
 
 - [ ] `tasks/20261016-provider-login-experience/010-codex-browser-login-and-method-selection.md`
+- [x] `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`
 - [ ] `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
 - [ ] `tasks/20261016-provider-login-experience/030-provider-auth-global-attention.md`
 
@@ -76,10 +77,12 @@ prerequisite.
 Status: Draft
 
 Implement the generic terminal command capability first, then complete the
-Codex browser/device login experience as the first provider consumer.
-Implement Anthropic subscription OAuth and adopt the same action, callback,
-and owning-notification conventions. Complete native Anthropic server web
-search before the final Anthropic cross-entrypoint acceptance task.
+Codex browser/device login experience as the first provider consumer. Add the
+provider-neutral macOS browser-auth adapter so desktop can own localhost
+callbacks for remote backends. Implement Anthropic subscription OAuth and
+adopt the same action, callback, and owning-notification conventions. Complete
+native Anthropic server web search before the final Anthropic cross-entrypoint
+acceptance task.
 
 Treat global attention as a separate final subtask. Core login, callback,
 credential, command, and owning-notification requirements must be independently
@@ -92,6 +95,8 @@ complete before attention work begins.
 - Decision: provider auth plugins own protocol behavior, loopback servers,
   callbacks, state, PKCE, refresh, persistence, and cancellation.
 - Decision: command and frontend adapters execute the same plugin actions.
+- Decision: macOS UI-owned browser login opens the authorization URL in the
+  default system browser; it does not add an embedded provider browser.
 - Decision: owning-surface auth notifications do not depend on global
   attention.
 - Decision: global attention never navigates automatically and is not required
@@ -112,6 +117,7 @@ complete before attention work begins.
 
 - [ ] Approve the generic contributed-command contract and one-flow login UX.
 - [ ] Complete Codex browser login and method selection.
+- [x] Complete the provider-neutral macOS browser-auth adapter.
 - [ ] Complete Anthropic subscription OAuth.
 - [ ] Adopt the shared login and owning-notification UX for Anthropic.
 - [ ] Complete native Anthropic server web search.

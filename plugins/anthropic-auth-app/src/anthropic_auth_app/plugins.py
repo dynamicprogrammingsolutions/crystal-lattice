@@ -188,7 +188,11 @@ class AnthropicAuthAppPlugin:
                         "type": "string",
                         "required": False,
                         "default": "browser",
-                    }
+                    },
+                    "redirect_uri": {
+                        "type": "string",
+                        "required": False,
+                    },
                 },
             },
             {
@@ -244,7 +248,6 @@ class AnthropicAuthAppPlugin:
         config: dict[str, Any] | None = None,
         context: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        _ = state
         command_elements = [
             {
                 "ui_type": "cli_command",
@@ -262,6 +265,7 @@ class AnthropicAuthAppPlugin:
         ]
         if not self._session_applicable(config, context):
             return command_elements
+        lifecycle = self._lifecycle(state)
         return [
             *command_elements,
             {
@@ -294,6 +298,7 @@ class AnthropicAuthAppPlugin:
                 "action_id": "complete_login_callback",
                 "param_map": {"redirect_url": "$callback.redirect_url"},
             },
+            self._session_browser_auth_element(lifecycle),
             {
                 "ui_type": "session_action",
                 "id": "anthropic_login_status",
@@ -351,7 +356,15 @@ class AnthropicAuthAppPlugin:
                 method = params.get("method") or "browser"
                 if method not in {"browser", "manual"}:
                     raise LoginLifecycleError("invalid_method")
-                started = lifecycle.start(str(method))
+                redirect_uri = params.get("redirect_uri")
+                if redirect_uri is not None and (
+                    not isinstance(redirect_uri, str) or not redirect_uri
+                ):
+                    raise LoginLifecycleError("invalid_redirect_uri")
+                started = lifecycle.start(
+                    str(method),
+                    redirect_uri=redirect_uri,
+                )
                 return self._result(
                     started.status,
                     authorization_url=started.authorization_url,
@@ -413,6 +426,7 @@ class AnthropicAuthAppPlugin:
         return {
             "attempt_id_path": "auth_status.login_id",
             "state_path": "auth_status.state",
+            "expires_at_path": "auth_status.expires_at",
             "pending_states": ["pending_callback"],
             "success_states": ["authenticated"],
             "failure_states": ["failed", "superseded"],
@@ -434,6 +448,54 @@ class AnthropicAuthAppPlugin:
                 "input_param": "manual_input",
                 "prompt": "Paste the callback URL or code#state",
                 "secret": True,
+            },
+        }
+
+    def _session_browser_auth_element(
+        self,
+        lifecycle: LoginLifecycle,
+    ) -> dict[str, Any]:
+        return {
+            "ui_type": "session_browser_auth",
+            "id": "anthropic_browser_login",
+            "label": "Sign in to Anthropic in browser",
+            "icon": "log-in",
+            "order": 4,
+            "start": {
+                "action_id": "login_start",
+                "fixed_params": {"method": "browser"},
+                "result_condition": {
+                    "path": "auth_status.method",
+                    "eq": "browser",
+                },
+            },
+            "authorization_url_path": "authorization_url",
+            "foreground": self._foreground_contract(),
+            "callback": {
+                "plugin": self.name,
+                "element_id": "anthropic_oauth_callback",
+            },
+            "loopback_receiver": {
+                "owner": "ui",
+                "bind_host": lifecycle.config.callback_bind_host,
+                "advertised_host": lifecycle.config.advertised_host,
+                "ports": [lifecycle.config.callback_port],
+                "path": lifecycle.config.callback_path,
+                "bind_before_start": True,
+                "redirect_uri_param": "redirect_uri",
+                "one_shot": True,
+            },
+            "presentation": {
+                "ios": {
+                    "kind": "as_web_authentication_session",
+                    "prefers_ephemeral": False,
+                },
+                "android": {
+                    "kind": "custom_tabs",
+                },
+                "macos": {
+                    "kind": "default_system_browser",
+                },
             },
         }
 
@@ -484,10 +546,13 @@ class AnthropicAuthAppPlugin:
         *,
         authorization_url: str | None = None,
     ) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "auth_status": status,
             "display": self._display(status, authorization_url=authorization_url),
         }
+        if authorization_url is not None:
+            result["authorization_url"] = authorization_url
+        return result
 
     def _display(
         self,

@@ -1525,6 +1525,9 @@ def test_codex_command_elements_bind_method_selection_without_logout() -> None:
             "android": {
                 "kind": "custom_tabs",
             },
+            "macos": {
+                "kind": "default_system_browser",
+            },
         },
     }
     device_code = next(

@@ -11,7 +11,10 @@ from typing import Any
 
 import pytest
 
-from anthropic_plugins.requests_transport import RequestsAnthropicClient
+from anthropic_plugins.requests_transport import (
+    RequestsAnthropicClient,
+    RequestsTransportError,
+)
 
 
 class _Response:
@@ -118,6 +121,69 @@ def test_requests_transport_stream_parses_anthropic_sse() -> None:
         {"type": "message_start", "message": {"content": []}},
         {"type": "message_stop"},
     ]
+
+
+def test_requests_transport_stream_flushes_trailing_event_at_eof() -> None:
+    response = _Response(
+        {},
+        lines=[
+            "event: message_start",
+            'data: {"message":{"content":[]}}',
+            "",
+            "event: message_stop",
+            "data: {}",
+        ],
+    )
+    client = RequestsAnthropicClient(
+        api_key="secret",
+        base_url="https://api.test",
+        timeout=30,
+        session=_Session([response]),
+    )
+
+    stream = client.messages.create(
+        model="claude-test",
+        max_tokens=100,
+        messages=[],
+        stream=True,
+    )
+
+    assert list(stream) == [
+        {"type": "message_start", "message": {"content": []}},
+        {"type": "message_stop"},
+    ]
+
+
+def test_requests_transport_stream_rejects_eof_before_message_stop() -> None:
+    response = _Response(
+        {},
+        lines=[
+            "event: message_start",
+            'data: {"message":{"content":[]}}',
+            "",
+            "event: content_block_start",
+            'data: {"index":0,"content_block":{"type":"text","text":""}}',
+        ],
+    )
+    client = RequestsAnthropicClient(
+        api_key="secret",
+        base_url="https://api.test",
+        timeout=30,
+        session=_Session([response]),
+    )
+
+    stream = client.messages.create(
+        model="claude-test",
+        max_tokens=100,
+        messages=[],
+        stream=True,
+    )
+
+    with pytest.raises(
+        RequestsTransportError,
+        match="Anthropic stream ended before message_stop",
+    ):
+        list(stream)
 
 
 def test_requests_transport_uses_mutually_exclusive_oauth_bearer() -> None:

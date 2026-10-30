@@ -41,6 +41,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       "clcTranscriptAnchorStrategy",
       "clcBrowserAuthAuthorizeUrl",
       "clcBrowserAuthScenario",
+      "clcBrowserAuthPorts",
+      "clcBrowserAuthPath",
     ] {
       if let index = arguments.firstIndex(where: { $0 == "-\(name)" || $0 == name }),
          arguments.indices.contains(index + 1) {

@@ -111,6 +111,9 @@ static BOOL LaunchArgumentPresent(NSString *argument)
   BOOL enableWebsiteVisualHarness =
       EnvironmentFlagEnabled(@"CLC_ENABLE_WEBSITE_VISUAL_HARNESS") ||
       LaunchArgumentPresent(@"--website-visual-harness");
+  BOOL enableBrowserAuthNativeHarness =
+      EnvironmentFlagEnabled(@"CLC_ENABLE_BROWSER_AUTH_NATIVE_HARNESS") ||
+      LaunchArgumentPresent(@"--browser-auth-native-harness");
   BOOL enableAnyTestHarness =
       LaunchArgumentPresent(@"--chat-operations-native-test") ||
       enableScrollTestHarness ||
@@ -123,11 +126,14 @@ static BOOL LaunchArgumentPresent(NSString *argument)
       enableActionDisplayHarness ||
       enableDesktopWorkspaceHarness ||
       enableRichSessionUiHarness ||
-      enableWebsiteVisualHarness;
+      enableWebsiteVisualHarness ||
+      enableBrowserAuthNativeHarness;
   if (enableAnyTestHarness) {
     RCTDevLoadingViewSetEnabled(NO);
   }
-  if (enableWebsiteVisualHarness) {
+  if (enableBrowserAuthNativeHarness) {
+    self.moduleName = @"DesktopBrowserAuthNativeHarness";
+  } else if (enableWebsiteVisualHarness) {
     self.moduleName = @"DesktopWebsiteVisualHarness";
   } else if (enableActionDisplayHarness) {
     self.moduleName = @"DesktopActionDisplayHarness";
@@ -496,6 +502,7 @@ static BOOL LaunchArgumentPresent(NSString *argument)
       EnvironmentFlagEnabled(@"CLC_ENABLE_DESKTOP_WORKSPACE_HARNESS") ||
       EnvironmentFlagEnabled(@"CLC_ENABLE_RICH_SESSION_UI_HARNESS") ||
       EnvironmentFlagEnabled(@"CLC_ENABLE_WEBSITE_VISUAL_HARNESS") ||
+      EnvironmentFlagEnabled(@"CLC_ENABLE_BROWSER_AUTH_NATIVE_HARNESS") ||
       LaunchArgumentPresent(@"--scroll-test-harness") ||
       LaunchArgumentPresent(@"--transcript-scroll-persistence-harness") ||
       LaunchArgumentPresent(@"--transcript-range-navigation-harness") ||
@@ -506,7 +513,8 @@ static BOOL LaunchArgumentPresent(NSString *argument)
       LaunchArgumentPresent(@"--action-display-harness") ||
       LaunchArgumentPresent(@"--desktop-workspace-harness") ||
       LaunchArgumentPresent(@"--rich-session-ui-harness") ||
-      LaunchArgumentPresent(@"--website-visual-harness")) {
+      LaunchArgumentPresent(@"--website-visual-harness") ||
+      LaunchArgumentPresent(@"--browser-auth-native-harness")) {
     return [[NSBundle mainBundle] URLForResource:@"main" withExtension:@"jsbundle"];
   }
 

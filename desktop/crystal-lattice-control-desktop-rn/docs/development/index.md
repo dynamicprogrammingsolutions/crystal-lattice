@@ -14,6 +14,8 @@
   rich controls, composer actions, native presentation, and eligibility.
 - [Notification and action-display presentation](notification-presentation.md)
   — display rails, modal fallback, and action-display windows.
+- [Session browser authentication](session-browser-auth.md) — macOS
+  default-browser presentation, localhost receiver ownership, and lifecycle.
 - [Agent selection window](agent-selection-window.md) — ordered descriptors,
   effective default-plugin preview, backend coordination, and compatibility.
 - [Markdown display preferences](markdown-display-preferences.md)
