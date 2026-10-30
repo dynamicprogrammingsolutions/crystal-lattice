@@ -86,6 +86,9 @@ const {
 const {
   DesktopWebsiteVisualHarness,
 } = require('./src/testing/DesktopWebsiteVisualHarness');
+const {
+  DesktopBrowserAuthNativeHarness,
+} = require('./src/testing/DesktopBrowserAuthNativeHarness');
 const { ConnectionEditorWindow } = require('./src/windows/ConnectionEditorWindow');
 const { AgentPickerWindow } = require('./src/windows/AgentPickerWindow');
 const { ActionsPopoverView } = require('./src/windows/ActionsPopoverView');
@@ -116,6 +119,7 @@ AppRegistry.registerComponent('DesktopActionDisplayHarness', () => DesktopAction
 AppRegistry.registerComponent('DesktopWorkspaceHarness', () => DesktopWorkspaceHarness);
 AppRegistry.registerComponent('DesktopRichSessionUiHarness', () => DesktopRichSessionUiHarness);
 AppRegistry.registerComponent('DesktopWebsiteVisualHarness', () => DesktopWebsiteVisualHarness);
+AppRegistry.registerComponent('DesktopBrowserAuthNativeHarness', () => DesktopBrowserAuthNativeHarness);
 AppRegistry.registerComponent('ConnectionEditorWindow', () => ConnectionEditorWindow);
 AppRegistry.registerComponent('AgentPickerWindow', () => AgentPickerWindow);
 AppRegistry.registerComponent('ActionsPopoverView', () => ActionsPopoverView);

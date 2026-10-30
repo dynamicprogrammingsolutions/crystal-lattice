@@ -46,6 +46,7 @@ Depends On:
 - `tasks/20260824-direct-claude-provider-and-plugin-login/011-anthropic-server-web-tools.md`
 - `tasks/20260824-direct-claude-provider-and-plugin-login/020-claude-authentication-plugin.md`
 - `tasks/20260824-plugin-driven-cli-and-interactive-terminal-commands.md`
+- `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`
 - `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
 
 ## Execution plan
@@ -76,6 +77,9 @@ provider-native history.
   command contract, but normal login is one foreground operation rather than a
   user-coordinated sequence of start and status commands.
 - Decision: API-key configurations do not require or advertise OAuth login.
+- Decision: remote-backend macOS browser login consumes the provider-neutral
+  desktop adapter, which opens the authorization URL in the default browser
+  and forwards a UI-owned localhost callback opaquely to the backend.
 - Decision: provider-auth global attention is not a dependency of this task;
   owning notifications and explicit action results are sufficient for login
   acceptance.

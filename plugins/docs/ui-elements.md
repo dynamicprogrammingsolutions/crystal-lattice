@@ -866,6 +866,9 @@ through the referenced `session_action_callback`.
         "android": {
             "kind": "custom_tabs",
         },
+        "macos": {
+            "kind": "default_system_browser",
+        },
     },
 }
 ```
@@ -884,6 +887,12 @@ three actions to exist and the callback reference to resolve to exactly one
 applicable, enabled `session_action_callback` whose bound action exists.
 Malformed, missing, ambiguous, or disabled bindings produce diagnostics and
 are not returned as browser-auth workflows.
+
+The iOS and Android declarations are required by the current portable
+contract. `macos` is optional for compatibility with existing declarations.
+When present, its only supported kind is `default_system_browser`; desktop
+must not infer macOS support from another platform declaration or substitute
+an embedded WebView.
 
 `foreground.expires_at_path` must resolve to the provider attempt's absolute
 expiry. The host-neutral `SessionBrowserAuthController` uses that value to

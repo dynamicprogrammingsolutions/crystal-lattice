@@ -60,10 +60,11 @@ The plugin exposes session UI for OpenAI Responses sessions with
 
 - **Sign in with ChatGPT in browser**: a `session_browser_auth` declaration
   for frontends that implement UI-owned localhost reception and system-browser
-  orchestration. Mobile iOS has a simulator-verified primary implementation,
-  uses it in ordinary sessions when this backend-contributed element is
-  applicable, and has physical-device deterministic lifecycle evidence.
-  Hosted-provider acceptance remains pending.
+  orchestration. Mobile iOS uses `ASWebAuthenticationSession`; macOS opens the
+  default system browser and owns the matching localhost receiver. Both expose
+  the action only when this backend-contributed element is applicable and the
+  platform adapter is available. Android remains unavailable until its Custom
+  Tabs plus localhost receiver implementation is delivered.
 - **Sign in with ChatGPT using device code**: a separate ordinary
   `session_action` with fixed `method=device-code`; it has no browser method
   selector.

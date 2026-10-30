@@ -19,14 +19,20 @@ Metro + TS are configured to handle symlinks (`desktop/crystal-lattice-control-d
 
 - [Home, Watchlist, History, status, and session tabs](docs/home-and-session-navigation.md)
 - [Agent selection and default plugin preview](docs/agent-selection.md)
+- [Browser authentication](docs/browser-authentication.md)
 
-## Codex login boundary
+## Browser login boundary
 
-Codex browser login is supported only when the desktop browser and the
-connected backend run on the same host, because the auth plugin owns a
-temporary localhost callback listener on port `1455` or `1457`. For a remote
-backend, use device-code login. The desktop app does not exchange OAuth tokens,
-host a public callback relay, or embed a provider WebView.
+For applicable provider sessions, the macOS app can own the declared
+localhost callback receiver even when the connected backend runs on another
+host. It opens the authorization URL in the default system browser and
+forwards one opaque callback URL to the exact originating connection and
+session. The desktop app does not parse OAuth fields, exchange or store
+tokens, host a public callback relay, or embed a provider WebView.
+
+The existing backend-owned path remains available for terminal and same-host
+arrangements. Android browser login remains unavailable until its separate
+Custom Tabs and localhost receiver implementation is delivered.
 
 ## Development documentation
 

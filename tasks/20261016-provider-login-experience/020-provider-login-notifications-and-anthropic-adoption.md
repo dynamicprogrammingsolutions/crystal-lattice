@@ -35,6 +35,7 @@ Parent Task:
 Depends On:
 
 - `tasks/20261016-provider-login-experience/010-codex-browser-login-and-method-selection.md`
+- `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`
 - `tasks/20260824-direct-claude-provider-and-plugin-login/020-claude-authentication-plugin.md`
 
 ## Open requirement questions
