@@ -297,6 +297,68 @@ def test_real_loopback_socket_is_strict_and_returns_fixed_safe_responses(
         lifecycle.close()
 
 
+def test_ui_owned_browser_callback_skips_plugin_listener(
+    tmp_path: Path,
+) -> None:
+    with token_server() as issuer:
+        port = _free_port()
+        lifecycle = _lifecycle(tmp_path, issuer, callback_port=port)
+        redirect_uri = lifecycle.config.redirect_uri
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as ui_listener:
+            ui_listener.bind(("127.0.0.1", port))
+            ui_listener.listen(1)
+
+            started = lifecycle.start("browser", redirect_uri=redirect_uri)
+
+        state = _state(started.authorization_url)
+        assert started.status.state == "pending_callback"
+        assert lifecycle.listener_address(started.status.login_id) is None
+        assert parse_qs(urlparse(started.authorization_url).query)["redirect_uri"] == [
+            redirect_uri
+        ]
+
+        completed = lifecycle.complete_callback_url(
+            f"{redirect_uri}?code=ui-owned-code&state={state}",
+            login_id=started.status.login_id,
+        )
+
+        assert completed.state == "authenticated"
+        assert issuer.requests[0]["json"]["redirect_uri"] == redirect_uri
+        assert CredentialStore(tmp_path / "auth.json").read() is not None
+        lifecycle.close()
+
+
+@pytest.mark.parametrize(
+    ("method", "redirect_uri", "classification"),
+    [
+        (
+            "browser",
+            "http://localhost:53691/callback",
+            "redirect_uri_not_allowed",
+        ),
+        (
+            "manual",
+            "http://localhost:53692/callback",
+            "redirect_uri_requires_browser",
+        ),
+    ],
+)
+def test_ui_owned_redirect_is_exact_and_browser_only(
+    tmp_path: Path,
+    method: str,
+    redirect_uri: str,
+    classification: str,
+) -> None:
+    with token_server() as issuer:
+        lifecycle = _lifecycle(tmp_path, issuer, callback_port=53692)
+
+        with pytest.raises(LoginLifecycleError, match=classification):
+            lifecycle.start(method, redirect_uri=redirect_uri)
+
+        assert lifecycle.check_status()["state"] == "logged_out"
+        lifecycle.close()
+
+
 def test_provider_denial_and_exchange_error_are_terminal_and_safe(
     tmp_path: Path,
 ) -> None:

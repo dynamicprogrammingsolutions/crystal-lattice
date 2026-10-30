@@ -48,11 +48,18 @@ format.
 
 The native boundary is `SessionBrowserAuthNativeAdapter`. Mobile iOS supplies
 its Network.framework plus `ASWebAuthenticationSession` implementation whenever
-the native module is linked. Android and missing-module iOS builds inject the
-unavailable adapter. The backend-contributed `session_browser_auth` element,
-not native capability alone, controls ordinary session UI exposure.
-Deterministic tests may inject another adapter without changing the production
-protocol. Simulator evidence does not establish hosted-provider support.
+the native module is linked. macOS supplies a one-shot loopback listener plus
+default-system-browser implementation only for declarations with
+`presentation.macos.kind == "default_system_browser"`. Android and builds
+without their platform module inject the unavailable adapter. The macOS
+declaration is optional for backward compatibility; omitting it leaves an
+otherwise valid element unavailable on desktop.
+
+The backend-contributed `session_browser_auth` element, explicit platform
+presentation, and native capability together control ordinary session UI
+exposure. Deterministic tests may inject another adapter without changing the
+production protocol. Native fixture evidence does not by itself establish
+hosted-provider support.
 
 Focused verification:
 

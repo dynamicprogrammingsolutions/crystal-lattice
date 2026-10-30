@@ -68,6 +68,9 @@ function element(): SessionBrowserAuthElement {
       android: {
         kind: 'custom_tabs',
       },
+      macos: {
+        kind: 'default_system_browser',
+      },
     },
   };
 }

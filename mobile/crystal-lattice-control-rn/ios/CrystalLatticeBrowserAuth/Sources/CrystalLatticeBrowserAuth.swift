@@ -5,11 +5,21 @@ import React
 import UIKit
 
 private let browserAuthEventName = "CrystalLatticeBrowserAuthEvent"
-private let acceptedPorts: Set<UInt16> = [1455, 1457]
-private let acceptedPath = "/auth/callback"
+private let minimumCallbackPort = 1024
+private let maximumCallbackPathBytes = 1024
 private let maximumHeaderBytes = 16 * 1024
 private let requestTimeoutSeconds: TimeInterval = 10
 private let receiverLifetimeSeconds: TimeInterval = 15 * 60
+
+private func isValidCallbackPath(_ path: String) -> Bool {
+  path.hasPrefix("/") &&
+    path.utf8.count <= maximumCallbackPathBytes &&
+    path.contains("?") == false &&
+    path.contains("#") == false &&
+    path.contains("\\") == false &&
+    path.rangeOfCharacter(from: .controlCharacters) == nil &&
+    path.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
+}
 
 private final class BrowserAuthFlow {
   let flowId: String
@@ -94,7 +104,8 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
         receiver["owner"] as? String == "ui",
         receiver["bind_host"] as? String == "127.0.0.1",
         receiver["advertised_host"] as? String == "localhost",
-        receiver["path"] as? String == acceptedPath,
+        let callbackPath = receiver["path"] as? String,
+        isValidCallbackPath(callbackPath),
         receiver["bind_before_start"] as? Bool == true,
         receiver["one_shot"] as? Bool == true,
         let rawPorts = receiver["ports"] as? [NSNumber]
@@ -110,9 +121,8 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
       let ports = rawPorts.compactMap { number -> UInt16? in
         let value = number.intValue
         guard
-          value > 0,
-          value <= Int(UInt16.max),
-          acceptedPorts.contains(UInt16(value))
+          value >= minimumCallbackPort,
+          value <= Int(UInt16.max)
         else {
           return nil
         }
@@ -136,6 +146,7 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
         ports: ports,
         position: 0,
         flowId: UUID().uuidString.lowercased(),
+        callbackPath: callbackPath,
         resolve: resolve,
         reject: reject
       )
@@ -295,13 +306,14 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
     ports: [UInt16],
     position: Int,
     flowId: String,
+    callbackPath: String,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
     guard position < ports.count else {
       reject(
         "browser_auth_ports_unavailable",
-        "No approved browser authentication callback port is available.",
+        "No declared browser authentication callback port is available.",
         nil
       )
       return
@@ -313,6 +325,7 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
         ports: ports,
         position: position + 1,
         flowId: flowId,
+        callbackPath: callbackPath,
         resolve: resolve,
         reject: reject
       )
@@ -330,7 +343,7 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
       let flow = BrowserAuthFlow(
         flowId: flowId,
         port: port,
-        callbackPath: acceptedPath
+        callbackPath: callbackPath
       )
       flow.listener = listener
       preparingFlow = flow
@@ -378,6 +391,7 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
               ports: ports,
               position: position + 1,
               flowId: flowId,
+              callbackPath: callbackPath,
               resolve: resolve,
               reject: reject
             )
@@ -391,6 +405,7 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
               ports: ports,
               position: position + 1,
               flowId: flowId,
+              callbackPath: callbackPath,
               resolve: resolve,
               reject: reject
             )
@@ -405,6 +420,7 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
         ports: ports,
         position: position + 1,
         flowId: flowId,
+        callbackPath: callbackPath,
         resolve: resolve,
         reject: reject
       )

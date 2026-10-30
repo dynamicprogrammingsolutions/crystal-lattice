@@ -105,8 +105,8 @@ crystal-lattice auth login anthropic --method manual --no-open
 Browser mode is a same-host flow using the plugin-owned localhost listener.
 Manual mode keeps the same command active and prompts privately for a
 state-bearing callback URL, `code#state`, or query string. The secret
-continuation is never a command argument. Saved OAuth credentials are not yet
-consumed by the Anthropic provider in the current lifecycle slice.
+continuation is never a command argument. Saved OAuth credentials are consumed
+by the direct Anthropic provider in `oauth` or applicable `auto` mode.
 
 ## Running action UI elements
 

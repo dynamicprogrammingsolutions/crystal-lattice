@@ -165,8 +165,16 @@ continuation and invokes `complete_manual_login` without putting the value in
 arguments, history, output, events, logs, or diagnostics.
 
 Applicable direct Anthropic sessions receive login/status/cancel/refresh/logout
-actions plus `session_action_callback`. The package deliberately declares no
-`session_browser_auth`.
+actions plus `session_action_callback` and `session_browser_auth`. The browser
+declaration fixes the UI-owned receiver to `127.0.0.1:53692`, advertises
+`http://localhost:53692/callback`, binds before start, and forwards the opaque
+callback URL to the named callback element.
+
+When `login_start` receives that exact redirect URI for browser mode, the
+plugin retains the attempt, PKCE, state, exchange, and credential lifecycle but
+does not bind its own listener. Omitting the parameter preserves terminal and
+same-host backend listener ownership. Other redirect targets and redirect
+parameters on manual login are rejected before an attempt starts.
 
 ## Provider credential consumption
 
@@ -214,7 +222,11 @@ permissions, schema validation, stale refresh, thread/process serialization,
 logout ordering, attempt supersession/expiry/claim behavior, and plugin
 registration. Lifecycle tests additionally use a real local callback socket,
 local token issuer, public `AgentApplication` actions, production slash
-dispatch, and a pseudo-terminal CLI subprocess.
+dispatch, and a pseudo-terminal CLI subprocess. A production-path mobile
+integration starts the real HTTP backend, discovers the contributed browser
+element through `RestAgentBackend`, binds a fixture UI receiver before start,
+forwards the callback through the public callback-element route, and commits a
+fixture credential without exposing callback or token values.
 
 The only network tests use an in-process loopback HTTP fixture. Hosted
 Anthropic authentication and model requests require separate explicit
@@ -225,4 +237,5 @@ approval.
 Later slices own:
 
 - hosted acceptance under the strict compatibility stop rule;
-- mobile adoption after `session_browser_auth` merges.
+- Android Custom Tabs plus localhost receiver support;
+- a macOS UI-owned listener/browser adapter for remote-backend browser login.

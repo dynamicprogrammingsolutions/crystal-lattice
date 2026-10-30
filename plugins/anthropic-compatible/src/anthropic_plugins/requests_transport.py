@@ -38,23 +38,44 @@ class _RequestsMessageStream:
     def __iter__(self) -> Iterator[dict[str, Any]]:
         data_lines: list[str] = []
         event_name: str | None = None
+        saw_message_start = False
+        saw_message_stop = False
+
+        def flush_event() -> dict[str, Any] | None:
+            nonlocal data_lines, event_name, saw_message_start, saw_message_stop
+            payload = "\n".join(data_lines)
+            data_lines = []
+            current_event = event_name
+            event_name = None
+            if not payload:
+                return None
+            parsed = json.loads(payload)
+            if not isinstance(parsed, dict):
+                return None
+            if current_event and "type" not in parsed:
+                parsed["type"] = current_event
+            if parsed.get("type") == "message_start":
+                saw_message_start = True
+            elif parsed.get("type") == "message_stop":
+                saw_message_stop = True
+            return parsed
+
         for raw_line in self._response.iter_lines(decode_unicode=True):
             line = raw_line if isinstance(raw_line, str) else raw_line.decode("utf-8")
             if line == "":
-                payload = "\n".join(data_lines)
-                if payload:
-                    parsed = json.loads(payload)
-                    if isinstance(parsed, dict):
-                        if event_name and "type" not in parsed:
-                            parsed["type"] = event_name
-                        yield parsed
-                data_lines = []
-                event_name = None
+                parsed = flush_event()
+                if parsed is not None:
+                    yield parsed
                 continue
             if line.startswith("event:"):
                 event_name = line[6:].strip()
             elif line.startswith("data:"):
                 data_lines.append(line[5:].lstrip())
+        trailing = flush_event()
+        if trailing is not None:
+            yield trailing
+        if saw_message_start and not saw_message_stop:
+            raise RequestsTransportError("Anthropic stream ended before message_stop")
 
     def close(self) -> None:
         self._response.close()

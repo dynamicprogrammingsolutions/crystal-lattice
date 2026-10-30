@@ -16,7 +16,7 @@ Anthropic provider contract delivered by subtask 010.
   changing the API-key configuration contract.
 - [x] Login attempts have explicit identity, progress, completion, failure,
   expiry, cancellation, and supersession behavior.
-- [ ] Browser callbacks support the verified provider-compatible variants:
+- [x] Browser callbacks support the verified provider-compatible variants:
   generic action-deep-link routing for app frontends and an attempt-scoped
   plugin-owned loopback callback server for terminal flows when permitted.
 - [x] The action lifecycle can drive one complete foreground terminal login
@@ -27,7 +27,7 @@ Anthropic provider contract delivered by subtask 010.
 ### Non-functional requirements
 
 - [x] Credentials use configurable secure persistence and atomic replacement.
-- [ ] OAuth state, PKCE verifier, refresh token, authorization code, and access
+- [x] OAuth state, PKCE verifier, refresh token, authorization code, and access
   token values never enter ordinary displays, notifications, or logs.
 - [x] A stale callback or polling result cannot overwrite a newer login
   attempt.
@@ -56,19 +56,19 @@ Anthropic provider contract delivered by subtask 010.
   terminal/backend documentation. Keep existing default agents and API-key
   defaults unchanged.
 
-### Mobile adoption that is blocked
+### Mobile adoption after the shared contract
 
-- Do not implement or claim production mobile browser login until the
-  uncommitted `session_browser_auth` contract and native receiver work from
+- The `session_browser_auth` contract and iOS native receiver work from
   `tasks/20261016-provider-login-experience/010-codex-browser-login-and-method-selection.md`
-  is approved, committed, and merged.
-- After that dependency lands, declare an Anthropic
+  are committed and merged.
+- Declare an Anthropic
   `session_browser_auth` element that binds the UI-owned loopback receiver to
   the existing `session_action_callback` completion action. Reuse the same
   backend attempt and credential contracts; do not put OAuth exchange logic in
   mobile or desktop.
-- Keep target-only mobile documentation visibly marked as not implemented
-  until real native lifecycle and production-adapter evidence passes.
+- Keep hosted Anthropic claims pending until the approved physical-device flow
+  passes. Android and remote-backend desktop support remain separate native
+  adapter work.
 
 ### Exclusions
 
@@ -93,12 +93,12 @@ compatibility profile, callback/manual behavior, credential contract,
 refresh-race policy, one-flow terminal UX, authorization-URL exception, and
 backend/mobile workstream split recorded below.
 
-Two later execution gates are intentionally not granted by this approval:
+The hosted execution gate is now granted for the user-assisted acceptance
+requested on 2026-10-20. Mobile adoption uses the merged provider-neutral
+contract and does not introduce another protocol or UI contract.
 
-1. Any real human hosted sign-in, callback, token exchange, refresh, or model
-   use requires a separate explicit approval.
-2. Mobile adoption remains blocked until `session_browser_auth` is committed
-   and merged.
+Any real-flow failure still follows the strict compatibility stop rule before
+another attempt or behavior change.
 
 Parent Task:
 `tasks/20260824-direct-claude-provider-and-plugin-login/000-main.md`
@@ -697,13 +697,12 @@ decisions.
 - [x] Update package, terminal, and plugin-author documentation for the
   delivered lifecycle while keeping provider transport and mobile behavior
   explicitly deferred.
-- [ ] Obtain another separate approval for Gate 3 human hosted acceptance.
-- [ ] Run only the approved Gate 3 sign-in, callback, reload, refresh/logout,
+- [x] Obtain another separate approval for Gate 3 human hosted acceptance.
+- [x] Run only the approved Gate 3 sign-in, callback, reload, refresh/logout,
   and minimal-request checks; apply the strict stop report before any
   compatibility change or retry.
-- [ ] After `session_browser_auth` merges, reassess and implement the deferred
-  mobile adoption stage; do not fold uncommitted native work into the backend
-  phase.
+- [x] After `session_browser_auth` merges, implement the iOS mobile adoption
+  stage through the existing native adapter and callback-element route.
 
 ### Requirement verification
 
@@ -910,3 +909,88 @@ decisions.
   - Python compilation, descriptor/default-config JSON parsing, and
     `git diff --check` — passed.
 - No hosted Anthropic request or mobile adoption was performed.
+
+### 2026-10-20 — iOS mobile browser adoption
+
+- Added the provider-neutral `session_browser_auth` declaration for applicable
+  direct Anthropic OAuth sessions. It fixes the UI-owned receiver to
+  `127.0.0.1:53692`, advertises
+  `http://localhost:53692/callback`, binds before start, and references the
+  existing `anthropic_oauth_callback` element.
+- Extended `login_start` with one optional, exact-allow-listed
+  `redirect_uri`. Supplying the approved URI in browser mode keeps the
+  provider-owned attempt, state, PKCE, exchange, and credential lifecycle but
+  suppresses the backend listener. Omitting it preserves the terminal and
+  same-host backend listener flow. Other targets and manual-mode redirect
+  parameters fail before an attempt starts.
+- Kept the authorization URL as an ephemeral start result and existing
+  open/copy display action. Status polling still contains no authorization
+  URL, callback, code, state, verifier, or token.
+- Extended the real mobile production-path integration to start the Python
+  HTTP backend, discover and validate the Anthropic browser element through
+  `RestAgentBackend`, execute start through the public session action route,
+  forward the callback through the public callback-element route, exchange
+  against a local JSON token issuer, and commit credentials without exposing
+  callback or token canaries.
+- Verification:
+  - Anthropic auth/provider deterministic suites — 205 passed, 30 deselected.
+  - Focused application terminal and action/callback endpoint suites — 19
+    passed.
+  - Real-backend mobile browser-auth integration — two passed, covering Codex
+    regression and Anthropic adoption.
+  - Focused mobile browser-auth component tests — three passed.
+  - Mobile TypeScript, package/new-integration Pyright, Black, Ruff, Prettier,
+    and `git diff --check` — passed.
+- No hosted Anthropic sign-in or model request was made. The production iOS
+  adapter is ready for the approved physical-device checkpoint. Android still
+  injects the unavailable adapter, and remote-backend macOS browser login
+  still needs a desktop controller plus native listener/browser adapter.
+
+### 2026-10-20 — hosted terminal and physical-device acceptance
+
+- Completed the provider-compatible hosted browser sign-in through the
+  terminal loopback flow. The resulting owner-only credential supported model
+  discovery, an ordinary SDK Messages request, explicit refresh, native
+  Anthropic server web search with citations, process/session reload, a
+  provider-native follow-up, and logout.
+- Completed the production iOS `ASWebAuthenticationSession` flow through the
+  UI-owned `127.0.0.1:53692/callback` receiver and public
+  `session_action_callback` route. The saved credential supported an ordinary
+  mobile request and Anthropic-native server web search with visible citation
+  data.
+- Restarted the acceptance backend while preserving the credential and
+  session stores. The mobile app reloaded the same session and credential, and
+  the user confirmed the post-reload follow-up completed successfully without
+  another server web-search call.
+- Physical-device interruption checks covered cancellation, normal
+  completion, app switching, and return after one and five minutes. The
+  receiver resumed or completed correctly without requiring background
+  execution time.
+- Acceptance output and persisted public metadata contained only safe status,
+  source, citation, and server-tool lifecycle fields. Credential and callback
+  material remained confined to the plugin/native private boundaries.
+- The production-default SDK transport is the hosted accepted request path.
+  The optional custom requests transport is not claimed as hosted-accepted:
+  after adding deterministic EOF/terminal-event validation, its real hosted
+  resend still ended as `interrupted`.
+
+## Completion Notes
+
+- Delivered the Anthropic subscription OAuth application plugin, request-time
+  auth feature, credential contract, lifecycle actions, complete foreground
+  terminal commands, terminal loopback/manual variants, and iOS
+  provider-neutral browser-auth adoption.
+- Deterministic and integration coverage proves state/PKCE safety, attempt
+  ownership, atomic owner-only persistence, refresh serialization, logout,
+  redaction, API-key/OpenRouter preservation, public HTTP callback routing,
+  and SDK/requests credential shaping.
+- Hosted acceptance proves the provider-compatible browser login, credential
+  reload, explicit refresh/logout, ordinary direct-provider request, native
+  server web search, citations, persisted native history, and post-reload
+  follow-up on terminal and physical iOS.
+- Android browser authentication remains outside this task. Remote-backend
+  macOS browser presentation is owned by
+  `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`.
+- The optional requests transport still needs separate hosted diagnosis before
+  it is described as a hosted-accepted OAuth transport. The supported
+  production-default SDK path passed.

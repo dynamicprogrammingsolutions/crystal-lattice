@@ -202,11 +202,17 @@ def test_public_session_callback_routes_to_backend_action(
             started = app.execute_application_action(
                 "anthropic_auth",
                 "login_start",
-                {"method": "browser"},
+                {
+                    "method": "browser",
+                    "redirect_uri": f"http://localhost:{port}/callback",
+                },
             )
-            state = parse_qs(urlparse(started["display"]["actions"][0]["url"]).query)[
-                "state"
-            ][0]
+            authorization_url = started["authorization_url"]
+            state = parse_qs(urlparse(authorization_url).query)["state"][0]
+            lifecycle = app._app_plugins["anthropic_auth"].state["_lifecycle"]
+            assert (
+                lifecycle.listener_address(started["auth_status"]["login_id"]) is None
+            )
             result = app.execute_session_action_callback(
                 frontend.session_id,
                 "anthropic_oauth_callback",
@@ -215,9 +221,22 @@ def test_public_session_callback_routes_to_backend_action(
             )
             assert result.result["auth_status"]["state"] == "authenticated"
             schema = app.get_session_application_ui_schema(frontend.session_id)
-            assert not any(
-                element.get("ui_type") == "session_browser_auth" for element in schema
+            browser = next(
+                element
+                for element in schema
+                if element.get("ui_type") == "session_browser_auth"
             )
+            assert browser["id"] == "anthropic_browser_login"
+            assert browser["loopback_receiver"] == {
+                "owner": "ui",
+                "bind_host": "127.0.0.1",
+                "advertised_host": "localhost",
+                "ports": [port],
+                "path": "/callback",
+                "bind_before_start": True,
+                "redirect_uri_param": "redirect_uri",
+                "one_shot": True,
+            }
         finally:
             frontend.close()
 

@@ -16,16 +16,18 @@ The current package provides:
 - status, cancellation, explicit refresh, and logout actions;
 - `crystal-lattice auth login anthropic` and `/login anthropic` foreground
   commands;
-- session actions and one provider-neutral `session_action_callback` for
-  backend/same-host desktop use;
+- session actions, one provider-neutral `session_action_callback`, and a
+  `session_browser_auth` declaration for UI-owned localhost callbacks;
 - request-time `api` / `oauth` / `auto` credential resolution for the direct
   Anthropic provider;
 - preflight refresh, one provider-owned pre-output 401 refresh/retry, and
   OAuth bearer/identity/beta/system/tool shaping.
 
-The current implementation does **not** declare `session_browser_auth`,
-implement mobile browser adoption, or establish hosted Anthropic acceptance.
-API-key, compatible-endpoint, Ollama, and OpenRouter behavior remain separate.
+The production iOS app can consume the browser-auth declaration through its
+existing localhost receiver and `ASWebAuthenticationSession` adapter. Android
+and remote-backend macOS browser presentation do not yet have production
+native adapters. Hosted Anthropic acceptance remains pending. API-key,
+compatible-endpoint, Ollama, and OpenRouter behavior remain separate.
 
 ## Installation and tests
 
@@ -94,12 +96,31 @@ In a direct Anthropic session configured with `auth_mode: oauth` or `auto`:
 The manual callback value is collected through a secret foreground prompt
 after the command starts. It is never accepted as a command argument.
 
+## Frontend browser login
+
+Applicable direct Anthropic sessions contribute **Sign in to Anthropic in
+browser** through the provider-neutral `session_browser_auth` contract. The
+frontend binds `127.0.0.1:53692` before invoking `login_start`, advertises
+`http://localhost:53692/callback`, and forwards the complete callback URL
+opaquely through `anthropic_oauth_callback`.
+
+The backend validates the exact redirect, OAuth state, attempt ownership, and
+one-shot callback before exchanging and persisting credentials. It does not
+bind its own listener when the UI supplies the approved redirect. The frontend
+does not receive tokens, the PKCE verifier, or exchange behavior.
+
+The production iOS adapter uses `ASWebAuthenticationSession`. The production
+macOS adapter opens the authorization URL in the default system browser and
+owns the declared localhost receiver, so it also works with a remote backend.
+Android reports browser login as unavailable until its Custom Tabs plus
+localhost receiver implementation is added.
+
 ## Development documentation
 
 See the [OAuth lifecycle specification](docs/development/specifications/anthropic-oauth-foundation/index.md)
 for the exact protocol constants, security deviations, credential contract,
 locking semantics, listener policy, action/command lifecycle, provider
-consumption, and deferred hosted/mobile work.
+consumption, mobile callback ownership, and deferred hosted/platform work.
 
 Third-party implementation provenance is recorded in
 [PROVENANCE.md](PROVENANCE.md).

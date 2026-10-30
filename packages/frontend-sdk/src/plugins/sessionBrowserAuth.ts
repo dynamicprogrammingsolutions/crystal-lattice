@@ -1,18 +1,17 @@
 import type {
   ApplicationActionDefinition,
   ApplicationUiElement,
-} from '../types/plugins';
-import { evaluateCondition } from '../utils/uiSchema';
-import { applicationActionKey } from './applicationActions';
+} from "../types/plugins";
+import { evaluateCondition } from "../utils/uiSchema";
+import { applicationActionKey } from "./applicationActions";
 
 export interface SessionBrowserAuthActionBinding {
   action_id: string;
   plugin?: string;
-  action_owner?: 'application';
+  action_owner?: "application";
 }
 
-export interface SessionBrowserAuthStartBinding
-  extends SessionBrowserAuthActionBinding {
+export interface SessionBrowserAuthStartBinding extends SessionBrowserAuthActionBinding {
   fixed_params?: Record<string, unknown>;
   result_condition: {
     path: string;
@@ -20,8 +19,7 @@ export interface SessionBrowserAuthStartBinding
   };
 }
 
-export interface SessionBrowserAuthAttemptBinding
-  extends SessionBrowserAuthActionBinding {
+export interface SessionBrowserAuthAttemptBinding extends SessionBrowserAuthActionBinding {
   attempt_param: string;
 }
 
@@ -45,9 +43,9 @@ export interface SessionBrowserAuthCallbackBinding {
 }
 
 export interface SessionBrowserAuthLoopbackReceiver {
-  owner: 'ui';
-  bind_host: '127.0.0.1';
-  advertised_host: 'localhost';
+  owner: "ui";
+  bind_host: "127.0.0.1";
+  advertised_host: "localhost";
   ports: number[];
   path: string;
   bind_before_start: true;
@@ -57,16 +55,19 @@ export interface SessionBrowserAuthLoopbackReceiver {
 
 export interface SessionBrowserAuthPresentation {
   ios: {
-    kind: 'as_web_authentication_session';
+    kind: "as_web_authentication_session";
     prefers_ephemeral: boolean;
   };
   android: {
-    kind: 'custom_tabs';
+    kind: "custom_tabs";
+  };
+  macos?: {
+    kind: "default_system_browser";
   };
 }
 
 export interface SessionBrowserAuthElement {
-  ui_type: 'session_browser_auth';
+  ui_type: "session_browser_auth";
   plugin: string;
   id: string;
   label: string;
@@ -86,12 +87,12 @@ export interface SessionBrowserAuthElement {
 
 export interface SessionBrowserAuthDiagnostic {
   code:
-    | 'invalid_session_browser_auth'
-    | 'missing_session_browser_auth_action'
-    | 'missing_session_browser_auth_callback'
-    | 'ambiguous_session_browser_auth_callback'
-    | 'unavailable_session_browser_auth_callback'
-    | 'invalid_session_browser_auth_callback';
+    | "invalid_session_browser_auth"
+    | "missing_session_browser_auth_action"
+    | "missing_session_browser_auth_callback"
+    | "ambiguous_session_browser_auth_callback"
+    | "unavailable_session_browser_auth_callback"
+    | "invalid_session_browser_auth_callback";
   message: string;
   plugin?: string;
   elementId?: string;
@@ -111,35 +112,35 @@ export interface SessionBrowserAuthNormalizationResult {
 }
 
 const STATE_FIELDS = [
-  'pending_states',
-  'success_states',
-  'failure_states',
-  'cancelled_states',
-  'expired_states',
+  "pending_states",
+  "success_states",
+  "failure_states",
+  "cancelled_states",
+  "expired_states",
 ] as const;
 
 function isRecord(value: unknown): value is Record<string, any> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
+  return typeof value === "string" && value.length > 0;
 }
 
 function isStringList(value: unknown): value is string[] {
   return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every(isNonEmptyString)
+    Array.isArray(value) && value.length > 0 && value.every(isNonEmptyString)
   );
 }
 
-function validActionBinding(value: unknown): value is SessionBrowserAuthActionBinding {
+function validActionBinding(
+  value: unknown,
+): value is SessionBrowserAuthActionBinding {
   return (
     isRecord(value) &&
     isNonEmptyString(value.action_id) &&
     (value.plugin === undefined || isNonEmptyString(value.plugin)) &&
-    (value.action_owner === undefined || value.action_owner === 'application')
+    (value.action_owner === undefined || value.action_owner === "application")
   );
 }
 
@@ -151,10 +152,11 @@ function validStartBinding(
   }
   const candidate = value as Record<string, any>;
   return (
-    (candidate.fixed_params === undefined || isRecord(candidate.fixed_params)) &&
+    (candidate.fixed_params === undefined ||
+      isRecord(candidate.fixed_params)) &&
     isRecord(candidate.result_condition) &&
     isNonEmptyString(candidate.result_condition.path) &&
-    Object.prototype.hasOwnProperty.call(candidate.result_condition, 'eq')
+    Object.prototype.hasOwnProperty.call(candidate.result_condition, "eq")
   );
 }
 
@@ -182,30 +184,27 @@ function validateShape(raw: Record<string, any>): string | null {
     !isNonEmptyString(raw.id) ||
     !isNonEmptyString(raw.label)
   ) {
-    return 'session_browser_auth requires non-empty plugin, id, and label fields.';
+    return "session_browser_auth requires non-empty plugin, id, and label fields.";
   }
-  if (
-    raw.disabled !== undefined &&
-    typeof raw.disabled !== 'boolean'
-  ) {
-    return 'session_browser_auth.disabled must be a boolean.';
+  if (raw.disabled !== undefined && typeof raw.disabled !== "boolean") {
+    return "session_browser_auth.disabled must be a boolean.";
   }
   if (
     raw.disabled_reason !== undefined &&
-    typeof raw.disabled_reason !== 'string'
+    typeof raw.disabled_reason !== "string"
   ) {
-    return 'session_browser_auth.disabled_reason must be a string.';
+    return "session_browser_auth.disabled_reason must be a string.";
   }
 
   const start = raw.start;
   if (!validStartBinding(start)) {
     return (
-      'session_browser_auth.start must bind an action, optional fixed_params, ' +
-      'and a result_condition with path and eq.'
+      "session_browser_auth.start must bind an action, optional fixed_params, " +
+      "and a result_condition with path and eq."
     );
   }
   if (!isNonEmptyString(raw.authorization_url_path)) {
-    return 'session_browser_auth.authorization_url_path must be a non-empty string.';
+    return "session_browser_auth.authorization_url_path must be a non-empty string.";
   }
 
   const foreground = raw.foreground;
@@ -216,8 +215,8 @@ function validateShape(raw: Record<string, any>): string | null {
     !isNonEmptyString(foreground.expires_at_path)
   ) {
     return (
-      'session_browser_auth.foreground must declare attempt_id_path, state_path, ' +
-      'and expires_at_path.'
+      "session_browser_auth.foreground must declare attempt_id_path, state_path, " +
+      "and expires_at_path."
     );
   }
   const allStates: string[] = [];
@@ -228,23 +227,21 @@ function validateShape(raw: Record<string, any>): string | null {
     allStates.push(...foreground[field]);
   }
   if (new Set(allStates).size !== allStates.length) {
-    return 'session_browser_auth foreground state lists must be disjoint.';
+    return "session_browser_auth foreground state lists must be disjoint.";
   }
   if (
-    typeof foreground.poll_interval_seconds !== 'number' ||
+    typeof foreground.poll_interval_seconds !== "number" ||
     !Number.isFinite(foreground.poll_interval_seconds) ||
     foreground.poll_interval_seconds < 0.1 ||
     foreground.poll_interval_seconds > 60
   ) {
-    return (
-      'session_browser_auth.foreground.poll_interval_seconds must be between 0.1 and 60.'
-    );
+    return "session_browser_auth.foreground.poll_interval_seconds must be between 0.1 and 60.";
   }
-  for (const field of ['status', 'cancel'] as const) {
+  for (const field of ["status", "cancel"] as const) {
     if (!validAttemptBinding(foreground[field])) {
       return (
         `session_browser_auth.foreground.${field} must bind an action ` +
-        'and a non-empty attempt_param.'
+        "and a non-empty attempt_param."
       );
     }
   }
@@ -255,22 +252,22 @@ function validateShape(raw: Record<string, any>): string | null {
     !isNonEmptyString(callback.plugin) ||
     !isNonEmptyString(callback.element_id)
   ) {
-    return 'session_browser_auth.callback must declare plugin and element_id.';
+    return "session_browser_auth.callback must declare plugin and element_id.";
   }
 
   const receiver = raw.loopback_receiver;
   if (
     !isRecord(receiver) ||
-    receiver.owner !== 'ui' ||
-    receiver.bind_host !== '127.0.0.1' ||
-    receiver.advertised_host !== 'localhost' ||
+    receiver.owner !== "ui" ||
+    receiver.bind_host !== "127.0.0.1" ||
+    receiver.advertised_host !== "localhost" ||
     receiver.bind_before_start !== true ||
     receiver.one_shot !== true ||
     !isNonEmptyString(receiver.redirect_uri_param)
   ) {
     return (
-      'session_browser_auth.loopback_receiver must be UI-owned, bind 127.0.0.1, ' +
-      'advertise localhost, bind before start, and be one-shot.'
+      "session_browser_auth.loopback_receiver must be UI-owned, bind 127.0.0.1, " +
+      "advertise localhost, bind before start, and be one-shot."
     );
   }
   if (
@@ -278,21 +275,27 @@ function validateShape(raw: Record<string, any>): string | null {
     receiver.ports.length === 0 ||
     receiver.ports.some(
       (port: unknown) =>
-        !Number.isInteger(port) || Number(port) < 1 || Number(port) > 65535,
+        !Number.isInteger(port) || Number(port) < 1024 || Number(port) > 65535,
     ) ||
     new Set(receiver.ports).size !== receiver.ports.length
   ) {
-    return 'session_browser_auth.loopback_receiver.ports must contain unique TCP ports.';
+    return (
+      "session_browser_auth.loopback_receiver.ports must contain unique " +
+      "unprivileged TCP ports."
+    );
   }
   if (
     !isNonEmptyString(receiver.path) ||
-    !receiver.path.startsWith('/') ||
-    receiver.path.includes('?') ||
-    receiver.path.includes('#')
+    !receiver.path.startsWith("/") ||
+    receiver.path.length > 1024 ||
+    receiver.path.includes("?") ||
+    receiver.path.includes("#") ||
+    receiver.path.includes("\\") ||
+    /[\u0000-\u0020\u007f]/u.test(receiver.path)
   ) {
     return (
-      'session_browser_auth.loopback_receiver.path must be an absolute path ' +
-      'without a query or fragment.'
+      "session_browser_auth.loopback_receiver.path must be a bounded absolute " +
+      "path without whitespace, controls, backslashes, a query, or a fragment."
     );
   }
 
@@ -300,14 +303,18 @@ function validateShape(raw: Record<string, any>): string | null {
   if (
     !isRecord(presentation) ||
     !isRecord(presentation.ios) ||
-    presentation.ios.kind !== 'as_web_authentication_session' ||
-    typeof presentation.ios.prefers_ephemeral !== 'boolean' ||
+    presentation.ios.kind !== "as_web_authentication_session" ||
+    typeof presentation.ios.prefers_ephemeral !== "boolean" ||
     !isRecord(presentation.android) ||
-    presentation.android.kind !== 'custom_tabs'
+    presentation.android.kind !== "custom_tabs" ||
+    (presentation.macos !== undefined &&
+      (!isRecord(presentation.macos) ||
+        presentation.macos.kind !== "default_system_browser"))
   ) {
     return (
-      'session_browser_auth.presentation must declare ASWebAuthenticationSession ' +
-      'for iOS and Custom Tabs for Android.'
+      "session_browser_auth.presentation must declare ASWebAuthenticationSession " +
+      "for iOS and Custom Tabs for Android; optional macOS presentation must " +
+      "use the default system browser."
     );
   }
   return null;
@@ -320,7 +327,7 @@ export function normalizeSessionBrowserAuthElements(
   const diagnostics: SessionBrowserAuthDiagnostic[] = [];
 
   for (const candidate of options.elements) {
-    if (!candidate || (candidate as any).ui_type !== 'session_browser_auth') {
+    if (!candidate || (candidate as any).ui_type !== "session_browser_auth") {
       continue;
     }
     const raw = candidate as Record<string, any>;
@@ -329,17 +336,14 @@ export function normalizeSessionBrowserAuthElements(
     const shapeError = validateShape(raw);
     if (shapeError) {
       diagnostics.push({
-        code: 'invalid_session_browser_auth',
+        code: "invalid_session_browser_auth",
         message: shapeError,
         plugin,
         elementId,
       });
       continue;
     }
-    if (
-      options.context &&
-      !evaluateCondition(raw.condition, options.context)
-    ) {
+    if (options.context && !evaluateCondition(raw.condition, options.context)) {
       continue;
     }
 
@@ -355,7 +359,7 @@ export function normalizeSessionBrowserAuthElements(
     if (missingBinding) {
       const bindingPlugin = missingBinding.plugin ?? raw.plugin;
       diagnostics.push({
-        code: 'missing_session_browser_auth_action',
+        code: "missing_session_browser_auth_action",
         message:
           `No application action definition exists for ` +
           `${bindingPlugin}/${missingBinding.action_id}.`,
@@ -369,7 +373,7 @@ export function normalizeSessionBrowserAuthElements(
     const callbackMatches = options.elements.filter(
       (element) =>
         element &&
-        (element as any).ui_type === 'session_action_callback' &&
+        (element as any).ui_type === "session_action_callback" &&
         (element as any).plugin === raw.callback.plugin &&
         (element as any).id === raw.callback.element_id &&
         (!options.context ||
@@ -377,7 +381,7 @@ export function normalizeSessionBrowserAuthElements(
     ) as Record<string, any>[];
     if (callbackMatches.length === 0) {
       diagnostics.push({
-        code: 'missing_session_browser_auth_callback',
+        code: "missing_session_browser_auth_callback",
         message:
           `No applicable session_action_callback exists for ` +
           `${raw.callback.plugin}/${raw.callback.element_id}.`,
@@ -389,7 +393,7 @@ export function normalizeSessionBrowserAuthElements(
     }
     if (callbackMatches.length > 1) {
       diagnostics.push({
-        code: 'ambiguous_session_browser_auth_callback',
+        code: "ambiguous_session_browser_auth_callback",
         message:
           `More than one applicable session_action_callback exists for ` +
           `${raw.callback.plugin}/${raw.callback.element_id}.`,
@@ -403,10 +407,10 @@ export function normalizeSessionBrowserAuthElements(
     const callback = callbackMatches[0];
     if (callback.disabled === true) {
       diagnostics.push({
-        code: 'unavailable_session_browser_auth_callback',
+        code: "unavailable_session_browser_auth_callback",
         message:
           callback.disabled_reason ||
-          'The referenced session_action_callback is disabled.',
+          "The referenced session_action_callback is disabled.",
         plugin: raw.plugin,
         elementId: raw.id,
         callbackElementId: raw.callback.element_id,
@@ -426,9 +430,9 @@ export function normalizeSessionBrowserAuthElements(
       )
     ) {
       diagnostics.push({
-        code: 'invalid_session_browser_auth_callback',
+        code: "invalid_session_browser_auth_callback",
         message:
-          'The referenced session_action_callback does not bind an available action.',
+          "The referenced session_action_callback does not bind an available action.",
         plugin: raw.plugin,
         elementId: raw.id,
         actionId: callback.action_id,

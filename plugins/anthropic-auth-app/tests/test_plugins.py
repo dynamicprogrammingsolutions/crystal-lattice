@@ -53,6 +53,11 @@ def test_application_plugin_exposes_approved_actions_and_global_command(
     command = elements[0]
     assert command["path"] == ["auth", "login", "anthropic"]
     assert command["foreground"]["continuation"]["secret"] is True
+    login_start = plugin.get_actions(state)[0]
+    assert login_start["inputs"]["redirect_uri"] == {
+        "type": "string",
+        "required": False,
+    }
     with pytest.raises(KeyError, match="Unknown action_id"):
         plugin.execute_action(None, "login", {}, None, state)
     plugin.close(state)
@@ -76,7 +81,7 @@ def test_application_plugin_honors_configured_credentials_path(
     AnthropicAuthAppPlugin().close(state)
 
 
-def test_session_ui_is_direct_anthropic_only_and_has_no_browser_auth_type(
+def test_session_ui_is_direct_anthropic_only_and_declares_browser_auth(
     tmp_path: Path,
 ) -> None:
     plugin = AnthropicAuthAppPlugin()
@@ -106,13 +111,61 @@ def test_session_ui_is_direct_anthropic_only_and_has_no_browser_auth_type(
         assert "slash_command" in ui_types
         assert "session_action" in ui_types
         assert "session_action_callback" in ui_types
-        assert "session_browser_auth" not in ui_types
+        assert "session_browser_auth" in ui_types
         callback = next(
             element
             for element in oauth_elements
             if element["ui_type"] == "session_action_callback"
         )
         assert callback["action_id"] == "complete_login_callback"
+        browser = next(
+            element
+            for element in oauth_elements
+            if element["ui_type"] == "session_browser_auth"
+        )
+        assert browser == {
+            "ui_type": "session_browser_auth",
+            "id": "anthropic_browser_login",
+            "label": "Sign in to Anthropic in browser",
+            "icon": "log-in",
+            "order": 4,
+            "start": {
+                "action_id": "login_start",
+                "fixed_params": {"method": "browser"},
+                "result_condition": {
+                    "path": "auth_status.method",
+                    "eq": "browser",
+                },
+            },
+            "authorization_url_path": "authorization_url",
+            "foreground": plugin._foreground_contract(),
+            "callback": {
+                "plugin": "anthropic_auth",
+                "element_id": "anthropic_oauth_callback",
+            },
+            "loopback_receiver": {
+                "owner": "ui",
+                "bind_host": "127.0.0.1",
+                "advertised_host": "localhost",
+                "ports": [53692],
+                "path": "/callback",
+                "bind_before_start": True,
+                "redirect_uri_param": "redirect_uri",
+                "one_shot": True,
+            },
+            "presentation": {
+                "ios": {
+                    "kind": "as_web_authentication_session",
+                    "prefers_ephemeral": False,
+                },
+                "android": {
+                    "kind": "custom_tabs",
+                },
+                "macos": {
+                    "kind": "default_system_browser",
+                },
+            },
+        }
     finally:
         plugin.close(state)
 

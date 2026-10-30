@@ -1,42 +1,56 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { createProductionSessionBrowserAuthNativeAdapter } from '../browserAuth/iosSessionBrowserAuthNativeAdapter';
-import { lightTheme, ThemeProvider } from '../theme';
+import { createProductionSessionBrowserAuthNativeAdapter } from "../browserAuth/iosSessionBrowserAuthNativeAdapter";
+import { lightTheme, ThemeProvider } from "../theme";
 
 interface MobileBrowserAuthNativeHarnessProps {
   clcBrowserAuthAuthorizeUrl?: string;
   clcBrowserAuthScenario?: string;
+  clcBrowserAuthPorts?: string;
+  clcBrowserAuthPath?: string;
 }
-
-const receiver = {
-  owner: 'ui' as const,
-  bind_host: '127.0.0.1' as const,
-  advertised_host: 'localhost' as const,
-  ports: [1455, 1457],
-  path: '/auth/callback',
-  bind_before_start: true as const,
-  redirect_uri_param: 'redirect_uri',
-  one_shot: true as const,
-};
 
 const presentation = {
   ios: {
-    kind: 'as_web_authentication_session' as const,
+    kind: "as_web_authentication_session" as const,
     prefers_ephemeral: false,
   },
   android: {
-    kind: 'custom_tabs' as const,
+    kind: "custom_tabs" as const,
   },
 };
 
 export function MobileBrowserAuthNativeHarness({
   clcBrowserAuthAuthorizeUrl,
   clcBrowserAuthScenario,
+  clcBrowserAuthPorts,
+  clcBrowserAuthPath,
 }: MobileBrowserAuthNativeHarnessProps): React.JSX.Element {
-  const [status, setStatus] = useState('starting');
+  const [status, setStatus] = useState("starting");
   const flowIdRef = useRef<string | null>(null);
+  const callbackPath = clcBrowserAuthPath || "/auth/callback";
+  const ports = useMemo(
+    () =>
+      (clcBrowserAuthPorts || "1455,1457")
+        .split(",")
+        .map((value) => Number(value.trim())),
+    [clcBrowserAuthPorts],
+  );
+  const receiver = useMemo(
+    () => ({
+      owner: "ui" as const,
+      bind_host: "127.0.0.1" as const,
+      advertised_host: "localhost" as const,
+      ports,
+      path: callbackPath,
+      bind_before_start: true as const,
+      redirect_uri_param: "redirect_uri",
+      one_shot: true as const,
+    }),
+    [callbackPath, ports],
+  );
 
   useEffect(() => {
     const adapter = createProductionSessionBrowserAuthNativeAdapter();
@@ -46,15 +60,15 @@ export function MobileBrowserAuthNativeHarness({
       if (event.flowId !== flowIdRef.current || disposed) {
         return;
       }
-      if (event.type === 'callback_ready') {
+      if (event.type === "callback_ready") {
         void adapter.consumeCallback(event.flowId).then(async (callback) => {
           if (disposed) return;
           completed = true;
-          const expectedPrefix = 'http://localhost:';
+          const expectedPrefix = "http://localhost:";
           const isExpected =
             callback?.redirectUrl.startsWith(expectedPrefix) === true &&
-            callback.redirectUrl.includes('/auth/callback?');
-          setStatus(isExpected ? 'completed' : 'failed');
+            callback.redirectUrl.includes(`${callbackPath}?`);
+          setStatus(isExpected ? "completed" : "failed");
           await adapter.close(event.flowId);
         });
         return;
@@ -66,10 +80,10 @@ export function MobileBrowserAuthNativeHarness({
     void (async () => {
       if (
         !adapter.getAvailability().available ||
-        (clcBrowserAuthScenario !== 'receiver_only' &&
+        (clcBrowserAuthScenario !== "receiver_only" &&
           !clcBrowserAuthAuthorizeUrl)
       ) {
-        setStatus('unavailable');
+        setStatus("unavailable");
         return;
       }
       try {
@@ -79,25 +93,25 @@ export function MobileBrowserAuthNativeHarness({
           return;
         }
         flowIdRef.current = prepared.flowId;
-        if (clcBrowserAuthScenario === 'receiver_only') {
-          setStatus('waiting');
+        if (clcBrowserAuthScenario === "receiver_only") {
+          setStatus("waiting");
           return;
         }
-        setStatus('presenting');
+        setStatus("presenting");
         const authorizationURL = new URL(clcBrowserAuthAuthorizeUrl!);
-        authorizationURL.searchParams.set('redirect_uri', prepared.redirectUri);
+        authorizationURL.searchParams.set("redirect_uri", prepared.redirectUri);
         await adapter.present({
           flowId: prepared.flowId,
           authorizationUrl: authorizationURL.toString(),
           presentation,
         });
         if (!disposed && !completed) {
-          setStatus('waiting');
+          setStatus("waiting");
         }
       } catch {
         if (!disposed) {
           completed = true;
-          setStatus('failed');
+          setStatus("failed");
         }
       }
     })();
@@ -109,7 +123,12 @@ export function MobileBrowserAuthNativeHarness({
         void adapter.close(flowIdRef.current);
       }
     };
-  }, [clcBrowserAuthAuthorizeUrl, clcBrowserAuthScenario]);
+  }, [
+    callbackPath,
+    clcBrowserAuthAuthorizeUrl,
+    clcBrowserAuthScenario,
+    receiver,
+  ]);
 
   return (
     <ThemeProvider theme={lightTheme}>
@@ -126,13 +145,13 @@ export function MobileBrowserAuthNativeHarness({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     gap: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
   },
   title: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "700",
   },
 });
