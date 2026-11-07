@@ -1,21 +1,23 @@
 # Redesign The Homepage And Add A Mobile Release Waitlist
 
-Restructure the Crystal Lattice homepage around a concise hero, six
-proof-backed product highlights, and a six-step getting-started journey. After
-the redesigned website is complete and reviewed locally, add a small AWS-backed
-email waitlist with SES confirmation and integrate its real form into the
-mobile-download step.
+Restructure the Crystal Lattice homepage around a concise hero, a
+screenshot-led UI walkthrough, the approved proof-backed product values, and
+a six-step getting-started journey. After the redesigned website is complete
+and reviewed locally, add a small AWS-backed email waitlist with SES
+confirmation and integrate its real form into the mobile-download step.
 
 ## Requirements checklist
 
-- [ ] The homepage primary sequence is: concise hero, six visual product
-      highlights, then a six-step getting-started section.
-- [ ] The six highlights include the five approved themes—one workspace for
-      model-family-oriented agents, replaceable plugin surfaces, transparent
-      and open-source operation, work from anywhere, and adaptability beyond
-      development—plus durable session workspaces.
+- [ ] The homepage primary sequence is: concise hero, a coherent
+      screenshot-led product overview, then a six-step getting-started
+      section.
+- [ ] The selected overview and secondary routes preserve the approved
+      values—one application across configured-agent harnesses, replaceable
+      plugin surfaces, transparent and open-source operation, cross-device
+      continuity, adaptability beyond development, and durable session
+      workspaces—without requiring a fixed number of cards or visuals.
 - [ ] Public copy clearly distinguishes Crystal Lattice configured-agent
-      profiles and model-family-oriented defaults from official upstream
+      configurations and model-family-oriented harnesses from official upstream
       applications such as Claude Code, Codex, Gemini, Kimi, or other products.
 - [ ] Getting Started presents, in order: CLI installation, workspace startup,
       Desktop download, Desktop connection, mobile download/waitlist, and
@@ -44,6 +46,14 @@ mobile-download step.
 
 ## Workstreams and ownership
 
+- `tasks/20261024-production-staging-website-channels.md` is the current
+  highest-priority blocker. It restores production from exact historical
+  baseline `d3fe28a6` plus current Getting Started, moves ongoing homepage work
+  to a public no-index staging channel, and establishes dual deployment.
+- `tasks/20260930-homepage-getting-started-and-waitlist/001-publication-sequence.md`
+  is the coordination umbrella. It tracks the approved order, H1–H11 human
+  gates, current completion, and handoff across the implementation subtasks
+  without owning their product requirements.
 - `tasks/20260930-homepage-getting-started-and-waitlist/010-homepage-structure-prototype.md`
   owns only the structural prototype: page order, component shells,
   placeholders, draft-content hooks, a responsive baseline, and a local
@@ -52,13 +62,43 @@ mobile-download step.
   owns approved public copy, the logo-led download layout, exact planned-visual
   descriptions, and the durable design-decision record.
 - `tasks/20260930-homepage-getting-started-and-waitlist/018-homepage-visuals-product-improvements.md`
-  owns the real product improvements, screenshot-only presentation decisions,
-  reviewed fixtures, and final proof asset production.
+  owns the implemented product improvements, capture infrastructure, reviewed
+  fixtures, and accepted Plugin/Transparency/Vibe evidence produced before
+  the publishable-page restructuring.
+- `tasks/20260930-homepage-getting-started-and-waitlist/019-publishable-homepage-ui-walkthrough.md`
+  owns the UI-led product introduction, revised publishable information
+  architecture, remaining proof assets, Getting Started/mobile presentation,
+  release-content cut, and final local website acceptance.
 - `tasks/20260930-homepage-getting-started-and-waitlist/020-aws-email-waitlist.md`
   owns the deployed waitlist service and then adds the actual working form to
   the reviewed website.
 - Production publication is completed through subtask `020` after the service
   and final integrated website have both passed human review.
+- `tasks/20260825-crystal-lattice-product-positioning-and-website/030-release-safe-early-user-website.md`
+  owns the later three-table canonical compatibility catalogue, integrated
+  content acceptance and live website checks.
+  Its accepted candidate is consumed by `020`'s publishing step; both record
+  evidence from the same artifact and publishing push.
+
+## Approved shared website checkpoint — October 7, 2026
+
+The group 1 outcome includes the published complete user website with the
+owner-selected reviewed visual set, three public compatibility tables and
+rethought owner-approved launch positioning. The existing product evidence
+supports that bounded review; broad market research remains later.
+
+Service/form work in 020 stays independent of final copy/proof readiness.
+Before the single integrated publishing push, website 030 supplies its accepted
+content candidate and 020 supplies its verified service/form and approved
+privacy policy. After the push, 030 verifies live pages/assets/tables and 020
+verifies the production signup/receipt/withdrawal flow. These are stage
+checkpoints, not mutual whole-task completion dependencies.
+
+Website 030's published-site acceptance gates open-source visibility in
+`tasks/20260804-open-source-public-release/070-github-visibility-and-security-settings.md`.
+Its anonymous-user validation follows in
+`tasks/20260804-open-source-public-release/080-post-publication-validation-and-early-adopter-intake.md`.
+No actual AWS/site/source publication is authorized by this tracking approval.
 
 ## Supporting facts
 
@@ -73,38 +113,65 @@ mobile-download step.
 - The mobile app exists, has successful internal TestFlight history, and can
   be run from source, but public App Store and Google Play distribution are
   not currently available.
-- The landing package has no current waitlist API, database, mailing-list
-  provider, consent flow, or email-subscription storage.
+- No public waitlist API, database, or email-subscription storage is deployed.
+  Subtask `020` now contains a committed, disabled-by-default service/form
+  implementation awaiting its hosted gates.
 - The landing package already maintains reviewed light/dark product captures
   and a visual-asset lifecycle. Several approved images can be reused, but the
   revised themes require new proof for the configured-agent, cross-device, and
   non-development-workflow stories.
-- Local unpushed landing-page changes already add the verified macOS header
-  download icon and its maintained release metadata. The redesign must retain
-  or deliberately supersede those changes without losing the direct download
-  contract.
+- The production homepage has the verified macOS header download icon and
+  maintained release metadata, confirmed on October 7, 2026. The redesign
+  retains that direct-download contract; technical publication does not
+  establish unrecorded human review.
 - A push touching `landing_page/**` automatically invokes the protected
   production static-site workflow, so local review must precede the publishing
   push.
-- Subtask `020` is approved for isolated implementation alongside `015`/`018`;
-  their remaining work does not block it. Its approved SES sender is
-  `support@dynamicprogrammingsolutions.com`, and its stack region is
-  `us-west-2`. AWS changes, actual test sending and final publication remain
-  separately gated in that subtask.
+- On October 5, 2026, the user authorized planning subtask `020` alongside
+  ongoing `015`/`018` work and confirmed that nothing remaining in those tasks
+  blocks it. Service and form implementation may proceed independently after
+  `020` plan approval. Final publication still reviews the integrated website.
+- On October 6, 2026, the user selected reuse of
+  `support@dynamicprogrammingsolutions.com` for SES receipts in `us-west-2`.
+  SES production sending is enabled in the inspected region. Subtask `020`
+  owns sender-authentication preflight and a waitlist-specific configuration
+  set without changing shared sending defaults. Public task text contains
+  only non-sensitive configuration and authenticated discovery instructions.
+- On November 5, 2026, read-only SES inspection confirmed production sending,
+  domain verification, and successful DKIM for both the domain and support
+  identity. The support address is verified for sending even though its
+  separate email-identity verification status remains failed. Current SES
+  sending is working; subtask `020` needs a controlled waitlist-specific
+  configuration-set/event-path test, not a speculative DNS or DKIM repair.
+- The production/staging channel task is deployed and the waitlist branch has
+  been reconciled with its dual build/deployment workflow. Staging and
+  production can receive separate non-secret endpoint variables.
 
 ## Subtasks
 
+- [x] `tasks/20261024-production-staging-website-channels.md`
+      — production/staging channels deployed and the blocker cleared.
+- [ ] `tasks/20260930-homepage-getting-started-and-waitlist/001-publication-sequence.md`
 - [x] `tasks/20260930-homepage-getting-started-and-waitlist/010-homepage-structure-prototype.md`
-- [x] `tasks/20260930-homepage-getting-started-and-waitlist/015-homepage-content-assets-layout.md`
+- [ ] `tasks/20260930-homepage-getting-started-and-waitlist/015-homepage-content-assets-layout.md`
 - [ ] `tasks/20260930-homepage-getting-started-and-waitlist/018-homepage-visuals-product-improvements.md`
+- [ ] `tasks/20260930-homepage-getting-started-and-waitlist/019-publishable-homepage-ui-walkthrough.md`
 - [ ] `tasks/20260930-homepage-getting-started-and-waitlist/020-aws-email-waitlist.md`
 
 ## Execution plan
 
 Status: Draft
 
-The structure and mobile form slot exist. Subtask `020` may proceed alongside
-remaining content/visual work; final publication reviews the integrated site.
+Tracking reconciliation on November 5: 010 is done; production/staging
+channels are deployed; 019 and website 030 are unblocked at their recorded
+checkpoints; and 020 has a committed local implementation reconciled with
+current `main`. Its real AWS/email/integrated-publication gates remain.
+
+The structure and integration slot already exist. Under the October 5, 2026
+instruction, service/form work in `020` can proceed alongside remaining
+content/visual work in `015`/`018`; their completion is not a prerequisite for
+that implementation. Final integrated-site publication remains gated by human
+review.
 
 Subtask `010` establishes only the page information architecture, component
 contracts, placeholder states, responsive baseline, and integration boundary.
@@ -115,18 +182,24 @@ Subtask `015` starts from that working structure and applies the selected copy,
 platform-logo download layout, and detailed placeholder descriptions. It also
 creates the durable decision record while preserving the selected alternatives.
 
-Subtask `018` then makes any approved backend/SDK/Desktop improvements needed
-for truthful proof, resolves whether screenshot-specific ordering/hiding uses
-real product controls or capture-only plugins, and produces reviewed visual
-assets.
+Subtask `018` makes the approved backend/SDK/Desktop improvements needed for
+truthful proof and records the accepted capture work completed before the
+publishable restructuring.
 
-Subtask `020` independently deploys the minimal AWS service, verifies confirmation and
-withdrawal behavior, and adds the actual form to the reviewed mobile-download
+Subtask `019` then uses those product/capture foundations to teach the product
+through its real UI, finish the remaining proof, revise Getting Started, and
+produce the reviewed local publish candidate.
+
+Subtask `020` independently deploys the minimal AWS service, verifies
+confirmation and withdrawal behavior, and adds the actual form to the mobile-download
 step. This keeps the public form contract driven by a real backend rather than
 a placeholder endpoint. The final integrated site is reviewed again before
-one protected production publication.
+one protected production publication. Include website 030's accepted launch
+positioning, 019's selected proof set and all three compatibility tables in
+that candidate. After the same push, run both 030's live website checks and
+020's production form checks.
 
-The three-subtask structure also keeps personal-data handling separate from
+The staged subtask structure also keeps personal-data handling separate from
 general website content. Website components must not gain direct AWS
 credentials, administrative reads, or mailing-list export behavior. The
 backend owns validation, idempotency, storage, confirmation, suppression, and
@@ -150,8 +223,11 @@ repository files, or application logs.
 
 ### Implementation decisions and open questions
 
-- Decision: `020` proceeds alongside remaining `015`/`018` work under the
-  user's instruction; final integrated website publication remains gated.
+- Decision: under the October 5 instruction, implement the waitlist service
+  alongside remaining 015/018 work; review the final integrated site together.
+- Decision: website 030 owns complete content acceptance; 020 retains the
+  single publishing push. Use stage checkpoints rather than circular
+  whole-task completion dependencies.
 - Decision: make structural implementation independently approvable while
   copy, assets, ordering, and final layout remain Draft.
 - Decision: the waitlist subtask adds the actual form; the website subtask
@@ -171,8 +247,10 @@ repository files, or application logs.
 - Decision: do not add a public admin UI, bulk campaign sender, tracking
   pixels, custom email analytics, segmentation, names, company fields, or
   free-form profile data.
-- Subtask `020` owns the approved sender, consent and retention policy and
-  the remaining concrete deployment and publication approvals.
+- Sender/SES region selected: `support@dynamicprogrammingsolutions.com`,
+  `us-west-2`. Oregon data location, consent wording, and retention/deletion
+  policy are approved in subtask `020`; concrete AWS/test-email and
+  publication approvals remain.
 
 ### Documentation
 
@@ -200,16 +278,20 @@ repository files, or application logs.
       draft copy, placeholders, ordering, or layout as approved.
 - [ ] **AGENT:** Complete content/assets/layout subtask `015` after its
       decisions are approved.
-- [ ] **AGENT:** Complete visual/product-improvement subtask `018` after its
-      material product and capture-only decisions are approved.
+- [ ] **AGENT:** Reconcile the completed visual/product evidence in subtask
+      `018` and finish any explicitly retained implementation bookkeeping.
+- [ ] **AGENT:** Complete publishable UI-walkthrough subtask `019` through its
+      staged human-review checkpoints.
 - [ ] **HUMAN JUDGMENT:** Approve the finalized homepage copy, proof assets,
       ordering, and visual layout.
 - [ ] **AGENT:** Complete and verify the AWS service plus integrated form in
       subtask `020`.
-- [ ] **HUMAN — MANDATORY:** Complete any SES identity or production-access
-      action that requires the AWS account owner.
-- [ ] **HUMAN JUDGMENT:** Approve consent copy, sender identity, retention,
-      and final integrated website presentation.
+- [x] **AGENT:** Recheck effective SES sending and DKIM state; production
+      access, sending, domain verification and DKIM are working.
+- [ ] **AGENT + HUMAN:** Prove support-address sending and event publishing
+      through the waitlist-specific configuration set.
+- [ ] **HUMAN JUDGMENT:** Approve waitlist data location, consent copy,
+      retention, and final integrated website presentation.
 - [ ] **HUMAN — MANDATORY:** Approve AWS and production website publication.
 - [ ] **AGENT:** Deploy through the approved paths and verify the production
       page, signup, confirmation, withdrawal, and downloads.
@@ -218,9 +300,10 @@ repository files, or application logs.
 
 ### Requirement verification
 
-- Homepage structure and highlight requirements: production-built HTML plus
-  content-contract and responsive browser tests must show the exact ordered
-  hero, six highlights, and getting-started section with all approved themes.
+- Homepage structure and product-value requirements: production-built HTML
+  plus content-contract and responsive browser tests must show the selected
+  hero, product overview, Getting Started, and secondary routes, with the
+  approved product values represented in their selected locations.
 - Availability requirement: maintained content tests and live-link checks
   must prove current CLI/macOS links and non-interactive coming-soon states
   without implying unavailable Desktop or store releases exist.

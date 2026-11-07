@@ -3,6 +3,15 @@
 Parent Task:
 `tasks/20260930-homepage-getting-started-and-waitlist/000-main.md`
 
+Depends On:
+`tasks/20260930-homepage-getting-started-and-waitlist/019-publishable-homepage-ui-walkthrough.md`
+
+Previously Paused By:
+`tasks/20261024-production-staging-website-channels.md` — the channel blocker
+is cleared. Backend and disabled-by-default frontend work may continue, while
+final website integration still consumes task `019`'s accepted staging
+homepage.
+
 Deploy a small AWS service that accepts mobile-release waitlist email
 submissions, stores minimal consent evidence safely, sends a confirmation
 through Amazon SES, handles withdrawal and delivery suppression, and adds the
@@ -47,8 +56,13 @@ actual working form to the homepage mobile-download step.
   the integrated site.
 - The user approved execution on October 7, 2026 after reviewing this task's
   SES revision and implementation/worktree summary.
-- Work on a separate task branch based on `main`. Preserve concurrent changes.
-  Integrate back into `main` only through a reviewed, authorized change.
+- The implementation is preserved on `task/20261007-aws-email-waitlist` and
+  reconciled with current `main`'s production/staging source and deployment
+  architecture. Integrate back into `main` only through a reviewed,
+  authorized change.
+- Production and public no-index staging channels are deployed separately.
+  Endpoint activation must therefore be environment-scoped and may be
+  reviewed on staging before production publication.
 - Use `support@dynamicprogrammingsolutions.com` for sender and replies, and
   SES `us-west-2` (Oregon). Use Oregon for the whole waitlist stack.
 - Approved consent version: `mobile-release-v1`; consent is unchecked and
@@ -68,8 +82,8 @@ Remaining gates:
 
 1. **HUMAN — MANDATORY:** Approve the concrete AWS deployment/resource/capacity
    summary and controlled test-email sending before any AWS mutation or mail.
-2. **HUMAN — CONDITIONAL:** Complete support-address mailbox verification
-   if explicit verification is required for configuration-set sending.
+2. **AGENT:** Confirm the selected support sender works with the new
+   waitlist-specific configuration set during the controlled deployed test.
 3. **HUMAN JUDGMENT:** Review the actual receipt, consent/privacy text, form,
    and integrated website preview.
 4. **HUMAN — MANDATORY:** Approve commit/push and production website publication.
@@ -82,33 +96,29 @@ Local implementation is complete. The proposed stack
 `crystal-lattice-mobile-waitlist` does not exist in the inspected account.
 No AWS resources, identities, DNS or messages have been changed/sent.
 
-Proposed actions, only after explicit approval:
+Current read-only SES inspection on November 5, 2026 confirms that the
+existing configuration is working for current sending:
 
-1. Request verification of the existing support address:
+- production access and sending are enabled in `us-west-2`;
+- `dynamicprogrammingsolutions.com` is verified for sending and reports DKIM
+  `SUCCESS`;
+- `support@dynamicprogrammingsolutions.com` is verified for sending and
+  reports DKIM `SUCCESS`, although its separate email-identity
+  `VerificationStatus` remains `FAILED`.
 
-   ```bash
-   aws --profile "$AWS_PROFILE" --region us-west-2 ses verify-email-identity \
-     --email-address support@dynamicprogrammingsolutions.com
-   ```
+The working domain identity and successful DKIM state mean there is no current
+basis for a DKIM retry, DNS replacement, new sender identity, or production
+access request. The remaining sender gate is narrower: prove that the selected
+support address can send the controlled receipt with the new waitlist-specific
+configuration set and that its SES event publishing reaches the owned SNS
+suppression path.
 
-   **HUMAN — MANDATORY:** Open the received AWS verification link in that
-   mailbox. Do not paste its token/link into this public task.
+Proposed actions, only after explicit AWS/test-email approval:
 
-2. Request a DKIM verification retry for the existing domain:
+1. Rebuild and validate the reconciled package/template, then present the
+   exact CloudFormation change set and current capacity settings.
 
-   ```bash
-   aws --profile "$AWS_PROFILE" --region us-west-2 ses verify-domain-dkim \
-     --domain dynamicprogrammingsolutions.com
-   ```
-
-   **AGENT:** Keep the returned tokens private, compare them with the existing
-   advertised records, and inspect provider verification status. This call
-   can change verification state/advertised tokens. Do not change DNS or
-   rotate signing keys automatically; if new DNS records are needed, stop
-   and present that exact change for separate approval.
-
-3. Once explicit sender verification and DKIM succeed, deploy the reviewed
-   new stack with the approved profile:
+2. Deploy the reviewed new stack with the approved operator credentials:
 
    ```bash
    PYTHON=.venv/bin/python ALLOW_AWS_DEPLOY=1 \
@@ -128,9 +138,16 @@ Proposed actions, only after explicit approval:
    global budget is exhausted; withdrawal does not use that budget.
    Usage-based charges apply; these controls are not an account-wide spend cap.
 
-4. **HUMAN — MANDATORY:** Authorize controlled receipt tests. Proposed mailbox:
+3. **HUMAN — MANDATORY:** Authorize controlled receipt tests. Proposed mailbox:
    the existing support address, or another privately supplied mailbox. Use
    SES mailbox-simulator addresses for deployed bounce/complaint evidence.
+
+4. Verify the public HTTPS signup, stored state, actual receipt, recipient
+   withdrawal, active-export exclusion, and simulator bounce/complaint paths.
+
+5. Configure the non-secret endpoint first in the `staging-sites` environment,
+   approve the rendered form/privacy behavior there, then separately approve
+   the `production-sites` endpoint variable and production publication.
 
 These approvals do not publish the website, authorize commit/push, change
 shared identity defaults, or authorize unknown DNS changes. Final publication
@@ -147,6 +164,13 @@ still requires integrated-site/receipt/privacy review.
   in `us-west-2`, the domain `dynamicprogrammingsolutions.com` verified,
   and the separate support-address identity and DKIM reporting failed
   verification. All three expected domain DKIM CNAMEs resolve correctly.
+- Read-only inspection on November 5, 2026 supersedes the old DKIM concern:
+  the domain and support identity now both report DKIM `SUCCESS`, the domain
+  remains verified, and the support address remains verified for sending.
+  The separate support email identity still reports `VerificationStatus =
+  FAILED`; treat that as an identity-status inconsistency to observe during the
+  controlled configuration-set send, not as evidence that current SES sending
+  is broken.
 - Existing sending has no explicit configuration set; no configuration sets
   or bounce/complaint SNS destinations were found in that region. Existing
   feedback forwarding is enabled.
@@ -154,8 +178,9 @@ still requires integrated-site/receipt/privacy review.
   email verification for advanced sending/configuration sets. Verify
   effective sender authentication rather than assuming the existing basic
   sender proves event publishing is ready.
-- Do not automatically recreate the identity/DNS or request production access.
-  Recheck authorized account/identity state and investigate the DKIM mismatch.
+- Do not recreate the identity/DNS, retry DKIM, or request production access.
+  Current sending and DKIM are working; only propose shared SES changes if the
+  controlled waitlist-specific send produces new evidence that requires them.
 - API Gateway throttling is best effort. Add non-identifying aggregate
   sending limits, strict body validation, honeypot and conditional writes.
 - DynamoDB TTL is asynchronous. Exclude expired records immediately from
@@ -295,8 +320,9 @@ personal-data backups initially. Document deletion implications and recovery.
 - Accepted response: “Thanks. If this address is eligible, we’ll email a
   receipt with a withdrawal link.”
 - Resolve at deployment gate: actual daily/rate limits, Lambda concurrency,
-  controlled recipient, effective sender/configuration-set verification and
-  failed-DKIM mismatch. Do not invent a requirement for a new identity/account.
+  controlled recipient, and effective sender/configuration-set event
+  publishing. Current SES sending and DKIM are working; do not invent a
+  requirement for a new identity/account or DNS change.
 - Policy changes such as double opt-in, public rejoin or campaigns require
   a separately approved scope change.
 
@@ -321,7 +347,9 @@ personal-data backups initially. Document deletion implications and recovery.
 - [x] **AGENT:** Implement/test disabled-by-default frontend integration.
 - [x] **AGENT:** Update package docs and draft privacy wording.
 - [ ] **HUMAN — MANDATORY:** Approve AWS changes and controlled test sending.
-- [ ] **AGENT + HUMAN if needed:** Resolve sender verification/DKIM.
+- [x] **AGENT:** Recheck current SES production access, sending, and DKIM.
+- [ ] **AGENT:** Prove support-address sending with the waitlist configuration
+      set and owned event destination.
 - [ ] **AGENT:** Deploy and pass actual public service/suppression checks.
 - [ ] **AGENT + HUMAN:** Verify received receipt and withdrawal.
 - [ ] **AGENT:** Activate verified endpoint and reconcile final website.
@@ -357,6 +385,45 @@ personal-data backups initially. Document deletion implications and recovery.
 - Current content/analytics/build checks and isolated phone/desktop keyboard
   tests; preserve unrelated previews and shared identity settings.
 - Scan maintained changes for private/personal/cross-repository information.
+
+## Reconciliation follow-up
+
+The implementation was preserved in commit `608635b3` and current `main` was
+merged into the task branch on November 5, 2026. The merge retains the
+production/staging website split and adds the disabled-by-default waitlist
+configuration and client tests to both environment-scoped landing builds.
+
+Remaining work for the finishing agent:
+
+- Investigate the intermittent
+  `test_same_revision_can_be_claimed_only_once` result. The pre-reconciliation
+  status audit produced one full-suite failure (`51 passed, 1 failed`) where
+  both concurrent claims succeeded; five immediate isolated reruns and the
+  reconciled full suite passed. Do not weaken this test because it protects
+  the one-receipt send-claim boundary.
+- Rerun the complete backend, client, browser, content, analytics, production
+  and staging build suites after reconciliation. Rebuild the packaged Lambda
+  source and revalidate the generated CloudFormation template in
+  `us-west-2`; do not reuse the October package hash as current evidence.
+- Reconcile the final form slot and privacy wording with task `019`'s accepted
+  staging homepage. Keep production disabled until the real hosted contract
+  and integrated staging review pass.
+- Present the exact current CloudFormation change set, capacity controls,
+  retained-table behavior, expected charges, and controlled-recipient plan for
+  explicit approval. The stack still does not exist.
+- Deploy only after that approval; then verify public signup, DynamoDB state,
+  actual receipt, explicit withdrawal, export exclusion, IAM/log boundaries,
+  and SES simulator bounce/complaint delivery through the owned configuration
+  set, SNS topic, and suppression Lambda.
+- Set `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` in `staging-sites` first and
+  include `https://staging.crystallattice.dev` as the temporary reviewed
+  preview origin. Remove any temporary preview allowance that is not needed
+  after review.
+- After human review of the real receipt, form, privacy text and staging
+  presentation, obtain separate approval for the `production-sites` endpoint
+  variable, branch integration into `main`, and production publication.
+- Obtain bounded cleanup approval, remove controlled recipient records, and
+  record final hosted evidence and any remaining operational follow-up.
 
 ## Implementation Notes
 
@@ -405,6 +472,34 @@ personal-data backups initially. Document deletion implications and recovery.
   match the API's actual `SigningHostedZone` and serve public keys. No DNS
   correction is justified by these reads; the exact retry/verification proposal
   above needs approval.
+- November 5, 2026: A later read-only recheck superseded that old DKIM result.
+  The domain and support identity report DKIM `SUCCESS`; the domain is verified
+  and the support address is verified for sending. Its separate email identity
+  still reports failed verification, so retain one controlled
+  configuration-set send/event-path check, but do not plan a DKIM retry, DNS
+  change, new identity, or production-access request.
+- November 5, 2026: Preserved the complete prior implementation as
+  `608635b3` (`Implement email waitlist`), then merged current `main`. The
+  reconciliation keeps production/staging source and output isolation, adds
+  environment-scoped waitlist endpoint variables and client tests to both
+  landing jobs, and leaves both public channels disabled until their own
+  endpoint variables are configured.
+- Post-merge verification passed:
+  - backend: **52 passed**; Ruff passed;
+  - analytics: **4 passed**;
+  - variant/content: **13 passed**;
+  - waitlist client: **3 passed**;
+  - waitlist production-client/local-HTTP browser path: **10 passed**;
+  - focused production browser: **5 passed**;
+  - active staging browser coverage: **28 passed**, with **68** intentional
+    opt-in preview skips;
+  - production and staging builds passed with the waitlist disabled;
+  - GitHub Actions security validation, workflow parsing, shell syntax,
+    package generation, `cfn-lint`, and regional CloudFormation template
+    validation passed.
+- The generated package remains 41,340 bytes with source SHA-256
+  `84447524eb3854caa3c790167c084096a711056d9418f0670935711bd09253e1`.
+  Regenerate and revalidate it again before the eventual AWS change set.
 - Hosted signup/inbox/withdrawal, actual SES/SNS suppression and deployed
   IAM/log inspection are **not run**, not skipped successes. Privacy addition
   stays visibly unpublished in the deployment package. No commit, push,

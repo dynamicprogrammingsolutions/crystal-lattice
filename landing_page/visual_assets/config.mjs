@@ -19,6 +19,8 @@ import {
 import { detoxCapture } from "../scripts/visual-assets/producers/detox.mjs";
 import { commandCapture } from "../scripts/visual-assets/producers/command.mjs";
 import { sessionActionsComposition } from "../scripts/visual-assets/session-actions-composition.mjs";
+import { proofBatchAssets } from "../scripts/visual-assets/proof-batch-composition.mjs";
+import { vibeComposition } from "../scripts/visual-assets/vibe-composition.mjs";
 import {
   runSessionFixtureCatalogCommand,
   sessionFixtureAssetCommands,
@@ -74,6 +76,10 @@ const mobileWebsiteCapture = detoxCapture({
       "mobile/crystal-lattice-control-rn/artifacts/website-visual/hero-light.png",
     heroDark:
       "mobile/crystal-lattice-control-rn/artifacts/website-visual/hero-dark.png",
+    composerOverviewLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/composer-overview-light.png",
+    composerOverviewDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/composer-overview-dark.png",
     providerSettingsLight:
       "mobile/crystal-lattice-control-rn/artifacts/website-visual/provider-settings-light.png",
     providerSettingsDark:
@@ -474,6 +480,8 @@ export default defineVisualAssets({
 
   assets: [
     sessionActionsComposition,
+    ...proofBatchAssets,
+    vibeComposition,
     defineAsset({
       id: "mobile-workbench",
       metadata: {

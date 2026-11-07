@@ -12,6 +12,27 @@ Current page content is authored under:
 src/content/pages/
 ```
 
+Variant-owned homepage content is authored under:
+
+```text
+sites/production/content/pages/home.yaml
+sites/staging/content/pages/home.yaml
+```
+
+The page loader checks the active variant first and falls back to
+`src/content/pages/` for shared pages. Production is the default variant.
+
+The production homepage source is the exact `d3fe28a6` historical baseline.
+`sites/production/content/sections/getting-started.yaml` is inserted after its
+hero at load time. Keeping the addition separate lets validation compare the
+baseline file byte-for-byte with Git history while reviewing the added section
+independently.
+
+`sites/production/content/home-adjustments.yaml` records the one approved
+historical deviation: remove the now-redundant hero installation chooser and
+retarget the hero primary action to `#getting-started`. The historical
+**Computer to phone** section and all other baseline content remain unchanged.
+
 Accepted public release metadata used by shared website controls is authored
 under:
 
@@ -79,6 +100,9 @@ version and accessible status text come from `src/content/waitlist.yaml`.
 The default build remains disabled without a verified
 `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL`; invalid configured origins fail
 the build. The endpoint is public configuration, never an AWS credential.
+The staging and production GitHub environments own this variable separately,
+so a deployed endpoint can be enabled for staging review without activating
+production.
 
 The production browser adapter posts only the agreed email/consent/honeypot
 fields, omits cookies/referrer, bounds errors, prevents duplicate submission,
@@ -168,6 +192,67 @@ Generate the required candidates through the catalog workflow documented in
 [Visual Asset Processing Pipelines](../visual-assets.md). The preview is for
 contextual review and is not final asset acceptance.
 
+The complete plugin/transparency batch uses the same page and renderer:
+
+```bash
+CRYSTAL_PROOF_BATCH_PREVIEW=1 yarn build
+CRYSTAL_PROOF_BATCH_PREVIEW=1 yarn preview --host 0.0.0.0 --port 4182
+```
+
+This flag overlays two images in `feature-plugins`, two images in
+`feature-transparency`, and the Vibe workflow image. The session-list and former
+separate financial report candidates remain
+retained outside the homepage preview. Recipe-owned wide/portrait and light/dark derivatives
+are copied into the ignored site output. The combined financial report caption
+adds **Sample data** and its illustrative $550 weekly assumption. Candidates
+with missing derivatives or a changed capture configuration retain their
+authored placeholder instead of showing stale screenshots. Authored YAML and
+reviewed public assets remain the normal
+build's content source. There is no separate gallery.
+
+The page loader passes the landing package root explicitly to the candidate
+freshness check. During Astro's build, the module's bundled `import.meta.url`
+does not identify the maintained source directory; using that location would
+leave placeholders despite valid captures. Browser checks require the selected
+candidate images to load. Missing/stale candidates keep their authored
+placeholder.
+
+The active clear-product-overview candidate uses an explicit local-only build:
+
+```bash
+yarn review:product-overview
+CRYSTAL_PRODUCT_OVERVIEW_PREVIEW=1 yarn build
+CRYSTAL_PRODUCT_OVERVIEW_PREVIEW=1 yarn preview --host 0.0.0.0 --port 4184
+```
+
+This mode inserts the `productOverview` section after a plain-language hero.
+Four stories explain one agent session, persistent workspace organization,
+per-session configuration, and cross-device continuity. All stories remain in
+ordinary document order at every width; the section has no tabs, carousel,
+autoplay, swipe requirement, or hidden primary content.
+
+Each story owns direct visitor copy and one or two images. Every image has one
+interface-oriented title, one source set with optional compact variants,
+useful alt text, and a short caption describing the relationship to notice.
+The configuration story is the only current two-image comparison because the
+Agent picker and provider-contributed controls establish different necessary
+relationships.
+
+The preview removes the unfinished six-highlight block. It reuses the
+configured-agent and provider-controls evidence inside the overview and places
+the Vibe workflow after Getting Started so its secondary role can be judged in
+context. Connection setup remains in Getting Started rather than becoming a
+fifth overview story.
+
+The candidate source/copy contract lives in
+`scripts/visual-assets/product-overview-preview.mjs`; composition lives in
+`scripts/visual-assets/product-overview-composition.mjs`. Missing candidates
+fail the explicit build. Browser review is gated by
+`CRYSTAL_PRODUCT_OVERVIEW_PREVIEW=1` and writes screenshots under
+`artifacts/product-overview-review/`. Normal authored content, reviewed public
+sources, and `public/` remain unchanged until human approval and explicit
+source promotion.
+
 ## Current Section Types
 
 The current registry includes general product sections, richer proof and
@@ -180,6 +265,7 @@ include:
 - ordered getting-started workflows;
 - action guides;
 - feature/code showcases;
+- static screenshot-led product overviews;
 - screenshot galleries;
 - prompt and code examples;
 - mobile hero, feature, connection, and download sections;
@@ -262,9 +348,15 @@ that belongs in content.
 From `landing_page/`:
 
 ```bash
-yarn build
-yarn preview
+yarn build:production
+yarn build:staging
+yarn preview:production
+yarn preview:staging
 ```
+
+The builds write to `dist/production/` and `dist/staging/`. Staging includes a
+visible preview marker, no-index/no-follow metadata, no production analytics,
+and a disallowing `robots.txt`; production remains indexable.
 
 The package README documents public URL variables and the combined
 landing/documentation-site smoke path.

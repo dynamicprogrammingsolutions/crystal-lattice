@@ -119,12 +119,14 @@ aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-email-identity \
   --query '{VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
 ```
 
-October 7 preflight: production sending enabled, domain verified, separate
-support verification and DKIM failed. Earlier DNS checks matched all three
-expected CNAMEs. Resolve effective authentication without blindly recreating
-identity/DNS. Deployment requires explicit support verification and successful
-domain DKIM. Mailbox verification may need the owner; shared changes require
-separate approval.
+November 5 preflight: production sending is enabled; the domain is verified;
+and both the domain and support identity report DKIM `SUCCESS`. The support
+address is verified for sending even though the separate email identity still
+reports failed verification. Current SES sending is working. The deployment
+script checks the effective `VerifiedForSendingStatus` plus domain DKIM and
+does not request verification, production access, DNS changes, or a DKIM
+retry. The controlled deployed test must still prove support-address sending
+with the waitlist configuration set and owned event destination.
 
 New resources: one table, two Lambda functions/roles/log groups, HTTP API/two
 routes/integration/stage, SES configuration set/event destination, SNS
@@ -154,8 +156,10 @@ PYTHON=.venv/bin/python ALLOW_AWS_DEPLOY=1 \
 ```
 
 Reviewed optional inputs: `WAITLIST_STACK_NAME`, `WAITLIST_DAILY_SEND_LIMIT`,
-`WAITLIST_PREVIEW_ORIGIN`, `WAITLIST_LAUNCH_DELETE_AT`. Approve a temporary
-localhost preview origin only for deployed-browser testing, then remove it.
+`WAITLIST_PREVIEW_ORIGIN`, `WAITLIST_LAUNCH_DELETE_AT`. Use
+`https://staging.crystallattice.dev` as the temporary reviewed preview origin
+when enabling the deployed API on staging, then remove or narrow any preview
+allowance that is no longer needed.
 The script packages/validates and deploys with `CAPABILITY_IAM`; it does not
 verify identities, request production access or modify DNS.
 An optional `WAITLIST_SENDER_IDENTITY_ARN` override must reference the approved
