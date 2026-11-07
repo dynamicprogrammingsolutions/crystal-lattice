@@ -53,6 +53,11 @@ by this package. Mobile, desktop, and other frontends can continue invoking
 the independent `login_start`, `check_status`, `cancel_login`, and `logout`
 actions.
 
+Successful login and logout invalidate cached provider model discovery. When
+the action is invoked for a session, the result also requests that the
+frontend reload the session UI schema so authentication-dependent controls
+and model options update without a manual configuration change.
+
 ## Actions
 
 The plugin exposes session UI for OpenAI Responses sessions with

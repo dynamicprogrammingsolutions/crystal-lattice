@@ -788,13 +788,11 @@ class ChatGPTAuthAppPlugin:
                 state,
                 str(params.get("redirect_url") or ""),
             )
-            return {
-                "display": self._status_display_payload(
-                    auth_status,
-                    action="check_status",
-                ),
-                "auth_status": auth_status,
-            }
+            return self._auth_action_result(
+                auth_status,
+                action="check_status",
+                context=context,
+            )
         if action_id == "check_status":
             auth_status = self._current_status(
                 state,
@@ -804,12 +802,11 @@ class ChatGPTAuthAppPlugin:
                     else None
                 ),
             )
-            return {
-                "display": self._status_display_payload(
-                    auth_status, action="check_status"
-                ),
-                "auth_status": auth_status,
-            }
+            return self._auth_action_result(
+                auth_status,
+                action="check_status",
+                context=context,
+            )
         if action_id == "show_account_status":
             return self._show_account_status(app, state, params)
         if action_id == "show_usage_report":
@@ -834,11 +831,32 @@ class ChatGPTAuthAppPlugin:
             }
         if action_id == "logout":
             auth_status = self._logout(app, state)
-            return {
-                "display": self._status_display_payload(auth_status, action="logout"),
-                "auth_status": auth_status,
-            }
+            return self._auth_action_result(
+                auth_status,
+                action="logout",
+                context=context,
+            )
         raise KeyError(f"Unknown action_id {action_id!r}")
+
+    def _auth_action_result(
+        self,
+        auth_status: Dict[str, Any],
+        *,
+        action: str,
+        context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        result = {
+            "display": self._status_display_payload(auth_status, action=action),
+            "auth_status": auth_status,
+        }
+        session_id = context.get("session_id") if isinstance(context, dict) else None
+        if (
+            auth_status.get("state") in {"authenticated", "logged_out"}
+            and isinstance(session_id, str)
+            and session_id
+        ):
+            result["ui_effects"] = {"reload_session_ids": [session_id]}
+        return result
 
     def _config(self, state: Dict[str, Any]) -> Dict[str, Any]:
         raw = state.get("config")
@@ -2600,6 +2618,17 @@ class ChatGPTAuthAppPlugin:
         return status
 
     def _publish_auth_event(self, app: Any, auth_status: Dict[str, Any]) -> None:
+        if auth_status.get("state") in {"authenticated", "logged_out"}:
+            invalidate_models = getattr(
+                app,
+                "invalidate_model_discovery_cache",
+                None,
+            )
+            if callable(invalidate_models):
+                try:
+                    invalidate_models()
+                except Exception:
+                    pass
         publish = getattr(app, "publish_event", None)
         if not callable(publish):
             return

@@ -411,10 +411,24 @@ def _build_browser_app(tmp_path: Path, *, issuer: str) -> AgentApplication:
 
 def test_login_start_polls_in_background_and_persists_credentials(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     server, state = _start_fake_server(succeed_after_polls=1)
     try:
         app = _build_app(tmp_path, port=server.server_address[1])
+        model_cache_invalidations = 0
+        original_invalidate = app.invalidate_model_discovery_cache
+
+        def invalidate_model_discovery_cache() -> None:
+            nonlocal model_cache_invalidations
+            model_cache_invalidations += 1
+            original_invalidate()
+
+        monkeypatch.setattr(
+            app,
+            "invalidate_model_discovery_cache",
+            invalidate_model_discovery_cache,
+        )
 
         result = app.execute_application_action("chatgpt_auth", "login_start", {})
         auth_status = result["auth_status"]
@@ -449,6 +463,7 @@ def test_login_start_polls_in_background_and_persists_credentials(
         saved = json.loads(credentials_path.read_text(encoding="utf-8"))
         assert saved["access_token"] == "chatgpt-access-token"
         assert saved["account_email"] == "user@example.com"
+        assert model_cache_invalidations == 1
 
         ui_elements = app.get_application_ui_schema(
             config={"provider": "openai_responses", "auth_mode": "auto"},
@@ -517,6 +532,54 @@ def test_cancel_login_stops_pending_flow_and_keeps_credentials_absent(
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_logout_invalidates_models_and_requests_session_ui_reload(
+    tmp_path: Path,
+) -> None:
+    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
+    credentials_path.parent.mkdir(parents=True)
+    credentials_path.write_text(
+        json.dumps(
+            {
+                "access_token": "saved-token",
+                "expires_at": "2999-01-01T00:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
+    plugin = ChatGPTAuthAppPlugin()
+    state = plugin.init(
+        {
+            "application": {
+                "chatgpt_auth": {"credentials_path": str(credentials_path)}
+            }
+        }
+    )
+
+    class _App:
+        def __init__(self) -> None:
+            self.model_cache_invalidations = 0
+
+        def invalidate_model_discovery_cache(self) -> None:
+            self.model_cache_invalidations += 1
+
+        def publish_event(self, event: Dict[str, Any]) -> None:
+            _ = event
+
+    app = _App()
+    result = plugin.execute_action(
+        app,
+        "logout",
+        {},
+        {"session_id": "session-1"},
+        state,
+    )
+
+    assert result["auth_status"]["state"] == "logged_out"
+    assert result["ui_effects"] == {"reload_session_ids": ["session-1"]}
+    assert app.model_cache_invalidations == 1
+    assert not credentials_path.exists()
 
 
 def test_codex_default_endpoints_and_exchange_flow_work_from_issuer_only(
@@ -716,6 +779,9 @@ def test_browser_login_accepts_ui_owned_allowlisted_redirect_without_listener(
 
         assert executed.action_id == "complete_browser_login"
         assert completed["state"] == "authenticated"
+        assert executed.result["ui_effects"] == {
+            "reload_session_ids": [session.session_id]
+        }
         assert state["exchange_requests"][-1]["redirect_uri"] == redirect_uri
         saved = json.loads(
             (tmp_path / "auth" / "chatgpt-auth.json").read_text(encoding="utf-8")
