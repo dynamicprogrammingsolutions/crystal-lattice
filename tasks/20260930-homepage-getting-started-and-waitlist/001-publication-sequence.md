@@ -3,7 +3,7 @@
 Parent Task:
 `tasks/20260930-homepage-getting-started-and-waitlist/000-main.md`
 
-This is the coordination umbrella for the homepage redesign, UI walkthrough,
+This is the coordination umbrella for the homepage redesign, product overview,
 mobile waitlist, and publication. It determines execution order, records
 human-review gates, and tracks completion across the implementation subtasks.
 It does not own product code, website components, captures, AWS resources, or
@@ -12,7 +12,7 @@ requirements already owned by those subtasks.
 ## Requirements checklist
 
 - [ ] The umbrella keeps one current, human-readable sequence from the
-      completed homepage foundation through the publishable UI walkthrough,
+      completed homepage foundation through the publishable product overview,
       real waitlist integration, production approval, publication, and
       post-publication verification.
 - [ ] Every implementation outcome remains owned by its dedicated task. This
@@ -34,6 +34,9 @@ requirements already owned by those subtasks.
 
 ## Tracked implementation tasks
 
+- `tasks/20261024-production-staging-website-channels.md`
+  — highest-priority production restoration, staging source channel, staging
+  AWS hosting, and dual deployment workflow.
 - `tasks/20260930-homepage-getting-started-and-waitlist/010-homepage-structure-prototype.md`
   — completed structural prototype and responsive baseline.
 - `tasks/20260930-homepage-getting-started-and-waitlist/015-homepage-content-assets-layout.md`
@@ -43,8 +46,9 @@ requirements already owned by those subtasks.
   — product/capture improvements and accepted Plugin, Transparency, and Vibe
   evidence; remaining bookkeeping and ownership handoff must be reconciled.
 - `tasks/20260930-homepage-getting-started-and-waitlist/019-publishable-homepage-ui-walkthrough.md`
-  — approved bottom-up walkthrough, candidate selection, remaining features,
-  Getting Started/mobile presentation, release cut, and final local homepage.
+  — approved brief/copy/visual/image review workflow, selected product
+  overview, remaining visual proof, Getting Started/mobile presentation,
+  release cut, and final local homepage.
 - `tasks/20260930-homepage-getting-started-and-waitlist/020-aws-email-waitlist.md`
   — AWS waitlist, real form, privacy integration, final integrated review,
   production publication, and production verification.
@@ -55,19 +59,41 @@ requirements already owned by those subtasks.
 | --- | --- | --- | --- |
 | Foundation structure | `010` | Complete | None |
 | Content/layout baseline | `015` | Complete | None |
-| Existing visual/product evidence | `018` | In progress; ownership reconciled | Retain historical evidence and deferred bookkeeping |
-| Publishable homepage | `019` | H3 responsive multi-frame storyboard prepared | Human checkpoint H3A: approve frames, captions, and responsive reading model |
-| Waitlist and publication | `020` | Draft; blocked by `019` | Begins only after H6 homepage approval and handoff |
+| Existing visual/product evidence | `018` | Historical evidence retained; older layout/image plan paused | Task `019` consumes selected evidence after channel split |
+| Production/staging channels | `tasks/20261024-production-staging-website-channels.md` | Public and verified; awaiting final human public-channel confirmation | Confirm public channels |
+| Publishable homepage | `019` | H1 approved; channel blocker cleared | Resume at H2 Complete Opening Copy |
+| Compatibility catalogue | website `030` | Focused source refresh accepted; full projection internal; channel blocker cleared | Resume at Canonical Tables checkpoint |
+| Waitlist and publication | `020` | Channel dependency satisfied; own decisions and task `019` integration handoff remain | Resolve its own gates, then integrate after later H8 handoff |
 
 ## Execution plan
 
 Status: Approved
 
-The sequence is intentionally divided into a publishable-homepage phase and a
-final waitlist/publication phase. Candidate production is broader than final
-homepage selection: viable real-product images are placed on the actual local
-page, reviewed responsively, and then selected, moved, or deferred at a human
-gate.
+The sequence now begins with a production/staging release-channel phase,
+followed by the publishable-homepage phase, canonical compatibility tables,
+and final waitlist/publication integration.
+
+### Priority Phase — Restore production and establish staging
+
+Owning task:
+`tasks/20261024-production-staging-website-channels.md`
+
+1. Restore production from exact historical baseline `d3fe28a6`.
+2. Add the current six-step Getting Started section without empty media
+   placeholders.
+3. Preserve all other historical sections until contextual human review.
+4. Move the in-progress current homepage into staging ownership.
+5. Establish separate production/staging builds and local previews.
+6. Establish the public no-index staging AWS/GitHub deployment channel.
+7. Deploy and verify both channels only after their explicit gates.
+
+Tasks `019`, compatibility UI work in website `030`, and waitlist website
+integration remain paused during this phase.
+
+As of November 4, 2026, this priority phase is implemented and publicly
+verified. Tasks `019` and `030` are unblocked at their recorded checkpoints.
+Task `020` has cleared only this channel dependency and remains gated by its
+own decisions and task `019` handoff.
 
 ### Phase A — Reconcile the completed foundation
 
@@ -82,76 +108,82 @@ No additional visual direction is selected in this phase.
 
 ### Phase B — Build the publishable homepage
 
-#### H1 — Candidate storyboard
+Candidate A and the earlier walkthrough remain in Git as comparison evidence.
+They do not define the next implementation structure.
+
+#### H1 — Brief and terminology
 
 Agent work:
 
-- verify public claims for composer cancellation/resend, message metadata,
-  action scope, session settings/plugins, request status, and connections;
-- prepare the bottom-up Compose → Messages → Session actions → Session
-  settings → Workspace storyboard;
-- describe the fourteen candidate sources, their copy, composition,
-  dependencies, and proposed destinations.
+- define the page role, primary visitor, visitor questions, concept ownership,
+  terminology, claim boundaries, and information order;
+- reconcile parent/specification requirements that conflict with the revised
+  direction.
 
-**HUMAN JUDGMENT:** Approve the teaching order, claims, screenshot
-responsibilities, and candidate destinations before new capture production.
+**HUMAN JUDGMENT:** Approve or correct the brief and terminology before
+selecting public copy.
 
-#### H2 — Candidate selection on the real page
+#### H2 — Complete opening copy
 
 Agent work:
 
-- implement approved product/capture prerequisites on `develop`;
-- verify them and reconcile only website-used changes to `main`;
-- create viable responsive candidates through real product boundaries;
-- bind them temporarily to the actual homepage;
-- inspect desktop/phone and light/dark states with Playwright and
-  `view_image`.
+- prepare complete alternative hero/overview directions rather than isolated
+  headline fragments;
+- include all headings, paragraphs, figure titles, captions, actions, and
+  metadata in scope.
 
-**HUMAN JUDGMENT:** Select what belongs in the introductory walkthrough,
-Plugins/Transparency/another feature, Getting Started, documentation, later
-work, or the rejected set.
+**HUMAN JUDGMENT:** Select or revise one complete direction.
 
-#### H3 — Selected walkthrough in context
+#### H3 — Visual plan
 
 Agent work:
 
-- prepare and review the responsive multi-frame storyboard before replacing
-  the preserved one-image implementation;
-- implement a progressively enhanced Desktop stage with labeled chapters,
-  focused frames, image-edge arrows, and no autoplay;
-- render all chapters and frames in ordinary vertical document order on
-  mobile, without requiring tabs, dots, arrows, or swipe to discover content;
-- use visitor-facing image titles and captions that explain what relationship
-  to inspect;
-- preserve clear scope from request to message, session, settings, workspace,
-  and the final client/runtime connection boundary;
-- verify that Compose explains a complete product and that the separate
-  Agent, provider-settings, and Plugins/Tools frames remain legible.
+- map the selected copy to intentional desktop and mobile compositions;
+- define section rhythm, text measures, figure containment, frames,
+  magnification targets, responsive behavior, and accessibility.
 
-**HUMAN JUDGMENT — H3A:** Approve the chapter/frame storyboard, draft
-visitor-facing captions, Desktop interaction, and mobile vertical reading
-order before component implementation.
+**HUMAN JUDGMENT:** Approve the visual system independently from copy.
 
-**HUMAN JUDGMENT — H3B:** Approve the implemented walkthrough's clarity,
-visual rhythm, legibility, responsiveness, and transition into the remaining
-feature sections.
-
-#### H4 — Features, Getting Started, and Mobile access
+#### H4 — Image shortlist
 
 Agent work:
 
-- finalize Vibe, Work from anywhere, Plugins, and Transparency;
-- complete the truthful Desktop/mobile continuity proof;
-- complete the six Getting Started steps;
-- group the mobile app and mobile connection steps;
+- map every retained image to one claim, real source, capture geometry,
+  rendered-size target, title, caption, and disposition;
+- remove redundant slots rather than filling them;
+- specify the compact configured-agent capture and separately framed Desktop/mobile
+  continuity sources.
+
+**HUMAN JUDGMENT:** Approve the exact screenshot shortlist and capture
+treatments before new implementation/capture work.
+
+#### H5 — Opening candidate in context
+
+Agent work:
+
+- implement the approved opt-in opening candidate;
+- recapture/select the approved real-product sources without promotion;
+- bind them to the actual page;
+- review light/dark desktop, tablet, and phone compositions.
+
+**HUMAN JUDGMENT:** Approve the rendered opening copy, figures, visual rhythm,
+and image readability before normal-content integration.
+
+#### H6 — First-user flow
+
+Agent work:
+
+- integrate approved opening content and visual sources;
+- complete the six Getting Started steps and Desktop/mobile connection proof;
+- group Mobile access;
 - explain local discovery, address/port, and bridge in visitor order;
 - keep the Desktop path local by default and explain trusted-network exposure
   when LAN discovery is enabled.
 
-**HUMAN JUDGMENT:** Approve feature proof, captions, release availability,
-downloads, connection concepts, and network-security language.
+**HUMAN JUDGMENT:** Approve the complete overview, Getting Started path,
+availability wording, downloads, and connection/security language.
 
-#### H5 — First-release content cut
+#### H7 — First-release content cut
 
 Agent work:
 
@@ -167,7 +199,7 @@ Agent work:
 **HUMAN JUDGMENT:** Approve every retained, moved, deferred, and rejected
 advanced section.
 
-#### H6 — Local homepage ready for waitlist integration
+#### H8 — Local homepage ready for waitlist integration
 
 Agent work:
 
@@ -181,12 +213,12 @@ Agent work:
 **HUMAN JUDGMENT:** Approve the complete local homepage as publishable apart
 from the real waitlist form.
 
-After H6, mark the applicable `019` requirements and checklist complete and
+After H8, mark the applicable `019` requirements and checklist complete and
 hand the reviewed local site to `020`. Do not publish yet.
 
 ### Phase C — Integrate the real waitlist and publish
 
-#### H7 — Waitlist policy and AWS deployment readiness
+#### H9 — Waitlist policy and AWS deployment readiness
 
 Agent work:
 
@@ -202,7 +234,7 @@ access action that cannot be safely automated.
 
 **HUMAN — MANDATORY:** Explicitly approve AWS deployment.
 
-#### H8 — Integrated website review
+#### H10 — Integrated website review
 
 Agent work:
 
@@ -215,7 +247,7 @@ Agent work:
 **HUMAN JUDGMENT:** Approve the form behavior, consent presentation,
 confirmation message, privacy wording, and complete integrated page.
 
-#### H9 — Production publication
+#### H11 — Production publication
 
 **HUMAN — MANDATORY:** Explicitly approve production website publication.
 
@@ -235,9 +267,9 @@ Agent work after approval:
 - **Decision:** child requirements and evidence remain authoritative when this
   summary and a child file differ; reconcile the tracker immediately rather
   than changing child scope silently.
-- **Decision:** execution follows explicit H1–H9 gates, not filename ordering
+- **Decision:** execution follows explicit H1–H11 gates, not filename ordering
   alone.
-- **Decision:** H1–H6 produce the approved local homepage; H7–H9 add the real
+- **Decision:** H1–H8 produce the approved local homepage; H9–H11 add the real
   waitlist and produce/verify the public website.
 - **Decision:** candidate production is deliberately broader than public
   selection.
@@ -266,26 +298,38 @@ Agent work after approval:
 - [x] Complete structural prototype `010`.
 - [x] Complete content/assets/layout baseline `015`.
 - [x] Reconcile completed/deferred `018` ownership with `019`.
-- [x] **AGENT:** Prepare H1 candidate storyboard.
-- [x] **HUMAN JUDGMENT — H1:** Approve candidate storyboard.
-- [x] **AGENT:** Produce and bind the H2 candidate set on the actual page.
-- [x] **HUMAN JUDGMENT — H2:** Select candidate destinations.
-- [x] **AGENT:** Implement the selected walkthrough.
-- [ ] **HUMAN JUDGMENT — H3:** Approve the walkthrough in context.
-- [ ] **AGENT:** Complete features, Getting Started, and Mobile access.
-- [ ] **HUMAN JUDGMENT — H4:** Approve features and setup flow.
-- [ ] **AGENT:** Apply the first-release content cut.
-- [ ] **HUMAN JUDGMENT — H5:** Approve retained/deferred advanced content.
-- [ ] **AGENT:** Complete homepage verification and source promotion.
-- [ ] **HUMAN JUDGMENT — H6:** Approve the local homepage for waitlist
+- [x] **AGENT:** Commit Candidate A and create the durable brief/copy/visual/
+      image review package.
+- [x] **HUMAN JUDGMENT — H1:** Approve the brief and terminology.
+- [ ] **HUMAN JUDGMENT:** Approve
+      `tasks/20261024-production-staging-website-channels.md`.
+- [ ] **AGENT:** Build the literal `d3fe28a6` plus current Getting Started
+      production candidate and the separate staging variant.
+- [ ] **HUMAN JUDGMENT:** Approve local production/staging content and
+      separation.
+- [ ] **AGENT:** Prepare staging AWS/GitHub/workflow changes.
+- [ ] **HUMAN — MANDATORY:** Approve and execute the first dual deployment.
+- [ ] **HUMAN JUDGMENT:** Accept both public channels and release paused work.
+- [ ] **HUMAN JUDGMENT — H2:** Select or revise one complete copy direction.
+- [ ] **HUMAN JUDGMENT — H3:** Approve the visual plan.
+- [ ] **HUMAN JUDGMENT — H4:** Approve the image shortlist and treatments.
+- [ ] **AGENT:** Implement and capture the H5 opening candidate.
+- [ ] **HUMAN JUDGMENT — H5:** Approve the opening in context.
+- [ ] **AGENT:** Complete the H6 first-user flow.
+- [ ] **HUMAN JUDGMENT — H6:** Approve overview, Getting Started, availability,
+      and connection language.
+- [ ] **AGENT:** Apply the H7 first-release content cut.
+- [ ] **HUMAN JUDGMENT — H7:** Approve retained/deferred advanced content.
+- [ ] **AGENT:** Complete H8 homepage verification and source promotion.
+- [ ] **HUMAN JUDGMENT — H8:** Approve the local homepage for waitlist
       integration.
 - [ ] **AGENT:** Prepare the waitlist service and deployment evidence.
-- [ ] **HUMAN JUDGMENT — H7:** Approve policy decisions.
-- [ ] **HUMAN — MANDATORY — H7:** Complete required account-owner actions and
+- [ ] **HUMAN JUDGMENT — H9:** Approve policy decisions.
+- [ ] **HUMAN — MANDATORY — H9:** Complete required account-owner actions and
       approve AWS deployment.
 - [ ] **AGENT:** Deploy, verify, and integrate the waitlist.
-- [ ] **HUMAN JUDGMENT — H8:** Approve the complete integrated website.
-- [ ] **HUMAN — MANDATORY — H9:** Approve production publication.
+- [ ] **HUMAN JUDGMENT — H10:** Approve the complete integrated website.
+- [ ] **HUMAN — MANDATORY — H11:** Approve production publication.
 - [ ] **AGENT:** Publish, monitor, verify production, and remove test records.
 - [ ] **AGENT:** Complete `019`, `020`, this tracker, and the parent task with
       evidence.
@@ -300,12 +344,12 @@ Agent work after approval:
 - Child-ownership requirement: implementation evidence appears in `018`,
   `019`, or `020`; this file contains status and links rather than duplicate
   hidden requirements.
-- Homepage-ready boundary: H6 evidence proves the complete local page through
+- Homepage-ready boundary: H8 evidence proves the complete local page through
   production-like browser, accessibility, visual, download, security-copy,
   source-freshness, and private-data checks.
-- Waitlist-ready boundary: H8 evidence crosses the real browser → public HTTPS
+- Waitlist-ready boundary: H10 evidence crosses the real browser → public HTTPS
   endpoint → storage → SES confirmation → withdrawal path.
-- Publication boundary: H9 includes explicit human approval, successful
+- Publication boundary: H11 includes explicit human approval, successful
   protected deployment, anonymous production checks, authenticated state
   verification, and controlled-test cleanup.
 - Completion boundary: all parent requirements map to completed child
@@ -373,3 +417,35 @@ Agent work after approval:
   through ordinary vertical scrolling. Subtask `019` is paused at H3A for
   review of the recorded frame order and draft visitor-facing captions before
   component implementation. H4 remains blocked.
+- 2026-10-16: H3A was approved and the multi-frame walkthrough is now
+  implemented and verified. Desktop uses six named chapters and thirteen
+  arrow-navigated frames; mobile and no-JavaScript presentation expose the
+  complete sequence through vertical reading. Subtask `019` is paused at H3B
+  for in-context human visual review. H4 remains blocked, and no source
+  promotion or publication occurred.
+- 2026-10-16: H3B accepted the responsive layout and rejected the current
+  visual/copy selection. Subtask `019` now owns a focused H3C correction with
+  direct interface titles, approximately nine frames, an unsliced Composer,
+  contextual Desktop Message/Session actions, larger Session settings, no
+  Desktop focused-connection frame, and Message metadata built through the
+  maintained `provider-usage-cost` `focusCalloutPipeline`. H4 remains blocked.
+- 2026-10-23: Candidate A's static four-story replacement was committed as
+  `96e08249`, then rejected as the implementation baseline after contextual
+  review of terminology, image magnification, profile readability, figure
+  separation, text measures, and device framing. The active sequence was
+  revised to H1–H11. Subtask `019` is now paused at the new H1–H4 brief, copy,
+  visual-plan, and image-shortlist decisions; all implementation, source
+  promotion, waitlist, AWS, and publication steps remain blocked.
+- 2026-10-24: Inserted
+  `tasks/20261024-production-staging-website-channels.md` as the
+  highest-priority phase. Production restores exact baseline `d3fe28a6` plus
+  the current Getting Started section with empty visual placeholders removed.
+  The current in-progress homepage becomes staging at
+  `staging.crystallattice.dev`. Task `019` is paused before H2, website `030`
+  is paused before canonical public tables, and waitlist task `020` retains
+  its approved plan but pauses all execution.
+- 2026-11-04: Production and staging are public and verified with separate
+  source roots, artifacts, buckets, distributions, GitHub environments, and
+  deployment jobs. Task `019` is unblocked at H2, website `030` is unblocked
+  at the Canonical Tables checkpoint, and task `020` has cleared only the
+  channel dependency while retaining its own gates.
