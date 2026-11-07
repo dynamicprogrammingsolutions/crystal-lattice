@@ -36,7 +36,7 @@
 - Task file [`20261029-notes-list-pagination.md`](continuation/s0/task-files/tasks/20261029-notes-list-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-93fa878679c8.md) — captured (original SHA-256 `4870ac8a0672b681…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261029T182404.145485Z-task-guidance-tg02-fastapi-pagination-handoff-max-5c01dbd6`
+- Continuation parent run: `20261029T182404.145485Z-task-guidance-tg02-fastapi-pagination-handoff-max-5c01dbd6` — session: [scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `control` — s0 (valid)
 

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from os.path import relpath
 from pathlib import Path
+from shutil import copyfile
 from typing import Any
 
 from agent_eval.result_packages import (
@@ -1045,6 +1047,68 @@ def test_collect_renders_each_handoff_variant_of_one_subject(
     assert "(omit, fresh-agent)" in results
 
 
+def test_collect_links_replayed_parent_run_to_packaged_sample(
+    tmp_path: Path,
+) -> None:
+    """A continuation parent recorded as a replay resolves by identity.
+
+    The continuation stage may re-execute its parent cell (for example a
+    cache replay that rebuilds the saved session). The recorded
+    ``parent_run_id`` then names a run the package does not carry; the
+    lineage must still link the packaged sample of the same cell so the
+    inherited prefix stays reviewable.
+    """
+
+    paths = _build_synthetic_evaluation(tmp_path)
+    runs_root = paths["artifact_root"] / "glm" / "runs"
+    identity = "task-guidance:v1:synthetic-cell-identity"
+    for run_id in (PRODUCER_RUN_ID, "synthetic-replayed-parent"):
+        model = runs_root / run_id / "records" / "run-model.json"
+        model.parent.mkdir(parents=True, exist_ok=True)
+        model.write_text(
+            json.dumps({"identity": identity}, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    replay_dir = runs_root / "synthetic-replayed-parent"
+    (replay_dir / "raw" / "environment").mkdir(parents=True, exist_ok=True)
+    copyfile(
+        runs_root
+        / PRODUCER_RUN_ID
+        / "raw"
+        / "environment"
+        / "crystal-lattice-session.json",
+        replay_dir / "raw" / "environment" / "crystal-lattice-session.json",
+    )
+    continuation_result = runs_root / CONTINUATION_RUN_ID / "result.json"
+    result = json.loads(continuation_result.read_text(encoding="utf-8"))
+    result["parent_run_id"] = "synthetic-replayed-parent"
+    continuation_result.write_text(
+        json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    package_dir = tmp_path / "package"
+    collect(
+        package_dir=package_dir,
+        artifact_root=paths["artifact_root"],
+        frozen_path=paths["frozen_path"],
+        cells=list(SYNTHETIC_CELLS),
+        bundle=DEFAULT_BUNDLE,
+    )
+    cell_prefix = f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max"
+    continuation_run = json.loads(
+        (package_dir / f"{cell_prefix}/continuation/s0/run.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert continuation_run["lineage"]["parent_run_id"] == "synthetic-replayed-parent"
+    assert (
+        continuation_run["lineage"]["parent_session"] == f"{cell_prefix}/s0/session.md"
+    )
+    continuation_page = (
+        package_dir / f"{cell_prefix}/continuation/s0/session.md"
+    ).read_text(encoding="utf-8")
+    assert f"[{cell_prefix}/s0/session.md]" in continuation_page
+
+
 def test_collect_builds_complete_synthetic_package(tmp_path: Path) -> None:
     package_dir = _collect_synthetic(tmp_path)
 
@@ -1104,6 +1168,17 @@ def test_collect_builds_complete_synthetic_package(tmp_path: Path) -> None:
         )
     )
     assert continuation_run["lineage"]["parent_run_id"] == PRODUCER_RUN_ID
+    assert (
+        continuation_run["lineage"]["parent_session"] == f"{cell_prefix}/s0/session.md"
+    )
+    continuation_page = (
+        package_dir / f"{cell_prefix}/continuation/s0/session.md"
+    ).read_text(encoding="utf-8")
+    assert "Inherited prefix" in continuation_page
+    link = relpath(f"{cell_prefix}/s0/session.md", f"{cell_prefix}/continuation/s0")
+    assert f"({link})" in continuation_page
+    cell_index = (package_dir / f"{cell_prefix}/index.md").read_text(encoding="utf-8")
+    assert f"session: [{cell_prefix}/s0/session.md]" in cell_index
     producer_session = json.loads(
         (
             tmp_path

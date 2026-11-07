@@ -4,6 +4,7 @@
 - Model: glm-5.3-flash (effort max)
 - Delivered instructions: [glm-max](../../../../../shared/system-messages/glm-3aa4f136afa8.md) — captured (original SHA-256 `45b59f6937369759…`)
 - Config: [glm-max](../../../../../shared/configs/glm-max.json)
+- Inherited prefix: [scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md](../../s0/session.md) — 31 inherited messages
 - Activity: 35 messages · 21 tool calls · 21 tool results
 - Usage: 0 input · 0 cached · 0 output · provider cost $0.0000000
 

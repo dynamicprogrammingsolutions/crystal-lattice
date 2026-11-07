@@ -4,6 +4,7 @@
 - Model: gpt-6-luna (effort high)
 - Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-0598cf1dd7f5.md) — inherited (original SHA-256 `d7907442ca2f017c…`)
 - Config: [gpt-high](../../../../../shared/configs/gpt-high.json)
+- Inherited prefix: [scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md](../../s0/session.md) — 20 inherited messages
 - Activity: 24 messages · 12 tool calls · 12 tool results
 - Usage: 26,892 input · 21,540 cached (estimated) · 690 output · provider cost $0.0000000
 

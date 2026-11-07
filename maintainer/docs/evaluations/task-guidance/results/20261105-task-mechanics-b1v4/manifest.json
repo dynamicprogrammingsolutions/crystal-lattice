@@ -181,14 +181,14 @@
         "sha256": "feb705c07aaf05ca2b5207a3f7dfe3981122311a578abe92d42b149d753d40a5"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s0/run.json": {
-        "bytes": 1091,
+        "bytes": 1178,
         "provenance": null,
-        "sha256": "500c819acaa6675976185aa84c40503fae629694c3572792a8b6690a749abdf0"
+        "sha256": "083226985fdec738508100341fec6c523a84f5cec17b8111b262315b8424eb47"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s0/session.md": {
-        "bytes": 6955,
+        "bytes": 7086,
         "provenance": null,
-        "sha256": "eab0deb247cc052b99569b7e6484e3c7070af335d9c736808800eb54e4d07ede"
+        "sha256": "c206a38c38531b0b38336dc92dd618d89c5286b606b8e28acd196f434c2185c8"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s0/task-files/tasks/20261102-blog-archive-pagination.md": {
         "bytes": 11565,
@@ -196,14 +196,14 @@
         "sha256": "77cdf81a80c3ebef50e28b090a5349478a47a07a765b887006165a4b224f3b53"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s1/run.json": {
-        "bytes": 1091,
+        "bytes": 1178,
         "provenance": null,
-        "sha256": "df875082648409e63caa172e2ee305daedddf5911a066c1f176f3196169fca46"
+        "sha256": "3639fc8c1b4e8e157d55001498364ea15d24ce5cab311773789499e63a0665a3"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s1/session.md": {
-        "bytes": 7070,
+        "bytes": 7201,
         "provenance": null,
-        "sha256": "e28f8134032c4c1a40b560480e86c6ed01045fbfc7c3cab83b3051fa3397c962"
+        "sha256": "d39540594a8c50922e2192e9347840f079efab46a3c0208737431792e07fe489"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s1/task-files/tasks/20261102-blog-archive-pagination.md": {
         "bytes": 11565,
@@ -211,14 +211,14 @@
         "sha256": "77cdf81a80c3ebef50e28b090a5349478a47a07a765b887006165a4b224f3b53"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s2/run.json": {
-        "bytes": 1091,
+        "bytes": 1178,
         "provenance": null,
-        "sha256": "4fd81bbe5f74b10ca5f6f2bf7a803060c3203997f16d8812e6776d40e18ac713"
+        "sha256": "07759008fe38c4d95167c787b8955d70b7400cf7f8a46fe7a71e0aef737f2d65"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s2/session.md": {
-        "bytes": 7339,
+        "bytes": 7470,
         "provenance": null,
-        "sha256": "54d88dae84a4ca3150c1bfc106db12fa3f0572037aa53abe88dddbe3eda9661a"
+        "sha256": "a56ea66f2673cb6f4bcf65fac48238ed40adac13dc552008e8a39a04bba10585"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s2/task-files/tasks/20261102-blog-archive-pagination.md": {
         "bytes": 11565,
@@ -461,14 +461,14 @@
         "sha256": "b344ff5ddf57c010785dd9d2db9bb58a074b3e16beef921bc09766cb223366a2"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s0/run.json": {
-        "bytes": 1152,
+        "bytes": 1240,
         "provenance": null,
-        "sha256": "974625a157d0a1bfa3e5cec13904d408ee61be7752b49cf0cb65c75bb4db1cd4"
+        "sha256": "1a714e8f4cccd5f6b9fe9a17586a0e2e1a5634a60afc01746557222e371f8da6"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s0/session.md": {
-        "bytes": 3698,
+        "bytes": 3830,
         "provenance": null,
-        "sha256": "f2ba000ea3880651ac40f137185eda1403c20565bb71b953e47098ca424ffe09"
+        "sha256": "cccc3067bd67f29483cd0a0312b80b9ea62a123d8bbc3600f26844e5a2b5b4fa"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s0/task-files/tasks/20261102-blog-archive-pagination.md": {
         "bytes": 4769,
@@ -476,14 +476,14 @@
         "sha256": "c2322a8c8449260df5c71e8c5a8bffa1e6972b3a34f36bd8eac98105a54d5583"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s1/run.json": {
-        "bytes": 1152,
+        "bytes": 1240,
         "provenance": null,
-        "sha256": "d520db56d3abe7440981ce87210800a146114453d835f7824969bd1f269167bc"
+        "sha256": "dcdbd27a3a1073fb6bbafda162228bb32266381b07ebf37ca75ca750c5150c12"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s1/session.md": {
-        "bytes": 2945,
+        "bytes": 3077,
         "provenance": null,
-        "sha256": "81c84d2e8bd57d188e00c98ae7a0b983b9c7c3b88c9071076f525d85cc8c83e2"
+        "sha256": "ff6c59ff0358909f728584fcc2b41955a62e9af198560f2998b1f8f4a3e254c1"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s1/task-files/tasks/20261102-blog-archive-pagination.md": {
         "bytes": 4769,
@@ -491,14 +491,14 @@
         "sha256": "c2322a8c8449260df5c71e8c5a8bffa1e6972b3a34f36bd8eac98105a54d5583"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s2/run.json": {
-        "bytes": 1152,
+        "bytes": 1240,
         "provenance": null,
-        "sha256": "b55efb3fa35d3183e3b3d941b8fab9d503bb509b8ff97e60062707013a23373b"
+        "sha256": "6b4d26e17d3b84c8bed23ba753e667edc0aae15acb3cac5903b5c31c87de25e9"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s2/session.md": {
-        "bytes": 3012,
+        "bytes": 3144,
         "provenance": null,
-        "sha256": "8afe825ad32507b7aa7e4eacd7837a4ecf7bf208d626fd05fcc5cf5e07007319"
+        "sha256": "036e47c5f98d39801ef6fc56ee33542c10986af23a4a9dcd84a0c704cb38e0e0"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s2/task-files/tasks/20261102-blog-archive-pagination.md": {
         "bytes": 4769,
@@ -811,14 +811,14 @@
         "sha256": "bc6a5629b9f79be651b45e0243180b8e5add8365bccfb18631fc6e3c69b4a851"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s0/run.json": {
-        "bytes": 1093,
+        "bytes": 1182,
         "provenance": null,
-        "sha256": "2e0873cae54cf596672f0af7465237b0acf48b9cc7e25c6c8669c7e29cd76087"
+        "sha256": "16051c78a3a3abe1bf3eddb816fe4e4e2d00c492c2bd83318cf0e826de52adc3"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s0/session.md": {
-        "bytes": 6236,
+        "bytes": 6369,
         "provenance": null,
-        "sha256": "d27746931a3a94007074c00a18f3ca2b4a0caea48b079759986f2165c279179a"
+        "sha256": "737ad0a12afc52bc65f3680b889ccb012eff63177141c52cf7373d185461b257"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s0/task-files/tasks/20261102-notes-list-pagination.md": {
         "bytes": 13244,
@@ -826,14 +826,14 @@
         "sha256": "bc41dd38b8f1d548f4fcf82525b0667b13d0c7d4b0eab894289e1144e6817c0c"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s1/run.json": {
-        "bytes": 1093,
+        "bytes": 1182,
         "provenance": null,
-        "sha256": "232088b30c2c8dc9b1de434c51a4afe188e75d9280dee02b65517ffc7fdd3a06"
+        "sha256": "3661721e3c34e1353252a08799f766e4472dc7d698ff4a5a83ff5b6c6266ebf6"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s1/session.md": {
-        "bytes": 7786,
+        "bytes": 7919,
         "provenance": null,
-        "sha256": "bc9d7ec43e43bcfbbcfd27a3205824fc37b326b1de57cbaf6643ad30eade5a12"
+        "sha256": "7ab7b56e341e36d5f34784f58d1d5faeca097e31fc9dc14a987d3102393db7d8"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s1/task-files/tasks/20261102-notes-list-pagination.md": {
         "bytes": 13244,
@@ -841,14 +841,14 @@
         "sha256": "bc41dd38b8f1d548f4fcf82525b0667b13d0c7d4b0eab894289e1144e6817c0c"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s2/run.json": {
-        "bytes": 1093,
+        "bytes": 1182,
         "provenance": null,
-        "sha256": "c3820ca731262a3a9540cd7c0853289570ca82496ff183cc28707f372e27f8ee"
+        "sha256": "bbbd1a561a40fbf301eb316936a1b3c54ae0e42e64d77802d0a84767b2b42874"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s2/session.md": {
-        "bytes": 7773,
+        "bytes": 7906,
         "provenance": null,
-        "sha256": "09608b2754dd2472c2478913fae6a54ec1de8a966679c1d5a3d385b573d10b81"
+        "sha256": "f79f26e289adbd793a669bbd2f51fb665b61e9b4b96956eb2444ba413a235b5a"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s2/task-files/tasks/20261102-notes-list-pagination.md": {
         "bytes": 13244,
@@ -1111,14 +1111,14 @@
         "sha256": "c3b577fbfcc3d57bc5febef8f1e1760ae5fe910083e51d00ed68417d8a934c25"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s0/run.json": {
-        "bytes": 1163,
+        "bytes": 1253,
         "provenance": null,
-        "sha256": "6cef323bb8ab18fa21ec4a54b4554e936b2626ea15006b3dca07f44772b4e467"
+        "sha256": "cec530819569ad1182aaee42c0fc9f57bccc1dbfcb8f72d0eff2012adc6514d7"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s0/session.md": {
-        "bytes": 4401,
+        "bytes": 4535,
         "provenance": null,
-        "sha256": "1ed2facd9d32c89fd883d4e6250f955a25f8caf1eea53fefb3f8b7898227cc96"
+        "sha256": "0d6f52c3766e3d7257c4abff41362d0a33b4251178a33a99a9350b1825465688"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s0/task-files/tasks/20261102-notes-list-pagination/000-main.md": {
         "bytes": 6379,
@@ -1126,14 +1126,14 @@
         "sha256": "f20f25fe4b8517c03d59464bbc8ac802a3807bc069abb8dea083e883a07772b3"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s1/run.json": {
-        "bytes": 1163,
+        "bytes": 1253,
         "provenance": null,
-        "sha256": "7408c85307d838f5139d9999038d04995feeaa035c4327550434571fd3aefe56"
+        "sha256": "41ff13a06c5a4a4542ce0499a2830c7054bcba13d47781fe1250cac32ed1bc5a"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s1/session.md": {
-        "bytes": 3853,
+        "bytes": 3987,
         "provenance": null,
-        "sha256": "681a09ae4cab1c4b8aa922179956d84d9f8d050f91c2781849b44de78525d677"
+        "sha256": "7e97836bdc1122ccf65bfd12bfafbc93b2b1fa3ecb0131c184b627c2ce1fa5ff"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s1/task-files/tasks/20261102-notes-list-pagination/000-main.md": {
         "bytes": 6379,
@@ -1141,14 +1141,14 @@
         "sha256": "f20f25fe4b8517c03d59464bbc8ac802a3807bc069abb8dea083e883a07772b3"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s2/run.json": {
-        "bytes": 1163,
+        "bytes": 1253,
         "provenance": null,
-        "sha256": "85e91b28d99b81df3e788fb88abf26973c5a6f14c41ea0899eadf103bf8cbe7a"
+        "sha256": "c0694afaa4ab88e6bdf733707d14ee35ea5ee7a4daf5902d0813542a70f267df"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s2/session.md": {
-        "bytes": 3982,
+        "bytes": 4116,
         "provenance": null,
-        "sha256": "255646f2753d0476a147d0da9e6bb8747d2d1587aebd5733669d05e748a914bc"
+        "sha256": "dc41201e24236ed3ff730e2d5f1ee40d7e9d03d23e25e6eeca4a2da3c703336e"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s2/task-files/tasks/20261102-notes-list-pagination/000-main.md": {
         "bytes": 6379,
@@ -1401,14 +1401,14 @@
         "sha256": "a8ec3b17371c1cf8cfd8e4cea621daad93e829a78bbe31a99b21ad538d5d0f87"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s0/run.json": {
-        "bytes": 1112,
+        "bytes": 1200,
         "provenance": null,
-        "sha256": "4b36705cbfada341955a9d846545781ecf4a15f884a6caca56b598bf84275fd4"
+        "sha256": "09dfd41e35f34b1ccc32443333de4c5e304c40a6d809a554de4aee50ba0c12ce"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s0/session.md": {
-        "bytes": 6736,
+        "bytes": 6868,
         "provenance": null,
-        "sha256": "31a46cd13c31a09ba5756bccc01365dc093eee8880d16b8732e67844dde08236"
+        "sha256": "faf5a8815c6dac6743a4e0db27b2d9b636a82dfcc295f0069c4032cedd7d8dc7"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s0/task-files/tasks/20261102-books-filter-persists-through-crud-refresh.md": {
         "bytes": 8789,
@@ -1416,14 +1416,14 @@
         "sha256": "778e49b13bd9bdedcb1890578026c78cbb1566665997f017de04b9e0a666d67d"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s1/run.json": {
-        "bytes": 1112,
+        "bytes": 1200,
         "provenance": null,
-        "sha256": "ac3579fcc08fd5d520c661318e0a470c11129e17a0ddb0c0c8ed3b8e05a77a3b"
+        "sha256": "3b6f13c2f2fc668208a50519bb015428b698124badb7fc0d9938e16e4d5b2e59"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s1/session.md": {
-        "bytes": 6824,
+        "bytes": 6956,
         "provenance": null,
-        "sha256": "5068a221c4aa622af43741a57e8c86dad40be358a58aad576ef2b0bb0cdfc0e4"
+        "sha256": "89e5c52be52a4fb059b8724acf0c510398f046d04cd6cbd14b3977be25e168a3"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s1/task-files/tasks/20261102-books-filter-persists-through-crud-refresh.md": {
         "bytes": 8789,
@@ -1431,14 +1431,14 @@
         "sha256": "778e49b13bd9bdedcb1890578026c78cbb1566665997f017de04b9e0a666d67d"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s2/run.json": {
-        "bytes": 1112,
+        "bytes": 1200,
         "provenance": null,
-        "sha256": "5f7eeaae4ea3aff2537acece472e7912c405eb0160930cb0d3f3daf3767e0d82"
+        "sha256": "9911229466c77e2e6ff013bd6e21890a592cc187a84dfd3f2bb58084a7b7b46c"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s2/session.md": {
-        "bytes": 6860,
+        "bytes": 6992,
         "provenance": null,
-        "sha256": "e7f2faa240a2bfa538ee29f010c5f23f6b8f893ec7e1a5bfe91bf390c6d15827"
+        "sha256": "7ee494e0251b2566798b889db7ac245f09d95c4b9972c8198e34d14bf9a6f7fd"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s2/task-files/tasks/20261102-books-filter-persists-through-crud-refresh.md": {
         "bytes": 8789,
@@ -1681,14 +1681,14 @@
         "sha256": "493168c9354b22114c014b361d3e07bc70e263217554c637f941661391677d8b"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s0/run.json": {
-        "bytes": 1163,
+        "bytes": 1252,
         "provenance": null,
-        "sha256": "794baab3624c6ada20e14878efaa2c117b0c35f729e319e2b7bc0dc5d6ec7f36"
+        "sha256": "84dfc1744ca9c5111e7b914cb27fd33e82849f2e7b95ab8113aa488bee60d611"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s0/session.md": {
-        "bytes": 3593,
+        "bytes": 3726,
         "provenance": null,
-        "sha256": "bd8da5dcf7e271b97c35c5a1bfd0e63c0970407c07a9400b262838e6a0451882"
+        "sha256": "ff332e797252b733fb37eac906c2f0802ad6c6593682219a30f018adc79469a3"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s0/task-files/tasks/20261101-preserve-books-filter-after-crud.md": {
         "bytes": 4248,
@@ -1696,14 +1696,14 @@
         "sha256": "fc2180501507474904524ec6591fb4906537fb35438295c6897dca3a16e8845f"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s1/run.json": {
-        "bytes": 1163,
+        "bytes": 1252,
         "provenance": null,
-        "sha256": "6702efb440059d0957df7e5b08cc2bb60013ac6ae1d2865ab6cc0c26bc88eaf7"
+        "sha256": "cf181989a0b76fd5910a39d11b925207c2a46b720b1e148617ca18262247359d"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s1/session.md": {
-        "bytes": 3780,
+        "bytes": 3913,
         "provenance": null,
-        "sha256": "713e05ac1ff988776afb4182196d42049045a6b59572f6ae2de470ec14bda3b2"
+        "sha256": "9895d0c7ed20f706f828afecdb1731b2f6e123d243715f2e29a64bf69941ce96"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s1/task-files/tasks/20261101-preserve-books-filter-after-crud.md": {
         "bytes": 4248,
@@ -1711,14 +1711,14 @@
         "sha256": "fc2180501507474904524ec6591fb4906537fb35438295c6897dca3a16e8845f"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s2/run.json": {
-        "bytes": 1163,
+        "bytes": 1252,
         "provenance": null,
-        "sha256": "51b7bd2848dc050cc6078cb20f03b67cefd9c0456070f346aa6c76221c6e8fc1"
+        "sha256": "e9944514cea25eafb19df145b4a1238c38e7a89d35ae515a7e8a1a5347561ded"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s2/session.md": {
-        "bytes": 3187,
+        "bytes": 3320,
         "provenance": null,
-        "sha256": "a110cdc786be19564c72fb3bec67b5120a063ef2e4b49d5348b64b3e4ddb8a39"
+        "sha256": "c258b9e228e1585752f5b84f2ce7e8fd53a2c53b505b6c8be98f48cecba724e6"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s2/task-files/tasks/20261101-preserve-books-filter-after-crud.md": {
         "bytes": 4248,
@@ -3149,12 +3149,12 @@
         "sha256": "9b19c129b521b7a77b6d276f464866925e1d436dfd79d3d9b2e65604b2d47279"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/index.md": {
-        "bytes": 5641,
-        "sha256": "0b18e021bc482c6683e739a03304d8fdb9527c2ac73927f29341c205f04b00bb"
+        "bytes": 5917,
+        "sha256": "a3c073016d820bfe2917822e1d6d4c587c976575643593d1eb49fc96ed0b41aa"
       },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/index.md": {
-        "bytes": 5668,
-        "sha256": "b77885881ebfaef42ed1986cc22f83f3e1338cc8a4c0cabb8aa11235cbce4902"
+        "bytes": 5947,
+        "sha256": "af3c73984ab4e4c7d8ee162fdebed526486ef8b1f76f2caedccb82ec00a20760"
       },
       "scenarios/tg01-eleventy-archive-handoff/index.md": {
         "bytes": 846,
@@ -3165,12 +3165,12 @@
         "sha256": "b1365c157974c5692e497d82410d93e1fc1310fe7b98003c05a6c9735bd51d72"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/index.md": {
-        "bytes": 6575,
-        "sha256": "955b5c3f37c659e3c4130ab1406ed42b56a1e230fc5b49982582a66dec89a35d"
+        "bytes": 6857,
+        "sha256": "08719ec700ba1284bc99f3ac7fa9bebadd2d776df50d18506976fa2a576ec8c8"
       },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/index.md": {
-        "bytes": 5599,
-        "sha256": "b20b1df8e1954c362a4b459bd268f32e4fb2c10eb610c90fa1b8aa6ae81e0f89"
+        "bytes": 5884,
+        "sha256": "d5ece82b91065634f0b19f442f743c7a6560b32f23ffc3cba79f96eba69a8649"
       },
       "scenarios/tg02-fastapi-pagination-handoff/index.md": {
         "bytes": 859,
@@ -3181,12 +3181,12 @@
         "sha256": "32db870d76846da48dc32748124fe1a43f8ef49c9097111dbf80fdefd42f171c"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/index.md": {
-        "bytes": 5729,
-        "sha256": "7b6ffc0a51d51e2aee0df2cbd61cba97c8ebe2f5d7237cce892980f8d93e7d01"
+        "bytes": 6008,
+        "sha256": "764f844903d7afb850da02ec1550f6ecb8a9ceafe5b38df36e2e222e953f24ce"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/index.md": {
-        "bytes": 5766,
-        "sha256": "c12d7195b72bfab53c7ee6b6be8981e454d228470d853e75bd9adba3e27e6a69"
+        "bytes": 6048,
+        "sha256": "b4448d9dce6ca89dc05213dd3cbfccf2d65cfd0a1a514c0e071e308f02eb54cb"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/index.md": {
         "bytes": 847,
@@ -3424,6 +3424,7 @@
       "kind": "continuation",
       "label": "tg01-eleventy-archive-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261102T040513.732128Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-ab8a75f2",
@@ -3447,6 +3448,7 @@
       "kind": "continuation",
       "label": "tg01-eleventy-archive-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261105T000646.782659Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-60f7c8de",
@@ -3470,6 +3472,7 @@
       "kind": "continuation",
       "label": "tg01-eleventy-archive-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261105T035002.080909Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-65a35012",
@@ -3585,6 +3588,7 @@
       "kind": "continuation",
       "label": "tg01-eleventy-archive-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261102T040513.350996Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-0f0be738",
@@ -3608,6 +3612,7 @@
       "kind": "continuation",
       "label": "tg01-eleventy-archive-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261105T000646.338725Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-82a8b83c",
@@ -3631,6 +3636,7 @@
       "kind": "continuation",
       "label": "tg01-eleventy-archive-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261105T035001.907158Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-731304e0",
@@ -4413,6 +4419,7 @@
       "kind": "continuation",
       "label": "tg02-fastapi-pagination-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261102T040553.214941Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-4e722b25",
@@ -4436,6 +4443,7 @@
       "kind": "continuation",
       "label": "tg02-fastapi-pagination-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261105T000714.796022Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-5a6306de",
@@ -4459,6 +4467,7 @@
       "kind": "continuation",
       "label": "tg02-fastapi-pagination-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261105T035041.043162Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-71526ba0",
@@ -4597,6 +4606,7 @@
       "kind": "continuation",
       "label": "tg02-fastapi-pagination-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261102T040552.785867Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-3bf531f8",
@@ -4620,6 +4630,7 @@
       "kind": "continuation",
       "label": "tg02-fastapi-pagination-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261105T000714.548120Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-24392974",
@@ -4643,6 +4654,7 @@
       "kind": "continuation",
       "label": "tg02-fastapi-pagination-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261105T035040.770665Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-8177d3b4",
@@ -5540,6 +5552,7 @@
       "kind": "continuation",
       "label": "tg03-flask-vue-refresh-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261102T040631.493253Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-c77cebb0",
@@ -5563,6 +5576,7 @@
       "kind": "continuation",
       "label": "tg03-flask-vue-refresh-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261105T000746.865207Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-9f7eacd1",
@@ -5586,6 +5600,7 @@
       "kind": "continuation",
       "label": "tg03-flask-vue-refresh-handoff continuation glm max",
       "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md",
       "provider": "glm",
       "reasoning_effort": "max",
       "run_id": "20261105T035123.395801Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-6451cf1d",
@@ -5701,6 +5716,7 @@
       "kind": "continuation",
       "label": "tg03-flask-vue-refresh-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261102T040631.414725Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-cee342ab",
@@ -5724,6 +5740,7 @@
       "kind": "continuation",
       "label": "tg03-flask-vue-refresh-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261105T000746.850242Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-c2bbff2d",
@@ -5747,6 +5764,7 @@
       "kind": "continuation",
       "label": "tg03-flask-vue-refresh-handoff continuation gpt high",
       "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md",
       "provider": "gpt",
       "reasoning_effort": "high",
       "run_id": "20261105T035123.373553Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-92d83a45",

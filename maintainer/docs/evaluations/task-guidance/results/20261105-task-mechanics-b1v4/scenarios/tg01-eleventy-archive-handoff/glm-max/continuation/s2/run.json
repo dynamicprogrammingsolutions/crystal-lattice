@@ -10,7 +10,8 @@
       },
       "length": 37
     },
-    "parent_run_id": "20261105T034958.442386Z-task-guidance-tg01-eleventy-archive-handoff-max-0cea4af7"
+    "parent_run_id": "20261105T034958.442386Z-task-guidance-tg01-eleventy-archive-handoff-max-0cea4af7",
+    "parent_session": "scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md"
   },
   "model": "glm-5.3-flash",
   "provider": "glm",

@@ -36,7 +36,7 @@
 - Task file [`20261102-books-filter-persists-through-crud-refresh.md`](continuation/s0/task-files/tasks/20261102-books-filter-persists-through-crud-refresh.md)
 - [Delivered instructions](../../../shared/system-messages/glm-bffa2064d5d3.md) — captured (original SHA-256 `c665536a8b6ab336…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261102T040628.723097Z-task-guidance-tg03-flask-vue-refresh-handoff-max-e0a5e5e7`
+- Continuation parent run: `20261102T040628.723097Z-task-guidance-tg03-flask-vue-refresh-handoff-max-e0a5e5e7` — session: [scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `continuation` — s1 (valid)
 
@@ -44,7 +44,7 @@
 - Task file [`20261102-books-filter-persists-through-crud-refresh.md`](continuation/s1/task-files/tasks/20261102-books-filter-persists-through-crud-refresh.md)
 - [Delivered instructions](../../../shared/system-messages/glm-bffa2064d5d3.md) — captured (original SHA-256 `6cfb988d1ad1c4f6…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261105T000744.000345Z-task-guidance-tg03-flask-vue-refresh-handoff-max-bfdd8276`
+- Continuation parent run: `20261105T000744.000345Z-task-guidance-tg03-flask-vue-refresh-handoff-max-bfdd8276` — session: [scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `continuation` — s2 (valid)
 
@@ -52,7 +52,7 @@
 - Task file [`20261102-books-filter-persists-through-crud-refresh.md`](continuation/s2/task-files/tasks/20261102-books-filter-persists-through-crud-refresh.md)
 - [Delivered instructions](../../../shared/system-messages/glm-bffa2064d5d3.md) — captured (original SHA-256 `de712b9b84906dd1…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261105T035120.437110Z-task-guidance-tg03-flask-vue-refresh-handoff-max-9625a16f`
+- Continuation parent run: `20261105T035120.437110Z-task-guidance-tg03-flask-vue-refresh-handoff-max-9625a16f` — session: [scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

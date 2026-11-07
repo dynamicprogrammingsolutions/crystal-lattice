@@ -4,6 +4,7 @@
 - Model: glm-5.3-flash (effort max)
 - Delivered instructions: [glm-max](../../../../../shared/system-messages/glm-93fa878679c8.md) — captured (original SHA-256 `4870ac8a0672b681…`)
 - Config: [glm-max](../../../../../shared/configs/glm-max.json)
+- Inherited prefix: [scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md](../../s0/session.md) — 28 inherited messages
 - Activity: 34 messages · 21 tool calls · 21 tool results
 - Usage: 0 input · 0 cached · 0 output · provider cost $0.0000000
 

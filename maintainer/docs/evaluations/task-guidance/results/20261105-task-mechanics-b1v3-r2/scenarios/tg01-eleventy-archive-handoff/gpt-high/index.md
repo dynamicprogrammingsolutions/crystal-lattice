@@ -37,7 +37,7 @@
 - Task file [`20261029-blog-archive-pagination.md`](continuation/s0/task-files/tasks/20261029-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-c419e5877d27.md) — inherited (original SHA-256 `f3389a19da8f1cfa…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261029T181443.555227Z-task-guidance-tg01-eleventy-archive-handoff-high-266502a3`
+- Continuation parent run: `20261029T181443.555227Z-task-guidance-tg01-eleventy-archive-handoff-high-266502a3` — session: [scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

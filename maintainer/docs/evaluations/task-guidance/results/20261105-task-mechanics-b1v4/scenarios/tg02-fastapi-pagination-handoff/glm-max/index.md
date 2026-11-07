@@ -36,7 +36,7 @@
 - Task file [`20261102-notes-list-pagination.md`](continuation/s0/task-files/tasks/20261102-notes-list-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-4a7aa692eece.md) — captured (original SHA-256 `a36cfc4d9597b533…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261102T040550.049002Z-task-guidance-tg02-fastapi-pagination-handoff-max-0d7ef5b5`
+- Continuation parent run: `20261102T040550.049002Z-task-guidance-tg02-fastapi-pagination-handoff-max-0d7ef5b5` — session: [scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `continuation` — s1 (valid)
 
@@ -44,7 +44,7 @@
 - Task file [`20261102-notes-list-pagination.md`](continuation/s1/task-files/tasks/20261102-notes-list-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-4a7aa692eece.md) — captured (original SHA-256 `ca7afee644ef5c6c…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261105T000711.690147Z-task-guidance-tg02-fastapi-pagination-handoff-max-9db0c324`
+- Continuation parent run: `20261105T000711.690147Z-task-guidance-tg02-fastapi-pagination-handoff-max-9db0c324` — session: [scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `continuation` — s2 (valid)
 
@@ -52,7 +52,7 @@
 - Task file [`20261102-notes-list-pagination.md`](continuation/s2/task-files/tasks/20261102-notes-list-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-4a7aa692eece.md) — captured (original SHA-256 `36527f2eab121a12…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261105T035037.868886Z-task-guidance-tg02-fastapi-pagination-handoff-max-afa1bffc`
+- Continuation parent run: `20261105T035037.868886Z-task-guidance-tg02-fastapi-pagination-handoff-max-afa1bffc` — session: [scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `control` — s0 (valid)
 

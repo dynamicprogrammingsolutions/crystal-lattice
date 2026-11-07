@@ -4,6 +4,7 @@
 - Model: gpt-6-luna (effort high)
 - Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-8288c6a72e65.md) — inherited (original SHA-256 `f68a9c9ca87b0cc6…`)
 - Config: [gpt-high](../../../../../shared/configs/gpt-high.json)
+- Inherited prefix: [scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md](../../s0/session.md) — 15 inherited messages
 - Activity: 19 messages · 8 tool calls · 8 tool results
 - Usage: 27,791 input · 22,109 cached (estimated) · 676 output · provider cost $0.0000000
 

@@ -36,7 +36,7 @@
 - Task file [`20261101-preserve-books-filter-after-crud.md`](continuation/s0/task-files/tasks/20261101-preserve-books-filter-after-crud.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — inherited (original SHA-256 `409c7d4434212e91…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261102T040628.723389Z-task-guidance-tg03-flask-vue-refresh-handoff-high-ca541c70`
+- Continuation parent run: `20261102T040628.723389Z-task-guidance-tg03-flask-vue-refresh-handoff-high-ca541c70` — session: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `continuation` — s1 (valid)
 
@@ -44,7 +44,7 @@
 - Task file [`20261101-preserve-books-filter-after-crud.md`](continuation/s1/task-files/tasks/20261101-preserve-books-filter-after-crud.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — inherited (original SHA-256 `409c7d4434212e91…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261105T000744.000562Z-task-guidance-tg03-flask-vue-refresh-handoff-high-cb6f7072`
+- Continuation parent run: `20261105T000744.000562Z-task-guidance-tg03-flask-vue-refresh-handoff-high-cb6f7072` — session: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `continuation` — s2 (valid)
 
@@ -52,7 +52,7 @@
 - Task file [`20261101-preserve-books-filter-after-crud.md`](continuation/s2/task-files/tasks/20261101-preserve-books-filter-after-crud.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — inherited (original SHA-256 `409c7d4434212e91…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261105T035120.436850Z-task-guidance-tg03-flask-vue-refresh-handoff-high-d7cbbcbc`
+- Continuation parent run: `20261105T035120.436850Z-task-guidance-tg03-flask-vue-refresh-handoff-high-d7cbbcbc` — session: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

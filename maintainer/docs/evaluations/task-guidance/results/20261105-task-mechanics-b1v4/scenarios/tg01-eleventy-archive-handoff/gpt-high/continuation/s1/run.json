@@ -10,7 +10,8 @@
       },
       "length": 15
     },
-    "parent_run_id": "20261105T000643.326389Z-task-guidance-tg01-eleventy-archive-handoff-high-43958685"
+    "parent_run_id": "20261105T000643.326389Z-task-guidance-tg01-eleventy-archive-handoff-high-43958685",
+    "parent_session": "scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md"
   },
   "model": "gpt-6-luna",
   "provider": "gpt",

@@ -36,7 +36,7 @@
 - Task file [`000-main.md`](continuation/s0/task-files/tasks/20261102-notes-list-pagination/000-main.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-0598cf1dd7f5.md) — inherited (original SHA-256 `d7907442ca2f017c…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261102T040550.048759Z-task-guidance-tg02-fastapi-pagination-handoff-high-31b3a333`
+- Continuation parent run: `20261102T040550.048759Z-task-guidance-tg02-fastapi-pagination-handoff-high-31b3a333` — session: [scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `continuation` — s1 (valid)
 
@@ -44,7 +44,7 @@
 - Task file [`000-main.md`](continuation/s1/task-files/tasks/20261102-notes-list-pagination/000-main.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-0598cf1dd7f5.md) — inherited (original SHA-256 `d7907442ca2f017c…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261105T000711.690386Z-task-guidance-tg02-fastapi-pagination-handoff-high-ebbd5830`
+- Continuation parent run: `20261105T000711.690386Z-task-guidance-tg02-fastapi-pagination-handoff-high-ebbd5830` — session: [scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `continuation` — s2 (valid)
 
@@ -52,7 +52,7 @@
 - Task file [`000-main.md`](continuation/s2/task-files/tasks/20261102-notes-list-pagination/000-main.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-0598cf1dd7f5.md) — inherited (original SHA-256 `d7907442ca2f017c…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261105T035037.868674Z-task-guidance-tg02-fastapi-pagination-handoff-high-37ca136c`
+- Continuation parent run: `20261105T035037.868674Z-task-guidance-tg02-fastapi-pagination-handoff-high-37ca136c` — session: [scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

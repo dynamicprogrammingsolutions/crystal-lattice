@@ -10,7 +10,8 @@
       },
       "length": 20
     },
-    "parent_run_id": "20261105T035037.868674Z-task-guidance-tg02-fastapi-pagination-handoff-high-37ca136c"
+    "parent_run_id": "20261105T035037.868674Z-task-guidance-tg02-fastapi-pagination-handoff-high-37ca136c",
+    "parent_session": "scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md"
   },
   "model": "gpt-6-luna",
   "provider": "gpt",

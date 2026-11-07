@@ -36,7 +36,7 @@
 - Task file [`20261029-blog-archive-pagination.md`](continuation/s0/task-files/tasks/20261029-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-b2ee1cb55f52.md) — captured (original SHA-256 `5d5fd074648e1106…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261029T181443.555452Z-task-guidance-tg01-eleventy-archive-handoff-max-fa535a5e`
+- Continuation parent run: `20261029T181443.555452Z-task-guidance-tg01-eleventy-archive-handoff-max-fa535a5e` — session: [scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

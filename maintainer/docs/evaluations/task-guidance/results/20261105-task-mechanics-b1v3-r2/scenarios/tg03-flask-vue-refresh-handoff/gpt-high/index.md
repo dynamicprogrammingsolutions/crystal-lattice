@@ -36,7 +36,7 @@
 - Task file [`000-main.md`](continuation/s0/task-files/tasks/20261029-preserve-books-filter-on-crud-refresh/000-main.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-1fe25bbfd186.md) — inherited (original SHA-256 `cc988410d95863ab…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261029T182823.753285Z-task-guidance-tg03-flask-vue-refresh-handoff-high-21c76031`
+- Continuation parent run: `20261029T182823.753285Z-task-guidance-tg03-flask-vue-refresh-handoff-high-21c76031` — session: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

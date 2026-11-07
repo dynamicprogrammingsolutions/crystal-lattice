@@ -36,7 +36,7 @@
 - Task file [`20261029-notes-pagination.md`](continuation/s0/task-files/tasks/20261029-notes-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-0e1dcf2af29a.md) — inherited (original SHA-256 `db97e8bab10b23f1…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261029T182404.145274Z-task-guidance-tg02-fastapi-pagination-handoff-high-5b14f9e3`
+- Continuation parent run: `20261029T182404.145274Z-task-guidance-tg02-fastapi-pagination-handoff-high-5b14f9e3` — session: [scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

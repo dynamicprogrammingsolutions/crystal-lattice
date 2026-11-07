@@ -10,7 +10,8 @@
       },
       "length": 18
     },
-    "parent_run_id": "20261029T182823.753285Z-task-guidance-tg03-flask-vue-refresh-handoff-high-21c76031"
+    "parent_run_id": "20261029T182823.753285Z-task-guidance-tg03-flask-vue-refresh-handoff-high-21c76031",
+    "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md"
   },
   "model": "gpt-6-luna",
   "provider": "gpt",

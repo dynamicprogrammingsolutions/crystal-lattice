@@ -78,6 +78,20 @@ parallel runner.
 - Creation-turn prompt = a standard create-the-task-file continuation
   ask; the omit variant adds the explicit no-plan-section instruction.
 
+- November 5, 2026 (parent-link presentation, done): continuation
+  sessions in result packages now link their inherited prefix to the
+  packaged parent sample. The collector registers every packaged run by
+  run id AND run-model cell identity, and lineage resolution accepts a
+  parent recorded as a distinct replay of the same cell (the common
+  cache-replay case: the continuation stage re-executes its parent to
+  rebuild the saved session, so `parent_run_id` names a run the package
+  does not carry). Rendered as an "Inherited prefix" bullet in the
+  continuation session page, a `parent_session` field in `run.json`
+  lineage, and a session link on the "Continuation parent run" line of
+  cell index pages. Both current packages (b1v4 candidate and b1v3-r2
+  retest) were re-collected with the linkage; the
+  planning-session/from-plan expected-set and presentation wiring for
+  the two new stages remains open.
 ## Execution plan
 
 Status: Draft

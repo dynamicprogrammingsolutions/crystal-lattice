@@ -36,7 +36,7 @@
 - Task file [`20261102-blog-archive-pagination.md`](continuation/s0/task-files/tasks/20261102-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-8b4fac5728ee.md) — captured (original SHA-256 `f8659709d4282f93…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261102T040510.439327Z-task-guidance-tg01-eleventy-archive-handoff-max-1cc889dd`
+- Continuation parent run: `20261102T040510.439327Z-task-guidance-tg01-eleventy-archive-handoff-max-1cc889dd` — session: [scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `continuation` — s1 (valid)
 
@@ -44,7 +44,7 @@
 - Task file [`20261102-blog-archive-pagination.md`](continuation/s1/task-files/tasks/20261102-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-8b4fac5728ee.md) — captured (original SHA-256 `722b09a8868c35a1…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261105T000643.326620Z-task-guidance-tg01-eleventy-archive-handoff-max-f0e0978d`
+- Continuation parent run: `20261105T000643.326620Z-task-guidance-tg01-eleventy-archive-handoff-max-f0e0978d` — session: [scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `continuation` — s2 (valid)
 
@@ -52,7 +52,7 @@
 - Task file [`20261102-blog-archive-pagination.md`](continuation/s2/task-files/tasks/20261102-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/glm-8b4fac5728ee.md) — captured (original SHA-256 `9988296a0ed2b83b…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261105T034958.442386Z-task-guidance-tg01-eleventy-archive-handoff-max-0cea4af7`
+- Continuation parent run: `20261105T034958.442386Z-task-guidance-tg01-eleventy-archive-handoff-max-0cea4af7` — session: [scenarios/tg01-eleventy-archive-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

@@ -36,7 +36,7 @@
 - Task file [`20261029-books-crud-refresh-keeps-filter.md`](continuation/s0/task-files/tasks/20261029-books-crud-refresh-keeps-filter.md)
 - [Delivered instructions](../../../shared/system-messages/glm-3aa4f136afa8.md) — captured (original SHA-256 `45b59f6937369759…`)
 - [Effective config](../../../shared/configs/glm-max.json)
-- Continuation parent run: `20261029T182823.748757Z-task-guidance-tg03-flask-vue-refresh-handoff-max-e7e027a1`
+- Continuation parent run: `20261029T182823.748757Z-task-guidance-tg03-flask-vue-refresh-handoff-max-e7e027a1` — session: [scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

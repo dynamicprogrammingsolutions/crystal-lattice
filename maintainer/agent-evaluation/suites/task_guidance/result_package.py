@@ -52,7 +52,7 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 from posixpath import relpath
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, MutableMapping, Sequence
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
@@ -1340,6 +1340,11 @@ def _collect_scenario(
         )
     )
     cells = _cells_for(frozen, scenario_id)
+    # Maps run id and cell identity to the packaged page of that run, so
+    # continuation lineage can link the inherited prefix to the packaged
+    # parent sample even when the recorded parent run is a distinct replay
+    # of the same cell.
+    packaged_sessions: dict[str, str] = {}
     for cell_key in sorted(cells):
         profile, effort = cell_key.split("-", 1)
         if (
@@ -1361,6 +1366,7 @@ def _collect_scenario(
             configs=configs,
             runs=runs,
             files=files,
+            packaged_sessions=packaged_sessions,
         )
     _collect_assessment(
         scenario,
@@ -1400,6 +1406,7 @@ def _collect_cell(
     configs: _ConfigStore,
     runs: list[dict[str, Any]],
     files: list[CollectedFile],
+    packaged_sessions: MutableMapping[str, str] | None = None,
 ) -> None:
     """Collect one producer cell subtree: every sample of every stage.
 
@@ -1469,6 +1476,7 @@ def _collect_cell(
                 lineage=lineage,
                 reconstruct=reconstruct_stage,
                 inherited_instructions=inherited_instructions,
+                packaged_sessions=packaged_sessions,
             )
             _write_invalid_note(
                 entry["record"],
@@ -1778,6 +1786,7 @@ def _collect_run(
     cell_prefix: str,
     task_files: Mapping[str, str],
     lineage: bool = False,
+    packaged_sessions: MutableMapping[str, str] | None = None,
     reconstruct: bool = True,
     system_message_key: str | None = None,
     config_key: str | None = None,
@@ -1786,6 +1795,19 @@ def _collect_run(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     run_prefix = cell_prefix if subdir is None else f"{cell_prefix}/{subdir}"
     run_id = run_dir.name
+    run_identity: str | None = None
+    run_model_path = run_dir / "records" / "run-model.json"
+    if run_model_path.is_file():
+        try:
+            run_identity = json.loads(run_model_path.read_text(encoding="utf-8")).get(
+                "identity"
+            )
+        except json.JSONDecodeError:
+            run_identity = None
+    if packaged_sessions is not None:
+        packaged_sessions[str(run_id)] = f"{run_prefix}/run.json"
+        if run_identity:
+            packaged_sessions[str(run_identity)] = f"{run_prefix}/run.json"
     session_path = run_dir / "raw" / "environment" / "crystal-lattice-session.json"
     observation_path = (
         run_dir / "raw" / "environment" / "crystal-lattice-observation.json"
@@ -1837,6 +1859,23 @@ def _collect_run(
                     "unavailable", detail="parent run identity not recorded"
                 ),
             }
+    parent_session: str | None = None
+    if lineage and parent_run_id and packaged_sessions is not None:
+        parent_session = packaged_sessions.get(str(parent_run_id))
+        if parent_session is None:
+            parent_model_path = (
+                run_dir.parent / str(parent_run_id) / "records" / "run-model.json"
+            )
+            parent_identity: str | None = None
+            if parent_model_path.is_file():
+                try:
+                    parent_identity = json.loads(
+                        parent_model_path.read_text(encoding="utf-8")
+                    ).get("identity")
+                except json.JSONDecodeError:
+                    parent_identity = None
+            if parent_identity:
+                parent_session = packaged_sessions.get(parent_identity)
 
     instructions = _stage_instructions(
         record,
@@ -1918,6 +1957,10 @@ def _collect_run(
     )
     if review is not None:
         session_page = f"{run_prefix}/session.md"
+        if packaged_sessions is not None:
+            packaged_sessions[str(run_id)] = session_page
+            if run_identity:
+                packaged_sessions[str(run_identity)] = session_page
         instructions_state = instructions["availability"]["state"]
         instructions_label = system_message_key or f"{profile}-{effort}"
         if system_message.get("path"):
@@ -1944,6 +1987,18 @@ def _collect_run(
             f"[{config_key or f'{profile}-{effort}'}]"
             f"({_link(config_path, session_page)})"
         )
+        if lineage and parent_run_id:
+            if parent_session is not None:
+                prefix_note = (
+                    f"[{parent_session}]({_link(parent_session, session_page)})"
+                )
+                if inherited_prefix and inherited_prefix.get("length") is not None:
+                    prefix_note += f" — {inherited_prefix['length']} inherited messages"
+                context["Inherited prefix"] = prefix_note
+            else:
+                context["Inherited prefix"] = (
+                    f"parent run `{parent_run_id}` not packaged"
+                )
         files.append(
             CollectedFile(
                 relative_path=session_page,
@@ -1982,6 +2037,8 @@ def _collect_run(
             "scenario_id": scenario.scenario_id,
         }
     )
+    if lineage:
+        runs[-1]["parent_session"] = parent_session
     run_record: dict[str, Any] = {
         "run_id": run_id,
         "kind": kind,
@@ -1999,6 +2056,7 @@ def _collect_run(
         run_record["lineage"] = {
             "parent_run_id": parent_run_id,
             "inherited_prefix": inherited_prefix,
+            "parent_session": parent_session,
         }
     files.append(
         CollectedFile(
@@ -4690,7 +4748,13 @@ def _cell_views(
             lines.append(f"- [Effective config]({_link(run['config'], page)})")
         if run.get("lineage"):
             lineage = run["lineage"]
-            lines.append(f"- Continuation parent run: `{lineage.get('parent_run_id')}`")
+            parent_session = lineage.get("parent_session") or run.get("parent_session")
+            parent_line = f"- Continuation parent run: `{lineage.get('parent_run_id')}`"
+            if parent_session:
+                parent_line += (
+                    f" — session: [{parent_session}]({_link(parent_session, page)})"
+                )
+            lines.append(parent_line)
         if run.get("invalid_reasons"):
             lines.append(
                 "- Invalid because: "

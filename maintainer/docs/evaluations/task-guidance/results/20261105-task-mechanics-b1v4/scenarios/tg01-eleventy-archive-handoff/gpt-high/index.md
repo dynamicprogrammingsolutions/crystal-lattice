@@ -36,7 +36,7 @@
 - Task file [`20261102-blog-archive-pagination.md`](continuation/s0/task-files/tasks/20261102-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-8288c6a72e65.md) — inherited (original SHA-256 `f68a9c9ca87b0cc6…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261102T040510.439412Z-task-guidance-tg01-eleventy-archive-handoff-high-5753423b`
+- Continuation parent run: `20261102T040510.439412Z-task-guidance-tg01-eleventy-archive-handoff-high-5753423b` — session: [scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `continuation` — s1 (valid)
 
@@ -44,7 +44,7 @@
 - Task file [`20261102-blog-archive-pagination.md`](continuation/s1/task-files/tasks/20261102-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-8288c6a72e65.md) — inherited (original SHA-256 `f68a9c9ca87b0cc6…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261105T000643.326389Z-task-guidance-tg01-eleventy-archive-handoff-high-43958685`
+- Continuation parent run: `20261105T000643.326389Z-task-guidance-tg01-eleventy-archive-handoff-high-43958685` — session: [scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `continuation` — s2 (valid)
 
@@ -52,7 +52,7 @@
 - Task file [`20261102-blog-archive-pagination.md`](continuation/s2/task-files/tasks/20261102-blog-archive-pagination.md)
 - [Delivered instructions](../../../shared/system-messages/gpt-8288c6a72e65.md) — inherited (original SHA-256 `f68a9c9ca87b0cc6…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
-- Continuation parent run: `20261105T034958.442295Z-task-guidance-tg01-eleventy-archive-handoff-high-047ab25d`
+- Continuation parent run: `20261105T034958.442295Z-task-guidance-tg01-eleventy-archive-handoff-high-047ab25d` — session: [scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md](s0/session.md)
 
 ### `generated-plan` — s0 (valid)
 

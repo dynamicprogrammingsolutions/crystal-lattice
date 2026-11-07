@@ -10,7 +10,8 @@
       },
       "length": 35
     },
-    "parent_run_id": "20261102T040550.049002Z-task-guidance-tg02-fastapi-pagination-handoff-max-0d7ef5b5"
+    "parent_run_id": "20261102T040550.049002Z-task-guidance-tg02-fastapi-pagination-handoff-max-0d7ef5b5",
+    "parent_session": "scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/session.md"
   },
   "model": "glm-5.3-flash",
   "provider": "glm",
