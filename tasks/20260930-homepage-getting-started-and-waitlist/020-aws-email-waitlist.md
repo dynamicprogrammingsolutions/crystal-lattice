@@ -3,13 +3,10 @@
 Parent Task:
 `tasks/20260930-homepage-getting-started-and-waitlist/000-main.md`
 
-Depends On:
-`tasks/20260930-homepage-getting-started-and-waitlist/018-homepage-visuals-product-improvements.md`
-
 Deploy a small AWS service that accepts mobile-release waitlist email
 submissions, stores minimal consent evidence safely, sends a confirmation
 through Amazon SES, handles withdrawal and delivery suppression, and adds the
-actual working form to the approved homepage mobile-download step.
+actual working form to the homepage mobile-download step.
 
 ## Requirements checklist
 
@@ -40,235 +37,375 @@ actual working form to the approved homepage mobile-download step.
 - [ ] AWS and website production deployment require explicit human approval
       and are followed by a real public-path signup, confirmation, storage,
       withdrawal, and production-page verification.
-- [ ] The initial service does not implement bulk campaigns, segmentation,
+- [x] The initial service does not implement bulk campaigns, segmentation,
       custom tracking, a public admin UI, or unrelated customer-profile data.
 
-## Human decisions and actions required
+## Approved scope and remaining human gates
 
-- **HUMAN JUDGMENT:** Approve the sender address. Recommendation:
-  `updates@crystallattice.dev`.
-- **HUMAN JUDGMENT:** Approve the exact consent and confirmation copy.
-- **HUMAN JUDGMENT:** Approve the retention/deletion rule. Recommendation:
-  retain active records until public mobile launch or withdrawal, then delete
-  the list after the announced launch-notification period.
-- **HUMAN — MANDATORY:** If the selected SES region is sandboxed, request
-  production access through the AWS account.
-- **AGENT + HUMAN:** Verify or create the SES domain identity and DNS records.
-  The agent may prepare and inspect infrastructure; account-owner action is
-  required wherever AWS policy or account access prevents safe automation.
-- **HUMAN — MANDATORY:** Approve the production AWS deployment and final
-  website publication.
+- `015`/`018` have no remaining dependency that blocks this task. They retain
+  ownership of homepage layout/product/proof work; final publication reviews
+  the integrated site.
+- The user approved execution on October 7, 2026 after reviewing this task's
+  SES revision and implementation/worktree summary.
+- Work on a separate task branch based on `main`. Preserve concurrent changes.
+  Integrate back into `main` only through a reviewed, authorized change.
+- Use `support@dynamicprogrammingsolutions.com` for sender and replies, and
+  SES `us-west-2` (Oregon). Use Oregon for the whole waitlist stack.
+- Approved consent version: `mobile-release-v1`; consent is unchecked and
+  required. Signup activates the record immediately; the receipt is not
+  double opt-in.
+- Approved retention: the earlier of 12 months after signup or 30 days after
+  the mobile launch announcement. Withdrawal removes readable email
+  immediately; retain restricted suppression hash/state only until expiry.
+- Successful receipts are not resent. Suppressed addresses cannot publicly
+  reactivate. Known failed sends have a 24-hour retry cooldown; ambiguous
+  acceptance requires intentional operator recovery.
+- Maintain a public, self-contained handoff: no personal addresses,
+  machine-specific paths, local profile names, private AWS identifiers,
+  credentials, or references/content from other repositories.
 
-## Supporting facts and boundaries
+Remaining gates:
 
-- The static Astro website cannot safely store email itself; it needs a
-  bounded server-side endpoint.
-- A dedicated serverless stack avoids coupling marketing PII to the bridge,
-  cloud-agent orchestrator, desktop download bucket, or static-site buckets.
-- DynamoDB provides encrypted-at-rest storage and conditional writes suitable
-  for a small idempotent list. Application-level encryption and a
-  customer-managed KMS key are optional future hardening, not initial
-  requirements unless the user expands the security target.
-- SES sender verification and sandbox state are region-specific and must be
-  inspected in the target account rather than assumed.
-- API Gateway throttling is best-effort abuse reduction, not an absolute
-  capacity or security boundary. The initial service also uses strict body
-  limits, normalization, conditional writes, a honeypot, and resend cooldown.
-- CORS is restricted to approved website origins, but request validation and
-  throttling remain mandatory because CORS is not an authentication boundary.
-- Confirmation means an immediate receipt after an accepted signup. The
-  record becomes active on submission. A later double-opt-in requirement would
-  be a material scope change.
-- Withdrawal uses an opaque random token delivered by email; only its hash is
-  stored.
+1. **HUMAN — MANDATORY:** Approve the concrete AWS deployment/resource/capacity
+   summary and controlled test-email sending before any AWS mutation or mail.
+2. **HUMAN — CONDITIONAL:** Complete support-address mailbox verification
+   if explicit verification is required for configuration-set sending.
+3. **HUMAN JUDGMENT:** Review the actual receipt, consent/privacy text, form,
+   and integrated website preview.
+4. **HUMAN — MANDATORY:** Approve commit/push and production website publication.
+5. **HUMAN — MANDATORY:** Authorize destructive record cleanup/purge or teardown
+   after a bounded affected-data review.
+
+## Next approval: SES readiness and AWS deployment
+
+Local implementation is complete. The proposed stack
+`crystal-lattice-mobile-waitlist` does not exist in the inspected account.
+No AWS resources, identities, DNS or messages have been changed/sent.
+
+Proposed actions, only after explicit approval:
+
+1. Request verification of the existing support address:
+
+   ```bash
+   aws --profile "$AWS_PROFILE" --region us-west-2 ses verify-email-identity \
+     --email-address support@dynamicprogrammingsolutions.com
+   ```
+
+   **HUMAN — MANDATORY:** Open the received AWS verification link in that
+   mailbox. Do not paste its token/link into this public task.
+
+2. Request a DKIM verification retry for the existing domain:
+
+   ```bash
+   aws --profile "$AWS_PROFILE" --region us-west-2 ses verify-domain-dkim \
+     --domain dynamicprogrammingsolutions.com
+   ```
+
+   **AGENT:** Keep the returned tokens private, compare them with the existing
+   advertised records, and inspect provider verification status. This call
+   can change verification state/advertised tokens. Do not change DNS or
+   rotate signing keys automatically; if new DNS records are needed, stop
+   and present that exact change for separate approval.
+
+3. Once explicit sender verification and DKIM succeed, deploy the reviewed
+   new stack with the approved profile:
+
+   ```bash
+   PYTHON=.venv/bin/python ALLOW_AWS_DEPLOY=1 \
+     bash deploy/aws-waitlist/deploy.sh
+   ```
+
+   The script privately discovers the existing same-account sender ARN.
+   It creates 21 CloudFormation resources: one table, two Lambda functions
+   with separate roles/log groups, HTTP API with two routes/integration/stage,
+   explicit waitlist SES configuration set/event destination, SNS
+   topic/policy/subscription, invocation permissions, bounded asynchronous
+   retries, and one suppression processing/delivery alarm.
+
+   Proposed capacity: 100 send reservations/day, gateway target 1 request/sec
+   with burst 5, API concurrency 2, timeout 15 seconds, 14-day non-PII logs.
+   All valid signup requests receive the same throttled response when the
+   global budget is exhausted; withdrawal does not use that budget.
+   Usage-based charges apply; these controls are not an account-wide spend cap.
+
+4. **HUMAN — MANDATORY:** Authorize controlled receipt tests. Proposed mailbox:
+   the existing support address, or another privately supplied mailbox. Use
+   SES mailbox-simulator addresses for deployed bounce/complaint evidence.
+
+These approvals do not publish the website, authorize commit/push, change
+shared identity defaults, or authorize unknown DNS changes. Final publication
+still requires integrated-site/receipt/privacy review.
+
+## Supporting facts and research
+
+- The current homepage has a disabled mobile waitlist slot and tests proving
+  it collects no email. The new form stays disabled without a verified public
+  endpoint configured at build time.
+- A landing-page push to `main` triggers the static-site deployment workflow.
+  Local implementation and previews do not authorize publication.
+- Read-only AWS inspection on October 6, 2026 found production sending enabled
+  in `us-west-2`, the domain `dynamicprogrammingsolutions.com` verified,
+  and the separate support-address identity and DKIM reporting failed
+  verification. All three expected domain DKIM CNAMEs resolve correctly.
+- Existing sending has no explicit configuration set; no configuration sets
+  or bounce/complaint SNS destinations were found in that region. Existing
+  feedback forwarding is enabled.
+- Domain verification supports ordinary sending; SES documents explicit
+  email verification for advanced sending/configuration sets. Verify
+  effective sender authentication rather than assuming the existing basic
+  sender proves event publishing is ready.
+- Do not automatically recreate the identity/DNS or request production access.
+  Recheck authorized account/identity state and investigate the DKIM mismatch.
+- API Gateway throttling is best effort. Add non-identifying aggregate
+  sending limits, strict body validation, honeypot and conditional writes.
+- DynamoDB TTL is asynchronous. Exclude expired records immediately from
+  sending/export and use an authorized purge for permanent-deletion deadlines.
+
+Public discovery commands (set `AWS_PROFILE` locally to an authorized profile):
+
+```bash
+aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-account \
+  --query '{ProductionAccessEnabled:ProductionAccessEnabled,SendingEnabled:SendingEnabled,SendQuota:SendQuota}'
+aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-email-identity \
+  --email-identity dynamicprogrammingsolutions.com \
+  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
+aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-email-identity \
+  --email-identity support@dynamicprogrammingsolutions.com \
+  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
+```
+
+Discover identity ARNs/stack outputs privately under deployment credentials.
+Never paste complete responses or account identifiers into this task.
+
+Primary references:
+
+- https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html
+- https://docs.aws.amazon.com/ses/latest/dg/send-email-authentication-dkim.html
+- https://docs.aws.amazon.com/ses/latest/dg/monitor-using-event-publishing.html
+- https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html
+- https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
-Create `deploy/aws-waitlist/` as a package-local deployment boundary with
-CloudFormation, Lambda source, build/deploy scripts, outputs, smoke tests, and
-operator documentation. Use `us-east-1` unless inspection finds an approved
-existing SES identity in another region and the user approves changing the
-region.
+### Design and ownership
 
-The initial architecture is:
-
-```text
-crystallattice.dev form
-  -> API Gateway HTTP API
-  -> Lambda
-       -> DynamoDB waitlist table
-       -> SES confirmation message
-
-SES bounce/complaint event
-  -> SNS
-  -> Lambda suppression update
-```
-
-The public API contract is:
+`deploy/aws-waitlist/` owns a CloudFormation template, Python handlers,
+deployment/inspection/packaging commands, authenticated operations, tests and
+README. The landing package owns maintained form wording, its small browser
+client, withdrawal route, endpoint configuration and privacy text.
 
 ```text
-POST /waitlist
-POST /waitlist/unsubscribe
+homepage -> HTTPS HTTP API -> signup/withdrawal Lambda
+                                -> private DynamoDB table
+                                -> SES receipt + explicit configuration set
+SES bounce/complaint -> SNS -> suppression Lambda -> same table
+authenticated operator -> status / private export / confirmed delete/purge
 ```
 
-`POST /waitlist` accepts a small JSON document containing the email, consent
-version, and honeypot. Lambda trims and normalizes the address, validates a
-bounded email shape, rejects disallowed payload keys and body sizes, hashes
-the normalized address for the partition key, and uses a conditional write.
-Repeated valid submissions return the same generic accepted response and send
-at most one confirmation inside the approved cooldown.
+Use a generated API HTTPS hostname and one private on-demand table. No
+custom API domain, VPC, WAF, CAPTCHA, custom KMS key, queue, bulk campaigns,
+tracking or public administration. Use SDK role credentials, never copied
+static access keys.
 
-The DynamoDB record contains only:
+CloudFormation owns only new waitlist resources. Reference the existing SES
+identity and select a waitlist-specific configuration set on each send.
+Preserve shared identity defaults, feedback forwarding, account suppression,
+quotas and DNS. Any necessary verification/DKIM change is separately reviewed.
 
-```text
-emailHash
-email
-status
-consentVersion
-createdAt
-updatedAt
-confirmationSentAt
-withdrawalTokenHash
-```
+### Public API and state contract
 
-Delivery events may add bounded bounce/complaint timestamps or reasons without
-storing message bodies. The active export includes only `status = active`.
+- `POST /waitlist`: JSON `email`, `consent: true`, `consentVersion`, empty
+  `website` honeypot. Generic 202 for accepted/duplicate/suppressed/bot
+  submissions; 400 invalid input, 413 oversize, 415 unsupported content type,
+  429 capacity limit, 503 unavailable storage/sending.
+- `POST /waitlist/unsubscribe`: opaque token only; generic 202 without any
+  recipient information. Opening a link performs no mutation.
+- At most 2 KiB decoded body, no unknown keys, consistent ASCII email
+  normalization with surrounding whitespace trimmed and case folded.
+  Maximum 254 characters; do not fold provider aliases or accept unsupported
+  internationalized/quoted mailbox forms silently.
+- Responses never echo input, email, token, or distinguish recipient state.
 
-The confirmation is plain text or simple static HTML with no remote tracking
-resources. It explains why the message was sent, links to the privacy policy,
-and provides a withdrawal action. The raw withdrawal token is generated with
-a cryptographically secure random source, sent only to the recipient, and
-stored only as a hash.
+Store only normalized email/hash, active/suppressed status, consent version,
+timestamps/expiry, token hash/lookup, and bounded confirmation state.
+Tokens contain at least 256 random bits. Hashes remain restricted data.
+Non-identifying capacity/index records contain no readable recipient data.
 
-The browser form posts directly to the public API URL supplied as a build-time
-public configuration value. It contains a labeled email input, required
-consent, honeypot, submit button, loading state, generic accepted state,
-bounded validation error, retryable service error, and an accessible live
-status region. It never receives AWS credentials or reads list data.
+Create recipients conditionally. Atomically claim sending and token lookup;
+duplicates cannot rotate a successful token, extend retention, or send twice.
+Known SES rejection preserves bounded failed state and cooldown. Unknown
+acceptance or failure after SES acceptance does not retry automatically.
+Suppression/withdrawal wins over late send completion and stale events.
 
-Operator commands use an explicit local AWS profile to:
+The receipt is plain text, from
+`Crystal Lattice <support@dynamicprogrammingsolutions.com>`, with purpose,
+privacy URL, withdrawal link, and the existing support contact. No tracking.
 
-- export active addresses to a user-selected private path;
-- inspect aggregate counts by status without listing addresses by default;
-- delete one normalized address;
-- resend a confirmation only through an intentional command if later needed.
+### Withdrawal, retention and operators
 
-No export file is written under the repository by default. Documentation must
-tell operators to protect and delete exported files.
+Use `/waitlist/withdraw/#<token>`; remove the fragment immediately, retain the
+token in memory, and POST only on explicit **Withdraw**. Use a standalone
+page without analytics/third-party resources and with no-referrer policy.
 
-The deployment sequence is:
+SNS invocation is restricted to the owned topic. Repeated/out-of-order
+bounce/complaint events cannot recreate deleted records or reactivate anyone.
+Remove readable email on suppression/withdrawal. Export only unexpired active
+records. Enforce expiry in application logic independently of delayed TTL.
 
-1. read-only inspect SES identity/sandbox and the production hosted zone;
-2. approve sender, consent copy, and retention;
-3. build and unit-test Lambda code;
-4. validate CloudFormation without deployment;
-5. receive explicit AWS deployment approval;
-6. deploy the waitlist stack and verify outputs;
-7. run public API tests with controlled test addresses;
-8. integrate the real endpoint into the reviewed homepage;
-9. update privacy and operational documentation;
-10. build and preview the integrated website;
-11. receive final human content/visual/publication approval;
-12. push through the protected site deployment path;
-13. verify production signup, SES confirmation, stored state, withdrawal, and
-    public page behavior;
-14. remove controlled test records.
+Operator commands require explicit profile/region and support counts, private
+0600 export outside the repository, confirmed single-address deletion and
+confirmed expiry purge. Read recipient input through a protected prompt,
+not shell arguments. No default list output or routine resend command.
+
+Retain the table on stack deletion, use bounded non-PII logs, and no routine
+personal-data backups initially. Document deletion implications and recovery.
+
+### Integration and ordered execution
+
+1. Restore the reviewed plan and approval in the isolated branch; preserve
+   all original requirements.
+2. Implement backend, conditional state transitions, minimal template,
+   private operations and deterministic tests using the production AWS adapter.
+3. Implement the reusable production form/client and withdrawal page with
+   configuration disabled by default. Tests may enable an isolated preview
+   against local HTTP test infrastructure, clearly separate from AWS evidence.
+4. Recheck SES/account/quota/IAM and prepare the exact deployment/capacity
+   proposal. Validate code/template/package before asking for AWS approval.
+5. Stop for AWS/test-recipient approval; then deploy only approved resources
+   and any separately approved sender correction.
+6. Exercise public HTTPS signup/storage/receipt/withdrawal and SES simulator
+   bounce/complaint events. Receive human confirmation of the actual receipt.
+7. Configure real endpoint only after that contract passes. Finalize privacy
+   text and integrate with concurrent homepage changes.
+8. Run production-client browser integration against deployed API plus
+   responsive/keyboard/privacy/analytics checks.
+9. Stop for integrated-site review and commit/push/publication approval.
+10. Publish through the existing workflow, repeat real production acceptance,
+    obtain cleanup approval, remove controlled records, and update evidence.
 
 ### Implementation decisions and open questions
 
-- Decision: use API Gateway HTTP API, Lambda, DynamoDB, SES, and SNS in a
-  dedicated stack.
-- Decision: submission immediately activates the waitlist record and SES
-  sends a confirmation receipt; double opt-in is outside the initial scope.
-- Decision: store the normalized email because future launch notification
-  requires it; use the SHA-256 hash as the deduplication key.
-- Decision: rely initially on DynamoDB encryption at rest, HTTPS in transit,
-  least-privilege IAM, minimal fields, and no body logging rather than adding
-  application-level envelope encryption.
-- Decision: use route throttling, strict payload limits, honeypot,
-  idempotency, and resend cooldown; do not add CAPTCHA or WAF unless observed
-  abuse justifies them.
-- Decision: handle bounce/complaint suppression before production acceptance.
-- Decision: expose no public read, count, export, delete, or administration
-  endpoint.
-- Decision: the waitlist service sends confirmation only; bulk launch
-  campaigns are a separate future task.
-- Open human decision: sender address.
-- Open human decision: exact consent and email copy.
-- Open human decision: retention and post-launch deletion period.
+- Approved: Oregon stack, existing support sender, immediate activation,
+  `mobile-release-v1`, 12-month/launch-period retention, no public
+  reactivation, no repeat successful receipt, 24-hour known-failure cooldown.
+- Approved consent: “Email me when the Crystal Lattice mobile apps become
+  publicly available. I can withdraw at any time.”
+- Accepted response: “Thanks. If this address is eligible, we’ll email a
+  receipt with a withdrawal link.”
+- Resolve at deployment gate: actual daily/rate limits, Lambda concurrency,
+  controlled recipient, effective sender/configuration-set verification and
+  failed-DKIM mismatch. Do not invent a requirement for a new identity/account.
+- Policy changes such as double opt-in, public rejoin or campaigns require
+  a separately approved scope change.
 
 ### Documentation
 
-- Add `deploy/aws-waitlist/README.md` covering architecture, prerequisites,
-  sender identity, SES sandbox, deployment, outputs, smoke tests, operator
-  export/delete, suppression, rollback, and teardown.
-- Update landing-package public URL/build configuration docs for the endpoint.
-- Update content-system docs for the form integration contract and accessible
-  states.
-- Update the public privacy policy with approved waitlist language.
-- Do not document real emails, tokens, account IDs, secret values, or raw
-  event payloads.
+- `deploy/aws-waitlist/README.md`: API/state schema, existing identity
+  discovery, prerequisites, exact local checks/deployment/operations,
+  capacity, suppression, retention, ambiguous-send recovery and safe teardown.
+- Landing README/content-system: endpoint activation, production client,
+  disabled default, withdrawal privacy and isolated test configuration.
+- Draft the public privacy addition separately until real deployment; do not
+  publish a claim that an undeployed service collects data.
+- Keep account identifiers, real recipients, tokens, external repository
+  references and machine-specific paths out of maintained files.
 
 ### Task checklist
 
-- [ ] **HUMAN JUDGMENT:** Approve sender, consent/confirmation copy, and
-      retention.
-- [ ] **AGENT:** Add the dedicated CloudFormation/Lambda deployment package.
-- [ ] **AGENT:** Implement signup validation, normalization, idempotency,
-      storage, confirmation, withdrawal, and suppression handling.
-- [ ] **AGENT:** Add backend unit tests, template validation, and local
-      deterministic contract tests.
-- [ ] **AGENT + HUMAN:** Verify SES identity and production-access state.
-- [ ] **HUMAN — MANDATORY:** Approve AWS deployment.
-- [ ] **AGENT:** Deploy and verify the public waitlist service.
-- [ ] **AGENT:** Add the working accessible form to the reviewed homepage.
-- [ ] **AGENT:** Update privacy, landing, deployment, and operations docs.
-- [ ] **AGENT:** Run integrated production-like website/API verification.
-- [ ] **HUMAN JUDGMENT:** Review final form behavior, copy, confirmation, and
-      integrated website preview.
-- [ ] **HUMAN — MANDATORY:** Approve production website publication.
-- [ ] **AGENT:** Publish, verify the real production flow, and remove test
-      records.
+- [x] **HUMAN JUDGMENT:** Approve plan, policies and isolated implementation.
+- [x] **AGENT:** Restore approved plan and establish isolated workspace.
+- [x] **AGENT:** Implement/test backend and private operations.
+- [x] **AGENT:** Validate template/package and prepare AWS/capacity proposal.
+- [x] **AGENT:** Implement/test disabled-by-default frontend integration.
+- [x] **AGENT:** Update package docs and draft privacy wording.
+- [ ] **HUMAN — MANDATORY:** Approve AWS changes and controlled test sending.
+- [ ] **AGENT + HUMAN if needed:** Resolve sender verification/DKIM.
+- [ ] **AGENT:** Deploy and pass actual public service/suppression checks.
+- [ ] **AGENT + HUMAN:** Verify received receipt and withdrawal.
+- [ ] **AGENT:** Activate verified endpoint and reconcile final website.
+- [ ] **HUMAN JUDGMENT:** Review integrated form/privacy/site.
+- [ ] **HUMAN — MANDATORY:** Approve commit/push and production publication.
+- [ ] **AGENT:** Publish and verify full production flow.
+- [ ] **AGENT + HUMAN:** Approve/remove test records and finish evidence.
 
 ### Requirement verification
 
-- Form/API boundary: a browser integration test using the production frontend
-  adapter submits through the public HTTPS API; direct Lambda invocation is
-  not decisive evidence.
-- Storage boundary: authenticated inspection verifies exactly one normalized
-  encrypted table record with the approved fields and no duplicate after a
-  repeated submission.
-- Confirmation boundary: SES delivery evidence and the received controlled
-  test message confirm sender, purpose, privacy link, and withdrawal action.
-- Withdrawal boundary: the controlled recipient uses the public withdrawal
-  flow; DynamoDB state changes and active export excludes the address.
-- Suppression boundary: deterministic SES bounce/complaint fixtures plus one
-  deployed-path test where practical prove suppression updates without
-  exposing email data.
-- Security boundary: IAM inspection, API configuration, logs, built browser
-  assets, repository scan, and public responses prove no credentials, list
-  reads, raw tokens, request bodies, or email exports are exposed.
-- Accessibility boundary: browser tests cover labels, required consent,
-  keyboard submission, disabled/loading state, focus, generic accepted/error
-  messages, and live announcements at desktop and phone widths.
-- Production boundary: anonymous checks load the final homepage and submit a
-  controlled address; authenticated AWS inspection and received email confirm
-  the same transaction; cleanup removes the test record.
+- Production-client browser -> deployed HTTPS -> DynamoDB -> SES -> received
+  receipt -> real withdrawal -> active-export exclusion is the decisive
+  connection. Local deterministic/cloud-simulated checks support implementation
+  but do not replace it. Hosted gates remain incomplete until enabled and run.
+- Use controlled recipients supplied privately; disable screenshots/traces
+  and keep raw mail/tokens outside repository and test logs.
+- Inspect deployed IAM, table encryption/schema, API routes, logs, client
+  assets/responses and analytics to verify collection/privacy boundaries.
+- SES mailbox simulator must cross SES configuration set -> SNS -> deployed
+  suppression handler -> actual stored state for bounce and complaint.
+- Operator evidence covers 0600 external export, expired/suppressed exclusion,
+  authorized deletion/purge and no public read/admin operation.
+- Human review confirms wording, receipt and integrated presentation.
+- Record exact commands/results and current requirement evidence during work.
 
 ### Additional implementation verification
 
-- Test malformed JSON, unknown keys, missing/invalid email, oversized body,
-  honeypot, duplicate submission, resend cooldown, and throttling behavior.
-- Verify API CORS allows only approved site origins and does not rely on CORS
-  for request trust.
-- Verify CloudWatch logs contain request IDs and bounded outcome categories,
-  not emails, bodies, or tokens.
-- Verify SES configuration publishes bounce and complaint events and that
-  suppressed records cannot be exported as active.
-- Verify DynamoDB deletion protection, backup/point-in-time-recovery choice,
-  teardown behavior, and data-retention implications before production.
-- Verify the static-site workflow receives only the public endpoint URL and no
-  AWS secret.
-- Verify no waitlist email address is sent to website analytics.
+- Malformed/unknown/oversized/incorrect-consent/honeypot requests cannot send.
+- Cover concurrent claims, known and ambiguous SES failures, completion
+  failure, immediate withdrawal, suppressed-send races and stale events.
+- Explicit withdrawal action, transient token handling, analytics-free route,
+  permitted-origin enforcement and bounded aggregate capacity.
+- Current content/analytics/build checks and isolated phone/desktop keyboard
+  tests; preserve unrelated previews and shared identity settings.
+- Scan maintained changes for private/personal/cross-repository information.
+
+## Implementation Notes
+
+- October 7, 2026: Execution approved in the conversation. Established an
+  isolated task branch from `main`; the checked-in task contained the older
+  draft, so restored the reviewed decisions from the approved conversation
+  without changing its requirements. Local work is authorized; AWS mutation,
+  email sending, commit/push and publication still have explicit gates.
+- October 8, 2026 (local time): Implemented the backend, private operations,
+  inline-source packaging/template, deployment guards, form/client and
+  analytics-free withdrawal route. Restored the approved plan in this branch
+  because the checked-in file had reverted to the older draft. The main
+  worktree and concurrent `015`/`018` product/layout changes were not modified.
+- Token lookup uses a strongly consistent auxiliary item in the same table
+  rather than an eventually consistent GSI. Claim/index writes are atomic,
+  preserving the approved opaque hashed-token contract while proving immediate
+  withdrawal through the actual SDK adapter.
+- Operators discover the current table/launch cutoff from the stack. Exports
+  are 0600, outside any Git checkout, and exclude expired/suppressed entries.
+  Aggregate counts make ambiguous receipts visible without addresses.
+- Final local verification:
+  - `.venv/bin/python -m pytest deploy/aws-waitlist/tests -q`: **52 passed**.
+  - `.venv/bin/ruff check deploy/aws-waitlist`: passed.
+  - `build.py`, regional `cfn-lint`, and read-only AWS
+    `cloudformation validate-template`: passed; `CAPABILITY_IAM` expected.
+    Packaged source SHA-256:
+    `84447524eb3854caa3c790167c084096a711056d9418f0670935711bd09253e1`;
+    generated template **41,340 bytes**, within the direct-upload limit.
+  - `yarn --cwd landing_page test:content`: **8 passed**.
+  - `yarn --cwd landing_page test:analytics`: **4 passed**.
+  - `yarn --cwd landing_page test:waitlist`: **3 passed**.
+  - `yarn --cwd landing_page test:waitlist:browser`: **10 passed** through
+    production frontend/HTTP/Lambda/SDK components with simulated AWS. Widths
+    320/390/768/1440, consent/keyboard/loading/duplicate/error/withdrawal
+    boundaries covered. This is not deployed acceptance.
+  - Final normal Astro build passed; built HTML inspection proves disabled
+    collection, no local test endpoint, and no withdrawal analytics.
+- Broader website regression did not finish cleanly: **26 passed, 1 failed**
+  (unchanged carousel touch-swipe check), **11 optional source-preview checks
+  not run**. The same touch check passed **3/3 isolated reruns**. No carousel
+  code/test was changed or weakened; retain the intermittent full-suite
+  concern for final integrated-site verification. An earlier foreground run
+  was interrupted by the command timeout and is not counted as a pass.
+- Rechecked sender readiness without mutation: production sending enabled,
+  support identity still unverified, DKIM still failed. All three DNS targets
+  match the API's actual `SigningHostedZone` and serve public keys. No DNS
+  correction is justified by these reads; the exact retry/verification proposal
+  above needs approval.
+- Hosted signup/inbox/withdrawal, actual SES/SNS suppression and deployed
+  IAM/log inspection are **not run**, not skipped successes. Privacy addition
+  stays visibly unpublished in the deployment package. No commit, push,
+  website publication, identity/DNS mutation or actual mail occurred.

@@ -1,0 +1,124 @@
+import { test, expect } from "@playwright/test";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const inbox = () => JSON.parse(readFileSync(process.env.WAITLIST_TEST_STATE, "utf8"));
+const key = email => "email#" + createHash("sha256").update(email.toLowerCase()).digest("hex");
+
+async function join(page, email) {
+  await page.goto("/");
+  const form = page.locator("[data-waitlist-slot] form");
+  await form.getByLabel("Email address").fill(email);
+  await form.getByRole("checkbox").check();
+  await form.getByRole("button", { name: "Join the mobile release waitlist" }).click();
+  await expect(form.getByRole("status")).toContainText("Thanks.");
+  return form;
+}
+
+for (const width of [320, 390, 768, 1440]) {
+  test(`real local HTTP signup at ${width}px uses production client and SDK adapter`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const email = `browser-${randomUUID()}@example.com`;
+    const form = await join(page, email);
+    await expect(form.getByLabel("Email address")).toHaveValue("");
+    await expect(form.getByRole("checkbox")).not.toBeChecked();
+    const row = inbox().records[key(email)];
+    expect(row).toEqual({ status: "active", hasEmail: true, confirmationState: "sent" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test("consent is unchecked and required; keyboard submission reaches backend once", async ({ page }) => {
+  await page.goto("/");
+  const form = page.locator("[data-waitlist-slot] form");
+  await expect(form.getByRole("checkbox")).not.toBeChecked();
+  await expect(form.getByRole("checkbox")).toHaveAttribute("required", "");
+  const count = inbox().receipts.length;
+  await form.getByLabel("Email address").fill(`keyboard-${randomUUID()}@example.com`);
+  await form.getByRole("button").click();
+  expect(inbox().receipts.length).toBe(count);
+  await form.getByRole("checkbox").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await expect(form.getByRole("link", { name: "Privacy policy" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(form.getByRole("button")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(form.getByRole("status")).toContainText("Thanks.");
+  expect(inbox().receipts.length).toBe(count + 1);
+});
+
+test("duplicate normalization does not generate another receipt", async ({ page }) => {
+  const email = `duplicate-${randomUUID()}@example.com`;
+  await join(page, email);
+  const count = inbox().receipts.length;
+  await join(page, email.toUpperCase());
+  expect(inbox().receipts.length).toBe(count);
+});
+
+test("received link clears token, GET does not withdraw, explicit POST removes email", async ({ page }) => {
+  const email = `withdraw-${randomUUID()}@example.com`;
+  await join(page, email);
+  const state = inbox();
+  const token = state.receipts.find(receipt => receipt.key === key(email)).token;
+  const requests = [];
+  page.on("request", request => requests.push({ url: request.url(), referrer: request.headers().referer ?? "" }));
+  await page.goto(`/waitlist/withdraw/#${token}`);
+  await expect(page).toHaveURL(/\/waitlist\/withdraw\/$/);
+  expect(inbox().records[key(email)].status).toBe("active");
+  await expect(page.locator('[data-website-id],script[src*="insight"],script[src*="umami"]')).toHaveCount(0);
+  expect(await page.evaluate(() => document.querySelector('meta[name="referrer"]').content)).toBe("no-referrer");
+  await page.getByRole("button", { name: "Withdraw", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("withdrawn");
+  expect(inbox().records[key(email)]).toEqual({ status: "withdrawn", hasEmail: false, confirmationState: "sent" });
+  expect(requests.some(request => request.url.includes(token) || request.referrer.includes(token))).toBe(false);
+  await join(page, email);
+  expect(inbox().receipts.length).toBe(state.receipts.length);
+});
+
+test("invalid withdrawal link produces no request and a bounded message", async ({ page }) => {
+  await page.goto("/waitlist/withdraw/#invalid");
+  await expect(page).toHaveURL(/\/waitlist\/withdraw\/$/);
+  await expect(page.getByRole("button", { name: "Withdraw", exact: true })).toBeDisabled();
+  await expect(page.getByRole("status")).toContainText("incomplete or invalid");
+});
+
+test("service errors allow retry without reflecting private response details", async ({ page }) => {
+  await page.goto("/");
+  const form = page.locator("[data-waitlist-slot] form");
+  await page.route("**/waitlist", route => route.fulfill({
+    status: 503, contentType: "application/json", body: '{"private":"not for display"}',
+  }));
+  await form.getByLabel("Email address").fill("retry@example.com");
+  await form.getByRole("checkbox").check();
+  await form.getByRole("button").click();
+  await expect(form.getByRole("status")).toContainText("try again");
+  await expect(form.getByRole("status")).not.toContainText("not for display");
+  await expect(form.getByRole("button")).toBeEnabled();
+  await page.unroute("**/waitlist");
+  await form.getByRole("button").click();
+  await expect(form.getByRole("status")).toContainText("Thanks.");
+});
+
+test("pending submission is announced and cannot be submitted twice", async ({ page }) => {
+  await page.goto("/");
+  const form = page.locator("[data-waitlist-slot] form");
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let count = 0;
+  await page.route("**/waitlist", async route => {
+    count++;
+    await gate;
+    await route.continue();
+  });
+  await form.getByLabel("Email address").fill(`pending-${randomUUID()}@example.com`);
+  await form.getByRole("checkbox").check();
+  await form.getByRole("button").click();
+  await expect(form.getByRole("button")).toBeDisabled();
+  await expect(form.getByRole("status")).toContainText("Joining");
+  await expect(form).toHaveAttribute("aria-busy", "true");
+  await form.evaluate(element => element.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  release();
+  await expect(form.getByRole("status")).toContainText("Thanks.");
+  expect(count).toBe(1);
+});

@@ -74,6 +74,24 @@ release-backed Desktop download, Desktop connection, mobile availability, and
 mobile connection. The Desktop download reads maintained release metadata
 rather than embedding a second artifact URL.
 
+The mobile waitlist slot renders `WaitlistForm.astro`. Its labels, consent
+version and accessible status text come from `src/content/waitlist.yaml`.
+The default build remains disabled without a verified
+`PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL`; invalid configured origins fail
+the build. The endpoint is public configuration, never an AWS credential.
+
+The production browser adapter posts only the agreed email/consent/honeypot
+fields, omits cookies/referrer, bounds errors, prevents duplicate submission,
+and clears accepted input without browser storage or analytics. The standalone
+withdrawal route has no analytics/client router, strips its fragment before
+explicit action, and keeps the token only in memory. Endpoint activation and
+privacy publication remain gated by deployed acceptance.
+
+Local browser integration starts isolated HTTP and Astro servers using the
+production handlers/adapters with simulated AWS and an external private
+fixture inbox. Hosted acceptance uses the real API, controlled receipt and
+private state inspection; local checks do not substitute for it.
+
 Feature-showcase sections may opt into card or editorial presentation and
 attach review status to the section or individual items. The homepage
 uses prominent, unframed feature titles attached directly to the hero.

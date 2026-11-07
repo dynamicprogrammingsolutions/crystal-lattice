@@ -86,6 +86,11 @@ mobile-download step.
 - A push touching `landing_page/**` automatically invokes the protected
   production static-site workflow, so local review must precede the publishing
   push.
+- Subtask `020` is approved for isolated implementation alongside `015`/`018`;
+  their remaining work does not block it. Its approved SES sender is
+  `support@dynamicprogrammingsolutions.com`, and its stack region is
+  `us-west-2`. AWS changes, actual test sending and final publication remain
+  separately gated in that subtask.
 
 ## Subtasks
 
@@ -98,8 +103,8 @@ mobile-download step.
 
 Status: Draft
 
-The work is deliberately ordered structure first, content/assets/layout
-second, and service integration last.
+The structure and mobile form slot exist. Subtask `020` may proceed alongside
+remaining content/visual work; final publication reviews the integrated site.
 
 Subtask `010` establishes only the page information architecture, component
 contracts, placeholder states, responsive baseline, and integration boundary.
@@ -115,7 +120,7 @@ for truthful proof, resolves whether screenshot-specific ordering/hiding uses
 real product controls or capture-only plugins, and produces reviewed visual
 assets.
 
-Subtask `020` then deploys the minimal AWS service, verifies confirmation and
+Subtask `020` independently deploys the minimal AWS service, verifies confirmation and
 withdrawal behavior, and adds the actual form to the reviewed mobile-download
 step. This keeps the public form contract driven by a real backend rather than
 a placeholder endpoint. The final integrated site is reviewed again before
@@ -145,7 +150,8 @@ repository files, or application logs.
 
 ### Implementation decisions and open questions
 
-- Decision: implement the website redesign before the waitlist service.
+- Decision: `020` proceeds alongside remaining `015`/`018` work under the
+  user's instruction; final integrated website publication remains gated.
 - Decision: make structural implementation independently approvable while
   copy, assets, ordering, and final layout remain Draft.
 - Decision: the waitlist subtask adds the actual form; the website subtask
@@ -165,8 +171,8 @@ repository files, or application logs.
 - Decision: do not add a public admin UI, bulk campaign sender, tracking
   pixels, custom email analytics, segmentation, names, company fields, or
   free-form profile data.
-- Open human decisions owned by subtask `020`: public sender address,
-  consent wording, and retention/deletion period.
+- Subtask `020` owns the approved sender, consent and retention policy and
+  the remaining concrete deployment and publication approvals.
 
 ### Documentation
 
