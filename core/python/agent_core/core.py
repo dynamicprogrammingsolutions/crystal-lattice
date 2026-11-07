@@ -3521,9 +3521,15 @@ class AgentCore:
         if isinstance(overrides, dict):
             rebuild_config.update(overrides)
 
-        # Rebuild and get post-initialize native to ensure features' structural changes are captured
+        # A session action mutates persisted history; it is not an inference
+        # request. Rebuild through the native-to-core pipeline without running
+        # request initialization, which may require credentials or add
+        # request-only structure that should not be persisted yet.
         new_messages, post_init_native = self._rebuild_core_from_native(
-            new_native_messages, rebuild_config, context=context
+            new_native_messages,
+            rebuild_config,
+            skip_initialize=True,
+            context=context,
         )
 
         new_metadata["native_messages"] = post_init_native
