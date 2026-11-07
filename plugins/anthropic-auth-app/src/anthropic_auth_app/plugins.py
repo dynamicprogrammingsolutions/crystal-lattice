@@ -282,16 +282,6 @@ class AnthropicAuthAppPlugin:
                 "browser": self._browser_contract(),
             },
             {
-                "ui_type": "session_action",
-                "id": "anthropic_login_start",
-                "label": "Sign in to Anthropic",
-                "icon": "log-in",
-                "order": 5,
-                "action_id": "login_start",
-                "param_map": {"method": "$dialog.method"},
-                "dialog": self._method_dialog(),
-            },
-            {
                 "ui_type": "session_action_callback",
                 "id": "anthropic_oauth_callback",
                 "label": "Complete Anthropic browser login",

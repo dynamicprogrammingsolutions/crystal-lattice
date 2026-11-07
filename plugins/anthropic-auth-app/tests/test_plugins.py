@@ -112,6 +112,18 @@ def test_session_ui_is_direct_anthropic_only_and_declares_browser_auth(
         assert "session_action" in ui_types
         assert "session_action_callback" in ui_types
         assert "session_browser_auth" in ui_types
+        visible_login_elements = [
+            element
+            for element in oauth_elements
+            if element["ui_type"] in {"session_action", "session_browser_auth"}
+            and (
+                element.get("action_id") == "login_start"
+                or element["ui_type"] == "session_browser_auth"
+            )
+        ]
+        assert [element["id"] for element in visible_login_elements] == [
+            "anthropic_browser_login"
+        ]
         callback = next(
             element
             for element in oauth_elements
