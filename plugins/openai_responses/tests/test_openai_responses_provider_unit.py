@@ -712,6 +712,43 @@ def test_get_models_uses_codex_catalog_for_chatgpt_discovery(
     assert captured["config"]["auth_mode"] == "chatgpt"
 
 
+def test_get_models_uses_public_codex_catalog_without_chatgpt_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    provider = OpenAIResponsesProvider()
+    credentials_path = tmp_path / "auth" / "missing-chatgpt-auth.json"
+
+    monkeypatch.setattr(
+        provider,
+        "_fetch_codex_models",
+        lambda config: [{"id": "gpt-5.6-sol", "name": "GPT-5.6-Sol"}],
+    )
+    monkeypatch.setattr(
+        provider_module,
+        "_load_snapshot_model_descriptors_shared",
+        lambda: [{"id": "gpt-5.5", "name": "GPT-5.5"}],
+    )
+    monkeypatch.setattr(
+        provider_module,
+        "_load_manual_chatgpt_model_descriptors_shared",
+        lambda: [],
+    )
+
+    models = provider.get_models(
+        {
+            "auth_mode": "chatgpt",
+            "chatgpt_credentials_path": str(credentials_path),
+        }
+    )
+
+    assert models == [
+        {"id": "gpt-5.5", "name": "GPT-5.5"},
+        {"id": "gpt-5.6-sol", "name": "GPT-5.6-Sol"},
+    ]
+    assert not credentials_path.exists()
+
+
 def test_get_models_merges_chatgpt_manual_models_into_codex_catalog(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

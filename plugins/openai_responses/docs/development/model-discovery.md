@@ -22,6 +22,10 @@ sources override earlier per model id:
 3. the latest live Codex models catalog from GitHub
    (`openai/codex` `main` `codex-rs/models-manager/models.json`).
 
+These sources do not require a saved ChatGPT login, so the model picker can be
+populated before authentication. Request execution remains authentication
+protected.
+
 The live Codex catalog is the authoritative source. The checked-in snapshot is
 a pinned fallback used when live GitHub access fails. Manual models only fill
 gaps that neither upstream source publishes.

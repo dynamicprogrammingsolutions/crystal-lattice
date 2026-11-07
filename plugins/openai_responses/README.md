@@ -78,7 +78,8 @@ do not have an operating-system OpenSSL default trust path.
 
 When credentials and network access are available, API-key mode fetches the
 real OpenAI model list through the OpenAI Python SDK. For ChatGPT auth, the
-provider merges three Codex-backed sources for model discovery:
+provider can populate the model picker before login by merging three
+Codex-backed sources that do not require saved ChatGPT credentials:
 
 - checked-in manual fallback models
 - a checked-in Codex models snapshot
@@ -259,7 +260,9 @@ Relevant keys:
 - `strip_leading_system_or_developer_message`
 
 ChatGPT model discovery merges checked-in manual fallback models, a
-checked-in Codex snapshot, and the live Codex GitHub catalog. See
+checked-in Codex snapshot, and the live Codex GitHub catalog without requiring
+a saved login. The authenticated ChatGPT `/models` endpoint is used only as a
+last resort when the public and checked-in catalogs are unavailable. See
 [Model discovery](docs/development/model-discovery.md) for the precedence
 rules, last-resort fallback, and the bare `gpt-5.6` alias.
 

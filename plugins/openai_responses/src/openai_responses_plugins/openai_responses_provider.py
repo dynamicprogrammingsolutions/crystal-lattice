@@ -604,7 +604,6 @@ class OpenAIResponsesProvider(ProviderPlugin):
     def _discovery_auth_mode(self, config: Dict[str, Any]) -> str:
         requested = self._normalize_auth_mode(config.get("auth_mode"))
         if requested == "chatgpt":
-            self._chatgpt_discovery_credentials(config)
             return "chatgpt"
         if requested == "auto":
             credentials = self._chatgpt_discovery_credentials(config, require=False)
@@ -877,9 +876,6 @@ class OpenAIResponsesProvider(ProviderPlugin):
     def _fetch_chatgpt_discovery_models(
         self, config: Dict[str, Any]
     ) -> List[Dict[str, Any]] | Dict[str, Any]:
-        # Validate credentials up front so ChatGPT mode still requires a valid login.
-        self._chatgpt_discovery_credentials(config)
-
         manual_models = self._chatgpt_manual_models()
         snapshot_models = self._chatgpt_snapshot_models()
         codex_error: Exception | None = None
