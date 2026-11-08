@@ -986,7 +986,7 @@
       },
       "mixin_refs": ["codex_developer_message", "codex_mcp_defaults", "crystal_lattice_access"],
       "provider": "openai",
-      "model": "gpt-5.4-mini",
+      "model": "gpt-5.6-sol",
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/codex-tools"
       ],

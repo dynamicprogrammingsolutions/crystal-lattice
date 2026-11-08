@@ -18,6 +18,20 @@ if str(CORE_PY) not in sys.path:
     sys.path.insert(0, str(CORE_PY))
 
 
+def test_default_config_codex_openai_uses_current_chatgpt_model() -> None:
+    config_path = (
+        ROOT
+        / "application"
+        / "python"
+        / "agent_terminal_app"
+        / "default_config"
+        / "config.json"
+    )
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+
+    assert config["agents"]["codex-openai"]["model"] == "gpt-5.6-sol"
+
+
 def test_default_config_enables_session_list_status_footer_and_archive() -> None:
     config_path = (
         ROOT
