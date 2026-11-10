@@ -21,11 +21,16 @@ parallel runner.
   guidance included (delivery check `tasks_occurrences == 1` holds for the
   writing turn), the agent creates the task file(s); every producer
   validity check of `task-creation` applies.
-- [ ] Preserve-thinking variants run in ALL new-stage variations via the
-  `interleaved-thinking` plugin present/absent in the runtime agent config;
-  every scenario must run correctly both ways. GPT documents the
-  limitation: the plugin requires the openai-compatible provider, so the
-  GPT arm keeps provider-default thinking behavior.
+- [ ] Preserve-thinking variants run in ALL new-stage variations; every
+  scenario must run correctly both ways. Per-provider mechanisms:
+  ollama strip = `interleaved-thinking` plugin; zai preserve =
+  `request_options.thinking.clear_thinking: false`; GPT preserve/strip =
+  `request_options.reasoning.context` `all_turns`/`current_turn` via the
+  openai_responses reasoning extension (CORRECTED November 5 per user:
+  GPT has a real reasoning-retention control — reasoning context with
+  all-turns retention by default — superseding the earlier "provider
+  default, documented limitation" note that had considered only the
+  interleaved-thinking plugin).
 - [ ] The planning session is judged by the plan-content assessment
   against the scenario's `plan_target`; the gate status is recorded with
   the planning run (shared per scenario+arm at top effort, reused as the
@@ -130,6 +135,41 @@ Status: Draft
 8. Tests: stage wiring, case enumeration, planning validity, from-plan
    validity (incl. instructed omission), config variant (plugin present),
    gate pass/fail paths, runner group ordering.
+
+### Remaining-work plan (November 5, 2026; approved to finish 125)
+
+1. GPT thinking correction: map `thinking=preserve|strip` for gpt onto
+   `request_options.reasoning.context` (`all_turns`/`current_turn`) in
+   `agent_config_file`; declare `agents.gpt.thinking = [preserve, strip]`;
+   gpt from-plan cells expand both ways (dry-run recount); confirm the
+   extension default semantics by unit tests + one live planning+creation
+   cycle per variant.
+2. Dynamic stage export (architecture): move per-stage export knowledge
+   into the stage registry — each `StageSpec` gains export metadata
+   (frozen record-group key derived from its `record` filename, package
+   directory name, lineage flag, workspace-factory kind). Freeze derives
+   completeness rows and record groups by iterating `STAGES`;
+   `_collect_cell` iterates the same registry instead of hardcoded
+   per-stage branches, so a newly added stage is frozen, collected, and
+   rendered without touching freeze/result-package code. Old frozen
+   datasets keep collecting via the group-name mapping.
+3. Export wiring for the two stages (on the registry): planning runs
+   (arm, include_tasks flag, gate verdict) and from-plan runs (variant,
+   planning arm, parent linkage) enter the frozen dataset and packages
+   (`planning-<arm>/` shared-plan cells; `from-plan/<variant>/` under
+   producer cells); from-plan inherited prefixes link to the packaged
+   planning session through the existing identity registry; Plan-stages
+   tables gain planning-arm + gate columns.
+4. Re-freeze and re-collect the b1v4 and b1v3-r2 packages so the stages
+   are inspectable end to end; package checks green.
+5. Pruning + kind-arm preparation (user decides): an analysis note from
+   the b1v3/b1v4 data — guided vs unguided plan-content coverage,
+   preserve vs strip from-plan validity, omit-plan compliance — with a
+   recommendation per the recorded pruning rule and the kind MISTAKES
+   rule; no default-matrix change without the user's decision.
+6. Tests + docs: registry-driven wiring tests (freeze groups, package
+   dirs, views), gpt thinking-variant tests; TGEVAL-023+ requirement
+   rows and suite test-plan/test-cases pages for the two stages + gate.
 
 ### Implementation decisions and open questions
 
