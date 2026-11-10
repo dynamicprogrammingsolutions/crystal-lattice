@@ -15,6 +15,22 @@ For each migrated test, use whichever branch carries the more relevant
 version (the terminology branch is the later, evolved line; the
 vocabulary branch carries the recorded results and review documents).
 
+## Scope (user, November 5, 2026)
+
+Migrate a FEW specific tests, cleaned up, plus the minimal guidance
+change — focused on the two frequently present leakage issues:
+
+1. Conversational wording leaks into everything the agent writes (task
+   files, documentation, names in code, user-facing web pages).
+2. Task wording (e.g. "Stage A", "task 030") leaks into specs, user
+   documentation, tests, and similar destinations.
+
+Preferred placement on the current architecture: deterministic
+validator stages over already-produced artifacts (baseline leak-rate
+first, producers replay from cache) plus selected provocation scenario
+fixtures; the guidance delta rides a candidate bundle layered on the
+promoted base. Sequenced after task 125's registry-driven export.
+
 ## Requirements checklist
 
 - [ ] The relevant tests from the source branches (documentation
