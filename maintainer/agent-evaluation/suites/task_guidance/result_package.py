@@ -128,7 +128,9 @@ from .semantic import (  # noqa: E402
     TASK_CREATION_ASSESSMENT_PROMPT_TEMPLATE,
     assessment_subject_identity,
     expected_producer_cells,
+    from_plan_cell_identity,
     handoff_cell_identity,
+    planning_cell_identity,
     producer_cell_identity,
 )
 from .stages import STAGES  # noqa: E402
@@ -148,6 +150,9 @@ PLAN_CONTENT_RECORD = STAGES["plan-content-assessment"].record
 FILE_FIDELITY_RECORD = STAGES["file-fidelity-assessment"].record
 FILE_READABILITY_RECORD = STAGES["file-readability-assessment"].record
 GENERATED_PLAN_RECORD = STAGES["generated-plan"].record
+PLANNING_RECORD = STAGES["planning-session"].record
+FROM_PLAN_RECORD = STAGES["task-creation-from-plan"].record
+GATE_RECORD = "task-guidance-planning-gate.json"
 
 KIND_TASK_CREATION = "task-creation"
 KIND_PLAN_RETAIN = "plan-retain"
@@ -155,6 +160,8 @@ KIND_PLAN_OMIT = "plan-omit"
 KIND_CONTINUATION = "continuation"
 KIND_CONTROL = "control"
 KIND_GENERATED_PLAN = "generated-plan"
+KIND_PLANNING = "planning"
+KIND_FROM_PLAN = "from-plan"
 
 
 def _dirname(path: str) -> str:
@@ -1111,6 +1118,8 @@ def _discover_runs(
             "generated_plan_records",
             producer_cell_identity,
         ),
+        (PLANNING_RECORD, "planning_records", planning_cell_identity),
+        (FROM_PLAN_RECORD, "from_plan_records", from_plan_cell_identity),
     )
     for record_name, group, identity_of in groups:
         records = [
@@ -1295,6 +1304,246 @@ class _ConfigStore:
         ]
 
 
+def _collect_planning(
+    scenario,
+    *,
+    bundle: Path,
+    frozen: Mapping[str, Any],
+    discovery: Mapping[str, Path],
+    artifact_root: Path,
+    system_messages: _SystemMessageStore,
+    configs: _ConfigStore,
+    runs: list[dict[str, Any]],
+    files: list[CollectedFile],
+    packaged_sessions: MutableMapping[str, str] | None = None,
+) -> dict[str, Mapping[str, Any] | None]:
+    """Collect the scenario's shared planning sessions and their gates.
+
+    Layout: ``scenarios/<id>/planning/<variant>/s<N>/`` holds one
+    planning sample (run, session, ``plan-gate.md``, ``invalid.md`` when
+    invalid), plus one ``planning/index.md`` listing the arms. The
+    planning runs are registered in ``packaged_sessions`` before any
+    from-plan cell collects, so from-plan lineage links its inherited
+    prefix to the packaged planning sample even when the recorded parent
+    is an inline cache replay of the shared plan.
+    """
+
+    scenario_id = scenario.scenario_id
+    records = [
+        record
+        for record in frozen.get("planning_records", ())
+        if isinstance(record, Mapping) and record.get("scenario_id") == scenario_id
+    ]
+    if not records:
+        return {}
+    instructions: dict[str, Mapping[str, Any] | None] = {}
+    index_rows: list[str] = []
+    for variant in sorted({str(r.get("variant")) for r in records if r.get("variant")}):
+        arm_records = sorted(
+            [r for r in records if r.get("variant") == variant],
+            key=_sample_index,
+        )
+        entries = _stage_entries_public(
+            discovery,
+            arm_records,
+            f"planning_records:{scenario_id}:{variant}",
+        )
+        variant_prefix = f"scenarios/{scenario_id}/planning/{variant}"
+        first_instructions: Mapping[str, Any] | None = None
+        sample_pages: list[str] = []
+        for entry, sample_dir in zip(entries, _assign_sample_dirs(entries)):
+            record = entry["record"]
+            producer = record.get("producer") or {}
+            profile = str(producer.get("profile"))
+            effort = str(producer.get("reasoning_effort"))
+            include_tasks = bool(
+                (record.get("delivery") or {}).get(
+                    "include_tasks", variant != "unguided"
+                )
+            )
+            label = f"{profile}-{effort}-planning-{variant}"
+            sample_prefix = f"{variant_prefix}/{sample_dir}"
+            _, sample_instructions = _collect_run(
+                KIND_PLANNING,
+                record,
+                subdir=None,
+                run_dir=entry["run_dir"],
+                scenario=scenario,
+                bundle=bundle,
+                profile=profile,
+                effort=effort,
+                factory=TaskGuidanceWorkspaceFactory(scenario=scenario, bundle=bundle),
+                artifact_root=artifact_root,
+                system_messages=system_messages,
+                configs=configs,
+                runs=runs,
+                files=files,
+                cell_prefix=sample_prefix,
+                task_files={},
+                reconstruct=True,
+                system_message_key=label,
+                config_key=label,
+                config_include_tasks=include_tasks,
+                packaged_sessions=packaged_sessions,
+            )
+            _write_invalid_note(
+                record,
+                sample_prefix,
+                files=files,
+                title=f"{scenario_id} planning {variant} {sample_dir}",
+                label=entry["label"],
+            )
+            _write_plan_gate(entry["run_dir"], record, sample_prefix, files=files)
+            if first_instructions is None:
+                first_instructions = sample_instructions
+            page = f"{sample_prefix}/session.md"
+            sample_pages.append(page)
+            run_entry = runs[-1] if runs else None
+            gate = _read_plan_gate(entry["run_dir"])
+            if run_entry is not None:
+                run_entry["variant"] = variant
+                if gate is not None:
+                    run_entry["gate"] = gate
+                index_rows.append(
+                    f"- [{variant} {sample_dir}]({sample_dir}/session.md)"
+                    f" — gate {_gate_verdict(gate)}"
+                )
+        instructions[variant] = first_instructions
+        # Inline replays of the shared plan (the from-plan executor
+        # re-executes the planning cell through the cache) carry the same
+        # identity but a distinct run id; register them against this
+        # variant's packaged sample so from-plan lineage resolves.
+        if packaged_sessions is not None and sample_pages:
+            _register_planning_replays(
+                artifact_root,
+                scenario_id,
+                variant,
+                packaged_sessions,
+                sample_pages[0],
+            )
+    files.append(
+        CollectedFile(
+            relative_path=f"scenarios/{scenario_id}/planning/index.md",
+            content=(
+                f"# Shared planning sessions — {scenario_id}\n\n"
+                "One shared plan per arm (produced by the declared planning"
+                " cell); every from-plan continuation cell reuses it.\n\n"
+                + "\n".join(index_rows)
+                + "\n"
+            ),
+        )
+    )
+    return instructions
+
+
+def _stage_entries_public(
+    discovery: Mapping[str, Path],
+    records: Sequence[Mapping[str, Any]],
+    fallback_key: str,
+) -> list[dict[str, Any]]:
+    """Discovery entries for one record group, mirroring cell collection."""
+
+    entries: list[dict[str, Any]] = []
+    for record in records:
+        run_dir = _run_dir_for(discovery, record, fallback_key)
+        entries.append(
+            {
+                "record": record,
+                "run_dir": run_dir,
+                "sample": _run_model_sample(run_dir),
+                "label": _run_label(run_dir),
+            }
+        )
+    return entries
+
+
+def _read_plan_gate(run_dir: Path) -> Mapping[str, Any] | None:
+    path = run_dir / "records" / GATE_RECORD
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    gate = value.get("gate") if isinstance(value, dict) else None
+    return gate if isinstance(gate, dict) else None
+
+
+def _gate_verdict(gate: Mapping[str, Any] | None) -> str:
+    if gate is None:
+        return "not recorded"
+    coverage = gate.get("coverage")
+    coverage_text = "—" if coverage is None else f"{coverage:.0%}"
+    return f"{'passed' if gate.get('passed') else 'failed'} (coverage {coverage_text})"
+
+
+def _write_plan_gate(
+    run_dir: Path,
+    record: Mapping[str, Any],
+    sample_prefix: str,
+    *,
+    files: list[CollectedFile],
+) -> None:
+    gate = _read_plan_gate(run_dir)
+    if gate is None:
+        return
+    lines = [
+        f"# Plan-content gate — {record.get('scenario_id')}",
+        "",
+        f"- Verdict: **{'passed' if gate.get('passed') else 'failed'}**",
+        f"- Coverage: {gate.get('coverage')}",
+        f"- Threshold: {gate.get('threshold')}",
+    ]
+    missed = gate.get("missed_requirements") or []
+    if missed:
+        lines.append("- Missed requirements:")
+        lines.extend(f"  - {item}" for item in missed)
+    lines.append("- Session: [session.md](session.md)")
+    files.append(
+        CollectedFile(
+            relative_path=f"{sample_prefix}/plan-gate.md",
+            content="\n".join(lines) + "\n",
+        )
+    )
+
+
+def _register_planning_replays(
+    artifact_root: Path,
+    scenario_id: str,
+    variant: str,
+    packaged_sessions: MutableMapping[str, str],
+    page: str,
+) -> None:
+    """Map every raw planning run of the cell to the packaged sample page.
+
+    Discovery only carries the packaged sample runs; the inline replays
+    the from-plan executor creates are raw runs of the same cell, so
+    they are found by scanning every agent's runs root for the cell's
+    run-name pattern (``*task-guidance-planning-<scenario>-<variant>-*``).
+    """
+
+    needle = f"task-guidance-planning-{scenario_id}-{variant}-"
+    run_dirs: set[Path] = set()
+    for agent_root in artifact_root.iterdir():
+        runs_root = agent_root / "runs"
+        if not runs_root.is_dir():
+            continue
+        for run_dir in runs_root.iterdir():
+            if needle in run_dir.name:
+                run_dirs.add(run_dir)
+    for run_dir in run_dirs:
+        model_path = run_dir / "records" / "run-model.json"
+        identity = None
+        if model_path.is_file():
+            try:
+                identity = json.loads(model_path.read_text(encoding="utf-8")).get(
+                    "identity"
+                )
+            except json.JSONDecodeError:
+                identity = None
+        packaged_sessions.setdefault(str(run_dir.name), page)
+        if identity:
+            packaged_sessions.setdefault(str(identity), page)
+
+
 def _collect_scenario(
     scenario,
     *,
@@ -1316,6 +1565,8 @@ def _collect_scenario(
         isinstance(record, Mapping) and record.get("scenario_id") == scenario_id
         for group in (
             "producer_records",
+            "planning_records",
+            "from_plan_records",
             "handoff_records",
             "same_agent_records",
             "negative_control_records",
@@ -1339,12 +1590,24 @@ def _collect_scenario(
             ),
         )
     )
-    cells = _cells_for(frozen, scenario_id)
     # Maps run id and cell identity to the packaged page of that run, so
     # continuation lineage can link the inherited prefix to the packaged
     # parent sample even when the recorded parent run is a distinct replay
     # of the same cell.
     packaged_sessions: dict[str, str] = {}
+    planning_instructions = _collect_planning(
+        scenario,
+        bundle=bundle,
+        frozen=frozen,
+        discovery=discovery,
+        artifact_root=artifact_root,
+        system_messages=system_messages,
+        configs=configs,
+        runs=runs,
+        files=files,
+        packaged_sessions=packaged_sessions,
+    )
+    cells = _cells_for(frozen, scenario_id)
     for cell_key in sorted(cells):
         profile, effort = cell_key.split("-", 1)
         if (
@@ -1367,6 +1630,7 @@ def _collect_scenario(
             runs=runs,
             files=files,
             packaged_sessions=packaged_sessions,
+            planning_instructions=planning_instructions,
         )
     _collect_assessment(
         scenario,
@@ -1407,14 +1671,16 @@ def _collect_cell(
     runs: list[dict[str, Any]],
     files: list[CollectedFile],
     packaged_sessions: MutableMapping[str, str] | None = None,
+    planning_instructions: Mapping[str, Mapping[str, Any] | None] | None = None,
 ) -> None:
     """Collect one producer cell subtree: every sample of every stage.
 
     Layout: ``scenarios/<id>/<cell>/s<N>/`` holds one producer sample
     (run, session, task files, ``invalid.md`` when invalid); stage runs
     (``plan-retain``, ``plan-omit``, ``continuation``, ``control``,
-    ``generated-plan``) hold their own samples the same way, so every
-    judgment's subject stays inspectable beside the evidence.
+    ``generated-plan``, ``from-plan/<arm>``) hold their own samples the
+    same way, so every judgment's subject stays inspectable beside the
+    evidence.
     """
 
     scenario_id = scenario.scenario_id
@@ -1579,6 +1845,33 @@ def _collect_cell(
         reconstruct_stage=reconstruct,
     )
 
+    from_plan_records = [
+        record
+        for record in frozen.get("from_plan_records", ())
+        if isinstance(record, Mapping) and record.get("scenario_id") == scenario_id
+    ]
+    for arm in sorted(
+        {
+            str(record.get("planning_variant"))
+            for record in from_plan_records
+            if record.get("planning_variant")
+        }
+    ):
+        _collect_group(
+            KIND_FROM_PLAN,
+            _stage_entries(
+                _find_all_arm(from_plan_records, scenario_id, arm, profile, effort),
+                f"from_plan_records:{scenario_id}:{arm}:{profile}:{effort}",
+            ),
+            stage_dir=f"from-plan/{arm}",
+            factory_of=lambda record: TaskGuidanceWorkspaceFactory(
+                scenario=scenario, bundle=bundle
+            ),
+            lineage=True,
+            reconstruct_stage=False,
+            inherited_instructions=(planning_instructions or {}).get(arm),
+        )
+
 
 def _find(
     records: Iterable[Mapping[str, Any]],
@@ -1631,6 +1924,27 @@ def _find_all_variant(
         if isinstance(record, Mapping)
         and record.get("scenario_id") == scenario_id
         and record.get("variant") == variant
+        and (record.get("producer") or {}).get("profile") == profile
+        and (record.get("producer") or {}).get("reasoning_effort") == effort
+    ]
+    return sorted(matches, key=_sample_index)
+
+
+def _find_all_arm(
+    records: Iterable[Mapping[str, Any]],
+    scenario_id: str,
+    planning_variant: str,
+    profile: str,
+    effort: str,
+) -> list[Mapping[str, Any]]:
+    """Every from-plan sample of one cell and planning arm."""
+
+    matches = [
+        record
+        for record in records
+        if isinstance(record, Mapping)
+        and record.get("scenario_id") == scenario_id
+        and record.get("planning_variant") == planning_variant
         and (record.get("producer") or {}).get("profile") == profile
         and (record.get("producer") or {}).get("reasoning_effort") == effort
     ]
@@ -4435,6 +4749,8 @@ _STAGE_ORDER = {
     KIND_CONTINUATION: 3,
     KIND_CONTROL: 4,
     KIND_GENERATED_PLAN: 5,
+    KIND_PLANNING: 6,
+    KIND_FROM_PLAN: 7,
 }
 
 _QUALITY_DIMENSION_LABELS = {

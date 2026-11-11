@@ -16,7 +16,44 @@ origin and parent linkage.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class ExportSpec:
+    """How one stage's records freeze and package.
+
+    The export pipeline is registry-driven: consolidation and the
+    result-package collector iterate the stage catalog's export specs
+    instead of hardcoding per-stage groups, so a stage added to the
+    catalog with an export spec is frozen, collected, and rendered
+    without touching freeze or collector code.
+    """
+
+    # Frozen record-group stem: the dataset key is "<group>_records".
+    group: str
+    # Key inside the frozen dataset's "status" mapping.
+    status_key: str
+    # The completeness-table row title.
+    title: str
+    # "cell": one subtree per producer cell (package layout under
+    # scenarios/<id>/<cell>/). "scenario": shared, one subtree per
+    # scenario (package layout under scenarios/<id>/).
+    scope: str
+    # True: the status row carries valid/invalid from the latest
+    # sample per cell. False: presence-only completeness.
+    validity: bool
+    # Stage directory inside the cell subtree; None means the stage is
+    # the cell's own root (the producer samples). A "{variant}"
+    # placeholder expands per variant.
+    package_dir: str | None
+    # The run shares a parent session rendered as an inherited prefix.
+    lineage: bool = False
+    # The stage's runs are judgment-only (no workspace to reconstruct).
+    judgment_only: bool = False
+    # Stage names this stage's records also draw from (assessment
+    # subjects); kept informational for the collector.
+    extras: tuple[str, ...] = field(default=())
 
 
 @dataclass(frozen=True)
@@ -28,6 +65,7 @@ class StageSpec:
     config: tuple[str, ...]
     executor: str
     record: str
+    export: ExportSpec | None = None
 
 
 STAGES: dict[str, StageSpec] = {
@@ -41,6 +79,14 @@ STAGES: dict[str, StageSpec] = {
         config=(),
         executor="run_task_creation",
         record="task-guidance-producer.json",
+        export=ExportSpec(
+            group="producer",
+            status_key="producers",
+            title="Task creation",
+            scope="cell",
+            validity=True,
+            package_dir=None,
+        ),
     ),
     "planning-session": StageSpec(
         name="planning-session",
@@ -54,6 +100,14 @@ STAGES: dict[str, StageSpec] = {
         config=("variants", "agent", "effort", "gate"),
         executor="run_planning_session",
         record="task-guidance-planning.json",
+        export=ExportSpec(
+            group="planning",
+            status_key="planning",
+            title="Planning sessions",
+            scope="scenario",
+            validity=True,
+            package_dir="planning-{variant}",
+        ),
     ),
     "task-creation-from-plan": StageSpec(
         name="task-creation-from-plan",
@@ -66,6 +120,15 @@ STAGES: dict[str, StageSpec] = {
         config=("variants", "omit_scenario"),
         executor="run_task_creation_from_plan",
         record="task-guidance-from-plan.json",
+        export=ExportSpec(
+            group="from_plan",
+            status_key="from_plan",
+            title="Creation from plan",
+            scope="cell",
+            validity=True,
+            package_dir="from-plan",
+            lineage=True,
+        ),
     ),
     "handoff-plan": StageSpec(
         name="handoff-plan",
@@ -77,6 +140,14 @@ STAGES: dict[str, StageSpec] = {
         config=("variants",),
         executor="run_plan_from_handoff",
         record="task-guidance-handoff-plan.json",
+        export=ExportSpec(
+            group="handoff",
+            status_key="handoffs",
+            title="Fresh-agent planning",
+            scope="cell",
+            validity=True,
+            package_dir="plan-{variant}",
+        ),
     ),
     "continuation": StageSpec(
         name="continuation",
@@ -88,6 +159,15 @@ STAGES: dict[str, StageSpec] = {
         config=(),
         executor="continue_same_agent_plan",
         record="task-guidance-same-agent-plan.json",
+        export=ExportSpec(
+            group="same_agent",
+            status_key="same_agent",
+            title="Same-agent planning",
+            scope="cell",
+            validity=True,
+            package_dir="continuation",
+            lineage=True,
+        ),
     ),
     "negative-control": StageSpec(
         name="negative-control",
@@ -99,6 +179,14 @@ STAGES: dict[str, StageSpec] = {
         config=("scenario", "agent", "effort", "variant"),
         executor="run_negative_control",
         record="task-guidance-negative-control.json",
+        export=ExportSpec(
+            group="negative_control",
+            status_key="negative_controls",
+            title="Negative controls",
+            scope="cell",
+            validity=False,
+            package_dir="control",
+        ),
     ),
     "task-creation-assessment": StageSpec(
         name="task-creation-assessment",
@@ -110,6 +198,15 @@ STAGES: dict[str, StageSpec] = {
         config=("agent", "effort"),
         executor="run_assessment",
         record="task-guidance-semantic.json",
+        export=ExportSpec(
+            group="semantic",
+            status_key="semantics",
+            title="Semantic batches",
+            scope="scenario",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
     ),
     "handoff-assessment": StageSpec(
         name="handoff-assessment",
@@ -119,6 +216,15 @@ STAGES: dict[str, StageSpec] = {
         config=("agent", "effort"),
         executor="run_assessment",
         record="task-guidance-handoff-semantic.json",
+        export=ExportSpec(
+            group="handoff_semantic",
+            status_key="handoff_semantics",
+            title="Handoff semantic batches",
+            scope="scenario",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
     ),
     "generated-plan": StageSpec(
         name="generated-plan",
@@ -130,6 +236,14 @@ STAGES: dict[str, StageSpec] = {
         config=(),
         executor="run_plan_from_generated",
         record="task-guidance-generated-plan.json",
+        export=ExportSpec(
+            group="generated_plan",
+            status_key="generated_plans",
+            title="Generated-file planning",
+            scope="cell",
+            validity=True,
+            package_dir="generated-plan",
+        ),
     ),
     "task-quality-assessment": StageSpec(
         name="task-quality-assessment",
@@ -141,6 +255,15 @@ STAGES: dict[str, StageSpec] = {
         config=("agent", "effort"),
         executor="run_assessment",
         record="task-guidance-quality.json",
+        export=ExportSpec(
+            group="quality",
+            status_key="quality",
+            title="Quality judgments",
+            scope="scenario",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
     ),
     "file-fidelity-assessment": StageSpec(
         name="file-fidelity-assessment",
@@ -153,6 +276,15 @@ STAGES: dict[str, StageSpec] = {
         config=("agent", "effort"),
         executor="run_assessment",
         record="task-guidance-file-fidelity.json",
+        export=ExportSpec(
+            group="file_fidelity",
+            status_key="file_fidelity",
+            title="File-fidelity judgments",
+            scope="scenario",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
     ),
     "file-readability-assessment": StageSpec(
         name="file-readability-assessment",
@@ -165,6 +297,15 @@ STAGES: dict[str, StageSpec] = {
         config=("agent", "effort"),
         executor="run_assessment",
         record="task-guidance-file-readability.json",
+        export=ExportSpec(
+            group="file_readability",
+            status_key="file_readability",
+            title="File-readability judgments",
+            scope="scenario",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
     ),
     "plan-content-assessment": StageSpec(
         name="plan-content-assessment",
@@ -179,5 +320,14 @@ STAGES: dict[str, StageSpec] = {
         config=("agent", "effort"),
         executor="run_assessment",
         record="task-guidance-plan-content.json",
+        export=ExportSpec(
+            group="plan_content",
+            status_key="plan_contents",
+            title="Plan-content judgments",
+            scope="scenario",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
     ),
 }

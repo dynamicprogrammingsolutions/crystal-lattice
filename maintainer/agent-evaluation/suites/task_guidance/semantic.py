@@ -54,6 +54,35 @@ def producer_cell_identity(value: Mapping[str, Any]) -> str:
     )
 
 
+def planning_cell_identity(value: Mapping[str, Any]) -> str:
+    """The cell identity of one planning-session record.
+
+    The shared plan is declared per scenario and arm (one planning
+    cell), so the arm is the cell; the producing agent and effort are
+    fixed by the stage declaration.
+    """
+
+    return f"{value.get('scenario_id')}:{value.get('variant')}"
+
+
+def from_plan_cell_identity(value: Mapping[str, Any]) -> str:
+    """The cell identity of one task-creation-from-plan record.
+
+    The planning arm and the thinking variant are part of the cell:
+    they change the continued session or the reasoning state, so their
+    samples must never collapse onto another arm's runs.
+    """
+
+    producer = value.get("producer") or {}
+    thinking = value.get("thinking")
+    token = "" if thinking in (None, "default") else f":{thinking}"
+    return (
+        f"{value.get('scenario_id')}:{value.get('planning_variant')}:"
+        f"{value.get('variant')}:{producer.get('profile')}:"
+        f"{producer.get('reasoning_effort')}{token}"
+    )
+
+
 def handoff_cell_identity(value: Mapping[str, Any]) -> str:
     """The cell identity of one handoff-plan or negative-control record."""
 

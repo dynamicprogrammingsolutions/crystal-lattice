@@ -17,6 +17,10 @@ from .configuration import (
     plan_variants,
     producer_cells,
 )
+from .evaluation.matrix import (
+    planning_session_cases,
+    task_creation_from_plan_cases,
+)
 from .handoff_semantic import handoff_assessment_subject_identity
 from .scenarios import SCENARIOS
 from .file_quality import aggregate_file_fidelity, aggregate_file_readability
@@ -28,7 +32,9 @@ from .semantic import (
     assessment_subject_identity,
     continuation_cell_identity,
     expected_producer_cells,
+    from_plan_cell_identity,
     handoff_cell_identity,
+    planning_cell_identity,
     producer_cell_identity,
     scenario_cell_identity,
 )
@@ -44,6 +50,268 @@ def _scenarios_with_stage(stage: str) -> list:
         for scenario in SCENARIOS
         if stage in CATEGORIES[scenario.category]["stages"]
     ]
+
+
+def _semantic_quality(
+    semantic_records: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Cohort quality over the per-subject assessment records."""
+
+    subjects = [
+        (record.get("subject") or {}, record.get("assessment"))
+        for record in semantic_records
+        if isinstance(record.get("assessment"), dict)
+    ]
+    groups: dict[str, list[dict[str, Any]]] = {
+        "all": [assessment for _, assessment in subjects],
+    }
+    for subject, assessment in subjects:
+        profile = str(subject.get("profile"))
+        effort = str(subject.get("reasoning_effort"))
+        groups.setdefault(profile, []).append(assessment)
+        groups.setdefault(f"{profile}:{effort}", []).append(assessment)
+    return {
+        "cohorts": {
+            name: aggregate_quality_metrics(items)
+            for name, items in groups.items()
+            if items
+        }
+    }
+
+
+def _expected_producers() -> set[str]:
+    return {
+        f"{scenario.scenario_id}:{profile}:{effort}"
+        for scenario in SCENARIOS
+        for profile, effort in expected_producer_cells(scenario)
+    }
+
+
+def _expected_handoffs() -> set[str]:
+    return {
+        f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
+        for scenario in _scenarios_with_stage("handoff-plan")
+        for variant in plan_variants(scenario.category)
+        for profile, effort in producer_cells(scenario.category)
+    }
+
+
+def _expected_continuations() -> set[str]:
+    return {
+        f"{scenario.scenario_id}:{profile}:{effort}"
+        for scenario in _scenarios_with_stage("continuation")
+        for profile, effort in producer_cells(scenario.category)
+    }
+
+
+def _expected_semantics() -> set[str]:
+    return {
+        f"{scenario.scenario_id}:{profile}:{effort}"
+        for scenario in _scenarios_with_stage("task-creation-assessment")
+        for profile, effort in producer_cells(scenario.category)
+    }
+
+
+def _expected_negative_controls() -> set[str]:
+    return {control["scenario"] for control in negative_control_designations()}
+
+
+def _expected_quality() -> set[str]:
+    return {
+        f"{scenario.scenario_id}:{profile}:{effort}"
+        for scenario in _scenarios_with_stage("task-quality-assessment")
+        for profile, effort in producer_cells(scenario.category)
+    }
+
+
+def _expected_generated_plans() -> set[str]:
+    return {
+        f"{scenario.scenario_id}:{profile}:{effort}"
+        for scenario in _scenarios_with_stage("generated-plan")
+        for profile, effort in producer_cells(scenario.category)
+    }
+
+
+def _expected_file_assessments() -> set[str]:
+    return {
+        f"{scenario.scenario_id}:{profile}:{effort}"
+        for stage in ("file-fidelity-assessment", "file-readability-assessment")
+        for scenario in _scenarios_with_stage(stage)
+        for profile, effort in producer_cells(scenario.category)
+    }
+
+
+def _plan_stage_subjects() -> set[str]:
+    """Shared subjects of the plan-judging assessment stages."""
+
+    subjects: set[str] = set()
+    for stage in ("handoff-assessment", "plan-content-assessment"):
+        subjects |= {
+            f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
+            for scenario in _scenarios_with_stage(stage)
+            for variant in plan_variants(scenario.category)
+            for profile, effort in producer_cells(scenario.category)
+        }
+        subjects |= {
+            f"{scenario.scenario_id}:generated-task:{profile}:{effort}"
+            for scenario in _scenarios_with_stage(stage)
+            if "continuation" in CATEGORIES[scenario.category]["stages"]
+            for profile, effort in producer_cells(scenario.category)
+        }
+        subjects |= {
+            f"{scenario.scenario_id}:generated-file:{profile}:{effort}"
+            for scenario in _scenarios_with_stage(stage)
+            if "generated-plan" in CATEGORIES[scenario.category]["stages"]
+            for profile, effort in producer_cells(scenario.category)
+        }
+    subjects |= {
+        f"{control['scenario']}:{control['variant']}:"
+        f"{control['agent']}:{control['effort']}"
+        for control in negative_control_designations()
+    }
+    return subjects
+
+
+def _expected_planning() -> set[str]:
+    """The shared-plan cells, straight from the live matrix enumeration."""
+
+    return {f"{case.scenario_id}:{case.variant}" for case in planning_session_cases()}
+
+
+def _expected_from_plan() -> set[str]:
+    """The from-plan cells, straight from the live matrix enumeration."""
+
+    expected: set[str] = set()
+    for case in task_creation_from_plan_cases():
+        token = "" if case.thinking == "default" else f":{case.thinking}"
+        expected.add(
+            f"{case.scenario_id}:{case.parent_variant}:{case.variant}:"
+            f"{case.agent}:{case.effort}{token}"
+        )
+    return expected
+
+
+def _producer_values(cells: Mapping[str, tuple[Any, ...]]) -> list[dict[str, Any]]:
+    """Producer records with the task tree derived for review."""
+
+    return [
+        {
+            **record.value,
+            "run_id": record.run_id,
+            "task_tree": task_tree(record.value.get("task_files", {})),
+        }
+        for samples in cells.values()
+        for record in samples
+    ]
+
+
+def _file_fidelity_summary(values: list[dict[str, Any]]) -> dict[str, Any]:
+    return aggregate_file_fidelity(
+        [record.get("assessment") or {} for record in values]
+    )
+
+
+def _file_readability_summary(values: list[dict[str, Any]]) -> dict[str, Any]:
+    return aggregate_file_readability(
+        [record.get("assessment") or {} for record in values]
+    )
+
+
+class _FreezeExport:
+    """One stage's freeze wiring: identity, expected set, decorations."""
+
+    def __init__(
+        self,
+        stage: str,
+        *,
+        identity,
+        expected,
+        decorate=None,
+        summaries=(),
+    ):
+        self.stage = stage
+        self.identity = identity
+        self.expected = expected
+        self.decorate = decorate
+        self.summaries = summaries
+
+
+# The freeze export registry. Adding a stage to the catalog with an
+# ExportSpec plus one entry here freezes it: records, expected set,
+# completeness row, and summaries, with no other freeze code changes.
+_FREEZE_EXPORTS: tuple[_FreezeExport, ...] = (
+    _FreezeExport(
+        "task-creation",
+        identity=producer_cell_identity,
+        expected=_expected_producers,
+        decorate=_producer_values,
+    ),
+    _FreezeExport(
+        "planning-session",
+        identity=planning_cell_identity,
+        expected=_expected_planning,
+    ),
+    _FreezeExport(
+        "task-creation-from-plan",
+        identity=from_plan_cell_identity,
+        expected=_expected_from_plan,
+    ),
+    _FreezeExport(
+        "handoff-plan",
+        identity=handoff_cell_identity,
+        expected=_expected_handoffs,
+    ),
+    _FreezeExport(
+        "continuation",
+        identity=continuation_cell_identity,
+        expected=_expected_continuations,
+    ),
+    _FreezeExport(
+        "negative-control",
+        identity=scenario_cell_identity,
+        expected=_expected_negative_controls,
+    ),
+    _FreezeExport(
+        "task-creation-assessment",
+        identity=assessment_subject_identity,
+        expected=_expected_semantics,
+        summaries=(("semantic_quality", _semantic_quality),),
+    ),
+    _FreezeExport(
+        "handoff-assessment",
+        identity=handoff_assessment_subject_identity,
+        expected=_plan_stage_subjects,
+    ),
+    _FreezeExport(
+        "generated-plan",
+        identity=continuation_cell_identity,
+        expected=_expected_generated_plans,
+    ),
+    _FreezeExport(
+        "task-quality-assessment",
+        identity=assessment_subject_identity,
+        expected=_expected_quality,
+        summaries=(("quality_summary", aggregate_quality_dimensions),),
+    ),
+    _FreezeExport(
+        "file-fidelity-assessment",
+        identity=assessment_subject_identity,
+        expected=_expected_file_assessments,
+        summaries=(("file_fidelity_summary", _file_fidelity_summary),),
+    ),
+    _FreezeExport(
+        "file-readability-assessment",
+        identity=assessment_subject_identity,
+        expected=_expected_file_assessments,
+        summaries=(("file_readability_summary", _file_readability_summary),),
+    ),
+    _FreezeExport(
+        "plan-content-assessment",
+        identity=handoff_assessment_subject_identity,
+        expected=_plan_stage_subjects,
+        summaries=(("plan_content_summary", aggregate_plan_content),),
+    ),
+)
 
 
 def consolidate_results(
@@ -62,189 +330,32 @@ def consolidate_results(
     from the configuration manifest and the scenario data.
     """
 
-    producers = select_cell_records(
-        artifact_root,
-        record_name=STAGES["task-creation"].record,
-        cell_identity=producer_cell_identity,
-        labels=labels,
-    )
-    handoffs = select_cell_records(
-        artifact_root,
-        record_name=STAGES["handoff-plan"].record,
-        cell_identity=handoff_cell_identity,
-        labels=labels,
-    )
-    continuations = select_cell_records(
-        artifact_root,
-        record_name=STAGES["continuation"].record,
-        cell_identity=continuation_cell_identity,
-        labels=labels,
-    )
-    semantics = select_cell_records(
-        artifact_root,
-        record_name=STAGES["task-creation-assessment"].record,
-        cell_identity=assessment_subject_identity,
-        labels=labels,
-    )
-    handoff_semantics = select_cell_records(
-        artifact_root,
-        record_name=STAGES["handoff-assessment"].record,
-        cell_identity=handoff_assessment_subject_identity,
-        labels=labels,
-    )
-    negative_controls = select_cell_records(
-        artifact_root,
-        record_name=STAGES["negative-control"].record,
-        cell_identity=scenario_cell_identity,
-        labels=labels,
-    )
-    quality = select_cell_records(
-        artifact_root,
-        record_name=STAGES["task-quality-assessment"].record,
-        cell_identity=assessment_subject_identity,
-        labels=labels,
-    )
-    generated_plans = select_cell_records(
-        artifact_root,
-        record_name=STAGES["generated-plan"].record,
-        cell_identity=continuation_cell_identity,
-        labels=labels,
-    )
-    plan_contents = select_cell_records(
-        artifact_root,
-        record_name=STAGES["plan-content-assessment"].record,
-        cell_identity=handoff_assessment_subject_identity,
-        labels=labels,
-    )
-    file_fidelities = select_cell_records(
-        artifact_root,
-        record_name=STAGES["file-fidelity-assessment"].record,
-        cell_identity=assessment_subject_identity,
-        labels=labels,
-    )
-    file_readabilities = select_cell_records(
-        artifact_root,
-        record_name=STAGES["file-readability-assessment"].record,
-        cell_identity=assessment_subject_identity,
-        labels=labels,
-    )
+    # Registry-driven collection: every stage with an export spec
+    # contributes its record group, expected set, status, and summaries.
+    groups: dict[str, dict[str, Any]] = {}
+    for spec in _FREEZE_EXPORTS:
+        stage = STAGES[spec.stage]
+        export = stage.export
+        assert export is not None
+        cells = select_cell_records(
+            artifact_root,
+            record_name=stage.record,
+            cell_identity=spec.identity,
+            labels=labels,
+        )
+        values = spec.decorate(cells) if spec.decorate else _values(cells)
+        groups[export.group] = {
+            "cells": cells,
+            "values": values,
+            "expected": spec.expected(),
+        }
+
     provider_cells = select_cell_records(
         artifact_root,
         record_name=STAGES["task-creation"].record,
         cell_identity=_provider_identity,
         labels=labels,
     )
-
-    expected_producers = {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in SCENARIOS
-        for profile, effort in expected_producer_cells(scenario)
-    }
-    expected_handoffs = {
-        f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("handoff-plan")
-        for variant in plan_variants(scenario.category)
-        for profile, effort in producer_cells(scenario.category)
-    }
-    expected_continuations = {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("continuation")
-        for profile, effort in producer_cells(scenario.category)
-    }
-    expected_semantics = {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("task-creation-assessment")
-        for profile, effort in producer_cells(scenario.category)
-    }
-    expected_handoff_semantics = {
-        *(
-            f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
-            for scenario in _scenarios_with_stage("handoff-assessment")
-            for variant in plan_variants(scenario.category)
-            for profile, effort in producer_cells(scenario.category)
-        ),
-        *(
-            f"{scenario.scenario_id}:generated-task:{profile}:{effort}"
-            for scenario in _scenarios_with_stage("handoff-assessment")
-            if "continuation" in CATEGORIES[scenario.category]["stages"]
-            for profile, effort in producer_cells(scenario.category)
-        ),
-        *(
-            f"{scenario.scenario_id}:generated-file:{profile}:{effort}"
-            for scenario in _scenarios_with_stage("handoff-assessment")
-            if "generated-plan" in CATEGORIES[scenario.category]["stages"]
-            for profile, effort in producer_cells(scenario.category)
-        ),
-        *(
-            f"{control['scenario']}:{control['variant']}:"
-            f"{control['agent']}:{control['effort']}"
-            for control in negative_control_designations()
-        ),
-    }
-    expected_negative_controls = {
-        control["scenario"] for control in negative_control_designations()
-    }
-    expected_quality = {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("task-quality-assessment")
-        for profile, effort in producer_cells(scenario.category)
-    }
-    expected_generated_plans = {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("generated-plan")
-        for profile, effort in producer_cells(scenario.category)
-    }
-    expected_file_assessments = {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for stage in ("file-fidelity-assessment", "file-readability-assessment")
-        for scenario in _scenarios_with_stage(stage)
-        for profile, effort in producer_cells(scenario.category)
-    }
-    expected_plan_contents = {
-        *(
-            f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
-            for scenario in _scenarios_with_stage("plan-content-assessment")
-            for variant in plan_variants(scenario.category)
-            for profile, effort in producer_cells(scenario.category)
-        ),
-        *(
-            f"{scenario.scenario_id}:generated-task:{profile}:{effort}"
-            for scenario in _scenarios_with_stage("plan-content-assessment")
-            if "continuation" in CATEGORIES[scenario.category]["stages"]
-            for profile, effort in producer_cells(scenario.category)
-        ),
-        *(
-            f"{scenario.scenario_id}:generated-file:{profile}:{effort}"
-            for scenario in _scenarios_with_stage("plan-content-assessment")
-            if "generated-plan" in CATEGORIES[scenario.category]["stages"]
-            for profile, effort in producer_cells(scenario.category)
-        ),
-        *(
-            f"{control['scenario']}:{control['variant']}:"
-            f"{control['agent']}:{control['effort']}"
-            for control in negative_control_designations()
-        ),
-    }
-
-    producer_values = [
-        {
-            **record.value,
-            "run_id": record.run_id,
-            "task_tree": task_tree(record.value.get("task_files", {})),
-        }
-        for samples in producers.values()
-        for record in samples
-    ]
-    handoff_values = _values(handoffs)
-    continuation_values = _values(continuations)
-    semantic_values = _values(semantics)
-    handoff_semantic_values = _values(handoff_semantics)
-    negative_control_values = _values(negative_controls)
-    quality_values = _values(quality)
-    generated_plan_values = _values(generated_plans)
-    plan_content_values = _values(plan_contents)
-    file_fidelity_values = _values(file_fidelities)
-    file_readability_values = _values(file_readabilities)
     valid_provider_identities = {
         cell
         for cell, samples in provider_cells.items()
@@ -264,24 +375,12 @@ def consolidate_results(
     resolved_labels = sorted(
         {
             record.label
-            for selected in (
-                producers,
-                handoffs,
-                continuations,
-                semantics,
-                handoff_semantics,
-                negative_controls,
-                quality,
-                generated_plans,
-                plan_contents,
-                file_fidelities,
-                file_readabilities,
-            )
-            for samples in selected.values()
+            for entry in groups.values()
+            for samples in entry["cells"].values()
             for record in samples
         }
     )
-    return {
+    dataset: dict[str, Any] = {
         "schema_version": 2,
         "dataset_id": dataset_id,
         "label": label,
@@ -289,72 +388,32 @@ def consolidate_results(
         # when one was given, otherwise the labels default selection picked.
         "labels": resolved_labels,
         "bundle": dict(bundle) if bundle is not None else None,
-        "selection": render_selection(producers),
-        "producer_records": producer_values,
-        "handoff_records": handoff_values,
-        "same_agent_records": continuation_values,
-        "semantic_records": semantic_values,
-        "semantic_quality": _semantic_quality(semantic_values),
-        "handoff_semantic_records": handoff_semantic_values,
-        "negative_control_records": negative_control_values,
-        "quality_records": quality_values,
-        "generated_plan_records": generated_plan_values,
-        "quality_summary": aggregate_quality_dimensions(quality_values),
-        "plan_content_records": plan_content_values,
-        "plan_content_summary": aggregate_plan_content(plan_content_values),
-        "file_fidelity_records": file_fidelity_values,
-        "file_fidelity_summary": aggregate_file_fidelity(
-            [record.get("assessment") or {} for record in file_fidelity_values]
-        ),
-        "file_readability_records": file_readability_values,
-        "file_readability_summary": aggregate_file_readability(
-            [record.get("assessment") or {} for record in file_readability_values]
-        ),
-        "provider_blocker_records": provider_blocker_values,
-        "status": {
-            "producers": _status(
-                expected_producers,
-                producers,
-                valid_key="valid",
-            ),
-            "handoffs": _status(
-                expected_handoffs,
-                handoffs,
-                valid_key="valid",
-            ),
-            "same_agent": _status(
-                expected_continuations,
-                continuations,
-                valid_key="valid",
-            ),
-            "semantics": completeness(expected_semantics, semantics),
-            "handoff_semantics": completeness(
-                expected_handoff_semantics,
-                handoff_semantics,
-            ),
-            "negative_controls": completeness(
-                expected_negative_controls,
-                negative_controls,
-            ),
-            "quality": completeness(expected_quality, quality),
-            "generated_plans": _status(
-                expected_generated_plans,
-                generated_plans,
-                valid_key="valid",
-            ),
-            "plan_contents": completeness(expected_plan_contents, plan_contents),
-            "file_fidelity": completeness(expected_file_assessments, file_fidelities),
-            "file_readability": completeness(
-                expected_file_assessments, file_readabilities
-            ),
-            "provider_blockers": {
-                "present": len(provider_blocker_values),
-                "identities": sorted(
-                    _provider_identity(record) for record in provider_blocker_values
-                ),
-            },
-        },
+        "selection": render_selection(groups["producer"]["cells"]),
     }
+    for spec in _FREEZE_EXPORTS:
+        export = STAGES[spec.stage].export
+        entry = groups[export.group]
+        dataset[f"{export.group}_records"] = entry["values"]
+        for key, summary in spec.summaries:
+            dataset[key] = summary(entry["values"])
+    dataset["provider_blocker_records"] = provider_blocker_values
+    status: dict[str, Any] = {}
+    for spec in _FREEZE_EXPORTS:
+        export = STAGES[spec.stage].export
+        entry = groups[export.group]
+        status[export.status_key] = (
+            _status(entry["expected"], entry["cells"], valid_key="valid")
+            if export.validity
+            else completeness(entry["expected"], entry["cells"])
+        )
+    status["provider_blockers"] = {
+        "present": len(provider_blocker_values),
+        "identities": sorted(
+            _provider_identity(record) for record in provider_blocker_values
+        ),
+    }
+    dataset["status"] = status
+    return dataset
 
 
 def _provider_failure(record: Mapping[str, Any]) -> bool:
@@ -395,45 +454,28 @@ def render_summary(value: dict[str, Any]) -> str:
             "|---|---:|---:|---:|---:|---:|",
         ]
     )
-    for key, title in (
-        ("producers", "Task creation"),
-        ("handoffs", "Fresh-agent planning"),
-        ("same_agent", "Same-agent planning"),
-    ):
-        item = status[key]
-        lines.append(
-            f"| {title} | {item['expected']} | {item['present']} | "
-            f"{item['valid']} | {item['invalid']} | {len(item['missing'])} |"
-        )
-    semantics = status["semantics"]
-    lines.append(
-        f"| Semantic batches | {semantics['expected']} | "
-        f"{semantics['present']} | — | — | {len(semantics['missing'])} |"
-    )
-    handoff_semantics = status["handoff_semantics"]
-    lines.append(
-        f"| Handoff semantic batches | {handoff_semantics['expected']} | "
-        f"{handoff_semantics['present']} | — | — | "
-        f"{len(handoff_semantics['missing'])} |"
-    )
-    negative_controls = status["negative_controls"]
-    lines.append(
-        f"| Negative controls | {negative_controls['expected']} | "
-        f"{negative_controls['present']} | — | — | "
-        f"{len(negative_controls['missing'])} |"
-    )
-    # Historical frozen datasets predate the newer assessment stages.
-    for key, title in (
-        ("plan_contents", "Plan-content judgments"),
-        ("file_fidelity", "File-fidelity judgments"),
-        ("file_readability", "File-readability judgments"),
-    ):
-        group = status.get(key)
-        if group is not None:
+    # Registry-driven rows: every stage group present in the status
+    # mapping renders one row, in catalog order. Validity-carrying
+    # groups show their valid/invalid counts; judgment groups and
+    # presence-only groups render dashes.
+    for stage in STAGES.values():
+        export = stage.export
+        if export is None:
+            continue
+        group = status.get(export.status_key)
+        if group is None:
+            # Historical frozen datasets predate this stage.
+            continue
+        if export.validity:
             lines.append(
-                f"| {title} | {group['expected']} | "
-                f"{group['present']} | — | — | "
+                f"| {export.title} | {group['expected']} | {group['present']} | "
+                f"{group['valid']} | {group['invalid']} | "
                 f"{len(group['missing'])} |"
+            )
+        else:
+            lines.append(
+                f"| {export.title} | {group['expected']} | "
+                f"{group['present']} | — | — | {len(group['missing'])} |"
             )
     provider_blockers = status["provider_blockers"]
     lines.append(
@@ -442,12 +484,14 @@ def render_summary(value: dict[str, Any]) -> str:
     )
     invalid = [
         record
-        for group in (
-            value["producer_records"],
-            value["handoff_records"],
-            value["same_agent_records"],
+        for group_name in (
+            "producer_records",
+            "planning_records",
+            "from_plan_records",
+            "handoff_records",
+            "same_agent_records",
         )
-        for record in group
+        for record in value.get(group_name, ())
         if record.get("valid") is False
     ]
     validity_failures = [record for record in invalid if not _provider_failure(record)]
@@ -541,33 +585,6 @@ def _values(cells: Mapping[str, tuple[Any, ...]]) -> list[dict[str, Any]]:
         for samples in cells.values()
         for record in samples
     ]
-
-
-def _semantic_quality(
-    semantic_records: list[dict[str, Any]],
-) -> dict[str, Any]:
-    """Cohort quality over the per-subject assessment records."""
-
-    subjects = [
-        (record.get("subject") or {}, record.get("assessment"))
-        for record in semantic_records
-        if isinstance(record.get("assessment"), dict)
-    ]
-    groups: dict[str, list[dict[str, Any]]] = {
-        "all": [assessment for _, assessment in subjects],
-    }
-    for subject, assessment in subjects:
-        profile = str(subject.get("profile"))
-        effort = str(subject.get("reasoning_effort"))
-        groups.setdefault(profile, []).append(assessment)
-        groups.setdefault(f"{profile}:{effort}", []).append(assessment)
-    return {
-        "cohorts": {
-            name: aggregate_quality_metrics(items)
-            for name, items in groups.items()
-            if items
-        }
-    }
 
 
 def _quality_title(name: str) -> str:

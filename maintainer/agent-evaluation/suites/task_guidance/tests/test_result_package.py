@@ -1707,3 +1707,169 @@ def test_collect_renders_quality_judgment_beside_its_subject(
     assert "| All | 1 | 83% |" in matrix
     assert "## Task-file quality detail" in matrix
     assert f"](scenarios/{HANDOFF_SCENARIO_ID}/{cell.name}/s0/assessment.md)" in matrix
+
+
+def test_collect_packages_planning_and_from_plan_with_lineage(
+    tmp_path: Path,
+) -> None:
+    """The two-stage stages package with gate pages and parent linkage.
+
+    The shared planning session lands at ``planning/<variant>/`` beside
+    its plan-content gate; from-plan continuation cells land under the
+    producer cell with their inherited prefix linked to the packaged
+    planning sample, including when the recorded parent is an inline
+    replay of the shared plan.
+    """
+
+    paths = _build_synthetic_evaluation(tmp_path)
+    runs_root = paths["artifact_root"] / "glm" / "runs"
+    planning_run = (
+        "20260101T000000.000000Z-task-guidance-planning-"
+        "tg02-fastapi-pagination-handoff-guided-aaaaaaaa"
+    )
+    replay_run = (
+        "20260101T000001.000000Z-task-guidance-planning-"
+        "tg02-fastapi-pagination-handoff-guided-bbbbbbbb"
+    )
+    from_plan_run = "synthetic-from-plan-run"
+    planning_identity = "task-guidance:v1:synthetic-planning-identity"
+
+    planning_record = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "variant": "guided",
+        "valid": True,
+        "run_id": planning_run,
+        "producer": {
+            "profile": "glm",
+            "model": "glm-5.3-flash",
+            "reasoning_effort": "max",
+        },
+        "delivery": {
+            "include_tasks": True,
+            "agents_occurrences": 1,
+            "tasks_occurrences": 1,
+            "active_tools": [],
+            "tool_family_matches": True,
+        },
+        "prompt": "Plan the pagination work.",
+        "response": "The plan: two steps, then verification.",
+    }
+    from_plan_record = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "variant": "standard",
+        "planning_variant": "guided",
+        "thinking": "preserve",
+        "valid": True,
+        "run_id": from_plan_run,
+        "producer": {
+            "profile": "glm",
+            "model": "glm-5.3-flash",
+            "reasoning_effort": "max",
+        },
+        "task_files": {"tasks/20260101-pagination.md": "# Pagination\n\nOne.\n"},
+        "prompt": "Create the task file.",
+        "response": "Created the task file.",
+    }
+    for run_id, parent in (
+        (planning_run, None),
+        (replay_run, None),
+        (from_plan_run, replay_run),
+    ):
+        _write_run(
+            paths["artifact_root"],
+            run_id=run_id,
+            record_name=(
+                "task-guidance-planning.json"
+                if run_id != from_plan_run
+                else "task-guidance-from-plan.json"
+            ),
+            record=(
+                planning_record
+                if run_id == planning_run
+                else (from_plan_record if run_id == from_plan_run else planning_record)
+            ),
+            session=_session(
+                f"/tmp/synthetic-task-guidance/{run_id}/workspace",
+                prompt="Plan the pagination work.",
+                response="The plan: two steps, then verification.",
+                compiled="synthetic compiled guidance",
+                run_id=run_id,
+            ),
+            parent_run_id=parent,
+        )
+        model = runs_root / run_id / "records" / "run-model.json"
+        model.write_text(
+            json.dumps({"identity": planning_identity}, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    gate = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "variant": "guided",
+        "gate": {
+            "passed": True,
+            "coverage": 0.9,
+            "threshold": 0.8,
+            "missed_requirements": [],
+        },
+        "assessment": {"summary": {}},
+        "judge": {},
+    }
+    (
+        runs_root / planning_run / "records" / "task-guidance-planning-gate.json"
+    ).write_text(json.dumps(gate, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    frozen = json.loads(Path(paths["frozen_path"]).read_text(encoding="utf-8"))
+    frozen["planning_records"] = [planning_record]
+    frozen["from_plan_records"] = [from_plan_record]
+    frozen["status"]["planning"] = {
+        "expected": 1,
+        "present": 1,
+        "valid": 1,
+        "invalid": 0,
+        "missing": [],
+    }
+    frozen["status"]["from_plan"] = {
+        "expected": 1,
+        "present": 1,
+        "valid": 1,
+        "invalid": 0,
+        "missing": [],
+    }
+    Path(paths["frozen_path"]).write_text(
+        json.dumps(frozen, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    package_dir = tmp_path / "package"
+    collect(
+        package_dir=package_dir,
+        artifact_root=paths["artifact_root"],
+        frozen_path=paths["frozen_path"],
+        cells=list(SYNTHETIC_CELLS),
+        bundle=DEFAULT_BUNDLE,
+    )
+    planning_page = f"scenarios/{HANDOFF_SCENARIO_ID}/planning/guided/s0/session.md"
+    assert (package_dir / planning_page).is_file()
+    gate_page = (
+        package_dir / f"scenarios/{HANDOFF_SCENARIO_ID}/planning/guided/s0/plan-gate.md"
+    )
+    assert gate_page.is_file()
+    assert "**passed**" in gate_page.read_text(encoding="utf-8")
+    assert (
+        package_dir / f"scenarios/{HANDOFF_SCENARIO_ID}/planning/index.md"
+    ).is_file()
+    from_plan_page = (
+        package_dir
+        / f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/from-plan/guided/s0/session.md"
+    )
+    assert from_plan_page.is_file()
+    from_plan_text = from_plan_page.read_text(encoding="utf-8")
+    assert "Inherited prefix" in from_plan_text
+    assert f"[{planning_page}]" in from_plan_text
+    from_plan_run_json = json.loads(
+        (
+            package_dir
+            / f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/from-plan/guided/s0/run.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert from_plan_run_json["lineage"]["parent_session"] == planning_page
