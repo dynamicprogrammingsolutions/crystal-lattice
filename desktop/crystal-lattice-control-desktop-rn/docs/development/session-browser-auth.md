@@ -7,6 +7,15 @@ only fully validated `session_browser_auth` elements that explicitly declare
 `presentation.macos.kind == "default_system_browser"` and only exposes them
 when the native adapter is available.
 
+The controller publishes its current snapshot through
+`browserAuthStatusWindowCoordinator` to `BrowserAuthStatusWindow`, which is
+hosted by `DesktopWindowManager.openReactWindow`. Browser-auth status must not
+use React Native `Modal`: macOS transient-window animations can conflict with
+the Session actions popover closing and crash AppKit before the provider start
+action is sent. The native status window is non-modal, leaves the main
+application usable, and routes its system close event to cancellation or
+terminal dismissal.
+
 The controller records the originating connection, session, plugin, element,
 and provider attempt. Every status, cancellation, and callback operation uses
 that identity. Closing the connection closes the native receiver immediately
@@ -38,6 +47,8 @@ Maintainer entry points:
 
 - `src/browserAuth/DesktopSessionBrowserAuthContext.tsx`
 - `src/browserAuth/macOSSessionBrowserAuthNativeAdapter.ts`
+- `src/windows/BrowserAuthStatusWindow.tsx`
+- `src/windows/browserAuthStatusWindowCoordinator.ts`
 - `src/chat/ChatPane.tsx`
 - `macos/CrystalLatticeControlDesktopRN-macOS/CrystalLatticeDesktopBrowserAuth.mm`
 

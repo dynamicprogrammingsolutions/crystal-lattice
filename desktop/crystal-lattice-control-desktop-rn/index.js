@@ -103,6 +103,9 @@ const { NotificationTestingWindow } = require('./src/windows/NotificationTesting
 const { AttachmentMetadataWindow } = require('./src/windows/AttachmentMetadataWindow');
 const { ServerSettingsWindow } = require('./src/windows/ServerSettingsWindow');
 const { ActionDisplayWindow } = require('./src/windows/ActionDisplayWindow');
+const {
+  BrowserAuthStatusWindow,
+} = require('./src/windows/BrowserAuthStatusWindow');
 const { GlobalSettingsWindow } = require('./src/windows/GlobalSettingsWindow');
 const { SessionNoteWindow } = require('./src/windows/SessionNoteWindow');
 const { name: appName } = require('./app.json');
@@ -132,5 +135,6 @@ AppRegistry.registerComponent('NotificationTestingWindow', () => NotificationTes
 AppRegistry.registerComponent('AttachmentMetadataWindow', () => AttachmentMetadataWindow);
 AppRegistry.registerComponent('ServerSettingsWindow', () => ServerSettingsWindow);
 AppRegistry.registerComponent('ActionDisplayWindow', () => ActionDisplayWindow);
+AppRegistry.registerComponent('BrowserAuthStatusWindow', () => BrowserAuthStatusWindow);
 AppRegistry.registerComponent('GlobalSettingsWindow', () => GlobalSettingsWindow);
 AppRegistry.registerComponent('SessionNoteWindow', () => SessionNoteWindow);

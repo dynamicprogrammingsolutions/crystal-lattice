@@ -7,7 +7,6 @@ import React, {
   useRef,
   type ReactNode,
 } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type {
   AgentBackend,
   ConnectionRecord,
@@ -21,7 +20,16 @@ import {
   UnavailableSessionBrowserAuthNativeAdapter,
 } from '@crystal-lattice/frontend-sdk';
 import { useSubscribableSnapshot } from '@crystal-lattice/frontend-sdk-react';
-import { useTheme, type Theme } from '@crystal-lattice/frontend-rn-components';
+import {
+  clearActiveBrowserAuthStatusWindow,
+  closeActiveBrowserAuthStatusWindowFromSystem,
+  getActiveBrowserAuthStatusWindow,
+  setActiveBrowserAuthStatusWindow,
+} from '../windows/browserAuthStatusWindowCoordinator';
+import {
+  desktopWindowEvents,
+  DesktopWindowManager,
+} from '../windows/desktopWindowManager';
 
 interface DesktopSessionBrowserAuthContextValue {
   available: boolean;
@@ -64,91 +72,6 @@ interface DesktopSessionBrowserAuthProviderProps {
   connections: readonly ConnectionRecord[];
   getBackend: (connectionId: string) => AgentBackend | null;
   nativeAdapter?: SessionBrowserAuthNativeAdapter;
-}
-
-function BrowserAuthStatusModal({
-  snapshot,
-  onCancel,
-  onDismiss,
-}: {
-  snapshot: SessionBrowserAuthFlowSnapshot;
-  onCancel: () => void;
-  onDismiss: () => void;
-}) {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
-  const visible = snapshot.status !== 'idle';
-  const terminal = ['authenticated', 'failed', 'canceled', 'expired'].includes(
-    snapshot.status,
-  );
-
-  return (
-    <Modal
-      transparent
-      animationType="fade"
-      visible={visible}
-      onRequestClose={() => {
-        if (snapshot.canCancel) {
-          onCancel();
-        } else if (terminal) {
-          onDismiss();
-        }
-      }}
-    >
-      <View style={styles.backdrop}>
-        <View
-          style={styles.card}
-          testID="desktop-session-browser-auth-status"
-          accessibilityViewIsModal
-          accessibilityLabel="Browser login status"
-        >
-          <Text
-            style={styles.title}
-            testID="desktop-session-browser-auth-title"
-          >
-            {snapshot.label ?? 'Browser login'}
-          </Text>
-          <Text
-            style={styles.message}
-            testID="desktop-session-browser-auth-status-message"
-            accessibilityLiveRegion="polite"
-          >
-            {snapshot.message ?? 'Browser login is active.'}
-          </Text>
-          <View style={styles.actions}>
-            {snapshot.canCancel ? (
-              <Pressable
-                testID="desktop-session-browser-auth-cancel"
-                accessibilityRole="button"
-                accessibilityLabel="Cancel browser login"
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  pressed && styles.buttonPressed,
-                ]}
-                onPress={onCancel}
-              >
-                <Text style={styles.secondaryButtonText}>Cancel</Text>
-              </Pressable>
-            ) : null}
-            {terminal ? (
-              <Pressable
-                testID="desktop-session-browser-auth-close"
-                accessibilityRole="button"
-                accessibilityLabel="Close browser login status"
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  pressed && styles.buttonPressed,
-                ]}
-                onPress={onDismiss}
-              >
-                <Text style={styles.primaryButtonText}>Close</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
 }
 
 export function DesktopSessionBrowserAuthProvider({
@@ -223,6 +146,78 @@ export function DesktopSessionBrowserAuthProvider({
     await controller.cancel();
   }, [controller]);
   const dismiss = useCallback(() => controller.dismiss(), [controller]);
+  const statusWindowOpenRef = useRef(false);
+  const statusWindowDismissedRef = useRef(false);
+
+  useEffect(() => {
+    const subscription = desktopWindowEvents?.addListener(
+      'reactWindowCancelled',
+      payload => {
+        if (payload?.windowKey !== 'browserAuthStatus') {
+          return;
+        }
+        statusWindowOpenRef.current = false;
+        if (!getActiveBrowserAuthStatusWindow()) {
+          return;
+        }
+        statusWindowDismissedRef.current = true;
+        closeActiveBrowserAuthStatusWindowFromSystem();
+      },
+    );
+    return () => subscription?.remove();
+  }, []);
+
+  useEffect(() => {
+    if (snapshot.status === 'idle') {
+      statusWindowDismissedRef.current = false;
+      clearActiveBrowserAuthStatusWindow();
+      if (statusWindowOpenRef.current) {
+        statusWindowOpenRef.current = false;
+        DesktopWindowManager?.closeReactWindow({
+          windowKey: 'browserAuthStatus',
+        });
+      }
+      return;
+    }
+
+    if (statusWindowDismissedRef.current) {
+      clearActiveBrowserAuthStatusWindow();
+      return;
+    }
+
+    setActiveBrowserAuthStatusWindow({
+      snapshot,
+      handlers: {
+        onCancel: cancel,
+        onDismiss: dismiss,
+      },
+    });
+    if (!statusWindowOpenRef.current) {
+      statusWindowOpenRef.current = true;
+      DesktopWindowManager?.closeActionsPopover();
+      DesktopWindowManager?.openReactWindow({
+        windowKey: 'browserAuthStatus',
+        moduleName: 'BrowserAuthStatusWindow',
+        title: snapshot.label ?? 'Browser login',
+        width: 460,
+        height: 240,
+      });
+    }
+  }, [cancel, dismiss, snapshot]);
+
+  useEffect(
+    () => () => {
+      clearActiveBrowserAuthStatusWindow();
+      if (statusWindowOpenRef.current) {
+        statusWindowOpenRef.current = false;
+        DesktopWindowManager?.closeReactWindow({
+          windowKey: 'browserAuthStatus',
+        });
+      }
+    },
+    [],
+  );
+
   const value = useMemo<DesktopSessionBrowserAuthContextValue>(
     () => ({
       available: availability.available,
@@ -245,13 +240,6 @@ export function DesktopSessionBrowserAuthProvider({
   return (
     <DesktopSessionBrowserAuthContext.Provider value={value}>
       {children}
-      <BrowserAuthStatusModal
-        snapshot={snapshot}
-        onCancel={() => {
-          void cancel();
-        }}
-        onDismiss={dismiss}
-      />
     </DesktopSessionBrowserAuthContext.Provider>
   );
 }
@@ -265,64 +253,3 @@ export function desktopSessionBrowserAuthActionKey(
 ): string {
   return `session_browser_auth:${element.id}`;
 }
-
-const createStyles = (theme: Theme) =>
-  StyleSheet.create({
-    backdrop: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 24,
-      backgroundColor: theme.modalBackdrop,
-    },
-    card: {
-      width: 420,
-      maxWidth: '100%',
-      gap: 16,
-      padding: 20,
-      borderRadius: 12,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.border,
-      backgroundColor: theme.surface,
-    },
-    title: {
-      color: theme.text,
-      fontSize: theme.typography.fontSize.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontWeight: '700',
-    },
-    message: {
-      color: theme.textSecondary,
-      fontSize: theme.typography.fontSize.normal,
-      lineHeight: theme.typography.lineHeight.normal,
-    },
-    actions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      gap: 10,
-    },
-    secondaryButton: {
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-      borderRadius: 7,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.border,
-    },
-    secondaryButtonText: {
-      color: theme.primary,
-      fontWeight: '600',
-    },
-    primaryButton: {
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-      borderRadius: 7,
-      backgroundColor: theme.primary,
-    },
-    primaryButtonText: {
-      color: theme.textOnPrimary,
-      fontWeight: '600',
-    },
-    buttonPressed: {
-      opacity: 0.75,
-    },
-  });
