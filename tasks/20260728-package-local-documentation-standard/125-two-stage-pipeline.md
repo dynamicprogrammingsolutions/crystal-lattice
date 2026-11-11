@@ -345,6 +345,28 @@ Status: Draft
   with the planning run and shares its label. Also October 4: task 140
   approved (execution sequenced after these increments).
 
+- November 5, 2026 — registry-driven export + two-stage packaging
+  landed (one commit, `bc2d7914`): StageSpec gained an ExportSpec
+  (group/status key/title/scope/validity/package dir/lineage), freeze
+  consolidation iterates a 13-entry `_FREEZE_EXPORTS` registry
+  (identities, expected-set builders, per-group summaries) — planning
+  and from-plan expected sets derive from the live matrix enumeration
+  (12 shared plans, 51 from-plan cells) — and render_summary derives
+  completeness rows from the registry. The collector packages the two
+  stages: `scenarios/<id>/planning/<variant>/sN` (session, plan-gate
+  page, planning/index.md) and
+  `scenarios/<id>/<cell>/from-plan/<arm>/sN` with inherited-prefix
+  lineage linked to the packaged planning sample; inline replays of
+  the shared plan are registered by scanning every agent runs root so
+  from-plan parents always resolve. Validated end to end on the real
+  b1v4 label (probe freeze + probe package, check passed): every
+  historical record group byte-count-identical to the previous frozen
+  dataset; new groups 12/12 planning (all valid, gates exported) and
+  51/51 from-plan cells (153 samples, 50 valid + 1 invalid), zero
+  unresolved parent links. 245 suite tests green. Remaining:
+  gpt `reasoning.context` expansion, final re-freeze/re-collect of the
+  committed packages, pruning analysis, docs.
+
 - October 5, 2026 — trial PASSED (label `d-trial-tg01-r4`, 11/11 ok):
   both planning arms valid on `gpt-6-luna` (guided delivery
   `tasks_occurrences == 1`, unguided `== 0` with the recorded
