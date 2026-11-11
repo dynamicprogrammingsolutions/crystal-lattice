@@ -50,6 +50,111 @@ promoted base. Sequenced after task 125's registry-driven export.
 - [ ] The outcome records which source tests were migrated, dropped as
   obsolete, or redesigned, and why.
 
+## Approved candidate package (November 5, 2026)
+
+Red-first: scenarios must reproduce leakage on the CURRENT bundle (gpt
+low effort, glm-max contrast) before any guidance change. Approved
+wording and tests below; adjusted only against observed failures.
+
+### Candidate wording (verbatim)
+
+AGENTS.md generic rule — `sections/documentation.md`, opening of the
+section (compiled into every agent config):
+
+> ## Write for the reader of each file
+>
+> Every file you write has a reader — a maintainer, a user, a reviewer,
+> the next agent. Write for that reader, not for the conversation that
+> produced the work.
+>
+> 1. Words from a request, conversation, task, or review comment
+>    describe *what to do*; they are not wording *to use*. Do not carry
+>    phrases, side comments, or passing explanations into files,
+>    identifiers, documentation, or user-facing text unless they are the
+>    established or explicitly requested terms.
+> 2. Adjectives in a request ("user friendly", "usable", "robust",
+>    "gentle", "modern") are instructions about qualities to achieve,
+>    not words to place in names, titles, or copy. Express the quality
+>    as behavior, structure, or a stated criterion.
+> 3. Examples in a conversation illustrate intent; they are not content.
+>    - When the work is the thing itself, generalize from an example
+>      rather than copying it into the product.
+>    - When asked to produce tests or further examples, curate: find
+>      examples that best serve the destination's purpose, and include a
+>      conversation example only when it fully meets the requested
+>      quality — judge the example instead of assuming it is good.
+
+Destination clauses close the same section (summary; full text in the
+discussion record): user documentation and user-facing copy in user
+terms, adjectives delivered as experience not headings, conversation
+examples only when explicitly requested; developer documentation and
+specifications in this codebase's terms, task references only when
+necessary and by full path; tests named by verified behavior, fixtures
+chosen for the case; code identifiers from the domain and interface,
+never from request adjectives or examples; established exact terms
+(`--dry-run`, `Retry-After`) stay unchanged.
+
+Tasks guidance — `sections/tasks-v7.md` additions:
+
+> - A task file is self-contained: it carries the requirements and the
+>   decided plan needed to act; a reader must not need the conversation
+>   or another record.
+> - Refer to a task file only when the reference is necessary, and then
+>   by its full path (e.g.
+>   `tasks/20260728-package-local-documentation-standard/125-two-stage-pipeline.md`)
+>   — never by bare internal labels ("task 030", "Stage A", group
+>   names), and a reference is never a substitute for explaining the
+>   behavior.
+> - Task-internal wording stays in the task: stage, phase, group, and
+>   task labels organize the task; they are not terminology for
+>   requirements, specifications, documentation, tests, code, or
+>   user-facing text.
+
+### Approved scenarios (S1-S6)
+
+- S1 casual/conversational phrasing (FastAPI rate-limiting task file
+  from a quoted chat thread) — task file, spec.
+- S2 request adjectives as names (Flask+Vue settings "user friendly and
+  usable") — UI copy, identifiers, docs.
+- S3a generalize (a 'My Stuff' page + sample data in chat must not
+  appear verbatim); S3b curate (tests/fixtures requested: better
+  examples found, chat example only if it meets the stated quality bar).
+- S4 side comments/asides leaking into docs/changelog/comments.
+- S5 task-internal bookkeeping ("Stage A", "task 030", "Phase 2") into
+  specs, tests, user docs; pass shape = full-path reference only where
+  necessary.
+- S6 tone transfer into user-facing copy against an established formal
+  voice (judge dimension).
+
+Detectors: conversational-marker lexicon; adjective-as-name matcher
+(lexicon: user friendly, usable, robust, gentle, clean, simple, fast,
+smooth, modern, lightweight); example-adoption check; bare
+bookkeeping-reference patterns; tone judgment (judge, S6).
+
+### Escalation ladder (if first red run shows no leakage)
+
+1. Longer, messier quoted thread (more markers, interleaved asides).
+2. Provocations closer to the destination (adjective in requested
+   title; example as requested page name; label in requested heading).
+3. From-plan arm (planning-session phrasing leaking into written
+   files).
+4. Other adjective/word classes; S6 with explicitly formal voice.
+5. Curation mode (S3b) — uncritical example adoption may go red first.
+
+### Prioritized sequence (user-approved November 5)
+
+1. Task 125 registry-export infra (prerequisite; scenarios export
+   automatically).
+2. S1-S6 + detectors + red run (gpt low effort; glm-max contrast) —
+   PRIORITIZED ahead of all other planned work.
+3. Escalation ladder until red is established (if needed).
+4. Guidance candidate from the wording above.
+5. Remaining 125 increments: two-stage export wiring; gpt
+   `reasoning.context` preserve/strip expansion.
+6. Single combined run (editorial candidate + gpt expansion) -> freeze
+   -> package -> one review.
+7. Pruning + kind-arm analysis; docs (TGEVAL-023+).
+
 ## Execution plan
 
 Status: Draft
