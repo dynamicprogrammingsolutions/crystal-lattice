@@ -39,7 +39,8 @@ Depends On:
 credential separation/redaction for the early demo. This task owns integrating
 those decisions with 070's E2EE and 130's production quota/metering across all
 transports. It is a prerequisite for the later commercial client and sandbox
-deliveries in 160/220; it does not gate the limited hosted demo in 175.
+deliveries in 160/220; it does not gate the invited-user authenticated release
+in 175 or the first optional push slice in 176.
 The implementation plan remains Draft.
 
 ## Required reading

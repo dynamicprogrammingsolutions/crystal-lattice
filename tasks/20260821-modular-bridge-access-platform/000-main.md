@@ -18,10 +18,15 @@ services.
 - [ ] **P1** — Public clients and bridge transports consume and enforce the
   same normalized identity, access-grant, entitlement, ownership, quota,
   E2EE, and usage contracts.
-- [ ] **P1** — A bounded hosted demo lets invited testers authenticate,
-  register their own runtime, connect from mobile and use account-bound
-  free/challenge access over HTTPS/WSS without a purchase, E2EE or production
-  quota/metering prerequisite.
+- [ ] **P1** — An invited-user hosted release lets terminal/server, desktop,
+  and mobile users discover bridge authentication, log in through Authentik,
+  register active servers under the authenticated account, discover only that
+  account's servers, and connect with pairing required or disabled over
+  HTTPS/WSS without purchase, challenge, quota, E2EE, or production-metering
+  prerequisites.
+- [ ] **P2** — Authenticated servers can optionally produce account-routed OS
+  push notifications selected by an application plugin, with safe
+  session/message destinations and push-disabled compatibility.
 - [ ] **P2** — Public AWS deployment components expose the configuration,
   metrics, and lifecycle hooks needed by community and hosted deployments.
 
@@ -29,8 +34,8 @@ services.
 
 - [ ] **P1** — Hosted bridge content is end-to-end encrypted between the
   frontend and the user's server before production launch. The approved
-  limited invited-tester demo uses HTTPS/WSS with accurate relay-visibility
-  guidance and is exempt from that E2EE release gate.
+  invited-user authentication release uses HTTPS/WSS with accurate
+  relay-visibility guidance and is exempt from that E2EE release gate.
 - [ ] **P1** — Public documentation and contracts preserve the public/private
   implementation boundary and do not expose private operational context.
 
@@ -70,6 +75,7 @@ sheet.
 - [ ] `tasks/20260821-modular-bridge-access-platform/160-mobile-login-purchase-and-subscription-ux.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+- [ ] `tasks/20260821-modular-bridge-access-platform/176-account-routed-push-notification-delivery.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/180-public-aws-bridge-template-modularization.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/200-production-autoscaling-public-metrics-and-validation-tools.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/210-public-privacy-terms-store-and-e2ee-documentation.md`
@@ -99,11 +105,16 @@ This public umbrella owns the bridge, SDK, mobile, terminal/server, E2EE,
 provider interfaces, reference/demo providers, public tests, and community
 deployment components.
 
-The public community identity/account/ownership/grant implementation is owned
-by `tasks/20260824-os-level-notification-delivery/020-community-authentik-bridge-identity.md`.
-It can support the hosted demo without a commercial service or notification
-delivery dependency. Authentik authenticates identities; that replaceable
-community service owns stable accounts, identity links and server credentials.
+The first invited-user authentication release is owned directly by 175.
+Authentik supplies identity, invitations, Apple/Google login, and access policy;
+the bridge validates OIDC tokens behind a provider-neutral verifier and binds
+active registrations to the verified subject. No additional Crystal account,
+ownership, entitlement, or grant-service process is required for that
+milestone.
+
+Task 176 owns the optional account-routed remote-push vertical slice after 175.
+The application plugin selects push-worthy lifecycle actions; the bridge owns
+device routing and provider delivery.
 
 Commercial account/control-plane storage, payment-provider adapters,
 commercial entitlement administration, private infrastructure composition,
@@ -115,35 +126,33 @@ The demo profile is the required proof that the replaceable contracts support
 trial access, challenge-earned access, tiered limits, expiration, and
 enforcement before production providers are integrated.
 
-## Approved delivery grouping — October 7, 2026
+## Approved delivery grouping — November 12, 2026
 
-The user approved bringing non-billing auth into the invited-tester demo while
-keeping the challenge/login providers replaceable. Scope approval does not
-approve these Draft implementation plans or deployment.
+The user approved replacing the prior bounded demo prerequisite chain with one
+direct authenticated-bridge vertical slice. Scope approval does not approve the
+Draft execution plans or deployment.
 
-- Preserve 030/040 as the demo-provider and real-client enforcement proof;
-  preserve their dependency into later 060/070 encryption.
-- Bring forward 080's usable account/login UI, 140's basic grant/ownership
-  enforcement and 150's CLI login/server claiming. 140 consumes 040's demo
-  allowances without depending on production quota/metering in 130.
-- The public community identity task deploys the account/grant service;
-  175 owns the bounded hosted release and actual tester-path acceptance.
-- The approved scope/dependency revision keeps E2EE in 060/070, production
-  quota/metering in 130 and their combined transport integration in 170 as
-  later work. 170 explicitly depends on 070/130/140; commercial client and
-  sandbox tasks 160/220 retain that prerequisite.
-- 160 retains purchase/subscription delivery and later credits the base
-  account UI supplied by 080. Notification delivery, production payment
-  adapters and commercial account services do not gate the demo.
-- The arithmetic challenge is not authentication. The hosted demo must use
-  real community identity, bind allowances to verified accounts and preserve
-  the non-production demo guards. Its configuration is decided and reviewed
-  in 175; an unsafe production override is not an accepted release path.
-- Completed history and current macOS/homepage/waitlist intake remain first.
-  Move the full core demo prerequisite chain together ahead of remaining
-  CLI/PKG/onboarding work. Independent work may proceed in parallel.
-- The demo uses real account auth, HTTPS/WSS, ownership, grant expiry/revocation
-  and the basic 040 allowances. Privacy guidance describes that the relay
+- 175 owns public bridge auth discovery, Authentik deployment/invitations,
+  global mobile login, terminal/server login, desktop-triggered server login,
+  direct OIDC verification, active account/server isolation, pairing
+  required/disabled, and the hosted invited-user release.
+- 175 uses Authentik identity directly through provider-neutral code
+  interfaces. It does not require 030/040 demo challenges, the separate
+  community account/grant service, normalized hosted grants, durable server
+  claims, purchase, E2EE, quota, or metering.
+- 020 retains generic local/static access-profile work; 080 retains later
+  canonical accounts and cross-provider identity linking; 140 retains
+  normalized hosted grants/entitlements; 150 retains durable server
+  claim/transfer credentials.
+- 176 owns optional account-routed remote push after 175. It replaces the
+  account/device routing and remote provider-delivery scope previously placed
+  in the OS-level notification tree.
+- 060/070 still own E2EE, 130 owns production quota/metering, and 170 owns their
+  later mixed-transport integration. None gates the invited-user
+  authentication release or the first optional push slice.
+- 160 retains purchase/subscription delivery and consumes the global login
+  baseline only after 175 supplies evidence.
+- The invited-user release uses HTTPS/WSS and accurately states that the relay
   can read application content during processing.
 
 ## Required reading
@@ -162,16 +171,15 @@ approve these Draft implementation plans or deployment.
 
 Status: Draft
 
-Implement the platform as independently useful vertical increments. Start with
-static-token protection and deployment policy so current user-deployed bridges
-are secure without waiting for accounts or payment. Add a deliberately
-non-production external provider and limits implementation next, proving the
-replaceable service boundary before production integrations exist. Design and
-implement public identity, ownership and client contracts next, delivering
-the limited hosted demo through the community service and base grant path.
+Implement the platform as independently useful vertical increments. Preserve
+local/static security profiles, then deliver the direct Authentik-backed
+invited-user path in 175 without waiting for demo allowances, normalized
+grants, durable claims, billing, E2EE, or metering. Add account-routed push in
+176 as an optional consumer of the authenticated account/server identity.
 Then implement E2EE, production quota/metering and their shared transport
-integration before production hosted launch. Keep demo availability and
-privacy claims aligned with its HTTPS/WSS protection and relay visibility.
+integration before production commercial launch. Keep invited-release
+availability and privacy claims aligned with HTTPS/WSS protection and relay
+visibility.
 
 The bridge remains an HTTP-agnostic relay. It consumes normalized access grants
 and quota decisions; it does not import Apple, Google, Authentik tenant, or
@@ -187,12 +195,13 @@ self-hosters and fail safely when a selected security profile is incomplete.
   this without changing the transport contract.
 - Pairing is either required or disabled per deployment when another
   authentication mechanism is active. Production hosted pairing remains a
-  later operational decision.
+  deployment choice; 175's authenticated hosted default is disabled while the
+  six-digit flow remains supported.
 - The demo provider is intentionally unsuitable for production and must be
   rejected by production configuration without an explicit test override.
-- Hosted production requires E2EE. The approved limited hosted demo uses
-  HTTPS/WSS without E2EE or production quota/metering. Community deployments
-  may choose whether to require E2EE.
+- Hosted production requires E2EE. The approved invited-user authentication
+  release uses HTTPS/WSS without E2EE or production quota/metering. Community
+  deployments may choose whether to require E2EE.
 - Exact commercial limits, quota windows, AWS region, and EC2 versus Fargate
   remain outside this public umbrella's decisions.
 
@@ -229,5 +238,9 @@ self-hosters and fail safely when a selected security profile is incomplete.
   enforcement contract.
 - Public AWS tests prove cluster compatibility, metrics, draining, and
   configurable providers without production credentials.
-- Public mobile and terminal tests prove login, ownership, subscription-state,
-  pairing-policy, and error UX at their public boundaries.
+- Public mobile, desktop, and terminal tests prove global/provider-discovered
+  login, active account/server isolation, pairing-policy, and error UX at
+  their public boundaries.
+- Push tests prove plugin policy, account/device routing, provider
+  idempotency, physical-device receipt, and tap restoration without making
+  push credentials mandatory for ordinary bridge operation.
