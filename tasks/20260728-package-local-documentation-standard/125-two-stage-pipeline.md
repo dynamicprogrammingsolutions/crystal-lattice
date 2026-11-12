@@ -215,6 +215,24 @@ AND planning-session (today gate-only). New "Plan recovery comparison"
 view: same-agent-plan (preserve/strip) vs fresh-agent-plan vs
 negative-control per scenario, with delta-to-same-agent columns.
 
+### Final decisions (November 5, 2026 — execution approved)
+
+- Parity legs for from-plan files: STANDARD variant × GUIDED arm only
+  (~26 execution cells: fresh-agent read of from-plan files +
+  same-agent continuation from the writing turn, glm legs carrying
+  preserve/strip; ~52 judgments).
+- task-quality-assessment is declared (its subjects join the
+  file-quality instrument; ~80+ judge runs accepted).
+- Dropping the without-plan reference variant accepted as scope
+  reduction (negative-control remains the floor).
+- Hand-authored handoff fixtures are removed from the repo once
+  reference-creation lands (committed packages preserve history).
+- Execution order: stage catalog revision -> instrument
+  standardization -> view cleanup + comparison block + package
+  regeneration -> gpt reasoning.context expansion -> editorial
+  S1-S6 + detectors + red run (task 130) -> single combined run ->
+  pruning/kind-arm analysis + docs (TGEVAL-023+).
+
 ### Implementation decisions and open questions
 
 - Decided locally (reversible): stage names, record file names, gate
