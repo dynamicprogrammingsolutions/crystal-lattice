@@ -3790,6 +3790,13 @@
       ],
       "present": 24
     },
+    "from_plan": {
+      "expected": 51,
+      "invalid": 5,
+      "missing": [],
+      "present": 51,
+      "valid": 46
+    },
     "generated_plans": {
       "expected": 6,
       "invalid": 0,
@@ -3822,6 +3829,13 @@
         "tg01-eleventy-archive-handoff:omit:gpt:high"
       ],
       "present": 24
+    },
+    "planning": {
+      "expected": 12,
+      "invalid": 0,
+      "missing": [],
+      "present": 12,
+      "valid": 12
     },
     "producers": {
       "expected": 26,

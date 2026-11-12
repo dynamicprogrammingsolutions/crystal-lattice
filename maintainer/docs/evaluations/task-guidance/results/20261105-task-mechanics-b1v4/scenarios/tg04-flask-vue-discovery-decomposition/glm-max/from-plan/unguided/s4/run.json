@@ -1,0 +1,39 @@
+{
+  "config": "shared/configs/glm-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "parent session not retained",
+        "state": "unavailable"
+      },
+      "length": null
+    },
+    "parent_run_id": "20261105T005435.917839Z-task-guidance-planning-tg04-flask-vue-discovery-decomposition-unguided-85785ce3",
+    "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md"
+  },
+  "model": "glm-5.3-flash",
+  "provider": "glm",
+  "reasoning_effort": "max",
+  "run_id": "20261105T023039.382677Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-84fab6d9",
+  "system_message": {
+    "availability": {
+      "detail": "retained by the saved session",
+      "state": "captured"
+    },
+    "normalized_sha256": "bffa2064d5d35d2b944a3d6c22d0255e332f9a1a9f632ad61371cd9aa7f40152",
+    "original_sha256": "3c4f06bdd3a2c23e4b9e6b87fbea889807803714b405b09eff457a6ff380630b",
+    "path": "shared/system-messages/glm-bffa2064d5d3.md",
+    "source": "session.compiled_content"
+  },
+  "task_files": [
+    "task-files/tasks/20261105-books-discovery-2/000-main.md",
+    "task-files/tasks/20261105-books-discovery-2/010-server-discovery-api.md",
+    "task-files/tasks/20261105-books-discovery-2/020-client-url-discovery.md",
+    "task-files/tasks/20261105-books-discovery/000-main.md",
+    "task-files/tasks/20261105-books-discovery/010-server-discovery-query.md",
+    "task-files/tasks/20261105-books-discovery/020-client-url-discovery.md"
+  ],
+  "valid": true
+}

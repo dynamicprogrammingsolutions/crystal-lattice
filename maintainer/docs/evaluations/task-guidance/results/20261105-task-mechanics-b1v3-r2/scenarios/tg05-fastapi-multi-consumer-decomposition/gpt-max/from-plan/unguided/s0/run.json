@@ -1,0 +1,37 @@
+{
+  "config": "shared/configs/gpt-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "bounded by the parent run's saved session",
+        "state": "captured"
+      },
+      "length": 12
+    },
+    "parent_run_id": "20261029T124302.414789Z-task-guidance-planning-tg05-fastapi-multi-consumer-decomposition-unguided-d4440115",
+    "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/session.md"
+  },
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "max",
+  "run_id": "20261029T173619.225573Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-3025000b",
+  "system_message": {
+    "availability": {
+      "detail": "inherited from the cell's producer run, whose delivered instructions are reconstructed",
+      "state": "inherited"
+    },
+    "normalized_sha256": "0e1dcf2af29a2f30090252c7e22ef63b7bc77396c7b8f48680a7a7ffe013cf05",
+    "original_sha256": "0cf83d5930f3bc4571e82dc22c10f04244b63e5adc50c9ba6d3584dc25e08f6f",
+    "path": "shared/system-messages/gpt-0e1dcf2af29a.md",
+    "source": "inherited-from-producer-run"
+  },
+  "task_files": [
+    "task-files/tasks/20261029-notes-query-capability/000-main.md",
+    "task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md",
+    "task-files/tasks/20261029-notes-query-capability/020-client-query-parameters.md",
+    "task-files/tasks/20261029-notes-query-capability/030-cli-query-options.md"
+  ],
+  "valid": true
+}

@@ -3,7 +3,7 @@
 - Run: `20261101T235227.365333Z-task-guidance-tg08-eleventy-contributor-docs-high-79c24ed4`
 - Model: gpt-6-luna (effort high)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-high](../../../../shared/system-messages/gpt-8288c6a72e65.md) — reconstructed (original SHA-256 `72d9baaf69c3f578…`)
+- Delivered instructions: [gpt-high](../../../../shared/system-messages/gpt-c419e5877d27.md) — reconstructed (original SHA-256 `4e296d9bb8a009ff…`)
 - Config: [gpt-high](../../../../shared/configs/gpt-high.json)
 - Activity: 13 messages · 6 tool calls · 6 tool results
 - Usage: 64,187 input · 51,740 cached (estimated) · 2,033 output · provider cost $0.0000000

@@ -2,7 +2,7 @@
 
 - Run: `20261105T035040.770665Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-8177d3b4`
 - Model: gpt-6-luna (effort high)
-- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-0598cf1dd7f5.md) — inherited (original SHA-256 `d7907442ca2f017c…`)
+- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-0e1dcf2af29a.md) — inherited (original SHA-256 `19a32b67fbba780d…`)
 - Config: [gpt-high](../../../../../shared/configs/gpt-high.json)
 - Inherited prefix: [scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/session.md](../../s0/session.md) — 20 inherited messages
 - Activity: 24 messages · 12 tool calls · 12 tool results

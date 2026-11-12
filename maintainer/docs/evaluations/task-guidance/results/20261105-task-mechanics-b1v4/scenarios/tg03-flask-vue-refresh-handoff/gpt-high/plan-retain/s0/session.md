@@ -3,7 +3,7 @@
 - Run: `20261102T005626.628356Z-task-guidance-handoff-tg03-flask-vue-refresh-handoff-retain-83ea5937`
 - Model: gpt-6-luna (effort high)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-69bb0711b623.md) — reconstructed (original SHA-256 `2cdcb56a34d0e5c5…`)
+- Delivered instructions: **unavailable**
 - Config: [gpt-high](../../../../../shared/configs/gpt-high.json)
 - Activity: 25 messages · 12 tool calls · 12 tool results
 - Usage: 142,012 input · 125,528 cached (estimated) · 3,939 output · provider cost $0.0000000

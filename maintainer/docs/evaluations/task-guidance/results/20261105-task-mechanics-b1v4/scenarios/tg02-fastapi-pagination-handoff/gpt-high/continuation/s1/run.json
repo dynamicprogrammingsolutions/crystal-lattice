@@ -22,9 +22,9 @@
       "detail": "inherited from the cell's producer run, whose delivered instructions are reconstructed",
       "state": "inherited"
     },
-    "normalized_sha256": "0598cf1dd7f5afdfdc443d05bb1f8fded1c9f14c8cab7477914d601bd8f6ddbe",
-    "original_sha256": "d7907442ca2f017c84f5b7a6ee67ace771a8d19d80438e0d493311a2471571d3",
-    "path": "shared/system-messages/gpt-0598cf1dd7f5.md",
+    "normalized_sha256": "0e1dcf2af29a2f30090252c7e22ef63b7bc77396c7b8f48680a7a7ffe013cf05",
+    "original_sha256": "19a32b67fbba780d162ad7054c7c7e1371260e9933106b21dfd7f8d135e4d191",
+    "path": "shared/system-messages/gpt-0e1dcf2af29a.md",
     "source": "inherited-from-producer-run"
   },
   "task_files": [

@@ -3,7 +3,7 @@
 - Run: `20261102T004438.766157Z-task-guidance-handoff-tg01-eleventy-archive-handoff-retain-20f9e2ea`
 - Model: gpt-6-luna (effort high)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-8288c6a72e65.md) — reconstructed (original SHA-256 `09ce8f4a526c87da…`)
+- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-c419e5877d27.md) — reconstructed (original SHA-256 `a6b2cf06715b3967…`)
 - Config: [gpt-high](../../../../../shared/configs/gpt-high.json)
 - Activity: 20 messages · 12 tool calls · 12 tool results
 - Usage: 80,164 input · 65,732 cached (estimated) · 4,386 output · provider cost $0.0000000

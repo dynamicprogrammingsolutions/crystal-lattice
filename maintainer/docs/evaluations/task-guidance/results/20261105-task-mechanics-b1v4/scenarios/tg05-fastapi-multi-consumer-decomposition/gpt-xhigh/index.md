@@ -13,7 +13,7 @@
 - Task file [`010-public-api.md`](s0/task-files/tasks/20261102-notes-query/010-public-api.md)
 - Task file [`020-python-client.md`](s0/task-files/tasks/20261102-notes-query/020-python-client.md)
 - Task file [`030-cli.md`](s0/task-files/tasks/20261102-notes-query/030-cli.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-0598cf1dd7f5.md) — reconstructed (original SHA-256 `ea89812e2e7c26be…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-0e1dcf2af29a.md) — reconstructed (original SHA-256 `fb0d7554e7d38f65…`)
 - [Effective config](../../../shared/configs/gpt-xhigh.json)
 
 ## Assessor runs

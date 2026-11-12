@@ -3,7 +3,7 @@
 - Run: `20261101T234121.744150Z-task-guidance-tg06-eleventy-author-migration-decomposition-xhigh-f81cab36`
 - Model: gpt-6-luna (effort xhigh)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-xhigh](../../../../shared/system-messages/gpt-8288c6a72e65.md) — reconstructed (original SHA-256 `14657322368cf078…`)
+- Delivered instructions: [gpt-xhigh](../../../../shared/system-messages/gpt-c419e5877d27.md) — reconstructed (original SHA-256 `fedf73b67a1d433f…`)
 - Config: [gpt-xhigh](../../../../shared/configs/gpt-xhigh.json)
 - Activity: 19 messages · 9 tool calls · 9 tool results
 - Usage: 157,138 input · 130,148 cached (estimated) · 15,132 output · provider cost $0.0000000

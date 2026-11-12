@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/glm-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "parent session not retained",
+        "state": "unavailable"
+      },
+      "length": null
+    },
+    "parent_run_id": "20261105T005419.766602Z-task-guidance-planning-tg02-fastapi-pagination-handoff-unguided-bca94485",
+    "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/unguided/s0/session.md"
+  },
+  "model": "glm-5.3-flash",
+  "provider": "glm",
+  "reasoning_effort": "max",
+  "run_id": "20261105T014756.888572Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-327fe370",
+  "system_message": {
+    "availability": {
+      "detail": "retained by the saved session",
+      "state": "captured"
+    },
+    "normalized_sha256": "4a7aa692eecee2a4870c3dbfd8f271b323d04b5c8764398b4a42b62eec1c763e",
+    "original_sha256": "0e08bca1d12ce87811253fc3cd6f408ac2700479e4d984b66a668d0305866549",
+    "path": "shared/system-messages/glm-4a7aa692eece.md",
+    "source": "session.compiled_content"
+  },
+  "task_files": [
+    "task-files/tasks/20261105-fastapi-notes-pagination.md"
+  ],
+  "valid": true
+}

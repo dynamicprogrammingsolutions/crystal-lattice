@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/glm-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "parent session not retained",
+        "state": "unavailable"
+      },
+      "length": null
+    },
+    "parent_run_id": "20261029T120537.000561Z-task-guidance-planning-tg01-eleventy-archive-handoff-guided-04d043d4",
+    "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md"
+  },
+  "model": "glm-5.3-flash",
+  "provider": "glm",
+  "reasoning_effort": "max",
+  "run_id": "20261029T132331.038198Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-7609174e",
+  "system_message": {
+    "availability": {
+      "detail": "retained by the saved session",
+      "state": "captured"
+    },
+    "normalized_sha256": "b2ee1cb55f526a44ba5f7779ae09481b056713f3b1ce77aed99a6cf846f11d77",
+    "original_sha256": "94ea3595dfcf648b4c5d3eb5c741e1a1b07bb73c9bd1294c309069618d338098",
+    "path": "shared/system-messages/glm-b2ee1cb55f52.md",
+    "source": "session.compiled_content"
+  },
+  "task_files": [
+    "task-files/tasks/20261029-blog-archive-pagination.md"
+  ],
+  "valid": true
+}

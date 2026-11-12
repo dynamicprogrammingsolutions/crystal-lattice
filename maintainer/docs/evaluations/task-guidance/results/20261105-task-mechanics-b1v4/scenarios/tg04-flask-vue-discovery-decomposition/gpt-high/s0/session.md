@@ -3,7 +3,7 @@
 - Run: `20261101T231909.844931Z-task-guidance-tg04-flask-vue-discovery-decomposition-high-bb57f2fa`
 - Model: gpt-6-luna (effort high)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-high](../../../../shared/system-messages/gpt-69bb0711b623.md) — reconstructed (original SHA-256 `9f8deb15e78cea26…`)
+- Delivered instructions: [gpt-high](../../../../shared/system-messages/gpt-1fe25bbfd186.md) — reconstructed (original SHA-256 `623c2af847cd60b3…`)
 - Config: [gpt-high](../../../../shared/configs/gpt-high.json)
 - Activity: 14 messages · 7 tool calls · 7 tool results
 - Usage: 70,079 input · 55,145 cached (estimated) · 4,124 output · provider cost $0.0000000

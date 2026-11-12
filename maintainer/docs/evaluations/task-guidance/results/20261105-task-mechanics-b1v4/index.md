@@ -1,4 +1,4 @@
-# b1v4 candidate (task-mechanics-b1v4) result package
+# task-mechanics b1v4 candidate result package
 
 - Dataset: `task-guidance-b1v4-20261105`
 - Run labels: `b1v4-gpt6-r1`

@@ -13,7 +13,7 @@
 - Task file [`010-public-api.md`](s0/task-files/tasks/20261102-notes-query/010-public-api.md)
 - Task file [`020-python-client.md`](s0/task-files/tasks/20261102-notes-query/020-python-client.md)
 - Task file [`030-cli.md`](s0/task-files/tasks/20261102-notes-query/030-cli.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-0598cf1dd7f5.md) — reconstructed (original SHA-256 `a73dd95361d9caa9…`)
+- Delivered instructions: **unavailable**
 - [Effective config](../../../shared/configs/gpt-max.json)
 
 ## Assessor runs

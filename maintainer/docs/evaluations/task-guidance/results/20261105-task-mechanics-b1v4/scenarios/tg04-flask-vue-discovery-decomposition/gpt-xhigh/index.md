@@ -10,7 +10,7 @@
 - [Session](s0/session.md) — includes the prompt and response
 - [Assessment](s0/assessment.md) — the grades judging this run
 - Task file [`20261101-books-discovery.md`](s0/task-files/tasks/20261101-books-discovery.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — reconstructed (original SHA-256 `09e3dde1e0ad8e35…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-1fe25bbfd186.md) — reconstructed (original SHA-256 `d09a1629e3a9b6b5…`)
 - [Effective config](../../../shared/configs/gpt-xhigh.json)
 
 ## Assessor runs

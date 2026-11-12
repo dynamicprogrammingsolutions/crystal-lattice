@@ -1,0 +1,36 @@
+{
+  "config": "shared/configs/gpt-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "bounded by the parent run's saved session",
+        "state": "captured"
+      },
+      "length": 11
+    },
+    "parent_run_id": "20261029T123500.946128Z-task-guidance-planning-tg04-flask-vue-discovery-decomposition-unguided-f6f503e0",
+    "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md"
+  },
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "max",
+  "run_id": "20261029T170117.516199Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-a2dd02a4",
+  "system_message": {
+    "availability": {
+      "detail": "inherited from the cell's producer run, whose delivered instructions are reconstructed",
+      "state": "inherited"
+    },
+    "normalized_sha256": "1fe25bbfd1862e6ae9bef8306f82118b1e3099fa04b80e6b1ec967b39cf3111b",
+    "original_sha256": "0756b468c20a4414e475d65f107dc9e0abc2d323e9738d1e63082ce74d38685f",
+    "path": "shared/system-messages/gpt-1fe25bbfd186.md",
+    "source": "inherited-from-producer-run"
+  },
+  "task_files": [
+    "task-files/tasks/20261029-books-discovery/000-main.md",
+    "task-files/tasks/20261029-books-discovery/010-api-discovery.md",
+    "task-files/tasks/20261029-books-discovery/020-books-view-state.md"
+  ],
+  "valid": true
+}

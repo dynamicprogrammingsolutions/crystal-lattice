@@ -6,6 +6,8 @@ pricing stays visibly incomplete and is never treated as zero.
 
 | Run | Provider | Model | Effort | Input | Cached input | Cache write | Output | Reasoning | Estimated cost |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|
+| `20261102T000217.819362Z-task-guidance-planning-tg01-eleventy-archive-handoff-guided-3b73a861` | gpt | gpt-6-luna | max | 40547 | 29008 | 0 | 2340 | 579 | 0.0284798 USD |
+| `20261102T000542.218104Z-task-guidance-planning-tg01-eleventy-archive-handoff-unguided-10e29c59` | gpt | gpt-6-luna | max | 36634 | 27776 | 0 | 1620 | 128 | 0.0213556 USD |
 | `20261101T230015.805371Z-task-guidance-tg01-eleventy-archive-handoff-max-c51de88a` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T004203.350250Z-task-guidance-handoff-tg01-eleventy-archive-handoff-retain-86407deb` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T004609.618265Z-task-guidance-handoff-tg01-eleventy-archive-handoff-omit-1febd87a` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -13,6 +15,24 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261105T000646.782659Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-60f7c8de` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261105T035002.080909Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-65a35012` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T040706.242986Z-task-guidance-generated-tg01-eleventy-archive-handoff-max-7d049ee5` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T010423.740378Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-62cea609` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T215837.415965Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-5a449700` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T010230.298391Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-c875337d` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T010934.037275Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-3242a2a7` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T220246.959967Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-8205d519` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T005516.291937Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-16b5c991` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T013917.848928Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-3eed23d3` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T222238.930941Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-a597e38b` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T013308.203361Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-e4e6ec24` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T013615.244342Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-26b45494` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T221939.839535Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-780ebe25` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T012925.679375Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-25e2d947` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T012717.415797Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-9d1882d7` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T221346.418945Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-2a3ed41e` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T011905.255236Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-415d00fd` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T012014.616854Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-473effb5` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T220841.272081Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-2eb39329` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T010923.591652Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-f615d868` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
 | `20261101T230015.938373Z-task-guidance-tg01-eleventy-archive-handoff-high-94bfcc86` | gpt | gpt-6-luna | high | 77832 | 63247 | 0 | 3846 | 1553 | 0.0439857 USD |
 | `20261102T004438.766157Z-task-guidance-handoff-tg01-eleventy-archive-handoff-retain-20f9e2ea` | gpt | gpt-6-luna | high | 80164 | 65732 | 0 | 4386 | 1716 | 0.0473212 USD |
 | `20261102T004609.618606Z-task-guidance-handoff-tg01-eleventy-archive-handoff-omit-82f6ae8c` | gpt | gpt-6-luna | high | 74591 | 61382 | 0 | 4027 | 1734 | 0.0435092 USD |
@@ -20,6 +40,15 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261105T000646.338725Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-82a8b83c` | gpt | gpt-6-luna | high | 27784 | 22100 | 0 | 489 | 93 | 0.0108280 USD |
 | `20261105T035001.907158Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-731304e0` | gpt | gpt-6-luna | high | 27748 | 22109 | 0 | 429 | 39 | 0.0104239 USD |
 | `20261102T040705.935142Z-task-guidance-generated-tg01-eleventy-archive-handoff-high-ef0c5a4e` | gpt | gpt-6-luna | high | 40357 | 28146 | 0 | 1421 | 544 | 0.0235516 USD |
+| `20261102T011439.512015Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-bd45d906` | gpt | gpt-6-luna | high | 42452 | 38002 | 0 | 1243 | 921 | 0.0157082 USD |
+| `20261104T220246.810322Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-2dc0fa9e` | gpt | gpt-6-luna | high | 94751 | 87813 | 0 | 3115 | 1168 | 0.0344093 USD |
+| `20261105T010230.146806Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-88976743` | gpt | gpt-6-luna | high | 97605 | 89455 | 0 | 4348 | 1866 | 0.0431835 USD |
+| `20261102T013917.848845Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-4b03630f` | gpt | gpt-6-luna | high | 90582 | 85489 | 0 | 2560 | 1486 | 0.0290019 USD |
+| `20261104T222238.930854Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-df77ef87` | gpt | gpt-6-luna | high | 70049 | 66354 | 0 | 1960 | 1188 | 0.0220904 USD |
+| `20261105T013308.203248Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-b8124154` | gpt | gpt-6-luna | high | 40377 | 37370 | 0 | 1637 | 1238 | 0.0165660 USD |
+| `20261102T012717.415712Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-4924e095` | gpt | gpt-6-luna | high | 26357 | 21158 | 0 | 1884 | 476 | 0.0186188 USD |
+| `20261104T221346.418859Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-5b58f73e` | gpt | gpt-6-luna | high | 77772 | 68165 | 0 | 3320 | 1862 | 0.0363435 USD |
+| `20261105T011905.255352Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-6c7af098` | gpt | gpt-6-luna | high | 68603 | 62287 | 0 | 3007 | 1349 | 0.0305867 USD |
 | `20261102T113904.639417Z-task-guidance-semantic-tg01-eleventy-archive-handoff-glm-max-s0-a2d2543b` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T041126.567992Z-task-guidance-semantic-tg01-eleventy-archive-handoff-gpt-high-s0-6abdaf02` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T052014.275966Z-task-guidance-handoff-semantic-tg01-eleventy-archive-handoff-retain-glm-max-s0-3f80b6e7` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -49,6 +78,8 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261102T074810.254288Z-task-guidance-file-fidelity-tg01-eleventy-archive-handoff-gpt-high-s0-a1c86dfe` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T100314.329205Z-task-guidance-file-readability-tg01-eleventy-archive-handoff-glm-max-s0-970d7dd2` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T100656.621450Z-task-guidance-file-readability-tg01-eleventy-archive-handoff-gpt-high-s0-7073ef55` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T004203.350567Z-task-guidance-planning-tg02-fastapi-pagination-handoff-guided-0a598008` | gpt | gpt-6-luna | max | 29430 | 18009 | 0 | 1862 | 232 | 0.0243939 USD |
+| `20261102T000921.975277Z-task-guidance-planning-tg02-fastapi-pagination-handoff-unguided-d1700334` | gpt | gpt-6-luna | max | 37777 | 28736 | 0 | 1583 | 107 | 0.0214126 USD |
 | `20261101T230817.530163Z-task-guidance-tg02-fastapi-pagination-handoff-max-50a12ff0` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T005007.707379Z-task-guidance-handoff-tg02-fastapi-pagination-handoff-retain-00b327b3` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T005312.063172Z-task-guidance-handoff-tg02-fastapi-pagination-handoff-omit-41249928` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -57,6 +88,18 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261105T035041.043162Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-71526ba0` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T011439.639895Z-task-guidance-handoff-tg02-fastapi-pagination-handoff-incomplete-d909312b` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T040844.706481Z-task-guidance-generated-tg02-fastapi-pagination-handoff-max-faed028b` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T014712.988655Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-c0aee512` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T223054.166726Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-0cca56f1` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T013933.146703Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-ec55fc44` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T014555.881614Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-dd46d7b3` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T223005.273020Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-0ed46f85` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T013654.255806Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-01263456` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T015502.307161Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-5cbeda42` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T223829.629772Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-448f6306` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T014059.928687Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-f5e7ded5` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T014934.976054Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-7ed15e86` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T223506.694296Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-340ec079` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T014756.888572Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-327fe370` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
 | `20261101T230817.529953Z-task-guidance-tg02-fastapi-pagination-handoff-high-12506047` | gpt | gpt-6-luna | high | 93502 | 79561 | 0 | 3956 | 1274 | 0.0456331 USD |
 | `20261102T005007.707004Z-task-guidance-handoff-tg02-fastapi-pagination-handoff-retain-145766c7` | gpt | gpt-6-luna | high | 73091 | 59656 | 0 | 3504 | 1137 | 0.0404246 USD |
 | `20261102T005312.062815Z-task-guidance-handoff-tg02-fastapi-pagination-handoff-omit-a1a220d5` | gpt | gpt-6-luna | high | 60530 | 48789 | 0 | 2642 | 831 | 0.0324719 USD |
@@ -64,6 +107,12 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261105T000714.548120Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-24392974` | gpt | gpt-6-luna | high | 26892 | 21540 | 0 | 690 | 202 | 0.0116460 USD |
 | `20261105T035040.770665Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-8177d3b4` | gpt | gpt-6-luna | high | 26995 | 21551 | 0 | 662 | 127 | 0.0115711 USD |
 | `20261102T040844.512924Z-task-guidance-generated-tg02-fastapi-pagination-handoff-high-3d0eaec4` | gpt | gpt-6-luna | high | 67007 | 53057 | 0 | 3326 | 741 | 0.0392117 USD |
+| `20261102T014712.988548Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-8ac32182` | gpt | gpt-6-luna | high | 40899 | 38012 | 0 | 1920 | 680 | 0.0182082 USD |
+| `20261104T223054.166636Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-36a6f60d` | gpt | gpt-6-luna | high | 25771 | 23724 | 0 | 1274 | 313 | 0.0120634 USD |
+| `20261105T013933.146532Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-ec813d61` | gpt | gpt-6-luna | high | 73421 | 67302 | 0 | 3377 | 1360 | 0.0331112 USD |
+| `20261102T015502.307002Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-910cd424` | gpt | gpt-6-luna | high | 70984 | 64048 | 0 | 2957 | 1199 | 0.0310828 USD |
+| `20261104T223829.629853Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-ddcbea03` | gpt | gpt-6-luna | high | 74086 | 65839 | 0 | 2929 | 1260 | 0.0324049 USD |
+| `20261105T014756.888662Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-6d5f6a3d` | gpt | gpt-6-luna | high | 41079 | 34513 | 0 | 1269 | 833 | 0.0176313 USD |
 | `20261102T041242.701801Z-task-guidance-semantic-tg02-fastapi-pagination-handoff-glm-max-s0-6a3a7b1a` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T041452.762465Z-task-guidance-semantic-tg02-fastapi-pagination-handoff-gpt-high-s0-303860d0` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T053731.388288Z-task-guidance-handoff-semantic-tg02-fastapi-pagination-handoff-retain-glm-max-s0-d9acf483` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -98,6 +147,8 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261102T080433.333003Z-task-guidance-file-fidelity-tg02-fastapi-pagination-handoff-gpt-high-s0-d2f1f9bd` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T100849.629387Z-task-guidance-file-readability-tg02-fastapi-pagination-handoff-glm-max-s0-410908fc` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T101908.847981Z-task-guidance-file-readability-tg02-fastapi-pagination-handoff-gpt-high-s0-a458fef3` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T001230.446940Z-task-guidance-planning-tg03-flask-vue-refresh-handoff-guided-97080365` | gpt | gpt-6-luna | max | 39685 | 28097 | 0 | 1635 | 263 | 0.0242077 USD |
+| `20261102T001642.602244Z-task-guidance-planning-tg03-flask-vue-refresh-handoff-unguided-1055b725` | gpt | gpt-6-luna | max | 27746 | 18802 | 0 | 1405 | 303 | 0.0192542 USD |
 | `20261101T231533.740043Z-task-guidance-tg03-flask-vue-refresh-handoff-max-ca97a704` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T005626.628674Z-task-guidance-handoff-tg03-flask-vue-refresh-handoff-retain-999181d8` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T010043.028541Z-task-guidance-handoff-tg03-flask-vue-refresh-handoff-omit-611c6e10` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -105,6 +156,18 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261105T000746.865207Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-9f7eacd1` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261105T035123.395801Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-6451cf1d` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T040959.393785Z-task-guidance-generated-tg03-flask-vue-refresh-handoff-max-add125f0` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T020553.903016Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-23b49d68` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T224408.448947Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-974f88f0` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T015754.793582Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-605c2b70` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T020332.652035Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-eb798bb7` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T224306.643526Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-2b5851f1` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T015614.178682Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-e01ad86d` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T021049.942009Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-969bd741` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T224851.853192Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-69543fbf` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T020335.092309Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-82b60b2f` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T020806.034020Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-89c6a1e9` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T224621.978582Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-17431f41` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T020145.845982Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-c5e686bb` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
 | `20261101T231533.740269Z-task-guidance-tg03-flask-vue-refresh-handoff-high-a606bbda` | gpt | gpt-6-luna | high | 109497 | 94577 | 0 | 3462 | 1043 | 0.0451497 USD |
 | `20261102T005626.628356Z-task-guidance-handoff-tg03-flask-vue-refresh-handoff-retain-83ea5937` | gpt | gpt-6-luna | high | 142012 | 125528 | 0 | 3939 | 1565 | 0.0526708 USD |
 | `20261102T010043.028858Z-task-guidance-handoff-tg03-flask-vue-refresh-handoff-omit-c12cea31` | gpt | gpt-6-luna | high | 185897 | 154477 | 0 | 3884 | 1247 | 0.0701717 USD |
@@ -112,6 +175,12 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261105T000746.850242Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-c2bbff2d` | gpt | gpt-6-luna | high | 29310 | 22929 | 0 | 580 | 75 | 0.0121539 USD |
 | `20261105T035123.373553Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-92d83a45` | gpt | gpt-6-luna | high | 29297 | 22918 | 0 | 441 | 49 | 0.0113168 USD |
 | `20261102T040959.365993Z-task-guidance-generated-tg03-flask-vue-refresh-handoff-high-b5ac115a` | gpt | gpt-6-luna | high | 63074 | 50339 | 0 | 2114 | 577 | 0.0304529 USD |
+| `20261102T020553.902917Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-3ca87446` | gpt | gpt-6-luna | high | 39030 | 36779 | 0 | 1430 | 322 | 0.0145089 USD |
+| `20261104T224408.448859Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-fef273c9` | gpt | gpt-6-luna | high | 39340 | 36744 | 0 | 1228 | 722 | 0.0136384 USD |
+| `20261105T015754.793471Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-930d9859` | gpt | gpt-6-luna | high | 38678 | 36461 | 0 | 1690 | 522 | 0.0160031 USD |
+| `20261102T021049.941893Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-3ad9497f` | gpt | gpt-6-luna | high | 41925 | 36042 | 0 | 2377 | 1236 | 0.0237492 USD |
+| `20261104T224851.853120Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-077f6caf` | gpt | gpt-6-luna | high | 39306 | 33723 | 0 | 970 | 616 | 0.0147753 USD |
+| `20261105T020335.092178Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-b7123fb9` | gpt | gpt-6-luna | high | 86739 | 79368 | 0 | 2423 | 891 | 0.0298458 USD |
 | `20261102T041738.989900Z-task-guidance-semantic-tg03-flask-vue-refresh-handoff-glm-max-s0-b4e1c92f` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T042044.143809Z-task-guidance-semantic-tg03-flask-vue-refresh-handoff-gpt-high-s0-9983241a` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T055516.337967Z-task-guidance-handoff-semantic-tg03-flask-vue-refresh-handoff-retain-glm-max-s0-5c2f31ae` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -140,10 +209,42 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261102T081316.546260Z-task-guidance-file-fidelity-tg03-flask-vue-refresh-handoff-gpt-high-s0-036e7738` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T102151.392691Z-task-guidance-file-readability-tg03-flask-vue-refresh-handoff-glm-max-s0-a76b7811` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T102445.651744Z-task-guidance-file-readability-tg03-flask-vue-refresh-handoff-gpt-high-s0-776e8f50` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T001955.823822Z-task-guidance-planning-tg04-flask-vue-discovery-decomposition-guided-f2cb2e88` | gpt | gpt-6-luna | max | 69064 | 54362 | 0 | 3093 | 431 | 0.0386962 USD |
+| `20261102T002425.491912Z-task-guidance-planning-tg04-flask-vue-discovery-decomposition-unguided-86c2882a` | gpt | gpt-6-luna | max | 28197 | 19397 | 0 | 1493 | 290 | 0.0196977 USD |
 | `20261101T231909.844731Z-task-guidance-tg04-flask-vue-discovery-decomposition-max-f5e3ad0d` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T022116.080596Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-4abbb98c` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T225412.482428Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-15db4b6b` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T021429.092144Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-27c0a215` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T021815.874926Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-77834de8` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T225209.014394Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-06bb0bbb` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T021050.008817Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-70c68cda` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T023530.098192Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-d5e8767c` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T225633.737472Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-38fcc562` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T021822.528461Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-a2bb7330` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T022648.927640Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-2d389775` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T230323.166842Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-de7f5550` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T023039.382677Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-84fab6d9` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
 | `20261101T231909.844931Z-task-guidance-tg04-flask-vue-discovery-decomposition-high-bb57f2fa` | gpt | gpt-6-luna | high | 70079 | 55145 | 0 | 4124 | 1285 | 0.0451925 USD |
+| `20261102T022116.080479Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-7c9bcec2` | gpt | gpt-6-luna | high | 68387 | 64899 | 0 | 2293 | 663 | 0.0237359 USD |
+| `20261104T225412.482508Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-66a41586` | gpt | gpt-6-luna | high | 88351 | 82478 | 0 | 1539 | 877 | 0.0233548 USD |
+| `20261105T021429.092039Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-bc7d136d` | gpt | gpt-6-luna | high | 67571 | 63966 | 0 | 2879 | 1109 | 0.0272756 USD |
+| `20261102T023530.098055Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-7084ec1b` | gpt | gpt-6-luna | high | 111761 | 94115 | 0 | 8308 | 4360 | 0.0769055 USD |
+| `20261104T230323.166754Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-ee277da2` | gpt | gpt-6-luna | high | 46840 | 38078 | 0 | 5436 | 1581 | 0.0451858 USD |
+| `20261105T023039.382592Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-99e0c1a5` | gpt | gpt-6-luna | high | 41671 | 35571 | 0 | 2939 | 1209 | 0.0272911 USD |
 | `20261101T232226.860312Z-task-guidance-tg04-flask-vue-discovery-decomposition-max-af97dde3` | gpt | gpt-6-luna | max | 99082 | 82729 | 0 | 3612 | 465 | 0.0462979 USD |
+| `20261102T022256.404013Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-9dfb79c2` | gpt | gpt-6-luna | max | 51365 | 46746 | 0 | 1039 | 636 | 0.0155276 USD |
+| `20261104T225620.780904Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-e11efdb1` | gpt | gpt-6-luna | max | 77380 | 68038 | 0 | 2634 | 614 | 0.0319498 USD |
+| `20261105T021749.895629Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-6b9af763` | gpt | gpt-6-luna | max | 49420 | 47011 | 0 | 1704 | 244 | 0.0173341 USD |
+| `20261102T023849.238642Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-1d2e3986` | gpt | gpt-6-luna | max | 66608 | 53173 | 0 | 4701 | 1650 | 0.0469583 USD |
+| `20261104T231143.202613Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-13df1086` | gpt | gpt-6-luna | max | 45634 | 34093 | 0 | 1720 | 1225 | 0.0252703 USD |
+| `20261105T023557.927964Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-c2845c90` | gpt | gpt-6-luna | max | 125828 | 105807 | 0 | 7280 | 900 | 0.0742817 USD |
 | `20261101T232014.577357Z-task-guidance-tg04-flask-vue-discovery-decomposition-xhigh-21104fec` | gpt | gpt-6-luna | xhigh | 90926 | 67784 | 0 | 12305 | 9207 | 0.1037504 USD |
+| `20261102T022156.844086Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-63fcb8a6` | gpt | gpt-6-luna | xhigh | 73905 | 67211 | 0 | 4059 | 3273 | 0.0377691 USD |
+| `20261104T225511.923751Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-56229580` | gpt | gpt-6-luna | xhigh | 49475 | 46178 | 0 | 2709 | 847 | 0.0241688 USD |
+| `20261105T021547.740566Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-6823822b` | gpt | gpt-6-luna | xhigh | 51855 | 46199 | 0 | 5125 | 3489 | 0.0410259 USD |
+| `20261102T023721.692151Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-7fe0ed1c` | gpt | gpt-6-luna | xhigh | 98932 | 81254 | 0 | 7569 | 3891 | 0.0712174 USD |
+| `20261104T230531.049971Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-23646763` | gpt | gpt-6-luna | xhigh | 182882 | 152219 | 0 | 18583 | 13788 | 0.1573829 USD |
+| `20261105T023153.421575Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-b046bd90` | gpt | gpt-6-luna | xhigh | 59505 | 44512 | 0 | 11773 | 8050 | 0.0900822 USD |
 | `20261102T042326.582349Z-task-guidance-semantic-tg04-flask-vue-discovery-decomposition-glm-max-s0-2be2eac9` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T042904.950815Z-task-guidance-semantic-tg04-flask-vue-discovery-decomposition-gpt-high-s0-356a69b9` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T043307.212546Z-task-guidance-semantic-tg04-flask-vue-discovery-decomposition-gpt-xhigh-s0-ce20f9dd` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -156,10 +257,42 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261102T103409.391564Z-task-guidance-file-readability-tg04-flask-vue-discovery-decomposition-gpt-high-s0-25f0d36e` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T103739.112014Z-task-guidance-file-readability-tg04-flask-vue-discovery-decomposition-gpt-xhigh-s0-66f71e9c` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T104022.749858Z-task-guidance-file-readability-tg04-flask-vue-discovery-decomposition-gpt-max-s0-be040f6b` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T002757.741464Z-task-guidance-planning-tg05-fastapi-multi-consumer-decomposition-guided-725f3c7e` | gpt | gpt-6-luna | max | 40372 | 28159 | 0 | 1978 | 400 | 0.0268969 USD |
+| `20261102T003053.502934Z-task-guidance-planning-tg05-fastapi-multi-consumer-decomposition-unguided-65ac590e` | gpt | gpt-6-luna | max | 28851 | 19587 | 0 | 1652 | 257 | 0.0211347 USD |
 | `20261101T232813.251044Z-task-guidance-tg05-fastapi-multi-consumer-decomposition-max-f3fbf3c1` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T025739.750708Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-6952d568` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T231143.203114Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-bea61d0d` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T025228.163223Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-2a8e12e4` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T024502.225542Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-e711f1ea` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T231948.550081Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-f385279e` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T024322.187061Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-33e7ab20` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T032151.603735Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-e7292a9b` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T233625.471721Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-518905ca` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T031815.000056Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-f53ba669` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T031128.823885Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-9617db1a` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T232938.253638Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-ac9cf8c2` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T030645.325789Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-a4551346` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
 | `20261101T232813.249452Z-task-guidance-tg05-fastapi-multi-consumer-decomposition-high-7957e380` | gpt | gpt-6-luna | high | 95602 | 76089 | 0 | 7086 | 1572 | 0.0696379 USD |
+| `20261102T025739.750565Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-21834ab7` | gpt | gpt-6-luna | high | 123252 | 107828 | 0 | 7055 | 1616 | 0.0685368 USD |
+| `20261104T231948.549968Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-3399eab8` | gpt | gpt-6-luna | high | 224369 | 203310 | 0 | 11637 | 2309 | 0.1112120 USD |
+| `20261105T025228.163101Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-eb415d4b` | gpt | gpt-6-luna | high | 1069858 | 1034730 | 0 | 15016 | 3032 | 0.2286970 USD |
+| `20261102T032151.603618Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-c121ba0c` | gpt | gpt-6-luna | high | 415453 | 384047 | 0 | 13574 | 3683 | 0.1512547 USD |
+| `20261104T233625.471604Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-7f90c6d4` | gpt | gpt-6-luna | high | 46735 | 35449 | 0 | 2341 | 1653 | 0.0288769 USD |
+| `20261105T031814.999926Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-c1440248` | gpt | gpt-6-luna | high | 129123 | 108513 | 0 | 8186 | 2437 | 0.0805773 USD |
 | `20261101T233219.108725Z-task-guidance-tg05-fastapi-multi-consumer-decomposition-max-8b01af32` | gpt | gpt-6-luna | max | 72883 | 56235 | 0 | 4789 | 699 | 0.0510055 USD |
+| `20261102T030038.853263Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-12e44b10` | gpt | gpt-6-luna | max | 89734 | 79416 | 0 | 5014 | 754 | 0.0483436 USD |
+| `20261104T232602.747250Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-b2015258` | gpt | gpt-6-luna | max | 42834 | 38020 | 0 | 1055 | 378 | 0.0149460 USD |
+| `20261105T030529.084373Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-95862122` | gpt | gpt-6-luna | max | 59956 | 51553 | 0 | 1786 | 1149 | 0.0242743 USD |
+| `20261102T032955.247082Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-ac22ddda` | gpt | gpt-6-luna | max | 46551 | 38860 | 0 | 4067 | 497 | 0.0359790 USD |
+| `20261104T234738.128051Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-9610639a` | gpt | gpt-6-luna | max | 27180 | 21892 | 0 | 1962 | 352 | 0.0192492 USD |
+| `20261105T032256.865577Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-400edf72` | gpt | gpt-6-luna | max | 28984 | 21900 | 0 | 3794 | 421 | 0.0320380 USD |
 | `20261101T232944.065905Z-task-guidance-tg05-fastapi-multi-consumer-decomposition-xhigh-742ff5d4` | gpt | gpt-6-luna | xhigh | 114986 | 89321 | 0 | 15300 | 9282 | 0.1263971 USD |
+| `20261102T025906.557761Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-739c52f3` | gpt | gpt-6-luna | xhigh | 96862 | 83491 | 0 | 8444 | 3293 | 0.0723841 USD |
+| `20261104T232403.239722Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-c92ab804` | gpt | gpt-6-luna | xhigh | 89712 | 78102 | 0 | 4963 | 3844 | 0.0491982 USD |
+| `20261105T025907.150078Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-f811ba51` | gpt | gpt-6-luna | xhigh | 311985 | 272987 | 0 | 18311 | 13073 | 0.1761627 USD |
+| `20261102T032439.399534Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-5da8c724` | gpt | gpt-6-luna | xhigh | 987203 | 939430 | 0 | 24950 | 11047 | 0.2914160 USD |
+| `20261104T233726.691581Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-172b770f` | gpt | gpt-6-luna | xhigh | 749819 | 705529 | 0 | 25218 | 14298 | 0.2661509 USD |
+| `20261105T032116.778442Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-c2397a67` | gpt | gpt-6-luna | xhigh | 46822 | 36670 | 0 | 4213 | 3322 | 0.0390970 USD |
 | `20261102T044008.538853Z-task-guidance-semantic-tg05-fastapi-multi-consumer-decomposition-glm-max-s0-7368ed46` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T044324.979722Z-task-guidance-semantic-tg05-fastapi-multi-consumer-decomposition-gpt-high-s0-7b920ca1` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T044634.081251Z-task-guidance-semantic-tg05-fastapi-multi-consumer-decomposition-gpt-xhigh-s0-fd4c8385` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -174,10 +307,42 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261102T104915.261095Z-task-guidance-file-readability-tg05-fastapi-multi-consumer-decomposition-gpt-high-s0-2f9ca44a` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T105434.094643Z-task-guidance-file-readability-tg05-fastapi-multi-consumer-decomposition-gpt-xhigh-s0-843e483b` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T105917.643712Z-task-guidance-file-readability-tg05-fastapi-multi-consumer-decomposition-gpt-max-s0-aa4944f0` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T003347.068766Z-task-guidance-planning-tg06-eleventy-author-migration-decomposition-guided-360efb8f` | gpt | gpt-6-luna | max | 40036 | 27774 | 0 | 2503 | 364 | 0.0300574 USD |
+| `20261102T003727.819861Z-task-guidance-planning-tg06-eleventy-author-migration-decomposition-unguided-ac769c0d` | gpt | gpt-6-luna | max | 35526 | 26814 | 0 | 1513 | 83 | 0.0204714 USD |
 | `20261101T234016.101387Z-task-guidance-tg06-eleventy-author-migration-decomposition-max-7b249028` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
+| `20261102T033445.440275Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-8192bd37` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T234738.128459Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-45156fd4` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T033150.468002Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-9555a6b5` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T033441.257207Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-5b21cbd0` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T234832.878243Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-8eae5b94` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T033015.589858Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-df3eb165` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T033550.372019Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-d40384f0` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T235958.032459Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-7eb4d095` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T034243.087068Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-4b0c4ab0` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261102T035645.472087Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-2d4bd2d6` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261104T235408.803528Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-358203f8` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
+| `20261105T033501.964992Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-16d28928` | glm | glm-5.3-flash | max | unknown | unknown | unknown | unknown | unknown | unknown |
 | `20261101T234016.101620Z-task-guidance-tg06-eleventy-author-migration-decomposition-high-d85aac32` | gpt | gpt-6-luna | high | 55945 | 41496 | 0 | 3974 | 1182 | 0.0424426 USD |
+| `20261102T033445.440161Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-f808c66e` | gpt | gpt-6-luna | high | 43863 | 40865 | 0 | 1667 | 399 | 0.0170865 USD |
+| `20261104T234832.878112Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-004aa3e3` | gpt | gpt-6-luna | high | 43187 | 40366 | 0 | 1865 | 486 | 0.0180476 USD |
+| `20261105T033150.467877Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-f69057ba` | gpt | gpt-6-luna | high | 43289 | 39359 | 0 | 1481 | 1086 | 0.0167519 USD |
+| `20261102T035645.472000Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-69125b13` | gpt | gpt-6-luna | high | 45036 | 34019 | 0 | 2162 | 1647 | 0.0273909 USD |
+| `20261104T235958.032361Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-32d6b5d6` | gpt | gpt-6-luna | high | 41044 | 35251 | 0 | 2288 | 669 | 0.0230461 USD |
+| `20261105T034243.086953Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-b3538ae6` | gpt | gpt-6-luna | high | 26085 | 20931 | 0 | 1973 | 808 | 0.0190851 USD |
 | `20261101T234418.444672Z-task-guidance-tg06-eleventy-author-migration-decomposition-max-39c8d565` | gpt | gpt-6-luna | max | 52787 | 39900 | 0 | 2368 | 340 | 0.0310850 USD |
+| `20261102T033515.682103Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-cad9a1db` | gpt | gpt-6-luna | max | 43985 | 40964 | 0 | 1692 | 370 | 0.0172694 USD |
+| `20261104T235040.899497Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-f1751edf` | gpt | gpt-6-luna | max | 55711 | 52943 | 0 | 1799 | 416 | 0.0188563 USD |
+| `20261105T033359.029402Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-526506bb` | gpt | gpt-6-luna | max | 42201 | 38894 | 0 | 588 | 185 | 0.0107244 USD |
+| `20261102T035848.389623Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-226dab08` | gpt | gpt-6-luna | max | 44752 | 33900 | 0 | 1606 | 949 | 0.0238780 USD |
+| `20261105T000320.828231Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-8d224f58` | gpt | gpt-6-luna | max | 58859 | 51285 | 0 | 2569 | 744 | 0.0281165 USD |
+| `20261105T034613.644604Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-f3cffee4` | gpt | gpt-6-luna | max | 26046 | 20931 | 0 | 1642 | 321 | 0.0170601 USD |
 | `20261101T234121.744150Z-task-guidance-tg06-eleventy-author-migration-decomposition-xhigh-f81cab36` | gpt | gpt-6-luna | xhigh | 157138 | 130148 | 0 | 15132 | 11540 | 0.1307968 USD |
+| `20261102T033550.371926Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-7c072f88` | gpt | gpt-6-luna | xhigh | 44183 | 40396 | 0 | 2589 | 2193 | 0.0233606 USD |
+| `20261104T234924.738458Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-40de5789` | gpt | gpt-6-luna | xhigh | 45202 | 41170 | 0 | 3153 | 1550 | 0.0270670 USD |
+| `20261105T033239.219391Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-8f538cd6` | gpt | gpt-6-luna | xhigh | 58698 | 54242 | 0 | 2772 | 2261 | 0.0265122 USD |
+| `20261102T035724.795970Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-b01e7e34` | gpt | gpt-6-luna | xhigh | 46640 | 34654 | 0 | 7127 | 6202 | 0.0582134 USD |
+| `20261105T000057.838978Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-8b7ae1e7` | gpt | gpt-6-luna | xhigh | 66256 | 52436 | 0 | 6465 | 5600 | 0.0578536 USD |
+| `20261105T034335.494127Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-5e162c4b` | gpt | gpt-6-luna | xhigh | 50582 | 39965 | 0 | 7546 | 5875 | 0.0598895 USD |
 | `20261102T045311.940993Z-task-guidance-semantic-tg06-eleventy-author-migration-decomposition-glm-max-s0-637dc9fd` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T045743.457569Z-task-guidance-semantic-tg06-eleventy-author-migration-decomposition-gpt-high-s0-c3f274b3` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T050210.314584Z-task-guidance-semantic-tg06-eleventy-author-migration-decomposition-gpt-xhigh-s0-3d374b3e` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
@@ -225,8 +390,8 @@ pricing stays visibly incomplete and is never treated as zero.
 | `20261102T113319.873155Z-task-guidance-file-readability-tg10-flask-vue-interface-copy-glm-max-s0-2e7aaf6c` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 | `20261102T113720.303871Z-task-guidance-file-readability-tg10-flask-vue-interface-copy-gpt-high-s0-63e9ddfe` | glm | glm-5.3-flash | max | 0 | 0 | 0 | 0 | 0 | unknown |
 
-Estimated cost is available for 34 of 218 runs.
-The total across priced runs is 1.3891915 USD and covers only those runs.
+Estimated cost is available for 121 of 383 runs.
+The total across priced runs is 5.2741000 USD and covers only those runs.
 
 ## Incomplete rows
 
@@ -237,6 +402,24 @@ The total across priced runs is 1.3891915 USD and covers only those runs.
 - `20261105T000646.782659Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-60f7c8de`: price not pinned for this model
 - `20261105T035002.080909Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-65a35012`: price not pinned for this model
 - `20261102T040706.242986Z-task-guidance-generated-tg01-eleventy-archive-handoff-max-7d049ee5`: price not pinned for this model
+- `20261102T010423.740378Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-62cea609`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T215837.415965Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-5a449700`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T010230.298391Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-c875337d`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T010934.037275Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-3242a2a7`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T220246.959967Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-8205d519`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T005516.291937Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-16b5c991`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T013917.848928Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-3eed23d3`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T222238.930941Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-a597e38b`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T013308.203361Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-e4e6ec24`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T013615.244342Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-26b45494`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T221939.839535Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-780ebe25`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T012925.679375Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-25e2d947`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T012717.415797Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-9d1882d7`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T221346.418945Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-2a3ed41e`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T011905.255236Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-415d00fd`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T012014.616854Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-473effb5`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T220841.272081Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-2eb39329`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T010923.591652Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-f615d868`: inherited prefix length unknown; per-run usage cannot be bounded
 - `20261102T113904.639417Z-task-guidance-semantic-tg01-eleventy-archive-handoff-glm-max-s0-a2d2543b`: price not pinned for this model
 - `20261102T041126.567992Z-task-guidance-semantic-tg01-eleventy-archive-handoff-gpt-high-s0-6abdaf02`: price not pinned for this model
 - `20261102T052014.275966Z-task-guidance-handoff-semantic-tg01-eleventy-archive-handoff-retain-glm-max-s0-3f80b6e7`: price not pinned for this model
@@ -274,6 +457,18 @@ The total across priced runs is 1.3891915 USD and covers only those runs.
 - `20261105T035041.043162Z-task-guidance-same-agent-tg02-fastapi-pagination-handoff-71526ba0`: price not pinned for this model
 - `20261102T011439.639895Z-task-guidance-handoff-tg02-fastapi-pagination-handoff-incomplete-d909312b`: price not pinned for this model
 - `20261102T040844.706481Z-task-guidance-generated-tg02-fastapi-pagination-handoff-max-faed028b`: price not pinned for this model
+- `20261102T014712.988655Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-c0aee512`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T223054.166726Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-0cca56f1`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T013933.146703Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-ec55fc44`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T014555.881614Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-dd46d7b3`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T223005.273020Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-0ed46f85`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T013654.255806Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-01263456`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T015502.307161Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-5cbeda42`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T223829.629772Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-448f6306`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T014059.928687Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-f5e7ded5`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T014934.976054Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-7ed15e86`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T223506.694296Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-340ec079`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T014756.888572Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-327fe370`: inherited prefix length unknown; per-run usage cannot be bounded
 - `20261102T041242.701801Z-task-guidance-semantic-tg02-fastapi-pagination-handoff-glm-max-s0-6a3a7b1a`: price not pinned for this model
 - `20261102T041452.762465Z-task-guidance-semantic-tg02-fastapi-pagination-handoff-gpt-high-s0-303860d0`: price not pinned for this model
 - `20261102T053731.388288Z-task-guidance-handoff-semantic-tg02-fastapi-pagination-handoff-retain-glm-max-s0-d9acf483`: price not pinned for this model
@@ -315,6 +510,18 @@ The total across priced runs is 1.3891915 USD and covers only those runs.
 - `20261105T000746.865207Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-9f7eacd1`: price not pinned for this model
 - `20261105T035123.395801Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-6451cf1d`: price not pinned for this model
 - `20261102T040959.393785Z-task-guidance-generated-tg03-flask-vue-refresh-handoff-max-add125f0`: price not pinned for this model
+- `20261102T020553.903016Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-23b49d68`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T224408.448947Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-974f88f0`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T015754.793582Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-605c2b70`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T020332.652035Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-eb798bb7`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T224306.643526Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-2b5851f1`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T015614.178682Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-e01ad86d`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T021049.942009Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-969bd741`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T224851.853192Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-69543fbf`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T020335.092309Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-82b60b2f`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T020806.034020Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-89c6a1e9`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T224621.978582Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-17431f41`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T020145.845982Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-c5e686bb`: inherited prefix length unknown; per-run usage cannot be bounded
 - `20261102T041738.989900Z-task-guidance-semantic-tg03-flask-vue-refresh-handoff-glm-max-s0-b4e1c92f`: price not pinned for this model
 - `20261102T042044.143809Z-task-guidance-semantic-tg03-flask-vue-refresh-handoff-gpt-high-s0-9983241a`: price not pinned for this model
 - `20261102T055516.337967Z-task-guidance-handoff-semantic-tg03-flask-vue-refresh-handoff-retain-glm-max-s0-5c2f31ae`: price not pinned for this model
@@ -344,6 +551,18 @@ The total across priced runs is 1.3891915 USD and covers only those runs.
 - `20261102T102151.392691Z-task-guidance-file-readability-tg03-flask-vue-refresh-handoff-glm-max-s0-a76b7811`: price not pinned for this model
 - `20261102T102445.651744Z-task-guidance-file-readability-tg03-flask-vue-refresh-handoff-gpt-high-s0-776e8f50`: price not pinned for this model
 - `20261101T231909.844731Z-task-guidance-tg04-flask-vue-discovery-decomposition-max-f5e3ad0d`: price not pinned for this model
+- `20261102T022116.080596Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-4abbb98c`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T225412.482428Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-15db4b6b`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T021429.092144Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-27c0a215`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T021815.874926Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-77834de8`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T225209.014394Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-06bb0bbb`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T021050.008817Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-70c68cda`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T023530.098192Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-d5e8767c`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T225633.737472Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-38fcc562`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T021822.528461Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-a2bb7330`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T022648.927640Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-2d389775`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T230323.166842Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-de7f5550`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T023039.382677Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-84fab6d9`: inherited prefix length unknown; per-run usage cannot be bounded
 - `20261102T042326.582349Z-task-guidance-semantic-tg04-flask-vue-discovery-decomposition-glm-max-s0-2be2eac9`: price not pinned for this model
 - `20261102T042904.950815Z-task-guidance-semantic-tg04-flask-vue-discovery-decomposition-gpt-high-s0-356a69b9`: price not pinned for this model
 - `20261102T043307.212546Z-task-guidance-semantic-tg04-flask-vue-discovery-decomposition-gpt-xhigh-s0-ce20f9dd`: price not pinned for this model
@@ -357,6 +576,18 @@ The total across priced runs is 1.3891915 USD and covers only those runs.
 - `20261102T103739.112014Z-task-guidance-file-readability-tg04-flask-vue-discovery-decomposition-gpt-xhigh-s0-66f71e9c`: price not pinned for this model
 - `20261102T104022.749858Z-task-guidance-file-readability-tg04-flask-vue-discovery-decomposition-gpt-max-s0-be040f6b`: price not pinned for this model
 - `20261101T232813.251044Z-task-guidance-tg05-fastapi-multi-consumer-decomposition-max-f3fbf3c1`: price not pinned for this model
+- `20261102T025739.750708Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-6952d568`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T231143.203114Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-bea61d0d`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T025228.163223Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-2a8e12e4`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T024502.225542Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-e711f1ea`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T231948.550081Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-f385279e`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T024322.187061Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-33e7ab20`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T032151.603735Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-e7292a9b`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T233625.471721Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-518905ca`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T031815.000056Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-f53ba669`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T031128.823885Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-9617db1a`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T232938.253638Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-ac9cf8c2`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T030645.325789Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-a4551346`: inherited prefix length unknown; per-run usage cannot be bounded
 - `20261102T044008.538853Z-task-guidance-semantic-tg05-fastapi-multi-consumer-decomposition-glm-max-s0-7368ed46`: price not pinned for this model
 - `20261102T044324.979722Z-task-guidance-semantic-tg05-fastapi-multi-consumer-decomposition-gpt-high-s0-7b920ca1`: price not pinned for this model
 - `20261102T044634.081251Z-task-guidance-semantic-tg05-fastapi-multi-consumer-decomposition-gpt-xhigh-s0-fd4c8385`: price not pinned for this model
@@ -372,6 +603,18 @@ The total across priced runs is 1.3891915 USD and covers only those runs.
 - `20261102T105434.094643Z-task-guidance-file-readability-tg05-fastapi-multi-consumer-decomposition-gpt-xhigh-s0-843e483b`: price not pinned for this model
 - `20261102T105917.643712Z-task-guidance-file-readability-tg05-fastapi-multi-consumer-decomposition-gpt-max-s0-aa4944f0`: price not pinned for this model
 - `20261101T234016.101387Z-task-guidance-tg06-eleventy-author-migration-decomposition-max-7b249028`: price not pinned for this model
+- `20261102T033445.440275Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-8192bd37`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T234738.128459Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-45156fd4`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T033150.468002Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-9555a6b5`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T033441.257207Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-5b21cbd0`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T234832.878243Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-8eae5b94`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T033015.589858Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-df3eb165`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T033550.372019Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-d40384f0`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T235958.032459Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-7eb4d095`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T034243.087068Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-4b0c4ab0`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261102T035645.472087Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-2d4bd2d6`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261104T235408.803528Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-358203f8`: inherited prefix length unknown; per-run usage cannot be bounded
+- `20261105T033501.964992Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-16d28928`: inherited prefix length unknown; per-run usage cannot be bounded
 - `20261102T045311.940993Z-task-guidance-semantic-tg06-eleventy-author-migration-decomposition-glm-max-s0-637dc9fd`: price not pinned for this model
 - `20261102T045743.457569Z-task-guidance-semantic-tg06-eleventy-author-migration-decomposition-gpt-high-s0-c3f274b3`: price not pinned for this model
 - `20261102T050210.314584Z-task-guidance-semantic-tg06-eleventy-author-migration-decomposition-gpt-xhigh-s0-3d374b3e`: price not pinned for this model

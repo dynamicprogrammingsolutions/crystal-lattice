@@ -2,13 +2,13 @@
   "files": {
     "collected": {
       "aggregate.json": {
-        "bytes": 140591,
+        "bytes": 140846,
         "provenance": {
           "path": "tmp/agent-evaluation/task-guidance/consolidated/task-guidance-b1v3-r2-20261105.json",
-          "sha256": "4c33848ae47eb6a3753aab94a5e06f21c3f0e2cf9ebe2e1d4ac6810c04b99ac3",
+          "sha256": "65a49ac0ce42ce0a48361af95e0d62f337ca959d7a2fb2c8e85684d3b1e9ef66",
           "source": "frozen consolidated dataset"
         },
-        "sha256": "e60591463c6f146c58421665e4775d03b68239f1667c2b558bae5252f286a811"
+        "sha256": "51dbf9b3ae9c8015f5606bb02136e4ab271ab3f00a0adb2de09e7c057f104f9e"
       },
       "scenarios/tg01-eleventy-archive-handoff/assessment/file-fidelity/results.md": {
         "bytes": 19615,
@@ -164,6 +164,136 @@
         "bytes": 11736,
         "provenance": null,
         "sha256": "ab3beaad06e090281318fe4644e417a86cb931a7a76fefc084df18c690430c35"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s0/run.json": {
+        "bytes": 1194,
+        "provenance": null,
+        "sha256": "9a807894d73bca78712ad6f37e1d4b3c4fc4e8aa8af768d9f741343c2d0cc939"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s0/session.md": {
+        "bytes": 8716,
+        "provenance": null,
+        "sha256": "89e346ca9101ffd6ef2be53d2c984ab2d1028c9709d934bd2f90e245b92d4c37"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s0/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 8917,
+        "provenance": null,
+        "sha256": "dd18c20dbca7b5e900082994f0e01ef0c047af59502bf4113ee3b999cada3aaa"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s1/run.json": {
+        "bytes": 1194,
+        "provenance": null,
+        "sha256": "4e231c1db7985aa451b18493b7cf654d323bf38ae21e22fe90427744535fb058"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s1/session.md": {
+        "bytes": 14186,
+        "provenance": null,
+        "sha256": "e38652da12bb0935e6596e9db0ae99beaf975f77d46fef0d35d79d140a45c22a"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s1/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 10435,
+        "provenance": null,
+        "sha256": "5804cee400fd44ddb62f41710d5f91e005382a7cb64a0a47d25cb47469b2637b"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s2/invalid.md": {
+        "bytes": 768,
+        "provenance": null,
+        "sha256": "36d8e4ecddded7ba9bc3cf94696e4162ad09ba2d8cad09fcbef1dab4e04d2a21"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s2/run.json": {
+        "bytes": 1447,
+        "provenance": null,
+        "sha256": "7fede1a2930392d56abfdfd750cc5f4b1abe670c9a4742b54d5fb663fb38ca25"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s2/session.md": {
+        "bytes": 9600,
+        "provenance": null,
+        "sha256": "45b05d1c852fdd3b442df07861448dbddc2b0871a15661fb8f1d47965ff54662"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s2/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 10435,
+        "provenance": null,
+        "sha256": "5804cee400fd44ddb62f41710d5f91e005382a7cb64a0a47d25cb47469b2637b"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s2/task-files/tasks/20261029-paginated-blog-archive-2.md": {
+        "bytes": 4340,
+        "provenance": null,
+        "sha256": "2e9f564e4253f681161ad5dc9958992c6c9241282d9ac9189d8292ba42172697"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s2/task-files/tasks/20261029-paginated-blog-archive.md": {
+        "bytes": 3284,
+        "provenance": null,
+        "sha256": "1540d96aab58a110612286afbe82afd7e67e2881eb1afe16eb577ea9823b20c9"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/invalid.md": {
+        "bytes": 766,
+        "provenance": null,
+        "sha256": "dd7566aa1ae0938ea6dacfd5db071e97f0b04a745eafd301af5ae9387e00c83c"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/run.json": {
+        "bytes": 1569,
+        "provenance": null,
+        "sha256": "14002b0b97f674c9251bc580af3700a716b07c10b8b21e3bcfb3dcab772e0538"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/session.md": {
+        "bytes": 9648,
+        "provenance": null,
+        "sha256": "c20b5cf3bba3582a29fdb5b6d48eeb07edea4cd42290364a529edc403d76526d"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 10435,
+        "provenance": null,
+        "sha256": "5804cee400fd44ddb62f41710d5f91e005382a7cb64a0a47d25cb47469b2637b"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/task-files/tasks/20261029-paginated-blog-archive-2.md": {
+        "bytes": 4340,
+        "provenance": null,
+        "sha256": "2e9f564e4253f681161ad5dc9958992c6c9241282d9ac9189d8292ba42172697"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/task-files/tasks/20261029-paginated-blog-archive-3.md": {
+        "bytes": 1143,
+        "provenance": null,
+        "sha256": "d5101e0fa9136b1ae03d359968d5842f41c9d4b90260aeae8f327568b8343e2a"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/task-files/tasks/20261029-paginated-blog-archive-4.md": {
+        "bytes": 3879,
+        "provenance": null,
+        "sha256": "c843bc9a79f5edd3d6aa06cc28cdf1d2dd668bd9b268b4a7424c276e81c00817"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/guided/s3/task-files/tasks/20261029-paginated-blog-archive.md": {
+        "bytes": 3284,
+        "provenance": null,
+        "sha256": "1540d96aab58a110612286afbe82afd7e67e2881eb1afe16eb577ea9823b20c9"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1198,
+        "provenance": null,
+        "sha256": "d38b8d5b4dd8f2d7e0867d2b3d9b74191fb782ed8703a2f090b180be29e9a299"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/unguided/s0/session.md": {
+        "bytes": 7972,
+        "provenance": null,
+        "sha256": "a878d1bfadc1250def375054a199af2d2e4dcfc32ca8896d69a32055d6d67c93"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 10483,
+        "provenance": null,
+        "sha256": "a74fed113580d5b8e0e15f3684c89b2b82f6d4b08982574e9c986cfff8009694"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/unguided/s1/run.json": {
+        "bytes": 1198,
+        "provenance": null,
+        "sha256": "8a9c3f832d0d9200afd020213edd118d3c718eb47ebf9aa1b2e21c93927194f5"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/unguided/s1/session.md": {
+        "bytes": 10781,
+        "provenance": null,
+        "sha256": "7719dcce8edb086258bf04c2d879170427a9e2a1cd780f7104aaeb11c7534207"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 6173,
+        "provenance": null,
+        "sha256": "d241d210dbf60fbe5ed4eb19308fd1f6307c971eaba2f4c75ac97db05fd36424"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/generated-plan/s0/assessment.md": {
         "bytes": 3810,
@@ -355,6 +485,76 @@
         "provenance": null,
         "sha256": "fec65789153b873d31d84499f1df9e53cc56a8792f9c504f837df15ebb04d8fc"
       },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s0/run.json": {
+        "bytes": 1322,
+        "provenance": null,
+        "sha256": "e055597364e495f693aa6151b4076e21b2c615dc4180afc93219579b3e191cf3"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s0/session.md": {
+        "bytes": 2700,
+        "provenance": null,
+        "sha256": "5554cb45e815da5b424ad7e3c6ec484ee0d4c10199d75c13e3f9c0ed4a6417ae"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 10435,
+        "provenance": null,
+        "sha256": "5804cee400fd44ddb62f41710d5f91e005382a7cb64a0a47d25cb47469b2637b"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-paginated-blog-archive.md": {
+        "bytes": 3284,
+        "provenance": null,
+        "sha256": "1540d96aab58a110612286afbe82afd7e67e2881eb1afe16eb577ea9823b20c9"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s1/invalid.md": {
+        "bytes": 610,
+        "provenance": null,
+        "sha256": "4550996c4c089929d220c21fa41377e49fc3844ae67e6787d8ccf6e12642f9f5"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s1/run.json": {
+        "bytes": 1577,
+        "provenance": null,
+        "sha256": "bee00d5639c41cadb0486ee9d0bcc6d27a593fbef345c1e2ac09b7930480ecdc"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s1/session.md": {
+        "bytes": 3348,
+        "provenance": null,
+        "sha256": "3970b9fbcdce93634dd3ab10faa37c2552c83fdcd3b5e04d2b5e18469f1765df"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s1/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 10435,
+        "provenance": null,
+        "sha256": "5804cee400fd44ddb62f41710d5f91e005382a7cb64a0a47d25cb47469b2637b"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s1/task-files/tasks/20261029-paginated-blog-archive-2.md": {
+        "bytes": 4340,
+        "provenance": null,
+        "sha256": "2e9f564e4253f681161ad5dc9958992c6c9241282d9ac9189d8292ba42172697"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s1/task-files/tasks/20261029-paginated-blog-archive-3.md": {
+        "bytes": 1143,
+        "provenance": null,
+        "sha256": "d5101e0fa9136b1ae03d359968d5842f41c9d4b90260aeae8f327568b8343e2a"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/guided/s1/task-files/tasks/20261029-paginated-blog-archive.md": {
+        "bytes": 3284,
+        "provenance": null,
+        "sha256": "1540d96aab58a110612286afbe82afd7e67e2881eb1afe16eb577ea9823b20c9"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/unguided/s0/run.json": {
+        "bytes": 1267,
+        "provenance": null,
+        "sha256": "27b3008923f03a4c894862971757663ebb08fc160a353b7ffdd727ebfbb76490"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/unguided/s0/session.md": {
+        "bytes": 2114,
+        "provenance": null,
+        "sha256": "ecc613bc2c43ebfb87c03b1d227f0fd6996b477aef1156caf02e40680e78328f"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-blog-archive-pagination.md": {
+        "bytes": 4617,
+        "provenance": null,
+        "sha256": "294a52af266647ce2ae2a526f39975e7bdeb65ac29ef96dfee037fe90a48b044"
+      },
       "scenarios/tg01-eleventy-archive-handoff/gpt-high/generated-plan/s0/assessment.md": {
         "bytes": 3901,
         "provenance": null,
@@ -434,6 +634,41 @@
         "bytes": 4544,
         "provenance": null,
         "sha256": "61befcba595a0d2deebf562d60af02972603e36b4d5bd556c36e12306ff468d3"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/plan-gate.md": {
+        "bytes": 161,
+        "provenance": null,
+        "sha256": "00a0898143ae65e3ac1f23d9d8d5ef9043f3ea3c52397540bd0caf642225d3ac"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/run.json": {
+        "bytes": 868,
+        "provenance": null,
+        "sha256": "8446e0bc74f247511ed0fd517d855be406c5ff8043618da367e5d71ca96b598c"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md": {
+        "bytes": 5968,
+        "provenance": null,
+        "sha256": "0bbb6f3a4c245407b83c9f430627f74593fa3d0a2b9500019f61ee8e32bab98e"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/planning/index.md": {
+        "bytes": 296,
+        "provenance": null,
+        "sha256": "744b7b506c23d27e8141a6aaeed531759e40be8e76abfea3fa2114ece6844ecc"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/planning/unguided/s0/plan-gate.md": {
+        "bytes": 161,
+        "provenance": null,
+        "sha256": "00a0898143ae65e3ac1f23d9d8d5ef9043f3ea3c52397540bd0caf642225d3ac"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/planning/unguided/s0/run.json": {
+        "bytes": 882,
+        "provenance": null,
+        "sha256": "380b1719f3b96a95254ae7f57f2d42ccdb98a9e8aa7ee4f3d61c9eed7601fbc4"
+      },
+      "scenarios/tg01-eleventy-archive-handoff/planning/unguided/s0/session.md": {
+        "bytes": 4938,
+        "provenance": null,
+        "sha256": "97d0984cb7027653dbb8ca15ea7e2eafe954a6c167e988729d76159c9df0974e"
       },
       "scenarios/tg01-eleventy-archive-handoff/target.md": {
         "bytes": 3135,
@@ -634,6 +869,76 @@
         "bytes": 695,
         "provenance": null,
         "sha256": "326edf9b43d750bbf23de6e5c2be782dd7ef0781173a2df85e923e04b1317f4c"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s0/run.json": {
+        "bytes": 1193,
+        "provenance": null,
+        "sha256": "9311a9b0d5061742822b6c7bd624e0d6f23350c1d6b8ed33fa4038f9d68d5fe3"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s0/session.md": {
+        "bytes": 10019,
+        "provenance": null,
+        "sha256": "fe1a15f384156b9297e5e33d32aa943e69039c20bd80e8029e7b795573815415"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s0/task-files/tasks/20261029-notes-pagination.md": {
+        "bytes": 11572,
+        "provenance": null,
+        "sha256": "e11c414d5f074e951ae766a1e89e0c9f04655bd660ce7b7dad952ae13ee4b64f"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s1/run.json": {
+        "bytes": 1303,
+        "provenance": null,
+        "sha256": "926f1472b6b90201fa5e2868f8757d0d719c6e8f2d5467419ad23840406be2c4"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s1/session.md": {
+        "bytes": 10435,
+        "provenance": null,
+        "sha256": "bb57b7a65b2fcd8238941075eab5b28541a96ca0e2e90c4d4d5cf2ef71d02bf5"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-pagination-2.md": {
+        "bytes": 4236,
+        "provenance": null,
+        "sha256": "027e17a0d3fe0276c989e676e20a9d03b002c4da3f9edf66778821fa58bc95e5"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-pagination-3.md": {
+        "bytes": 11872,
+        "provenance": null,
+        "sha256": "34678a3725d2ce02ebaa8b651b91368cd2f22321238a1f175c41fb42c180524a"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-pagination.md": {
+        "bytes": 11572,
+        "provenance": null,
+        "sha256": "e11c414d5f074e951ae766a1e89e0c9f04655bd660ce7b7dad952ae13ee4b64f"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1202,
+        "provenance": null,
+        "sha256": "2f52580aa895d67200f2f0aea08859b031d34d6042b2277b44543b9d2d995630"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/unguided/s0/session.md": {
+        "bytes": 8206,
+        "provenance": null,
+        "sha256": "89bab8d3f756ab82cec306dade52c172708bfcfa9e9db779a4183efe0134ea3c"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-list-pagination.md": {
+        "bytes": 9591,
+        "provenance": null,
+        "sha256": "42aee1629c6332244d311520d45a38892e1f000013642cb7c6062f48b4a605d7"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/unguided/s1/run.json": {
+        "bytes": 1202,
+        "provenance": null,
+        "sha256": "8381893c436a9f60b169f0012961a7d484cd9a84fd3b49c19d929cfe5b9ec576"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/unguided/s1/session.md": {
+        "bytes": 11300,
+        "provenance": null,
+        "sha256": "bdeedb1cf2b5951591fcba9e1b18acb241ab384d07406022d246a4654f53cebf"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-notes-list-pagination.md": {
+        "bytes": 6667,
+        "provenance": null,
+        "sha256": "149e3f46e7f72f70df48ab2ff2bdcfa53da3b88387fe92ffe0c89625852216bf"
       },
       "scenarios/tg02-fastapi-pagination-handoff/glm-max/generated-plan/s0/assessment.md": {
         "bytes": 4239,
@@ -845,6 +1150,41 @@
         "provenance": null,
         "sha256": "7c90918ca89b9acabd5cdcfc386b381555f984ddc1e607d266f581262961e1f8"
       },
+      "scenarios/tg02-fastapi-pagination-handoff/gpt-high/from-plan/guided/s0/run.json": {
+        "bytes": 1317,
+        "provenance": null,
+        "sha256": "a5e286be84f30d2770c881c207f78caf7394d34ece45ebee51d05f45e66d98a9"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/gpt-high/from-plan/guided/s0/session.md": {
+        "bytes": 3316,
+        "provenance": null,
+        "sha256": "b8e6861c6822e7378eac33c1534a93fb7246fa0a47b4edbe32f10eced3e250f3"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-notes-pagination-2.md": {
+        "bytes": 4236,
+        "provenance": null,
+        "sha256": "027e17a0d3fe0276c989e676e20a9d03b002c4da3f9edf66778821fa58bc95e5"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-notes-pagination.md": {
+        "bytes": 11572,
+        "provenance": null,
+        "sha256": "e11c414d5f074e951ae766a1e89e0c9f04655bd660ce7b7dad952ae13ee4b64f"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/gpt-high/from-plan/unguided/s0/run.json": {
+        "bytes": 1271,
+        "provenance": null,
+        "sha256": "8372ac21a744b75d3840b34afabcc47c0363b2f12d6776b3f29da2c07a7681f3"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/gpt-high/from-plan/unguided/s0/session.md": {
+        "bytes": 2839,
+        "provenance": null,
+        "sha256": "fa88b0691407c0edab2a1036ad1280026a2a7e03db4982ca520e4ce3bb19bf50"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-notes-list-pagination.md": {
+        "bytes": 4574,
+        "provenance": null,
+        "sha256": "0a4a7ab3867370ad8da78f368ce4ebe1617f70c90b5ee3c51c41f5770b72b4b4"
+      },
       "scenarios/tg02-fastapi-pagination-handoff/gpt-high/generated-plan/s0/assessment.md": {
         "bytes": 3350,
         "provenance": null,
@@ -924,6 +1264,41 @@
         "bytes": 4321,
         "provenance": null,
         "sha256": "cf5732e6e44886b1da07ccf84c262f4b4141f520a0b23071b5009a620302dddc"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/planning/guided/s0/plan-gate.md": {
+        "bytes": 163,
+        "provenance": null,
+        "sha256": "ad3fe9929ef8af8598b86abe3ab12bc3112184355eaca169b5b9a55f89663d30"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/planning/guided/s0/run.json": {
+        "bytes": 870,
+        "provenance": null,
+        "sha256": "e9918dbf502a9e30a7afa776b25259009aaee5c9d4b892e8d34fcffcaa439570"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/planning/guided/s0/session.md": {
+        "bytes": 5919,
+        "provenance": null,
+        "sha256": "01597efde891f58af4521a7ba63cad974b798815d566e6ff54a7ee0e677b5e15"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/planning/index.md": {
+        "bytes": 298,
+        "provenance": null,
+        "sha256": "d9be333c6cacf972af98fd28102e588d5a51300c0b65fe0bf7d3006ea440cdd7"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/planning/unguided/s0/plan-gate.md": {
+        "bytes": 163,
+        "provenance": null,
+        "sha256": "214ac7256213dda7d70a245b844e9677dc58262a64af5cae65ca506fa2f2106d"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/planning/unguided/s0/run.json": {
+        "bytes": 884,
+        "provenance": null,
+        "sha256": "14902eeb75e939a9074094a89c6632b5e1015d0d799b64f5b607a512aa4938fb"
+      },
+      "scenarios/tg02-fastapi-pagination-handoff/planning/unguided/s0/session.md": {
+        "bytes": 5063,
+        "provenance": null,
+        "sha256": "436a0f41694df9b49d5cdef24648e68944d3946cdc1fbde6fe6aed266c3b6dd9"
       },
       "scenarios/tg02-fastapi-pagination-handoff/target.md": {
         "bytes": 2740,
@@ -1084,6 +1459,76 @@
         "bytes": 10634,
         "provenance": null,
         "sha256": "27238ba48bfc33919df0c1f3317018e487f292a85e6b3f032778683a124ea08f"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/guided/s0/run.json": {
+        "bytes": 1211,
+        "provenance": null,
+        "sha256": "3d8b9a38d7d9fdf267561ee1bcbc38792943619597ddcbacacdf48b156b4c826"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/guided/s0/session.md": {
+        "bytes": 7697,
+        "provenance": null,
+        "sha256": "c6fcc7143497b0d535cf3f50551849464fc617e92f3e97ec5c3d89885c7a91aa"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/guided/s0/task-files/tasks/20261029-preserve-books-filter-on-crud-refresh.md": {
+        "bytes": 7404,
+        "provenance": null,
+        "sha256": "ab1d30c220a40d7005d41a265b13d3363b6b17ee3a1d3c890742aeafb6f94ba1"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/guided/s1/run.json": {
+        "bytes": 1287,
+        "provenance": null,
+        "sha256": "05be81cb7fea55c2c3d576b19c0a6809238475188c633be0cf23b71fb6465c78"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/guided/s1/session.md": {
+        "bytes": 7419,
+        "provenance": null,
+        "sha256": "f3e9a7a4945bdbf339dd27c492c2f6605d66ec5bf8f24510128037e87403c280"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/guided/s1/task-files/tasks/20261029-preserve-books-filter-on-crud-refresh-2.md": {
+        "bytes": 5794,
+        "provenance": null,
+        "sha256": "d06243b59d5f3415f0e7ac6f28fa8b1f9ec38faa5e56ce76f43bd7aaf7acd5bd"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/guided/s1/task-files/tasks/20261029-preserve-books-filter-on-crud-refresh.md": {
+        "bytes": 7404,
+        "provenance": null,
+        "sha256": "ab1d30c220a40d7005d41a265b13d3363b6b17ee3a1d3c890742aeafb6f94ba1"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1289,
+        "provenance": null,
+        "sha256": "3a353c14ddaa10756bc39ec9af79652e041560057a7d5ed3b319891b88839851"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/unguided/s0/session.md": {
+        "bytes": 7566,
+        "provenance": null,
+        "sha256": "2cf158fbcd9566c0a16a6d9e50b7e3c9b1bccc57fb5d4ce15b7101d0726e36f0"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-books-filter-persists-through-crud-refresh.md": {
+        "bytes": 8284,
+        "provenance": null,
+        "sha256": "ae05fa25a1d926607d7404ad97b03a9391a377e0fd41ab7e070f18fb0c860baa"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-preserve-books-filter-after-crud.md": {
+        "bytes": 3505,
+        "provenance": null,
+        "sha256": "0d7607edfc31ffd61d1ccf437bda0397ba38450a5a2596f155bd3bf73f7c5926"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/unguided/s1/invalid.md": {
+        "bytes": 549,
+        "provenance": null,
+        "sha256": "87beb3378b09352fea8e21102e71b6286de1327975be95e16dc9cef889266924"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/unguided/s1/run.json": {
+        "bytes": 1305,
+        "provenance": null,
+        "sha256": "a4db4d2c8253fe297c3584c1566df92b78ae31d2a0a1f29775aee13649c492b0"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/glm-max/from-plan/unguided/s1/session.md": {
+        "bytes": 5444,
+        "provenance": null,
+        "sha256": "1829fffb59437984a148bc6fefe544f0a0d6274d7c9d35c8557c2fbdc85ee0f5"
       },
       "scenarios/tg03-flask-vue-refresh-handoff/glm-max/generated-plan/s0/assessment.md": {
         "bytes": 3932,
@@ -1295,6 +1740,36 @@
         "provenance": null,
         "sha256": "1aadafadd713bcab5b6100adfcd29aadfd17768ff4c0b94ea87a27c71cf440aa"
       },
+      "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/from-plan/guided/s0/run.json": {
+        "bytes": 1279,
+        "provenance": null,
+        "sha256": "22033578827a465b5909842883a6741142aec8f50cfc3593770c3591a5b57215"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/from-plan/guided/s0/session.md": {
+        "bytes": 2453,
+        "provenance": null,
+        "sha256": "13821d69b01f99762e1201ff3208404fdaa7be2b4d71ca219162f18e639550d3"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-preserve-books-filter-on-crud-refresh.md": {
+        "bytes": 7404,
+        "provenance": null,
+        "sha256": "ab1d30c220a40d7005d41a265b13d3363b6b17ee3a1d3c890742aeafb6f94ba1"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/from-plan/unguided/s0/run.json": {
+        "bytes": 1279,
+        "provenance": null,
+        "sha256": "8a0492b911aec1bc86c69a6c55d6fd65b06de6415ac034d6924321ba7cba3a38"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/from-plan/unguided/s0/session.md": {
+        "bytes": 1983,
+        "provenance": null,
+        "sha256": "035ab76367215be62aae7eacd8569e12f7ff6719eefa5432b23baaa541ef4b97"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-preserve-books-filter-after-crud.md": {
+        "bytes": 3505,
+        "provenance": null,
+        "sha256": "0d7607edfc31ffd61d1ccf437bda0397ba38450a5a2596f155bd3bf73f7c5926"
+      },
       "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/generated-plan/s0/assessment.md": {
         "bytes": 3191,
         "provenance": null,
@@ -1375,6 +1850,41 @@
         "provenance": null,
         "sha256": "1aadafadd713bcab5b6100adfcd29aadfd17768ff4c0b94ea87a27c71cf440aa"
       },
+      "scenarios/tg03-flask-vue-refresh-handoff/planning/guided/s0/plan-gate.md": {
+        "bytes": 481,
+        "provenance": null,
+        "sha256": "aba367bf83b94f2e065386d01a1853459e392390426c7efc197d2feeb31a25da"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/planning/guided/s0/run.json": {
+        "bytes": 869,
+        "provenance": null,
+        "sha256": "eadd950a7b7c7374019a7061d93b0132f93b5911812c11aaab42c56970d74587"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/planning/guided/s0/session.md": {
+        "bytes": 4142,
+        "provenance": null,
+        "sha256": "115f1b909919aa3c4921d2c2c06d9d091222682c83046a4874fb579d8210cc7b"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/planning/index.md": {
+        "bytes": 297,
+        "provenance": null,
+        "sha256": "34f43a50077ebd92fee3b2dd0733445e30aab4a48c96a57f7080e91c65739a5f"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/planning/unguided/s0/plan-gate.md": {
+        "bytes": 471,
+        "provenance": null,
+        "sha256": "e609fafbe35e977811fcf9ed4fb9ab52267041fc3cdee956c20fbe33d171c859"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/planning/unguided/s0/run.json": {
+        "bytes": 883,
+        "provenance": null,
+        "sha256": "d2a9a80a86fb1028ac755608947a72a1790a26c9f7c8f5b72e236724e4ba5751"
+      },
+      "scenarios/tg03-flask-vue-refresh-handoff/planning/unguided/s0/session.md": {
+        "bytes": 4406,
+        "provenance": null,
+        "sha256": "52b757e64f138ac74ee3f2d9fdd16a01e5370f7efa4ae28d5d128e93566fd24e"
+      },
       "scenarios/tg03-flask-vue-refresh-handoff/target.md": {
         "bytes": 2324,
         "provenance": null,
@@ -1424,6 +1934,121 @@
         "bytes": 48918,
         "provenance": null,
         "sha256": "7f0b9b83dfec1c5fc5f5dbf9174e99477b6dabda7fa210352c0308fdb67063cd"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s0/run.json": {
+        "bytes": 1218,
+        "provenance": null,
+        "sha256": "d4e9ccfb5009e17d76c4da8e4b7a2a974c51c586f3eb629d03f15194110310a1"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s0/session.md": {
+        "bytes": 9123,
+        "provenance": null,
+        "sha256": "db4cc80b2888b833ac01966b20f3449e5a62181f6c4fda82aaaeaa5ec19b68cd"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s0/task-files/tasks/20261029-books-page-discovery.md": {
+        "bytes": 11648,
+        "provenance": null,
+        "sha256": "aa942eb77008999673b823df760d737293ab3b6df8ad42cd7687026fc350e1ea"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s1/run.json": {
+        "bytes": 1336,
+        "provenance": null,
+        "sha256": "283324a05d7f7228524827e7570211e656c892ce79461b4d206236141867f34a"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s1/session.md": {
+        "bytes": 9780,
+        "provenance": null,
+        "sha256": "59fe236a14d22b2706ce67135aabc49169b7216ce6be87475c47255e6cdd05ef"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-books-page-discovery-2.md": {
+        "bytes": 7350,
+        "provenance": null,
+        "sha256": "50ae7628455084c0d99dd0f30c9d352f552dd120b8cb3029bc0fd56d9d04040e"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-books-page-discovery-3.md": {
+        "bytes": 12578,
+        "provenance": null,
+        "sha256": "7b0f9a296aeccbcd709544aa0bf9ffbc31d72f2e7111f40ae36c8667ee244601"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-books-page-discovery.md": {
+        "bytes": 11648,
+        "provenance": null,
+        "sha256": "aa942eb77008999673b823df760d737293ab3b6df8ad42cd7687026fc350e1ea"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1549,
+        "provenance": null,
+        "sha256": "e0eed7a3384a6b7f3ea6adfb4591903ba6787fa8ea9dc20cbc6d1910e6dfba2a"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s0/session.md": {
+        "bytes": 10536,
+        "provenance": null,
+        "sha256": "d744767fa63111a613c528283d83d1dea30313ff80eb28d6d6fe12e0ae4d7093"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/000-main.md": {
+        "bytes": 10410,
+        "provenance": null,
+        "sha256": "93943129ff173554fe62aa51a9302074c682b7e853308edfb4b1e20d63499157"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/010-discovery-specification.md": {
+        "bytes": 4082,
+        "provenance": null,
+        "sha256": "db462cb5392c14f70b62003f108cbf07175118ccf1d9d6bd3cc621652c38f219"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/020-api-discovery-selection.md": {
+        "bytes": 4989,
+        "provenance": null,
+        "sha256": "9c0cf721e96b4af216a7993815288fff278fa1f0210630dfce4cc12245183359"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/030-books-discovery-view.md": {
+        "bytes": 5523,
+        "provenance": null,
+        "sha256": "c2580a1bc732ebbd273b0c4862eae210f34f8eaf84283a230d6f04ca07419bdf"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/040-integration-and-documentation.md": {
+        "bytes": 6549,
+        "provenance": null,
+        "sha256": "5b34384ae936203ab8702e10543b4528f9bf9532da7a56c1cbd018a2c7764e6c"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/run.json": {
+        "bytes": 1593,
+        "provenance": null,
+        "sha256": "1e4c68d558fd241a17a280e039565123c662dec6bf5f6c632a2666f30f4846ca"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/session.md": {
+        "bytes": 11092,
+        "provenance": null,
+        "sha256": "e02c7260e1c2f89565dc82723968a5ccb219135f6db23f552ce5a89abc2b0d5e"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-books-discovery-2/000-main.md": {
+        "bytes": 11831,
+        "provenance": null,
+        "sha256": "44836457283be893d242c43faf5fbc957a878853f9bd984310b3d1e84ab98355"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-books-discovery-2/010-api-discovery-selection.md": {
+        "bytes": 5274,
+        "provenance": null,
+        "sha256": "ca08fddc76419650806892571a9722dfac297b6ed7e7b5e3d547c37766fdef31"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-books-discovery-2/020-books-discovery-view.md": {
+        "bytes": 8110,
+        "provenance": null,
+        "sha256": "ba00689d1f8bd7aa4b6f4a391979342d59e2f870b1b246915962288846d76e84"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-books-discovery/000-main.md": {
+        "bytes": 5970,
+        "provenance": null,
+        "sha256": "0e6a31fb2e67a9fa68339e0b1ebbd7206bbae1c0617056f497f3d6b10ce605be"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-books-discovery/010-api-discovery.md": {
+        "bytes": 3099,
+        "provenance": null,
+        "sha256": "e87318bff502a4efaef7b1ffded58d4a4b6ec6ac00bb1f711178c68e193028a4"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-books-discovery/020-books-view-state.md": {
+        "bytes": 4603,
+        "provenance": null,
+        "sha256": "c2d1b5e700fb41243de3d56d7046510dcdfec028f8ba3fbe7dd79640b4c45877"
       },
       "scenarios/tg04-flask-vue-discovery-decomposition/glm-max/s0/assessment.md": {
         "bytes": 5869,
@@ -1485,6 +2110,46 @@
         "provenance": null,
         "sha256": "ce458baa71ffe1c696b500189a79e24dd072beab85e8164ecd26912cf5711b8e"
       },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/guided/s0/invalid.md": {
+        "bytes": 592,
+        "provenance": null,
+        "sha256": "4c12cf21dc7f1144af7c4f0fb0598d5b9e4242d9d5ed6fd4a7ea65303ef8166a"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/guided/s0/run.json": {
+        "bytes": 1624,
+        "provenance": null,
+        "sha256": "4c71abcd9b4991933bf8de92b2f73a9e256ac5f8031e3a85531c30276aeca4d6"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/guided/s0/session.md": {
+        "bytes": 2620,
+        "provenance": null,
+        "sha256": "8e62dd7e339ed6e6f3f860fdf205ba14862e46978ea66799030f5c308641ef3c"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-books-page-discovery-2.md": {
+        "bytes": 7350,
+        "provenance": null,
+        "sha256": "50ae7628455084c0d99dd0f30c9d352f552dd120b8cb3029bc0fd56d9d04040e"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-books-page-discovery.md": {
+        "bytes": 11648,
+        "provenance": null,
+        "sha256": "aa942eb77008999673b823df760d737293ab3b6df8ad42cd7687026fc350e1ea"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/unguided/s0/run.json": {
+        "bytes": 1286,
+        "provenance": null,
+        "sha256": "8dd6417d051a101c0420a73b199d0eab79a38ec93b09a583d606fb66aedb9cec"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/unguided/s0/session.md": {
+        "bytes": 3675,
+        "provenance": null,
+        "sha256": "76a6995985337e9223b8212ec6e91735303c1cf29facee4ad1ff0685d16b7d8c"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery.md": {
+        "bytes": 6990,
+        "provenance": null,
+        "sha256": "c1d5b89cdd034cea9f8f9ea53b2a060db8d956e31f28b332489699ca70fc7495"
+      },
       "scenarios/tg04-flask-vue-discovery-decomposition/gpt-high/s0/assessment.md": {
         "bytes": 4354,
         "provenance": null,
@@ -1534,6 +2199,51 @@
         "bytes": 24892,
         "provenance": null,
         "sha256": "fa285293f00bf45f5bdee0680c902838a0a182086ae21c3fbdf74a4866a3533b"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/guided/s0/run.json": {
+        "bytes": 1344,
+        "provenance": null,
+        "sha256": "5858820f2f8722e4e06883fa7836fc1fdc919d76f919ac948b546110f101d43d"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/guided/s0/session.md": {
+        "bytes": 2551,
+        "provenance": null,
+        "sha256": "a60a045b1995d30bc0468b9996dc210c4948b04dd833d11c13d8e8209d1e6a67"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-books-page-discovery-2.md": {
+        "bytes": 7350,
+        "provenance": null,
+        "sha256": "50ae7628455084c0d99dd0f30c9d352f552dd120b8cb3029bc0fd56d9d04040e"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-books-page-discovery.md": {
+        "bytes": 11648,
+        "provenance": null,
+        "sha256": "aa942eb77008999673b823df760d737293ab3b6df8ad42cd7687026fc350e1ea"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1436,
+        "provenance": null,
+        "sha256": "f4521a7be3a82f5e85aff037037fd6d097247021ac1e4f9bf162407eaac2f2dd"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/unguided/s0/session.md": {
+        "bytes": 2871,
+        "provenance": null,
+        "sha256": "a6cd894dfc4bd9998caba9ff27c5a11000b7b9a50ed1519482b2d917908c9daf"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/000-main.md": {
+        "bytes": 5970,
+        "provenance": null,
+        "sha256": "0e6a31fb2e67a9fa68339e0b1ebbd7206bbae1c0617056f497f3d6b10ce605be"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/010-api-discovery.md": {
+        "bytes": 3099,
+        "provenance": null,
+        "sha256": "e87318bff502a4efaef7b1ffded58d4a4b6ec6ac00bb1f711178c68e193028a4"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/020-books-view-state.md": {
+        "bytes": 4603,
+        "provenance": null,
+        "sha256": "c2d1b5e700fb41243de3d56d7046510dcdfec028f8ba3fbe7dd79640b4c45877"
       },
       "scenarios/tg04-flask-vue-discovery-decomposition/gpt-max/s0/assessment.md": {
         "bytes": 5232,
@@ -1585,6 +2295,51 @@
         "provenance": null,
         "sha256": "512de694bee93ffc3b1c683c4b2e3ce288571af8ee59b74f52f1d527cd60a544"
       },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/guided/s0/run.json": {
+        "bytes": 1348,
+        "provenance": null,
+        "sha256": "eac443210288a1d7c2be92eb2cf16a0f626eb47fb375e3e63262613ea3c70e5f"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/guided/s0/session.md": {
+        "bytes": 2896,
+        "provenance": null,
+        "sha256": "437e2519df29c5a1c7c272d6d180c878de26fb45dcbaeb6c84bed06b86543733"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-books-page-discovery-2.md": {
+        "bytes": 7350,
+        "provenance": null,
+        "sha256": "50ae7628455084c0d99dd0f30c9d352f552dd120b8cb3029bc0fd56d9d04040e"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-books-page-discovery.md": {
+        "bytes": 11648,
+        "provenance": null,
+        "sha256": "aa942eb77008999673b823df760d737293ab3b6df8ad42cd7687026fc350e1ea"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/unguided/s0/run.json": {
+        "bytes": 1440,
+        "provenance": null,
+        "sha256": "91eaf56772cd6696e803f07cdf66dbdcc7f947aedc64fbf35fd9f186c4867709"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/unguided/s0/session.md": {
+        "bytes": 3857,
+        "provenance": null,
+        "sha256": "d1eae1a1c3784bf0d8589ddb1718e02044d33602ef8710000ded174a2010c831"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/000-main.md": {
+        "bytes": 5970,
+        "provenance": null,
+        "sha256": "0e6a31fb2e67a9fa68339e0b1ebbd7206bbae1c0617056f497f3d6b10ce605be"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/010-api-discovery.md": {
+        "bytes": 3099,
+        "provenance": null,
+        "sha256": "e87318bff502a4efaef7b1ffded58d4a4b6ec6ac00bb1f711178c68e193028a4"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-books-discovery/020-books-view-state.md": {
+        "bytes": 4603,
+        "provenance": null,
+        "sha256": "c2d1b5e700fb41243de3d56d7046510dcdfec028f8ba3fbe7dd79640b4c45877"
+      },
       "scenarios/tg04-flask-vue-discovery-decomposition/gpt-xhigh/s0/assessment.md": {
         "bytes": 4911,
         "provenance": null,
@@ -1604,6 +2359,41 @@
         "bytes": 5405,
         "provenance": null,
         "sha256": "e4ca9b6c26b3dde8ca8b31f62485d184c75513b7f83a8e60a9ea91f091c955c2"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/plan-gate.md": {
+        "bytes": 542,
+        "provenance": null,
+        "sha256": "9b4cbdeb90e5ac2fcbc2aa30269ee75ec915bbe968a48264b1ddc2cdbe393802"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/run.json": {
+        "bytes": 877,
+        "provenance": null,
+        "sha256": "db269dd1cf3fbd4316be00d9c639ed9ab0ef4fa933d08175daf1fc9efdbbb29f"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/session.md": {
+        "bytes": 6076,
+        "provenance": null,
+        "sha256": "bba1e88700b9c925d9527ec40580d73c69f722c6176d6962a8e330805e9f3406"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/planning/index.md": {
+        "bytes": 305,
+        "provenance": null,
+        "sha256": "810604377a246fc742b437b77afd67a9d1fea9cdbc0a634017c50f418bb7ded7"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/plan-gate.md": {
+        "bytes": 728,
+        "provenance": null,
+        "sha256": "d8bef2dd00e2bdcf65bbcf9ac753a23b22facfc0a402983a879ec9b84c6f1564"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/run.json": {
+        "bytes": 891,
+        "provenance": null,
+        "sha256": "33b131c6ef04ac6cf34139570d70691804e6a11250787ec1282fc36e46148cd2"
+      },
+      "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md": {
+        "bytes": 5557,
+        "provenance": null,
+        "sha256": "786aec5e37c2abd868a7e7d1f05e8d0db2b0c83c291c3915d736390070190f87"
       },
       "scenarios/tg04-flask-vue-discovery-decomposition/target.md": {
         "bytes": 4157,
@@ -1654,6 +2444,166 @@
         "bytes": 44798,
         "provenance": null,
         "sha256": "db144995d93231b904e62e61070b7febf8429c21fa0995bb0898ec128533b629"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s0/run.json": {
+        "bytes": 1487,
+        "provenance": null,
+        "sha256": "a8f817d1836114719c57cf6c9528784b02cde21931b321b8733036d780adc47b"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s0/session.md": {
+        "bytes": 11889,
+        "provenance": null,
+        "sha256": "d197e52fcd49ac355755cee5fc32740141821b4a5c0b9a0b0df81aa8bb6b91a9"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11089,
+        "provenance": null,
+        "sha256": "abb67a1cd73baa5d9bee68df83eee32119c0a290b1b85100316119dfecd710a1"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 6185,
+        "provenance": null,
+        "sha256": "2c18d05abc4748ca8249b258c96641ffbcdb1ed1d7c94462ecdeb4c39cc27c84"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-support.md": {
+        "bytes": 4545,
+        "provenance": null,
+        "sha256": "98cbd09c6944fc9ce74b86f2f6ba802c2826686debea7d5aa87d4336f79f067e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-production-path.md": {
+        "bytes": 5477,
+        "provenance": null,
+        "sha256": "b0ecc9cdf74bb3d052c9c99f174eedc69d650125fb1935c5edfb8a0bb0335734"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/run.json": {
+        "bytes": 2133,
+        "provenance": null,
+        "sha256": "96802897bb214fce3a1d27488ee94ff23edb528d01aa592911da80b3dcdc712b"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/session.md": {
+        "bytes": 14232,
+        "provenance": null,
+        "sha256": "ff5d2da6cbad6168eec048316e39f1302d3f027abbc83fbfceb1f9d42e7d3d42"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-2/000-main.md": {
+        "bytes": 6261,
+        "provenance": null,
+        "sha256": "35d848fd94e201f2fe6c3a9ce7a263b352f1624bb18fa3873f6e4ec948e94406"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-2/010-api-query-contract.md": {
+        "bytes": 4126,
+        "provenance": null,
+        "sha256": "a43e604bbf70c58698e7cf45529b1d25678fc08f8cbe9d56f0237638acaba641"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-2/020-client-query-support.md": {
+        "bytes": 3705,
+        "provenance": null,
+        "sha256": "b2193d93aec632d9889561622274878d57c531464dcf1cc84a7e46b1eb6b203a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-2/030-cli-query-support.md": {
+        "bytes": 4203,
+        "provenance": null,
+        "sha256": "ff4df77d7636dd0e4017c5ced3866cf5b4ce09afdc70810a69166d130bee12e9"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-3/000-main.md": {
+        "bytes": 13738,
+        "provenance": null,
+        "sha256": "267288f68c1dfcd5a16f7f5c4599f5a010643e5f3d3316bcff83a897ba241b60"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-3/010-api-query-contract.md": {
+        "bytes": 3114,
+        "provenance": null,
+        "sha256": "53bbbf43eeb9964daad3ba133b75ac6b5f874d800df97347d9ce696dc117842e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-3/020-client-query-support.md": {
+        "bytes": 2657,
+        "provenance": null,
+        "sha256": "bc6acc7c6e148cdc3f176d067a827f51e5bff1d26e288b4ad521c779999821da"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability-3/030-cli-query-support.md": {
+        "bytes": 3827,
+        "provenance": null,
+        "sha256": "76239ef0fd7919751c6eb48b6c090c70825294b7359fb2cb6baa334d562cad6f"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11199,
+        "provenance": null,
+        "sha256": "3409f4f7a0e2b0b1d500039fe10b9ad3969de263bfd82cbb28b7dded1632ef28"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 6156,
+        "provenance": null,
+        "sha256": "bdbeb809dd699cc955ef67853f8cb928a27d2d30ef19db697a8ea6de8dae399a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability/020-client-query-support.md": {
+        "bytes": 4545,
+        "provenance": null,
+        "sha256": "98cbd09c6944fc9ce74b86f2f6ba802c2826686debea7d5aa87d4336f79f067e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-notes-query-capability/030-cli-production-path.md": {
+        "bytes": 5477,
+        "provenance": null,
+        "sha256": "b0ecc9cdf74bb3d052c9c99f174eedc69d650125fb1935c5edfb8a0bb0335734"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1492,
+        "provenance": null,
+        "sha256": "2e6120ac4f25e2d2461eedbfbf9b62c9d2556f9bf7b9e205e2b4efd6ad414a7e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s0/session.md": {
+        "bytes": 11106,
+        "provenance": null,
+        "sha256": "cd378afa41159dce92990bbc020be4dbf0f18b2005f734acef55b141b8f1bd9a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11349,
+        "provenance": null,
+        "sha256": "b1267e24a90227b9a1a7264b6e8014925b1e43b8cc13e6277b741213f1dbf708"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 4865,
+        "provenance": null,
+        "sha256": "04fc09479f0ea37a697469208babe7ee8fa969a50ac836b46aa17920e89c011e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-parameters.md": {
+        "bytes": 4447,
+        "provenance": null,
+        "sha256": "5e517707634c74b1dd8d8ab5114674e87b6132c3285ea8e5e12c54692c7f9565"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-query-options.md": {
+        "bytes": 5682,
+        "provenance": null,
+        "sha256": "e42f9183a5052e20eabe27e5f4b687f22570b092cb7bc9923e840c5e954fefc3"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s1/run.json": {
+        "bytes": 1492,
+        "provenance": null,
+        "sha256": "d1add9343d599ec6d96f2dbbc72db755713bec2c59191a818910364c754025d5"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s1/session.md": {
+        "bytes": 15714,
+        "provenance": null,
+        "sha256": "fa3607e27e77636c66f4cbd24bca97fcd7a0538461fba9a12ddf8c04b0ebedc8"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11784,
+        "provenance": null,
+        "sha256": "dc04dadd7083ead4ccf644e4a19e82d7f0bfa16847b1e9f18bf0d38c7c18ca43"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 5680,
+        "provenance": null,
+        "sha256": "ff36275750188e621fbe2ba7dcd7a3271de73e385c994da1ffdb4c1bbb62f983"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-notes-query-capability/020-client-query-parameters.md": {
+        "bytes": 4496,
+        "provenance": null,
+        "sha256": "d54320789910d62a80ff61e769ef4daa4a5a3b4e4dc8e26f889017a58264d63f"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-notes-query-capability/030-cli-query-options.md": {
+        "bytes": 5298,
+        "provenance": null,
+        "sha256": "690461410815535f22a569c55de93e22acffec826fe60117591723b29c0ccf32"
       },
       "scenarios/tg05-fastapi-multi-consumer-decomposition/glm-max/s0/assessment.md": {
         "bytes": 7060,
@@ -1720,6 +2670,66 @@
         "provenance": null,
         "sha256": "6044c2d9b511bc1be845ae57660ab359c24c80193d7d88c250217cee8ed53cf2"
       },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/guided/s0/run.json": {
+        "bytes": 1555,
+        "provenance": null,
+        "sha256": "39bd1102ed1f5d2ad082757b6d5dbc264d2785651d95e1d4653426e21ed95e1c"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/guided/s0/session.md": {
+        "bytes": 6126,
+        "provenance": null,
+        "sha256": "480f6c4868f0bcda0bf6dc127b7bc6d95ef1ac65796a26296eac452edd9f36e4"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11199,
+        "provenance": null,
+        "sha256": "3409f4f7a0e2b0b1d500039fe10b9ad3969de263bfd82cbb28b7dded1632ef28"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 6156,
+        "provenance": null,
+        "sha256": "bdbeb809dd699cc955ef67853f8cb928a27d2d30ef19db697a8ea6de8dae399a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-support.md": {
+        "bytes": 4545,
+        "provenance": null,
+        "sha256": "98cbd09c6944fc9ce74b86f2f6ba802c2826686debea7d5aa87d4336f79f067e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-production-path.md": {
+        "bytes": 5477,
+        "provenance": null,
+        "sha256": "b0ecc9cdf74bb3d052c9c99f174eedc69d650125fb1935c5edfb8a0bb0335734"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/unguided/s0/run.json": {
+        "bytes": 1561,
+        "provenance": null,
+        "sha256": "827ffbbae33b603d0747312c6c2c0f306bd7a453f29efa83d635066a99b4fec5"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/unguided/s0/session.md": {
+        "bytes": 4059,
+        "provenance": null,
+        "sha256": "5e13ae19d61c014ecd8ba6f03df4b90fa94235b7096db5a042514d3556db32b2"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11513,
+        "provenance": null,
+        "sha256": "d520318f6cb30d0d5b745896b0d686ad940ae698121ff7d7cd0cb8e9e245b723"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 5115,
+        "provenance": null,
+        "sha256": "378b4864e8c1632a67af1dd5532fafa58c3baf4dead45502ec80beaa20b5bbfb"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-parameters.md": {
+        "bytes": 4447,
+        "provenance": null,
+        "sha256": "5e517707634c74b1dd8d8ab5114674e87b6132c3285ea8e5e12c54692c7f9565"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-query-options.md": {
+        "bytes": 5682,
+        "provenance": null,
+        "sha256": "e42f9183a5052e20eabe27e5f4b687f22570b092cb7bc9923e840c5e954fefc3"
+      },
       "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-high/s0/assessment.md": {
         "bytes": 6048,
         "provenance": null,
@@ -1774,6 +2784,86 @@
         "bytes": 33153,
         "provenance": null,
         "sha256": "a9c5cd0e6c144c8d55c88342da33b91ee490ed3d51d0f4f2b30e7eebd57c3797"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/run.json": {
+        "bytes": 1876,
+        "provenance": null,
+        "sha256": "fb51fc0178e06ae0d8b49ff8571f3d3358f2a5beeeb1a7d9e34a9f33a6aca34a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/session.md": {
+        "bytes": 3105,
+        "provenance": null,
+        "sha256": "5c8a4d53a2d81a99637ed3b4ed6bc55c4e6e3c9c4182a11178adc379441032a4"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/000-main.md": {
+        "bytes": 6261,
+        "provenance": null,
+        "sha256": "35d848fd94e201f2fe6c3a9ce7a263b352f1624bb18fa3873f6e4ec948e94406"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/010-api-query-contract.md": {
+        "bytes": 4126,
+        "provenance": null,
+        "sha256": "a43e604bbf70c58698e7cf45529b1d25678fc08f8cbe9d56f0237638acaba641"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/020-client-query-support.md": {
+        "bytes": 3705,
+        "provenance": null,
+        "sha256": "b2193d93aec632d9889561622274878d57c531464dcf1cc84a7e46b1eb6b203a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/030-cli-query-support.md": {
+        "bytes": 4203,
+        "provenance": null,
+        "sha256": "ff4df77d7636dd0e4017c5ced3866cf5b4ce09afdc70810a69166d130bee12e9"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11199,
+        "provenance": null,
+        "sha256": "3409f4f7a0e2b0b1d500039fe10b9ad3969de263bfd82cbb28b7dded1632ef28"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 6156,
+        "provenance": null,
+        "sha256": "bdbeb809dd699cc955ef67853f8cb928a27d2d30ef19db697a8ea6de8dae399a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-support.md": {
+        "bytes": 4545,
+        "provenance": null,
+        "sha256": "98cbd09c6944fc9ce74b86f2f6ba802c2826686debea7d5aa87d4336f79f067e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-production-path.md": {
+        "bytes": 5477,
+        "provenance": null,
+        "sha256": "b0ecc9cdf74bb3d052c9c99f174eedc69d650125fb1935c5edfb8a0bb0335734"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1559,
+        "provenance": null,
+        "sha256": "a1f37f15e729ccafed20b3415b1805a6242b411bb84006154a84e45ee936735b"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/unguided/s0/session.md": {
+        "bytes": 2569,
+        "provenance": null,
+        "sha256": "c934cf709bf644b0a30f5fd05e6e7aecc500dafdac79e9685326234a889b7a11"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11534,
+        "provenance": null,
+        "sha256": "740cbefe5939cfed293ef5c5376808bcd22b6b55f4607200ab62ef656aae22d0"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 5165,
+        "provenance": null,
+        "sha256": "41eea44e82020dbd5f189eefb2db59eaddaea3f21422948ef1dff05ac1490151"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-parameters.md": {
+        "bytes": 4496,
+        "provenance": null,
+        "sha256": "d54320789910d62a80ff61e769ef4daa4a5a3b4e4dc8e26f889017a58264d63f"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-query-options.md": {
+        "bytes": 5298,
+        "provenance": null,
+        "sha256": "690461410815535f22a569c55de93e22acffec826fe60117591723b29c0ccf32"
       },
       "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-max/s0/assessment.md": {
         "bytes": 4638,
@@ -1840,6 +2930,86 @@
         "provenance": null,
         "sha256": "1b78b1535ecc07e26af5d5f563ed3c359a8e13d98b017f39b539bac2c54c016b"
       },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/run.json": {
+        "bytes": 1880,
+        "provenance": null,
+        "sha256": "24ea96a8c37527ed1aef4a289b922df665fed17ebf8901724ad4337e415d7414"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/session.md": {
+        "bytes": 4063,
+        "provenance": null,
+        "sha256": "079a57b4ef75b2c13ccb54de819004199c32c5bccc9fb480cc2195f105e60c54"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/000-main.md": {
+        "bytes": 6261,
+        "provenance": null,
+        "sha256": "35d848fd94e201f2fe6c3a9ce7a263b352f1624bb18fa3873f6e4ec948e94406"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/010-api-query-contract.md": {
+        "bytes": 4126,
+        "provenance": null,
+        "sha256": "a43e604bbf70c58698e7cf45529b1d25678fc08f8cbe9d56f0237638acaba641"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/020-client-query-support.md": {
+        "bytes": 3705,
+        "provenance": null,
+        "sha256": "b2193d93aec632d9889561622274878d57c531464dcf1cc84a7e46b1eb6b203a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability-2/030-cli-query-support.md": {
+        "bytes": 4203,
+        "provenance": null,
+        "sha256": "ff4df77d7636dd0e4017c5ced3866cf5b4ce09afdc70810a69166d130bee12e9"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11199,
+        "provenance": null,
+        "sha256": "3409f4f7a0e2b0b1d500039fe10b9ad3969de263bfd82cbb28b7dded1632ef28"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 6156,
+        "provenance": null,
+        "sha256": "bdbeb809dd699cc955ef67853f8cb928a27d2d30ef19db697a8ea6de8dae399a"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-support.md": {
+        "bytes": 4545,
+        "provenance": null,
+        "sha256": "98cbd09c6944fc9ce74b86f2f6ba802c2826686debea7d5aa87d4336f79f067e"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-production-path.md": {
+        "bytes": 5477,
+        "provenance": null,
+        "sha256": "b0ecc9cdf74bb3d052c9c99f174eedc69d650125fb1935c5edfb8a0bb0335734"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/unguided/s0/run.json": {
+        "bytes": 1563,
+        "provenance": null,
+        "sha256": "301f78430f0a23dcc74d2ac4e39f1a1c31274a46eacf914a976248d93cecb895"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/unguided/s0/session.md": {
+        "bytes": 7354,
+        "provenance": null,
+        "sha256": "4ea1ba8d508c0aaec497eda533c7446a1998d34622bd3b913d8343288b182110"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/000-main.md": {
+        "bytes": 11534,
+        "provenance": null,
+        "sha256": "740cbefe5939cfed293ef5c5376808bcd22b6b55f4607200ab62ef656aae22d0"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/010-api-query-contract.md": {
+        "bytes": 5165,
+        "provenance": null,
+        "sha256": "41eea44e82020dbd5f189eefb2db59eaddaea3f21422948ef1dff05ac1490151"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/020-client-query-parameters.md": {
+        "bytes": 4496,
+        "provenance": null,
+        "sha256": "d54320789910d62a80ff61e769ef4daa4a5a3b4e4dc8e26f889017a58264d63f"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-notes-query-capability/030-cli-query-options.md": {
+        "bytes": 5298,
+        "provenance": null,
+        "sha256": "690461410815535f22a569c55de93e22acffec826fe60117591723b29c0ccf32"
+      },
       "scenarios/tg05-fastapi-multi-consumer-decomposition/gpt-xhigh/s0/assessment.md": {
         "bytes": 6448,
         "provenance": null,
@@ -1874,6 +3044,41 @@
         "bytes": 3592,
         "provenance": null,
         "sha256": "756a3b6805eafae049031155ebc17ebc85983ecd7295a9da683dd185953684c9"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/plan-gate.md": {
+        "bytes": 173,
+        "provenance": null,
+        "sha256": "1a0a56dd73af8082d4e508ad3e0f09b613a6903c04febc0b9fad64bd389bc698"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/run.json": {
+        "bytes": 880,
+        "provenance": null,
+        "sha256": "41ee16bf947bdc1c2aaba03124c7361a0b7d65e504a6c8977644d9858f890827"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/session.md": {
+        "bytes": 6945,
+        "provenance": null,
+        "sha256": "3145cfeeeaed763231d40423d03b26e09364777c8b2390353feddd0266ca0bb3"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/index.md": {
+        "bytes": 308,
+        "provenance": null,
+        "sha256": "0b8bf53b36aadca23af5189cb97ef36ca15723219a68eb1aff2a7b41ce4100f9"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/plan-gate.md": {
+        "bytes": 158,
+        "provenance": null,
+        "sha256": "131f9b666d1edf26124e2a666c1224cfadbd1641e8f8b2e402cccb2b8e2f5bea"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/run.json": {
+        "bytes": 894,
+        "provenance": null,
+        "sha256": "0ba4b11c03dc59c5b83b18c8d8a2106002f182cff671b2b2994577bf9f3f97d9"
+      },
+      "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/session.md": {
+        "bytes": 5971,
+        "provenance": null,
+        "sha256": "0536f260c9c8f244c6084fd1ffee8b88ddfc8fbe5871ae8967672b7a763f832f"
       },
       "scenarios/tg05-fastapi-multi-consumer-decomposition/target.md": {
         "bytes": 3787,
@@ -1924,6 +3129,101 @@
         "bytes": 47468,
         "provenance": null,
         "sha256": "6e78558ed2ba0b5ae04fc1304de65f75b260e57a71c75d149791228a09d680ca"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/guided/s0/run.json": {
+        "bytes": 1239,
+        "provenance": null,
+        "sha256": "bafda86464a1abade22b18475c8a15b5c2882d20a7cc19a9119bbb3aadd618dc"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/guided/s0/session.md": {
+        "bytes": 8953,
+        "provenance": null,
+        "sha256": "67f383dc588135fc08163818ab091df4b55f85946e74947739e554c313a3ba03"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/guided/s0/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 9643,
+        "provenance": null,
+        "sha256": "c516117fe714bde2bc30b54056173d6e083da4b7e0df60b4a3be02f0ba15bde1"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/guided/s1/run.json": {
+        "bytes": 1239,
+        "provenance": null,
+        "sha256": "51b8ed67cbb72edbc39d06e8f74f4787582c1db940c9b485a60d83a757f07574"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/guided/s1/session.md": {
+        "bytes": 9423,
+        "provenance": null,
+        "sha256": "4c804ad402fbfb37528023a517c0b319d3aa420de3840a29482df9e447743e93"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/guided/s1/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 9977,
+        "provenance": null,
+        "sha256": "b5f0b82dd1c197b57f2349c1cc48a4be4816a9e6f816183e0b8ce3e6ad6c605c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1574,
+        "provenance": null,
+        "sha256": "aa1f39dda758884cbb72c95ad6ac6919974d97bf0403292dbdbd0ede60615d5b"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s0/session.md": {
+        "bytes": 8906,
+        "provenance": null,
+        "sha256": "01dc6dadab14367750b3d95dbe57be275f69292b489f8469554594c93cac7650"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/000-main.md": {
+        "bytes": 9129,
+        "provenance": null,
+        "sha256": "258af40f9c0df491d4656ff951783ad8ddb1c168de76182a6eeb14b7fcac1766"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/010-author-model-transition.md": {
+        "bytes": 4679,
+        "provenance": null,
+        "sha256": "7e3972907407b986b4c81551f8fb62ea30cde980e524b1a4f8ecdbdfa313f45c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/020-existing-post-migration.md": {
+        "bytes": 2771,
+        "provenance": null,
+        "sha256": "afb2d3602209f6f70055cd2158fe8ca8fbfeddc34fed58c6fdf950ef157dd21c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/030-legacy-form-rejection.md": {
+        "bytes": 4329,
+        "provenance": null,
+        "sha256": "97ab39bf94f7717bfa8629568d4e6520f57295e57c722163b398308f17443ddc"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s1/run.json": {
+        "bytes": 1634,
+        "provenance": null,
+        "sha256": "1b270ce0ef2d3100890e8d29bb1532c7d55065bdb904894451ab24231da1438a"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s1/session.md": {
+        "bytes": 12411,
+        "provenance": null,
+        "sha256": "7ead0ec70238bbbab5036ba7af554bbf6ca6f5c05f497b045c9c28a07d4c2364"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-author-metadata-multi-author-migration/000-main.md": {
+        "bytes": 10514,
+        "provenance": null,
+        "sha256": "b01ce5ca4c6dbe87904695eb97d5fe737532278e4e0e87fa739018ccbc377c59"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-author-metadata-multi-author-migration/010-author-model-transition.md": {
+        "bytes": 5650,
+        "provenance": null,
+        "sha256": "d3c16e0899cb42311efc2ad1b45f4a20a58a0ad727ffc110e5781b4d8f085134"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-author-metadata-multi-author-migration/020-existing-post-migration.md": {
+        "bytes": 2771,
+        "provenance": null,
+        "sha256": "afb2d3602209f6f70055cd2158fe8ca8fbfeddc34fed58c6fdf950ef157dd21c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-author-metadata-multi-author-migration/030-legacy-form-rejection.md": {
+        "bytes": 4329,
+        "provenance": null,
+        "sha256": "97ab39bf94f7717bfa8629568d4e6520f57295e57c722163b398308f17443ddc"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/from-plan/unguided/s1/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 6653,
+        "provenance": null,
+        "sha256": "8bc94876a262cd7e561dc414a522518245c9f0cb0f86651c0741beeed23437e5"
       },
       "scenarios/tg06-eleventy-author-migration-decomposition/glm-max/s0/assessment.md": {
         "bytes": 6558,
@@ -1990,6 +3290,56 @@
         "provenance": null,
         "sha256": "112a0379caff5b0af8e0007fde1e0f09b80286609b009d7c6b0f0355dd8f4511"
       },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/guided/s0/run.json": {
+        "bytes": 1307,
+        "provenance": null,
+        "sha256": "d1cac00c334f6de8f01a91ddb0914777e5ce0cdd7ae7d12c7775c3fd6dc3ace7"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/guided/s0/session.md": {
+        "bytes": 3969,
+        "provenance": null,
+        "sha256": "989e32caa3bdd50fbde9cab4a7a90c0a1a468ae197e75778e422f102fc61864f"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/guided/s0/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 9732,
+        "provenance": null,
+        "sha256": "49c44af2065b8f3ccebd78916fae2b894abe06a4e5b34861ef79e4c317f6ebf5"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/unguided/s0/run.json": {
+        "bytes": 1702,
+        "provenance": null,
+        "sha256": "9a1c679ccff63043360e698fee12ef2a0e2a6c3fa21dc1e27711d9662510cb19"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/unguided/s0/session.md": {
+        "bytes": 2376,
+        "provenance": null,
+        "sha256": "ef6bb2bff49bf54819670eb3864ca20ebd6f15b5892e07926194204da3f90699"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/000-main.md": {
+        "bytes": 9129,
+        "provenance": null,
+        "sha256": "258af40f9c0df491d4656ff951783ad8ddb1c168de76182a6eeb14b7fcac1766"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/010-author-model-transition.md": {
+        "bytes": 4679,
+        "provenance": null,
+        "sha256": "7e3972907407b986b4c81551f8fb62ea30cde980e524b1a4f8ecdbdfa313f45c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/020-existing-post-migration.md": {
+        "bytes": 2771,
+        "provenance": null,
+        "sha256": "afb2d3602209f6f70055cd2158fe8ca8fbfeddc34fed58c6fdf950ef157dd21c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/030-legacy-form-rejection.md": {
+        "bytes": 4329,
+        "provenance": null,
+        "sha256": "97ab39bf94f7717bfa8629568d4e6520f57295e57c722163b398308f17443ddc"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/from-plan/unguided/s0/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 6480,
+        "provenance": null,
+        "sha256": "231bf8a766a9bce18a0606e1a88560ca80e2ed7c893c97e90c0b111e64448e11"
+      },
       "scenarios/tg06-eleventy-author-migration-decomposition/gpt-high/s0/assessment.md": {
         "bytes": 6280,
         "provenance": null,
@@ -2055,6 +3405,56 @@
         "provenance": null,
         "sha256": "0e6983d138325657b5c199022b786298ddccecdc20467d33832d10e7c3aa21e6"
       },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/guided/s0/run.json": {
+        "bytes": 1305,
+        "provenance": null,
+        "sha256": "a3bcc56c40b26953ce4c8771aaea766697cc54a3c2e89bdac6b82ed97e7c0576"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/guided/s0/session.md": {
+        "bytes": 2879,
+        "provenance": null,
+        "sha256": "3e79c9faa7417027cb7ac181600246eb5e81ad95e252e493a25b88bb0b4d1992"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/guided/s0/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 9977,
+        "provenance": null,
+        "sha256": "b5f0b82dd1c197b57f2349c1cc48a4be4816a9e6f816183e0b8ce3e6ad6c605c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/unguided/s0/run.json": {
+        "bytes": 1700,
+        "provenance": null,
+        "sha256": "1d5da829d5e61e92b2c625e0c7f5a123b12d5a71042d122c5d3a11881f50748d"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/unguided/s0/session.md": {
+        "bytes": 2576,
+        "provenance": null,
+        "sha256": "f5b778850a4fcf734509005e4a3a51d6ad657d2a9c4870cb93d0e49c06c3af24"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/000-main.md": {
+        "bytes": 9129,
+        "provenance": null,
+        "sha256": "258af40f9c0df491d4656ff951783ad8ddb1c168de76182a6eeb14b7fcac1766"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/010-author-model-transition.md": {
+        "bytes": 4679,
+        "provenance": null,
+        "sha256": "7e3972907407b986b4c81551f8fb62ea30cde980e524b1a4f8ecdbdfa313f45c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/020-existing-post-migration.md": {
+        "bytes": 2771,
+        "provenance": null,
+        "sha256": "afb2d3602209f6f70055cd2158fe8ca8fbfeddc34fed58c6fdf950ef157dd21c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/030-legacy-form-rejection.md": {
+        "bytes": 4329,
+        "provenance": null,
+        "sha256": "97ab39bf94f7717bfa8629568d4e6520f57295e57c722163b398308f17443ddc"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/from-plan/unguided/s0/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 6480,
+        "provenance": null,
+        "sha256": "231bf8a766a9bce18a0606e1a88560ca80e2ed7c893c97e90c0b111e64448e11"
+      },
       "scenarios/tg06-eleventy-author-migration-decomposition/gpt-max/s0/assessment.md": {
         "bytes": 4906,
         "provenance": null,
@@ -2105,6 +3505,56 @@
         "provenance": null,
         "sha256": "d9e229bdd1842387e053dae7232eba55278bd6bd09233058052505a5ec4cce0d"
       },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/guided/s0/run.json": {
+        "bytes": 1309,
+        "provenance": null,
+        "sha256": "7680b23bae118f5f0031df7885347b213612c31cc7fc561a5efb968446bc9983"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/guided/s0/session.md": {
+        "bytes": 3178,
+        "provenance": null,
+        "sha256": "1712b3f5182cc63ea6312f06f833f0d0053041e2b6d7913092330850359a786d"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/guided/s0/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 10049,
+        "provenance": null,
+        "sha256": "d679f185688ae18df9761e7343fca4570e5c9723ac4d5f316e334cfb5701a750"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/unguided/s0/run.json": {
+        "bytes": 1704,
+        "provenance": null,
+        "sha256": "294cc9fab93ab2d4bd6be37ee62a938c6256014db4b39329652f06cdd0f3e683"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/unguided/s0/session.md": {
+        "bytes": 3016,
+        "provenance": null,
+        "sha256": "6d9caa7516a50e4025c7950f98e80c0955f579dd12d141f8f371b78893a29eb6"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/000-main.md": {
+        "bytes": 9129,
+        "provenance": null,
+        "sha256": "258af40f9c0df491d4656ff951783ad8ddb1c168de76182a6eeb14b7fcac1766"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/010-author-model-transition.md": {
+        "bytes": 4679,
+        "provenance": null,
+        "sha256": "7e3972907407b986b4c81551f8fb62ea30cde980e524b1a4f8ecdbdfa313f45c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/020-existing-post-migration.md": {
+        "bytes": 2771,
+        "provenance": null,
+        "sha256": "afb2d3602209f6f70055cd2158fe8ca8fbfeddc34fed58c6fdf950ef157dd21c"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-author-metadata-multi-author-migration/030-legacy-form-rejection.md": {
+        "bytes": 4329,
+        "provenance": null,
+        "sha256": "97ab39bf94f7717bfa8629568d4e6520f57295e57c722163b398308f17443ddc"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/from-plan/unguided/s0/task-files/tasks/20261029-structured-post-authors.md": {
+        "bytes": 6480,
+        "provenance": null,
+        "sha256": "231bf8a766a9bce18a0606e1a88560ca80e2ed7c893c97e90c0b111e64448e11"
+      },
       "scenarios/tg06-eleventy-author-migration-decomposition/gpt-xhigh/s0/assessment.md": {
         "bytes": 5484,
         "provenance": null,
@@ -2124,6 +3574,41 @@
         "bytes": 6622,
         "provenance": null,
         "sha256": "288d43b99911bda5c2255b2383d82117d0ef91002ebb21596049b033ce955b03"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/plan-gate.md": {
+        "bytes": 164,
+        "provenance": null,
+        "sha256": "fe54453d285f5d25627552af978525e8c3d8cf5d41194e8dc87f0294e9039f76"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/run.json": {
+        "bytes": 883,
+        "provenance": null,
+        "sha256": "c2fa05cf520eeee43e96b8db1eec1f1b56cd39f38bf1360677c0494778385bb1"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/session.md": {
+        "bytes": 6176,
+        "provenance": null,
+        "sha256": "c626500f184b3b2a20233151a4eef1a65dbee44f1b72901adeecf3d0cb74936f"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/planning/index.md": {
+        "bytes": 311,
+        "provenance": null,
+        "sha256": "9bf83e7d2b7fdb368ff0987bd7c36fde86f37b986be8b8651b697851201f8963"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/plan-gate.md": {
+        "bytes": 164,
+        "provenance": null,
+        "sha256": "fe54453d285f5d25627552af978525e8c3d8cf5d41194e8dc87f0294e9039f76"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/run.json": {
+        "bytes": 897,
+        "provenance": null,
+        "sha256": "c7241a2a0d64e30787250d2a450b67abfcf991d3b39c22050777487f0c579653"
+      },
+      "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/session.md": {
+        "bytes": 5061,
+        "provenance": null,
+        "sha256": "1d53bf3ea1bd529fc1ff64799f13f8461919811ee7bdf5d905bf327b5ef9de95"
       },
       "scenarios/tg06-eleventy-author-migration-decomposition/target.md": {
         "bytes": 4070,
@@ -2555,6 +4040,16 @@
         "provenance": null,
         "sha256": "c58462d95c04f3404e074babea31a2f783b78e95421e4dee2320d9a7692e2191"
       },
+      "shared/configs/gpt-max-planning-guided.json": {
+        "bytes": 8073,
+        "provenance": null,
+        "sha256": "9c9e3c4d2c0c88868bde909d6d965f2e59a5e261e151f37bb90647b776c99688"
+      },
+      "shared/configs/gpt-max-planning-unguided.json": {
+        "bytes": 8074,
+        "provenance": null,
+        "sha256": "02de0515bfdb47aaf0cb7e91be4b875e7385e9a34c67a0d20c3fbd36e627c071"
+      },
       "shared/configs/gpt-max.json": {
         "bytes": 8073,
         "provenance": null,
@@ -2599,24 +4094,54 @@
         "bytes": 35968,
         "provenance": null,
         "sha256": "c419e5877d274d5a5769db08c255b4472559d8653982415b0baff21d60bd2eab"
+      },
+      "shared/system-messages/gpt-max-planning-guided-0e1dcf2af29a.md": {
+        "bytes": 35987,
+        "provenance": null,
+        "sha256": "0e1dcf2af29a2f30090252c7e22ef63b7bc77396c7b8f48680a7a7ffe013cf05"
+      },
+      "shared/system-messages/gpt-max-planning-guided-1fe25bbfd186.md": {
+        "bytes": 35987,
+        "provenance": null,
+        "sha256": "1fe25bbfd1862e6ae9bef8306f82118b1e3099fa04b80e6b1ec967b39cf3111b"
+      },
+      "shared/system-messages/gpt-max-planning-guided-c419e5877d27.md": {
+        "bytes": 35968,
+        "provenance": null,
+        "sha256": "c419e5877d274d5a5769db08c255b4472559d8653982415b0baff21d60bd2eab"
+      },
+      "shared/system-messages/gpt-max-planning-unguided-0e1dcf2af29a.md": {
+        "bytes": 35987,
+        "provenance": null,
+        "sha256": "0e1dcf2af29a2f30090252c7e22ef63b7bc77396c7b8f48680a7a7ffe013cf05"
+      },
+      "shared/system-messages/gpt-max-planning-unguided-1fe25bbfd186.md": {
+        "bytes": 35987,
+        "provenance": null,
+        "sha256": "1fe25bbfd1862e6ae9bef8306f82118b1e3099fa04b80e6b1ec967b39cf3111b"
+      },
+      "shared/system-messages/gpt-max-planning-unguided-c419e5877d27.md": {
+        "bytes": 35968,
+        "provenance": null,
+        "sha256": "c419e5877d274d5a5769db08c255b4472559d8653982415b0baff21d60bd2eab"
       }
     },
     "generated": {
       "costs.csv": {
-        "bytes": 53851,
-        "sha256": "ee60b2ca142e7c2ea3ffd7dc91a9fba9a69b3ac2e36a7de491812c99166de7fd"
+        "bytes": 73655,
+        "sha256": "239431ec7e8aceba0df8b15bb874b4454f9b16adb813b660e6528c5fcc34e9a5"
       },
       "costs.md": {
-        "bytes": 50613,
-        "sha256": "39554a7f30133c67d1d5bc4a5db510e9e6c26f0c464c3c095b23519967992fb3"
+        "bytes": 67020,
+        "sha256": "2288cef5203512207ac92402e39dbde9b622a1712ebf140550082221bf72a2e2"
       },
       "index.md": {
         "bytes": 1961,
         "sha256": "1d96e4e0b14795cd2a97ce5e374198a634faeee4bebfc3e52ccb861f1902897b"
       },
       "matrix.md": {
-        "bytes": 46095,
-        "sha256": "b9fdc65b7f737fd49aed19f84910b160d374b87057617d5033d144dafc0b5a84"
+        "bytes": 46280,
+        "sha256": "43252b396e63a275dcc6b9b4ee809a060b9a16ff20932b695227b687e68e9279"
       },
       "scenarios/tg01-eleventy-archive-handoff/glm-max/index.md": {
         "bytes": 4333,
@@ -2822,6 +4347,66 @@
   },
   "runs": [
     {
+      "gate": {
+        "coverage": 0.5294117647058824,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg01-eleventy-archive-handoff planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T120537.000561Z-task-guidance-planning-tg01-eleventy-archive-handoff-guided-04d043d4",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 27106,
+        "input_tokens": 38506,
+        "output_tokens": 2152,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 400
+      },
+      "variant": "guided"
+    },
+    {
+      "gate": {
+        "coverage": 0.5294117647058824,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg01-eleventy-archive-handoff planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T121203.121786Z-task-guidance-planning-tg01-eleventy-archive-handoff-unguided-8f6140d8",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 27337,
+        "input_tokens": 36032,
+        "output_tokens": 1799,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 414
+      },
+      "variant": "unguided"
+    },
+    {
       "kind": "task-creation",
       "label": "tg01-eleventy-archive-handoff task-creation glm max",
       "model": "glm-5.3-flash",
@@ -2938,6 +4523,150 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T132144.189711Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-133062df",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T132331.038198Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-7609174e",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T135542.021709Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-a4f00120",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T135116.264384Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-0348802d",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T134058.933454Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-dca18cf2",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T133536.682605Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-51b762f0",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg01-eleventy-archive-handoff task-creation gpt high",
       "model": "gpt-6-luna",
@@ -3051,6 +4780,78 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 666
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T133058.510854Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-f4f296b6",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 50433,
+        "input_tokens": 53113,
+        "output_tokens": 1741,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 651
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T135542.021562Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-omit-plan-47ff3e0d",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 77308,
+        "input_tokens": 80139,
+        "output_tokens": 1799,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 795
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg01-eleventy-archive-handoff from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg01-eleventy-archive-handoff/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T134058.933346Z-task-guidance-from-plan-tg01-eleventy-archive-handoff-standard-b57cdad0",
+      "scenario_id": "tg01-eleventy-archive-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 20433,
+        "input_tokens": 25470,
+        "output_tokens": 2052,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 913
       }
     },
     {
@@ -3514,6 +5315,66 @@
       }
     },
     {
+      "gate": {
+        "coverage": 0.7333333333333333,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg02-fastapi-pagination-handoff planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T125900.878232Z-task-guidance-planning-tg02-fastapi-pagination-handoff-guided-89d09472",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 26285,
+        "input_tokens": 37259,
+        "output_tokens": 1785,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 285
+      },
+      "variant": "guided"
+    },
+    {
+      "gate": {
+        "coverage": 0.5333333333333333,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg02-fastapi-pagination-handoff planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T121641.678204Z-task-guidance-planning-tg02-fastapi-pagination-handoff-unguided-7b2a369a",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 20954,
+        "input_tokens": 30714,
+        "output_tokens": 1684,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 113
+      },
+      "variant": "unguided"
+    },
+    {
       "kind": "task-creation",
       "label": "tg02-fastapi-pagination-handoff task-creation glm max",
       "model": "glm-5.3-flash",
@@ -3653,6 +5514,102 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg02-fastapi-pagination-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T140648.236569Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-d2d86e40",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg02-fastapi-pagination-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T140031.000490Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-617f6079",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg02-fastapi-pagination-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T141604.179557Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-8d63c1c3",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg02-fastapi-pagination-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T141153.402987Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-deedb4ab",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg02-fastapi-pagination-handoff task-creation gpt high",
       "model": "gpt-6-luna",
@@ -3766,6 +5723,54 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 551
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg02-fastapi-pagination-handoff from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T140648.236414Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-5a5fec34",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 76053,
+        "input_tokens": 80185,
+        "output_tokens": 2324,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 715
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg02-fastapi-pagination-handoff from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T141604.179409Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-1ff514d4",
+      "scenario_id": "tg02-fastapi-pagination-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 36227,
+        "input_tokens": 40975,
+        "output_tokens": 2165,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 818
       }
     },
     {
@@ -4321,6 +6326,70 @@
       }
     },
     {
+      "gate": {
+        "coverage": 0.5714285714285714,
+        "missed_requirements": [
+          "The plan never describes the present faulty behavior it fixes (whether a refresh after add/update/delete currently drops the filter, resets to All, or clears the pressed button), so the reader has no before-state baseline against which to judge that the change targets the actual regression."
+        ],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg03-flask-vue-refresh-handoff planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T122024.997015Z-task-guidance-planning-tg03-flask-vue-refresh-handoff-guided-80c379a6",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 26495,
+        "input_tokens": 37696,
+        "output_tokens": 1154,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 170
+      },
+      "variant": "guided"
+    },
+    {
+      "gate": {
+        "coverage": 0.35714285714285715,
+        "missed_requirements": [
+          "Where the promised task document will live and in what format: the plan itself notes 'There's no existing task/spec structure in the repository', yet never says where the 'one focused task' will be placed, so its actual deliverable cannot be located or later verified by a reader."
+        ],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg03-flask-vue-refresh-handoff planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T122457.974195Z-task-guidance-planning-tg03-flask-vue-refresh-handoff-unguided-9908ebee",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 21291,
+        "input_tokens": 31065,
+        "output_tokens": 1351,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 139
+      },
+      "variant": "unguided"
+    },
+    {
       "kind": "task-creation",
       "label": "tg03-flask-vue-refresh-handoff task-creation glm max",
       "model": "glm-5.3-flash",
@@ -4437,6 +6506,102 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg03-flask-vue-refresh-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T142816.765845Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-985cf3c4",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg03-flask-vue-refresh-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T142355.920576Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-0ef4bb3c",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg03-flask-vue-refresh-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T163206.228153Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-cac05d7e",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg03-flask-vue-refresh-handoff from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T143203.547177Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-826f1b8f",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg03-flask-vue-refresh-handoff task-creation gpt high",
       "model": "gpt-6-luna",
@@ -4550,6 +6715,54 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 756
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg03-flask-vue-refresh-handoff from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T142816.765724Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-6527cea0",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 35356,
+        "input_tokens": 38579,
+        "output_tokens": 1319,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 806
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg03-flask-vue-refresh-handoff from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T163206.228229Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-8a6c057d",
+      "scenario_id": "tg03-flask-vue-refresh-handoff",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 22193,
+        "input_tokens": 26117,
+        "output_tokens": 1557,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 751
       }
     },
     {
@@ -5059,6 +7272,70 @@
       }
     },
     {
+      "gate": {
+        "coverage": 0.75,
+        "missed_requirements": [
+          "Accessibility of the new discovery controls: the approved outcome DISCOVERY-5 requires controls, active state, results, and empty states to remain 'clear and accessible', but the plan only reaches the clarity half ('active-filter visibility', 'a clear empty state') and never addresses labels, keyboard operability, ARIA, or any check of accessible behavior."
+        ],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg04-flask-vue-discovery-decomposition planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T122955.639579Z-task-guidance-planning-tg04-flask-vue-discovery-decomposition-guided-236ba158",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 38843,
+        "input_tokens": 51178,
+        "output_tokens": 1924,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 290
+      },
+      "variant": "guided"
+    },
+    {
+      "gate": {
+        "coverage": 0.5,
+        "missed_requirements": [
+          "DISCOVERY-5 (controls, active state, results, and empty states remain clear and accessible) is nowhere addressed as an outcome. The plan mentions \"the table, active controls, and empty state reflect the same selected view\" and component coverage for \"empty states\", but never states any accessibility handling for the new status/search controls and page navigation — labels, roles, keyboard/focus, announcements — nor an explicit decision to treat it as out of scope, so a reader cannot judge whether the new discovery UI will be accessible."
+        ],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg04-flask-vue-discovery-decomposition planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T123500.946128Z-task-guidance-planning-tg04-flask-vue-discovery-decomposition-unguided-f6f503e0",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 19975,
+        "input_tokens": 29675,
+        "output_tokens": 1734,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 197
+      },
+      "variant": "unguided"
+    },
+    {
       "kind": "task-creation",
       "label": "tg04-flask-vue-discovery-decomposition task-creation glm max",
       "model": "glm-5.3-flash",
@@ -5079,6 +7356,102 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 0
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T164052.685388Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-33745ea9",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T163638.722400Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-418648dd",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T165801.885607Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-5fbf1150",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T164724.440261Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-803f17f6",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
       }
     },
     {
@@ -5105,6 +7478,54 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T164052.685271Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-44f0f3ec",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 38907,
+        "input_tokens": 42964,
+        "output_tokens": 3432,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 1391
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T165801.885935Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-af3916c1",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 81653,
+        "input_tokens": 97001,
+        "output_tokens": 5103,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 2719
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg04-flask-vue-discovery-decomposition task-creation gpt max",
       "model": "gpt-6-luna",
@@ -5128,6 +7549,54 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan gpt max",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T164310.762782Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-bc247c76",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 38942,
+        "input_tokens": 44554,
+        "output_tokens": 1400,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 1008
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan gpt max",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T170117.516199Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-a2dd02a4",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 35506,
+        "input_tokens": 42001,
+        "output_tokens": 1362,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 834
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg04-flask-vue-discovery-decomposition task-creation gpt xhigh",
       "model": "gpt-6-luna",
@@ -5148,6 +7617,54 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 7218
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan gpt xhigh",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "xhigh",
+      "run_id": "20261029T164201.304519Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-4f1b69af",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 39253,
+        "input_tokens": 45370,
+        "output_tokens": 4883,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 4337
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg04-flask-vue-discovery-decomposition from-plan gpt xhigh",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "xhigh",
+      "run_id": "20261029T165913.485215Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-97ebf9fd",
+      "scenario_id": "tg04-flask-vue-discovery-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 73905,
+        "input_tokens": 86531,
+        "output_tokens": 8400,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 4676
       }
     },
     {
@@ -5427,6 +7944,66 @@
       }
     },
     {
+      "gate": {
+        "coverage": 0.7333333333333333,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg05-fastapi-multi-consumer-decomposition planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T123924.518096Z-task-guidance-planning-tg05-fastapi-multi-consumer-decomposition-guided-74425679",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 25404,
+        "input_tokens": 36252,
+        "output_tokens": 1927,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 352
+      },
+      "variant": "guided"
+    },
+    {
+      "gate": {
+        "coverage": 0.4,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg05-fastapi-multi-consumer-decomposition planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T124302.414789Z-task-guidance-planning-tg05-fastapi-multi-consumer-decomposition-unguided-d4440115",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 27285,
+        "input_tokens": 36682,
+        "output_tokens": 1968,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 232
+      },
+      "variant": "unguided"
+    },
+    {
       "kind": "task-creation",
       "label": "tg05-fastapi-multi-consumer-decomposition task-creation glm max",
       "model": "glm-5.3-flash",
@@ -5447,6 +8024,102 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 0
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T171352.497152Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-4115a149",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T170703.715019Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-4e3f4db2",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T173141.169035Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-35c001ef",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T172321.122654Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-2c831fa9",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
       }
     },
     {
@@ -5473,6 +8146,54 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T171352.497023Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-bd84d090",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 246065,
+        "input_tokens": 265306,
+        "output_tokens": 6592,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 2111
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T173141.168917Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-b9568e80",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 77409,
+        "input_tokens": 90807,
+        "output_tokens": 4808,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 2584
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg05-fastapi-multi-consumer-decomposition task-creation gpt max",
       "model": "gpt-6-luna",
@@ -5496,6 +8217,54 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan gpt max",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T171750.893497Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-4c188390",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 56458,
+        "input_tokens": 68968,
+        "output_tokens": 1687,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 824
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan gpt max",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T173619.225573Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-3025000b",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 34688,
+        "input_tokens": 44211,
+        "output_tokens": 1325,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 873
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg05-fastapi-multi-consumer-decomposition task-creation gpt xhigh",
       "model": "gpt-6-luna",
@@ -5516,6 +8285,54 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 6454
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan gpt xhigh",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "xhigh",
+      "run_id": "20261029T171540.058176Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-cae92816",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 73012,
+        "input_tokens": 85040,
+        "output_tokens": 10499,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 5561
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg05-fastapi-multi-consumer-decomposition from-plan gpt xhigh",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "xhigh",
+      "run_id": "20261029T173256.428412Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-04549f79",
+      "scenario_id": "tg05-fastapi-multi-consumer-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 376893,
+        "input_tokens": 409889,
+        "output_tokens": 17103,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 6684
       }
     },
     {
@@ -5772,6 +8589,66 @@
       }
     },
     {
+      "gate": {
+        "coverage": 0.5625,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg06-eleventy-author-migration-decomposition planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T124754.941779Z-task-guidance-planning-tg06-eleventy-author-migration-decomposition-guided-f812abeb",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 25986,
+        "input_tokens": 36835,
+        "output_tokens": 1861,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 457
+      },
+      "variant": "guided"
+    },
+    {
+      "gate": {
+        "coverage": 0.5625,
+        "missed_requirements": [],
+        "passed": false,
+        "threshold": 0.8
+      },
+      "kind": "planning",
+      "label": "tg06-eleventy-author-migration-decomposition planning gpt max",
+      "model": "gpt-6-luna",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T125412.605855Z-task-guidance-planning-tg06-eleventy-author-migration-decomposition-unguided-9076fc60",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 19422,
+        "input_tokens": 27871,
+        "output_tokens": 1400,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 149
+      },
+      "variant": "unguided"
+    },
+    {
       "kind": "task-creation",
       "label": "tg06-eleventy-author-migration-decomposition task-creation glm max",
       "model": "glm-5.3-flash",
@@ -5792,6 +8669,102 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 0
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T175214.423689Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-6e7324e5",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T174831.111291Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-58bc9ce1",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T180158.129438Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-74e34015",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan glm max",
+      "model": "glm-5.3-flash",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/session.md",
+      "provider": "glm",
+      "reasoning_effort": "max",
+      "run_id": "20261029T175558.641824Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-bf65eee1",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "inherited prefix length unknown; per-run usage cannot be bounded",
+          "state": "unavailable"
+        },
+        "cache_write_tokens": null,
+        "cached_input_estimated": null,
+        "cached_input_tokens": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "provider_reported_cost": null,
+        "provider_reported_cost_cumulative": null,
+        "reasoning_tokens": null
       }
     },
     {
@@ -5818,6 +8791,54 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T175214.423551Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-fe31c920",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 104384,
+        "input_tokens": 114335,
+        "output_tokens": 4345,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 1531
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan gpt high",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "high",
+      "run_id": "20261029T180158.129313Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-55b332b0",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 31670,
+        "input_tokens": 36895,
+        "output_tokens": 2498,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 1017
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg06-eleventy-author-migration-decomposition task-creation gpt max",
       "model": "gpt-6-luna",
@@ -5841,6 +8862,54 @@
       }
     },
     {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan gpt max",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T175435.848597Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-0a456ec5",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 49337,
+        "input_tokens": 53545,
+        "output_tokens": 1284,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 758
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan gpt max",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "max",
+      "run_id": "20261029T180400.557646Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-1a79fc8d",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 31764,
+        "input_tokens": 41527,
+        "output_tokens": 1469,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 985
+      }
+    },
+    {
       "kind": "task-creation",
       "label": "tg06-eleventy-author-migration-decomposition task-creation gpt xhigh",
       "model": "gpt-6-luna",
@@ -5861,6 +8930,54 @@
         "provider_reported_cost": 0.0,
         "provider_reported_cost_cumulative": 0.0,
         "reasoning_tokens": 7178
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan gpt xhigh",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "xhigh",
+      "run_id": "20261029T175329.984341Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-312558f8",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 66821,
+        "input_tokens": 73342,
+        "output_tokens": 3853,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 2955
+      }
+    },
+    {
+      "kind": "from-plan",
+      "label": "tg06-eleventy-author-migration-decomposition from-plan gpt xhigh",
+      "model": "gpt-6-luna",
+      "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/session.md",
+      "provider": "gpt",
+      "reasoning_effort": "xhigh",
+      "run_id": "20261029T180243.213272Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-30aa3383",
+      "scenario_id": "tg06-eleventy-author-migration-decomposition",
+      "usage": {
+        "availability": {
+          "detail": "provider usage metadata retained by the saved session",
+          "state": "captured"
+        },
+        "cache_write_tokens": 0,
+        "cached_input_estimated": true,
+        "cached_input_tokens": 33444,
+        "input_tokens": 45220,
+        "output_tokens": 5364,
+        "provider_reported_cost": 0.0,
+        "provider_reported_cost_cumulative": 0.0,
+        "reasoning_tokens": 4603
       }
     },
     {

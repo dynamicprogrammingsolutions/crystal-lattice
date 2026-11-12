@@ -3,7 +3,7 @@
 - Run: `20261101T232944.065905Z-task-guidance-tg05-fastapi-multi-consumer-decomposition-xhigh-742ff5d4`
 - Model: gpt-6-luna (effort xhigh)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-xhigh](../../../../shared/system-messages/gpt-0598cf1dd7f5.md) — reconstructed (original SHA-256 `ea89812e2e7c26be…`)
+- Delivered instructions: [gpt-xhigh](../../../../shared/system-messages/gpt-0e1dcf2af29a.md) — reconstructed (original SHA-256 `fb0d7554e7d38f65…`)
 - Config: [gpt-xhigh](../../../../shared/configs/gpt-xhigh.json)
 - Activity: 16 messages · 8 tool calls · 8 tool results
 - Usage: 114,986 input · 89,321 cached (estimated) · 15,300 output · provider cost $0.0000000

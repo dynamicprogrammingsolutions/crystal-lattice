@@ -1,0 +1,22 @@
+{
+  "config": "shared/configs/gpt-max-planning-unguided.json",
+  "invalid_reasons": [],
+  "kind": "planning",
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "max",
+  "run_id": "20261029T122457.974195Z-task-guidance-planning-tg03-flask-vue-refresh-handoff-unguided-9908ebee",
+  "system_message": {
+    "availability": {
+      "detail": "recompiled from the preserved runtime-config sources; SHA-256 does NOT match the recorded delivery hash",
+      "state": "reconstructed",
+      "verified": false
+    },
+    "normalized_sha256": "1fe25bbfd1862e6ae9bef8306f82118b1e3099fa04b80e6b1ec967b39cf3111b",
+    "original_sha256": "5c2aca09192f717f023be6d61fbb2bf46ba020d7d8680b4be9028b5c1c4078b1",
+    "path": "shared/system-messages/gpt-max-planning-unguided-1fe25bbfd186.md",
+    "source": "recompiled-from-preserved-sources"
+  },
+  "task_files": [],
+  "valid": true
+}

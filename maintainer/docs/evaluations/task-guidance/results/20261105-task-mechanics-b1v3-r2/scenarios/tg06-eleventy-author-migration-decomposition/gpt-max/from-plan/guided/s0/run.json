@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/gpt-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "bounded by the parent run's saved session",
+        "state": "captured"
+      },
+      "length": 9
+    },
+    "parent_run_id": "20261029T124754.941779Z-task-guidance-planning-tg06-eleventy-author-migration-decomposition-guided-f812abeb",
+    "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/guided/s0/session.md"
+  },
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "max",
+  "run_id": "20261029T175435.848597Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-0a456ec5",
+  "system_message": {
+    "availability": {
+      "detail": "inherited from the cell's producer run, whose delivered instructions are reconstructed",
+      "state": "inherited"
+    },
+    "normalized_sha256": "c419e5877d274d5a5769db08c255b4472559d8653982415b0baff21d60bd2eab",
+    "original_sha256": "b6166d3479b723f01f128fed00c6f92d1cc28c9c65b67090c807e0462f13169c",
+    "path": "shared/system-messages/gpt-c419e5877d27.md",
+    "source": "inherited-from-producer-run"
+  },
+  "task_files": [
+    "task-files/tasks/20261029-structured-post-authors.md"
+  ],
+  "valid": true
+}

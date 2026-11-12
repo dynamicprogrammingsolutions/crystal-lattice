@@ -3,7 +3,7 @@
 - Run: `20261101T232226.860312Z-task-guidance-tg04-flask-vue-discovery-decomposition-max-af97dde3`
 - Model: gpt-6-luna (effort max)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-max](../../../../shared/system-messages/gpt-69bb0711b623.md) — reconstructed (original SHA-256 `c1dbdd61287bca18…`)
+- Delivered instructions: [gpt-max](../../../../shared/system-messages/gpt-1fe25bbfd186.md) — reconstructed (original SHA-256 `e10b494cb3ddc981…`)
 - Config: [gpt-max](../../../../shared/configs/gpt-max.json)
 - Activity: 23 messages · 14 tool calls · 14 tool results
 - Usage: 99,082 input · 82,729 cached (estimated) · 3,612 output · provider cost $0.0000000

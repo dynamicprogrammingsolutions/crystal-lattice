@@ -5,14 +5,18 @@
 | Stage | Expected | Present | Valid | Invalid | Missing |
 |---|---:|---:|---:|---:|---:|
 | Task creation | 26 | 26 | 24 | 2 | 0 |
+| Planning sessions | 12 | 12 | 12 | 0 | 0 |
+| Creation from plan | 51 | 51 | 46 | 5 | 0 |
 | Fresh-agent planning | 12 | 12 | 11 | 1 | 0 |
 | Same-agent planning | 6 | 6 | 6 | 0 | 0 |
+| Negative controls | 1 | 1 | — | — | 0 |
 | Semantic batches | 26 | 24 | — | — | 2 |
 | Handoff semantic batches | 25 | 24 | — | — | 1 |
-| Negative controls | 1 | 1 | — | — | 0 |
-| Plan-content judgments | 25 | 24 | — | — | 1 |
+| Generated-file planning | 6 | 6 | 6 | 0 | 0 |
+| Quality judgments | 0 | 0 | — | — | 0 |
 | File-fidelity judgments | 26 | 23 | — | — | 3 |
 | File-readability judgments | 26 | 24 | — | — | 2 |
+| Plan-content judgments | 25 | 24 | — | — | 1 |
 | Provider setup blockers | — | 0 | — | — | — |
 
 ## Invalid records — validity failures

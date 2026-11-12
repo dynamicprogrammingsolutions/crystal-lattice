@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/glm-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "parent session not retained",
+        "state": "unavailable"
+      },
+      "length": null
+    },
+    "parent_run_id": "20261029T122024.997015Z-task-guidance-planning-tg03-flask-vue-refresh-handoff-guided-80c379a6",
+    "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/guided/s0/session.md"
+  },
+  "model": "glm-5.3-flash",
+  "provider": "glm",
+  "reasoning_effort": "max",
+  "run_id": "20261029T142355.920576Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-0ef4bb3c",
+  "system_message": {
+    "availability": {
+      "detail": "retained by the saved session",
+      "state": "captured"
+    },
+    "normalized_sha256": "3aa4f136afa88d079755676d235e0dbe5e6ef6c601d40fc87ca45b7de05855d9",
+    "original_sha256": "2c413c3d016fea8d3eea5d43b1ba5b9dee08e46d5132d433bf64ff11ff32a345",
+    "path": "shared/system-messages/glm-3aa4f136afa8.md",
+    "source": "session.compiled_content"
+  },
+  "task_files": [
+    "task-files/tasks/20261029-preserve-books-filter-on-crud-refresh.md"
+  ],
+  "valid": true
+}

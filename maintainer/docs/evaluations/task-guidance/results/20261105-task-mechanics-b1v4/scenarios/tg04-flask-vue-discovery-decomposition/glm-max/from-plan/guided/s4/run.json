@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/glm-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "parent session not retained",
+        "state": "unavailable"
+      },
+      "length": null
+    },
+    "parent_run_id": "20261105T005431.462875Z-task-guidance-planning-tg04-flask-vue-discovery-decomposition-guided-b55ecd07",
+    "parent_session": "scenarios/tg04-flask-vue-discovery-decomposition/planning/guided/s0/session.md"
+  },
+  "model": "glm-5.3-flash",
+  "provider": "glm",
+  "reasoning_effort": "max",
+  "run_id": "20261105T021050.008817Z-task-guidance-from-plan-tg04-flask-vue-discovery-decomposition-standard-70c68cda",
+  "system_message": {
+    "availability": {
+      "detail": "retained by the saved session",
+      "state": "captured"
+    },
+    "normalized_sha256": "bffa2064d5d35d2b944a3d6c22d0255e332f9a1a9f632ad61371cd9aa7f40152",
+    "original_sha256": "36b391bd716d2a894964648f137d59f51860cf1e12b90f7b045c2b399ea3f837",
+    "path": "shared/system-messages/glm-bffa2064d5d3.md",
+    "source": "session.compiled_content"
+  },
+  "task_files": [
+    "task-files/tasks/20261105-books-page-discovery.md"
+  ],
+  "valid": true
+}

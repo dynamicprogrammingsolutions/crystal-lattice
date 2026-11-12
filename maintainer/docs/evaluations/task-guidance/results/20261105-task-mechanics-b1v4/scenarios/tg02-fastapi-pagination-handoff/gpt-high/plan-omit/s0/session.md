@@ -3,7 +3,7 @@
 - Run: `20261102T005312.062815Z-task-guidance-handoff-tg02-fastapi-pagination-handoff-omit-a1a220d5`
 - Model: gpt-6-luna (effort high)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-0598cf1dd7f5.md) — reconstructed (original SHA-256 `cb7dff578ca9c684…`)
+- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-0e1dcf2af29a.md) — reconstructed (original SHA-256 `585dce60e3831a01…`)
 - Config: [gpt-high](../../../../../shared/configs/gpt-high.json)
 - Activity: 12 messages · 5 tool calls · 5 tool results
 - Usage: 60,530 input · 48,789 cached (estimated) · 2,642 output · provider cost $0.0000000

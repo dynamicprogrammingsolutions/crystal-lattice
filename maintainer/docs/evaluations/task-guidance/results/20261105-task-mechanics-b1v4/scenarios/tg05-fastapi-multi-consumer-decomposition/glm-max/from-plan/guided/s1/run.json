@@ -1,0 +1,49 @@
+{
+  "config": "shared/configs/glm-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "parent session not retained",
+        "state": "unavailable"
+      },
+      "length": null
+    },
+    "parent_run_id": "20261102T002757.741464Z-task-guidance-planning-tg05-fastapi-multi-consumer-decomposition-guided-725f3c7e",
+    "parent_session": "scenarios/tg05-fastapi-multi-consumer-decomposition/planning/guided/s0/session.md"
+  },
+  "model": "glm-5.3-flash",
+  "provider": "glm",
+  "reasoning_effort": "max",
+  "run_id": "20261102T025739.750708Z-task-guidance-from-plan-tg05-fastapi-multi-consumer-decomposition-standard-6952d568",
+  "system_message": {
+    "availability": {
+      "detail": "retained by the saved session",
+      "state": "captured"
+    },
+    "normalized_sha256": "4a7aa692eecee2a4870c3dbfd8f271b323d04b5c8764398b4a42b62eec1c763e",
+    "original_sha256": "42a308c672be6d9e52b39215d8bb42a6412b233d82fd546f4535961d5f2ee7f2",
+    "path": "shared/system-messages/glm-4a7aa692eece.md",
+    "source": "session.compiled_content"
+  },
+  "task_files": [
+    "task-files/tasks/20261102-notes-query-capability-2/000-main.md",
+    "task-files/tasks/20261102-notes-query-capability-2/010-api-query-contract.md",
+    "task-files/tasks/20261102-notes-query-capability-2/020-client-query-support.md",
+    "task-files/tasks/20261102-notes-query-capability-2/030-cli-query-support.md",
+    "task-files/tasks/20261102-notes-query-capability-3/000-main.md",
+    "task-files/tasks/20261102-notes-query-capability-3/010-api-query-contract.md",
+    "task-files/tasks/20261102-notes-query-capability-3/020-client-query-support.md",
+    "task-files/tasks/20261102-notes-query-capability-3/030-cli-query-support.md",
+    "task-files/tasks/20261102-notes-query-capability-4/000-main.md",
+    "task-files/tasks/20261102-notes-query-capability-4/010-api-query-contract.md",
+    "task-files/tasks/20261102-notes-query-capability-4/020-client-query-support.md",
+    "task-files/tasks/20261102-notes-query-capability-4/030-cli-query-support.md",
+    "task-files/tasks/20261102-notes-query-capability/000-main.md",
+    "task-files/tasks/20261102-notes-query-capability/010-api-query-contract.md",
+    "task-files/tasks/20261102-notes-query-capability/020-client-query-support.md",
+    "task-files/tasks/20261102-notes-query-capability/030-cli-query-support.md"
+  ],
+  "valid": true
+}

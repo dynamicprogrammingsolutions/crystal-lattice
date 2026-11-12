@@ -2,7 +2,7 @@
 
 - Run: `20261105T035123.373553Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-92d83a45`
 - Model: gpt-6-luna (effort high)
-- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-69bb0711b623.md) — inherited (original SHA-256 `409c7d4434212e91…`)
+- Delivered instructions: [gpt-high](../../../../../shared/system-messages/gpt-1fe25bbfd186.md) — inherited (original SHA-256 `9d932a7f28e45bca…`)
 - Config: [gpt-high](../../../../../shared/configs/gpt-high.json)
 - Inherited prefix: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](../../s0/session.md) — 20 inherited messages
 - Activity: 24 messages · 11 tool calls · 11 tool results

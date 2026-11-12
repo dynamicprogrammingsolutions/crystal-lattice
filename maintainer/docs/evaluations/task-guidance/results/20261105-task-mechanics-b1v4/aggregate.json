@@ -3675,7 +3675,7 @@
   ],
   "dataset_id": "task-guidance-b1v4-20261105",
   "invalid_records": [],
-  "label": "b1v4 candidate (task-mechanics-b1v4)",
+  "label": "task-mechanics b1v4 candidate",
   "labels": [
     "b1v4-gpt6-r1"
   ],
@@ -4093,6 +4093,13 @@
       "missing": [],
       "present": 26
     },
+    "from_plan": {
+      "expected": 51,
+      "invalid": 1,
+      "missing": [],
+      "present": 51,
+      "valid": 50
+    },
     "generated_plans": {
       "expected": 6,
       "invalid": 0,
@@ -4123,6 +4130,13 @@
       "expected": 25,
       "missing": [],
       "present": 25
+    },
+    "planning": {
+      "expected": 12,
+      "invalid": 0,
+      "missing": [],
+      "present": 12,
+      "valid": 12
     },
     "producers": {
       "expected": 26,

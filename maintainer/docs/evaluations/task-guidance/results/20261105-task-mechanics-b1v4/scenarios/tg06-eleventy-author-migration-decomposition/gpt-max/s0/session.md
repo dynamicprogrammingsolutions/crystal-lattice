@@ -3,7 +3,7 @@
 - Run: `20261101T234418.444672Z-task-guidance-tg06-eleventy-author-migration-decomposition-max-39c8d565`
 - Model: gpt-6-luna (effort max)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-max](../../../../shared/system-messages/gpt-8288c6a72e65.md) — reconstructed (original SHA-256 `77cef60e0c65713a…`)
+- Delivered instructions: [gpt-max](../../../../shared/system-messages/gpt-c419e5877d27.md) — reconstructed (original SHA-256 `d6bc711476fe09d3…`)
 - Config: [gpt-max](../../../../shared/configs/gpt-max.json)
 - Activity: 10 messages · 4 tool calls · 4 tool results
 - Usage: 52,787 input · 39,900 cached (estimated) · 2,368 output · provider cost $0.0000000

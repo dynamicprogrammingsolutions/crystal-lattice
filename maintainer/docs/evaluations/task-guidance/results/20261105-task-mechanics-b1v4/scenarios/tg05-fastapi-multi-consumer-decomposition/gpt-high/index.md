@@ -13,7 +13,7 @@
 - Task file [`010-api-contract-and-service.md`](s0/task-files/tasks/20261102-notes-query/010-api-contract-and-service.md)
 - Task file [`020-reusable-client.md`](s0/task-files/tasks/20261102-notes-query/020-reusable-client.md)
 - Task file [`030-cli-and-production-path.md`](s0/task-files/tasks/20261102-notes-query/030-cli-and-production-path.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-0598cf1dd7f5.md) — reconstructed (original SHA-256 `7f74362aa1ddc7d0…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-0e1dcf2af29a.md) — reconstructed (original SHA-256 `93b9cc5b8991c788…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
 
 ## Assessor runs

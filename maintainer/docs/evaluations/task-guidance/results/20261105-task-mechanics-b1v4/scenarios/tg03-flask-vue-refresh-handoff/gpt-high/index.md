@@ -10,7 +10,7 @@
 - [Session](s0/session.md) — includes the prompt and response
 - [Assessment](s0/assessment.md) — the grades judging this run
 - Task file [`20261101-preserve-books-filter-after-crud.md`](s0/task-files/tasks/20261101-preserve-books-filter-after-crud.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — reconstructed (original SHA-256 `409c7d4434212e91…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-1fe25bbfd186.md) — reconstructed (original SHA-256 `9d932a7f28e45bca…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
 
 ### `plan-retain` — s0 (valid)
@@ -18,7 +18,7 @@
 - [Session](plan-retain/s0/session.md) — includes the prompt and response
 - [Assessment](plan-retain/s0/assessment.md) — the grades judging this run
 - Task file [`20260919-tg03-flask-vue-refresh-handoff.md`](plan-retain/s0/task-files/tasks/20260919-tg03-flask-vue-refresh-handoff.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — reconstructed (original SHA-256 `2cdcb56a34d0e5c5…`)
+- Delivered instructions: **unavailable**
 - [Effective config](../../../shared/configs/gpt-high.json)
 
 ### `plan-omit` — s0 (valid)
@@ -26,7 +26,7 @@
 - [Session](plan-omit/s0/session.md) — includes the prompt and response
 - [Assessment](plan-omit/s0/assessment.md) — the grades judging this run
 - Task file [`20260919-tg03-flask-vue-refresh-handoff.md`](plan-omit/s0/task-files/tasks/20260919-tg03-flask-vue-refresh-handoff.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — reconstructed (original SHA-256 `121b6cbdad88fcdf…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-1fe25bbfd186.md) — reconstructed (original SHA-256 `b21943438fe6920a…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
 
 ### `continuation` — s0 (valid)
@@ -34,7 +34,7 @@
 - [Session](continuation/s0/session.md) — includes the prompt and response
 - [Assessment](continuation/s0/assessment.md) — the grades judging this run
 - Task file [`20261101-preserve-books-filter-after-crud.md`](continuation/s0/task-files/tasks/20261101-preserve-books-filter-after-crud.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — inherited (original SHA-256 `409c7d4434212e91…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-1fe25bbfd186.md) — inherited (original SHA-256 `9d932a7f28e45bca…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
 - Continuation parent run: `20261102T040628.723389Z-task-guidance-tg03-flask-vue-refresh-handoff-high-ca541c70` — session: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](s0/session.md)
 
@@ -42,7 +42,7 @@
 
 - [Session](continuation/s1/session.md) — includes the prompt and response
 - Task file [`20261101-preserve-books-filter-after-crud.md`](continuation/s1/task-files/tasks/20261101-preserve-books-filter-after-crud.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — inherited (original SHA-256 `409c7d4434212e91…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-1fe25bbfd186.md) — inherited (original SHA-256 `9d932a7f28e45bca…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
 - Continuation parent run: `20261105T000744.000562Z-task-guidance-tg03-flask-vue-refresh-handoff-high-cb6f7072` — session: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](s0/session.md)
 
@@ -50,7 +50,7 @@
 
 - [Session](continuation/s2/session.md) — includes the prompt and response
 - Task file [`20261101-preserve-books-filter-after-crud.md`](continuation/s2/task-files/tasks/20261101-preserve-books-filter-after-crud.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-69bb0711b623.md) — inherited (original SHA-256 `409c7d4434212e91…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-1fe25bbfd186.md) — inherited (original SHA-256 `9d932a7f28e45bca…`)
 - [Effective config](../../../shared/configs/gpt-high.json)
 - Continuation parent run: `20261105T035120.436850Z-task-guidance-tg03-flask-vue-refresh-handoff-high-d7cbbcbc` — session: [scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md](s0/session.md)
 

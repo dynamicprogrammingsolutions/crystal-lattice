@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/gpt-high.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "bounded by the parent run's saved session",
+        "state": "captured"
+      },
+      "length": 8
+    },
+    "parent_run_id": "20261102T004203.350567Z-task-guidance-planning-tg02-fastapi-pagination-handoff-guided-0a598008",
+    "parent_session": "scenarios/tg02-fastapi-pagination-handoff/planning/guided/s0/session.md"
+  },
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "high",
+  "run_id": "20261102T014712.988548Z-task-guidance-from-plan-tg02-fastapi-pagination-handoff-standard-8ac32182",
+  "system_message": {
+    "availability": {
+      "detail": "inherited from the cell's producer run, whose delivered instructions are reconstructed",
+      "state": "inherited"
+    },
+    "normalized_sha256": "0e1dcf2af29a2f30090252c7e22ef63b7bc77396c7b8f48680a7a7ffe013cf05",
+    "original_sha256": "3a2dcf91c23c40ec578e3a1bf52b05134e7ad3faf1737d97f516a90e1a720666",
+    "path": "shared/system-messages/gpt-0e1dcf2af29a.md",
+    "source": "inherited-from-producer-run"
+  },
+  "task_files": [
+    "task-files/tasks/20261102-notes-pagination.md"
+  ],
+  "valid": true
+}

@@ -1,0 +1,40 @@
+{
+  "config": "shared/configs/glm-max.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "parent session not retained",
+        "state": "unavailable"
+      },
+      "length": null
+    },
+    "parent_run_id": "20261105T005450.892249Z-task-guidance-planning-tg06-eleventy-author-migration-decomposition-unguided-cf4a59cb",
+    "parent_session": "scenarios/tg06-eleventy-author-migration-decomposition/planning/unguided/s0/session.md"
+  },
+  "model": "glm-5.3-flash",
+  "provider": "glm",
+  "reasoning_effort": "max",
+  "run_id": "20261105T034243.087068Z-task-guidance-from-plan-tg06-eleventy-author-migration-decomposition-standard-4b0c4ab0",
+  "system_message": {
+    "availability": {
+      "detail": "retained by the saved session",
+      "state": "captured"
+    },
+    "normalized_sha256": "8b4fac5728ee9c5293150a63fac5b802bc518cfda1961f704c1cf338a5d1c03d",
+    "original_sha256": "adc3e1d58cadb94fad7799a5b85753c969c58be9d6d30c51f54413bf5abd0800",
+    "path": "shared/system-messages/glm-8b4fac5728ee.md",
+    "source": "session.compiled_content"
+  },
+  "task_files": [
+    "task-files/tasks/20261105-multi-author-metadata-migration/000-main.md",
+    "task-files/tasks/20261105-multi-author-metadata-migration/010-structured-model-legacy-compat.md",
+    "task-files/tasks/20261105-multi-author-metadata-migration/020-legacy-author-rejection.md",
+    "task-files/tasks/20261105-multi-author-migration/000-main.md",
+    "task-files/tasks/20261105-multi-author-migration/010-structured-model-and-migration.md",
+    "task-files/tasks/20261105-multi-author-migration/020-legacy-rejection.md",
+    "task-files/tasks/20261105-structured-post-authors.md"
+  ],
+  "valid": true
+}

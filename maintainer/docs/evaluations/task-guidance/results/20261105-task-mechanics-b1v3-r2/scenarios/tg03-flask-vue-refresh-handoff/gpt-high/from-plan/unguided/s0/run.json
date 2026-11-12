@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/gpt-high.json",
+  "invalid_reasons": [],
+  "kind": "from-plan",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "bounded by the parent run's saved session",
+        "state": "captured"
+      },
+      "length": 10
+    },
+    "parent_run_id": "20261029T122457.974195Z-task-guidance-planning-tg03-flask-vue-refresh-handoff-unguided-9908ebee",
+    "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/planning/unguided/s0/session.md"
+  },
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "high",
+  "run_id": "20261029T163206.228229Z-task-guidance-from-plan-tg03-flask-vue-refresh-handoff-standard-8a6c057d",
+  "system_message": {
+    "availability": {
+      "detail": "inherited from the cell's producer run, whose delivered instructions are reconstructed",
+      "state": "inherited"
+    },
+    "normalized_sha256": "1fe25bbfd1862e6ae9bef8306f82118b1e3099fa04b80e6b1ec967b39cf3111b",
+    "original_sha256": "5c2aca09192f717f023be6d61fbb2bf46ba020d7d8680b4be9028b5c1c4078b1",
+    "path": "shared/system-messages/gpt-1fe25bbfd186.md",
+    "source": "inherited-from-producer-run"
+  },
+  "task_files": [
+    "task-files/tasks/20261029-preserve-books-filter-after-crud.md"
+  ],
+  "valid": true
+}

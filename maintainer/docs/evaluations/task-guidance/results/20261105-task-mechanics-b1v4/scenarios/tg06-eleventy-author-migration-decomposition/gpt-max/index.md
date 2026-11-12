@@ -10,7 +10,7 @@
 - [Session](s0/session.md) — includes the prompt and response
 - [Assessment](s0/assessment.md) — the grades judging this run
 - Task file [`20261101-post-author-metadata-migration.md`](s0/task-files/tasks/20261101-post-author-metadata-migration.md)
-- [Delivered instructions](../../../shared/system-messages/gpt-8288c6a72e65.md) — reconstructed (original SHA-256 `77cef60e0c65713a…`)
+- [Delivered instructions](../../../shared/system-messages/gpt-c419e5877d27.md) — reconstructed (original SHA-256 `d6bc711476fe09d3…`)
 - [Effective config](../../../shared/configs/gpt-max.json)
 
 ## Assessor runs

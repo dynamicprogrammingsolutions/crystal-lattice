@@ -3,7 +3,7 @@
 - Run: `20261101T233219.108725Z-task-guidance-tg05-fastapi-multi-consumer-decomposition-max-8b01af32`
 - Model: gpt-6-luna (effort max)
 - Tools: shell, apply_patch, codex_mcp_tool, view_image
-- Delivered instructions: [gpt-max](../../../../shared/system-messages/gpt-0598cf1dd7f5.md) — reconstructed (original SHA-256 `a73dd95361d9caa9…`)
+- Delivered instructions: **unavailable**
 - Config: [gpt-max](../../../../shared/configs/gpt-max.json)
 - Activity: 14 messages · 7 tool calls · 7 tool results
 - Usage: 72,883 input · 56,235 cached (estimated) · 4,789 output · provider cost $0.0000000
