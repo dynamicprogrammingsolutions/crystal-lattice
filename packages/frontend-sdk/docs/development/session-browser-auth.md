@@ -39,6 +39,13 @@ It retries the callback only if the attempt is still pending. Another
 connection is never substituted, and the controller requests no navigation or
 focus changes.
 
+Callback consumption, forwarding, and reconnect reconciliation are serialized
+per flow. Duplicate native callback-ready events and repeated connection
+availability notifications are coalesced while callback work is in flight.
+This is required because a provider callback is one-shot: concurrent forwarding
+could let one request claim the callback while another observes the still
+pending attempt and incorrectly cancels it.
+
 Cancellation closes local resources immediately. If the named backend is
 unavailable, one attempt-scoped cancel remains in memory and is sent once when
 that connection returns before expiry. Removing the named connection cancels

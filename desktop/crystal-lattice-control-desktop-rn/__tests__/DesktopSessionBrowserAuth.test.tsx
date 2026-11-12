@@ -134,6 +134,7 @@ test('desktop discovers browser auth in Session actions and completes opaquely',
       height: 240,
     }),
   );
+  expect(DesktopWindowManager?.closeActionsPopover).not.toHaveBeenCalled();
   await waitFor(() =>
     expect(native.calls.slice(0, 2)).toEqual(['prepare', 'present']),
   );

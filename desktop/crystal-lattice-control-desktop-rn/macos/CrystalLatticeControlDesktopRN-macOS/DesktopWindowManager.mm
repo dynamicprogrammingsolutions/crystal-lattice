@@ -17,6 +17,8 @@
 @property(nonatomic, strong) NSPopover *applicationActionDialogPopover;
 @property(nonatomic, strong) NSPopover *closingApplicationActionDialogPopover;
 @property(nonatomic, strong) NSPopover *actionsPopover;
+@property(nonatomic, strong) NSPopover *closingActionsPopover;
+@property(nonatomic, copy) NSDictionary *pendingReactWindowParams;
 @property(nonatomic, copy) NSString *actionsPopoverMenuId;
 @property(nonatomic, assign) CGFloat actionsPopoverMaxHeight;
 @property(nonatomic, strong) NSPopover *messageLimitPopover;
@@ -905,6 +907,18 @@ RCT_EXPORT_METHOD(openReactWindow : (NSDictionary *)params)
       return;
     }
 
+    if (self.closingActionsPopover != nil) {
+      self.pendingReactWindowParams = [params copy];
+      return;
+    }
+    if (self.actionsPopover != nil) {
+      self.pendingReactWindowParams = [params copy];
+      self.closingActionsPopover = self.actionsPopover;
+      self.actionsPopover = nil;
+      [self.closingActionsPopover performClose:nil];
+      return;
+    }
+
     NSString *windowKey = (NSString *)params[@"windowKey"];
     NSString *moduleName = (NSString *)params[@"moduleName"];
 
@@ -1123,9 +1137,13 @@ RCT_EXPORT_METHOD(closeApplicationActionDialogWindow)
 RCT_EXPORT_METHOD(toggleActionsPopover : (NSDictionary *)params)
 {
   dispatch_async(dispatch_get_main_queue(), ^{
+    if (self.closingActionsPopover != nil) {
+      return;
+    }
     if (self.actionsPopover != nil && self.actionsPopover.isShown) {
-      [self.actionsPopover performClose:nil];
+      self.closingActionsPopover = self.actionsPopover;
       self.actionsPopover = nil;
+      [self.closingActionsPopover performClose:nil];
       return;
     }
 
@@ -1233,8 +1251,9 @@ RCT_EXPORT_METHOD(closeActionsPopover)
     if (self.actionsPopover == nil) {
       return;
     }
-    [self.actionsPopover performClose:nil];
+    self.closingActionsPopover = self.actionsPopover;
     self.actionsPopover = nil;
+    [self.closingActionsPopover performClose:nil];
   });
 }
 
@@ -1462,6 +1481,16 @@ RCT_EXPORT_METHOD(cancelAgentPicker)
 {
   NSPopover *popover = (NSPopover *)notification.object;
   NSLog(@"[DesktopWindowManager] popoverDidClose popover=%p appAction=%p closing=%p suppress=%d", popover, self.applicationActionDialogPopover, self.closingApplicationActionDialogPopover, self.suppressApplicationActionDialogPopoverCancel);
+  if (popover == self.closingActionsPopover) {
+    self.closingActionsPopover = nil;
+    NSDictionary *pendingReactWindowParams = self.pendingReactWindowParams;
+    self.pendingReactWindowParams = nil;
+    if (pendingReactWindowParams != nil) {
+      [self openReactWindow:pendingReactWindowParams];
+    }
+    return;
+  }
+
   if (popover == self.closingApplicationActionDialogPopover) {
     self.closingApplicationActionDialogPopover = nil;
     self.suppressApplicationActionDialogPopoverCancel = NO;

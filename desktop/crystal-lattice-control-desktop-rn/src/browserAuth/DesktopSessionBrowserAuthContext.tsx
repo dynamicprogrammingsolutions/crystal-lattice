@@ -105,21 +105,57 @@ export function DesktopSessionBrowserAuthProvider({
   );
   const snapshot = useSubscribableSnapshot(controller);
   const availability = controller.getAvailability();
+  const flowConnectionStateRef = useRef<{
+    connectionId: string;
+    exists: boolean;
+    backendAvailable: boolean;
+    status: SessionBrowserAuthFlowSnapshot['status'];
+  } | null>(null);
 
   useEffect(() => {
     const flowConnectionId = snapshot.connectionId;
     if (!flowConnectionId) {
+      flowConnectionStateRef.current = null;
       return;
     }
-    if (!connections.some(connection => connection.id === flowConnectionId)) {
-      void controller.notifyConnectionRemoved(flowConnectionId);
+    const exists = connections.some(
+      connection => connection.id === flowConnectionId,
+    );
+    const backendAvailable = exists && Boolean(getBackend(flowConnectionId));
+    const previous = flowConnectionStateRef.current;
+    flowConnectionStateRef.current = {
+      connectionId: flowConnectionId,
+      exists,
+      backendAvailable,
+      status: snapshot.status,
+    };
+
+    if (!exists) {
+      if (
+        !previous ||
+        previous.connectionId !== flowConnectionId ||
+        previous.exists
+      ) {
+        void controller.notifyConnectionRemoved(flowConnectionId);
+      }
       return;
     }
-    if (getBackend(flowConnectionId)) {
-      controller.notifyConnectionAvailable(flowConnectionId);
+    if (backendAvailable) {
+      if (
+        !previous ||
+        previous.connectionId !== flowConnectionId ||
+        !previous.backendAvailable ||
+        (snapshot.status === 'awaiting_reconnect' &&
+          previous.status !== 'awaiting_reconnect')
+      ) {
+        controller.notifyConnectionAvailable(flowConnectionId);
+      }
       return;
     }
     if (
+      (!previous ||
+        previous.connectionId !== flowConnectionId ||
+        previous.backendAvailable) &&
       !['authenticated', 'failed', 'canceled', 'expired'].includes(
         snapshot.status,
       )
@@ -194,7 +230,6 @@ export function DesktopSessionBrowserAuthProvider({
     });
     if (!statusWindowOpenRef.current) {
       statusWindowOpenRef.current = true;
-      DesktopWindowManager?.closeActionsPopover();
       DesktopWindowManager?.openReactWindow({
         windowKey: 'browserAuthStatus',
         moduleName: 'BrowserAuthStatusWindow',

@@ -252,6 +252,62 @@ describe('SessionBrowserAuthController', () => {
     controller.close();
   });
 
+  it('coalesces duplicate callback events and availability notifications while forwarding', async () => {
+    const native = new FakeNativeAdapter();
+    const fixtureBackend = backend();
+    let resolveCallback:
+      | ((value: ReturnType<typeof okResult>) => void)
+      | undefined;
+    fixtureBackend.executeSessionActionCallback = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof okResult>>((resolve) => {
+          resolveCallback = resolve;
+        })
+    );
+    const controller = new SessionBrowserAuthController({
+      nativeAdapter: native,
+      hasConnection: () => true,
+      getBackendForConnection: () => fixtureBackend,
+      now: () => Date.parse('2029-01-01T00:00:00Z'),
+    });
+
+    await controller.start({
+      connectionId: 'connection-a',
+      sessionId: 'session-a',
+      element: element(),
+    });
+
+    native.emit({ type: 'callback_ready', flowId: 'flow-1' });
+    native.emit({ type: 'callback_ready', flowId: 'flow-1' });
+    await waitUntil(
+      () => fixtureBackend.executeSessionActionCallback.mock.calls.length === 1
+    );
+    expect(controller.getSnapshot().status).toBe('forwarding');
+
+    controller.notifyConnectionAvailable('connection-a');
+    controller.notifyConnectionAvailable('connection-a');
+    controller.notifyConnectionAvailable('connection-a');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(native.calls.filter((call) => call === 'consume')).toHaveLength(1);
+    expect(fixtureBackend.executeSessionActionCallback).toHaveBeenCalledTimes(
+      1
+    );
+    expect(
+      fixtureBackend.executeSessionAction.mock.calls.filter(
+        ([params]: [any]) => params.actionId === 'cancel'
+      )
+    ).toHaveLength(0);
+
+    resolveCallback?.(okResult('authenticated'));
+    await waitUntil(() => controller.getSnapshot().status === 'authenticated');
+    expect(fixtureBackend.executeSessionActionCallback).toHaveBeenCalledTimes(
+      1
+    );
+    expect(controller.getSnapshot().status).toBe('authenticated');
+    controller.close();
+  });
+
   it('does not call a backend when the native adapter is unavailable', async () => {
     const fixtureBackend = backend();
     const controller = new SessionBrowserAuthController({
