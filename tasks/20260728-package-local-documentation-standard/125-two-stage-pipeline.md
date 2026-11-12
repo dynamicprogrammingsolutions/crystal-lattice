@@ -171,6 +171,22 @@ Status: Draft
    dirs, views), gpt thinking-variant tests; TGEVAL-023+ requirement
    rows and suite test-plan/test-cases pages for the two stages + gate.
 
+### Approved view reorganization (November 5, 2026)
+
+User-approved cleanup of the result-package views (items 1+2+5+6; no
+LLM runs): registry-derived section titles carrying stage names
+everywhere; scenario results.md restructured per execution stage in
+pipeline order (stage description, samples with validity and
+variant/thinking, judgment numbers as columns, assessment map at the
+end); matrix.md reorganized into Part I Stages / Part II Judgments
+(every judge gets the quality-cohort + detail pattern with stage names
+and judged-subject sets; handoff detail grouped by source stage;
+latest-judgment-per-cell dedupe); package check asserts every packaged
+run kind appears in a view section. Pending user decisions: item 3
+(from-plan files as subjects of the four file assessments — 204 judge
+runs; recommended to ride the combined run), item 4 (plan-presentation
+parity legs for from-plan files — matrix growth).
+
 ### Implementation decisions and open questions
 
 - Decided locally (reversible): stage names, record file names, gate
