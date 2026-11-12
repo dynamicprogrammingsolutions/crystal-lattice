@@ -187,6 +187,34 @@ run kind appears in a view section. Pending user decisions: item 3
 runs; recommended to ride the combined run), item 4 (plan-presentation
 parity legs for from-plan files — matrix growth).
 
+### Approved stage revision (November 5, 2026)
+
+Stage renames (catalog-wide; views regenerate; raw run dirs keep
+historical names): `handoff-plan` -> `reference-plan` (variant
+`with-plan` ONLY — the without-plan variant is dropped per user
+decision), `continuation` -> `same-agent-plan` (gains preserve/strip
+thinking variants on glm cells), `generated-plan` -> `fresh-agent-plan`,
+`negative-control` unchanged. New stage `reference-creation`: a
+declared reference cell produces the scenario's task file each run
+(keyed to the guidance bundle — never stale); reference-plan's
+with-plan variant and negative-control's incomplete variant derive
+deterministically from it; hand-authored handoff fixtures retire.
+
+Reference cell: the agent with the highest measured task-file quality
+— glm:max per the b1v4 semantic cohorts (97.2% overall vs gpt 92.5%/
+90.7%/88.9%); re-audited by the file-quality instrument once
+reference-creation outputs are judged in the combined run.
+
+Instrument standardization: task-file quality (semantic + quality +
+fidelity + readability) applies to task-creation, task-creation-from-
+plan, reference-creation; plan-content applies to planning-session and
+every presentation stage; presentation quality (score, coverage,
+self-contained, rediscovery, documentation, testing) applies to
+reference-plan, same-agent-plan, fresh-agent-plan, negative-control,
+AND planning-session (today gate-only). New "Plan recovery comparison"
+view: same-agent-plan (preserve/strip) vs fresh-agent-plan vs
+negative-control per scenario, with delta-to-same-agent columns.
+
 ### Implementation decisions and open questions
 
 - Decided locally (reversible): stage names, record file names, gate
