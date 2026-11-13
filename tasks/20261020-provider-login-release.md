@@ -8,14 +8,14 @@ download while preserving the separate website history on `main`.
 
 - [x] Merge `main` into `develop` before release verification, preserving all
   unrelated local changes and the website work already committed on `main`.
-- [ ] Perform release verification from the existing `develop` worktree; do
+- [x] Perform release verification from the existing `develop` worktree; do
   not create another worktree for this release.
-- [ ] Build and install the current iOS app on the paired physical device, then
+- [x] Build and install the current iOS app on the paired physical device, then
   verify Codex and Anthropic login plus representative request, reconnect, and
   citation behavior.
-- [ ] Build a signed, notarized, stapled universal macOS DMG, install it from
+- [x] Build a signed, notarized, stapled universal macOS DMG, install it from
   the package, and verify the production app without Metro.
-- [ ] Build and upload the same reviewed iOS source to internal TestFlight from
+- [x] Build and upload the same reviewed iOS source to internal TestFlight from
   the local Mac, install it through TestFlight, and complete the agreed smoke
   test.
 - [ ] Do not merge `develop` into `main` until the user reviews the local and
@@ -198,10 +198,10 @@ publisher for this release.
 
 - [x] Merge `main` into `develop` and preserve unrelated worktree changes.
 - [x] Confirm secure local Fastlane credential readiness.
-- [ ] Run local iOS verification, build, installation, and physical-device
+- [x] Run local iOS verification, build, installation, and physical-device
   smoke tests.
-- [ ] Build, verify, install, and smoke-test the local signed macOS DMG.
-- [ ] Upload locally to internal TestFlight, wait for processing, install, and
+- [x] Build, verify, install, and smoke-test the local signed macOS DMG.
+- [x] Upload locally to internal TestFlight, wait for processing, install, and
   complete the compact device smoke test.
 - [ ] Present evidence and obtain explicit `develop` to `main` approval.
 - [ ] Merge, verify, and push `main`.
@@ -397,3 +397,38 @@ publisher for this release.
   to the fixed candidate. The remaining local macOS acceptance can be covered
   by one web-search request with a visible citation followed by relaunch and a
   same-session follow-up.
+- 2026-11-12: The release record through the successful browser-login
+  acceptance was committed as `21b92d2b`. The user then completed a real
+  Anthropic server-web-search request and exposed an existing desktop/mobile
+  inconsistency: the response contained normalized `url_citations` and
+  `web_search_sources`, and mobile rendered them, but the desktop assistant
+  bubble did not. Desktop now uses the mobile presentation: citations are
+  immediately visible with title, URL, and excerpt; the broader consulted
+  source list is collapsed and expandable; and links open in the default
+  browser. A focused component regression, the complete desktop Jest suite
+  (52 suites/227 tests), TypeScript, focused ESLint, and `git diff --check`
+  passed. The existing external Claude web-search/fetch tools and Anthropic
+  server tools intentionally coexist, so disabling the external tools remains
+  the deterministic way to force a native-server-search acceptance request.
+  The correction was committed as `45965c68` (`Show desktop citations`).
+  A replacement signed/notarized DMG was built from that commit as desktop
+  version `0.9.0` build `5`. Apple accepted notarization submission
+  `57e20ef1-029f-419d-ae76-72b3323aee35`; stapling, DMG integrity, mounted-app
+  deep signature, Gatekeeper, and the universal `arm64`/`x86_64` binary all
+  passed. Its SHA-256 is
+  `c78a09761b2d04bad7dea834a5c77768b394039ccd9a8c1e6af20a8599c04963`.
+  Replacement installation and human citation rendering remain pending.
+- 2026-11-12: The maintained local `fastlane ios beta` lane started from the
+  reviewed mobile source at `21b92d2b`. Verification passed and the signed
+  App Store archive exported successfully as marketing version `0.10.0`, build
+  `15`. App Store Connect accepted the upload, completed processing, and
+  Fastlane set the approved internal-testing changelog.
+- 2026-11-13: The user installed and exercised the replacement notarized
+  desktop candidate and internal TestFlight build 15. The corrected desktop
+  citation presentation worked as intended, including visible citations and
+  the expandable source list. The production desktop and TestFlight provider
+  login, ordinary request, reconnect/relaunch, and native Anthropic search
+  behavior were accepted as working well. Local iOS, installed-DMG, and
+  internal TestFlight verification are therefore complete. The explicit
+  `develop`-to-`main` approval gate and all public CLI/macOS publication steps
+  remain pending.
