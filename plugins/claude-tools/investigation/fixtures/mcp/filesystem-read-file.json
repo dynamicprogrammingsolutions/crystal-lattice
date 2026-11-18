@@ -405,9 +405,6 @@
   },
   "tool_results": [
     {
-      "cache_control": {
-        "type": "ephemeral"
-      },
       "content": "{\"content\":\"CLAUDE_MCP_SENTINEL first line\\nsecond line\\n\"}",
       "tool_use_id": "<TOOL_CALL_ID>",
       "type": "tool_result"

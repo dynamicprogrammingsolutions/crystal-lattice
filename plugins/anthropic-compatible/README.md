@@ -345,6 +345,14 @@ The extension defaults to:
 `cache_control` for the request only. It does not add cache markers to retained
 native history. Explicit raw `request_options.cache_control` wins.
 
+The provider also enforces Anthropic's cache-control budget on every outgoing
+request: at most four blocks may carry `cache_control`, and a top-level
+automatic `cache_control` occupies one of those slots. Block-level breakpoints
+that accumulated in retained native history (for example `tool_result` blocks
+stamped by tool plugins) are trimmed before sending: all of them when automatic
+caching is active, otherwise only the last four in prefix order (tools, system,
+then messages). Retained native history itself is never modified.
+
 ## Usage extension
 
 `AnthropicUsageExtension` exposes:

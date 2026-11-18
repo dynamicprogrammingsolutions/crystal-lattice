@@ -155,7 +155,6 @@ def _tool_result_block(
     content: Any,
     *,
     is_error: bool = False,
-    cache_control: bool = True,
 ) -> Dict[str, Any]:
     block: Dict[str, Any] = {
         "type": "tool_result",
@@ -164,14 +163,10 @@ def _tool_result_block(
     }
     if is_error:
         block["is_error"] = True
-    if cache_control:
-        block["cache_control"] = {"type": "ephemeral"}
     return block
 
 
-def _image_block(
-    data: bytes, media_type: str, *, cache_control: bool = False
-) -> Dict[str, Any]:
+def _image_block(data: bytes, media_type: str) -> Dict[str, Any]:
     block: Dict[str, Any] = {
         "type": "image",
         "source": {
@@ -180,8 +175,6 @@ def _image_block(
             "data": base64.b64encode(data).decode("ascii"),
         },
     }
-    if cache_control:
-        block["cache_control"] = {"type": "ephemeral"}
     return block
 
 
@@ -349,7 +342,7 @@ class ClaudeReadTool(ToolPlugin):
             message = f"PDF file read: {path} ({size_text})"
             return self._result(
                 tool_use_id=tool_use_id,
-                content=[_tool_result_block(tool_use_id, message, cache_control=False)],
+                content=[_tool_result_block(tool_use_id, message)],
                 text=message,
                 path=str(path),
                 kind="pdf",
@@ -389,15 +382,11 @@ class ClaudeReadTool(ToolPlugin):
                 f"PDF pages extracted: {len(images)} page(s) from {path} ({size_text})"
             )
             content: List[Dict[str, Any]] = [
-                _tool_result_block(tool_use_id, message, cache_control=False)
+                _tool_result_block(tool_use_id, message)
             ]
             for index, image_path in enumerate(images):
                 content.append(
-                    _image_block(
-                        image_path.read_bytes(),
-                        "image/jpeg",
-                        cache_control=index == len(images) - 1,
-                    )
+                    _image_block(image_path.read_bytes(), "image/jpeg")
                 )
             return self._result(
                 tool_use_id=tool_use_id,

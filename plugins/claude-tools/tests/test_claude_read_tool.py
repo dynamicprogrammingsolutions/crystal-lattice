@@ -140,7 +140,6 @@ def test_core_text_read_returns_anthropic_native_tool_result(tmp_path: Path) -> 
             "type": "tool_result",
             "tool_use_id": "call_read_1",
             "content": "1\talpha\n2\tbeta\n3\t",
-            "cache_control": {"type": "ephemeral"},
         }
     ]
 
@@ -165,7 +164,7 @@ def test_missing_file_error_matches_observed_shape(tmp_path: Path) -> None:
 
     block = message[TOOL_RESULT_FIELD]["content"][0]
     assert block["is_error"] is True
-    assert block["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in block
     assert block["content"] == (
         f"File does not exist. Note: your current working directory is {tmp_path}."
     )

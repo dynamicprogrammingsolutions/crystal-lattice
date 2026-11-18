@@ -362,7 +362,6 @@ def _tool_result_block(
         "tool_use_id": tool_use_id,
         "content": content,
         "is_error": is_error,
-        "cache_control": {"type": "ephemeral"},
     }
 
 
