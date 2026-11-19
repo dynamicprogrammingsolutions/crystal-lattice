@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import asyncio
+import json
+
+from agent_terminal_app import bridge_client as bridge_mod
+
+
+class _JoinWebSocket:
+    def __init__(self, *, error: str | None = None) -> None:
+        self.sent: list[str] = []
+        self.error = error
+
+    async def send(self, value: str) -> None:
+        self.sent.append(value)
+
+    async def recv(self) -> str:
+        sent = json.loads(self.sent[-1])
+        return json.dumps(
+            {
+                "topic": sent["topic"],
+                "event": "phx_reply",
+                "ref": sent["ref"],
+                "payload": (
+                    {"status": "error", "response": {"reason": self.error}}
+                    if self.error
+                    else {"status": "ok", "response": {}}
+                ),
+            }
+        )
+
+
+def _config(**overrides) -> bridge_mod.BridgeConfig:
+    return bridge_mod.BridgeConfig(
+        bridge_url="wss://bridge.example/ws/websocket",
+        server_id="server-1",
+        display_name="Server",
+        computer_name="host",
+        location=None,
+        local_http_base="http://127.0.0.1:9000",
+        **overrides,
+    )
+
+
+def test_join_uses_async_account_access_token_provider() -> None:
+    async def access_token() -> str:
+        return "account-access-token"
+
+    client = bridge_mod.BridgeClient(
+        _config(access_token_provider=access_token),
+        test_mode=True,
+    )
+    websocket = _JoinWebSocket()
+    client._ws = websocket  # type: ignore[assignment]
+
+    asyncio.run(client._join_channel())
+
+    message = json.loads(websocket.sent[0])
+    assert message["event"] == "phx_join"
+    assert message["payload"] == {"access_token": "account-access-token"}
+
+
+def test_join_uses_static_server_token_when_account_provider_is_absent() -> None:
+    client = bridge_mod.BridgeClient(
+        _config(server_token="static-server-token"),
+        test_mode=True,
+    )
+    websocket = _JoinWebSocket()
+    client._ws = websocket  # type: ignore[assignment]
+
+    asyncio.run(client._join_channel())
+
+    message = json.loads(websocket.sent[0])
+    assert message["payload"] == {"server_token": "static-server-token"}
+
+
+def test_join_rejection_fails_before_registration() -> None:
+    client = bridge_mod.BridgeClient(_config(), test_mode=True)
+    websocket = _JoinWebSocket(error="authentication_required")
+    client._ws = websocket  # type: ignore[assignment]
+
+    try:
+        asyncio.run(client._join_channel())
+    except RuntimeError as exc:
+        assert str(exc) == "bridge_channel_join_failed:authentication_required"
+    else:
+        raise AssertionError("join rejection should raise")

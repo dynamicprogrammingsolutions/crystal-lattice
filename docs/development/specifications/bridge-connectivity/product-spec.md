@@ -3,9 +3,10 @@
 ## Purpose
 
 The bridge lets a frontend reach a Crystal Lattice server that is not directly
-addressable from the frontend's network. The bridge relays HTTP-shaped
-application requests after an explicit user pairing flow. It does not interpret
-the proxied application API.
+addressable from the frontend's network. A deployment may require account
+authentication, then either authorize an owned server directly or require the
+existing explicit pairing flow. The bridge relays HTTP-shaped application
+requests without interpreting the proxied application API.
 
 The supported roles are:
 
@@ -16,20 +17,45 @@ The supported roles are:
   request routing;
 - the local HTTP application behind the registered server.
 
+## Bridge endpoints and login
+
+A frontend starts with a bridge URL, not a server connection. The bridge
+publishes a versioned, unauthenticated descriptor containing its effective
+authentication and pairing policy plus public OIDC client information when
+applicable.
+
+Mobile has one configured default bridge and may save additional bridges. Its
+bridge-account login is global to the application and may complete before any
+server is selected. Login state is associated with the normalized public
+authentication profile, so bridges sharing the same issuer and public client
+may reuse one session while different profiles remain isolated.
+
+The first authenticated deployment uses Authentik OIDC. The hosted login page
+offers Apple and Google. The bridge and clients consume standard public OIDC
+metadata and verified subjects rather than Authentik administration APIs.
+
 ## Server availability
 
-A registered server has a stable `server_id` and current display metadata.
-Available servers are discoverable through both frontend control transports.
+A registered server has a stable `server_id`, current display metadata, and,
+in authenticated mode, a verified account subject. Available servers are
+discoverable through both frontend control transports.
 Registration is cluster-visible, and disappearance of the active server
 control connection removes the server from discovery.
+
+Authenticated discovery returns only currently connected servers whose
+registration subject matches the frontend subject. This release does not
+provide an offline server inventory or durable server claim.
 
 The default duplicate-identity policy is takeover: a new control connection for
 the same `server_id` becomes active and the previous connection is told that it
 was superseded. Deployments may instead reject a duplicate registration.
 
-## Pairing and later access
+## Pairing policy and later access
 
-Pairing is deliberate and user-mediated:
+Pairing is a deployment-level policy.
+
+When pairing is `required`, authorization remains deliberate and
+user-mediated:
 
 1. The frontend selects an available server.
 2. The bridge creates a six-digit code with a configured lifetime and attempt
@@ -51,6 +77,16 @@ A valid credential can:
 
 Invalid, expired, tampered, or server-mismatched credentials do not grant
 access.
+
+When authenticated pairing is `disabled`, selecting an owned server performs
+the same subject/server authorization without a code and issues a signed
+account-bound connection credential for the existing proxy boundary.
+
+Pairing-disabled operation is invalid unless account authentication is enabled.
+Open/local and login-disabled static-server-token profiles require pairing.
+Regardless of pairing policy, current account authorization is required for
+authenticated resume and proxy access; a saved connection credential cannot
+bypass account expiry.
 
 ## Frontend transport modes
 
@@ -114,6 +150,18 @@ transfer credentials are signed and expire. Frontend bridge authentication
 uses `X-Crystal-Bridge-Token`, leaving a caller's `Authorization` header
 available to the local application.
 
+Authenticated profiles use a separate bridge account credential. HTTP carries
+it in `X-Crystal-Bridge-Access-Token`; WebSocket clients carry it in the
+channel join payload. The credential is never placed in the WebSocket URL,
+forwarded to the local application, or persisted in ordinary connection
+metadata.
+
+OIDC access tokens are verified for allowed algorithm, signature, issuer,
+audience, subject, and time bounds. The initial deployment uses a configurable
+ten-minute access-token lifetime. Long-lived sockets reauthenticate or close
+at expiry; user disablement therefore converges no later than the accepted
+token-expiry bound.
+
 Hop-by-hop headers, bridge credentials, host, stale content length, and stale
 content encoding are not forwarded across inappropriate boundaries.
 Internet-facing deployments terminate TLS before the bridge origin.
@@ -122,13 +170,9 @@ Internet-facing deployments terminate TLS before the bridge origin.
 
 The legacy `BridgeTransport` and its wire messages remain supported and are not
 internally rewritten to use the HTTP path. WebSocket and hybrid are explicit
-development choices. The HTTP product-default follow-up is approved, with
-verification and human acceptance tracked separately. Existing transfer-safety,
-cluster, and hosted evidence remains recorded. The updated frontend default,
-saved-endpoint UX, and diagnostic controls require their own automated checks.
-Human mobile UX review precedes desktop bridge implementation. Physical-device
-network and bounded-soak checks have not been rerun in this follow-up;
-approval alone does not imply that evidence.
+development choices. Existing unauthenticated development and static-token
+profiles remain explicit compatibility modes. Authenticated behavior is a
+target until BRG-018 through BRG-025 receive implementation evidence.
 
 ## Non-goals
 
@@ -136,5 +180,5 @@ approval alone does not imply that evidence.
 - Automatic transport fallback or replay.
 - Replacing the registered server's WebSocket control connection.
 - Defining the application API carried through the bridge.
-- Removing legacy development transports or migrating desktop before human
-  mobile UX review.
+- Durable offline server inventory, ownership transfer, entitlement, billing,
+  push delivery, or end-to-end encryption.

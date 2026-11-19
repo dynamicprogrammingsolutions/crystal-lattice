@@ -750,6 +750,7 @@
     "path:${env:BUILTIN_PLUGINS}/feature-file-context",
     "path:${env:BUILTIN_PLUGINS}/feature-web-context",
     "path:${env:BUILTIN_PLUGINS}/chatgpt-auth-app",
+    "path:${env:BUILTIN_PLUGINS}/bridge-auth-app",
     "path:${env:BUILTIN_PLUGINS}/application-config-app",
     "path:${env:BUILTIN_PLUGINS}/session-actions-app",
     "path:${env:BUILTIN_PLUGINS}/summarize-range-app",
@@ -771,7 +772,9 @@
     "path:${env:BUILTIN_PLUGINS}/cloud-agent-app"
   ],
   "application": {
+    "bridge_auth": {},
     "bridge": {
+      "server_token": null,
       "ws_max_size_bytes": 16777216,
       "http_timeout_seconds": 120.0,
       "http_chunk_size_bytes": 921600,

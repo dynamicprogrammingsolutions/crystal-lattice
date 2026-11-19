@@ -72,16 +72,43 @@ Configured in `config/config.exs`:
 - `BRIDGE_HTTP_COMPRESS_THRESHOLD_BYTES` – minimum viewer response size for
   Cowboy gzip (default `1024`).
 
+### Authentication and pairing profiles
+
+- `BRIDGE_AUTH_MODE` – `local_open`, `static_server_token`, or `oidc`
+  (default `local_open`).
+- `BRIDGE_PAIRING_MODE` – `required` or `disabled`; disabled is accepted only
+  with OIDC.
+- `BRIDGE_SERVER_TOKEN` – required for server registration in
+  `static_server_token` mode.
+- `BRIDGE_OIDC_ISSUER`, `BRIDGE_OIDC_CLIENT_ID`, and
+  `BRIDGE_OIDC_AUDIENCE` – required OIDC public/validation settings.
+- `BRIDGE_OIDC_SCOPES` – advertised client scopes.
+- `BRIDGE_OIDC_ALLOWED_ALGORITHMS` – asymmetric JWT algorithm allowlist
+  (default `RS256`).
+- `BRIDGE_OIDC_CLOCK_SKEW_SECONDS` – bounded time-claim skew (default `30`).
+- `BRIDGE_OIDC_ACCESS_TOKEN_TTL_SECONDS` – expected hosted authorization bound
+  (default `600`).
+
+The bridge fetches issuer discovery/JWKS, validates token signature and claims,
+binds active server records to the verified subject, and filters discovery to
+the current account. Pairing-disabled selection issues an account-bound
+connection credential without creating a code. Existing six-digit pairing
+remains available when pairing is required.
+
 All bridge nodes must share `BRIDGE_TOKEN_SECRET`, `BRIDGE_TOKEN_SALT`, and
 `BRIDGE_HTTP_TRANSFER_TOKEN_SALT` when HTTP/hybrid clients are enabled. Edge
-proxies must forward `Authorization`, `X-Crystal-Bridge-Token`, query strings,
-and all supported HTTP methods without caching `/bridge/v1/*`. The provided
+proxies must forward `Authorization`, `X-Crystal-Bridge-Access-Token`,
+`X-Crystal-Bridge-Token`, query strings, and all supported HTTP methods without
+caching `/bridge/v1/*`. The provided
 secure CloudFront templates enable HTTP/2 and compression; the TLS HAProxy
 listener advertises `h2,http/1.1`. Origin gzip is portable, while Brotli
 depends on the selected edge.
 
 For current protocol details and environment defaults, see
 [`docs/bridge-protocol.md`](docs/bridge-protocol.md).
+
+The recommended single-host Authentik composition is documented under
+[`deploy/authentik/`](deploy/authentik/README.md).
 
 ### TLS-related variables (for future internal TLS)
 

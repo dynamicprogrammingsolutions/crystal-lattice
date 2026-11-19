@@ -26,10 +26,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -57,6 +58,8 @@ from .server_integration_settings import (
 
 log = logging.getLogger(__name__)
 
+BridgeAccessTokenProvider = Callable[[], str | None | Awaitable[str | None]]
+
 
 @dataclass
 class BridgeConfig:
@@ -74,6 +77,8 @@ class BridgeConfig:
     location: Optional[str]
     local_http_base: str
     bridge_http_base: Optional[str] = None
+    access_token_provider: Optional[BridgeAccessTokenProvider] = None
+    server_token: Optional[str] = None
 
     ws_max_size_bytes: Optional[int] = DEFAULT_BRIDGE_WS_MAX_SIZE_BYTES
     http_timeout_seconds: float = DEFAULT_BRIDGE_HTTP_TIMEOUT_SECONDS
@@ -325,8 +330,9 @@ class BridgeClient:
 
     async def _join_channel(self) -> None:
         assert self._ws is not None
+        credentials = await self._join_credentials()
         join_msg = self._phoenix_message(
-            f"server:{self.config.server_id}", "phx_join", {}
+            f"server:{self.config.server_id}", "phx_join", credentials
         )
         await self._ws.send(join_msg)
 
@@ -339,12 +345,33 @@ class BridgeClient:
             log.info("Joined server channel server:%s", self.config.server_id)
             if not self.test_mode:
                 print(f"[bridge] joined channel server:{self.config.server_id}")
-        else:  # pragma: no cover - protocol error
+        else:
             log.warning("Unexpected join reply from bridge: %s", data)
             if not self.test_mode:
                 print(
                     "[bridge] unexpected join reply from bridge; see logs for details"
                 )
+            response = data.get("payload", {}).get("response")
+            reason = (
+                response.get("reason")
+                if isinstance(response, dict)
+                else "join_rejected"
+            )
+            raise RuntimeError(f"bridge_channel_join_failed:{reason}")
+
+    async def _join_credentials(self) -> Dict[str, str]:
+        provider = self.config.access_token_provider
+        if provider is not None:
+            value = await asyncio.to_thread(provider)
+            if inspect.isawaitable(value):
+                value = await value
+            if isinstance(value, str) and value:
+                return {"access_token": value}
+
+        if isinstance(self.config.server_token, str) and self.config.server_token:
+            return {"server_token": self.config.server_token}
+
+        return {}
 
     async def _register_server(self) -> bool:
         assert self._ws is not None

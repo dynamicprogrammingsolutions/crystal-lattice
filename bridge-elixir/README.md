@@ -1,8 +1,9 @@
 # Crystal Lattice Bridge
 
 The Bridge is a distributed Elixir/Phoenix service that lets remote Crystal
-Lattice frontends discover and pair with registered local servers, then relay
-HTTP-shaped application requests across networks.
+Lattice frontends discover registered local servers, authorize through
+account ownership and optional pairing, then relay HTTP-shaped application
+requests across networks.
 
 The registered server always uses a Phoenix WebSocket for registration and
 control. Frontends can use:
@@ -14,6 +15,18 @@ control. Frontends can use:
 
 HTTP is the frontend product default. WebSocket and hybrid remain explicit
 development diagnostics, and HTTP failures do not fall back automatically.
+
+Bridge deployments use one validated access profile:
+
+- `local_open`: explicit development compatibility, pairing required;
+- `static_server_token`: server registration token, pairing required;
+- `oidc`: account-authenticated registration/discovery with pairing required
+  or disabled.
+
+`GET /bridge/v1/authentication` publishes the effective public profile and OIDC
+client metadata. Authenticated HTTP requests use
+`X-Crystal-Bridge-Access-Token`; pairing/connection credentials continue to
+use `X-Crystal-Bridge-Token`.
 
 ## Quick start
 
@@ -55,6 +68,10 @@ crystal-lattice --server --console --enable-bridge \
 
 Then create a Bridge connection in Crystal Lattice Control, select the
 registered server, and enter the six-digit code printed by the server process.
+
+For an Authentik-backed deployment with account-filtered discovery and
+pairing-disabled connection, see
+[`deploy/authentik/README.md`](deploy/authentik/README.md).
 
 See the [quickstart](docs/quickstart.md) for mode selection, physical-device
 addresses, stable server identity, and teardown.

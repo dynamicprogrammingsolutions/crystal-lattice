@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bridge-auth-app"
+version = "0.1.0"
+description = "Bridge account login and credential lifecycle for Crystal Lattice"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+dependencies = [
+  "certifi>=2024.2.2",
+  "requests>=2.31.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.0.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["bridge_auth_app*"]
+
+[tool.setuptools.data-files]
+"" = ["agent_plugin.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+markers = [
+  "integration: integration tests that call real services",
+  "manual_integration: semiautomated tests requiring a human to complete login",
+]

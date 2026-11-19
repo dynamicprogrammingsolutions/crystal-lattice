@@ -19,6 +19,7 @@ const bridge = createBridgeConnectionTransport({
   mode,
   serverId: savedServerId,
   pairingToken: savedPairingToken,
+  accessTokenProvider: async () => bridgeAccountSession.getAccessToken(),
 });
 
 await bridge.connect();
@@ -41,7 +42,22 @@ different method or a path such as `/events/archive` uses HTTP.
 HTTP failures are never retried automatically over WebSocket. Reconstruct the
 connection with `mode: 'websocket'` to roll back future requests.
 
-## Discover and pair
+## Authentication discovery
+
+`connect()` reads `/bridge/v1/capabilities` and the advertised public
+authentication descriptor. `getAuthenticationDescriptor()` returns the
+effective profile and pairing policy.
+
+Use `discoverBridgeAuthentication()` when login must happen before a transport
+or server connection exists. The host owns refresh credentials and supplies
+short-lived access through `accessTokenProvider`. The SDK never stores account
+refresh tokens.
+
+HTTP account authorization uses `X-Crystal-Bridge-Access-Token`; WebSocket
+authorization uses the channel join payload. Application `Authorization`
+remains independent.
+
+## Discover and authorize
 
 An unpaired transport uses the same interface in all modes:
 
@@ -51,14 +67,19 @@ await bridge.connect();
 const servers = await bridge.listServers();
 const server = servers[0];
 
-await bridge.requestPairing(server.server_id);
-// Ask the user for the six-digit code shown by the registered server.
-await bridge.submitPairingCode(server.server_id, code);
+if (bridge.getAuthenticationDescriptor()?.pairing.mode === 'disabled') {
+  await bridge.authorizeServer(server.server_id);
+} else {
+  await bridge.requestPairing(server.server_id);
+  // Ask the user for the six-digit code shown by the registered server.
+  await bridge.submitPairingCode(server.server_id, code);
+}
 
 const pairingToken = bridge.getPairingToken();
 ```
 
-Persist the bridge URL, server ID, and pairing token. The optional historical
+Persist the bridge URL, authentication profile ID, server ID, and
+pairing/connection token. The optional historical
 record mode remains readable, but mobile reconstructs every saved record as
 HTTP unless an app-wide development override is active. New mobile records
 store HTTP independently of a diagnostic override.
@@ -117,8 +138,10 @@ In HTTP/hybrid HTTP-routed requests:
 - text, XML, JavaScript, and form responses return text;
 - other content types return `ArrayBuffer`.
 
-The frontend pairing token is sent as `X-Crystal-Bridge-Token`. An application
-`Authorization` header remains available to the proxied backend.
+The frontend account token is sent as
+`X-Crystal-Bridge-Access-Token`; the pairing/connection token is sent as
+`X-Crystal-Bridge-Token`. An application `Authorization` header remains
+available to the proxied backend.
 
 ## Timeout and lifecycle
 

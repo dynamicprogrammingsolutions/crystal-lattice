@@ -133,6 +133,8 @@ export async function startBackendServer(options: {
     serverId: string;
     displayName?: string;
     httpTimeoutSeconds?: number;
+    accessToken?: string;
+    serverToken?: string;
   };
   eventStoreOptions?: {
     maxEventsGlobal?: number;
@@ -192,6 +194,12 @@ export async function startBackendServer(options: {
     }
     if (typeof options.bridge.httpTimeoutSeconds === 'number') {
       args.push('--bridge-http-timeout-seconds', String(options.bridge.httpTimeoutSeconds));
+    }
+    if (options.bridge.accessToken) {
+      args.push('--bridge-access-token', options.bridge.accessToken);
+    }
+    if (options.bridge.serverToken) {
+      args.push('--bridge-server-token', options.bridge.serverToken);
     }
   }
 

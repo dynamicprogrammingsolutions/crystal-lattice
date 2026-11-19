@@ -12,7 +12,10 @@ defmodule Bridge.PairingToken do
           client_id: String.t() | nil,
           issued_at: DateTime.t(),
           expires_at: DateTime.t(),
-          jti: String.t()
+          jti: String.t(),
+          profile_id: String.t() | nil,
+          issuer: String.t() | nil,
+          subject: String.t() | nil
         }
 
   @type verify_error :: :not_found | :invalid | :expired
@@ -20,21 +23,24 @@ defmodule Bridge.PairingToken do
   @doc """
   Issue a signed pairing token for a server/client pair.
   """
-  @spec issue(String.t(), String.t() | nil) :: {:ok, String.t()}
-  def issue(server_id, client_id \\ nil) when is_binary(server_id) do
+  @spec issue(String.t(), String.t() | nil, Bridge.Identity.t() | nil) ::
+          {:ok, String.t()}
+  def issue(server_id, client_id \\ nil, identity \\ nil) when is_binary(server_id) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     ttl = ttl_seconds()
     expires_at = DateTime.add(now, ttl, :second)
 
-    payload = %{
-      "v" => 1,
-      "typ" => "bridge_pairing",
-      "server_id" => server_id,
-      "client_id" => client_id,
-      "iat" => DateTime.to_unix(now),
-      "exp" => DateTime.to_unix(expires_at),
-      "jti" => UUID.uuid4()
-    }
+    payload =
+      %{
+        "v" => 1,
+        "typ" => "bridge_pairing",
+        "server_id" => server_id,
+        "client_id" => client_id,
+        "iat" => DateTime.to_unix(now),
+        "exp" => DateTime.to_unix(expires_at),
+        "jti" => UUID.uuid4()
+      }
+      |> put_identity(identity)
 
     encoded_payload = payload |> Jason.encode!() |> Base.url_encode64(padding: false)
     signature = sign(encoded_payload)
@@ -62,6 +68,26 @@ defmodule Bridge.PairingToken do
   end
 
   def verify(_token), do: {:error, :invalid}
+
+  @spec matches_identity?(claims(), Bridge.Identity.t()) :: boolean()
+  def matches_identity?(
+        %{profile_id: profile_id, issuer: issuer, subject: subject},
+        %Bridge.Identity{
+          profile_id: profile_id,
+          issuer: issuer,
+          subject: subject
+        }
+      ),
+      do: true
+
+  def matches_identity?(
+        %{profile_id: nil, issuer: nil, subject: nil},
+        %Bridge.Identity{profile: profile}
+      )
+      when profile in [:local_open, :static_server_token],
+      do: true
+
+  def matches_identity?(_claims, _identity), do: false
 
   defp validate_payload(%{
          "v" => 1,
@@ -91,9 +117,22 @@ defmodule Bridge.PairingToken do
       client_id: payload["client_id"],
       issued_at: DateTime.from_unix!(payload["iat"]),
       expires_at: DateTime.from_unix!(payload["exp"]),
-      jti: payload["jti"]
+      jti: payload["jti"],
+      profile_id: payload["profile_id"],
+      issuer: payload["issuer"],
+      subject: payload["subject"]
     }
   end
+
+  defp put_identity(payload, %Bridge.Identity{profile: :oidc} = identity) do
+    Map.merge(payload, %{
+      "profile_id" => identity.profile_id,
+      "issuer" => identity.issuer,
+      "subject" => identity.subject
+    })
+  end
+
+  defp put_identity(payload, _identity), do: payload
 
   defp sign(encoded_payload) do
     :hmac

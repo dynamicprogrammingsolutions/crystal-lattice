@@ -1,6 +1,8 @@
 import type { BridgeServer } from './bridgeTransport';
 import { BridgeTransport } from './bridgeTransport';
 import type {
+  BridgeAccessTokenProvider,
+  BridgeAuthenticationDescriptor,
   BridgeConnectionTransport,
   BridgeConnectionTransportOptions,
 } from './bridgeConnectionTransport';
@@ -11,6 +13,7 @@ export type LegacyBridgeTransportFactory = (options: {
   bridgeUrl: string;
   serverId: string;
   pairingToken: string;
+  accessTokenProvider?: BridgeAccessTokenProvider;
 }) => BridgeConnectionTransport;
 
 export class HybridBridgeTransport implements BridgeConnectionTransport {
@@ -33,6 +36,7 @@ export class HybridBridgeTransport implements BridgeConnectionTransport {
           bridgeUrl: legacyOptions.bridgeUrl,
           serverId: legacyOptions.serverId,
           pairingToken: legacyOptions.pairingToken,
+          accessTokenProvider: legacyOptions.accessTokenProvider,
           wsFactory: options.wsFactory,
           defaultRequestTimeoutMs: options.defaultRequestTimeoutMs,
           connectTimeoutMs: options.connectTimeoutMs,
@@ -47,6 +51,10 @@ export class HybridBridgeTransport implements BridgeConnectionTransport {
 
   getPairingToken(): string | null {
     return this.httpTransport.getPairingToken();
+  }
+
+  getAuthenticationDescriptor(): BridgeAuthenticationDescriptor | null {
+    return this.httpTransport.getAuthenticationDescriptor();
   }
 
   getServerId(): string | null {
@@ -82,6 +90,13 @@ export class HybridBridgeTransport implements BridgeConnectionTransport {
     await this.httpTransport.requestPairing(serverId);
   }
 
+  async authorizeServer(serverId: string): Promise<void> {
+    await this.httpTransport.authorizeServer(serverId);
+    this.legacyTransport?.disconnect();
+    this.legacyTransport = null;
+    await this.ensureLegacyTransport();
+  }
+
   async submitPairingCode(serverId: string, code: string): Promise<void> {
     await this.httpTransport.submitPairingCode(serverId, code);
     this.legacyTransport?.disconnect();
@@ -114,6 +129,7 @@ export class HybridBridgeTransport implements BridgeConnectionTransport {
         bridgeUrl: this.options.bridgeUrl,
         serverId,
         pairingToken,
+        accessTokenProvider: this.options.accessTokenProvider,
       });
     }
     await this.legacyTransport.connect();

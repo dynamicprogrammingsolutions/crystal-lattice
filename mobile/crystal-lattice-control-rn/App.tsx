@@ -17,6 +17,7 @@ import Zeroconf from 'react-native-zeroconf';
 import {
   CloudTransport,
   FetchTransport,
+  bridgeAuthenticationProfileId,
   createBridgeConnectionTransport,
   deriveBridgeHttpBaseUrl,
   normalizeBridgeAddress,
@@ -30,6 +31,7 @@ import {
   type BridgeServer,
   type BridgeConnectionRecord,
   type BridgeConnectionTransport,
+  type BridgeAccessTokenProvider,
   type BridgeTransportMode,
   type CloudConnectionRecord,
   type ConnectionRecord,
@@ -83,6 +85,10 @@ import { bridgeConnectionErrorMessage } from './src/connections/bridgeErrors';
 import {
   createProductionSessionBrowserAuthNativeAdapter,
 } from './src/browserAuth/iosSessionBrowserAuthNativeAdapter';
+import {
+  DEFAULT_BRIDGE_URL,
+  MobileBridgeAuthManager,
+} from './src/bridgeAuth/mobileBridgeAuth';
 
 const connectionsStore: KeyValueStore = {
   get: (key) => AsyncStorage.getItem(key),
@@ -161,6 +167,7 @@ function createBridgeTransport(options: {
   mode?: BridgeTransportMode;
   serverId?: string | null;
   pairingToken?: string | null;
+  accessTokenProvider?: BridgeAccessTokenProvider;
   debug?: boolean;
 }): BridgeConnectionTransport {
   return createBridgeConnectionTransport({
@@ -168,6 +175,7 @@ function createBridgeTransport(options: {
     mode: options.mode ?? DEFAULT_BRIDGE_TRANSPORT_MODE,
     serverId: options.serverId,
     pairingToken: options.pairingToken,
+    accessTokenProvider: options.accessTokenProvider,
     debug: options.debug ?? true,
     defaultRequestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
     connectTimeoutMs: BRIDGE_CONNECT_TIMEOUT_MS,
@@ -236,6 +244,7 @@ function App(): React.JSX.Element {
     () => createProductionSessionBrowserAuthNativeAdapter(),
     [],
   );
+  const bridgeAuthManager = useMemo(() => new MobileBridgeAuthManager(), []);
 
   const [connectionMethod, setConnectionMethod] = useState<ConnectionMethod | null>(null);
   const [showConnectionWizard, setShowConnectionWizard] = useState(false);
@@ -338,6 +347,74 @@ function App(): React.JSX.Element {
     },
     [],
   );
+
+  const confirmBridgeLogin = useCallback(
+    (url: string) =>
+      new Promise<boolean>((resolve) => {
+        Alert.alert(
+          'Bridge Login Required',
+          `Log in to ${url} before discovering your servers?`,
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Log In', onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        );
+      }),
+    [],
+  );
+
+  const ensureBridgeLogin = useCallback(
+    async (url: string, prompt = true): Promise<void> => {
+      const descriptor = await bridgeAuthManager.discover(url);
+      if (descriptor.authentication.mode !== 'oidc') return;
+      const existing = await bridgeAuthManager.getAccessToken(url);
+      if (existing) return;
+      if (prompt && !(await confirmBridgeLogin(url))) {
+        throw new Error('bridge_auth_login_canceled');
+      }
+      Alert.alert(
+        'Complete Bridge Login',
+        'The Authentik login page will open. Choose Apple, Google, or another enabled method, then return to Crystal Lattice.',
+      );
+      await bridgeAuthManager.login(url);
+    },
+    [bridgeAuthManager, confirmBridgeLogin],
+  );
+
+  const handleGlobalBridgeLogin = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      await ensureBridgeLogin(bridgeUrl || DEFAULT_BRIDGE_URL, false);
+      Alert.alert('Bridge Login Complete', 'You can now discover your registered servers.');
+    } catch (error) {
+      Alert.alert(
+        'Bridge Login Failed',
+        error instanceof Error ? error.message : String(error),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [bridgeUrl, ensureBridgeLogin]);
+
+  const handleGlobalBridgeLogout = useCallback(async () => {
+    const url = bridgeUrl || DEFAULT_BRIDGE_URL;
+    setIsLoading(true);
+    try {
+      await bridgeAuthManager.logout(url);
+      Alert.alert(
+        'Bridge Logout Complete',
+        'The saved account credential for this bridge was removed.',
+      );
+    } catch (error) {
+      Alert.alert(
+        'Bridge Logout Failed',
+        error instanceof Error ? error.message : String(error),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [bridgeAuthManager, bridgeUrl]);
 
   const executeActionDeepLink = useCallback(
     async (url: string) => {
@@ -618,9 +695,13 @@ function App(): React.JSX.Element {
         },
       });
 
+      await ensureBridgeLogin(bridgeRecord.bridgeUrl);
+      if (!connectionSetup.isCurrent(ticket)) return;
       const bridge = createBridgeTransport({
         bridgeUrl: bridgeRecord.bridgeUrl,
         mode: resolveBridgeTransportMode(bridgeRecord, developmentSettings.mode),
+        accessTokenProvider: () =>
+          bridgeAuthManager.getAccessToken(bridgeRecord.bridgeUrl),
         debug: true,
       });
       if (!connectionSetup.track(ticket, bridge)) return;
@@ -641,6 +722,26 @@ function App(): React.JSX.Element {
       setConnectionMethod('bridge');
 
       if (preferredServer) {
+        if (
+          bridge.getAuthenticationDescriptor()?.pairing.mode === 'disabled'
+        ) {
+          await bridge.authorizeServer(preferredServer.server_id);
+          if (!connectionSetup.isCurrent(ticket)) return;
+          const repairedRecord: BridgeConnectionRecord = {
+            ...bridgeRecord,
+            name: preferredServer.display_name,
+            serverName: preferredServer.display_name,
+            pairingToken: bridge.getPairingToken(),
+            authenticationProfileId: bridge.getAuthenticationDescriptor()
+              ? bridgeAuthenticationProfileId(
+                  bridge.getAuthenticationDescriptor()!,
+                )
+              : undefined,
+            lastUsedAt: Date.now(),
+          };
+          connectionSetup.complete(ticket, bridge, repairedRecord);
+          return;
+        }
         await bridge.requestPairing(preferredServer.server_id);
         if (!connectionSetup.isCurrent(ticket)) return;
         setSelectedBridgeServer(preferredServer);
@@ -659,8 +760,9 @@ function App(): React.JSX.Element {
         'The saved bridge session could not be resumed. Select an available server and pair again.',
       );
     },
-    [appendDebugNote, developmentSettings.hydrated, developmentSettings.mode,
-      savedBridgeUrls.hydrated, savedBridgeUrls.remember],
+    [appendDebugNote, bridgeAuthManager, developmentSettings.hydrated,
+      developmentSettings.mode, ensureBridgeLogin, savedBridgeUrls.hydrated,
+      savedBridgeUrls.remember],
   );
 
   const handleAppForeground = useCallback(async () => {
@@ -1084,10 +1186,13 @@ function App(): React.JSX.Element {
       const bridge = createBridgeTransport({
         bridgeUrl: url,
         mode: developmentSettings.mode,
+        accessTokenProvider: () => bridgeAuthManager.getAccessToken(url),
         debug: true,
       });
       if (!connectionSetup.track(ticket, bridge)) return;
       await bridge.connect();
+      if (!connectionSetup.isCurrent(ticket)) return;
+      await ensureBridgeLogin(url);
       if (!connectionSetup.isCurrent(ticket)) return;
       console.log('✅ Bridge connected, fetching servers...');
       
@@ -1127,13 +1232,49 @@ function App(): React.JSX.Element {
     }
   };
 
+  const completeBridgeServerSelection = async (server: BridgeServer) => {
+    if (!connectingBridgeTransport) return;
+    const repaired = repairingBridgeRecordRef.current;
+    const id =
+      repaired?.serverId === server.server_id ? repaired.id : generateId();
+    const record: BridgeConnectionRecord = {
+      id,
+      kind: 'bridge',
+      name: server.display_name,
+      bridgeUrl,
+      serverId: server.server_id,
+      serverName: server.display_name,
+      pairingToken: connectingBridgeTransport.getPairingToken(),
+      authenticationProfileId: connectingBridgeTransport.getAuthenticationDescriptor()
+        ? bridgeAuthenticationProfileId(
+            connectingBridgeTransport.getAuthenticationDescriptor()!,
+          )
+        : undefined,
+      transportMode: DEFAULT_BRIDGE_TRANSPORT_MODE,
+      lastUsedAt: Date.now(),
+    };
+    const ticket = connectionSetup.ticket();
+    if (!connectionSetup.isCurrent(ticket)) return;
+    await savedBridgeUrls.remember(bridgeUrl);
+    connectionSetup.complete(ticket, connectingBridgeTransport, record);
+  };
+
   const requestPairing = async (server: BridgeServer) => {
     if (!connectingBridgeTransport) return;
 
     const ticket = connectionSetup.ticket();
-    setSelectedBridgeServer(server);
     setIsLoading(true);
     try {
+      if (
+        connectingBridgeTransport.getAuthenticationDescriptor()?.pairing.mode ===
+        'disabled'
+      ) {
+        await connectingBridgeTransport.authorizeServer(server.server_id);
+        if (!connectionSetup.isCurrent(ticket)) return;
+        await completeBridgeServerSelection(server);
+        return;
+      }
+      setSelectedBridgeServer(server);
       await connectingBridgeTransport.requestPairing(server.server_id);
       if (!connectionSetup.isCurrent(ticket)) return;
       Alert.alert(
@@ -1163,22 +1304,8 @@ function App(): React.JSX.Element {
         pairingCode
       );
 
-      const repaired = repairingBridgeRecordRef.current;
-      const id = repaired?.serverId === selectedBridgeServer.server_id ? repaired.id : generateId();
-      const record: BridgeConnectionRecord = {
-        id,
-        kind: 'bridge',
-        name: selectedBridgeServer.display_name,
-        bridgeUrl,
-        serverId: selectedBridgeServer.server_id,
-        serverName: selectedBridgeServer.display_name,
-        pairingToken: connectingBridgeTransport.getPairingToken(),
-        transportMode: DEFAULT_BRIDGE_TRANSPORT_MODE,
-        lastUsedAt: Date.now(),
-      };
       if (!connectionSetup.isCurrent(ticket)) return;
-      await savedBridgeUrls.remember(bridgeUrl);
-      connectionSetup.complete(ticket, connectingBridgeTransport, record);
+      await completeBridgeServerSelection(selectedBridgeServer);
     } catch (error: any) {
       if (!connectionSetup.isCurrent(ticket)) return;
       Alert.alert('Pairing Failed', error.message);
@@ -1347,7 +1474,11 @@ function App(): React.JSX.Element {
   const renderBridgeConnection = () => (
     <BridgeConnectionStep
       url={bridgeUrl} savedBridges={savedBridgeUrls.bridges} servers={bridgeServers}
+      defaultBridgeUrl={DEFAULT_BRIDGE_URL}
       connected={connectingBridgeTransport !== null} selectedServer={selectedBridgeServer}
+      pairingMode={
+        connectingBridgeTransport?.getAuthenticationDescriptor()?.pairing.mode
+      }
       code={pairingCode}
       loading={isLoading || !developmentSettings.hydrated || !savedBridgeUrls.hydrated}
       storageError={savedBridgeUrls.error?.message ?? developmentSettings.error?.message}
@@ -1414,8 +1545,11 @@ function App(): React.JSX.Element {
           return false;
         }
 
+        await ensureBridgeLogin(record.bridgeUrl);
         const bridge = createBridgeTransport({
           ...getSavedBridgeTransportOptions(record, developmentSettings.mode),
+          accessTokenProvider: () =>
+            bridgeAuthManager.getAccessToken(record.bridgeUrl),
           debug: true,
         });
         try {
@@ -1509,6 +1643,12 @@ function App(): React.JSX.Element {
                         cancelConnectionWizard();
                         setConnectionMethod(null);
                         setShowConnectionWizard(true);
+                      }}
+                      onBridgeLoginRequested={() => {
+                        void handleGlobalBridgeLogin();
+                      }}
+                      onBridgeLogoutRequested={() => {
+                        void handleGlobalBridgeLogout();
                       }}
                       onCloseConnectionWizard={cancelConnectionWizard}
                       renderConnectionWizard={() => {

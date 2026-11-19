@@ -34,6 +34,7 @@ def test_bridge_application_settings_use_documented_defaults() -> None:
     )
 
     assert settings.bridge_url == "wss://bridge.example/ws/websocket"
+    assert settings.server_token is None
     assert settings.ws_max_size_bytes == DEFAULT_BRIDGE_WS_MAX_SIZE_BYTES
     assert settings.http_timeout_seconds == DEFAULT_BRIDGE_HTTP_TIMEOUT_SECONDS
     assert settings.http_chunk_size_bytes == DEFAULT_BRIDGE_HTTP_CHUNK_SIZE_BYTES
@@ -72,6 +73,7 @@ def test_bridge_application_settings_accept_explicit_values() -> None:
             "application": {
                 "bridge_url": "wss://bridge.example/ws/websocket",
                 "bridge": {
+                    "server_token": "server-secret",
                     "ws_max_size_bytes": None,
                     "http_timeout_seconds": 45,
                     "http_chunk_size_bytes": 8192,
@@ -84,6 +86,7 @@ def test_bridge_application_settings_accept_explicit_values() -> None:
     )
 
     assert settings.bridge_url == "wss://bridge.example/ws/websocket"
+    assert settings.server_token == "server-secret"
     assert settings.ws_max_size_bytes is None
     assert settings.http_timeout_seconds == 45.0
     assert settings.http_chunk_size_bytes == 8192
@@ -143,6 +146,10 @@ def test_bridge_application_settings_accept_explicit_values() -> None:
         (
             {"application": {"bridge": {"debug": "true"}}},
             "application.bridge.debug must be a boolean",
+        ),
+        (
+            {"application": {"bridge": {"server_token": 42}}},
+            "application.bridge.server_token must be a string or null",
         ),
     ],
 )

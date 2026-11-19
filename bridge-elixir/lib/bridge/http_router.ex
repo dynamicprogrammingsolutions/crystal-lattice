@@ -5,6 +5,7 @@ defmodule Bridge.HttpRouter do
   import Plug.Conn
 
   @frontend_token_header "x-crystal-bridge-token"
+  @access_token_header "x-crystal-bridge-access-token"
   @chunk_size 64 * 1024
 
   plug(:match)
@@ -18,27 +19,33 @@ defmodule Bridge.HttpRouter do
   end
 
   get "/bridge/v1/capabilities" do
-    send_json(conn, 200, %{
-      protocol_version: 1,
-      http_proxy: true,
-      request_body_download: true,
-      response_body_upload: true,
-      modes: ["http", "hybrid"]
-    })
+    send_json(conn, 200, Bridge.Capabilities.payload())
+  end
+
+  get "/bridge/v1/authentication" do
+    send_json(conn, 200, Bridge.AccessPolicy.descriptor())
   end
 
   get "/bridge/v1/servers" do
-    servers =
-      Bridge.ServerRegistry.list_servers()
-      |> Enum.map(&public_server/1)
+    with {:ok, identity} <- authenticate_frontend(conn) do
+      servers =
+        identity
+        |> Bridge.ServerRegistry.list_servers()
+        |> Enum.map(&public_server/1)
 
-    send_json(conn, 200, %{servers: servers})
+      send_json(conn, 200, %{servers: servers})
+    else
+      {:error, reason} -> send_identity_error(conn, reason)
+    end
   end
 
   post "/bridge/v1/pairings/request" do
     with {:ok, params, conn} <- read_json(conn),
+         :ok <- require_pairing_mode(:required),
+         {:ok, identity} <- authenticate_frontend(conn),
          server_id when is_binary(server_id) <- params["server_id"],
          client_id when is_binary(client_id) <- params["client_id"],
+         {:ok, _server} <- Bridge.ServerRegistry.authorize_server(server_id, identity),
          {:ok, _code, expires_at} <-
            Bridge.PairingManager.create_pairing_request(server_id, client_id),
          {:ok, pairing_request_token} <-
@@ -53,14 +60,30 @@ defmodule Bridge.HttpRouter do
         expires_at: DateTime.to_iso8601(expires_at)
       })
     else
-      {:error, :server_not_found} -> send_error(conn, 404, "server_not_found")
-      {:error, reason} -> send_error(conn, 400, reason)
-      _ -> send_error(conn, 400, "invalid_request")
+      {:error, :server_not_found} ->
+        send_error(conn, 404, "server_not_found")
+
+      {:error, :account_mismatch} ->
+        send_error(conn, 403, "account_mismatch")
+
+      {:error, :pairing_disabled} ->
+        send_error(conn, 409, "pairing_disabled")
+
+      {:error, reason}
+      when reason in [:authentication_required, :invalid_token, :identity_provider_unavailable] ->
+        send_identity_error(conn, reason)
+
+      {:error, reason} ->
+        send_error(conn, 400, reason)
+
+      _ ->
+        send_error(conn, 400, "invalid_request")
     end
   end
 
   post "/bridge/v1/pairings/confirm" do
     with {:ok, params, conn} <- read_json(conn),
+         {:ok, identity} <- authenticate_frontend(conn),
          pairing_request_token when is_binary(pairing_request_token) <-
            params["pairing_request_token"],
          code when is_binary(code) <- params["code"],
@@ -76,44 +99,121 @@ defmodule Bridge.HttpRouter do
              code
            ),
          {:ok, _server} <-
-           Bridge.ServerRegistry.get_server(claims.server_id),
+           Bridge.ServerRegistry.authorize_server(claims.server_id, identity),
          {:ok, pairing_token} <-
            Bridge.PersistentPairingManager.create_or_get_token(
              claims.server_id,
-             claims.client_id
+             claims.client_id,
+             identity
            ) do
       send_json(conn, 200, %{
         server_id: claims.server_id,
         pairing_token: pairing_token
       })
     else
-      {:error, :expired} -> send_error(conn, 410, "pairing_request_expired")
-      {:error, :owner_unavailable} -> send_error(conn, 409, "pairing_owner_unavailable")
-      {:error, :server_not_found} -> send_error(conn, 404, "server_not_found")
-      {:error, :not_found} -> send_error(conn, 400, "pairing_not_found")
-      {:error, reason} -> send_error(conn, 400, reason)
-      _ -> send_error(conn, 400, "invalid_request")
+      {:error, :expired} ->
+        send_error(conn, 410, "pairing_request_expired")
+
+      {:error, :owner_unavailable} ->
+        send_error(conn, 409, "pairing_owner_unavailable")
+
+      {:error, :server_not_found} ->
+        send_error(conn, 404, "server_not_found")
+
+      {:error, :account_mismatch} ->
+        send_error(conn, 403, "account_mismatch")
+
+      {:error, :not_found} ->
+        send_error(conn, 400, "pairing_not_found")
+
+      {:error, reason}
+      when reason in [:authentication_required, :invalid_token, :identity_provider_unavailable] ->
+        send_identity_error(conn, reason)
+
+      {:error, reason} ->
+        send_error(conn, 400, reason)
+
+      _ ->
+        send_error(conn, 400, "invalid_request")
+    end
+  end
+
+  post "/bridge/v1/servers/authorize" do
+    with :ok <- require_pairing_mode(:disabled),
+         {:ok, params, conn} <- read_json(conn),
+         {:ok, identity} <- authenticate_frontend(conn),
+         server_id when is_binary(server_id) <- params["server_id"],
+         client_id when is_binary(client_id) <- params["client_id"],
+         {:ok, _server} <- Bridge.ServerRegistry.authorize_server(server_id, identity),
+         {:ok, pairing_token} <-
+           Bridge.PersistentPairingManager.create_or_get_token(
+             server_id,
+             client_id,
+             identity
+           ) do
+      send_json(conn, 200, %{server_id: server_id, pairing_token: pairing_token})
+    else
+      {:error, :pairing_required} ->
+        send_error(conn, 409, "pairing_required")
+
+      {:error, :server_not_found} ->
+        send_error(conn, 404, "server_not_found")
+
+      {:error, :account_mismatch} ->
+        send_error(conn, 403, "account_mismatch")
+
+      {:error, reason}
+      when reason in [:authentication_required, :invalid_token, :identity_provider_unavailable] ->
+        send_identity_error(conn, reason)
+
+      _ ->
+        send_error(conn, 400, "invalid_request")
     end
   end
 
   post "/bridge/v1/pairings/resume" do
     with {:ok, params, conn} <- read_json(conn),
+         {:ok, identity} <- authenticate_frontend(conn),
          {:ok, token} <- frontend_token(conn),
          {:ok, claims} <- Bridge.PairingToken.verify(token),
+         true <- Bridge.PairingToken.matches_identity?(claims, identity),
          :ok <- validate_expected_server(params["server_id"], claims.server_id),
-         {:ok, server} <- Bridge.ServerRegistry.get_server(claims.server_id) do
+         {:ok, server} <- Bridge.ServerRegistry.authorize_server(claims.server_id, identity) do
       send_json(conn, 200, %{
         server_id: claims.server_id,
         server: public_server(server)
       })
     else
-      {:error, :server_mismatch} -> send_error(conn, 409, "server_mismatch")
-      {:error, :not_found} -> send_error(conn, 404, "server_not_found")
-      {:error, :server_not_found} -> send_error(conn, 404, "server_not_found")
-      {:error, :expired} -> send_error(conn, 401, "invalid_pairing_token")
-      {:error, :invalid} -> send_error(conn, 401, "invalid_pairing_token")
-      {:error, :unauthorized} -> send_error(conn, 401, "invalid_pairing_token")
-      _ -> send_error(conn, 400, "invalid_request")
+      {:error, :server_mismatch} ->
+        send_error(conn, 409, "server_mismatch")
+
+      {:error, :not_found} ->
+        send_error(conn, 404, "server_not_found")
+
+      {:error, :server_not_found} ->
+        send_error(conn, 404, "server_not_found")
+
+      {:error, :account_mismatch} ->
+        send_error(conn, 403, "account_mismatch")
+
+      {:error, :expired} ->
+        send_error(conn, 401, "invalid_pairing_token")
+
+      {:error, :invalid} ->
+        send_error(conn, 401, "invalid_pairing_token")
+
+      {:error, :unauthorized} ->
+        send_error(conn, 401, "invalid_pairing_token")
+
+      {:error, reason}
+      when reason in [:authentication_required, :invalid_token, :identity_provider_unavailable] ->
+        send_identity_error(conn, reason)
+
+      false ->
+        send_error(conn, 403, "account_mismatch")
+
+      _ ->
+        send_error(conn, 400, "invalid_request")
     end
   end
 
@@ -140,21 +240,46 @@ defmodule Bridge.HttpRouter do
   end
 
   match "/bridge/v1/proxy/*path" do
-    with {:ok, token} <- frontend_token(conn),
+    with {:ok, identity} <- authenticate_frontend(conn),
+         {:ok, token} <- frontend_token(conn),
          {:ok, pairing} <- Bridge.PairingToken.verify(token),
-         {:ok, server} <- Bridge.ServerRegistry.get_server(pairing.server_id),
+         true <- Bridge.PairingToken.matches_identity?(pairing, identity),
+         {:ok, server} <- Bridge.ServerRegistry.authorize_server(pairing.server_id, identity),
          {:ok, transfer_pid, request} <-
            start_frontend_transfer(conn, path, pairing.server_id, server.channel_pid),
          :ok <- safe_send(server.channel_pid, {:http_request_v2, request}) do
       serve_frontend_transfer(conn, transfer_pid, request.request_body_present)
     else
-      {:error, :too_many_transfers} -> send_error(conn, 429, "too_many_requests")
-      {:error, :not_found} -> send_error(conn, 404, "server_not_found")
-      {:error, :expired} -> send_error(conn, 401, "invalid_pairing_token")
-      {:error, :invalid} -> send_error(conn, 401, "invalid_pairing_token")
-      {:error, :unauthorized} -> send_error(conn, 401, "invalid_pairing_token")
-      {:error, :server_not_found} -> send_error(conn, 404, "server_not_found")
-      {:error, reason} -> send_error(conn, 502, reason)
+      {:error, :too_many_transfers} ->
+        send_error(conn, 429, "too_many_requests")
+
+      {:error, :not_found} ->
+        send_error(conn, 404, "server_not_found")
+
+      {:error, :account_mismatch} ->
+        send_error(conn, 403, "account_mismatch")
+
+      {:error, :expired} ->
+        send_error(conn, 401, "invalid_pairing_token")
+
+      {:error, :invalid} ->
+        send_error(conn, 401, "invalid_pairing_token")
+
+      {:error, :unauthorized} ->
+        send_error(conn, 401, "invalid_pairing_token")
+
+      {:error, :server_not_found} ->
+        send_error(conn, 404, "server_not_found")
+
+      {:error, reason}
+      when reason in [:authentication_required, :invalid_token, :identity_provider_unavailable] ->
+        send_identity_error(conn, reason)
+
+      false ->
+        send_error(conn, 403, "account_mismatch")
+
+      {:error, reason} ->
+        send_error(conn, 502, reason)
     end
   end
 
@@ -461,6 +586,24 @@ defmodule Bridge.HttpRouter do
     end
   end
 
+  defp authenticate_frontend(conn) do
+    access_token =
+      case get_req_header(conn, @access_token_header) do
+        [token] when is_binary(token) and token != "" -> token
+        _ -> nil
+      end
+
+    Bridge.Identity.authenticate(%{"access_token" => access_token}, :frontend)
+  end
+
+  defp require_pairing_mode(mode) do
+    if Bridge.AccessPolicy.current().pairing_mode == mode do
+      :ok
+    else
+      {:error, if(mode == :required, do: :pairing_disabled, else: :pairing_required)}
+    end
+  end
+
   defp read_json(conn) do
     case read_body(conn, length: 1_000_000, read_length: 1_000_000) do
       {:ok, body, conn} ->
@@ -499,6 +642,7 @@ defmodule Bridge.HttpRouter do
     |> Enum.reject(fn {name, _value} ->
       String.downcase(name) in [
         "host",
+        @access_token_header,
         @frontend_token_header,
         "x-crystal-bridge-body-present",
         "content-length",
@@ -561,6 +705,18 @@ defmodule Bridge.HttpRouter do
     send_json(conn, status, %{error: to_string(reason)})
   end
 
+  defp send_identity_error(conn, :authentication_required) do
+    send_error(conn, 401, "authentication_required")
+  end
+
+  defp send_identity_error(conn, :identity_provider_unavailable) do
+    send_error(conn, 503, "identity_provider_unavailable")
+  end
+
+  defp send_identity_error(conn, _reason) do
+    send_error(conn, 401, "invalid_access_token")
+  end
+
   defp send_json(conn, status, data) do
     conn
     |> put_common_headers()
@@ -575,7 +731,8 @@ defmodule Bridge.HttpRouter do
     |> put_resp_header("access-control-allow-origin", "*")
     |> put_resp_header(
       "access-control-allow-headers",
-      "content-type, authorization, x-crystal-bridge-token" <>
+      "content-type, authorization, x-crystal-bridge-access-token" <>
+        ", x-crystal-bridge-token" <>
         ", x-crystal-bridge-body-present"
     )
     |> put_resp_header(

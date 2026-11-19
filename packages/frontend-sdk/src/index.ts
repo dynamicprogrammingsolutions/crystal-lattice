@@ -119,7 +119,10 @@ export type {
 
 export { FetchTransport } from "./transport/fetchTransport";
 export { BridgeTransport } from "./transport/bridgeTransport";
-export { createBridgeConnectionTransport } from "./transport/bridgeConnectionTransport";
+export {
+  bridgeAuthenticationProfileId,
+  createBridgeConnectionTransport,
+} from "./transport/bridgeConnectionTransport";
 export {
   normalizeBridgeAddress,
   deriveBridgeWebSocketUrl,
@@ -127,9 +130,14 @@ export {
 export type {
   BridgeConnectionTransport,
   BridgeConnectionTransportOptions,
+  BridgeAccessTokenProvider,
+  BridgeAuthenticationDescriptor,
+  BridgeAuthenticationMode,
+  BridgePairingMode,
   BridgeTransportMode,
 } from "./transport/bridgeConnectionTransport";
 export {
+  discoverBridgeAuthentication,
   HttpBridgeTransport,
   deriveBridgeHttpBaseUrl,
 } from "./transport/httpBridgeTransport";

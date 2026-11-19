@@ -53,6 +53,8 @@ def main() -> None:
     parser.add_argument("--bridge-server-id")
     parser.add_argument("--bridge-display-name")
     parser.add_argument("--bridge-http-timeout-seconds", type=float)
+    parser.add_argument("--bridge-access-token")
+    parser.add_argument("--bridge-server-token")
     parser.add_argument(
         "--enable-test-control",
         action="store_true",
@@ -170,6 +172,12 @@ def main() -> None:
                         if args.bridge_http_timeout_seconds is not None
                         else DEFAULT_BRIDGE_HTTP_TIMEOUT_SECONDS
                     ),
+                    access_token_provider=(
+                        (lambda: args.bridge_access_token)
+                        if args.bridge_access_token
+                        else None
+                    ),
+                    server_token=args.bridge_server_token,
                 )
             )
         )

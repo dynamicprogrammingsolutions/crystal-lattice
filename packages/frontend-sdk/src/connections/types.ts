@@ -34,6 +34,7 @@ export interface BridgeConnectionRecord extends BaseConnectionRecord {
   serverId: string;
   serverName: string;
   pairingToken: string | null;
+  authenticationProfileId?: string;
   transportMode?: BridgeTransportMode;
 }
 

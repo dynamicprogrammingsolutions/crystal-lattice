@@ -11,6 +11,7 @@ defmodule Bridge.SessionManager do
       :client_id,
       :server_node,
       :client_node,
+      :identity,
       :created_at,
       :last_activity
     ]
@@ -30,14 +31,27 @@ defmodule Bridge.SessionManager do
     end
   end
 
-  def create_session(server_id, client_id, server_node, client_node) do
-    GenServer.call(__MODULE__, {:create_session, server_id, client_id, server_node, client_node})
+  def create_session(server_id, client_id, server_node, client_node, identity \\ nil) do
+    GenServer.call(
+      __MODULE__,
+      {:create_session, server_id, client_id, server_node, client_node, identity}
+    )
   end
 
   def get_session(session_id) do
     case :ets.lookup(@table_name, session_id) do
       [{^session_id, session}] -> {:ok, session}
       [] -> {:error, :not_found}
+    end
+  end
+
+  def authorize_session(session_id, %Bridge.Identity{} = identity) do
+    with {:ok, session} <- get_session(session_id),
+         true <- session_identity_matches?(session.identity, identity) do
+      {:ok, session}
+    else
+      {:error, :not_found} -> {:error, :not_found}
+      false -> {:error, :account_mismatch}
     end
   end
 
@@ -61,7 +75,11 @@ defmodule Bridge.SessionManager do
   end
 
   @impl true
-  def handle_call({:create_session, server_id, client_id, server_node, client_node}, _from, state) do
+  def handle_call(
+        {:create_session, server_id, client_id, server_node, client_node, identity},
+        _from,
+        state
+      ) do
     case Bridge.ServerRegistry.get_server(server_id) do
       {:ok, server_info} ->
         session_id = generate_session_id()
@@ -73,6 +91,7 @@ defmodule Bridge.SessionManager do
           client_id: client_id,
           server_node: server_node,
           client_node: client_node,
+          identity: identity,
           created_at: now,
           last_activity: now
         }
@@ -141,6 +160,16 @@ defmodule Bridge.SessionManager do
   defp generate_session_id do
     UUID.uuid4()
   end
+
+  defp session_identity_matches?(%Bridge.Identity{} = session_identity, identity) do
+    Bridge.Identity.same_account?(session_identity, identity)
+  end
+
+  defp session_identity_matches?(nil, %Bridge.Identity{profile: profile})
+       when profile in [:local_open, :static_server_token],
+       do: true
+
+  defp session_identity_matches?(_session_identity, _identity), do: false
 
   defp schedule_cleanup do
     Process.send_after(self(), :cleanup_expired, 300_000)

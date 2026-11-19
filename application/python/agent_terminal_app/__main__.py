@@ -399,6 +399,8 @@ def _build_server_integration_config(
                 local_http_base = f"http://{effective_host}:{effective_port}"
 
             bridge_mod = server_mod.bridge_mod  # type: ignore[attr-defined]
+            from .bridge_auth_registry import get_access_token
+
             bridge_config = bridge_mod.BridgeConfig(
                 bridge_url=bridge_url,
                 server_id=profile_bridge_server_id
@@ -409,6 +411,8 @@ def _build_server_integration_config(
                 location=location,
                 local_http_base=local_http_base,
                 bridge_http_base=getattr(args, "bridge_http_base", None) or None,
+                access_token_provider=get_access_token,
+                server_token=bridge_settings.server_token,
                 ws_max_size_bytes=bridge_settings.ws_max_size_bytes,
                 http_timeout_seconds=bridge_settings.http_timeout_seconds,
                 request_chunk_size_bytes=bridge_settings.http_chunk_size_bytes,
