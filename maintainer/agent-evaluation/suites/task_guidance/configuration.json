@@ -71,13 +71,12 @@
           ],
           "omit_scenario": "tg01-eleventy-archive-handoff"
         },
-        "handoff-plan": {
+        "reference-plan": {
           "variants": [
-            "retain",
-            "omit"
+            "with-plan"
           ]
         },
-        "continuation": {},
+        "same-agent-plan": {},
         "negative-control": {
           "scenario": "tg02-fastapi-pagination-handoff",
           "agent": "glm",
@@ -104,7 +103,7 @@
           "agent": "glm",
           "effort": "max"
         },
-        "generated-plan": {}
+        "fresh-agent-plan": {}
       }
     },
     "decomposition": {

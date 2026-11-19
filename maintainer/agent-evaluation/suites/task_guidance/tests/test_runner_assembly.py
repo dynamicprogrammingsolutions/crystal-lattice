@@ -411,7 +411,7 @@ def test_stage_executor_matches_the_catalog_workspace_and_parentage(
         monkeypatch.setattr(RunModel, "run", fake_run)
 
         parent = None
-        if stage in ("continuation", "generated-plan", "task-creation-from-plan"):
+        if stage in ("same-agent-plan", "fresh-agent-plan", "task-creation-from-plan"):
             parent_dir = tmp_path / "glm" / "runs" / "parent-run"
             (parent_dir / "records").mkdir(parents=True)
             (parent_dir / "records" / "run-model.json").write_text(
@@ -453,13 +453,13 @@ def test_stage_executor_matches_the_catalog_workspace_and_parentage(
                 variant="standard",
                 reasoning_effort="max",
             )
-        elif stage == "handoff-plan":
+        elif stage == "reference-plan":
             harness.run_plan_from_handoff(
                 scenario=SCENARIO,
                 variant="retain",
                 reasoning_effort="max",
             )
-        elif stage == "continuation":
+        elif stage == "same-agent-plan":
             assert parent is not None
             harness.continue_same_agent_plan(
                 parent=parent,
@@ -468,7 +468,7 @@ def test_stage_executor_matches_the_catalog_workspace_and_parentage(
             )
         elif stage == "negative-control":
             harness.run_negative_control(category="handoff")
-        elif stage == "generated-plan":
+        elif stage == "fresh-agent-plan":
             assert parent is not None
             parent_value = SimpleNamespace(task_files={"tasks/demo.md": "# Demo\n"})
             monkeypatch.setattr(

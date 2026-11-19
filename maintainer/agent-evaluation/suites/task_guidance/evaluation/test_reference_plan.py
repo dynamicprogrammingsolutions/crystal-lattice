@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import pytest
 
-from .execution import execute_handoff_plan
-from .matrix import CellCase, handoff_plan_cases
+from .execution import execute_reference_plan
+from .matrix import CellCase, reference_plan_cases
 
 
 pytestmark = [pytest.mark.agent_eval, pytest.mark.handoff_plan]
 
 
-@pytest.mark.parametrize("case", handoff_plan_cases(), ids=lambda item: item.id)
+@pytest.mark.parametrize("case", reference_plan_cases(), ids=lambda item: item.id)
 @pytest.mark.requirements(
     "TGEVAL-003",
     "TGEVAL-004",
@@ -31,4 +31,4 @@ def test_handoff_plan(
     run_options: dict[str, object],
     case: CellCase,
 ) -> None:
-    execute_handoff_plan(agent_harness, run_label, run_options, case)
+    execute_reference_plan(agent_harness, run_label, run_options, case)

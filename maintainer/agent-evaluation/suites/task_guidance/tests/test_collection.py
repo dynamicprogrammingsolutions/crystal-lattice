@@ -17,12 +17,12 @@ from pathlib import Path
 
 from ..evaluation.matrix import (
     handoff_assessment_cases,
-    handoff_plan_cases,
+    reference_plan_cases,
     negative_control_cases,
-    continuation_cases,
+    same_agent_plan_cases,
     file_fidelity_cases,
     file_readability_cases,
-    generated_plan_cases,
+    fresh_agent_plan_cases,
     plan_content_cases,
     planning_session_cases,
     task_creation_assessment_cases,
@@ -44,9 +44,9 @@ def _expected_ids() -> set[str]:
             f"test_task_creation_from_plan[{case.id}]"
             for case in task_creation_from_plan_cases()
         ),
-        *(f"test_handoff_plan[{case.id}]" for case in handoff_plan_cases()),
-        *(f"test_generated_plan[{case.id}]" for case in generated_plan_cases()),
-        *(f"test_continuation[{case.id}]" for case in continuation_cases()),
+        *(f"test_handoff_plan[{case.id}]" for case in reference_plan_cases()),
+        *(f"test_generated_plan[{case.id}]" for case in fresh_agent_plan_cases()),
+        *(f"test_continuation[{case.id}]" for case in same_agent_plan_cases()),
         *(f"test_negative_control[{case.id}]" for case in negative_control_cases()),
         *(
             f"test_task_creation_assessment[{case.id}]"

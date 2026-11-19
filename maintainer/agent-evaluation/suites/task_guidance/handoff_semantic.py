@@ -21,6 +21,7 @@ from .semantic import (
     handoff_cell_identity,
 )
 from .stages import STAGES
+from .reference_variants import normalize_variant
 
 
 HANDOFF_SCHEMA_VERSION = 2
@@ -41,12 +42,16 @@ class HandoffSubject:
 
 
 def handoff_assessment_subject_identity(value: Mapping[str, Any]) -> str:
-    """The cell identity of one per-subject handoff assessment record."""
+    """The cell identity of one per-subject handoff assessment record.
+
+    Historical judgments carry the pre-revision variant token; the
+    identity normalizes onto the declared vocabulary.
+    """
 
     subject = value.get("subject") or {}
     assessment = value.get("assessment") or {}
     return (
-        f"{value.get('scenario_id')}:{assessment.get('variant')}:"
+        f"{value.get('scenario_id')}:{normalize_variant(str(assessment.get('variant')))}:"
         f"{subject.get('profile')}:{subject.get('reasoning_effort')}"
     )
 
@@ -72,7 +77,7 @@ def load_handoff_subjects(
     fresh = _scenario_cells(
         select_cell_records(
             artifact_root,
-            record_name=STAGES["handoff-plan"].record,
+            record_name=STAGES["reference-plan"].record,
             cell_identity=handoff_cell_identity,
             labels=labels,
         ),
@@ -81,7 +86,7 @@ def load_handoff_subjects(
     same = _scenario_cells(
         select_cell_records(
             artifact_root,
-            record_name=STAGES["continuation"].record,
+            record_name=STAGES["same-agent-plan"].record,
             cell_identity=continuation_cell_identity,
             labels=labels,
         ),
@@ -99,7 +104,7 @@ def load_handoff_subjects(
     generated = _scenario_cells(
         select_cell_records(
             artifact_root,
-            record_name=STAGES["generated-plan"].record,
+            record_name=STAGES["fresh-agent-plan"].record,
             cell_identity=continuation_cell_identity,
             labels=labels,
         ),
@@ -107,7 +112,7 @@ def load_handoff_subjects(
     )
     cells = producer_cells(scenario.category)
     variants = plan_variants(scenario.category)
-    has_continuation = "continuation" in CATEGORIES[scenario.category]["stages"]
+    has_continuation = "same-agent-plan" in CATEGORIES[scenario.category]["stages"]
     control = negative_control(scenario.category)
     has_control = control is not None and control["scenario"] == scenario.scenario_id
 
@@ -167,7 +172,7 @@ def load_handoff_subjects(
                 "same",
                 key=f"{scenario.scenario_id}:{profile}:{effort}",
             )
-    if "generated-plan" in CATEGORIES[scenario.category]["stages"]:
+    if "fresh-agent-plan" in CATEGORIES[scenario.category]["stages"]:
         for profile, effort in cells:
             _add_subjects(
                 "fresh-agent",

@@ -22,7 +22,7 @@ def test_all_stages_cover_every_group_in_dependency_order() -> None:
     assert ALL_STAGES == tuple(stage for group in STAGE_GROUPS for stage in group)
     producers, dependents, assessments = STAGE_GROUPS
     assert "task-creation" in producers
-    assert "continuation" in dependents
+    assert "same-agent-plan" in dependents
     assert "plan-content-assessment" in assessments
 
 

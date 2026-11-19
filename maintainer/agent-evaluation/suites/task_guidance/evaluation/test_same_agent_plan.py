@@ -10,18 +10,18 @@ from __future__ import annotations
 
 import pytest
 
-from .execution import execute_continuation
-from .matrix import CellCase, continuation_cases
+from .execution import execute_same_agent_plan
+from .matrix import CellCase, same_agent_plan_cases
 
 
 pytestmark = [pytest.mark.agent_eval, pytest.mark.continuation]
 
 
-@pytest.mark.parametrize("case", continuation_cases(), ids=lambda item: item.id)
+@pytest.mark.parametrize("case", same_agent_plan_cases(), ids=lambda item: item.id)
 def test_continuation(
     agent_harness,
     run_label: str,
     run_options: dict[str, object],
     case: CellCase,
 ) -> None:
-    execute_continuation(agent_harness, run_label, run_options, case)
+    execute_same_agent_plan(agent_harness, run_label, run_options, case)

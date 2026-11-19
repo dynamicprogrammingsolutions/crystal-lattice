@@ -39,12 +39,12 @@ from typing import Mapping
 from .configuration import AGENTS, selected_artifact_root, selected_bundle
 from .evaluation import execution
 from .evaluation.matrix import (
-    continuation_cases,
+    same_agent_plan_cases,
     file_fidelity_cases,
     file_readability_cases,
-    generated_plan_cases,
+    fresh_agent_plan_cases,
     handoff_assessment_cases,
-    handoff_plan_cases,
+    reference_plan_cases,
     negative_control_cases,
     plan_content_cases,
     planning_session_cases,
@@ -57,8 +57,8 @@ from .runner import TaskGuidanceHarness
 # Stage groups in dependency order: every group only needs the records
 # (or in-process runs) of the groups before it.
 STAGE_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("task-creation", "planning-session", "handoff-plan", "negative-control"),
-    ("task-creation-from-plan", "continuation", "generated-plan"),
+    ("task-creation", "planning-session", "reference-plan", "negative-control"),
+    ("task-creation-from-plan", "same-agent-plan", "fresh-agent-plan"),
     (
         "task-creation-assessment",
         "handoff-assessment",
@@ -73,9 +73,9 @@ _STAGE_EXECUTORS = {
     "task-creation": execution.execute_task_creation,
     "planning-session": execution.execute_planning_session,
     "task-creation-from-plan": execution.execute_task_creation_from_plan,
-    "handoff-plan": execution.execute_handoff_plan,
-    "continuation": execution.execute_continuation,
-    "generated-plan": execution.execute_generated_plan,
+    "reference-plan": execution.execute_reference_plan,
+    "same-agent-plan": execution.execute_same_agent_plan,
+    "fresh-agent-plan": execution.execute_fresh_agent_plan,
     "negative-control": execution.execute_negative_control,
     "task-creation-assessment": execution.execute_task_creation_assessment,
     "handoff-assessment": execution.execute_handoff_assessment,
@@ -88,9 +88,9 @@ _STAGE_CASES = {
     "task-creation": task_creation_cases,
     "planning-session": planning_session_cases,
     "task-creation-from-plan": task_creation_from_plan_cases,
-    "handoff-plan": handoff_plan_cases,
-    "continuation": continuation_cases,
-    "generated-plan": generated_plan_cases,
+    "reference-plan": reference_plan_cases,
+    "same-agent-plan": same_agent_plan_cases,
+    "fresh-agent-plan": fresh_agent_plan_cases,
     "negative-control": negative_control_cases,
     "task-creation-assessment": task_creation_assessment_cases,
     "handoff-assessment": handoff_assessment_cases,

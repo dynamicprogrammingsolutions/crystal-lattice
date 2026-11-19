@@ -69,7 +69,7 @@ def test_consolidation_separates_invalid_and_missing_records(
                 "invalid_reasons": [],
                 "task_files": {"tasks/demo.md": "# Demo\n"},
             },
-            record=STAGES["generated-plan"].record,
+            record=STAGES["fresh-agent-plan"].record,
             run_id=f"{scenario_id}-generated-{agent}-{effort}",
         )
 
@@ -85,8 +85,8 @@ def test_consolidation_separates_invalid_and_missing_records(
     }
     # Per-subject handoff assessments: fresh plans per variant and cell,
     # same-agent continuations per cell, plus the designated control.
-    assert value["status"]["handoff_semantics"]["expected"] == 25
-    assert value["status"]["generated_plans"] == {
+    assert value["status"]["handoff_semantics"]["expected"] == 19
+    assert value["status"]["fresh_agent_plans"] == {
         "expected": 6,
         "invalid": 0,
         "missing": [],

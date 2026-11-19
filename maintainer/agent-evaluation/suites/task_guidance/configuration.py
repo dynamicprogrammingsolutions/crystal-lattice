@@ -81,7 +81,7 @@ def stage_config(category: str, stage: str) -> dict:
 def plan_variants(category: str) -> tuple[str, ...]:
     """The handoff-plan stage's input variants for a category."""
 
-    return tuple(stage_config(category, "handoff-plan")["variants"])
+    return tuple(stage_config(category, "reference-plan")["variants"])
 
 
 def planning_variants(category: str) -> tuple[str, ...]:

@@ -395,7 +395,7 @@ def test_handoff_record_keeps_the_subject_mapping() -> None:
     }
     assert record["assessment"]["variant"] == "retain"
     assert handoff_assessment_subject_identity(record) == (
-        f"{HANDOFF_SCENARIO.scenario_id}:retain:glm:max"
+        f"{HANDOFF_SCENARIO.scenario_id}:with-plan:glm:max"
     )
 
 
@@ -461,25 +461,20 @@ def test_producer_loader_reports_missing_cells(tmp_path: Path) -> None:
 
 
 def test_handoff_loader_returns_every_subject_kind(tmp_path: Path) -> None:
+    # A historical record still carrying the pre-revision variant token
+    # ("retain") surfaces as the declared "with-plan" subject.
     _write_run_record(
         tmp_path,
         "glm",
-        "fresh-retain",
-        STAGES["handoff-plan"].record,
+        "fresh-with-plan",
+        STAGES["reference-plan"].record,
         _plan_record(variant="retain"),
     )
     _write_run_record(
         tmp_path,
         "glm",
-        "fresh-omit",
-        STAGES["handoff-plan"].record,
-        _plan_record(variant="omit", marker="omit-plan"),
-    )
-    _write_run_record(
-        tmp_path,
-        "glm",
         "same-run",
-        STAGES["continuation"].record,
+        STAGES["same-agent-plan"].record,
         {
             **_plan_record(variant="generated-task", marker="same"),
             "task_creation_tool_metrics": {"total": 5},
@@ -506,12 +501,11 @@ def test_handoff_loader_returns_every_subject_kind(tmp_path: Path) -> None:
         for subject in subjects
     ]
     assert observed == [
-        ("fresh-agent", "retain", "glm", "max"),
-        ("fresh-agent", "omit", "glm", "max"),
+        ("fresh-agent", "with-plan", "glm", "max"),
         ("same-agent", "generated-task", "glm", "max"),
         ("fresh-agent", "incomplete", "glm", "max"),
     ]
-    control = subjects[3]
+    control = subjects[2]
     assert control.record["response"] == "plan response control"
 
 
@@ -521,25 +515,25 @@ def test_handoff_loader_selection_limits_the_expected_subjects(
     _write_run_record(
         tmp_path,
         "glm",
-        "fresh-retain",
-        STAGES["handoff-plan"].record,
+        "fresh-with-plan",
+        STAGES["reference-plan"].record,
         _plan_record(variant="retain"),
     )
 
-    with pytest.raises(FileNotFoundError, match="omit"):
+    with pytest.raises(FileNotFoundError, match="same:generated-task"):
         load_handoff_subjects(
             tmp_path,
             scenario=HANDOFF_SCENARIO,
             labels=["l1"],
-            selection={("fresh-agent", "omit", "glm", "max")},
+            selection={("same-agent", "generated-task", "glm", "max")},
         )
     selected = load_handoff_subjects(
         tmp_path,
         scenario=HANDOFF_SCENARIO,
         labels=["l1"],
-        selection={("fresh-agent", "retain", "glm", "max")},
+        selection={("fresh-agent", "with-plan", "glm", "max")},
     )
-    assert [subject.variant for subject in selected] == ["retain"]
+    assert [subject.variant for subject in selected] == ["with-plan"]
 
 
 # --- Invalid upstreams block with a recorded reason ------------------------

@@ -9,6 +9,7 @@ from .fixtures import (
     SUITE_ROOT,
     TaskGuidanceWorkspaceFactory,
 )
+from .reference_variants import FIXTURE_VARIANT
 from .scenarios import TaskGuidanceScenario
 
 
@@ -37,9 +38,15 @@ class CanonicalHandoffWorkspaceFactory:
 
     @property
     def source_path(self) -> Path:
-        if self.variant not in {"retain", "omit", "incomplete"}:
-            raise ValueError("handoff variant must be retain, omit, or incomplete")
-        path = HANDOFF_ROOT / self.scenario.scenario_id / f"{self.variant}.md"
+        # The declared variant maps onto the fixture filename while the
+        # fixtures remain the reference source (retain is the with-plan
+        # file as created).
+        fixture_variant = FIXTURE_VARIANT.get(self.variant, self.variant)
+        if fixture_variant not in {"retain", "omit", "incomplete"}:
+            raise ValueError(
+                f"reference variant must map to a fixture variant, got {self.variant!r}"
+            )
+        path = HANDOFF_ROOT / self.scenario.scenario_id / f"{fixture_variant}.md"
         if not path.is_file():
             raise FileNotFoundError(f"canonical handoff is missing: {path}")
         return path

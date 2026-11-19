@@ -62,7 +62,7 @@ def task_creation_cases() -> tuple[CellCase, ...]:
     )
 
 
-def handoff_plan_cases() -> tuple[CellCase, ...]:
+def reference_plan_cases() -> tuple[CellCase, ...]:
     """One case per handoff scenario × variant × producer cell."""
 
     return tuple(
@@ -74,7 +74,7 @@ def handoff_plan_cases() -> tuple[CellCase, ...]:
             variant=variant,
             category=scenario.category,
         )
-        for scenario in _scenarios_with("handoff-plan")
+        for scenario in _scenarios_with("reference-plan")
         for variant in plan_variants(scenario.category)
         for agent, effort in producer_cells(scenario.category)
     )
@@ -174,7 +174,7 @@ def task_creation_from_plan_cases() -> tuple[CellCase, ...]:
     return tuple(cases)
 
 
-def continuation_cases() -> tuple[CellCase, ...]:
+def same_agent_plan_cases() -> tuple[CellCase, ...]:
     """One case per continuation scenario × producer cell."""
 
     return tuple(
@@ -185,7 +185,7 @@ def continuation_cases() -> tuple[CellCase, ...]:
             effort=effort,
             category=scenario.category,
         )
-        for scenario in _scenarios_with("continuation")
+        for scenario in _scenarios_with("same-agent-plan")
         for agent, effort in producer_cells(scenario.category)
     )
 
@@ -237,7 +237,7 @@ def task_creation_assessment_cases() -> tuple[CellCase, ...]:
     return tuple(cases)
 
 
-def generated_plan_cases() -> tuple[CellCase, ...]:
+def fresh_agent_plan_cases() -> tuple[CellCase, ...]:
     """One case per generated-file planning cell.
 
     The subjects are the scenario's producer cells; each case re-produces
@@ -246,7 +246,7 @@ def generated_plan_cases() -> tuple[CellCase, ...]:
     """
 
     cases = []
-    for scenario in _scenarios_with("generated-plan"):
+    for scenario in _scenarios_with("fresh-agent-plan"):
         for agent, effort in producer_cells(scenario.category):
             cases.append(
                 CellCase(
@@ -255,7 +255,7 @@ def generated_plan_cases() -> tuple[CellCase, ...]:
                     agent=agent,
                     effort=effort,
                     category=scenario.category,
-                    stage="generated-plan",
+                    stage="fresh-agent-plan",
                 )
             )
     return tuple(cases)
@@ -343,7 +343,7 @@ def _plan_stage_subject_cases(stage: str) -> tuple[CellCase, ...]:
     cases = []
     for scenario in _scenarios_with(stage):
         cells = producer_cells(scenario.category)
-        has_continuation = "continuation" in CATEGORIES[scenario.category]["stages"]
+        has_continuation = "same-agent-plan" in CATEGORIES[scenario.category]["stages"]
         for variant in plan_variants(scenario.category):
             for subject_agent, subject_effort in cells:
                 cases.append(
@@ -376,7 +376,7 @@ def _plan_stage_subject_cases(stage: str) -> tuple[CellCase, ...]:
                         stage=stage,
                     )
                 )
-        has_generated = "generated-plan" in CATEGORIES[scenario.category]["stages"]
+        has_generated = "fresh-agent-plan" in CATEGORIES[scenario.category]["stages"]
         if has_generated:
             for subject_agent, subject_effort in cells:
                 cases.append(

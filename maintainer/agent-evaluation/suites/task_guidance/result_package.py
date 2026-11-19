@@ -104,6 +104,7 @@ from .fixtures import (  # noqa: E402
     fixture_files,
 )
 from .handoff_semantic import HANDOFF_ASSESSMENT_PROMPT_TEMPLATE  # noqa: E402
+from .reference_variants import normalize_variant  # noqa: E402
 from .handoffs import (  # noqa: E402
     PLAN_PROMPT,
     CanonicalHandoffWorkspaceFactory,
@@ -140,8 +141,8 @@ REPORT_CONFIG_SOURCE = SUITE_ROOT / "result_report_config.toml"
 GENERATOR_VERSION = "task-guidance-result-package-v4"
 
 PRODUCER_RECORD = STAGES["task-creation"].record
-HANDOFF_RECORD = STAGES["handoff-plan"].record
-SAME_AGENT_RECORD = STAGES["continuation"].record
+HANDOFF_RECORD = STAGES["reference-plan"].record
+SAME_AGENT_RECORD = STAGES["same-agent-plan"].record
 NEGATIVE_CONTROL_RECORD = STAGES["negative-control"].record
 SEMANTIC_RECORD = STAGES["task-creation-assessment"].record
 HANDOFF_SEMANTIC_RECORD = STAGES["handoff-assessment"].record
@@ -149,17 +150,16 @@ QUALITY_RECORD = STAGES["task-quality-assessment"].record
 PLAN_CONTENT_RECORD = STAGES["plan-content-assessment"].record
 FILE_FIDELITY_RECORD = STAGES["file-fidelity-assessment"].record
 FILE_READABILITY_RECORD = STAGES["file-readability-assessment"].record
-GENERATED_PLAN_RECORD = STAGES["generated-plan"].record
+GENERATED_PLAN_RECORD = STAGES["fresh-agent-plan"].record
 PLANNING_RECORD = STAGES["planning-session"].record
 FROM_PLAN_RECORD = STAGES["task-creation-from-plan"].record
 GATE_RECORD = "task-guidance-planning-gate.json"
 
 KIND_TASK_CREATION = "task-creation"
-KIND_PLAN_RETAIN = "plan-retain"
-KIND_PLAN_OMIT = "plan-omit"
-KIND_CONTINUATION = "continuation"
+KIND_REFERENCE_PLAN = "reference-plan"
+KIND_SAME_AGENT = "same-agent"
 KIND_CONTROL = "control"
-KIND_GENERATED_PLAN = "generated-plan"
+KIND_FRESH_AGENT = "fresh-agent"
 KIND_PLANNING = "planning"
 KIND_FROM_PLAN = "from-plan"
 
@@ -558,7 +558,7 @@ def _scenario_export_files(
         ),
         (f"{scenario_id}/prompt.md", scenario.prompt.rstrip() + "\n"),
     ]
-    if "handoff-plan" in CATEGORIES[scenario.category]["stages"]:
+    if "reference-plan" in CATEGORIES[scenario.category]["stages"]:
         variants = list(plan_variants(scenario.category))
         if scenario_id == NEGATIVE_CONTROL_SCENARIO:
             control = negative_control(scenario.category)
@@ -570,7 +570,7 @@ def _scenario_export_files(
             ).source_path
             files.append(
                 (
-                    f"{scenario_id}/handoffs/{variant}.md",
+                    f"{scenario_id}/handoffs/{normalize_variant(variant)}.md",
                     source.read_text(encoding="utf-8"),
                 )
             )
@@ -594,52 +594,41 @@ def _scenario_export_files(
         )
     )
     if scenario.category == "handoff":
-        for variant, stage, note in (
-            (
-                "retain",
-                "plan-retain",
-                "The fresh planning stage hands the retained-Draft canonical"
-                " handoff task file to a new agent and asks for the"
-                " implementation plan.",
-            ),
-            (
-                "omit",
-                "plan-omit",
-                "The fresh planning stage hands the Draft-omitted canonical"
-                " handoff task file to a new agent and asks for the"
-                " implementation plan.",
-            ),
-        ):
-            files.append(
-                (
-                    f"{scenario_id}/{stage}/input.md",
-                    _stage_input_markdown(
-                        scenario,
-                        delivery,
-                        stage=stage,
-                        page=f"{scenario_id}/{stage}/input.md",
-                        intro=note,
-                        extra=[
-                            "- Canonical handoff task file:"
-                            f" [../handoffs/{variant}.md]"
-                            f"(../handoffs/{variant}.md) — written to"
-                            " `tasks/` in the workspace",
-                            "- Prompt:"
-                            " [handoff-plan-prompt.md]"
-                            "(../../templates/handoff-plan-prompt.md)",
-                            "- Reviewed target: [target.md](../target.md)",
-                        ],
-                    ),
-                )
-            )
         files.append(
             (
-                f"{scenario_id}/continuation/input.md",
+                f"{scenario_id}/reference-plan/input.md",
                 _stage_input_markdown(
                     scenario,
                     delivery,
-                    stage="continuation",
-                    page=f"{scenario_id}/continuation/input.md",
+                    stage="reference-plan",
+                    page=f"{scenario_id}/reference-plan/input.md",
+                    intro=(
+                        "The reference-plan stage hands the scenario's"
+                        " reference task file (the with-plan variant, the"
+                        " file as created) to a new agent and asks for the"
+                        " implementation plan."
+                    ),
+                    extra=[
+                        "- Reference task file:"
+                        " [../handoffs/with-plan.md]"
+                        "(../handoffs/with-plan.md) — written to"
+                        " `tasks/` in the workspace",
+                        "- Prompt:"
+                        " [handoff-plan-prompt.md]"
+                        "(../../templates/handoff-plan-prompt.md)",
+                        "- Reviewed target: [target.md](../target.md)",
+                    ],
+                ),
+            )
+        )
+        files.append(
+            (
+                f"{scenario_id}/same-agent/input.md",
+                _stage_input_markdown(
+                    scenario,
+                    delivery,
+                    stage="same-agent",
+                    page=f"{scenario_id}/same-agent/input.md",
                     intro=(
                         "The same-agent continuation adds the plan prompt as"
                         " a new user turn to the inherited producer session;"
@@ -852,7 +841,7 @@ def _scenarios_index_text(*, bundle: Path) -> str:
         scenario_id = scenario.scenario_id
         stages = ["task-creation"]
         if scenario.category == "handoff":
-            stages.extend(["plan-retain", "plan-omit", "continuation"])
+            stages.extend(["reference-plan", "same-agent", "fresh-agent"])
             if scenario_id == NEGATIVE_CONTROL_SCENARIO:
                 stages.append("control")
         stage_links = " · ".join(
@@ -924,7 +913,7 @@ def collect(
                         }
                         for group in (
                             "producer_records",
-                            "handoff_records",
+                            "reference_plan_records",
                             "same_agent_records",
                         )
                         for record in frozen.get(group, ())
@@ -1109,13 +1098,13 @@ def _discover_runs(
     mapping: dict[str, Path] = {}
     groups = (
         (PRODUCER_RECORD, "producer_records", producer_cell_identity),
-        (HANDOFF_RECORD, "handoff_records", handoff_cell_identity),
+        (HANDOFF_RECORD, "reference_plan_records", handoff_cell_identity),
         (SAME_AGENT_RECORD, "same_agent_records", producer_cell_identity),
         (NEGATIVE_CONTROL_RECORD, "negative_control_records", handoff_cell_identity),
         (QUALITY_RECORD, "quality_records", assessment_subject_identity),
         (
             GENERATED_PLAN_RECORD,
-            "generated_plan_records",
+            "fresh_agent_records",
             producer_cell_identity,
         ),
         (PLANNING_RECORD, "planning_records", planning_cell_identity),
@@ -1567,10 +1556,10 @@ def _collect_scenario(
             "producer_records",
             "planning_records",
             "from_plan_records",
-            "handoff_records",
+            "reference_plan_records",
             "same_agent_records",
             "negative_control_records",
-            "generated_plan_records",
+            "fresh_agent_records",
             "semantic_records",
             "handoff_semantic_records",
             "quality_records",
@@ -1677,8 +1666,8 @@ def _collect_cell(
 
     Layout: ``scenarios/<id>/<cell>/s<N>/`` holds one producer sample
     (run, session, task files, ``invalid.md`` when invalid); stage runs
-    (``plan-retain``, ``plan-omit``, ``continuation``, ``control``,
-    ``generated-plan``, ``from-plan/<arm>``) hold their own samples the
+    (``reference-plan``, ``same-agent``, ``control``,
+    ``fresh-agent``, ``from-plan/<arm>``) hold their own samples the
     same way, so every judgment's subject stays inspectable beside the
     evidence.
     """
@@ -1701,6 +1690,15 @@ def _collect_cell(
                 }
             )
         return entries
+
+    def _frozen_group(frozen: Mapping[str, Any], *names: str) -> tuple:
+        """One record group under its current key, falling back to legacy."""
+
+        for name in names:
+            value = frozen.get(name)
+            if value:
+                return tuple(value)
+        return ()
 
     def _collect_group(
         kind: str,
@@ -1768,34 +1766,39 @@ def _collect_cell(
         reconstruct_stage=reconstruct,
     )
 
-    for variant, kind, subdir in (
-        ("retain", KIND_PLAN_RETAIN, "plan-retain"),
-        ("omit", KIND_PLAN_OMIT, "plan-omit"),
-    ):
-        _collect_group(
-            kind,
-            _stage_entries(
-                _find_all_variant(
-                    frozen["handoff_records"], scenario_id, variant, profile, effort
-                ),
-                f"handoff_records:{scenario_id}:{variant}:{profile}:{effort}",
+    _collect_group(
+        KIND_REFERENCE_PLAN,
+        _stage_entries(
+            _find_all_variant(
+                _frozen_group(frozen, "reference_plan_records", "handoff_records"),
+                scenario_id,
+                "with-plan",
+                profile,
+                effort,
             ),
-            stage_dir=subdir,
-            factory_of=lambda record, variant=variant: CanonicalHandoffWorkspaceFactory(
-                scenario=scenario,
-                variant=variant,
-                bundle=bundle,
-            ),
-            reconstruct_stage=reconstruct,
-        )
+            f"reference_plan_records:{scenario_id}:with-plan:{profile}:{effort}",
+        ),
+        stage_dir="reference-plan",
+        factory_of=lambda record: CanonicalHandoffWorkspaceFactory(
+            scenario=scenario,
+            variant="with-plan",
+            bundle=bundle,
+        ),
+        reconstruct_stage=reconstruct,
+    )
 
     _collect_group(
-        KIND_CONTINUATION,
+        KIND_SAME_AGENT,
         _stage_entries(
-            _find_all(frozen["same_agent_records"], scenario_id, profile, effort),
+            _find_all(
+                _frozen_group(frozen, "same_agent_records"),
+                scenario_id,
+                profile,
+                effort,
+            ),
             f"same_agent_records:{scenario_id}:{profile}:{effort}",
         ),
-        stage_dir="continuation",
+        stage_dir="same-agent",
         factory_of=lambda record: TaskGuidanceWorkspaceFactory(
             scenario=scenario, bundle=bundle
         ),
@@ -1826,17 +1829,17 @@ def _collect_cell(
     )
 
     _collect_group(
-        KIND_GENERATED_PLAN,
+        KIND_FRESH_AGENT,
         _stage_entries(
             _find_all(
-                frozen.get("generated_plan_records", ()),
+                _frozen_group(frozen, "fresh_agent_records", "generated_plan_records"),
                 scenario_id,
                 profile,
                 effort,
             ),
-            f"generated_plan_records:{scenario_id}:{profile}:{effort}",
+            f"fresh_agent_records:{scenario_id}:{profile}:{effort}",
         ),
-        stage_dir="generated-plan",
+        stage_dir="fresh-agent",
         factory_of=lambda record: GeneratedTaskWorkspaceFactory(
             scenario=scenario,
             bundle=bundle,
@@ -1923,7 +1926,7 @@ def _find_all_variant(
         for record in records
         if isinstance(record, Mapping)
         and record.get("scenario_id") == scenario_id
-        and record.get("variant") == variant
+        and normalize_variant(str(record.get("variant"))) == variant
         and (record.get("producer") or {}).get("profile") == profile
         and (record.get("producer") or {}).get("reasoning_effort") == effort
     ]
@@ -3710,13 +3713,14 @@ def _handoff_stage_dir(*, variant: Any, stage: Any) -> str | None:
     """Map one handoff judgment to the stage directory it is about."""
 
     if stage == "same-agent":
-        return "continuation"
+        return "same-agent"
     return {
-        "retain": "plan-retain",
-        "omit": "plan-omit",
+        "with-plan": "reference-plan",
+        "retain": "reference-plan",
+        "omit": None,
         "incomplete": "control",
-        "generated-task": "generated-plan",
-        "generated-file": "generated-plan",
+        "generated-task": "same-agent",
+        "generated-file": "fresh-agent",
     }.get(variant)
 
 
@@ -4083,7 +4087,7 @@ def _matrix_markdown(records: PackageRecords, aggregate: Mapping[str, Any]) -> s
 
     groups: dict[str, list[Mapping[str, Any]]] = {
         "producer_records": [],
-        "handoff_records": [],
+        "reference_plan_records": [],
         "same_agent_records": [],
     }
     for entry in aggregate.get("invalid_records", ()):
@@ -4098,7 +4102,7 @@ def _matrix_markdown(records: PackageRecords, aggregate: Mapping[str, Any]) -> s
             "status": aggregate["status"],
             "semantic_quality": aggregate["semantic_quality"],
             "producer_records": groups["producer_records"],
-            "handoff_records": groups["handoff_records"],
+            "reference_plan_records": groups["reference_plan_records"],
             "same_agent_records": groups["same_agent_records"],
             "provider_blocker_records": aggregate.get("provider_blocker_records", []),
         }
@@ -4223,13 +4227,12 @@ def _plan_content_cohort_section(rows: Sequence[Mapping[str, Any]]) -> str:
     variants = [
         variant
         for variant in (
-            "retain",
-            "omit",
+            "with-plan",
             "incomplete",
             "generated-task",
             "generated-file",
         )
-        if any(row.get("variant") == variant for row in rows)
+        if any(normalize_variant(str(row.get("variant"))) == variant for row in rows)
     ]
     requirement_ids = sorted(
         {
@@ -4263,7 +4266,7 @@ def _plan_content_cohort_section(rows: Sequence[Mapping[str, Any]]) -> str:
     ]
     for requirement_id in requirement_ids:
         cells = "".join(
-            f" {_top_share([row for row in rows if row.get('variant') == variant], requirement_id)} |"
+            f" {_top_share([row for row in rows if normalize_variant(str(row.get('variant'))) == variant], requirement_id)} |"
             for variant in variants
         )
         lines.append(f"| {requirement_id} |{cells}")
@@ -4275,7 +4278,11 @@ def _plan_content_cohort_section(rows: Sequence[Mapping[str, Any]]) -> str:
         ]
     )
     for variant in [*variants, "all"]:
-        cohort = [row for row in rows if row.get("variant") == variant]
+        cohort = [
+            row
+            for row in rows
+            if variant == "all" or normalize_variant(str(row.get("variant"))) == variant
+        ]
         label = "All" if variant == "all" else variant
         lines.append(f"| {label} | {len(cohort)} | {_mean_coverage(cohort)} |")
     return "\n".join(lines)
@@ -4744,13 +4751,12 @@ def _build_case_views(records: PackageRecords) -> list[GeneratedView]:
 
 _STAGE_ORDER = {
     KIND_TASK_CREATION: 0,
-    KIND_PLAN_RETAIN: 1,
-    KIND_PLAN_OMIT: 2,
-    KIND_CONTINUATION: 3,
-    KIND_CONTROL: 4,
-    KIND_GENERATED_PLAN: 5,
-    KIND_PLANNING: 6,
-    KIND_FROM_PLAN: 7,
+    KIND_REFERENCE_PLAN: 1,
+    KIND_SAME_AGENT: 2,
+    KIND_CONTROL: 3,
+    KIND_FRESH_AGENT: 4,
+    KIND_PLANNING: 5,
+    KIND_FROM_PLAN: 6,
 }
 
 _QUALITY_DIMENSION_LABELS = {

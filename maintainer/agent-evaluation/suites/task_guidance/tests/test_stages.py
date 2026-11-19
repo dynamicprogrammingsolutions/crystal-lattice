@@ -29,17 +29,17 @@ def test_parent_linkages_reference_declared_stages() -> None:
 def test_parented_stages_match_the_pipeline_graph() -> None:
     with_parent = {spec.name for spec in STAGES.values() if spec.parent}
     assert with_parent == {
-        "continuation",
-        "generated-plan",
+        "same-agent-plan",
+        "fresh-agent-plan",
         "task-creation-from-plan",
     }
     # The continuation shares the parent's workspace AND session prefix.
-    assert STAGES["continuation"].parent == "task-creation"
-    assert STAGES["continuation"].workspace == "parent"
+    assert STAGES["same-agent-plan"].parent == "task-creation"
+    assert STAGES["same-agent-plan"].workspace == "parent"
     # The generated-file plan shares only the parent's written task files:
     # its workspace is rebuilt from them and its session stays fresh.
-    assert STAGES["generated-plan"].parent == "task-creation"
-    assert STAGES["generated-plan"].workspace == "generated-task"
+    assert STAGES["fresh-agent-plan"].parent == "task-creation"
+    assert STAGES["fresh-agent-plan"].workspace == "generated-task"
     # The from-plan stage continues a planning session's workspace AND
     # session, with the tasks guidance delivered for the writing turn.
     assert STAGES["task-creation-from-plan"].parent == "planning-session"

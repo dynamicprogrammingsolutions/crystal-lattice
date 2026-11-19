@@ -198,7 +198,7 @@ def _summary_markdown(record: dict) -> str:
 # --- handoff-plan ----------------------------------------------------------
 
 
-def execute_handoff_plan(
+def execute_reference_plan(
     harness_factory: HarnessFactory,
     run_label: str,
     options: Mapping[str, object],
@@ -255,7 +255,7 @@ def _record_plan_run(
         "valid": not invalid,
         "invalid_reasons": invalid,
     }
-    run.record(STAGES["handoff-plan"].record, record)
+    run.record(STAGES["reference-plan"].record, record)
     assert not invalid, "\n".join(invalid)
 
 
@@ -582,7 +582,7 @@ def _record_from_plan_run(
 # --- continuation ----------------------------------------------------------
 
 
-def execute_continuation(
+def execute_same_agent_plan(
     harness_factory: HarnessFactory,
     run_label: str,
     options: Mapping[str, object],
@@ -668,14 +668,14 @@ def _record_continuation_run(
         "valid": not invalid,
         "invalid_reasons": invalid,
     }
-    run.record(STAGES["continuation"].record, record)
+    run.record(STAGES["same-agent-plan"].record, record)
     assert not invalid, "\n".join(invalid)
 
 
 # --- generated-plan --------------------------------------------------------
 
 
-def execute_generated_plan(
+def execute_fresh_agent_plan(
     harness_factory: HarnessFactory,
     run_label: str,
     options: Mapping[str, object],
@@ -738,7 +738,7 @@ def _record_generated_plan_run(
         "valid": not invalid,
         "invalid_reasons": invalid,
     }
-    run.record(STAGES["generated-plan"].record, record)
+    run.record(STAGES["fresh-agent-plan"].record, record)
     assert not invalid, "\n".join(invalid)
 
 

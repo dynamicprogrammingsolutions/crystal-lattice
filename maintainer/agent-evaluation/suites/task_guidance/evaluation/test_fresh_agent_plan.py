@@ -11,18 +11,18 @@ from __future__ import annotations
 
 import pytest
 
-from .execution import execute_generated_plan
-from .matrix import CellCase, generated_plan_cases
+from .execution import execute_fresh_agent_plan
+from .matrix import CellCase, fresh_agent_plan_cases
 
 
 pytestmark = [pytest.mark.agent_eval, pytest.mark.generated_plan]
 
 
-@pytest.mark.parametrize("case", generated_plan_cases(), ids=lambda item: item.id)
+@pytest.mark.parametrize("case", fresh_agent_plan_cases(), ids=lambda item: item.id)
 def test_generated_plan(
     agent_harness,
     run_label: str,
     run_options: dict[str, object],
     case: CellCase,
 ) -> None:
-    execute_generated_plan(agent_harness, run_label, run_options, case)
+    execute_fresh_agent_plan(agent_harness, run_label, run_options, case)

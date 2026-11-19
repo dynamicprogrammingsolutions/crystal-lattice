@@ -8,6 +8,8 @@ from pathlib import Path
 from string import Template
 from typing import Any, Mapping, Sequence
 
+from .reference_variants import normalize_variant
+
 from agent_eval.runner import select_cell_records
 
 from .configuration import producer_cells
@@ -84,11 +86,17 @@ def from_plan_cell_identity(value: Mapping[str, Any]) -> str:
 
 
 def handoff_cell_identity(value: Mapping[str, Any]) -> str:
-    """The cell identity of one handoff-plan or negative-control record."""
+    """The cell identity of one reference-plan or negative-control record.
+
+    Historical records carry the pre-revision variant token; identities
+    normalize onto the declared vocabulary so old artifacts re-freeze
+    onto the current cells.
+    """
 
     producer = value.get("producer") or {}
+    variant = normalize_variant(str(value.get("variant")))
     return (
-        f"{value.get('scenario_id')}:{value.get('variant')}:"
+        f"{value.get('scenario_id')}:{variant}:"
         f"{producer.get('profile')}:{producer.get('reasoning_effort')}"
     )
 

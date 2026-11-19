@@ -166,7 +166,7 @@ def test_negative_controls_run_only_with_handoff_planning() -> None:
     for category, spec in CATEGORIES.items():
         if negative_control(category) is None:
             continue
-        assert "handoff-plan" in spec["stages"], category
+        assert "reference-plan" in spec["stages"], category
         assert plan_variants(category), category
 
 
@@ -358,14 +358,14 @@ def test_results_expected_sets_match_the_configuration(tmp_path: Path) -> None:
                 f"{scenario.scenario_id}-{effort}",
                 _producer_record(scenario.scenario_id, agent, effort),
             )
-        if "handoff-plan" not in CATEGORIES[category]["stages"]:
+        if "reference-plan" not in CATEGORIES[category]["stages"]:
             continue
         for variant in plan_variants(category):
             for agent, effort in cells:
                 _write_record(
                     tmp_path,
                     agent,
-                    STAGES["handoff-plan"].record,
+                    STAGES["reference-plan"].record,
                     f"{scenario.scenario_id}-{variant}-{effort}",
                     _producer_record(
                         scenario.scenario_id,
@@ -378,7 +378,7 @@ def test_results_expected_sets_match_the_configuration(tmp_path: Path) -> None:
             _write_record(
                 tmp_path,
                 agent,
-                STAGES["continuation"].record,
+                STAGES["same-agent-plan"].record,
                 f"{scenario.scenario_id}-same-{effort}",
                 _producer_record(scenario.scenario_id, agent, effort),
             )
@@ -408,14 +408,14 @@ def test_results_expected_sets_match_the_configuration(tmp_path: Path) -> None:
     planning_scenarios = [
         scenario
         for scenario in SCENARIOS
-        if "handoff-plan" in CATEGORIES[scenario.category]["stages"]
+        if "reference-plan" in CATEGORIES[scenario.category]["stages"]
     ]
-    expected_handoffs = sum(
+    expected_reference_plans = sum(
         len(plan_variants(scenario.category)) * len(producer_cells(scenario.category))
         for scenario in planning_scenarios
     )
-    assert status["handoffs"]["expected"] == expected_handoffs
-    assert status["handoffs"]["missing"] == []
+    assert status["reference_plans"]["expected"] == expected_reference_plans
+    assert status["reference_plans"]["missing"] == []
 
     expected_continuations = sum(
         len(producer_cells(scenario.category)) for scenario in planning_scenarios
@@ -448,7 +448,7 @@ def test_handoff_semantic_expected_records_match_the_configuration(
                 _write_record(
                     tmp_path,
                     agent,
-                    STAGES["handoff-plan"].record,
+                    STAGES["reference-plan"].record,
                     f"{scenario.scenario_id}-{variant}-{effort}",
                     _producer_record(
                         scenario.scenario_id,
@@ -462,7 +462,7 @@ def test_handoff_semantic_expected_records_match_the_configuration(
             _write_record(
                 tmp_path,
                 agent,
-                STAGES["continuation"].record,
+                STAGES["same-agent-plan"].record,
                 f"{scenario.scenario_id}-same-{effort}",
                 _producer_record(
                     scenario.scenario_id,
@@ -475,7 +475,7 @@ def test_handoff_semantic_expected_records_match_the_configuration(
             _write_record(
                 tmp_path,
                 agent,
-                STAGES["generated-plan"].record,
+                STAGES["fresh-agent-plan"].record,
                 f"{scenario.scenario_id}-generated-{effort}",
                 _producer_record(
                     scenario.scenario_id,
@@ -538,7 +538,7 @@ MATRIX_LITERALS = (
     '"gpt", "high"',
     '"gpt", "xhigh"',
     '"gpt", "max"',
-    '["retain", "omit"]',
+    '["with-plan"]',
     '"tg02-fastapi-pagination-handoff"',
     "PROFILES",
     "ASSESSOR_CELL",

@@ -460,7 +460,7 @@ def _synthetic_frozen(
                 "invalid": 0,
                 "missing": [],
             },
-            "handoffs": {
+            "reference_plans": {
                 "expected": len(handoff_records),
                 "present": len(handoff_records),
                 "valid": len(handoff_records),
@@ -485,7 +485,7 @@ def _synthetic_frozen(
         },
         "semantic_quality": _semantic_quality(semantic_records),
         "producer_records": producer_records,
-        "handoff_records": handoff_records,
+        "reference_plan_records": handoff_records,
         "same_agent_records": [continuation_record],
         "negative_control_records": [control_record],
         "semantic_records": semantic_records,
@@ -507,15 +507,12 @@ def _build_synthetic_evaluation(root: Path) -> dict[str, Path]:
         response="Created the discovery decomposition task.",
         task_file="# Synthetic book discovery\n\nOne deliverable.\n",
     )
-    retain = _handoff_record(
+    reference = _handoff_record(
         HANDOFF_SCENARIO_ID,
+        # The raw record keeps the pre-revision variant token; the
+        # collector normalizes it onto the with-plan cell.
         variant="retain",
         response="Planned from the retained plan.",
-    )
-    omit = _handoff_record(
-        HANDOFF_SCENARIO_ID,
-        variant="omit",
-        response="Replanned from the omit handoff.",
     )
     continuation = _continuation_record(
         HANDOFF_SCENARIO_ID,
@@ -529,10 +526,7 @@ def _build_synthetic_evaluation(root: Path) -> dict[str, Path]:
         HANDOFF_SCENARIO_ID,
         judgments=[
             _handoff_judgment(
-                HANDOFF_SCENARIO_ID, variant="retain", stage="fresh-agent", score=90
-            ),
-            _handoff_judgment(
-                HANDOFF_SCENARIO_ID, variant="omit", stage="fresh-agent", score=80
+                HANDOFF_SCENARIO_ID, variant="with-plan", stage="fresh-agent", score=90
             ),
             _handoff_judgment(
                 HANDOFF_SCENARIO_ID, variant="incomplete", stage="fresh-agent", score=40
@@ -544,7 +538,7 @@ def _build_synthetic_evaluation(root: Path) -> dict[str, Path]:
                 score=85,
             ),
         ],
-        fresh_records=[retain, omit, control],
+        fresh_records=[reference, control],
         same_agent_record=continuation,
     )
     handoff_semantic_record = handoff_semantic
@@ -562,7 +556,7 @@ def _build_synthetic_evaluation(root: Path) -> dict[str, Path]:
     ]
     frozen = _synthetic_frozen(
         producer_records=[handoff_producer, decomposition_producer],
-        handoff_records=[retain, omit],
+        handoff_records=[reference],
         continuation_record=continuation,
         control_record=control,
         semantic_records=semantic_records,
@@ -588,26 +582,13 @@ def _build_synthetic_evaluation(root: Path) -> dict[str, Path]:
         artifact_root,
         run_id="synthetic-tg02-retain",
         record_name="task-guidance-handoff-plan.json",
-        record=retain,
+        record=reference,
         session=_session(
             "/tmp/synthetic-task-guidance/synthetic-tg02-retain/workspace",
             prompt="Plan from the retained handoff.",
-            response=retain["response"],
+            response=reference["response"],
             compiled="synthetic compiled guidance",
             run_id="synthetic-tg02-retain",
-        ),
-    )
-    _write_run(
-        artifact_root,
-        run_id="synthetic-tg02-omit",
-        record_name="task-guidance-handoff-plan.json",
-        record=omit,
-        session=_session(
-            "/tmp/synthetic-task-guidance/synthetic-tg02-omit/workspace",
-            prompt="Plan from the omit handoff.",
-            response=omit["response"],
-            compiled="synthetic compiled guidance",
-            run_id="synthetic-tg02-omit",
         ),
     )
     # The continuation session retains no system message, so its delivered
@@ -701,7 +682,7 @@ def _build_synthetic_evaluation(root: Path) -> dict[str, Path]:
         "frozen_path": frozen_path,
         "frozen": frozen,
         "producer_records": [handoff_producer, decomposition_producer],
-        "handoff_records": [retain, omit],
+        "reference_plan_records": [reference],
         "continuation_record": continuation,
         "control_record": control,
         "semantic_records": semantic_records,
@@ -883,11 +864,11 @@ def test_collect_renders_each_judgment_of_one_subject(
     frozen = paths["frozen"]
     records = []
     for run_id, score in (
-        ("synthetic-tg02-handoff-retain-1", 90),
-        ("synthetic-tg02-handoff-retain-2", 70),
+        ("synthetic-tg02-handoff-with-plan-1", 90),
+        ("synthetic-tg02-handoff-with-plan-2", 70),
     ):
         record = _per_subject_handoff_record(
-            HANDOFF_SCENARIO_ID, variant="retain", stage="fresh-agent", score=score
+            HANDOFF_SCENARIO_ID, variant="with-plan", stage="fresh-agent", score=score
         )
         record["run_id"] = run_id
         records.append(record)
@@ -898,7 +879,7 @@ def test_collect_renders_each_judgment_of_one_subject(
             record=record,
             session=_session(
                 f"/tmp/synthetic-task-guidance/{run_id}/workspace",
-                prompt="Assess the synthetic tg02 retain handoff.",
+                prompt="Assess the synthetic tg02 with-plan handoff.",
                 response=json.dumps(record["assessment"], indent=2),
                 compiled="synthetic assessor guidance",
                 run_id=run_id,
@@ -921,10 +902,10 @@ def test_collect_renders_each_judgment_of_one_subject(
         cells=list(SYNTHETIC_CELLS),
         bundle=DEFAULT_BUNDLE,
     )
-    prefix = f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/assessment/handoff/retain/s0"
+    prefix = f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/assessment/handoff/with-plan/s0"
     for ordinal, run_id in (
-        ("j1", "synthetic-tg02-handoff-retain-1"),
-        ("j2", "synthetic-tg02-handoff-retain-2"),
+        ("j1", "synthetic-tg02-handoff-with-plan-1"),
+        ("j2", "synthetic-tg02-handoff-with-plan-2"),
     ):
         run = json.loads(
             (package_dir / prefix / ordinal / "run.json").read_text(encoding="utf-8")
@@ -988,7 +969,7 @@ def test_collect_renders_each_handoff_variant_of_one_subject(
 ) -> None:
     """Per-subject handoff judgments of one subject collect per variant.
 
-    The retain, omit, generated-task, and incomplete judgments of one
+    The with-plan, generated-task, and incomplete judgments of one
     producer cell share the subject mapping; only the assessment variant
     distinguishes them. Collection must map each frozen record to its own
     assessor run instead of collapsing them onto the newest match.
@@ -998,10 +979,13 @@ def test_collect_renders_each_handoff_variant_of_one_subject(
     frozen = paths["frozen"]
     records = [
         _per_subject_handoff_record(
-            HANDOFF_SCENARIO_ID, variant="retain", stage="fresh-agent", score=90
+            HANDOFF_SCENARIO_ID, variant="with-plan", stage="fresh-agent", score=90
         ),
         _per_subject_handoff_record(
-            HANDOFF_SCENARIO_ID, variant="omit", stage="fresh-agent", score=80
+            HANDOFF_SCENARIO_ID,
+            variant="generated-task",
+            stage="same-agent",
+            score=80,
         ),
     ]
     frozen["handoff_semantic_records"] = records
@@ -1038,13 +1022,13 @@ def test_collect_renders_each_handoff_variant_of_one_subject(
         bundle=DEFAULT_BUNDLE,
     )
     assessment_prefix = f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/assessment/handoff"
-    for variant in ("retain", "omit"):
+    for variant in ("with-plan", "generated-task"):
         assert (package_dir / assessment_prefix / variant / "s0" / "run.json").is_file()
     results = (
         package_dir / f"scenarios/{HANDOFF_SCENARIO_ID}/assessment/handoff/results.md"
     ).read_text(encoding="utf-8")
-    assert "(retain, fresh-agent)" in results
-    assert "(omit, fresh-agent)" in results
+    assert "(with-plan, fresh-agent)" in results
+    assert "(generated-task, same-agent)" in results
 
 
 def test_collect_links_replayed_parent_run_to_packaged_sample(
@@ -1095,7 +1079,7 @@ def test_collect_links_replayed_parent_run_to_packaged_sample(
     )
     cell_prefix = f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max"
     continuation_run = json.loads(
-        (package_dir / f"{cell_prefix}/continuation/s0/run.json").read_text(
+        (package_dir / f"{cell_prefix}/same-agent/s0/run.json").read_text(
             encoding="utf-8"
         )
     )
@@ -1104,7 +1088,7 @@ def test_collect_links_replayed_parent_run_to_packaged_sample(
         continuation_run["lineage"]["parent_session"] == f"{cell_prefix}/s0/session.md"
     )
     continuation_page = (
-        package_dir / f"{cell_prefix}/continuation/s0/session.md"
+        package_dir / f"{cell_prefix}/same-agent/s0/session.md"
     ).read_text(encoding="utf-8")
     assert f"[{cell_prefix}/s0/session.md]" in continuation_page
 
@@ -1131,12 +1115,10 @@ def test_collect_builds_complete_synthetic_package(tmp_path: Path) -> None:
         f"{cell_prefix}/s0/run.json",
         f"{cell_prefix}/s0/session.md",
         f"{cell_prefix}/s0/task-files/tasks/synthetic-{HANDOFF_SCENARIO_ID}.md",
-        f"{cell_prefix}/plan-retain/s0/run.json",
-        f"{cell_prefix}/plan-retain/s0/session.md",
-        f"{cell_prefix}/plan-omit/s0/run.json",
-        f"{cell_prefix}/plan-omit/s0/session.md",
-        f"{cell_prefix}/continuation/s0/run.json",
-        f"{cell_prefix}/continuation/s0/session.md",
+        f"{cell_prefix}/reference-plan/s0/run.json",
+        f"{cell_prefix}/reference-plan/s0/session.md",
+        f"{cell_prefix}/same-agent/s0/run.json",
+        f"{cell_prefix}/same-agent/s0/session.md",
         f"{cell_prefix}/control/s0/run.json",
         f"{cell_prefix}/control/s0/session.md",
         f"{handoff_prefix}/assessment/task-creation/run.json",
@@ -1163,7 +1145,7 @@ def test_collect_builds_complete_synthetic_package(tmp_path: Path) -> None:
     # The continuation inherits the producer's compiled system message and
     # bounds its inherited prefix with the parent session.
     continuation_run = json.loads(
-        (package_dir / f"{cell_prefix}/continuation/s0/run.json").read_text(
+        (package_dir / f"{cell_prefix}/same-agent/s0/run.json").read_text(
             encoding="utf-8"
         )
     )
@@ -1172,10 +1154,10 @@ def test_collect_builds_complete_synthetic_package(tmp_path: Path) -> None:
         continuation_run["lineage"]["parent_session"] == f"{cell_prefix}/s0/session.md"
     )
     continuation_page = (
-        package_dir / f"{cell_prefix}/continuation/s0/session.md"
+        package_dir / f"{cell_prefix}/same-agent/s0/session.md"
     ).read_text(encoding="utf-8")
     assert "Inherited prefix" in continuation_page
-    link = relpath(f"{cell_prefix}/s0/session.md", f"{cell_prefix}/continuation/s0")
+    link = relpath(f"{cell_prefix}/s0/session.md", f"{cell_prefix}/same-agent/s0")
     assert f"({link})" in continuation_page
     cell_index = (package_dir / f"{cell_prefix}/index.md").read_text(encoding="utf-8")
     assert f"session: [{cell_prefix}/s0/session.md]" in cell_index
@@ -1219,17 +1201,18 @@ def test_collect_builds_complete_synthetic_package(tmp_path: Path) -> None:
     # Aggregate details link every judgment to its run and rendering.
     aggregate = json.loads((package_dir / "aggregate.json").read_text(encoding="utf-8"))
     details = aggregate["assessment_details"]
-    assert [row["kind"] for row in details] == ["task-creation"] * 2 + ["handoff"] * 4
+    assert [row["kind"] for row in details] == ["task-creation"] * 2 + ["handoff"] * 3
     assert details[0]["run_path"] == f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/s0"
-    assert details[2]["run_path"] == f"{cell_prefix}/continuation/s0"
-    assert details[3]["run_path"] == f"{cell_prefix}/control/s0"
-    assert details[4]["run_path"] == f"{cell_prefix}/plan-omit/s0"
-    assert details[5]["run_path"] == f"{cell_prefix}/plan-retain/s0"
+    assert {row["run_path"] for row in details[2:]} == {
+        f"{cell_prefix}/control/s0",
+        f"{cell_prefix}/reference-plan/s0",
+        f"{cell_prefix}/same-agent/s0",
+    }
     assert aggregate["invalid_records"] == []
 
     # The matrix links run directories and judgment renderings.
     matrix = (package_dir / "matrix.md").read_text(encoding="utf-8")
-    assert f"]({cell_prefix}/plan-omit/s0)" in matrix
+    assert f"]({cell_prefix}/reference-plan/s0)" in matrix
     assert f"]({handoff_prefix}/assessment/task-creation/results.md)" in matrix
     assert "| GLM max |" in matrix
 
@@ -1243,7 +1226,7 @@ def test_collect_builds_complete_synthetic_package(tmp_path: Path) -> None:
     # Costs stay unknown for synthetic GLM runs without usage metadata.
     costs_csv = (package_dir / "costs.csv").read_text(encoding="utf-8")
     data_lines = costs_csv.strip().splitlines()[1:]
-    assert len(data_lines) == 9
+    assert len(data_lines) == 8
     assert all(",unavailable," in line for line in data_lines)
 
 
@@ -1544,7 +1527,7 @@ def test_collect_renders_plan_content_judgment_beside_its_subject(
     requirements["GENERIC-10"] = {"grade": "proportionate", "finding": ""}
     assessment = {
         "stage": "fresh-agent",
-        "variant": "omit",
+        "variant": "with-plan",
         "requirements": requirements,
         "missed_requirements": [],
         "coverage": round(14 / 15, 3),
@@ -1585,15 +1568,17 @@ def test_collect_renders_plan_content_judgment_beside_its_subject(
         bundle=DEFAULT_BUNDLE,
     )
     cell = package_dir / f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max"
-    assessor_run = cell / "assessment" / "plan-content" / "omit" / "s0" / "run.json"
+    assessor_run = (
+        cell / "assessment" / "plan-content" / "with-plan" / "s0" / "run.json"
+    )
     assert assessor_run.is_file()
-    subject_note = (cell / "plan-omit" / "s0" / "assessment.md").read_text(
+    subject_note = (cell / "reference-plan" / "s0" / "assessment.md").read_text(
         encoding="utf-8"
     )
     assert "## plan-content assessment" in subject_note
     assert "Top-grade coverage: **93%**" in subject_note
     assert "GENERIC-1: **partial**" in subject_note
-    assert "](../../assessment/plan-content/omit/s0/session.md)" in subject_note
+    assert "](../../assessment/plan-content/with-plan/s0/session.md)" in subject_note
 
     results = (package_dir / f"scenarios/{HANDOFF_SCENARIO_ID}/results.md").read_text(
         encoding="utf-8"
@@ -1601,17 +1586,17 @@ def test_collect_renders_plan_content_judgment_beside_its_subject(
     plan_rows = [
         line
         for line in results.splitlines()
-        if "`plan-omit`" in line and line.startswith("|")
+        if "`reference-plan`" in line and line.startswith("|")
     ]
     assert plan_rows and plan_rows[0].rstrip().endswith("| 93% |")
 
     matrix = (package_dir / "matrix.md").read_text(encoding="utf-8")
     assert "## Presented-plan content" in matrix
     assert "| GENERIC-1 | 0% |" in matrix
-    assert "| omit | 1 | 93% |" in matrix
+    assert "| with-plan | 1 | 93% |" in matrix
     assert "## Presented-plan content detail" in matrix
     assert (
-        f"](scenarios/{HANDOFF_SCENARIO_ID}/{cell.name}/plan-omit/s0/assessment.md)"
+        f"](scenarios/{HANDOFF_SCENARIO_ID}/{cell.name}/reference-plan/s0/assessment.md)"
         in matrix
     )
     assert (

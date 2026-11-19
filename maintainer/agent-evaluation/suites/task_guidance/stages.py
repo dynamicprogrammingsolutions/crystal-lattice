@@ -54,6 +54,9 @@ class ExportSpec:
     # Stage names this stage's records also draw from (assessment
     # subjects); kept informational for the collector.
     extras: tuple[str, ...] = field(default=())
+    # Dataset status keys this stage carried before a rename; historical
+    # frozen datasets still render through them.
+    legacy_status_keys: tuple[str, ...] = field(default=())
 
 
 @dataclass(frozen=True)
@@ -130,10 +133,13 @@ STAGES: dict[str, StageSpec] = {
             lineage=True,
         ),
     ),
-    "handoff-plan": StageSpec(
-        name="handoff-plan",
-        # A repo checkout plus the canonical handoff task file (one per
-        # declared variant); fresh session — the file must stand alone.
+    "reference-plan": StageSpec(
+        name="reference-plan",
+        # A repo checkout plus the scenario's reference task file in its
+        # declared variant (``with-plan``: the file as created). Fresh
+        # session — the file must stand alone. The source becomes the
+        # reference-creation stage's per-run output; the record name is a
+        # stable identifier that predates the rename.
         workspace="canonical-handoff",
         parent=None,
         runs_per="scenario × variant × producer cell",
@@ -141,16 +147,17 @@ STAGES: dict[str, StageSpec] = {
         executor="run_plan_from_handoff",
         record="task-guidance-handoff-plan.json",
         export=ExportSpec(
-            group="handoff",
-            status_key="handoffs",
-            title="Fresh-agent planning",
+            group="reference_plan",
+            status_key="reference_plans",
+            legacy_status_keys=("handoffs",),
+            title="Reference-file planning",
             scope="cell",
             validity=True,
             package_dir="plan-{variant}",
         ),
     ),
-    "continuation": StageSpec(
-        name="continuation",
+    "same-agent-plan": StageSpec(
+        name="same-agent-plan",
         # The task-creation run's workspace with the produced task files in
         # place, and that run's session as the prefix (continue_from).
         workspace="parent",
@@ -165,7 +172,7 @@ STAGES: dict[str, StageSpec] = {
             title="Same-agent planning",
             scope="cell",
             validity=True,
-            package_dir="continuation",
+            package_dir="same-agent",
             lineage=True,
         ),
     ),
@@ -226,10 +233,11 @@ STAGES: dict[str, StageSpec] = {
             judgment_only=True,
         ),
     ),
-    "generated-plan": StageSpec(
-        name="generated-plan",
+    "fresh-agent-plan": StageSpec(
+        name="fresh-agent-plan",
         # A repo checkout at the pinned revision plus one producer run's
         # generated task files; fresh session — the files must stand alone.
+        # The record name is a stable identifier that predates the rename.
         workspace="generated-task",
         parent="task-creation",
         runs_per="scenario × producer cell",
@@ -237,12 +245,13 @@ STAGES: dict[str, StageSpec] = {
         executor="run_plan_from_generated",
         record="task-guidance-generated-plan.json",
         export=ExportSpec(
-            group="generated_plan",
-            status_key="generated_plans",
-            title="Generated-file planning",
+            group="fresh_agent",
+            status_key="fresh_agent_plans",
+            legacy_status_keys=("generated_plans",),
+            title="Fresh-agent planning",
             scope="cell",
             validity=True,
-            package_dir="generated-plan",
+            package_dir="fresh-agent",
         ),
     ),
     "task-quality-assessment": StageSpec(

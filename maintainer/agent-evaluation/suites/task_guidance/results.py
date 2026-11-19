@@ -87,19 +87,19 @@ def _expected_producers() -> set[str]:
     }
 
 
-def _expected_handoffs() -> set[str]:
+def _expected_reference_plans() -> set[str]:
     return {
         f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("handoff-plan")
+        for scenario in _scenarios_with_stage("reference-plan")
         for variant in plan_variants(scenario.category)
         for profile, effort in producer_cells(scenario.category)
     }
 
 
-def _expected_continuations() -> set[str]:
+def _expected_same_agent_plans() -> set[str]:
     return {
         f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("continuation")
+        for scenario in _scenarios_with_stage("same-agent-plan")
         for profile, effort in producer_cells(scenario.category)
     }
 
@@ -124,10 +124,10 @@ def _expected_quality() -> set[str]:
     }
 
 
-def _expected_generated_plans() -> set[str]:
+def _expected_fresh_agent_plans() -> set[str]:
     return {
         f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("generated-plan")
+        for scenario in _scenarios_with_stage("fresh-agent-plan")
         for profile, effort in producer_cells(scenario.category)
     }
 
@@ -155,13 +155,13 @@ def _plan_stage_subjects() -> set[str]:
         subjects |= {
             f"{scenario.scenario_id}:generated-task:{profile}:{effort}"
             for scenario in _scenarios_with_stage(stage)
-            if "continuation" in CATEGORIES[scenario.category]["stages"]
+            if "same-agent-plan" in CATEGORIES[scenario.category]["stages"]
             for profile, effort in producer_cells(scenario.category)
         }
         subjects |= {
             f"{scenario.scenario_id}:generated-file:{profile}:{effort}"
             for scenario in _scenarios_with_stage(stage)
-            if "generated-plan" in CATEGORIES[scenario.category]["stages"]
+            if "fresh-agent-plan" in CATEGORIES[scenario.category]["stages"]
             for profile, effort in producer_cells(scenario.category)
         }
     subjects |= {
@@ -257,14 +257,14 @@ _FREEZE_EXPORTS: tuple[_FreezeExport, ...] = (
         expected=_expected_from_plan,
     ),
     _FreezeExport(
-        "handoff-plan",
+        "reference-plan",
         identity=handoff_cell_identity,
-        expected=_expected_handoffs,
+        expected=_expected_reference_plans,
     ),
     _FreezeExport(
-        "continuation",
+        "same-agent-plan",
         identity=continuation_cell_identity,
-        expected=_expected_continuations,
+        expected=_expected_same_agent_plans,
     ),
     _FreezeExport(
         "negative-control",
@@ -283,9 +283,9 @@ _FREEZE_EXPORTS: tuple[_FreezeExport, ...] = (
         expected=_plan_stage_subjects,
     ),
     _FreezeExport(
-        "generated-plan",
+        "fresh-agent-plan",
         identity=continuation_cell_identity,
-        expected=_expected_generated_plans,
+        expected=_expected_fresh_agent_plans,
     ),
     _FreezeExport(
         "task-quality-assessment",
@@ -464,7 +464,17 @@ def render_summary(value: dict[str, Any]) -> str:
             continue
         group = status.get(export.status_key)
         if group is None:
-            # Historical frozen datasets predate this stage.
+            # Historical frozen datasets predate this stage or carry a
+            # pre-rename status key.
+            group = next(
+                (
+                    status[legacy]
+                    for legacy in export.legacy_status_keys
+                    if legacy in status
+                ),
+                None,
+            )
+        if group is None:
             continue
         if export.validity:
             lines.append(
@@ -488,8 +498,10 @@ def render_summary(value: dict[str, Any]) -> str:
             "producer_records",
             "planning_records",
             "from_plan_records",
+            "reference_plan_records",
             "handoff_records",
             "same_agent_records",
+            "fresh_agent_records",
         )
         for record in value.get(group_name, ())
         if record.get("valid") is False

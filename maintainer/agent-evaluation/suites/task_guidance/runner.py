@@ -120,7 +120,7 @@ def handoff_plan_identity(
         namespace=IDENTITY_NAMESPACE,
         version=RUNNER_VERSION,
         components={
-            "stage": "handoff-plan",
+            "stage": "reference-plan",
             "agent": agent_name,
             "model": AGENTS[agent_name]["model"],
             "scenario": scenario.scenario_id,
@@ -208,7 +208,7 @@ def continuation_identity(
         namespace=IDENTITY_NAMESPACE,
         version=RUNNER_VERSION,
         components={
-            "stage": "continuation",
+            "stage": "same-agent-plan",
             "agent": agent_name,
             "model": AGENTS[agent_name]["model"],
             "scenario": scenario.scenario_id,
@@ -236,7 +236,7 @@ def generated_plan_identity(
         namespace=IDENTITY_NAMESPACE,
         version=RUNNER_VERSION,
         components={
-            "stage": "generated-plan",
+            "stage": "fresh-agent-plan",
             "agent": agent_name,
             "model": AGENTS[agent_name]["model"],
             "scenario": scenario.scenario_id,

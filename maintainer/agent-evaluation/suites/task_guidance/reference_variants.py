@@ -13,6 +13,27 @@ from pathlib import Path
 
 _PLAN_HEADINGS = ("## Execution plan", "## Draft implementation plan")
 
+# Declared variant -> fixture filename, while the reference source is
+# still the hand-authored handoff fixture set (until reference-creation
+# replaces it).
+FIXTURE_VARIANT: dict[str, str] = {
+    "with-plan": "retain",
+    "incomplete": "incomplete",
+}
+
+# Historical record variant -> declared variant: records written before
+# the stage revision keep their old variant token; freezing normalizes
+# them onto the current vocabulary so old artifacts re-freeze cleanly.
+RECORD_VARIANT: dict[str, str] = {
+    "retain": "with-plan",
+    "omit": "without-plan",
+}
+
+
+def normalize_variant(value: str) -> str:
+    """One record variant in the declared vocabulary."""
+    return RECORD_VARIANT.get(value, value)
+
 
 def strip_execution_plan(text: str) -> str:
     """Remove the execution-plan section, keeping everything else."""

@@ -51,8 +51,8 @@ from .stages import STAGES  # noqa: E402
 # Record name to cell identity, matching the consolidation groups.
 _RECORD_IDENTITIES = (
     (STAGES["task-creation"].record, producer_cell_identity),
-    (STAGES["handoff-plan"].record, handoff_cell_identity),
-    (STAGES["continuation"].record, continuation_cell_identity),
+    (STAGES["reference-plan"].record, handoff_cell_identity),
+    (STAGES["same-agent-plan"].record, continuation_cell_identity),
     (STAGES["negative-control"].record, handoff_cell_identity),
     (STAGES["task-creation-assessment"].record, assessment_subject_identity),
     (STAGES["handoff-assessment"].record, handoff_assessment_subject_identity),
