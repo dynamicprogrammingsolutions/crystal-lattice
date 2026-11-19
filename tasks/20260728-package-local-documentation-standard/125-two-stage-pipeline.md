@@ -401,10 +401,18 @@ docs TGEVAL-023+; final report.
 - Phase 1 (stage catalog revision) started November 5, 2026. Landed:
   deterministic reference-variant derivation
   (`suites/task_guidance/reference_variants.py` + tests, `31e18caa`).
-  Next increments, in order: (1) reference-creation StageSpec +
-  ExportSpec in stages.py wired to the variant module; (2) stage
-  renames in the catalog with a compatibility map for historical run
-  dirs; (3) configuration.json + matrix enumeration updates (with-plan
+  Landed November 5: (2) stage renames across catalog, config,
+  matrix, execution, runner wiring, freeze, collector, tests, and docs
+  (`1f11aa4f`; suite 248 green). Record filenames stay stable as
+  pre-rename identifiers; historical records normalize onto the
+  declared variant vocabulary at freeze/load/collect boundaries
+  (reference_variants RECORD_VARIANT / FIXTURE_VARIANT); dataset
+  groups carry legacy status keys; package layout uses the new stage
+  directories (reference-plan/, same-agent/, fresh-agent/).
+  Verified by freezing the real worktree artifacts (b1v3/b1v4 labels):
+  every expected cell present, zero missing. Next increments, in
+  order: (1) reference-creation StageSpec + ExportSpec in stages.py
+  wired to the variant module; (3) configuration.json + matrix enumeration updates (with-plan
   only, same-agent thinking variants, 26-cell parity legs,
   standard×guided); (4) runner/executor wiring + fixture retirement;
   (5) freeze/discovery/package updates for the new stages; (6) test
