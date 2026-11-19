@@ -411,8 +411,13 @@ docs TGEVAL-023+; final report.
   directories (reference-plan/, same-agent/, fresh-agent/).
   Verified by freezing the real worktree artifacts (b1v3/b1v4 labels):
   every expected cell present, zero missing. Next increments, in
-  order: (1) reference-creation StageSpec + ExportSpec in stages.py
-  wired to the variant module; (3) configuration.json + matrix enumeration updates (with-plan
+  order: DONE (1) reference-creation stage landed November 5
+  (catalog entry, glm:max declaration, matrix cases, runner method,
+  source resolution with retain-fixture fallback for historical
+  labels, deterministic with-plan/incomplete derivation, scenario-
+  level packaging with derived reference inputs exported, tests;
+  suite 251 green). Remaining Phase 1: (1b) same-agent thinking
+  variants + the 26-cell parity legs; then fixture retirement. (3) configuration.json + matrix enumeration updates (with-plan
   only, same-agent thinking variants, 26-cell parity legs,
   standard×guided); (4) runner/executor wiring + fixture retirement;
   (5) freeze/discovery/package updates for the new stages; (6) test
