@@ -233,7 +233,40 @@ negative-control per scenario, with delta-to-same-agent columns.
   S1-S6 + detectors + red run (task 130) -> single combined run ->
   pruning/kind-arm analysis + docs (TGEVAL-023+).
 
-### Implementation decisions and open questions
+### Execution sequence and human checkpoints (November 5, 2026)
+
+Work proceeds continuously through each phase; only the listed
+checkpoints stop for the user. Exceptional stops: provider outage
+beyond recovery passes, or API cost running far above the combined
+run's budget estimate.
+
+Phase 1 — Stage catalog revision: renames (reference-plan [with-plan
+only], same-agent-plan [preserve/strip on glm], fresh-agent-plan),
+reference-creation stage (glm:max) on the landed variant-derivation
+module, configuration/matrix/runner/tests; suite green throughout.
+Phase 2 — Instrument standardization: from-plan files as file-instrument
+subjects; presentation instrument on planning-session; task-quality
+declared; parity legs (standard × guided, ~26 cells).
+Phase 3 — View cleanup + regeneration: approved items 1+2+5+6,
+comparison block, new names, layout note, check hardening; both
+committed packages regenerated. Report with links; no stop.
+Phase 4 — GPT reasoning.context preserve/strip expansion; dry-run
+recount; no stop.
+Phase 5 — Editorial line (task 130): S1-S6 fixtures, leak detectors,
+red run (gpt low + glm-max contrast) on the CURRENT bundle; escalation
+ladder if needed. CHECKPOINT CP1 (conditional): stop only if leakage
+does not reproduce after the ladder, or the guidance wording must
+deviate from the approved text — otherwise continue directly into the
+candidate bundle.
+Phase 6 — Single combined run (editorial candidate + gpt expansion +
+revised stages and instruments); background monitoring; freeze +
+package. CHECKPOINT CP2: user reviews the combined package — promotion
+decision (covers b1v4 supersedes the pending standalone question),
+pruning decisions, kind-arm selection.
+Phase 7 — Apply CP2 decisions (default-matrix pruning, kind arm);
+docs TGEVAL-023+; final report.
+
+### Implementation decisions and open questions### Implementation decisions and open questions
 
 - Decided locally (reversible): stage names, record file names, gate
   threshold default 0.8 + no missing grades, planning-prompt wording,
