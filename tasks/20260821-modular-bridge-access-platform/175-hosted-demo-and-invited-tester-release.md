@@ -76,7 +76,7 @@ allowances, quotas, billing, and push delivery are outside this task.
   directories, Compose project names, ports, secrets, volumes, backups, and
   Nginx/TLS virtual hosts.
 - [ ] **P1** — The Ireland demo is published at the approved
-  `bridgedemo.<domain>` and `authdemo.<domain>` HTTPS/WSS hostnames, with DNS,
+  `bridgedemo.crystallattice.dev` and `authdemo.crystallattice.dev` HTTPS/WSS hostnames, with DNS,
   certificates, Nginx routing, health checks, OIDC discovery/JWKS, and bridge
   authentication descriptor verified externally before login acceptance.
 - [ ] **P1** — Authentication is replaceable at code and protocol boundaries:
@@ -155,7 +155,8 @@ The existing public bridge at
 not be reused, restarted, reconfigured, or have its Nginx site overwritten by
 the demo deployment.
 
-The requested sequence is:
+The following is the historical deployment request. The detailed, current
+order and inline approval points are in [Implementation order](#implementation-order):
 
 1. verify and, where needed, correct the public CloudFormation deployment as a
    user following the documented guide;
@@ -177,8 +178,8 @@ Use the existing mobile provider browser/callback implementation for bridge Auth
 
 ## Supporting facts and selected design
 
-- The current bridge admits app/server sockets without account
-  authentication, registers servers without a credential, and lists all active
+- At the pre-implementation baseline, the bridge admitted app/server sockets without account
+  authentication, registered servers without a credential, and listed all active
   registrations. The existing six-digit and signed pairing-token paths are the
   compatibility baseline.
 - The current HTTP product path must preserve application `Authorization`.
@@ -233,7 +234,19 @@ server.
 Do not implement challenge allowances, persistent server claims, commercial
 accounts, push delivery, E2EE, or usage metering as part of this task.
 
-**Implementation order**
+### Implementation order
+
+Steps 1–12 retain their approved numbering. Read the stage annotations here for
+what is complete, what can run in parallel, and exactly where consent is needed.
+The checklist below tracks status only. Earlier approvals and observations are
+retained as history; they do not authorize remote actions.
+
+**Stage A — Contract and shared implementation (baseline committed in `17b8cb2e`).**
+Scope checkpoint complete: real E2E for every deployment method, production on
+Ireland EC2, test-only cleanup and global mobile browser callback. After step 1,
+OIDC verification and Authentik Compose/blueprints can proceed together. After
+the pairing state machine is fixed, bridge enforcement and client UX can proceed
+together; SDK and server credential work can use the same issuer fixtures.
 
 1. **Contract and specification foundation**
    - Record the resolved provider-chooser and ten-minute revocation decisions.
@@ -252,6 +265,13 @@ accounts, push delivery, E2EE, or usage metering as part of this task.
      subject extraction, expiry timers, and redacted failures.
    - Publish the versioned public authentication descriptor through HTTP and
      WebSocket capability paths.
+   - **Parallel Authentik composition work (original approved plan):** supply
+     reproducible Authentik, persistence and bridge composition, public/secret
+     boundaries, health checks, backup/restore inputs and TLS edge guidance.
+     Add the declarative provider/application, invitation enrollment, required
+     group/policy, Apple source and Google source; never commit real provider
+     credentials or tester records. Composition and templates are in the
+     baseline; activating real social sources belongs to step 12.
 3. **Authenticated registration, discovery, and connection authorization**
    - Authenticate server registration and bind active registry entries to a
      subject.
@@ -275,6 +295,14 @@ accounts, push delivery, E2EE, or usage metering as part of this task.
      headless/device flows, serialize refresh-token rotation, and provide
      short-lived tokens to `BridgeClient`.
    - Reconnect or reauthenticate registration before access-token expiry.
+
+**Stage B — Client login and deployment readiness (current).** Steps 6 and 7
+share auth states and errors, but neither client owns the other's credentials.
+Complete real local login verification alongside step 8, documentation and the
+local part of step 10. No remote or provider-owner approval is needed for those
+local activities. Draft user guidance can mark unverified behavior; publish
+operator commands only after exercising the corresponding guide.
+
 6. **Desktop-triggered server login**
    - Expose application-scoped bridge login/status/logout through the connected
      local backend.
@@ -292,6 +320,11 @@ accounts, push delivery, E2EE, or usage metering as part of this task.
      owned servers and skip pairing UI when the descriptor disables pairing.
    - Preserve six-digit UI when required and repair saved records when policy
      or account identity changes.
+   - The global PKCE follow-up and native builds exist. Still run a real invited
+     local Authentik login through each feasible production simulator/emulator
+     path: callback, token exchange, registration, discovery and proxy. Record
+     native results separately from issuer fixtures. Cover cancellation, wrong
+     state, relaunch, refresh, logout/switch and additional bridge profiles.
 8. **CloudFormation user-path readiness**
    - Reconcile the EC2/Fargate templates and scripts with the implemented
      access profiles. Authenticated public endpoints require TLS. Exercise static-token pairing and OIDC on applicable profiles.
@@ -305,10 +338,49 @@ accounts, push delivery, E2EE, or usage metering as part of this task.
    - Update the root and bridge deployment guides with prerequisites, expected
      cost-bearing resources, outputs, tests, cleanup, and authenticated profile
      examples.
+   - Rehearse the root and package guides from a clean candidate revision with
+     no prior build state. Check combined EC2 as well as standalone EC2 and
+     Fargate, header forwarding and account-specific cache behavior. Prepare
+     rollback/recovery and verify test resource ownership.
+
+**Stage C — Prove all deployment methods.** Local rows may run independently.
+**Human checkpoint before remote tests:** present account/host, region, exact
+build/up/test/down commands and effects, unique names, spend/time ceiling and
+stop conditions. Request approval as soon as these are known; unrelated local
+rows need not finish first. The owner may confirm multiple named operations in
+one response, including conditional test-only teardown and Ireland read-only
+inspection. Restate exact destructive commands and obtain clear confirmation.
+If IDs, effects, commands or budget cannot yet be established or later change,
+ask for the uncovered operation; don't repeat an unchanged approval. Approval
+does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
+
 9. **Deployment method acceptance**
    - Inventory the maintained user guides before running. Cover standalone EC2/CloudFront, combined EC2 bridge/orchestrator, Fargate secure (including custom-domain and restart paths), Fargate public-task, local single-node/cluster Compose, Authentik Compose, and remote Docker. Record the command, public endpoint, result and cleanup for each; mark unrun methods outstanding.
    - For each, use a production client and backend for registration, discovery, pairing/authorization and a proxied request. Exercise hosted OIDC login on TLS-capable authenticated deployments, not merely a health check or static token. Use disposable non-sensitive fixtures only for the plain-WS test profile; do not send real credentials there.
    - Follow fresh documented commands on unique test resources; record failures, fix the guide or deployment and rerun. Inventory and clean up only positively identified test resources. Do not use the existing bridge for destructive tests.
+
+   Start live AWS acceptance with standalone EC2/CloudFront. Record revision,
+   invocation, endpoint, evidence and cleanup per row; fix the guide/product
+   and rerun failures. The required rows are:
+
+   | Deployment method | Required acceptance beyond the common registration → proxy check |
+   |---|---|
+   | Local single-node Compose | Compatibility profiles, static token, six-digit pairing and resume |
+   | Clustered Compose | Cross-node registration/relay and large payloads |
+   | Authentik Compose | Invited accounts, real login, pairing on/off, two-account isolation |
+   | Generic remote Docker | From the operator guide on an approved isolated host; external HTTPS/WSS |
+   | Standalone EC2 + CloudFront | Fresh build → origin → edge; authenticated HTTPS/WSS, headers/cache and controlled restart |
+   | Combined EC2 bridge/orchestrator | Follow the combined guide and verify both advertised services, including the bridge data path |
+   | Secure Fargate | Live generated endpoint, custom-domain route and stop/start continuity |
+   | Public-task Fargate | Live temporary plain-WS path with non-sensitive fixtures only; never real user credentials |
+
+   **Cleanup checkpoint:** use the approved resource inventory and teardown,
+   including test-owned CodeBuild, ECR, S3 objects and test-exclusive empty
+   buckets left by `down.sh`. If not covered, present exact IDs and commands
+   for confirmation. Keep public demo infrastructure out of that inventory.
+
+**Stage D — Isolated Ireland production demo.** Prepare local templates in
+parallel with steps 8–9. Do not deploy until all required matrix rows pass.
 
 10. **Ireland isolated demo deployment preparation**
     - Add a parameterized remote deployment path for the committed
@@ -326,15 +398,23 @@ accounts, push delivery, E2EE, or usage metering as part of this task.
     - Use AWS Systems Manager `AWS-RunShellScript` against Ireland instance
       `i-0d675c4913029c747` in `eu-west-1` for root Nginx/certificate
       operations; do not rely on passwordless SSH sudo.
+    - **Inspection checkpoint:** confirm the actual instance, DNS, SSM, disk
+      and memory capacity, ports, projects/volumes, Nginx sites, certificates
+      and original bridge baseline read-only under explicit permission. Treat
+      historical IPs, instance IDs and example ports as inputs to verify.
 11. **Ireland deployment and production-domain verification**
+    - **Production change checkpoint:** present the two DNS records, demo-only
+      deployment, SSM root Nginx/certificate commands, validation, reload,
+      backups, bounded rollback and external verification as one change set.
+      Obtain explicit confirmation for the exact commands and effects.
     - After the required exact-command confirmation, create only the two new
       DNS records, deploy the isolated Compose project, and install/issue the
       two Nginx/TLS hosts.
     - Verify externally:
-      - `https://authdemo.<domain>/-/health/live/`;
+      - `https://authdemo.crystallattice.dev/-/health/live/`;
       - OIDC discovery, JWKS, device authorization, invitation flow, and
         ten-minute token settings;
-      - `https://bridgedemo.<domain>/health`;
+      - `https://bridgedemo.crystallattice.dev/health`;
       - bridge capabilities/authentication descriptor and WSS upgrade;
       - account-authenticated server registration, owned-server discovery,
         pairing-disabled proxying, cross-account isolation, restart, log
@@ -342,84 +422,26 @@ accounts, push delivery, E2EE, or usage metering as part of this task.
     - Confirm the existing production bridge still reports its prior health,
       capabilities, DNS address, Nginx site, Compose project, and saved-pairing
       behavior.
+
+**Stage E — Accept the public-domain login, enable social sources, release.**
+
 12. **User login acceptance and staged social providers**
     - Create one invitation-gated local Authentik tester account or add one
       explicitly approved user to `bridge-users`.
-    - Hand off the production-domain terminal/server, desktop, and physical
+    - **Product checkpoint (local account first):** hand off the production-domain terminal/server, desktop, and physical
       mobile PKCE callback walkthrough to the user.
     - Resolve any browser/callback UX defects before social-provider setup.
-    - At the later provider-owner checkpoint, configure Google and Apple
+    - **Provider-owner checkpoint (after product acceptance):** configure Google and Apple
       together, verify the hosted chooser and callback registrations, and
       repeat iOS/Android login and revocation acceptance.
-    - Complete the invitation-release checkpoint before inviting additional
-      testers.
-
-**Work that can proceed together**
-
-- After the descriptor and credential-boundary contract is fixed, bridge OIDC
-  verification and Authentik Compose/blueprint preparation can proceed in
-  parallel.
-- Shared SDK descriptor/auth-session work can proceed alongside server plugin
-  credential work using deterministic issuer fixtures.
-- Desktop application-scoped login UI and mobile global login UI can proceed
-  in parallel after the shared auth-session states and error taxonomy are
-  stable.
-- Pairing-policy bridge changes and client pairing UI changes can proceed in
-  parallel after the required/disabled state machine and automatic credential
-  issuance are specified.
-- CloudFormation template/script hardening, public deployment-documentation
-  updates, and the parameterized Ireland demo deploy/Nginx templates can
-  proceed in parallel before any external mutation.
-- The live AWS CloudFormation acceptance is completed and evaluated before the
-  Ireland deployment begins. AWS cleanup may run after acceptance while
-  Ireland preparation continues, but only after its separate confirmation.
-- Apple/Google owner-console work is deliberately deferred while the Ireland
-  demo uses local invitation credentials. It cannot block CloudFormation,
-  Ireland infrastructure, or initial mobile callback acceptance.
-- Documentation for user flows can be drafted with visible `Not implemented`
-  markers while implementation proceeds; deployment instructions must wait for
-  verified commands and effective configuration.
-- Hosted provider setup, signed mobile distribution, and deployment mutation
-  cannot proceed merely because local implementation work is parallelizable;
-  they remain gated by the human checkpoints.
-
-**Minimum required human checkpoints**
-
-1. **Scope confirmed:** all deployment methods get real integration/E2E; production is Ireland EC2; remove only test-owned resources; mobile uses the existing callback infrastructure.
-
-2. **CloudFormation exact-command and cost checkpoint**
-   - Present AWS identity/region, unique stack/artifact names, estimated
-     resources, exact build/up/test commands, and the current clean-source
-     boundary.
-   - Obtain explicit approval before creating CodeBuild, ECR, S3,
-     CloudFormation, EC2, IAM, or CloudFront resources.
-3. **CloudFormation cleanup checkpoint**
-   - Present the exact test-specific runtime, edge, builder, ECR, S3-object,
-     and optional empty-bucket deletion commands and observed resource IDs.
-   - Obtain explicit cleanup confirmation before deleting AWS resources.
-4. **Ireland read-only and exact-command checkpoint**
-   - After AWS acceptance, inspect Ireland DNS, instance/SSM status, ports,
-     Docker projects/volumes, Nginx sites, and certificates read-only.
-   - Present the exact Route 53, remote deploy, SSM root, Nginx, certificate,
-     rollback, and verification commands. Per the Ireland safety rule, obtain
-     the explicit phrase-level confirmation before running those commands.
-5. **Initial real-login product checkpoint**
-   - Using local invitation credentials, confirm terminal/server login and
-     registration, desktop-triggered server login, global physical-device
-     login before connection, owned-server discovery, pairing-disabled
-     connection, and the preserved pairing-required flow.
-6. **Provider-owner checkpoint**
-   - After initial acceptance, create/approve Apple and Google provider
-     registrations, callback URIs, Authentik source environment, and secret
-     entry. A human supplies the provider credentials.
-7. **Invitation-release checkpoint**
-   - Confirm social login, two-account isolation, disablement/revocation,
-     relay-visibility wording, backup/restore, support/recovery procedure, and
-     the exact invited cohort before sending broader invitations.
-
-No additional human checkpoint is required for deterministic fixtures, local
-unit/integration work, documentation drafts, or reversible code changes once
-the revised implementation plan is approved.
+    - **Invitation-release checkpoint:** demonstrate restart and isolated backup
+      restore, two-account isolation and disablement within ten minutes. Review
+      secret redaction, relay visibility, support/recovery instructions and
+      the specific cohort with the owner before sending invitations. Verify
+      both social providers work and cannot bypass group membership.
+    - Record results, any outstanding limitations, cleanup and approved
+      invitations. Update requirement evidence, verified docs and the parent
+      status; append Completion Notes only on completion. Push remains Task 176.
 
 **Testing strategy**
 
@@ -482,7 +504,7 @@ the revised implementation plan is approved.
   WebSocket/HTTP/hybrid explicit modes; direct/Bonjour connections; backend
   `Authorization` forwarding; bridge-disabled startup.
 
-**Selected deployment sequence**
+**Approved deployment topology and boundaries** (reference, not a second plan)
 
 - **First — deployment matrix:** run the documented deployment methods and profiles listed in step 9. Static validation supplements, but cannot replace, real deployment evidence.
 
@@ -571,38 +593,71 @@ the revised implementation plan is approved.
 
 ### Task checklist
 
-- [x] Resolve the provider-chooser and revocation-bound questions.
-- [x] Update the bridge-connectivity specification and stable requirements.
-- [x] Implement public authentication/pairing discovery and profile validation.
-- [x] Implement provider-neutral verification and Authentik OIDC/JWKS support.
-- [x] Bind registration, discovery, pairing/automatic authorization, resume,
-  and proxy paths to account identity across all transports.
-- [x] Add SDK auth-session, credential-boundary, policy, migration, and error
-  support.
-- [x] Add server/terminal bridge-auth plugin and authenticated `BridgeClient`.
-- [x] Add desktop-triggered server login without desktop refresh-token
-  persistence.
-- [x] Add global mobile login, default/additional bridge accounts, secure
-  device-flow storage, and pairing-aware connection UX.
-- [x] Add Authentik invitation/group/provider deployment and recovery assets.
-- [x] Confirm domains, deployment coverage, cleanup boundary and mobile login method.
-- [ ] Adapt the existing mobile callback machinery for global bridge PKCE, including a working adapter on each supported platform; verify success, cancel, mismatched state and relaunch on signed devices.
+Stage and step numbers refer to the [Implementation order](#implementation-order).
+**Owner approval** records permission for a named action; **Human test** records
+an observed result, not permission or an automated test pass. Multiple named
+approvals may be given together when the exact commands, targets and effects
+are known. Each test stays open until the tester confirms its outcome.
 
-- [ ] Harden and test the EC2/Fargate CloudFormation authentication/profile
+**Stage A — Contract and shared implementation**
+
+- [x] **Owner approval · scope:** Confirm domains, deployment coverage, cleanup boundary and mobile login method (not permission to deploy).
+- [x] **Step 1:** Resolve the provider-chooser and revocation-bound questions.
+- [x] **Step 1:** Update the bridge-connectivity specification and stable requirements.
+- [x] **Step 2:** Implement public authentication/pairing discovery and profile validation.
+- [x] **Step 2:** Implement provider-neutral verification and Authentik OIDC/JWKS support.
+- [x] **Step 2 · parallel Authentik work:** Add Authentik invitation/group/provider deployment and recovery assets.
+- [x] **Step 3:** Bind registration, discovery, pairing/automatic authorization, resume,
+  and proxy paths to account identity across all transports.
+- [x] **Step 4:** Add SDK auth-session, credential-boundary, policy, migration, and error
+  support.
+- [x] **Step 5:** Add server/terminal bridge-auth plugin and authenticated `BridgeClient`.
+
+**Stage B — Client login and deployment readiness**
+
+- [x] **Step 6:** Add desktop-triggered server login without desktop refresh-token
+  persistence.
+- [x] **Step 7:** Add global mobile login, default/additional bridge accounts, secure
+  device-flow storage, and pairing-aware connection UX.
+- [x] **Step 7:** Implement global mobile bridge PKCE callback follow-up locally.
+- [ ] **Step 7:** Verify real local Authentik callback login. Signed physical-device acceptance is tracked separately in step 12.
+- [ ] **Step 8:** Harden and test the EC2/Fargate CloudFormation authentication/profile
   parameters, fresh-user smoke path, secret boundary, and deployment docs.
-- [ ] Complete the full real deployment-method matrix, public smoke/E2E,
-  status/restart inspection, and separately approved cleanup.
-- [ ] Add parameterized isolated Ireland Authentik/bridge deployment and
+
+**Stage C — Deployment acceptance**
+
+- [ ] **Owner approval · step 9:** Authorize the named remote test deployments and E2Es after reviewing the account/hosts, commands, cost ceiling and run window.
+- [ ] **Owner approval · step 9, cleanup:** Confirm the exact teardown commands and test-owned targets. This may be approved with the run; shared resources and the Ireland demo are excluded.
+- [ ] **Step 9:** Complete the full real deployment-method matrix, public smoke/E2E,
+  status/restart inspection, and explicitly approved test-only cleanup.
+
+**Stage D — Ireland demo**
+
+- [ ] **Step 10:** Add parameterized isolated Ireland Authentik/bridge deployment and
   root-safe DNS/Nginx/TLS/rollback tooling without touching the existing
   bridge.
-- [ ] Complete the separately approved Ireland deployment and external
+- [ ] **Owner approval · step 10:** Authorize read-only Ireland inspection to verify the target and existing bridge baseline. This may be approved with step 9.
+- [ ] **Owner approval · step 11:** After inspection, confirm the exact demo-only DNS, TLS, deployment, SSM/Nginx, verification and bounded rollback commands. Execute only after the required deployment tests pass.
+- [ ] **Step 11:** Complete the separately approved Ireland deployment and external
   production-domain verification.
-- [ ] Complete user terminal, desktop, and physical-device acceptance with a
-  local invitation account.
-- [ ] Configure and verify Apple and Google together after initial acceptance.
-- [ ] Complete deterministic, local Authentik, native, compatibility, and
+
+**Stage E — User acceptance and invited release**
+
+- [ ] **Human test · step 12, terminal:** Use an invited local Authentik account to log in from a server configured only with the demo bridge URL; confirm it registers.
+- [ ] **Human test · step 12, desktop:** Start login from the directly connected desktop and confirm that the local server registers under the same account without a separate terminal login.
+- [ ] **Human test · step 12, physical iOS:** Before connecting to a server, log in to the demo bridge, return via callback, see only owned servers, connect without a pairing code, then log out and back in.
+- [ ] **Human test · step 12, physical Android:** Repeat the same global login, callback, owned-server connection and logout/relogin on Android.
+- [ ] **Owner approval · step 12, provider setup:** After local-account acceptance, approve both provider registrations, callbacks and activation; enter secrets through the private operator channel.
+- [ ] **Step 12 · social providers:** Configure Apple and Google together.
+- [ ] **Human test · step 12, social login on iOS:** On the signed build, confirm Apple and Google are both visible and complete a real login with each.
+- [ ] **Human test · step 12, social login on Android:** Complete the hosted social-login flow on the physical device and confirm access is still limited to authorized users.
+- [ ] **Owner approval · step 12, invited release:** Review isolation, revocation, recovery and support evidence; explicitly approve the named cohort before invitations are sent.
+
+**Cross-stage closeout**
+
+- [ ] **Stages A–E · verification:** Complete deterministic, local Authentik, native, compatibility, and
   hosted verification.
-- [ ] Complete all required human checkpoints and publish verified guidance.
+- [ ] **Stages A–E · final sign-off in step 12:** Complete all required human checkpoints and publish verified guidance.
 
 ### Requirement verification
 
@@ -640,7 +695,7 @@ the revised implementation plan is approved.
 - CloudFormation requirement: a fresh documented secure EC2 build/up emits the
   expected CloudFront/instance outputs, passes health/capability/static-token
   registration/pairing/proxy E2E, exposes no secrets, and is removed using the
-  separately approved recorded cleanup. Fargate and all other supported deployment paths pass real integration/E2E, with per-method evidence.
+  explicitly approved test-only cleanup. Fargate and all other supported deployment paths pass real integration/E2E, with per-method evidence.
 - Ireland isolation requirement: pre/post evidence proves the existing bridge
   DNS, public behavior, Nginx site, project, ports, and pairing state are
   unchanged while the new demo hosts use separate resources.
@@ -733,3 +788,16 @@ the revised implementation plan is approved.
   requested `crystallatice.dev` spelling, and the established Route 53 zone
   for `crystallattice.dev`. No AWS, DNS, Ireland, Nginx, certificate, Docker,
   or hosted service state was changed.
+- `17b8cb2e` committed the bridge baseline. The later local mobile changes
+  replaced bridge device polling with S256 browser authorization code: iOS uses
+  the existing native provider receiver; Android uses the system browser and an
+  exact app callback. State and verifier remain ephemeral. TypeScript, 69 mobile
+  suites / 382 tests, the iOS simulator callback-module build, Android Kotlin
+  compilation and the local SDK/bridge/server auth E2E passed. These are not
+  evidence of a real mobile Authentik login or signed physical-device acceptance.
+- EC2 previously archived the bridge working directory, including possible local
+  deployment state. The local EC2/Fargate change limits the build context to
+  committed image inputs. `bash bridge-elixir/deploy/tests/image-context.sh`
+  verified exclusion of a tracked fixture secret and untracked files. This
+  is an archive test, not a live CloudFormation test. Provider and hosted checks
+  remain open. The callback and packaging follow-ups are not in `17b8cb2e`.
