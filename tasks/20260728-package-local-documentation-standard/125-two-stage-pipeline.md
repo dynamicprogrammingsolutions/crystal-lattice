@@ -398,6 +398,20 @@ docs TGEVAL-023+; final report.
 
 ## Implementation Notes
 
+- Phase 1 (stage catalog revision) started November 5, 2026. Landed:
+  deterministic reference-variant derivation
+  (`suites/task_guidance/reference_variants.py` + tests, `31e18caa`).
+  Next increments, in order: (1) reference-creation StageSpec +
+  ExportSpec in stages.py wired to the variant module; (2) stage
+  renames in the catalog with a compatibility map for historical run
+  dirs; (3) configuration.json + matrix enumeration updates (with-plan
+  only, same-agent thinking variants, 26-cell parity legs,
+  standard×guided); (4) runner/executor wiring + fixture retirement;
+  (5) freeze/discovery/package updates for the new stages; (6) test
+  updates; suite green at each landing.
+
+## Implementation Notes
+
 - September 29, 2026 — increment 2 landed (one commit): the two harness
   executors. `run_planning_session` builds a fresh
   `TaskGuidanceWorkspaceFactory` workspace, appends
