@@ -94,6 +94,36 @@ chosen for the case; code identifiers from the domain and interface,
 never from request adjectives or examples; established exact terms
 (`--dry-run`, `Retry-After`) stay unchanged.
 
+Destination clauses (verbatim, closing the same section):
+
+> ### Destination wording
+>
+> - **User documentation and user-facing copy** — write in the terms of
+>   the person using the product: no conversation phrasing, no internal
+>   task or record references, no engineering vocabulary. A request's
+>   adjectives describe the experience to deliver, not headings or copy
+>   — "make it user friendly" is delivered as clear flows and plain
+>   language, not as a "User-Friendly Settings" page. Conversation
+>   examples become product content only when explicitly requested.
+> - **Developer documentation and specifications** — describe behavior
+>   in the terms this codebase already uses. A request's organization
+>   (stages, groups, phases) is not the documentation's organization.
+>   Task references appear only when necessary, by full path, never as
+>   bare labels, and never as a substitute for explaining the behavior.
+> - **Tests** — name and describe tests by the behavior they verify,
+>   not by the request's phrasing or the task that requested them
+>   ("test stage A" -> "rejects an expired token"). Test data and
+>   fixtures are chosen for the case they exercise; conversation
+>   samples are included only when they serve that purpose.
+> - **Code identifiers** — name things for what they are in the domain
+>   and the interface. A request's adjectives and examples are not
+>   identifiers: "a gentler backoff" becomes a retry policy with
+>   stated delays, not `gentle_retry`.
+> - **Established terms stay** — exact wording required by the product,
+>   public interfaces, or the domain (`--dry-run`, `Retry-After`) is
+>   kept unchanged, including where a rule above would have chosen
+>   different words.
+
 Tasks guidance — `sections/tasks-v7.md` additions:
 
 > - A task file is self-contained: it carries the requirements and the

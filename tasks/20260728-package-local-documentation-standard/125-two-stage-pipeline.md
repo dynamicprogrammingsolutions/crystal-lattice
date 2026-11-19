@@ -233,6 +233,24 @@ negative-control per scenario, with delta-to-same-agent columns.
   S1-S6 + detectors + red run (task 130) -> single combined run ->
   pruning/kind-arm analysis + docs (TGEVAL-023+).
 
+### Durable context for session handoff (November 5, 2026)
+
+Package layout conventions (to be documented in the package index as
+part of Phase 3): bare `s<N>/` at a cell root = the producer
+(task-creation) samples, because the producer defines the cell; every
+other stage hangs below as subdirectories. Scenario-root `planning/`
+= shared plans, produced once per scenario x arm by the declared
+planning cell (gpt/max) and continued by every producer cell
+(cross-model) — belongs to no single cell. Approved matrix view shape
+(session, November 5): Part I Stages (pipeline-ordered blocks: samples,
+validity, variant/thinking, judgment columns) / Part II Judgments
+(each judge: cohort block + detail rows, stage-named titles with
+judged-subject sets, latest-judgment-per-cell dedupe) / assessment
+map; Plan recovery comparison block: same-agent-plan (preserve/strip)
+vs fresh-agent-plan vs negative-control with delta-to-same-agent
+columns. Run/recovery/monitoring, freeze, and package conventions:
+see maintainer/agent-evaluation docs and task 120's evaluation record.
+
 ### Execution sequence and human checkpoints (November 5, 2026)
 
 Work proceeds continuously through each phase; only the listed
