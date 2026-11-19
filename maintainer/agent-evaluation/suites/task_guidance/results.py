@@ -87,6 +87,12 @@ def _expected_producers() -> set[str]:
     }
 
 
+def _expected_reference_creations() -> set[str]:
+    return {
+        scenario.scenario_id for scenario in _scenarios_with_stage("reference-creation")
+    }
+
+
 def _expected_reference_plans() -> set[str]:
     return {
         f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
@@ -255,6 +261,11 @@ _FREEZE_EXPORTS: tuple[_FreezeExport, ...] = (
         "task-creation-from-plan",
         identity=from_plan_cell_identity,
         expected=_expected_from_plan,
+    ),
+    _FreezeExport(
+        "reference-creation",
+        identity=scenario_cell_identity,
+        expected=_expected_reference_creations,
     ),
     _FreezeExport(
         "reference-plan",

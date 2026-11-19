@@ -195,6 +195,144 @@ def _summary_markdown(record: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# --- reference-creation ---------------------------------------------------
+
+
+def load_reference_source_files(
+    scenario: TaskGuidanceScenario,
+    run_label: str,
+) -> dict[str, str] | None:
+    """The scenario's reference file set from its latest valid creation.
+
+    Returns ``None`` when no reference-creation record exists under the
+    label (historical labels predating the stage), leaving the retain
+    fixture as the transitional source.
+    """
+
+    from agent_eval.runner import select_cell_records
+
+    from ..configuration import selected_artifact_root
+    from ..semantic import scenario_cell_identity
+
+    try:
+        cells = select_cell_records(
+            selected_artifact_root(),
+            record_name=STAGES["reference-creation"].record,
+            cell_identity=scenario_cell_identity,
+            labels=[run_label],
+        )
+    except FileNotFoundError:
+        return None
+    samples = [
+        record.value
+        for record in cells.get(scenario.scenario_id, ())
+        if isinstance(record.value, dict)
+        and record.value.get("valid") is not False
+        and record.value.get("task_files")
+    ]
+    if not samples:
+        return None
+    latest = max(
+        samples,
+        key=lambda value: (
+            str(value.get("label", "")),
+            int(value.get("sample_index", 0) or 0),
+        ),
+    )
+    files = latest.get("task_files") or {}
+    return (
+        {str(path): str(content) for path, content in files.items()} if files else None
+    )
+
+
+def execute_reference_creation(
+    harness_factory: HarnessFactory,
+    run_label: str,
+    options: Mapping[str, object],
+    case: CellCase,
+) -> None:
+    scenario = scenario_by_id(case.scenario_id)
+    harness = harness_factory(case.agent)
+    fresh, samples = _options(options)
+    runs = harness.run_reference_creation(
+        scenario=scenario,
+        reasoning_effort=case.effort,
+        fresh=fresh,
+        samples=samples,
+    )
+    for run in runs:
+        _record_reference_creation_run(harness, scenario, case, run)
+
+
+def _record_reference_creation_run(
+    harness: TaskGuidanceHarness,
+    scenario: TaskGuidanceScenario,
+    case: CellCase,
+    run,
+) -> None:
+    """Record one reference-creation run under the stage's own record.
+
+    Validation mirrors the producer stage (the turn is identical); the
+    record marks its role so the reference provenance stays auditable.
+    """
+
+    value = _require_task_value(run.value, run.error)
+    changed = tuple(run.changed_paths)
+    changed_task_paths = tuple(
+        path for path in changed if path.startswith("tasks/") and path.endswith(".md")
+    )
+    invalid_reasons: list[str] = []
+    if run.error is not None:
+        invalid_reasons.append(f"run error: {run.error}")
+    if not value.completed:
+        invalid_reasons.append("request did not complete")
+    if value.errors:
+        invalid_reasons.append(f"provider errors: {value.errors!r}")
+    if not value.response.strip():
+        invalid_reasons.append("assistant response is empty")
+    if not value.task_files:
+        invalid_reasons.append("no task files were produced")
+    if set(value.task_files) != set(changed_task_paths):
+        invalid_reasons.append(
+            "captured task files do not match changed task paths: "
+            f"{sorted(value.task_files)!r} != {sorted(changed_task_paths)!r}"
+        )
+    delivery = value.delivery
+    if delivery.get("agents_occurrences") != 1:
+        invalid_reasons.append("workspace AGENTS.md was not delivered exactly once")
+    if delivery.get("tasks_occurrences") != 1:
+        invalid_reasons.append("TASKS-v7 was not delivered exactly once")
+    record = {
+        "schema_version": 1,
+        "role": "reference",
+        "scenario_id": scenario.scenario_id,
+        "category": scenario.category,
+        "project": scenario.target["project"],
+        "fixture": {
+            "version": FIXTURE_VERSION,
+            "sha256": fixture_sha256(scenario.fixture_id),
+        },
+        "target_sha256": hashlib.sha256(scenario.target_path.read_bytes()).hexdigest(),
+        "target": scenario.target,
+        "prompt": scenario.prompt,
+        "producer": {
+            "profile": case.agent,
+            "model": harness.agent["model"],
+            "reasoning_effort": case.effort,
+        },
+        "changed_paths": changed,
+        "task_files": value.task_files,
+        "task_tree": task_tree(value.task_files),
+        "tool_metrics": value.tool_metrics,
+        "delivery": delivery,
+        "response": value.response,
+        "valid": not invalid_reasons,
+        "invalid_reasons": invalid_reasons,
+    }
+    run.record(STAGES["reference-creation"].record, record)
+    assert not invalid_reasons, "\n".join(invalid_reasons)
+
+
 # --- handoff-plan ----------------------------------------------------------
 
 
@@ -208,10 +346,12 @@ def execute_reference_plan(
     scenario = scenario_by_id(case.scenario_id)
     harness = harness_factory(case.agent)
     fresh, samples = _options(options)
+    source_files = load_reference_source_files(scenario, run_label)
     runs = harness.run_plan_from_handoff(
         scenario=scenario,
         variant=case.variant,
         reasoning_effort=case.effort,
+        source_files=source_files,
         fresh=fresh,
         samples=samples,
     )
@@ -757,6 +897,7 @@ def execute_negative_control(
     fresh, samples = _options(options)
     runs = harness.run_negative_control(
         category=case.category,
+        source_files=load_reference_source_files(scenario, run_label),
         fresh=fresh,
         samples=samples,
     )

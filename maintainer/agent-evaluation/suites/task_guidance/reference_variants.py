@@ -10,6 +10,7 @@ requirements so the negative control stays a floor.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Mapping
 
 _PLAN_HEADINGS = ("## Execution plan", "## Draft implementation plan")
 
@@ -88,3 +89,22 @@ def derive_variant(source: Path | str, variant: str) -> str:
     if variant == "incomplete":
         return gut_requirements(strip_execution_plan(text))
     raise ValueError(f"unknown reference variant: {variant}")
+
+
+def derive_reference_files(
+    source_files: Mapping[str, str], variant: str
+) -> dict[str, str]:
+    """The deterministic variant of one reference-creation file set.
+
+    ``with-plan`` keeps every file exactly as created; ``incomplete``
+    strips the execution plan and guts the requirements of each file so
+    the negative control stays a floor.
+    """
+    if variant not in ("with-plan", "incomplete"):
+        raise ValueError(f"unknown reference variant: {variant}")
+    if variant == "with-plan":
+        return dict(source_files)
+    return {
+        path: derive_variant(content, variant)
+        for path, content in sorted(source_files.items())
+    }

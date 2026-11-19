@@ -9,7 +9,7 @@ from .fixtures import (
     SUITE_ROOT,
     TaskGuidanceWorkspaceFactory,
 )
-from .reference_variants import FIXTURE_VARIANT
+from .reference_variants import FIXTURE_VARIANT, derive_reference_files
 from .scenarios import TaskGuidanceScenario
 
 
@@ -58,6 +58,63 @@ class CanonicalHandoffWorkspaceFactory:
         target = workspace / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(self.source_path.read_bytes())
+        from .fixtures import _commit_fixture
+
+        _commit_fixture(workspace)
+        return workspace
+
+    def cleanup(self, workspace: Path) -> None:
+        self._base().cleanup(workspace)
+
+    def _base(self) -> TaskGuidanceWorkspaceFactory:
+        return TaskGuidanceWorkspaceFactory(
+            scenario=self.scenario,
+            bundle=self.bundle,
+        )
+
+
+@dataclass(frozen=True)
+class ReferenceFileWorkspaceFactory:
+    """A fresh fixture-project workspace carrying the reference file set.
+
+    The files come from the scenario's reference-creation output (or the
+    retain fixture while no reference-creation record exists); the
+    declared variant derives deterministically — ``with-plan`` writes
+    the files exactly as created, ``incomplete`` strips the execution
+    plan and guts the requirements.
+    """
+
+    scenario: TaskGuidanceScenario
+    variant: str
+    bundle: Path
+    source_files: Mapping[str, str]
+
+    @property
+    def _derived(self) -> dict[str, str]:
+        return derive_reference_files(self.source_files, self.variant)
+
+    def fingerprint(self) -> object:
+        digest = hashlib.sha256()
+        for path, content in sorted(self._derived.items()):
+            digest.update(path.encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(content.encode("utf-8"))
+            digest.update(b"\0")
+        return {
+            "type": "task-guidance-reference-file",
+            "scenario_id": self.scenario.scenario_id,
+            "variant": self.variant,
+            "files_sha256": digest.hexdigest(),
+            "base": self._base().fingerprint(),
+        }
+
+    def __call__(self, staging_dir: Path) -> Path:
+        base = self._base()
+        workspace = base(staging_dir)
+        for relative, content in sorted(self._derived.items()):
+            target = workspace / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
         from .fixtures import _commit_fixture
 
         _commit_fixture(workspace)

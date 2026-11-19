@@ -536,7 +536,63 @@ def test_handoff_loader_selection_limits_the_expected_subjects(
     assert [subject.variant for subject in selected] == ["with-plan"]
 
 
-# --- Invalid upstreams block with a recorded reason ------------------------
+# --- Reference source resolution -------------------------------------------
+
+
+def test_reference_source_resolution_prefers_latest_valid_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reference files come from the latest valid reference-creation run.
+
+    Labels without reference-creation records resolve to ``None`` so the
+    retain fixture stays the transitional source; invalid samples are
+    skipped in favor of the latest valid one.
+    """
+
+    from ..evaluation.execution import load_reference_source_files
+    from ..stages import STAGES
+
+    monkeypatch.setenv("AGENT_EVAL_ARTIFACT_ROOT", str(tmp_path))
+    older = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO.scenario_id,
+        "valid": True,
+        "task_files": {"tasks/older.md": "# Older\n"},
+        "sample_index": 0,
+    }
+    invalid = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO.scenario_id,
+        "valid": False,
+        "invalid_reasons": ["x"],
+        "task_files": {"tasks/invalid.md": "# Invalid\n"},
+        "sample_index": 1,
+    }
+    latest = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO.scenario_id,
+        "valid": True,
+        "task_files": {"tasks/latest.md": "# Latest\n"},
+        "sample_index": 2,
+    }
+    for run_id, value in (
+        ("reference-old", older),
+        ("reference-invalid", invalid),
+        ("reference-new", latest),
+    ):
+        _write_run_record(
+            tmp_path,
+            "glm",
+            run_id,
+            STAGES["reference-creation"].record,
+            value,
+        )
+    resolved = load_reference_source_files(HANDOFF_SCENARIO, "l1")
+    assert resolved == {"tasks/latest.md": "# Latest\n"}
+    assert load_reference_source_files(HANDOFF_SCENARIO, "missing-label") is None
+
+
+# --- Invalid upstreams block with a recorded reason ---# --- Invalid upstreams block with a recorded reason ------------------------
 
 
 def test_all_invalid_subjects_block_with_the_recorded_reasons() -> None:

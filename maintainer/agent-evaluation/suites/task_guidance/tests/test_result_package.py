@@ -1031,6 +1031,95 @@ def test_collect_renders_each_handoff_variant_of_one_subject(
     assert "(generated-task, same-agent)" in results
 
 
+def test_collect_packages_reference_creation_and_derived_variants(
+    tmp_path: Path,
+) -> None:
+    """The reference-creation session packages with its derived variants.
+
+    The scenario-level session lands at ``reference-creation/s0/`` with
+    an index page, and the package carries the derived reference inputs
+    the presentation stages saw: the with-plan file set exactly as
+    created and the incomplete variant derived from it.
+    """
+
+    paths = _build_synthetic_evaluation(tmp_path)
+    reference_run = (
+        "20260101T000000.000000Z-task-guidance-reference-"
+        "tg02-fastapi-pagination-handoff-max-aaaaaaaa"
+    )
+    reference_files = {
+        "tasks/20260919-tg02-fastapi-pagination-handoff.md": (
+            "# Pagination handoff\n\n"
+            "## Requirements checklist\n\n"
+            "- [ ] Add cursor pagination\n\n"
+            "## Execution plan\n\n1. Add the cursor parameter\n\n"
+            "## Verification\n\n- Tests pass\n"
+        )
+    }
+    reference_record = {
+        "schema_version": 1,
+        "role": "reference",
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "valid": True,
+        "run_id": reference_run,
+        "producer": {
+            "profile": "glm",
+            "model": "glm-5.3-flash",
+            "reasoning_effort": "max",
+        },
+        "task_files": reference_files,
+        "prompt": "Create the reference task file.",
+        "response": "Created the reference file.",
+    }
+    _write_run(
+        paths["artifact_root"],
+        run_id=reference_run,
+        record_name="task-guidance-reference-creation.json",
+        record=reference_record,
+        session=_session(
+            f"/tmp/synthetic-task-guidance/{reference_run}/workspace",
+            prompt="Create the reference task file.",
+            response="Created the reference file.",
+            compiled="synthetic compiled guidance",
+            run_id=reference_run,
+        ),
+    )
+    frozen = json.loads(Path(paths["frozen_path"]).read_text(encoding="utf-8"))
+    frozen["reference_creation_records"] = [reference_record]
+    frozen["status"]["reference_creations"] = {
+        "expected": 1,
+        "present": 1,
+        "valid": 1,
+        "invalid": 0,
+        "missing": [],
+    }
+    Path(paths["frozen_path"]).write_text(
+        json.dumps(frozen, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    package_dir = tmp_path / "package"
+    collect(
+        package_dir=package_dir,
+        artifact_root=paths["artifact_root"],
+        frozen_path=paths["frozen_path"],
+        cells=list(SYNTHETIC_CELLS),
+        bundle=DEFAULT_BUNDLE,
+    )
+    prefix = f"scenarios/{HANDOFF_SCENARIO_ID}/reference-creation"
+    assert (package_dir / f"{prefix}/s0/session.md").is_file()
+    assert (package_dir / f"{prefix}/index.md").is_file()
+    with_plan = (
+        package_dir / f"scenarios/{HANDOFF_SCENARIO_ID}/handoffs/with-plan.md"
+    ).read_text(encoding="utf-8")
+    assert "Add cursor pagination" in with_plan
+    assert "1. Add the cursor parameter" in with_plan
+    incomplete = (
+        package_dir / f"scenarios/{HANDOFF_SCENARIO_ID}/handoffs/incomplete.md"
+    ).read_text(encoding="utf-8")
+    assert "Add cursor pagination" not in incomplete
+    assert "*(removed for the negative control)*" in incomplete
+    assert "1. Add the cursor parameter" not in incomplete
+
+
 def test_collect_links_replayed_parent_run_to_packaged_sample(
     tmp_path: Path,
 ) -> None:

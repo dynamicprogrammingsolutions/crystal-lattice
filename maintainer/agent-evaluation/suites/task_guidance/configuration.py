@@ -101,6 +101,18 @@ def planning_cell(category: str) -> tuple[str, str]:
     return config["agent"], config["effort"]
 
 
+def reference_cell(category: str) -> tuple[str, str]:
+    """The (agent, effort) cell that produces a category's reference files.
+
+    The declared reference cell is the agent with the highest measured
+    task-file quality; its creation output is the scenario's reference
+    task file set for the current guidance bundle.
+    """
+
+    config = stage_config(category, "reference-creation")
+    return config["agent"], config["effort"]
+
+
 def planning_gate_cell(category: str) -> tuple[str, str]:
     """The (agent, effort) cell that judges a category's planning gate."""
 

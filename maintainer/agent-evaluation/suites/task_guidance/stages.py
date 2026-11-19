@@ -133,6 +133,29 @@ STAGES: dict[str, StageSpec] = {
             lineage=True,
         ),
     ),
+    "reference-creation": StageSpec(
+        name="reference-creation",
+        # Fresh fixture-project workspace; the scenario request with tasks
+        # guidance, run by the declared reference cell (the agent with the
+        # highest measured task-file quality). Its output IS the scenario's
+        # reference task file set: regenerated every run, keyed to the
+        # guidance bundle, never stale. The presentation stages derive
+        # their variants from it deterministically.
+        workspace="fixture-project",
+        parent=None,
+        runs_per="scenario (the declared reference cell)",
+        config=("agent", "effort"),
+        executor="run_reference_creation",
+        record="task-guidance-reference-creation.json",
+        export=ExportSpec(
+            group="reference_creation",
+            status_key="reference_creations",
+            title="Reference creation",
+            scope="scenario",
+            validity=True,
+            package_dir="reference-creation",
+        ),
+    ),
     "reference-plan": StageSpec(
         name="reference-plan",
         # A repo checkout plus the scenario's reference task file in its

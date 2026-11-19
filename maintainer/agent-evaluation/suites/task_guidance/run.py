@@ -5,7 +5,7 @@ of one pytest invocation per stage::
 
     python -m suites.task_guidance.run --label b1v4-r1
     python -m suites.task_guidance.run --label b1v4-r1 \\
-        --stages task-creation,handoff-plan --scenarios tg01,tg02
+        --stages task-creation,reference-plan --scenarios tg01,tg02
     python -m suites.task_guidance.run --label probe --dry-run
 
 Cases, prompts, validity checks, and records come from the same shared
@@ -39,6 +39,7 @@ from typing import Mapping
 from .configuration import AGENTS, selected_artifact_root, selected_bundle
 from .evaluation import execution
 from .evaluation.matrix import (
+    reference_creation_cases,
     same_agent_plan_cases,
     file_fidelity_cases,
     file_readability_cases,
@@ -57,7 +58,13 @@ from .runner import TaskGuidanceHarness
 # Stage groups in dependency order: every group only needs the records
 # (or in-process runs) of the groups before it.
 STAGE_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("task-creation", "planning-session", "reference-plan", "negative-control"),
+    (
+        "task-creation",
+        "planning-session",
+        "reference-creation",
+        "reference-plan",
+        "negative-control",
+    ),
     ("task-creation-from-plan", "same-agent-plan", "fresh-agent-plan"),
     (
         "task-creation-assessment",
@@ -73,6 +80,7 @@ _STAGE_EXECUTORS = {
     "task-creation": execution.execute_task_creation,
     "planning-session": execution.execute_planning_session,
     "task-creation-from-plan": execution.execute_task_creation_from_plan,
+    "reference-creation": execution.execute_reference_creation,
     "reference-plan": execution.execute_reference_plan,
     "same-agent-plan": execution.execute_same_agent_plan,
     "fresh-agent-plan": execution.execute_fresh_agent_plan,
@@ -88,6 +96,7 @@ _STAGE_CASES = {
     "task-creation": task_creation_cases,
     "planning-session": planning_session_cases,
     "task-creation-from-plan": task_creation_from_plan_cases,
+    "reference-creation": reference_creation_cases,
     "reference-plan": reference_plan_cases,
     "same-agent-plan": same_agent_plan_cases,
     "fresh-agent-plan": fresh_agent_plan_cases,

@@ -43,6 +43,7 @@ from ..configuration import (
     negative_control_designations,
     plan_variants,
     producer_cells,
+    reference_cell,
     selected_artifact_root,
     selected_bundle,
     stage_config,
@@ -360,6 +361,14 @@ def test_results_expected_sets_match_the_configuration(tmp_path: Path) -> None:
             )
         if "reference-plan" not in CATEGORIES[category]["stages"]:
             continue
+        reference_agent, reference_effort = reference_cell(category)
+        _write_record(
+            tmp_path,
+            reference_agent,
+            STAGES["reference-creation"].record,
+            f"{scenario.scenario_id}-reference",
+            _producer_record(scenario.scenario_id, reference_agent, reference_effort),
+        )
         for variant in plan_variants(category):
             for agent, effort in cells:
                 _write_record(
@@ -427,6 +436,14 @@ def test_results_expected_sets_match_the_configuration(tmp_path: Path) -> None:
         negative_control_designations()
     )
     assert status["negative_controls"]["missing"] == []
+
+    reference_scenarios = [
+        scenario
+        for scenario in SCENARIOS
+        if "reference-creation" in CATEGORIES[scenario.category]["stages"]
+    ]
+    assert status["reference_creations"]["expected"] == len(reference_scenarios)
+    assert status["reference_creations"]["missing"] == []
 
 
 def test_handoff_semantic_expected_records_match_the_configuration(

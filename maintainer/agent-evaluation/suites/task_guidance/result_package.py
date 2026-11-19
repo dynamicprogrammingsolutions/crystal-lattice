@@ -104,7 +104,7 @@ from .fixtures import (  # noqa: E402
     fixture_files,
 )
 from .handoff_semantic import HANDOFF_ASSESSMENT_PROMPT_TEMPLATE  # noqa: E402
-from .reference_variants import normalize_variant  # noqa: E402
+from .reference_variants import derive_reference_files, normalize_variant  # noqa: E402
 from .handoffs import (  # noqa: E402
     PLAN_PROMPT,
     CanonicalHandoffWorkspaceFactory,
@@ -133,6 +133,7 @@ from .semantic import (  # noqa: E402
     handoff_cell_identity,
     planning_cell_identity,
     producer_cell_identity,
+    scenario_cell_identity,
 )
 from .stages import STAGES  # noqa: E402
 
@@ -154,6 +155,7 @@ GENERATED_PLAN_RECORD = STAGES["fresh-agent-plan"].record
 PLANNING_RECORD = STAGES["planning-session"].record
 FROM_PLAN_RECORD = STAGES["task-creation-from-plan"].record
 GATE_RECORD = "task-guidance-planning-gate.json"
+REFERENCE_CREATION_RECORD = STAGES["reference-creation"].record
 
 KIND_TASK_CREATION = "task-creation"
 KIND_REFERENCE_PLAN = "reference-plan"
@@ -161,6 +163,7 @@ KIND_SAME_AGENT = "same-agent"
 KIND_CONTROL = "control"
 KIND_FRESH_AGENT = "fresh-agent"
 KIND_PLANNING = "planning"
+KIND_REFERENCE_CREATION = "reference-creation"
 KIND_FROM_PLAN = "from-plan"
 
 
@@ -1107,6 +1110,11 @@ def _discover_runs(
             "fresh_agent_records",
             producer_cell_identity,
         ),
+        (
+            REFERENCE_CREATION_RECORD,
+            "reference_creation_records",
+            scenario_cell_identity,
+        ),
         (PLANNING_RECORD, "planning_records", planning_cell_identity),
         (FROM_PLAN_RECORD, "from_plan_records", from_plan_cell_identity),
     )
@@ -1291,6 +1299,116 @@ class _ConfigStore:
             )
             for key in sorted(self._entries)
         ]
+
+
+def _collect_reference_creation(
+    scenario,
+    *,
+    bundle: Path,
+    frozen: Mapping[str, Any],
+    discovery: Mapping[str, Path],
+    artifact_root: Path,
+    system_messages: _SystemMessageStore,
+    configs: _ConfigStore,
+    runs: list[dict[str, Any]],
+    files: list[CollectedFile],
+) -> Mapping[str, str] | None:
+    """Collect the scenario's reference-creation session.
+
+    Layout: ``scenarios/<id>/reference-creation/s<N>/`` holds one
+    reference sample; the created files are the reference source the
+    presentation stages derive their variants from. Returns the latest
+    valid sample's file map for the shared-input export.
+    """
+
+    scenario_id = scenario.scenario_id
+    records = sorted(
+        [
+            record
+            for record in frozen.get("reference_creation_records", ())
+            if isinstance(record, Mapping) and record.get("scenario_id") == scenario_id
+        ],
+        key=_sample_index,
+    )
+    if not records:
+        return None
+    entries = _stage_entries_public(
+        discovery, records, f"reference_creation_records:{scenario_id}"
+    )
+    prefix = f"scenarios/{scenario_id}/reference-creation"
+    latest_files: Mapping[str, str] | None = None
+    for entry, sample_dir in zip(entries, _assign_sample_dirs(entries)):
+        record = entry["record"]
+        producer = record.get("producer") or {}
+        profile = str(producer.get("profile"))
+        effort = str(producer.get("reasoning_effort"))
+        label = f"{profile}-{effort}-reference"
+        sample_prefix = f"{prefix}/{sample_dir}"
+        _collect_run(
+            KIND_REFERENCE_CREATION,
+            record,
+            subdir=None,
+            run_dir=entry["run_dir"],
+            scenario=scenario,
+            bundle=bundle,
+            profile=profile,
+            effort=effort,
+            factory=TaskGuidanceWorkspaceFactory(scenario=scenario, bundle=bundle),
+            artifact_root=artifact_root,
+            system_messages=system_messages,
+            configs=configs,
+            runs=runs,
+            files=files,
+            cell_prefix=sample_prefix,
+            task_files=record.get("task_files") or {},
+            reconstruct=True,
+            system_message_key=label,
+            config_key=label,
+            config_include_tasks=True,
+        )
+        _write_invalid_note(
+            record,
+            sample_prefix,
+            files=files,
+            title=f"{scenario_id} reference creation {sample_dir}",
+            label=entry["label"],
+        )
+        if record.get("valid") is not False and record.get("task_files"):
+            latest_files = record["task_files"]
+    files.append(
+        CollectedFile(
+            relative_path=f"{prefix}/index.md",
+            content=(
+                f"# Reference creation — {scenario_id}\n\n"
+                "The declared reference cell regenerates the scenario's"
+                " reference task files every run; the presentation stages"
+                " derive their variants from the latest valid sample.\n"
+            ),
+        )
+    )
+    if latest_files:
+        # The derived reference inputs the presentation stages saw, so
+        # the package's evidence is self-contained.
+        for variant in ("with-plan", "incomplete"):
+            derived = derive_reference_files(dict(latest_files), variant)
+            files.append(
+                CollectedFile(
+                    relative_path=f"scenarios/{scenario_id}/handoffs/{variant}.md",
+                    content=_concatenate_reference_files(derived),
+                )
+            )
+    return latest_files
+
+
+def _concatenate_reference_files(files: Mapping[str, str]) -> str:
+    """One document from the reference file set, in sorted path order."""
+
+    if len(files) == 1:
+        return next(iter(files.values())).rstrip() + "\n"
+    parts = []
+    for path, content in sorted(files.items()):
+        parts.append(f"<!-- {path} -->\n\n" + content.rstrip())
+    return "\n\n".join(parts) + "\n"
 
 
 def _collect_planning(
@@ -1555,6 +1673,7 @@ def _collect_scenario(
         for group in (
             "producer_records",
             "planning_records",
+            "reference_creation_records",
             "from_plan_records",
             "reference_plan_records",
             "same_agent_records",
@@ -1584,6 +1703,17 @@ def _collect_scenario(
     # parent sample even when the recorded parent run is a distinct replay
     # of the same cell.
     packaged_sessions: dict[str, str] = {}
+    _collect_reference_creation(
+        scenario,
+        bundle=bundle,
+        frozen=frozen,
+        discovery=discovery,
+        artifact_root=artifact_root,
+        system_messages=system_messages,
+        configs=configs,
+        runs=runs,
+        files=files,
+    )
     planning_instructions = _collect_planning(
         scenario,
         bundle=bundle,
@@ -4751,12 +4881,13 @@ def _build_case_views(records: PackageRecords) -> list[GeneratedView]:
 
 _STAGE_ORDER = {
     KIND_TASK_CREATION: 0,
-    KIND_REFERENCE_PLAN: 1,
-    KIND_SAME_AGENT: 2,
-    KIND_CONTROL: 3,
-    KIND_FRESH_AGENT: 4,
-    KIND_PLANNING: 5,
-    KIND_FROM_PLAN: 6,
+    KIND_REFERENCE_CREATION: 1,
+    KIND_REFERENCE_PLAN: 2,
+    KIND_SAME_AGENT: 3,
+    KIND_CONTROL: 4,
+    KIND_FRESH_AGENT: 5,
+    KIND_PLANNING: 6,
+    KIND_FROM_PLAN: 7,
 }
 
 _QUALITY_DIMENSION_LABELS = {
@@ -4813,6 +4944,10 @@ def _scenario_views(records: PackageRecords, scenario_id: str) -> list[Generated
     return views
 
 
+# Scenario-level directories: stage subtrees that are not producer cells.
+_SCENARIO_LEVEL_DIRS = ("assessment", "planning", "reference-creation")
+
+
 def _scenario_cell_keys(records: PackageRecords, scenario_id: str) -> list[str]:
     """Producer-cell directory names, derived from sample run locations."""
 
@@ -4823,7 +4958,7 @@ def _scenario_cell_keys(records: PackageRecords, scenario_id: str) -> list[str]:
             for path in records.collected_paths
             if path.startswith(f"{prefix}/")
             and len(path.split("/")) >= 5
-            and path.split("/")[2] != "assessment"
+            and path.split("/")[2] not in _SCENARIO_LEVEL_DIRS
             and path.split("/")[3].startswith("s")
             and path.endswith("/run.json")
         }

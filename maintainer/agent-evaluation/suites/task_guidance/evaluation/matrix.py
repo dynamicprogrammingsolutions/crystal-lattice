@@ -20,6 +20,7 @@ from ..configuration import (
     planning_cell,
     planning_variants,
     producer_cells,
+    reference_cell,
     thinking_variants,
 )
 from ..scenarios import SCENARIOS
@@ -60,6 +61,25 @@ def task_creation_cases() -> tuple[CellCase, ...]:
         for scenario in SCENARIOS
         for agent, effort in producer_cells(scenario.category)
     )
+
+
+def reference_creation_cases() -> tuple[CellCase, ...]:
+    """One case per reference-creation scenario (the declared cell)."""
+
+    cases = []
+    for scenario in _scenarios_with("reference-creation"):
+        agent, effort = reference_cell(scenario.category)
+        cases.append(
+            CellCase(
+                id=f"{scenario.scenario_id}-{agent}-{effort}",
+                scenario_id=scenario.scenario_id,
+                agent=agent,
+                effort=effort,
+                category=scenario.category,
+                stage="reference-creation",
+            )
+        )
+    return tuple(cases)
 
 
 def reference_plan_cases() -> tuple[CellCase, ...]:

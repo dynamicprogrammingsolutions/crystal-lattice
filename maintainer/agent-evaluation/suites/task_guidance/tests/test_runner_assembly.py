@@ -453,10 +453,15 @@ def test_stage_executor_matches_the_catalog_workspace_and_parentage(
                 variant="standard",
                 reasoning_effort="max",
             )
+        elif stage == "reference-creation":
+            harness.run_reference_creation(
+                scenario=SCENARIO,
+                reasoning_effort="max",
+            )
         elif stage == "reference-plan":
             harness.run_plan_from_handoff(
                 scenario=SCENARIO,
-                variant="retain",
+                variant="with-plan",
                 reasoning_effort="max",
             )
         elif stage == "same-agent-plan":

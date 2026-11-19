@@ -35,6 +35,7 @@ from .fixtures import (
 from .harness import collect_tool_calls
 from .handoffs import (
     CanonicalHandoffWorkspaceFactory,
+    ReferenceFileWorkspaceFactory,
     GeneratedTaskWorkspaceFactory,
     PLAN_PROMPT,
 )
@@ -96,6 +97,31 @@ def task_creation_identity(
         version=RUNNER_VERSION,
         components={
             "stage": "task-creation",
+            "agent": agent_name,
+            "model": AGENTS[agent_name]["model"],
+            "scenario": scenario.scenario_id,
+            "effort": reasoning_effort,
+            "workspace_fingerprint": workspace_fingerprint,
+            "target_sha256": target_sha256,
+        },
+    )
+
+
+def reference_creation_identity(
+    *,
+    agent_name: str,
+    scenario: TaskGuidanceScenario,
+    reasoning_effort: str,
+    workspace_fingerprint: object,
+    target_sha256: str,
+) -> str:
+    """The cache identity of one reference-creation request."""
+
+    return request_identity(
+        namespace=IDENTITY_NAMESPACE,
+        version=RUNNER_VERSION,
+        components={
+            "stage": "reference-creation",
             "agent": agent_name,
             "model": AGENTS[agent_name]["model"],
             "scenario": scenario.scenario_id,
@@ -473,6 +499,44 @@ class TaskGuidanceHarness:
             samples=samples,
         )
 
+    def run_reference_creation(
+        self,
+        *,
+        scenario: TaskGuidanceScenario,
+        reasoning_effort: str,
+        fresh: bool = False,
+        samples: int = 1,
+    ) -> tuple[Run[TaskRunValue], ...]:
+        """The scenario's reference creation: one task-creation request.
+
+        Same turn shape as the producer stage, but run by the declared
+        reference cell; its recorded task files become the scenario's
+        reference file set for the presentation stages.
+        """
+        workspace = TaskGuidanceWorkspaceFactory(
+            scenario=scenario,
+            bundle=self.bundle,
+        )
+        identity = reference_creation_identity(
+            agent_name=self.agent_name,
+            scenario=scenario,
+            reasoning_effort=reasoning_effort,
+            workspace_fingerprint=workspace.fingerprint(),
+            target_sha256=hashlib.sha256(scenario.target_path.read_bytes()).hexdigest(),
+        )
+        return self._execute(
+            f"task-guidance-reference-{scenario.scenario_id}-{reasoning_effort}",
+            lambda context: self._task_creation_turn(
+                context,
+                scenario=scenario,
+                reasoning_effort=reasoning_effort,
+            ),
+            identity=identity,
+            workspace=workspace,
+            fresh=fresh,
+            samples=samples,
+        )
+
     def run_planning_session(
         self,
         *,
@@ -623,14 +687,29 @@ class TaskGuidanceHarness:
         scenario: TaskGuidanceScenario,
         variant: str,
         reasoning_effort: str,
+        source_files: Mapping[str, str] | None = None,
         fresh: bool = False,
         samples: int = 1,
     ) -> tuple[Run[PlanRunValue], ...]:
-        workspace = CanonicalHandoffWorkspaceFactory(
-            scenario=scenario,
-            variant=variant,
-            bundle=self.bundle,
-        )
+        """One fresh-agent planning request over the reference file set.
+
+        ``source_files`` is the scenario's reference-creation output;
+        without it the retain fixture stands in (the transitional
+        source until reference-creation records exist under the label).
+        """
+        if source_files is None:
+            workspace: Any = CanonicalHandoffWorkspaceFactory(
+                scenario=scenario,
+                variant=variant,
+                bundle=self.bundle,
+            )
+        else:
+            workspace = ReferenceFileWorkspaceFactory(
+                scenario=scenario,
+                variant=variant,
+                bundle=self.bundle,
+                source_files=source_files,
+            )
         identity = handoff_plan_identity(
             agent_name=self.agent_name,
             scenario=scenario,
@@ -719,10 +798,15 @@ class TaskGuidanceHarness:
         self,
         *,
         category: str,
+        source_files: Mapping[str, str] | None = None,
         fresh: bool = False,
         samples: int = 1,
     ) -> tuple[Run[PlanRunValue], ...]:
-        """The designated negative-control run for one scenario category."""
+        """The designated negative-control run for one scenario category.
+
+        The incomplete variant derives deterministically from the
+        scenario's reference file set when ``source_files`` is given.
+        """
 
         control = negative_control(category)
         if control is None:
@@ -737,6 +821,7 @@ class TaskGuidanceHarness:
             scenario=scenario,
             variant=control["variant"],
             reasoning_effort=control["effort"],
+            source_files=source_files,
             fresh=fresh,
             samples=samples,
         )

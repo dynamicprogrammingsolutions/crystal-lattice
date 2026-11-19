@@ -71,6 +71,10 @@
           ],
           "omit_scenario": "tg01-eleventy-archive-handoff"
         },
+        "reference-creation": {
+          "agent": "glm",
+          "effort": "max"
+        },
         "reference-plan": {
           "variants": [
             "with-plan"
