@@ -12,6 +12,8 @@ DEFAULT_RESULTS_JSON_PATH = REPO_ROOT / "artifacts" / "openai_responses_tier_run
 
 
 def requested_tier_from_case(case_name: str) -> str:
+    if case_name.endswith("ultrafast"):
+        return "ultrafast"
     if case_name.endswith("priority"):
         return "priority"
     if case_name.endswith("flex"):
@@ -31,7 +33,9 @@ def load_results_store(path: Path) -> Dict[str, Any]:
     return payload
 
 
-def append_results_store(path: Path, records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+def append_results_store(
+    path: Path, records: Sequence[Dict[str, Any]]
+) -> Dict[str, Any]:
     payload = load_results_store(path)
     payload.setdefault("version", 1)
     payload.setdefault("runs", [])
@@ -62,7 +66,11 @@ def aggregate_records(
         profile = record.get("profile")
         model = record.get("model")
         case_name = record.get("case_name")
-        if not isinstance(profile, str) or not isinstance(model, str) or not isinstance(case_name, str):
+        if (
+            not isinstance(profile, str)
+            or not isinstance(model, str)
+            or not isinstance(case_name, str)
+        ):
             continue
         if profiles is not None and profile not in profiles:
             continue
@@ -82,7 +90,9 @@ def aggregate_records(
         ]
         duration_values = [
             value
-            for value in (_safe_float(item.get("duration_seconds")) for item in successes)
+            for value in (
+                _safe_float(item.get("duration_seconds")) for item in successes
+            )
             if isinstance(value, float)
         ]
         summaries.append(
@@ -98,9 +108,15 @@ def aggregate_records(
                 "mean_tps": mean(tps_values) if tps_values else None,
                 "min_tps": min(tps_values) if tps_values else None,
                 "max_tps": max(tps_values) if tps_values else None,
-                "mean_duration_seconds": mean(duration_values) if duration_values else None,
-                "min_duration_seconds": min(duration_values) if duration_values else None,
-                "max_duration_seconds": max(duration_values) if duration_values else None,
+                "mean_duration_seconds": (
+                    mean(duration_values) if duration_values else None
+                ),
+                "min_duration_seconds": (
+                    min(duration_values) if duration_values else None
+                ),
+                "max_duration_seconds": (
+                    max(duration_values) if duration_values else None
+                ),
             }
         )
     return summaries
@@ -177,7 +193,14 @@ def parse_text_artifact(path: Path, *, profile: str) -> List[Dict[str, Any]]:
             if value is None:
                 continue
             try:
-                if key in {"input_tokens", "output_tokens", "output_chars", "approx_input_tokens_target", "approx_output_tokens_target", "approx_context_tokens"}:
+                if key in {
+                    "input_tokens",
+                    "output_tokens",
+                    "output_chars",
+                    "approx_input_tokens_target",
+                    "approx_output_tokens_target",
+                    "approx_context_tokens",
+                }:
                     metrics[key] = int(value)
                 else:
                     metrics[key] = float(value)
@@ -193,10 +216,20 @@ def parse_text_artifact(path: Path, *, profile: str) -> List[Dict[str, Any]]:
                 "requested_tier": raw["requested_tier"],
                 "repeat_index": raw["repeat_index"],
                 "execution_mode": top.get("execution_mode"),
-                "max_workers": int(top["max_workers"]) if top.get("max_workers") else None,
+                "max_workers": (
+                    int(top["max_workers"]) if top.get("max_workers") else None
+                ),
                 "run_scope": top.get("run_scope"),
-                "desired_input_tokens": int(top["desired_input_tokens"]) if top.get("desired_input_tokens") else None,
-                "desired_output_tokens": int(top["desired_output_tokens"]) if top.get("desired_output_tokens") else None,
+                "desired_input_tokens": (
+                    int(top["desired_input_tokens"])
+                    if top.get("desired_input_tokens")
+                    else None
+                ),
+                "desired_output_tokens": (
+                    int(top["desired_output_tokens"])
+                    if top.get("desired_output_tokens")
+                    else None
+                ),
                 "status": raw.get("status"),
                 "error": raw.get("error"),
                 "artifact_path": raw.get("artifact_path"),
@@ -209,7 +242,9 @@ def parse_text_artifact(path: Path, *, profile: str) -> List[Dict[str, Any]]:
                 "turn_tps": metrics.get("tps"),
                 "output_chars": metrics.get("output_chars"),
                 "approx_input_tokens_target": metrics.get("approx_input_tokens_target"),
-                "approx_output_tokens_target": metrics.get("approx_output_tokens_target"),
+                "approx_output_tokens_target": metrics.get(
+                    "approx_output_tokens_target"
+                ),
                 "approx_context_tokens": metrics.get("approx_context_tokens"),
             }
         )

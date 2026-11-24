@@ -994,6 +994,7 @@ def test_usage_ui_elements_match_openrouter_usage_fields() -> None:
             # ``priority`` is the obsolete tier name; some backends may
             # still report it.
             {"path": "metadata.usage_service_tier", "eq": "priority"},
+            {"path": "metadata.usage_service_tier", "eq": "ultrafast"},
         ]
     }
     assert elements[5]["condition"] == {
@@ -1402,6 +1403,24 @@ def test_usage_ui_elements_can_select_compact_turn_footer() -> None:
     assert [
         element for element in elements if element.get("ui_type") == "status_bar"
     ] == []
+
+
+def test_usage_tier_footer_accepts_ultrafast_reports() -> None:
+    """The tier footer renders every speed tier the backends can report,
+    including ``ultrafast`` and the legacy ``priority`` fast-tier name."""
+    ext = OpenAIResponsesUsageExtension()
+
+    elements = ext.get_ui_elements(
+        config={"usage_message_footer_fields": ["tier"]},
+        tags=["openai_responses"],
+        models=[],
+    )
+    tier_footer = next(
+        element for element in elements if element.get("template") == "tier: {{data}}"
+    )
+
+    condition_values = [item.get("eq") for item in tier_footer["condition"]["any"]]
+    assert set(condition_values) == {"flex", "fast", "priority", "ultrafast"}
 
 
 def test_usage_ui_elements_contribute_no_status_bar_elements() -> None:

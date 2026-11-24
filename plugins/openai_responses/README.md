@@ -204,6 +204,7 @@ combination.
       "timeout": 120,
       "enable_flex_processing": false,
       "enable_fast_mode": false,
+      "fast_mode_tier": "fast",
       "flex_timeout_seconds": 300,
       "enable_flex_retries": true,
       "flex_max_retries": 2,
@@ -474,19 +475,45 @@ selects the ChatGPT endpoint.
 
 ### Fast mode
 
-Fast mode applies the fast processing tier to Responses calls for both
-API-key and ChatGPT auth modes. The control is:
+Fast mode applies a speed processing tier to Responses calls for both
+API-key and ChatGPT auth modes. The controls are:
 
-- `enable_fast_mode`: enable the fast processing tier for Responses calls
-  (wire value `service_tier: "fast"` for API auth; the ChatGPT backend only
-  accepts the legacy `service_tier: "priority"` name, so that value is sent
-  for ChatGPT auth)
-  (applies to both API-key and ChatGPT auth modes)
+- `enable_fast_mode`: enable the selected speed processing tier (applies to
+  both API-key and ChatGPT auth modes)
+- `fast_mode_tier`: which speed tier to request while Fast mode is enabled —
+  `fast` (the default) or `ultrafast`; ignored while `enable_fast_mode` is
+  false
 
-The usage footer renders `tier: fast` when OpenAI reports that tier, and
-cost estimation uses fast-tier pricing when the checked-in or manual
-pricing data defines it. The footer also renders `mode: pro` when the
-response reports `reasoning.mode: "pro"` (Pro reasoning mode, see below).
+Wire values by tier and auth mode:
+
+| Config tier | API auth wire value        | ChatGPT auth wire value    |
+| ----------- | -------------------------- | -------------------------- |
+| `fast`      | `service_tier: "fast"`     | `service_tier: "priority"` |
+| `ultrafast` | `service_tier: "ultrafast"` | `service_tier: "ultrafast"` |
+
+The ChatGPT backend only accepts the legacy `priority` name for the fast
+tier (sending `fast` fails with `400 Unsupported service_tier`), while the
+official API accepts `fast` (live-verified). The ultrafast tier uses the
+same `ultrafast` wire value on both backends.
+
+The usage footer renders `tier: fast` / `tier: ultrafast` (or the legacy
+`tier: priority` report) when OpenAI reports that tier, and cost estimation
+uses the matching tier pricing when the checked-in or manual pricing data
+defines it. A reported `ultrafast` tier resolves the exact `ultrafast`
+prices when published, and falls back to the `ultrafast_list` (list) prices
+for models that only publish split `ultrafast list` / `ultrafast promotion`
+rows — the promotion price is never applied implicitly. The footer also
+renders `mode: pro` when the response reports `reasoning.mode: "pro"` (Pro
+reasoning mode, see below).
+
+Note: the ChatGPT endpoint may not report the applied tier correctly —
+saved-login runs on `gpt-6.2-sol` (2026-11-21) had `priority` and
+`ultrafast` requests accepted but reported as `default`. Verify tier
+behavior with the latency check in the benchmark suite (see
+`benchmark/README.md`), not only with the reported tier. Upstream's model
+catalog stopped advertising `ultrafast` for any model on 2026-09-21 while
+the pricing pages kept publishing ultrafast rows, so tier availability can
+shift independently of prices.
 
 Pro reasoning mode (`reasoning_mode: "pro"`) is a nested reasoning control and
 is independent of Fast mode's service tier. Both can be enabled

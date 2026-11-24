@@ -32,6 +32,33 @@ belong to a full model update and are normally planned in a task file (see
   `https://developers.openai.com/api/docs/pricing` (the refresh script records
   the exact page URLs in the snapshot entries' `source_url`).
 
+## Service tier reference
+
+Re-verify these facts at every model update; they affect the Fast mode
+extension's wire values and the pricing tier keys (verified against
+`openai/codex` `586bd4b891` on 2026-11-21):
+
+- Codex sends `service_tier: "priority"` as the wire value for the fast
+  tier on **both** auth modes (`ServiceTier::Fast.request_value()` in
+  `codex-rs/protocol/src/config_types.rs`). `"fast"` is the config/display
+  spelling only. Our plugin intentionally differs for API auth: it sends
+  `fast` (owner-verified as accepted by the official API).
+- The ChatGPT backend (`chatgpt.com/backend-api/codex`) rejects `fast`
+  with `400 Unsupported service_tier`; only `priority` works there.
+- `ultrafast` uses the wire value `ultrafast` on both backends. Upstream's
+  catalog advertised it for `gpt-5.6-sol` until 2026-09-21
+  (`cf6754e682` removed it) while the pricing pages kept publishing
+  `ultrafast` / `ultrafast list` / `ultrafast promotion` rows — tier
+  availability and pricing can shift independently. Saved-login runs on
+  `gpt-6.2-sol` (2026-11-21) had `priority` and `ultrafast` requests
+  accepted but reported as `default`, so reported tiers are unreliable;
+  verify with the benchmark speedup check
+  (`benchmark/README.md` → "Tier speedup check").
+- Catalog fields we do not consume: `additional_speed_tiers` (alternative
+  fast-support signal; values like `fast`) and `default_service_tier`
+  (catalog default; codex never auto-applies it — `"default"` is the
+  no-tier sentinel).
+
 ## 1. Refresh the model catalog snapshot
 
 ```bash

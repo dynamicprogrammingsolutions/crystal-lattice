@@ -198,6 +198,140 @@ def test_estimate_usage_cost_does_not_fallback_when_requested_service_tier_missi
     assert estimated is None
 
 
+def test_estimate_usage_cost_uses_exact_ultrafast_tier_when_present() -> None:
+    # gpt-6.1-sol snapshot shape: a single exact ``ultrafast`` row.
+    snapshot = build_snapshot_payload(
+        fetched_at="2026-11-21T00:00:00+00:00",
+        model_entries=[
+            {
+                "model": "gpt-6.1-sol",
+                "pricing": {
+                    "input_per_1m": 1.25,
+                    "cached_input_per_1m": 0.125,
+                    "output_per_1m": 10.0,
+                },
+                "service_tiers": {
+                    "ultrafast": {
+                        "input_per_1m": 2.5,
+                        "cached_input_per_1m": 0.25,
+                        "output_per_1m": 20.0,
+                    },
+                    "ultrafast_list": {
+                        "input_per_1m": 2.4,
+                        "cached_input_per_1m": 0.24,
+                        "output_per_1m": 19.0,
+                    },
+                },
+            }
+        ],
+    )
+    usage = {
+        "input_tokens": 1000,
+        "input_tokens_details": {"cached_tokens": 200},
+        "output_tokens": 100,
+    }
+
+    estimated = estimate_usage_cost(
+        usage,
+        model="gpt-6.1-sol",
+        service_tier="ultrafast",
+        snapshot=snapshot,
+    )
+
+    # Exact ultrafast prices: (800 * 2.5 + 200 * 0.25 + 100 * 20) / 1e6.
+    assert estimated == (800 * 2.5 + 200 * 0.25 + 100 * 20.0) / 1_000_000
+
+
+def test_estimate_usage_cost_falls_back_to_ultrafast_list_prices() -> None:
+    # GPT-6.2 snapshot shape: only ``ultrafast_list`` / ``ultrafast_promotion``
+    # rows exist; the exact ``ultrafast`` key is absent.
+    snapshot = build_snapshot_payload(
+        fetched_at="2026-11-21T00:00:00+00:00",
+        model_entries=[
+            {
+                "model": "gpt-6.2-sol",
+                "pricing": {
+                    "input_per_1m": 1.25,
+                    "cached_input_per_1m": 0.125,
+                    "output_per_1m": 10.0,
+                },
+                "service_tiers": {
+                    "fast": {
+                        "input_per_1m": 2.5,
+                        "cached_input_per_1m": 0.25,
+                        "output_per_1m": 20.0,
+                    },
+                    "ultrafast_list": {
+                        "input_per_1m": 5.0,
+                        "cached_input_per_1m": 0.5,
+                        "output_per_1m": 40.0,
+                    },
+                    "ultrafast_promotion": {
+                        "input_per_1m": 2.0,
+                        "cached_input_per_1m": 0.2,
+                        "output_per_1m": 16.0,
+                    },
+                },
+            }
+        ],
+    )
+    usage = {
+        "input_tokens": 1000,
+        "input_tokens_details": {"cached_tokens": 200},
+        "output_tokens": 100,
+    }
+
+    estimated = estimate_usage_cost(
+        usage,
+        model="gpt-6.2-sol",
+        service_tier="ultrafast",
+        snapshot=snapshot,
+    )
+
+    # List prices (never the promotion prices):
+    # (800 * 5.0 + 200 * 0.5 + 100 * 40.0) / 1e6.
+    assert estimated == (800 * 5.0 + 200 * 0.5 + 100 * 40.0) / 1_000_000
+
+
+def test_estimate_usage_cost_ultrafast_without_any_ultrafast_rows_is_none() -> None:
+    # A model with no ultrafast rows at all keeps the strict behavior: an
+    # ``ultrafast`` report does not silently fall back to standard prices.
+    snapshot = build_snapshot_payload(
+        fetched_at="2026-11-21T00:00:00+00:00",
+        model_entries=[
+            {
+                "model": "gpt-5-mini",
+                "pricing": {
+                    "input_per_1m": 0.25,
+                    "cached_input_per_1m": 0.025,
+                    "output_per_1m": 2.0,
+                },
+                "service_tiers": {
+                    "flex": {
+                        "input_per_1m": 0.125,
+                        "cached_input_per_1m": 0.0125,
+                        "output_per_1m": 1.0,
+                    }
+                },
+            }
+        ],
+    )
+    usage = {
+        "input_tokens": 1000,
+        "input_tokens_details": {"cached_tokens": 200},
+        "output_tokens": 100,
+    }
+
+    estimated = estimate_usage_cost(
+        usage,
+        model="gpt-5-mini",
+        service_tier="ultrafast",
+        snapshot=snapshot,
+    )
+
+    assert estimated is None
+
+
 def test_resolve_pricing_entry_normalizes_snapshot_suffix_models() -> None:
     snapshot = build_snapshot_payload(
         fetched_at="2026-03-11T00:00:00+00:00",

@@ -509,3 +509,112 @@ def test_openai_responses_chatgpt_saved_login_fast_tier_pricing(
             "\nChatGPT fast-tier test: backend omitted cache_write_tokens; "
             "write-inclusive cost not verified."
         )
+
+
+@pytest.mark.manual_integration
+@pytest.mark.integration
+@pytest.mark.openai
+def test_openai_responses_chatgpt_saved_login_ultrafast_tier_gpt62_sol(
+    tmp_path: Path,
+) -> None:
+    """Ultrafast-tier ChatGPT test using gpt-6.2-sol.
+
+    The owner direction (2026-11-21): gpt-6.2-sol is advertised with the
+    ultrafast tier and should accept it with ChatGPT auth. Upstream's model
+    catalog stopped advertising ``ultrafast`` for any model on 2026-09-21
+    (codex commit ``cf6754e682``), so a 400 rejection here is a reportable
+    finding rather than a skip.
+
+    Verifies:
+    - The outgoing request carries ``service_tier: "ultrafast"`` (the
+      single wire value for both auth modes).
+    - When the backend reports the ultrafast tier, usage cost metadata is
+      present (ultrafast prices resolve through the pricing snapshot's
+      ``ultrafast_list`` fallback for GPT-6.2 models).
+    - If the backend reports a different tier (fast/``priority``/default),
+      that is surfaced explicitly as an xfail — the ChatGPT endpoint may
+      not report the tier correctly, so reporting is verified lightly.
+    """
+    load_dotenv(REPO_ROOT / ".env")
+
+    credentials_path = _credentials_path()
+    _load_saved_credentials()
+
+    # gpt-6.2-sol publishes ultrafast pricing rows; other flagships may not
+    # accept the tier, so the model stays pinned with an env override for
+    # future shifts.
+    model = os.getenv("OPENAI_RESPONSES_CHATGPT_ULTRAFAST_MODEL") or "gpt-6.2-sol"
+
+    _RecordingChatGPTProvider.recorded_requests = []
+    core = AgentCore()
+    core.register_provider(
+        _RecordingChatGPTProvider,
+        extensions=[
+            OpenAIResponsesPromptCachingExtension,
+            OpenAIResponsesFastModeExtension,
+            OpenAIResponsesUsageExtension,
+        ],
+    )
+    core.register_feature(OpenAIResponsesChatGPTAuthFeature)
+    core.register_feature(SystemMessageFeature)
+
+    config = {
+        **_chatgpt_config(credentials_path),
+        "model": model,
+        "enable_fast_mode": True,
+        "fast_mode_tier": "ultrafast",
+    }
+
+    session = core.create_session()
+    session = core.add_message(
+        session,
+        "user",
+        "Reply with exactly: CHATGPT_ULTRAFAST_OK",
+        config=config,
+    )
+
+    try:
+        final_session, final_messages = _send_streaming_request(core, session, config)
+    except Exception as exc:  # noqa: BLE001 - surface the backend finding.
+        pytest.fail(
+            f"ChatGPT backend rejected the ultrafast tier for {model}: {exc!r}. "
+            "Upstream's catalog stopped advertising ultrafast on 2026-09-21; "
+            "if this rejection is expected, record it as a finding in "
+            "tasks/20261121-service-tier-alignment.md."
+        )
+
+    final = final_messages[-1]
+    assert final.get("role") == "assistant"
+    assert isinstance(final.get("content"), str)
+    assert "CHATGPT_ULTRAFAST_OK" in final["content"]
+
+    assert (
+        _RecordingChatGPTProvider.recorded_requests
+    ), "expected at least one recorded request"
+    service_tier_requests = [
+        req
+        for req in _RecordingChatGPTProvider.recorded_requests
+        if req.get("service_tier") is not None
+    ]
+    assert (
+        service_tier_requests
+    ), "expected at least one recorded request with service_tier"
+    assert any(
+        req.get("service_tier") == "ultrafast" for req in service_tier_requests
+    ), f"expected an ultrafast-tier request, got {service_tier_requests!r}"
+
+    metadata = final.get("metadata") or {}
+    assert isinstance(metadata, dict)
+    assert metadata.get("usage_effective_auth_mode") == "chatgpt"
+
+    reported_tier = metadata.get("usage_service_tier")
+    print(f"\nChatGPT ultrafast test reported service_tier={reported_tier!r}")
+    if reported_tier != "ultrafast":
+        pytest.xfail(
+            f"ChatGPT backend reported service_tier={reported_tier!r} for {model} "
+            "after sending ultrafast; the ultrafast tier was not reported for "
+            "this account/model, so ultrafast pricing is not verified live."
+        )
+
+    assert isinstance(metadata.get("usage_total_cost"), (int, float))
+    assert metadata.get("usage_total_cost") > 0

@@ -371,6 +371,10 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                                 "path": "metadata.usage_service_tier",
                                 "eq": "priority",
                             },
+                            {
+                                "path": "metadata.usage_service_tier",
+                                "eq": "ultrafast",
+                            },
                         ]
                     },
                 }

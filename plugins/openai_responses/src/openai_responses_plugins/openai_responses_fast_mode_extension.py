@@ -1,16 +1,18 @@
 """OpenAI Responses Fast mode extension.
 
-Owns Fast mode configuration and request-state injection. The current
-service-tier name for Fast mode is ``fast``; the previous name
+Owns Fast mode configuration and request-state injection. Fast mode offers
+the speed processing tiers: ``fast`` (the default) and ``ultrafast``. The
+current service-tier name for the fast tier is ``fast``; the previous name
 ``priority`` is obsolete upstream and kept there only for compatibility.
 The official API accepts ``fast``, but the ChatGPT backend
 (``chatgpt.com/backend-api/codex``) rejects it with a 400 and only
-accepts the legacy ``priority`` name, so the wire value is auth-mode
-dependent: ``fast`` for API-key auth and ``priority`` for ChatGPT auth.
-Responses may report either name (the official API still reports
-``priority``), and both resolve the same fast-tier prices through the
-pricing snapshot's tier normalization. Fast mode applies to both
-API-key and ChatGPT auth modes.
+accepts the legacy ``priority`` name, so the fast tier's wire value is
+auth-mode dependent: ``fast`` for API-key auth and ``priority`` for
+ChatGPT auth. The ultrafast tier uses the single wire value ``ultrafast``
+for both auth modes. Responses may report either fast-tier name (the
+official API still reports ``priority``), and reported tiers resolve
+their prices through the pricing snapshot's tier normalization. Fast mode
+applies to both API-key and ChatGPT auth modes.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from agent_core.types import ProviderExtensionPlugin
 
 
 _ENABLE_FAST_MODE_KEY = "enable_fast_mode"
+_FAST_MODE_TIER_KEY = "fast_mode_tier"
 _FAST_MODE_STATE_KEY = "openai_responses_fast_mode"
 _RAW_SERVICE_TIER_METADATA_KEY = "_openai_responses_service_tier"
 _PUBLIC_SERVICE_TIER_KEY = "openai_service_tier"
@@ -30,6 +33,10 @@ _PUBLIC_FAST_MODE_APPLIED_KEY = "fast_mode_applied"
 # official API accepts the current ``fast`` name.
 _CHATGPT_WIRE_SERVICE_TIER = "priority"
 _API_WIRE_SERVICE_TIER = "fast"
+_ULTRAFAST_WIRE_SERVICE_TIER = "ultrafast"
+
+_FAST_MODE_TIERS = ("fast", "ultrafast")
+_DEFAULT_FAST_MODE_TIER = "fast"
 
 
 class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
@@ -53,11 +60,24 @@ class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
                 "required": False,
                 "default": False,
                 "description": (
-                    "Applies the fast processing tier "
-                    f'(``service_tier: "{_API_WIRE_SERVICE_TIER}"``, or the '
-                    f'legacy ``"{_CHATGPT_WIRE_SERVICE_TIER}"`` name required '
-                    "by the ChatGPT backend) to Responses calls for both "
-                    "API-key and ChatGPT auth modes."
+                    "Applies the selected speed processing tier to Responses "
+                    "calls for both API-key and ChatGPT auth modes. The fast "
+                    f'tier sends ``service_tier: "{_API_WIRE_SERVICE_TIER}"`` '
+                    f'(or the legacy ``"{_CHATGPT_WIRE_SERVICE_TIER}"`` name '
+                    "required by the ChatGPT backend); the ultrafast tier "
+                    f'sends ``service_tier: "{_ULTRAFAST_WIRE_SERVICE_TIER}"`` '
+                    "on both backends."
+                ),
+            },
+            _FAST_MODE_TIER_KEY: {
+                "type": "string",
+                "enum": list(_FAST_MODE_TIERS),
+                "required": False,
+                "default": _DEFAULT_FAST_MODE_TIER,
+                "description": (
+                    "Speed tier applied when Fast mode is enabled: ``fast`` "
+                    "(the default) or ``ultrafast``. Ignored while "
+                    "``enable_fast_mode`` is false."
                 ),
             },
         }
@@ -80,11 +100,20 @@ class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
                 "key": _ENABLE_FAST_MODE_KEY,
                 "label": "Enable Fast mode",
                 "description": (
-                    "Applies the fast processing tier "
-                    f'(``service_tier: "{_API_WIRE_SERVICE_TIER}"``, or the '
-                    f'legacy ``"{_CHATGPT_WIRE_SERVICE_TIER}"`` name required '
-                    "by the ChatGPT backend) to Responses calls for both "
-                    "API-key and ChatGPT auth modes."
+                    "Applies the selected speed processing tier to Responses "
+                    "calls for both API-key and ChatGPT auth modes."
+                ),
+            },
+            {
+                "type": "select",
+                "key": _FAST_MODE_TIER_KEY,
+                "label": "Fast mode tier",
+                "options": [
+                    {"value": value, "label": value} for value in _FAST_MODE_TIERS
+                ],
+                "description": (
+                    "Speed tier used while Fast mode is enabled: ``fast`` or "
+                    "``ultrafast``."
                 ),
             },
         ]
@@ -92,7 +121,14 @@ class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
     def init(self, config: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
         if config.get(_ENABLE_FAST_MODE_KEY) is not True:
             return state
-        return {**state, _FAST_MODE_STATE_KEY: {"enabled": True}}
+        tier = config.get(_FAST_MODE_TIER_KEY)
+        normalized_tier = tier if isinstance(tier, str) else ""
+        if normalized_tier not in _FAST_MODE_TIERS:
+            normalized_tier = _DEFAULT_FAST_MODE_TIER
+        return {
+            **state,
+            _FAST_MODE_STATE_KEY: {"enabled": True, "tier": normalized_tier},
+        }
 
     def to_native_messages(
         self,
@@ -139,10 +175,15 @@ class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
                     "metadata": {
                         **metadata,
                         _PUBLIC_SERVICE_TIER_KEY: service_tier,
-                        # ``priority`` is the obsolete name for the same tier;
+                        # ``priority`` is the obsolete name for the fast tier;
                         # backends may still report it during the transition.
+                        # ``ultrafast`` is its own tier and reports verbatim.
                         _PUBLIC_FAST_MODE_APPLIED_KEY: service_tier
-                        in (_API_WIRE_SERVICE_TIER, _CHATGPT_WIRE_SERVICE_TIER),
+                        in (
+                            _API_WIRE_SERVICE_TIER,
+                            _CHATGPT_WIRE_SERVICE_TIER,
+                            _ULTRAFAST_WIRE_SERVICE_TIER,
+                        ),
                     },
                 }
             )
@@ -185,6 +226,10 @@ class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
         return "api"
 
     def _wire_service_tier_for_state(self, state: Dict[str, Any]) -> str:
+        fast_settings = state.get(_FAST_MODE_STATE_KEY)
+        tier = fast_settings.get("tier") if isinstance(fast_settings, dict) else None
+        if tier == _ULTRAFAST_WIRE_SERVICE_TIER:
+            return _ULTRAFAST_WIRE_SERVICE_TIER
         if self._effective_auth_mode(state) == "chatgpt":
             return _CHATGPT_WIRE_SERVICE_TIER
         return _API_WIRE_SERVICE_TIER

@@ -190,6 +190,17 @@ def _pricing_block(
         if tier_pricing is not None:
             return tier_pricing
 
+        if normalized_tier == "ultrafast":
+            # Some models publish only the split ``ultrafast_list`` /
+            # ``ultrafast_promotion`` rows. Estimate with the list price
+            # (the conservative choice); the promotion price is never
+            # applied implicitly.
+            list_pricing = _pricing_block_from_mapping(
+                service_tiers.get("ultrafast_list")
+            )
+            if list_pricing is not None:
+                return list_pricing
+
         if normalized_tier in {"default", "auto", "standard"}:
             standard_pricing = _pricing_block_from_mapping(
                 service_tiers.get("standard")
