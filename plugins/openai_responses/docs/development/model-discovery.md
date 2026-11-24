@@ -35,16 +35,13 @@ gaps that neither upstream source publishes.
 Refresh the checked-in Codex snapshot with:
 
 ```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_models.py
+python plugins/openai_responses/scripts/refresh_openai_responses_models.py
 ```
 
-The current snapshot source commit is recorded in the snapshot itself. It
-includes the GPT-6.1 and GPT-6 families (`gpt-6.1-sol`, `gpt-6-astra`,
-`gpt-6-sol`, `gpt-6-luna`), the
-explicit GPT-5.6 family IDs (`gpt-5.6-sol`, `gpt-5.6-terra`,
-`gpt-5.6-luna`), and the hidden daybreak models
-(`gpt-daybreak-blue-latest`, `gpt-daybreak-red-latest`); the retired
-`gpt-5.2`, `gpt-5.4-mini`, and `gpt-5.4` entries are no longer listed.
+See [Model update](model-update.md) for the full model-update runbook. The
+snapshot's `source_commit` and `fetched_at` fields record which upstream
+commit it was taken from; read the model list from the snapshot itself
+rather than from prose documentation.
 
 ### Last-resort fallback
 

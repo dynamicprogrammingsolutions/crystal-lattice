@@ -494,12 +494,38 @@ at the same time on GPT-5.6 models with API auth; they touch different parts of
 the outbound payload and neither overwrites the other. Pro mode is API-only
 (see "Pro mode billing" below for the auth-mode gating).
 
+## Model update maintenance
+
+When OpenAI publishes new models, changes prices, or the upstream Codex CLI
+changes instruction templates, this package needs a recurring refresh. The
+full runbook lives in
+[docs/development/model-update.md](docs/development/model-update.md) and
+covers the model and pricing snapshot refresh scripts, instruction-template
+drift checks and imports, reasoning-effort patterns, default-config updates,
+cleanup of hardcoded model references, and the verification slices to run.
+
+The two snapshot refresh commands are:
+
+```bash
+python plugins/openai_responses/scripts/refresh_openai_responses_models.py
+python plugins/openai_responses/scripts/refresh_openai_responses_pricing.py
+```
+
+For a full model update, ask an agent to follow the runbook, for example:
+
+> OpenAI released new models. Follow
+> `plugins/openai_responses/docs/development/model-update.md` to refresh the
+> model and pricing snapshots, check upstream Codex instruction-template
+> drift, import any changed templates, update reasoning patterns and default
+> configs, apply the runbook's cleanup steps, and run the verification
+> slices. Report credential-gated tests that could not run.
+
 ## Benchmark script
 
 The repo includes a benchmark helper at
 `plugins/openai_responses/benchmark/run_openai_responses_tier_matrix.py`.
-See `plugins/openai_responses/benchmark/README.md` for the full benchmark and
-snapshot-refresh tooling guide.
+See `plugins/openai_responses/benchmark/README.md` for the benchmark tooling
+guide.
 
 Useful options:
 
@@ -523,7 +549,8 @@ These require `plugins.request_options_feature.RequestOptionsFeature` to be
 loaded.
 
 - `reasoning_effort`: model-specific effort value. Current UI options are:
-  - GPT-6.1 Sol, GPT-6 Astra and Sol: `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
+  - GPT-6.2 Sol and Astra, GPT-6.1 Sol and Terra, GPT-6 Astra and Sol:
+    `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
   - GPT-6 Luna: `low`, `medium`, `high`, `xhigh`, `max` (no `ultra`)
   - GPT-5.6 Sol and Terra: `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
   - GPT-5.6 Luna: `low`, `medium`, `high`, `xhigh`, `max` (no `ultra`)
@@ -531,12 +558,14 @@ loaded.
   - GPT-5.1 models: `none`, `low`, `medium`, `high`
   - GPT-5 models: `minimal`, `low`, `medium`, `high`
   - GPT-5 pro: `high`
-  - unknown models: fallback UI shows `none`, `minimal`, `low`, `medium`,
+  - unknown models (including manually typed bare family aliases such as
+    `gpt-6.2`): fallback UI shows `none`, `minimal`, `low`, `medium`,
     `high`, `xhigh` (no `max` or `ultra`)
 - `reasoning_summary`: one of `auto`, `concise`, `detailed`
-- `reasoning_mode`: optional string enum `["pro"]`, GPT-6.1 Sol, the
-  GPT-6 family (Astra, Sol, Luna) and the GPT-5.6 family (Sol, Terra, Luna, and the
-  bare `gpt-5.6` alias). API-only: hidden when `auth_mode` is `chatgpt`.
+- `reasoning_mode`: optional string enum `["pro"]`, GPT-6.2 family
+  (Sol, Astra), GPT-6.1 family (Sol, Terra), GPT-6 family (Astra, Sol,
+  Luna) and the GPT-5.6 family (Sol, Terra, Luna, and the bare `gpt-5.6`
+  alias). API-only: hidden when `auth_mode` is `chatgpt`.
 - `reasoning_context`: optional string enum `["auto", "current_turn",
   "all_turns"]`, GPT-5.6-and-later numeric GPT families.
 - `show_reasoning_context_footer`: set to `false` to keep reasoning-context
@@ -544,7 +573,11 @@ loaded.
 
 See [Reasoning controls](docs/development/reasoning-controls.md) for the full
 shaping rules, silent-drop behavior, metadata footers, Pro mode billing, and
-the `request_options.reasoning.*` expert escape hatches.
+the `request_options.reasoning.*` expert escape hatches. The per-family effort
+sets above mirror the patterns in
+`openai_responses_reasoning_extension.py`; upstream
+`supported_reasoning_levels` in the Codex catalog is the authoritative source
+when a new family is published.
 
 ### Verbosity keys
 

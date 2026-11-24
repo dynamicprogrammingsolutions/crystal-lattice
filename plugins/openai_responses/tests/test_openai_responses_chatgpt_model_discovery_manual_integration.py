@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -67,7 +68,13 @@ def _load_saved_credentials() -> dict[str, object]:
 @pytest.mark.manual_integration
 @pytest.mark.integration
 @pytest.mark.openai
-def test_openai_responses_chatgpt_model_discovery_includes_gpt_5_6_family() -> None:
+def test_openai_responses_chatgpt_model_discovery_includes_newest_snapshot_family() -> (
+    None
+):
+    """ChatGPT discovery must surface the newest model family recorded in the
+    checked-in Codex snapshot. The expected family is derived from the
+    snapshot's highest-versioned gpt-X.Y-* ids, so this test survives model
+    releases without hardcoded lineup edits."""
     load_dotenv(REPO_ROOT / ".env")
 
     credentials_path = _credentials_path()
@@ -89,8 +96,29 @@ def test_openai_responses_chatgpt_model_discovery_includes_gpt_5_6_family() -> N
     model_ids = {
         model["id"] for model in models if isinstance(model, dict) and model.get("id")
     }
-    expected = {"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"}
+    payload = json.loads(
+        (
+            REPO_ROOT
+            / "plugins"
+            / "openai_responses"
+            / "src"
+            / "openai_responses_plugins"
+            / "data"
+            / "openai_codex_models.json"
+        ).read_text(encoding="utf-8")
+    )
+    versioned = {}
+    for model_id in payload["models"]:
+        match = re.match(r"^gpt-(\d+)\.(\d+)-", model_id)
+        if match:
+            versioned.setdefault((int(match.group(1)), int(match.group(2))), set()).add(
+                model_id
+            )
+    assert versioned, "checked-in snapshot has no versioned gpt family"
+    newest = max(versioned)
+    expected = versioned[newest]
     missing = expected - model_ids
-    assert (
-        not missing
-    ), f"expected GPT-5.6 family IDs missing from ChatGPT discovery: {sorted(missing)}"
+    assert not missing, (
+        f"expected newest snapshot family gpt-{newest[0]}.{newest[1]} IDs missing "
+        f"from ChatGPT discovery: {sorted(missing)}"
+    )

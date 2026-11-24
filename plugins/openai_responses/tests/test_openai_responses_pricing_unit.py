@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -438,6 +439,33 @@ def test_extract_visible_text_token_tier_pricing_parses_new_four_price_rows() ->
     )
 
 
+def test_extract_visible_text_token_tier_pricing_normalizes_multi_word_tier_labels() -> (
+    None
+):
+    """The ultrafast tier publishes two rows on the pricing page ("UltraFast
+    list" and "UltraFast promotion") plus a single-row variant on other
+    models. Tier labels become snake-case keys: ``ultrafast_list``,
+    ``ultrafast_promotion``, and plain ``ultrafast``; raw labels with spaces
+    never land in the snapshot."""
+    html = """
+    <astro-island component-export="TextTokenPricingTables"
+      props="{&quot;tier&quot;:[0,&quot;UltraFast list&quot;],&quot;rows&quot;:[1,[[1,[[0,&quot;gpt-6.2-astra&quot;],[0,8.0],[0,0.8],[0,10.0],[0,40.0]]]]]}" ssr></astro-island>
+    <astro-island component-export="TextTokenPricingTables"
+      props="{&quot;tier&quot;:[0,&quot;UltraFast promotion&quot;],&quot;rows&quot;:[1,[[1,[[0,&quot;gpt-6.2-astra&quot;],[0,4.0],[0,0.4],[0,5.0],[0,20.0]]]]]}" ssr></astro-island>
+    <astro-island component-export="TextTokenPricingTables"
+      props="{&quot;tier&quot;:[0,&quot;UltraFast&quot;],&quot;rows&quot;:[1,[[1,[[0,&quot;gpt-6.1-sol&quot;],[0,2.0],[0,0.2],[0,2.5],[0,10.0]]]]]}" ssr></astro-island>
+    """
+    entries = extract_visible_text_token_tier_pricing_from_page_html(
+        html=html,
+        source_url="https://developers.openai.com/api/docs/pricing?latest-pricing=ultrafast",
+    )
+    astra_tiers = entries["gpt-6.2-astra"]["service_tiers"]
+    assert astra_tiers["ultrafast_list"]["output_per_1m"] == 40.0
+    assert astra_tiers["ultrafast_promotion"]["output_per_1m"] == 20.0
+    assert not any(" " in tier for tier in astra_tiers)
+    assert entries["gpt-6.1-sol"]["service_tiers"]["ultrafast"]["output_per_1m"] == 10.0
+
+
 def test_extract_visible_text_token_tier_pricing_parses_all_gpt_5_6_tiers() -> None:
     """Standard, batch, flex, and fast tiers all parse for GPT-5.6."""
     entries = extract_visible_text_token_tier_pricing_from_page_html(
@@ -573,65 +601,67 @@ def test_merge_pricing_entry_renames_priority_for_off_page_models() -> None:
     assert tiers["fast"]["output_per_1m"] == 20.0
 
 
-def test_checked_in_snapshot_has_gpt_6_family_and_no_priority_tiers() -> None:
-    """The refreshed checked-in snapshot contains the GPT-6 family with
-    current prices, updated GPT-5.6 prices, and no obsolete ``priority``
-    tier keys."""
+def test_checked_in_snapshot_is_structurally_valid() -> None:
+    """Release-independent invariants for the checked-in pricing snapshot:
+    every entry carries the full four-price shape, tier keys are normalized
+    snake-case tokens (no raw page labels with spaces), the obsolete
+    ``priority`` key never returns, and every model in the checked-in Codex
+    catalog snapshot has a pricing entry. Exact per-model prices are verified
+    once per release by the parser fixture tests and the refresh diff review,
+    not by permanent lineup assertions."""
+    from openai_responses_plugins.openai_responses_codex_models import (
+        default_snapshot_path as codex_snapshot_path,
+    )
     from openai_responses_plugins.openai_responses_pricing import (
         default_snapshot_path,
     )
 
     payload = json.loads(default_snapshot_path().read_text(encoding="utf-8"))
     models = payload["models"]
+    assert isinstance(models, dict) and models
 
-    astra = models["gpt-6-astra"]
-    assert astra["pricing"] == {
-        "input_per_1m": 10.0,
-        "cached_input_per_1m": 1.0,
-        "cache_write_per_1m": 12.5,
-        "output_per_1m": 50.0,
+    required_prices = {
+        "input_per_1m",
+        "cached_input_per_1m",
+        "cache_write_per_1m",
+        "output_per_1m",
     }
-    assert astra["service_tiers"]["fast"]["output_per_1m"] == 100.0
-
-    assert models["gpt-5.6-sol"]["pricing"]["input_per_1m"] == 4.0
-    assert models["gpt-5.6-sol"]["pricing"]["output_per_1m"] == 20.0
-    assert models["gpt-5.6-terra"]["pricing"]["input_per_1m"] == 2.0
-    assert models["gpt-5.6-terra"]["pricing"]["output_per_1m"] == 12.0
-    assert models["gpt-5.6-luna"]["pricing"]["input_per_1m"] == 0.2
-    assert models["gpt-5.6-luna"]["pricing"]["output_per_1m"] == 1.2
-
-    # GPT-6.1 Sol (published 2026-10-02 pricing page; cached input is
-    # cheaper than gpt-6-sol).
-    sol61 = models["gpt-6.1-sol"]
-    assert sol61["pricing"] == {
-        "input_per_1m": 2.0,
-        "cached_input_per_1m": 0.1,
-        "cache_write_per_1m": 2.5,
-        "output_per_1m": 10.0,
-    }
-    assert sol61["service_tiers"]["fast"]["output_per_1m"] == 20.0
-
-    # GPT-6 Sol and Luna (published 2026-09-27 pricing page).
-    sol = models["gpt-6-sol"]
-    assert sol["pricing"] == {
-        "input_per_1m": 2.0,
-        "cached_input_per_1m": 0.2,
-        "cache_write_per_1m": 2.5,
-        "output_per_1m": 10.0,
-    }
-    assert sol["service_tiers"]["fast"]["output_per_1m"] == 20.0
-    luna = models["gpt-6-luna"]
-    assert luna["pricing"] == {
-        "input_per_1m": 0.1,
-        "cached_input_per_1m": 0.01,
-        "cache_write_per_1m": 0.125,
-        "output_per_1m": 0.5,
-    }
-    assert luna["service_tiers"]["fast"]["output_per_1m"] == 1.0
-
+    tier_key_pattern = re.compile(r"^[a-z0-9_]+$")
     for model, entry in models.items():
+        pricing = entry.get("pricing") or {}
+        missing = required_prices - set(pricing)
+        assert not missing, f"{model} pricing missing {sorted(missing)}"
+        for field in ("input_per_1m", "output_per_1m"):
+            value = pricing[field]
+            assert isinstance(value, (int, float)) and value > 0, (model, field)
+        # Legacy rows may not publish cache prices; the parser records null.
+        for field in ("cached_input_per_1m", "cache_write_per_1m"):
+            value = pricing[field]
+            assert value is None or (isinstance(value, (int, float)) and value > 0), (
+                model,
+                field,
+            )
         tiers = entry.get("service_tiers") or {}
         assert "priority" not in tiers, f"obsolete priority tier for {model}"
+        for tier in tiers:
+            assert tier_key_pattern.match(tier), (
+                f"unnormalized tier key {tier!r} for {model}; the pricing "
+                "parser must map page labels to snake-case service-tier keys"
+            )
+
+    codex_payload = json.loads(codex_snapshot_path().read_text(encoding="utf-8"))
+    # Hidden/internal catalog models (daybreak experiments, codex-auto-review)
+    # never appear on the public pricing page; the invariant covers the
+    # public numeric gpt families, which is where a missed refresh shows up.
+    public_ids = {
+        model_id
+        for model_id in codex_payload["models"]
+        if re.match(r"^gpt-\d", model_id)
+    }
+    missing_pricing = public_ids - set(models)
+    assert (
+        not missing_pricing
+    ), f"public catalog models without pricing entries: {sorted(missing_pricing)}"
 
 
 def test_estimate_usage_cost_default_standard_gpt_5_6_luna() -> None:

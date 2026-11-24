@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from default_test_model import default_chatgpt_test_model
 import pytest
 from dotenv import load_dotenv
 
@@ -301,7 +303,7 @@ def test_openai_responses_chatgpt_reasoning_context_all_turns_reuses_prior_reaso
 
     _RecordingChatGPTProvider.recorded_requests = []
     core = _build_core()
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-luna"
+    model = default_chatgpt_test_model()
     config = _chatgpt_context_config(credentials_path, model, "all_turns")
 
     last_failure: Tuple[int, int, int, int, str] | None = None
@@ -395,7 +397,7 @@ def test_openai_responses_chatgpt_reasoning_context_current_turn_focus_gpt_5_6_l
 
     _RecordingChatGPTProvider.recorded_requests = []
     core = _build_core()
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-luna"
+    model = default_chatgpt_test_model()
     config = _chatgpt_context_config(credentials_path, model, "current_turn")
 
     last_failure: Tuple[int, int, int, int, str] | None = None

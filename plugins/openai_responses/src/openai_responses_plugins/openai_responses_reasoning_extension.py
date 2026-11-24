@@ -51,7 +51,11 @@ _MODEL_REASONING_EFFORT_PATTERNS: Tuple[
 ] = (
     (re.compile(r"^gpt-5-pro(?:-|$)"), ("high",)),
     (
-        re.compile(r"^gpt-6\.1-sol(?:-|$)"),
+        re.compile(r"^gpt-6\.2-(?:sol|astra)(?:-|$)"),
+        ("low", "medium", "high", "xhigh", "max", "ultra"),
+    ),
+    (
+        re.compile(r"^gpt-6\.1-(?:sol|terra)(?:-|$)"),
         ("low", "medium", "high", "xhigh", "max", "ultra"),
     ),
     (
@@ -79,10 +83,10 @@ _MODEL_REASONING_EFFORT_PATTERNS: Tuple[
     (re.compile(r"^gpt-5(?:-|$)"), ("minimal", "low", "medium", "high")),
 )
 
-# Effort tuples produced by the GPT-5.6 and GPT-6 family patterns above.
-# Used to gate Pro reasoning mode without re-scanning the patterns. Kept in
-# sync with the ``_MODEL_REASONING_EFFORT_PATTERNS`` entries that offer the
-# ``max``/``ultra`` efforts.
+# Effort tuples produced by the GPT-5.6 and newer numeric GPT family patterns
+# above. Used to gate Pro reasoning mode without re-scanning the patterns.
+# Kept in sync with the ``_MODEL_REASONING_EFFORT_PATTERNS`` entries that
+# offer the ``max``/``ultra`` efforts.
 _GPT_5_6_REASONING_EFFORTS = frozenset(
     {
         ("low", "medium", "high", "xhigh", "max", "ultra"),

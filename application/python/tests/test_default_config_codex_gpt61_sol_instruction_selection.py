@@ -55,11 +55,12 @@ HELPER_PATH = (
     / "select_codex_developer_message.py"
 )
 
-# Upstream commit ca466061d64f0b44f416135c7fd06aa7af850bbc (2026-10-02);
-# template introduced 2026-09-29 by b1e72963c3b7 (#49318).
-GPT_61_DATE = "20260929"
+# Upstream commit 586bd4b891fab95ad3abf9ff57e38746c63d7499 (2026-11-21);
+# template introduced 2026-11-17 by 6c0cee502d21 (#62106). Previous versions
+# are retained in the 20260929 dated files.
+GPT_61_DATE = "20261117"
 GPT_61_TEMPLATE_SHA256 = (
-    "e1bdd4f8f0df4b20f4a0ffc8a861ce819df45325d8cecdfb92e80379cf8d142e"
+    "d12e6dbdfd4a4ddb26a1f6048b69a32b8b32f74e4add9791d1dff7f4cac0b032"
 )
 GPT_6_PERSISTENT_SHA256 = (
     "30747e79e50efb64f91cfff3d5ef1882e347081e81448918d5f7d5358e98c523"

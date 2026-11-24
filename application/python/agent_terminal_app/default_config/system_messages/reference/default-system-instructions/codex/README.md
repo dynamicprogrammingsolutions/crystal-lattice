@@ -56,3 +56,11 @@ Codex can also intentionally drop `model_messages` and use `base_instructions` i
 - The personality feature is disabled.
 
 Those behaviors are implemented in Codex CLI code (not in this repo).
+
+## Maintenance
+
+This is the reference archive. The maintained import log, dated-file
+conventions, and current upstream commit live in
+`../../../../../../codex/README.md`; new dated imports are copied here
+byte-identically and asserted equal by the selection tests under
+`application/python/tests/`.

@@ -118,8 +118,10 @@ Placeholders in imported text:
 
 ## Companion maintenance for a model update
 
-A new or changed model needs more than instruction assets. Do each of the
-following in the same change:
+A new or changed model needs more than instruction assets. The full runbook,
+including the order of steps and what to document at each one, lives in
+[Model update](../../../../plugins/openai_responses/docs/development/model-update.md).
+In summary, do each of the following in the same change:
 
 ### Model catalog snapshot
 
@@ -127,7 +129,7 @@ Refresh the checked-in Codex models snapshot used for ChatGPT-mode model
 discovery:
 
 ```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_models.py
+python plugins/openai_responses/scripts/refresh_openai_responses_models.py
 ```
 
 The snapshot replaces its previous content, so retired upstream models drop
@@ -143,7 +145,7 @@ a pattern for a new model family so its real effort set is offered.
 Refresh the checked-in pricing snapshot from the official pricing pages:
 
 ```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_pricing.py
+python plugins/openai_responses/scripts/refresh_openai_responses_pricing.py
 ```
 
 The refresh merges page entries into the snapshot. The pricing pages label

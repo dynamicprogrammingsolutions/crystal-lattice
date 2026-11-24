@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+
 from pathlib import Path
 from typing import Any
 
+from default_test_model import default_chatgpt_test_model
 import pytest
 from dotenv import load_dotenv
 
@@ -51,7 +53,7 @@ def _load_saved_credentials() -> dict[str, object]:
 
 
 def _chatgpt_config(credentials_path: Path) -> dict[str, object]:
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-luna"
+    model = default_chatgpt_test_model()
     return {
         "model": model,
         "auth_mode": "chatgpt",
@@ -80,7 +82,7 @@ def _fast_mode_models() -> list[str]:
         models = [item.strip() for item in raw.split(",") if item.strip()]
         if models:
             return models
-    single = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-luna"
+    single = default_chatgpt_test_model()
     return [single]
 
 

@@ -19,12 +19,12 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if not os.environ.get("CRYSTAL_EMBEDDED_PROVIDER_BUNDLE") and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-# Ensure this plugin's benchmark/ directory is importable so tests can
+# Ensure this plugin's scripts/ directory is importable so tests can
 # import the refresh scripts (refresh_openai_responses_models,
 # refresh_openai_responses_pricing) as top-level modules.
-_BENCHMARK = Path(__file__).resolve().parents[1] / "benchmark"
-if str(_BENCHMARK) not in sys.path:
-    sys.path.insert(0, str(_BENCHMARK))
+_PLUGIN_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+if str(_PLUGIN_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_PLUGIN_SCRIPTS))
 
 from runtime_env_reset import (  # noqa: E402,F401
     reset_runtime_env_overlay_between_tests,

@@ -5,6 +5,9 @@ This documentation covers implementation and maintenance of the
 
 ## Implementation guides
 
+- [Model update](model-update.md): the recurring runbook for refreshing the
+  checked-in model and pricing snapshots, importing dated Codex instruction
+  templates, updating configs, and the verification slices to run.
 - [Model discovery](model-discovery.md): API-key and ChatGPT model discovery
   precedence, Codex snapshot, last-resort fallback, and the bare `gpt-5.6`
   alias.

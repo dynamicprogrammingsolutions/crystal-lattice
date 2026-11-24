@@ -446,6 +446,67 @@ def test_initialize_request_injects_ultra_for_gpt_61_sol() -> None:
     assert request_options["reasoning"] == {"effort": "ultra"}
 
 
+def test_get_ui_elements_gpt_62_and_terra_options() -> None:
+    ext = OpenAIResponsesReasoningExtension()
+
+    for model in ("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"):
+        elements = ext.get_ui_elements(
+            config={"model": model},
+            tags=["supports_reasoning"],
+            models=[{"id": model}],
+        )
+
+        assert _effort_options(elements) == [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra",
+        ], model
+        keys = [element.get("key") for element in elements]
+        assert "reasoning_mode" in keys, model
+        assert "reasoning_context" in keys, model
+
+
+def test_initialize_request_injects_ultra_for_gpt_62_sol() -> None:
+    ext = OpenAIResponsesReasoningExtension()
+    config = {
+        **_base_state()["config"],
+        "model": "gpt-6.2-sol",
+        "reasoning_effort": "ultra",
+    }
+
+    state = ext.init(config, {"config": config})
+    _, new_state = ext.initialize_request([], state)
+
+    request_options = new_state["config"]["request_options"]
+    assert request_options["reasoning"] == {"effort": "ultra"}
+
+
+def test_bare_gpt_62_alias_falls_back_to_unknown_efforts() -> None:
+    """Unlike the GPT-5.6-era bare alias, the numeric GPT-6.x families have
+    no bare-alias pattern: the catalog publishes only explicit family ids,
+    so a manually typed bare alias gets the unknown-model effort set."""
+    ext = OpenAIResponsesReasoningExtension()
+
+    for model in ("gpt-6.2", "gpt-6.1", "gpt-6"):
+        elements = ext.get_ui_elements(
+            config={"model": model},
+            tags=["supports_reasoning"],
+            models=[{"id": model}],
+        )
+
+        assert _effort_options(elements) == [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+        ], model
+
+
 def test_get_ui_elements_gpt_6_sol_options_match_astra() -> None:
     ext = OpenAIResponsesReasoningExtension()
 

@@ -1,9 +1,13 @@
-# OpenAI Responses Benchmark And Snapshot Refresh
+# OpenAI Responses Benchmark Tools
 
-This directory holds the OpenAI Responses plugin's benchmark runners and the
-checked-in snapshot refresh scripts. These tools are not part of the runtime
-plugin; they are maintainer utilities for measuring tier/latency behavior and
-for refreshing the checked-in model and pricing snapshots the plugin ships.
+This directory holds the OpenAI Responses plugin's benchmark runners. These
+tools are not part of the runtime plugin; they are maintainer utilities for
+measuring tier/latency behavior against the checked-in model and pricing
+snapshots the plugin ships.
+
+The snapshot refresh scripts (`refresh_openai_responses_models.py`,
+`refresh_openai_responses_pricing.py`) live in `../scripts/`. See
+`../docs/development/model-update.md` for the full model-update runbook.
 
 ## Scripts
 
@@ -57,26 +61,15 @@ logs are written under `/tmp/`.
 
 ### Codex models snapshot refresh
 
-`refresh_openai_responses_models.py` refreshes the checked-in Codex models
-snapshot at
-`src/openai_responses_plugins/data/openai_codex_models.json` from the live
-GitHub Codex catalog. Run this when upstream publishes new GPT-5.6 family
-entries or when the checked-in snapshot is stale.
-
-```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_models.py
-```
+The models snapshot refresh script moved to
+`plugins/openai_responses/scripts/refresh_openai_responses_models.py`. See
+`../docs/development/model-update.md` for the runbook.
 
 ### Pricing snapshot refresh
 
-`refresh_openai_responses_pricing.py` refreshes the checked-in OpenAI pricing
-snapshot at `src/openai_responses_plugins/data/openai_model_pricing.json` from
-the official OpenAI pricing page. The parser supports both legacy three-price
-rows and the newer four-price rows (with cache-write pricing).
-
-```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_pricing.py
-```
+The pricing snapshot refresh script moved to
+`plugins/openai_responses/scripts/refresh_openai_responses_pricing.py`. See
+`../docs/development/model-update.md` for the runbook.
 
 ## Running the unit tests
 

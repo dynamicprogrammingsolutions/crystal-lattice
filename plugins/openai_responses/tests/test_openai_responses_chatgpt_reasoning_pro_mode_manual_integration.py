@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from default_test_model import default_chatgpt_test_model
 import pytest
 from dotenv import load_dotenv
 
@@ -197,7 +199,7 @@ def test_openai_responses_chatgpt_reasoning_mode_pro_gpt_5_6_sol() -> None:
 
     _RecordingChatGPTProvider.recorded_requests = []
     core = _build_core()
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-sol"
+    model = default_chatgpt_test_model()
     config = _chatgpt_pro_mode_config(credentials_path, model)
 
     session = core.create_session()

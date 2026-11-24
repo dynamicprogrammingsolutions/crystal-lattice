@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import json
 import os
+
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from default_test_model import default_chatgpt_test_model
 import pytest
 from dotenv import load_dotenv
 
@@ -162,7 +164,7 @@ class _RecordingChatGPTProvider(OpenAIResponsesProvider):
 
 
 def _chatgpt_config(credentials_path: Path) -> dict[str, object]:
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-luna"
+    model = default_chatgpt_test_model()
     return {
         "model": model,
         "auth_mode": "chatgpt",
@@ -214,7 +216,7 @@ def _agent_application_config(credentials_path: Path, tmp_path: Path) -> Path:
     with the prompt-caching extension and ChatGPT auth feature so the
     session-owned ``opcache_*`` key is auto-generated on session creation.
     """
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-luna"
+    model = default_chatgpt_test_model()
     cfg: Dict[str, Any] = {
         "plugin_cache_dir": str(tmp_path / ".plugin_cache"),
         "providers": {

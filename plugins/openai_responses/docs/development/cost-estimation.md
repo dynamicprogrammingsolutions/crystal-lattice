@@ -12,8 +12,10 @@ source of truth for estimated dollar cost. Refresh it from the official
 OpenAI pricing page with:
 
 ```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_pricing.py
+python plugins/openai_responses/scripts/refresh_openai_responses_pricing.py
 ```
+
+See [Model update](model-update.md) for the full model-update runbook.
 
 The `pricing_snapshot_path` provider config key can override the checked-in
 snapshot path when needed.

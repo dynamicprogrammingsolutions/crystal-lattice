@@ -62,7 +62,7 @@ def test_embedded_ios_config_is_python_owned_and_secret_free() -> None:
     assert raw["providers"]["reviewer"]["base_url"] == (
         "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1"
     )
-    assert raw["providers"]["reviewer"]["model"] == "gpt-5.6-luna"
+    assert raw["providers"]["reviewer"]["model"] == "gpt-6.2-sol"
     assert raw["providers"]["reviewer"]["auth_mode_options"] == []
     assert raw["providers"]["openai"]["auth_mode_options"] == ["api", "chatgpt"]
     assert settings["profiles"]["reviewer"]["enabledByDefault"] is False

@@ -29,7 +29,7 @@
         "toolFamily": "codex-like",
         "enabledByDefault": false,
         "baseUrl": "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
-        "model": "gpt-5.6-luna",
+        "model": "gpt-6.2-sol",
         "usesBundledReviewerCA": true
       },
       "openai": {
@@ -38,7 +38,7 @@
         "toolFamily": "codex-like",
         "enabledByDefault": false,
         "baseUrl": "https://api.openai.com/v1",
-        "model": "gpt-5.6-luna",
+        "model": "gpt-6.2-sol",
         "authMode": "api"
       },
       "openrouter": {
@@ -91,7 +91,7 @@
       "provider_transport": "requests",
       "api_key": "${env:EMBEDDED_REVIEWER_API_KEY}",
       "base_url": "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
-      "model": "gpt-5.6-luna",
+      "model": "gpt-6.2-sol",
       "tls_ca_bundle": "${env:EMBEDDED_REVIEWER_CA_BUNDLE}",
       "auth_mode": "api",
       "auth_mode_options": [],
