@@ -3,6 +3,8 @@ import Foundation
 import Network
 import React
 import UIKit
+import CryptoKit
+import Security
 
 private let browserAuthEventName = "CrystalLatticeBrowserAuthEvent"
 private let minimumCallbackPort = 1024
@@ -56,6 +58,8 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
   private var lifecycleObservers: [NSObjectProtocol] = []
   private var preparingFlow: BrowserAuthFlow?
   private var activeFlow: BrowserAuthFlow?
+  private var bridgeBrowserSession: ASWebAuthenticationSession?
+  private var bridgeBrowserAttempt: UUID?
 
   override init() {
     super.init()
@@ -91,6 +95,90 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
 
   override func supportedEvents() -> [String]! {
     [browserAuthEventName]
+  }
+
+  @objc(openBridgeBrowser:resolver:rejecter:)
+  func openBridgeBrowser(
+    _ authorizationURLText: String,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    guard
+      let authorizationURL = URL(string: authorizationURLText),
+      authorizationURL.scheme == "https",
+      authorizationURL.host != nil
+    else {
+      reject("bridge_auth_browser_failed", "Invalid bridge authorization URL.", nil)
+      return
+    }
+
+    DispatchQueue.main.async {
+      guard self.bridgeBrowserSession == nil else {
+        reject("bridge_auth_browser_failed", "Bridge login is already open.", nil)
+        return
+      }
+
+      let attempt = UUID()
+      let session = ASWebAuthenticationSession(
+        url: authorizationURL,
+        callbackURLScheme: "crystal-lattice"
+      ) { [weak self] callbackURL, error in
+        DispatchQueue.main.async {
+          guard let self, self.bridgeBrowserAttempt == attempt else {
+            return
+          }
+          self.bridgeBrowserAttempt = nil
+          self.bridgeBrowserSession = nil
+          if let callbackURL {
+            resolve(callbackURL.absoluteString)
+          } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+            reject("bridge_auth_login_canceled", "Bridge login was canceled.", nil)
+          } else {
+            reject("bridge_auth_browser_failed", "The system browser could not finish bridge login.", nil)
+          }
+        }
+      }
+      session.presentationContextProvider = self
+      // Each interactive bridge login must let the user choose their account,
+      // including the second login after an Authentik reauthentication.
+      session.prefersEphemeralWebBrowserSession = true
+      self.bridgeBrowserAttempt = attempt
+      self.bridgeBrowserSession = session
+      guard session.start() else {
+        self.bridgeBrowserAttempt = nil
+        self.bridgeBrowserSession = nil
+        reject("bridge_auth_browser_failed", "The system browser could not start bridge login.", nil)
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 5 * 60) { [weak self] in
+        guard let self, self.bridgeBrowserAttempt == attempt else {
+          return
+        }
+        self.bridgeBrowserAttempt = nil
+        self.bridgeBrowserSession?.cancel()
+        self.bridgeBrowserSession = nil
+        reject("bridge_auth_browser_expired", "Bridge login expired.", nil)
+      }
+    }
+  }
+
+  @objc(createPkce:rejecter:)
+  func createPkce(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    func encode(_ bytes: Data) -> String {
+      bytes.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    func randomString() -> String? {
+      var bytes = [UInt8](repeating: 0, count: 32)
+      guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
+      return encode(Data(bytes))
+    }
+    guard let verifier = randomString(), let state = randomString() else {
+      reject("bridge_auth_pkce_unavailable", "Secure randomness unavailable.", nil)
+      return
+    }
+    resolve(["state": state, "verifier": verifier,
+             "challenge": encode(Data(SHA256.hash(data: Data(verifier.utf8))))])
   }
 
   @objc(prepare:resolver:rejecter:)

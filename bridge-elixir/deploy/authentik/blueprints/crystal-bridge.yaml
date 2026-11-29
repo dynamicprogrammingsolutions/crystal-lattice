@@ -51,6 +51,9 @@ entries:
         - matching_mode: strict
           url: http://localhost:1457/auth/callback
           redirect_uri_type: authorization
+        - matching_mode: strict
+          url: crystal-lattice://bridge-auth/callback
+          redirect_uri_type: authorization
       grant_types:
         - authorization_code
         - refresh_token

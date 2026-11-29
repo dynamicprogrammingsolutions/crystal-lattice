@@ -382,10 +382,14 @@ function App(): React.JSX.Element {
     [bridgeAuthManager, confirmBridgeLogin],
   );
 
+  const accountBridgeUrl = activeConnection?.kind === 'bridge'
+    ? activeConnection.bridgeUrl
+    : bridgeUrl || savedBridgeUrls.bridges[0]?.url || DEFAULT_BRIDGE_URL;
+
   const handleGlobalBridgeLogin = useCallback(async () => {
     setIsLoading(true);
     try {
-      await ensureBridgeLogin(bridgeUrl || DEFAULT_BRIDGE_URL, false);
+      await bridgeAuthManager.login(accountBridgeUrl);
       Alert.alert('Bridge Login Complete', 'You can now discover your registered servers.');
     } catch (error) {
       Alert.alert(
@@ -395,13 +399,12 @@ function App(): React.JSX.Element {
     } finally {
       setIsLoading(false);
     }
-  }, [bridgeUrl, ensureBridgeLogin]);
+  }, [accountBridgeUrl, bridgeAuthManager]);
 
   const handleGlobalBridgeLogout = useCallback(async () => {
-    const url = bridgeUrl || DEFAULT_BRIDGE_URL;
     setIsLoading(true);
     try {
-      await bridgeAuthManager.logout(url);
+      await bridgeAuthManager.logout(accountBridgeUrl);
       Alert.alert(
         'Bridge Logout Complete',
         'The saved account credential for this bridge was removed.',
@@ -414,7 +417,7 @@ function App(): React.JSX.Element {
     } finally {
       setIsLoading(false);
     }
-  }, [bridgeAuthManager, bridgeUrl]);
+  }, [accountBridgeUrl, bridgeAuthManager]);
 
   const executeActionDeepLink = useCallback(
     async (url: string) => {
@@ -491,9 +494,8 @@ function App(): React.JSX.Element {
 
   const handleIncomingUrl = useCallback(
     async (url: string | null | undefined) => {
-      if (!url) {
-        return;
-      }
+      // OAuth callbacks are private to the active verifier, not action links.
+      if (!url || url.startsWith('crystal-lattice://bridge-auth/')) return;
       await executeActionDeepLink(url);
     },
     [executeActionDeepLink],

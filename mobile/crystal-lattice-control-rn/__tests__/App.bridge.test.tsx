@@ -4,6 +4,7 @@ import { Alert, Keyboard, Modal } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as sdk from '@crystal-lattice/frontend-sdk';
 import App from '../App';
+import { MobileBridgeAuthManager } from '../src/bridgeAuth/mobileBridgeAuth';
 import { DEVELOPMENT_SETTINGS_STORAGE_KEY } from '../src/settings/developmentSettings';
 
 const url = 'wss://bridge.test/ws/websocket';
@@ -36,6 +37,23 @@ afterEach(() => {
   global.WebSocket = socketBefore;
   jest.restoreAllMocks();
 });
+
+it('opens interactive login on the remembered bridge after every explicit logout', async () => {
+  await AsyncStorage.setItem(sdk.SAVED_BRIDGES_STORAGE_KEY, JSON.stringify([{ url, lastUsedAt: 1 }]));
+  const auth = MobileBridgeAuthManager.prototype;
+  const login = jest.spyOn(auth, 'login').mockResolvedValue('token');
+  const logout = jest.spyOn(auth, 'logout').mockResolvedValue(undefined);
+  const cached = jest.spyOn(auth, 'getAccessToken').mockResolvedValue('cached-token');
+  const screen = render(<App />);
+  await screen.findByTestId('connections-bridge-logout', {}, { timeout: 5000 });
+  for (let cycle = 1; cycle <= 2; cycle++) {
+    fireEvent.press(await screen.findByTestId('connections-bridge-logout'));
+    await waitFor(() => expect(logout).toHaveBeenNthCalledWith(cycle, url));
+    fireEvent.press(screen.getByTestId('connections-bridge-login'));
+    await waitFor(() => expect(login).toHaveBeenNthCalledWith(cycle, url));
+  }
+  expect(cached).not.toHaveBeenCalled();
+}, 10000);
 
 it('saves empty successful discovery before pairing and reuses/removes endpoints across relaunch', async () => {
   const first = render(<App />);

@@ -1,12 +1,13 @@
-import { Linking } from 'react-native';
-import * as Keychain from 'react-native-keychain';
+import { bridgeBrowser, createBridgePkce } from "./bridgeBrowser";
+import { Platform } from "react-native";
+import * as Keychain from "react-native-keychain";
 import {
   discoverBridgeAuthentication,
   type BridgeAuthenticationDescriptor,
-} from '@crystal-lattice/frontend-sdk';
+} from "@crystal-lattice/frontend-sdk";
 
 export const DEFAULT_BRIDGE_URL =
-  'https://crystal-bridge.dynamicprogrammingsolutions.com';
+  "https://crystal-bridge.dynamicprogrammingsolutions.com";
 
 interface StoredBridgeCredential {
   accessToken: string;
@@ -25,14 +26,14 @@ export interface BridgeSecureCredentialStore {
 
 interface MobileBridgeAuthOptions {
   fetchImpl?: typeof fetch;
-  openUrl?: (url: string) => Promise<unknown>;
+  browser?: typeof bridgeBrowser;
+  pkce?: typeof createBridgePkce;
   store?: BridgeSecureCredentialStore;
-  sleep?: (milliseconds: number) => Promise<void>;
 }
 
 function profileId(descriptor: BridgeAuthenticationDescriptor): string {
   const authentication = descriptor.authentication;
-  return authentication.mode === 'oidc'
+  return authentication.mode === "oidc"
     ? `${authentication.issuer}|${authentication.client_id}`
     : authentication.mode;
 }
@@ -56,7 +57,7 @@ class KeychainBridgeCredentialStore implements BridgeSecureCredentialStore {
     if (!result) return null;
     try {
       const parsed = JSON.parse(result.password);
-      return parsed && typeof parsed === 'object'
+      return parsed && typeof parsed === "object"
         ? (parsed as StoredBridgeCredential)
         : null;
     } catch {
@@ -66,7 +67,7 @@ class KeychainBridgeCredentialStore implements BridgeSecureCredentialStore {
 
   async write(
     profile: string,
-    credential: StoredBridgeCredential,
+    credential: StoredBridgeCredential
   ): Promise<void> {
     await Keychain.setGenericPassword(profile, JSON.stringify(credential), {
       service: profileService(profile),
@@ -83,25 +84,26 @@ function formBody(values: Record<string, string>): string {
   return Object.entries(values)
     .map(
       ([key, value]) =>
-        `${encodeURIComponent(key)}=${encodeURIComponent(value)}`,
+        `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
     )
-    .join('&');
+    .join("&");
 }
 
 async function readJson(response: Response): Promise<Record<string, any>> {
   const text = await response.text();
   const payload = text ? JSON.parse(text) : {};
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    throw new Error('bridge_auth_invalid_response');
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("bridge_auth_invalid_response");
   }
   return payload;
 }
 
 export class MobileBridgeAuthManager {
   private readonly fetchImpl: typeof fetch;
-  private readonly openUrl: (url: string) => Promise<unknown>;
+  private readonly browser: typeof bridgeBrowser;
+  private readonly pkce: typeof createBridgePkce;
+  private loginActive = false;
   private readonly store: BridgeSecureCredentialStore;
-  private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly descriptors = new Map<
     string,
     BridgeAuthenticationDescriptor
@@ -110,12 +112,9 @@ export class MobileBridgeAuthManager {
 
   constructor(options: MobileBridgeAuthOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
-    this.openUrl = options.openUrl ?? Linking.openURL;
+    this.browser = options.browser ?? bridgeBrowser;
+    this.pkce = options.pkce ?? createBridgePkce;
     this.store = options.store ?? new KeychainBridgeCredentialStore();
-    this.sleep =
-      options.sleep ??
-      ((milliseconds) =>
-        new Promise((resolve) => setTimeout(resolve, milliseconds)));
   }
 
   async discover(bridgeUrl: string): Promise<BridgeAuthenticationDescriptor> {
@@ -130,7 +129,7 @@ export class MobileBridgeAuthManager {
   async getAccessToken(bridgeUrl: string): Promise<string | null> {
     const descriptor =
       this.descriptors.get(bridgeUrl) ?? (await this.discover(bridgeUrl));
-    if (descriptor.authentication.mode !== 'oidc') return null;
+    if (descriptor.authentication.mode !== "oidc") return null;
     const profile = profileId(descriptor);
     const credential = await this.store.read(profile);
     if (!credential) return null;
@@ -149,96 +148,98 @@ export class MobileBridgeAuthManager {
   }
 
   async login(bridgeUrl: string): Promise<string> {
+    if (this.loginActive) throw new Error("bridge_auth_login_in_progress");
+    this.loginActive = true;
+    try {
+      return await this.browserLogin(bridgeUrl);
+    } finally {
+      this.loginActive = false;
+    }
+  }
+
+  private async browserLogin(bridgeUrl: string): Promise<string> {
     const descriptor =
       this.descriptors.get(bridgeUrl) ?? (await this.discover(bridgeUrl));
     const authentication = descriptor.authentication;
-    if (authentication.mode !== 'oidc') {
-      throw new Error('bridge_auth_oidc_not_enabled');
+    if (authentication.mode !== "oidc") {
+      throw new Error("bridge_auth_oidc_not_enabled");
     }
-    if (!authentication.flows.device_authorization) {
-      throw new Error('bridge_auth_device_flow_unavailable');
-    }
+    if (!authentication.flows.authorization_code_pkce)
+      throw new Error("bridge_auth_pkce_unavailable");
+    const httpsEndpoint = (value: unknown) => {
+      if (typeof value !== "string")
+        throw new Error("bridge_auth_invalid_endpoint");
+      const url = new URL(value);
+      if (url.protocol !== "https:" || url.username || url.password || url.hash)
+        throw new Error("bridge_auth_invalid_endpoint");
+      return url;
+    };
+    httpsEndpoint(authentication.issuer);
     const discoveryResponse = await this.fetchImpl(
-      `${authentication.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`,
-      { headers: { Accept: 'application/json' } },
+      `${authentication.issuer.replace(
+        /\/$/,
+        ""
+      )}/.well-known/openid-configuration`
     );
-    if (!discoveryResponse.ok) throw new Error('bridge_auth_discovery_failed');
+    if (!discoveryResponse.ok) throw new Error("bridge_auth_discovery_failed");
     const discovery = await readJson(discoveryResponse);
-    const deviceEndpoint = discovery.device_authorization_endpoint;
-    const tokenEndpoint = discovery.token_endpoint;
+    if (discovery.issuer !== authentication.issuer)
+      throw new Error("bridge_auth_issuer_mismatch");
+    const authorizationUrl = httpsEndpoint(discovery.authorization_endpoint);
+    const tokenEndpoint = httpsEndpoint(discovery.token_endpoint).href;
+    const { verifier, challenge, state } = await this.pkce();
+    const { redirect, callback } = await this.browser((redirectUri) => {
+      for (const [key, value] of Object.entries({
+        client_id: authentication.client_id,
+        scope: authentication.scopes.join(" "),
+        response_type: "code",
+        ...(Platform.OS === "ios" ? {} : { prompt: "login" }),
+        state,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        redirect_uri: redirectUri,
+      }))
+        authorizationUrl.searchParams.set(key, value);
+      return authorizationUrl.href;
+    });
+    const url = new URL(callback);
+    const params = url.searchParams;
     if (
-      typeof deviceEndpoint !== 'string' ||
-      typeof tokenEndpoint !== 'string'
-    ) {
-      throw new Error('bridge_auth_device_flow_unavailable');
-    }
-    const deviceResponse = await this.fetchImpl(deviceEndpoint, {
-      method: 'POST',
+      callback.split("?")[0] !== redirect ||
+      url.hash ||
+      params.getAll("state").length !== 1 ||
+      params.get("state") !== state ||
+      params.has("error") ||
+      params.getAll("code").length !== 1 ||
+      !params.get("code") ||
+      (params.has("iss") &&
+        (params.getAll("iss").length !== 1 ||
+          params.get("iss") !== authentication.issuer))
+    )
+      throw new Error("bridge_auth_invalid_callback");
+    const response = await this.fetchImpl(tokenEndpoint, {
+      method: "POST",
       headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
       },
       body: formBody({
+        grant_type: "authorization_code",
+        code: params.get("code")!,
+        redirect_uri: redirect,
         client_id: authentication.client_id,
-        scope: authentication.scopes.join(' '),
+        code_verifier: verifier,
       }),
     });
-    if (!deviceResponse.ok) throw new Error('bridge_auth_device_start_failed');
-    const device = await readJson(deviceResponse);
-    if (
-      typeof device.device_code !== 'string' ||
-      typeof device.verification_uri !== 'string'
-    ) {
-      throw new Error('bridge_auth_invalid_device_response');
-    }
-    const verificationUrl =
-      typeof device.verification_uri_complete === 'string'
-        ? device.verification_uri_complete
-        : device.verification_uri;
-    await this.openUrl(verificationUrl);
-    const expiresAtMs =
-      Date.now() +
-      (typeof device.expires_in === 'number' ? device.expires_in : 600) * 1000;
-    let intervalMs =
-      (typeof device.interval === 'number' ? device.interval : 5) * 1000;
-
-    while (Date.now() < expiresAtMs) {
-      await this.sleep(intervalMs);
-      const tokenResponse = await this.fetchImpl(tokenEndpoint, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: formBody({
-          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-          device_code: device.device_code,
-          client_id: authentication.client_id,
-        }),
-      });
-      const payload = await readJson(tokenResponse);
-      if (!tokenResponse.ok) {
-        if (payload.error === 'authorization_pending') continue;
-        if (payload.error === 'slow_down') {
-          intervalMs += 5_000;
-          continue;
-        }
-        throw new Error(
-          typeof payload.error === 'string'
-            ? `bridge_auth_${payload.error}`
-            : 'bridge_auth_token_exchange_failed',
-        );
-      }
-      const credential = this.credentialFromResponse(
-        payload,
-        tokenEndpoint,
-        authentication.client_id,
-        authentication.issuer,
-      );
-      await this.store.write(profileId(descriptor), credential);
-      return credential.accessToken;
-    }
-    throw new Error('bridge_auth_device_code_expired');
+    if (!response.ok) throw new Error("bridge_auth_token_exchange_failed");
+    const credential = this.credentialFromResponse(
+      await readJson(response),
+      tokenEndpoint,
+      authentication.client_id,
+      authentication.issuer
+    );
+    await this.store.write(profileId(descriptor), credential);
+    return credential.accessToken;
   }
 
   async logout(bridgeUrl: string): Promise<void> {
@@ -249,16 +250,16 @@ export class MobileBridgeAuthManager {
 
   private async refresh(
     profile: string,
-    credential: StoredBridgeCredential,
+    credential: StoredBridgeCredential
   ): Promise<string | null> {
     const response = await this.fetchImpl(credential.tokenEndpoint, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
       },
       body: formBody({
-        grant_type: 'refresh_token',
+        grant_type: "refresh_token",
         refresh_token: credential.refreshToken,
         client_id: credential.clientId,
       }),
@@ -273,7 +274,7 @@ export class MobileBridgeAuthManager {
       credential.tokenEndpoint,
       credential.clientId,
       credential.issuer,
-      credential.refreshToken,
+      credential.refreshToken
     );
     await this.store.write(profile, refreshed);
     return refreshed.accessToken;
@@ -284,22 +285,19 @@ export class MobileBridgeAuthManager {
     tokenEndpoint: string,
     clientId: string,
     issuer: string,
-    previousRefreshToken?: string,
+    previousRefreshToken?: string
   ): StoredBridgeCredential {
     const accessToken = payload.access_token;
     const refreshToken = payload.refresh_token ?? previousRefreshToken;
-    if (
-      typeof accessToken !== 'string' ||
-      typeof refreshToken !== 'string'
-    ) {
-      throw new Error('bridge_auth_token_response_incomplete');
+    if (typeof accessToken !== "string" || typeof refreshToken !== "string") {
+      throw new Error("bridge_auth_token_response_incomplete");
     }
     return {
       accessToken,
       refreshToken,
       expiresAtMs:
         Date.now() +
-        (typeof payload.expires_in === 'number' ? payload.expires_in : 600) *
+        (typeof payload.expires_in === "number" ? payload.expires_in : 600) *
           1000,
       tokenEndpoint,
       clientId,

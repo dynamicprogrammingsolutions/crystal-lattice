@@ -16,6 +16,10 @@ Current implementation:
 - refresh and logout
 - application-level login/status/logout actions for desktop delegation
 
+For a private HTTPS issuer, set `REQUESTS_CA_BUNDLE` in the server process to a
+trusted PEM CA bundle. Verification remains enabled. This affects provider
+HTTP requests, not trust settings on the phone.
+
 Browser/PKCE application-level login, mobile-owned credentials, Authentik
 deployment, and hosted provider acceptance remain part of Task 175 follow-up.
 

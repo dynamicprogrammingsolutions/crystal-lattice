@@ -245,6 +245,7 @@ class BridgeClient:
         await self._cancel_inflight_http_tasks()
         ws = self._ws
         self._ws = None
+        self._registered = False
         if ws is None:
             return
         try:
@@ -459,6 +460,13 @@ class BridgeClient:
                     self._handle_http_request_v2_cancel(payload)
                 elif event == "superseded":
                     await self._handle_superseded(payload)
+                    break
+                elif (
+                    event in ("phx_close", "phx_error")
+                    and data.get("topic") == f"server:{self.config.server_id}"
+                ):
+                    # Phoenix can close the channel at token expiry and keep
+                    # the socket open. Reconnect with a fresh join credential.
                     break
                 elif event == "phx_reply":
                     # Replies are handled synchronously where needed.

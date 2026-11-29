@@ -75,7 +75,7 @@ def _request_json(
         headers={"Accept": "application/json"},
         timeout=timeout,
         allow_redirects=False,
-        verify=certifi.where(),
+        verify=os.environ.get("REQUESTS_CA_BUNDLE") or certifi.where(),
     )
     if response.status_code < 200 or response.status_code >= 300:
         error = None
@@ -400,7 +400,7 @@ class BridgeAuthAppPlugin:
             headers={"Accept": "application/json"},
             timeout=_DEFAULT_TIMEOUT_SECONDS,
             allow_redirects=False,
-            verify=certifi.where(),
+            verify=os.environ.get("REQUESTS_CA_BUNDLE") or certifi.where(),
         )
         payload = response.json() if response.content else {}
         payload = payload if isinstance(payload, dict) else {}

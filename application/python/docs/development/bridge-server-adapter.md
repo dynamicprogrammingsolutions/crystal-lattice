@@ -95,6 +95,8 @@ authorization through `crystal-lattice auth login bridge`, stores refresh
 credentials privately, and registers a process-local access-token provider.
 Desktop application actions invoke the same plugin, so desktop-initiated login
 authenticates the local server without copying its refresh token.
+When the bridge closes the server's Phoenix channel at token expiry, the
+adapter reconnects and obtains a fresh access token before registering again.
 
 FastAPI startup does not inspect ambient `BRIDGE_*`, `BONJOUR_*`,
 `ENABLE_BONJOUR`, `SERVER_HOST`, `SERVER_PORT`, or `PORT` values. This is an

@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pytest
+
 from agent_terminal_app import bridge_client as bridge_mod
 
 
@@ -85,3 +87,53 @@ def test_join_rejection_fails_before_registration() -> None:
         assert str(exc) == "bridge_channel_join_failed:authentication_required"
     else:
         raise AssertionError("join rejection should raise")
+
+
+@pytest.mark.parametrize("event", ["phx_close", "phx_error"])
+def test_server_channel_close_reconnects_with_fresh_token(monkeypatch, event) -> None:
+    class ChannelSocket(_JoinWebSocket):
+        closed = False
+
+        async def close(self):
+            self.closed = True
+
+        async def __aiter__(self):
+            yield json.dumps({"topic": "server:elsewhere", "event": event})
+            yield json.dumps({"topic": "server:server-1", "event": event})
+            # The transport can stay open after Phoenix closes the channel.
+            await asyncio.Future()
+
+    first, second = ChannelSocket(), ChannelSocket()
+    sockets = iter((first, second))
+    access_tokens = iter(("first-token", "refreshed-token"))
+    client = bridge_mod.BridgeClient(
+        _config(access_token_provider=lambda: next(access_tokens), local_guard=False),
+        test_mode=True,
+    )
+
+    async def scenario():
+        async def connect(*args, **kwargs):
+            socket = next(sockets)
+            if socket is second:
+                assert first.closed
+                assert not client._registered
+            return socket
+
+        monkeypatch.setattr(bridge_mod.websockets, "connect", connect)
+        task = asyncio.create_task(client.run())
+
+        async def wait_for_registration():
+            while len(second.sent) < 2:
+                await asyncio.sleep(0.01)
+
+        try:
+            await asyncio.wait_for(wait_for_registration(), timeout=4)
+            assert json.loads(first.sent[0])["payload"]["access_token"] == "first-token"
+            assert json.loads(second.sent[0])["payload"]["access_token"] == "refreshed-token"
+            assert json.loads(second.sent[1])["event"] == "register"
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(scenario())

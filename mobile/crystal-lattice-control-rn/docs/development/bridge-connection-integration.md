@@ -27,11 +27,18 @@ bridge endpoints. Home's Connections actions include **Bridge login**, which
 can run before any server connection.
 
 The app reads the bridge's public authentication descriptor. For OIDC bridges,
-the first implementation starts device authorization and opens the
-Authentik-hosted source chooser, where the selected hosted deployment offers
-Apple and Google. Access/refresh tokens are keyed by issuer and public client
+global login opens the issuer in the system browser with Authorization Code +
+PKCE (S256). On iOS, the system authentication session receives
+`crystal-lattice://bridge-auth/callback`. This lets the user switch apps
+without depending on a localhost listener. Android receives the same URI
+through its application handler. State and verifier live only in
+memory; after process death start login again. The hosted page can use an
+invited local account without Apple or Google configured. Access/refresh tokens are keyed by issuer and public client
 ID; refresh credentials are stored with `react-native-keychain` in iOS
 Keychain/Android Keystore-backed storage rather than AsyncStorage.
+Bridge Logout clears the app's saved credential. On iOS each interactive
+bridge login uses a private browser session to show the account form again.
+Android asks the issuer to reauthenticate when it opens the system browser.
 
 Bridge transports receive only an async short-lived access-token provider.
 Account tokens remain separate from saved pairing/connection credentials and

@@ -325,6 +325,19 @@ operator commands only after exercising the corresponding guide.
      path: callback, token exchange, registration, discovery and proxy. Record
      native results separately from issuer fixtures. Cover cancellation, wrong
      state, relaunch, refresh, logout/switch and additional bridge profiles.
+   - **Human test after step 7 — physical iPhone on the LAN.** Run disposable
+     Authentik and bridge services on the developer machine. Keep Compose on
+     loopback behind a LAN-only HTTPS reverse proxy. Use bridge and issuer names
+     resolvable on the phone, host and relevant containers; the issuer URL and
+     TLS trust must agree across all three. Do not disable certificate checks.
+     Register a test server under the invited local account, with pairing disabled.
+     Give the tester the LAN bridge URL and a signed build containing the PKCE
+     changes. Add the bridge without connecting to a server; complete global
+     login in the system browser, switch apps once to copy the password, and
+     return through the system session's app-URI callback,
+     select the owned server and open a session without a six-digit code.
+     Record the device/build and result, not credentials. This needs neither
+     AWS nor social providers and does not replace step 12's public-domain test.
 8. **CloudFormation user-path readiness**
    - Reconcile the EC2/Fargate templates and scripts with the implemented
      access profiles. Authenticated public endpoints require TLS. Exercise static-token pairing and OIDC on applicable profiles.
@@ -620,7 +633,8 @@ are known. Each test stays open until the tester confirms its outcome.
 - [x] **Step 7:** Add global mobile login, default/additional bridge accounts, secure
   device-flow storage, and pairing-aware connection UX.
 - [x] **Step 7:** Implement global mobile bridge PKCE callback follow-up locally.
-- [ ] **Step 7:** Verify real local Authentik callback login. Signed physical-device acceptance is tracked separately in step 12.
+- [x] **Step 7:** Verify real local Authentik callback login. The LAN and public-domain human tests are tracked separately.
+- [x] **Human test · after step 7, physical iPhone on local Wi-Fi:** Complete global login against the LAN Authentik/bridge, return to the signed app, and open an owned server session without a pairing code. Retest on the public domains in step 12.
 - [ ] **Step 8:** Harden and test the EC2/Fargate CloudFormation authentication/profile
   parameters, fresh-user smoke path, secret boundary, and deployment docs.
 
@@ -801,3 +815,43 @@ are known. Each test stays open until the tester confirms its outcome.
   verified exclusion of a tracked fixture secret and untracked files. This
   is an archive test, not a live CloudFormation test. Provider and hosted checks
   remain open. The callback and packaging follow-ups are not in `17b8cb2e`.
+- Step 7 LAN handoff: a disposable Authentik/bridge and loopback Python server
+  are running in the ignored `.crystal/step7-lan/` workspace. A non-admin
+  group-enabled user completed Authentik password authentication and a real
+  S256 code exchange via the flow executor (not the iPhone UI). The production
+  SDK discovered its owned server, authorized without a six-digit code, and
+  proxied hello and session list/create. A forced-expired server credential
+  refreshed with TLS verification using the lab CA; the plugin now honors
+  `REQUESTS_CA_BUNDLE` for this case. Focused plugin tests: 2 passed. A signed
+  device build was built and verified, not installed. Keep mobile callback and
+  human iPhone checkboxes open until the actual device result is recorded.
+- During the first iPhone trial, the tester saw a connection error after
+  switching apps to copy the password. The second attempt showed an empty
+  server list. The lab bridge reported zero active servers. Restarting the
+  disposable server restored registration, and the production SDK again listed
+  and created sessions over the bridge. The cause of the server disconnect
+  is open. iOS bridge login now uses the system authentication session's
+  app-URI callback, removing the loopback listener from that flow. Real
+  Authentik accepted the app URI and exchanged a PKCE code. Eight focused JS
+  tests and TypeScript passed, and the updated signed iPhone build verified.
+  The physical retest still needs the app switch and a successful session open.
+- The next iPhone trial exposed two behaviors. A browser SSO session survived
+  local credential deletion, and a Phoenix channel closed at access-token
+  expiry while the server's WebSocket stayed open. Interactive login now
+  requests OIDC reauthentication. The server adapter reconnects and obtains
+  a fresh token on server-channel close or error. Real Authentik requested
+  credentials with an existing browser session, and the LAN server refreshed
+  and registered again after its real access token expired. The mobile and
+  server regression tests, bridge integration test and signed build passed.
+  The updated physical-device walkthrough is pending.
+- The iPhone tester confirmed server discovery and connection. On repeated
+  logout/login cycles the issuer accepted `prompt=login` but immediately issued
+  codes using the shared browser session. The earlier one-cycle test missed
+  this. Global Bridge Login now explicitly opens authentication on the selected
+  bridge. iOS requests a private system browser session for each interaction.
+  Three consecutive local Authentik PKCE exchanges using separate cookie jars
+  each required username and password. TypeScript and 25 focused tests passed,
+  including two logout/login cycles from Home. The signed iPhone build verified.
+  The owner subsequently confirmed repeated interactive sign-in works on the
+  physical iPhone. This completes the Step 7 LAN acceptance. The hosted
+  desktop, iOS and Android walkthrough remains scheduled for Step 12.

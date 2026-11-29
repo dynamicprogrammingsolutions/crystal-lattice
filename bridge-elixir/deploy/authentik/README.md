@@ -30,6 +30,12 @@ docker compose --env-file .env.example -f compose.yml config
 
 Starting, stopping, or changing a hosted deployment requires explicit approval.
 
+Global mobile login uses the `crystal-lattice://bridge-auth/callback` URI on
+iOS and Android. The blueprint also registers the earlier loopback addresses
+(`localhost:1455` and `localhost:1457`, path `/auth/callback`) for build
+compatibility. Register each URI as an exact match.
+Terminal and desktop-delegated server login can use the device grant.
+
 ## Authentik administration checkpoint
 
 Before client testing, configure:
@@ -43,7 +49,7 @@ The provider-owner checkpoint must still:
 
 1. Verify that `BRIDGE_OIDC_CLIENT_ID` and `BRIDGE_OIDC_AUDIENCE` both match
    the public Authentik client ID.
-2. Review the localhost browser callback registrations.
+2. Review the exact browser callback registrations.
 3. Create an invitation through the generated enrollment flow or manually add
    a trusted social-login user to `bridge-users`.
 4. Configure Apple and Google. Copy

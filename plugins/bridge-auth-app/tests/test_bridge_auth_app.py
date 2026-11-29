@@ -33,7 +33,11 @@ def test_device_login_persists_credentials_and_supplies_bridge_token(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
+    ca_bundle = str(tmp_path / "private-lan-ca.pem")
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", ca_bundle)
+
     def request(method: str, url: str, **kwargs):
+        assert kwargs["verify"] == ca_bundle
         _ = kwargs
         if url == "https://bridge.example/bridge/v1/authentication":
             return _Response(
