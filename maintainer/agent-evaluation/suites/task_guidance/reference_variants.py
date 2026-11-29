@@ -14,14 +14,6 @@ from typing import Mapping
 
 _PLAN_HEADINGS = ("## Execution plan", "## Draft implementation plan")
 
-# Declared variant -> fixture filename, while the reference source is
-# still the hand-authored handoff fixture set (until reference-creation
-# replaces it).
-FIXTURE_VARIANT: dict[str, str] = {
-    "with-plan": "retain",
-    "incomplete": "incomplete",
-}
-
 # Historical record variant -> declared variant: records written before
 # the stage revision keep their old variant token; freezing normalizes
 # them onto the current vocabulary so old artifacts re-freeze cleanly.
@@ -61,12 +53,27 @@ def strip_execution_plan(text: str) -> str:
 
 
 def gut_requirements(text: str) -> str:
-    """Blank the requirements checklist, leaving headings and details."""
+    """Blank the requirements checklist, leaving headings and details.
+
+    Checklist items can wrap across lines; the whole item (bullet plus
+    its continuation lines) is removed so no residue stays behind.
+    """
     lines = text.splitlines(keepends=True)
     out: list[str] = []
     gutting = False
+    skipping_item = False
     for line in lines:
         stripped = line.strip()
+        if gutting and skipping_item:
+            # Continuation lines of one checklist item: indented, not a
+            # new item, heading, or blank line.
+            if (
+                line.startswith((" ", "\t"))
+                and stripped
+                and not stripped.startswith(("- ", "#"))
+            ):
+                continue
+            skipping_item = False
         if stripped == "## Requirements checklist":
             out.append(line)
             gutting = True
@@ -75,7 +82,9 @@ def gut_requirements(text: str) -> str:
             if stripped.startswith("#"):
                 gutting = False
             elif stripped.startswith("- ["):
-                out.append("- [ ] *(removed for the negative control)*\n")
+                if not skipping_item:
+                    out.append("- [ ] *(removed for the negative control)*\n")
+                skipping_item = True
                 continue
         out.append(line)
     return "".join(out)

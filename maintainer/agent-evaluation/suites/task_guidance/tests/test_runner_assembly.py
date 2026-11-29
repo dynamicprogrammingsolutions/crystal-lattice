@@ -95,12 +95,12 @@ def test_handoff_plan_identity_includes_the_variant() -> None:
         "reasoning_effort": "high",
         "workspace_fingerprint": {"fixture": "v5"},
     }
-    retain = handoff_plan_identity(variant="retain", **base)
-    omit = handoff_plan_identity(variant="omit", **base)
+    with_plan = handoff_plan_identity(variant="with-plan", **base)
+    incomplete = handoff_plan_identity(variant="incomplete", **base)
 
-    assert retain != omit
-    assert retain == handoff_plan_identity(variant="retain", **base)
-    assert retain.startswith("task-guidance:")
+    assert with_plan != incomplete
+    assert with_plan == handoff_plan_identity(variant="with-plan", **base)
+    assert with_plan.startswith("task-guidance:")
 
 
 def test_planning_session_identity_includes_the_variant() -> None:
@@ -263,18 +263,18 @@ def test_stage_runs_compose_layer_identities_and_pass_execution_options(
 
         handoff_factory = CanonicalHandoffWorkspaceFactory(
             scenario=SCENARIO,
-            variant="retain",
+            variant="with-plan",
             bundle=selected_bundle(),
         )
         harness.run_plan_from_handoff(
             scenario=SCENARIO,
-            variant="retain",
+            variant="with-plan",
             reasoning_effort="max",
         )
         assert captured[1]["identity"] == handoff_plan_identity(
             agent_name="glm",
             scenario=SCENARIO,
-            variant="retain",
+            variant="with-plan",
             reasoning_effort="max",
             workspace_fingerprint=handoff_factory.fingerprint(),
         )

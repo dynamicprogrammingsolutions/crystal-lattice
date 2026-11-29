@@ -477,8 +477,50 @@ def test_handoff_loader_returns_every_subject_kind(tmp_path: Path) -> None:
         STAGES["same-agent-plan"].record,
         {
             **_plan_record(variant="generated-task", marker="same"),
+            # glm cells run the thinking dimension; this sample is the
+            # preserve variant of the one-shot subject cell.
+            "thinking": "preserve",
             "task_creation_tool_metrics": {"total": 5},
             "continuation_tool_metrics": {"total": 1},
+        },
+    )
+    # The from-plan parity runs: preserve and strip are samples of the
+    # same from-plan subject cells.
+    for run_id, thinking in (
+        ("same-from-plan-preserve", "preserve"),
+        ("same-from-plan-strip", "strip"),
+    ):
+        _write_run_record(
+            tmp_path,
+            "glm",
+            run_id,
+            STAGES["same-agent-plan"].record,
+            {
+                **_plan_record(variant="generated-task", marker=thinking),
+                "thinking": thinking,
+                "source": "from-plan",
+                "planning_variant": "guided",
+                "task_creation_tool_metrics": {"total": 5},
+                "continuation_tool_metrics": {"total": 1},
+            },
+        )
+    _write_run_record(
+        tmp_path,
+        "glm",
+        "fresh-run",
+        STAGES["fresh-agent-plan"].record,
+        _plan_record(variant="generated-file", marker="fresh"),
+    )
+    _write_run_record(
+        tmp_path,
+        "glm",
+        "fresh-from-plan-run",
+        STAGES["fresh-agent-plan"].record,
+        {
+            **_plan_record(variant="generated-file", marker="from-plan"),
+            "thinking": "preserve",
+            "source": "from-plan",
+            "planning_variant": "guided",
         },
     )
     _write_run_record(
@@ -503,9 +545,13 @@ def test_handoff_loader_returns_every_subject_kind(tmp_path: Path) -> None:
     assert observed == [
         ("fresh-agent", "with-plan", "glm", "max"),
         ("same-agent", "generated-task", "glm", "max"),
+        ("same-agent", "from-plan-task", "glm", "max"),
+        ("same-agent", "from-plan-task", "glm", "max"),
+        ("fresh-agent", "generated-file", "glm", "max"),
+        ("fresh-agent", "from-plan-file", "glm", "max"),
         ("fresh-agent", "incomplete", "glm", "max"),
     ]
-    control = subjects[2]
+    control = subjects[-1]
     assert control.record["response"] == "plan response control"
 
 

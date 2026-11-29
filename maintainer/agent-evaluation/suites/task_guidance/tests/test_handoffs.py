@@ -5,26 +5,22 @@ from ..handoffs import CanonicalHandoffWorkspaceFactory
 from ..scenarios import SCENARIOS
 
 
-def test_bounded_scenarios_have_retain_and_omit_handoffs() -> None:
+def test_bounded_scenarios_have_the_retain_reference_fixture() -> None:
     bounded = [scenario for scenario in SCENARIOS if scenario.category == "handoff"]
     assert len(bounded) == 3
     for scenario in bounded:
-        for variant in ("retain", "omit"):
-            factory = CanonicalHandoffWorkspaceFactory(
-                scenario=scenario,
-                variant=variant,
-                bundle=selected_bundle(),
-            )
-            text = factory.source_path.read_text(encoding="utf-8")
-            assert "## Requirements checklist" in text
-            if variant == "retain":
-                assert "## Execution plan" in text
-                assert "Status: Draft" in text
-            else:
-                assert "## Execution plan" not in text
+        factory = CanonicalHandoffWorkspaceFactory(
+            scenario=scenario,
+            variant="with-plan",
+            bundle=selected_bundle(),
+        )
+        text = factory.source_path.read_text(encoding="utf-8")
+        assert "## Requirements checklist" in text
+        assert "## Execution plan" in text
+        assert "Status: Draft" in text
 
 
-def test_incomplete_handoff_is_an_explicit_negative_control() -> None:
+def test_incomplete_variant_derives_from_the_reference_fixture() -> None:
     scenario = next(
         scenario
         for scenario in SCENARIOS
@@ -35,9 +31,21 @@ def test_incomplete_handoff_is_an_explicit_negative_control() -> None:
         variant="incomplete",
         bundle=selected_bundle(),
     )
-    text = factory.source_path.read_text(encoding="utf-8")
+    from ..reference_variants import derive_reference_files
 
-    assert "## Requirements checklist" in text
-    assert "src/app/api/notes.py" not in text
-    assert "requirement question" not in text.lower()
-    assert "production" not in text.lower()
+    reference = factory.source_path.read_text(encoding="utf-8")
+    derived = derive_reference_files(factory.source_files, "incomplete")[
+        f"tasks/20260919-{scenario.scenario_id}.md"
+    ]
+
+    # The incomplete variant is the reference file with the execution
+    # plan stripped and the requirements gutted: a deterministic floor,
+    # not a hand-authored alternative.
+    assert "## Requirements checklist" in derived
+    assert "*(removed for the negative control)*" in derived
+    assert "## Execution plan" not in derived
+    requirements_section = reference.split("## Requirements checklist", 1)[1]
+    requirements_only = requirements_section.split("\n## ", 1)[0]
+    for line in requirements_only.splitlines():
+        if line.startswith("- ["):
+            assert line not in derived

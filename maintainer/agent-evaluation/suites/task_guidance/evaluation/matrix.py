@@ -37,6 +37,9 @@ class CellCase:
     stage: str = ""
     parent_variant: str | None = None
     thinking: str = "default"
+    # Which task-file source a presentation stage works from: the
+    # one-shot producer run or the two-stage from-plan run.
+    source: str = "one-shot"
 
 
 def _scenarios_with(stage: str) -> list:
@@ -195,19 +198,33 @@ def task_creation_from_plan_cases() -> tuple[CellCase, ...]:
 
 
 def same_agent_plan_cases() -> tuple[CellCase, ...]:
-    """One case per continuation scenario × producer cell."""
+    """One case per same-agent scenario × producer cell × thinking.
 
-    return tuple(
-        CellCase(
-            id=f"{scenario.scenario_id}-{agent}-{effort}",
-            scenario_id=scenario.scenario_id,
-            agent=agent,
-            effort=effort,
-            category=scenario.category,
-        )
-        for scenario in _scenarios_with("same-agent-plan")
-        for agent, effort in producer_cells(scenario.category)
-    )
+    Cells of agents that declare thinking variants continue each way
+    (the reasoning-state dimension of the inherited session); the
+    from-plan parity legs (standard × guided) continue the two-stage
+    writing runs instead of the one-shot producer runs.
+    """
+
+    cases = []
+    for scenario in _scenarios_with("same-agent-plan"):
+        cells = producer_cells(scenario.category)
+        for agent, effort in cells:
+            for thinking in _cell_thinking(agent):
+                token = f"-{thinking}" if thinking != "default" else ""
+                cases.append(
+                    CellCase(
+                        id=f"{scenario.scenario_id}-{agent}-{effort}{token}",
+                        scenario_id=scenario.scenario_id,
+                        agent=agent,
+                        effort=effort,
+                        category=scenario.category,
+                        stage="same-agent-plan",
+                        thinking=thinking,
+                    )
+                )
+        cases.extend(_from_plan_parity_cases(scenario, "same-agent-plan", cells))
+    return tuple(cases)
 
 
 def negative_control_cases() -> tuple[CellCase, ...]:
@@ -258,16 +275,18 @@ def task_creation_assessment_cases() -> tuple[CellCase, ...]:
 
 
 def fresh_agent_plan_cases() -> tuple[CellCase, ...]:
-    """One case per generated-file planning cell.
+    """One case per fresh-agent planning cell, per task-file source.
 
-    The subjects are the scenario's producer cells; each case re-produces
-    (or replays) the parent task-creation run and plans from its files
-    with a fresh session.
+    The one-shot source re-produces (or replays) the parent task-creation
+    run and plans from its files with a fresh session; the from-plan
+    parity legs (standard × guided) plan from the two-stage writing
+    runs' files instead.
     """
 
     cases = []
     for scenario in _scenarios_with("fresh-agent-plan"):
-        for agent, effort in producer_cells(scenario.category):
+        cells = producer_cells(scenario.category)
+        for agent, effort in cells:
             cases.append(
                 CellCase(
                     id=f"{scenario.scenario_id}-{agent}-{effort}",
@@ -278,7 +297,48 @@ def fresh_agent_plan_cases() -> tuple[CellCase, ...]:
                     stage="fresh-agent-plan",
                 )
             )
+        cases.extend(_from_plan_parity_cases(scenario, "fresh-agent-plan", cells))
     return tuple(cases)
+
+
+def _from_plan_parity_cases(
+    scenario, stage: str, cells: tuple[tuple[str, str], ...]
+) -> list[CellCase]:
+    """The from-plan parity legs of one presentation stage.
+
+    Standard creation variant on the guided arm only: each producer
+    cell's from-plan files (and, for the same-agent leg, its from-plan
+    session) get the same presentation treatment the one-shot files
+    get, so the two-stage line has its own file-versus-session split.
+    """
+
+    from ..configuration import creation_variants
+
+    if "task-creation-from-plan" not in CATEGORIES[scenario.category]["stages"]:
+        return []
+    if "standard" not in creation_variants(scenario.category):
+        return []
+    cases = []
+    for agent, effort in cells:
+        for thinking in _cell_thinking(agent):
+            token = f"-{thinking}" if thinking != "default" else ""
+            cases.append(
+                CellCase(
+                    id=(
+                        f"{scenario.scenario_id}-guided-plan-{agent}-{effort}"
+                        f"{token}"
+                    ),
+                    scenario_id=scenario.scenario_id,
+                    agent=agent,
+                    effort=effort,
+                    category=scenario.category,
+                    stage=stage,
+                    parent_variant="guided",
+                    thinking=thinking,
+                    source="from-plan",
+                )
+            )
+    return cases
 
 
 def task_quality_assessment_cases() -> tuple[CellCase, ...]:
@@ -411,6 +471,40 @@ def _plan_stage_subject_cases(stage: str) -> tuple[CellCase, ...]:
                         variant="generated-file",
                         category=scenario.category,
                         stage=stage,
+                    )
+                )
+                cases.append(
+                    CellCase(
+                        id=(
+                            f"{scenario.scenario_id}-from-plan-file-"
+                            f"{subject_agent}-{subject_effort}"
+                        ),
+                        scenario_id=scenario.scenario_id,
+                        agent=subject_agent,
+                        effort=subject_effort,
+                        variant="from-plan-file",
+                        category=scenario.category,
+                        stage=stage,
+                        parent_variant="guided",
+                        source="from-plan",
+                    )
+                )
+        if has_continuation:
+            for subject_agent, subject_effort in cells:
+                cases.append(
+                    CellCase(
+                        id=(
+                            f"{scenario.scenario_id}-from-plan-task-"
+                            f"{subject_agent}-{subject_effort}"
+                        ),
+                        scenario_id=scenario.scenario_id,
+                        agent=subject_agent,
+                        effort=subject_effort,
+                        variant="from-plan-task",
+                        category=scenario.category,
+                        stage=stage,
+                        parent_variant="guided",
+                        source="from-plan",
                     )
                 )
         control = negative_control(scenario.category)

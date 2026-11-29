@@ -568,15 +568,18 @@ def _scenario_export_files(
             assert control is not None
             variants.append(control["variant"])
         for variant in variants:
-            source = CanonicalHandoffWorkspaceFactory(
+            factory = CanonicalHandoffWorkspaceFactory(
                 scenario=scenario, variant=variant, bundle=bundle
-            ).source_path
-            files.append(
-                (
-                    f"{scenario_id}/handoffs/{normalize_variant(variant)}.md",
-                    source.read_text(encoding="utf-8"),
-                )
             )
+            content = derive_reference_files(factory.source_files, variant)
+            for relative, text in sorted(content.items()):
+                name = Path(relative).name
+                files.append(
+                    (
+                        f"{scenario_id}/handoffs/{name}",
+                        text,
+                    )
+                )
     files.append(
         (
             f"{scenario_id}/task-creation/input.md",
@@ -1917,15 +1920,16 @@ def _collect_cell(
         reconstruct_stage=reconstruct,
     )
 
+    same_agent_records = [
+        record
+        for record in _frozen_group(frozen, "same_agent_records")
+        if isinstance(record, Mapping)
+        and (record.get("source") or "one-shot") == "one-shot"
+    ]
     _collect_group(
         KIND_SAME_AGENT,
         _stage_entries(
-            _find_all(
-                _frozen_group(frozen, "same_agent_records"),
-                scenario_id,
-                profile,
-                effort,
-            ),
+            _find_all(same_agent_records, scenario_id, profile, effort),
             f"same_agent_records:{scenario_id}:{profile}:{effort}",
         ),
         stage_dir="same-agent",
@@ -1958,15 +1962,18 @@ def _collect_cell(
         reconstruct_stage=False,
     )
 
+    fresh_one_shot = [
+        record
+        for record in _frozen_group(
+            frozen, "fresh_agent_records", "generated_plan_records"
+        )
+        if isinstance(record, Mapping)
+        and (record.get("source") or "one-shot") == "one-shot"
+    ]
     _collect_group(
         KIND_FRESH_AGENT,
         _stage_entries(
-            _find_all(
-                _frozen_group(frozen, "fresh_agent_records", "generated_plan_records"),
-                scenario_id,
-                profile,
-                effort,
-            ),
+            _find_all(fresh_one_shot, scenario_id, profile, effort),
             f"fresh_agent_records:{scenario_id}:{profile}:{effort}",
         ),
         stage_dir="fresh-agent",
@@ -1977,6 +1984,51 @@ def _collect_cell(
         ),
         reconstruct_stage=reconstruct,
     )
+
+    # The from-plan parity legs of the presentation stages: the same
+    # agent continues the from-plan writing run, and a fresh agent
+    # reads its files; both land inside the from-plan arm's subtree.
+    parity_same = [
+        record
+        for record in _frozen_group(frozen, "same_agent_records")
+        if isinstance(record, Mapping)
+        and (record.get("source") or "one-shot") == "from-plan"
+        and record.get("scenario_id") == scenario_id
+    ]
+    parity_fresh = [
+        record
+        for record in _frozen_group(frozen, "fresh_agent_records")
+        if isinstance(record, Mapping)
+        and (record.get("source") or "one-shot") == "from-plan"
+        and record.get("scenario_id") == scenario_id
+    ]
+    for records, kind, stage in (
+        (parity_same, KIND_SAME_AGENT, "same-agent"),
+        (parity_fresh, KIND_FRESH_AGENT, "fresh-agent"),
+    ):
+        arm_records = [
+            record
+            for record in records
+            if (record.get("producer") or {}).get("profile") == profile
+            and (record.get("producer") or {}).get("reasoning_effort") == effort
+        ]
+        if not arm_records:
+            continue
+        arm = str(arm_records[0].get("planning_variant") or "guided")
+        _collect_group(
+            kind,
+            _stage_entries(
+                arm_records,
+                f"parity_{stage}:{scenario_id}:{arm}:{profile}:{effort}",
+            ),
+            stage_dir=f"from-plan/{arm}/{stage}",
+            factory_of=lambda record: TaskGuidanceWorkspaceFactory(
+                scenario=scenario, bundle=bundle
+            ),
+            lineage=True,
+            reconstruct_stage=False,
+            inherited_instructions=(planning_instructions or {}).get(arm),
+        )
 
     from_plan_records = [
         record
@@ -3851,6 +3903,8 @@ def _handoff_stage_dir(*, variant: Any, stage: Any) -> str | None:
         "incomplete": "control",
         "generated-task": "same-agent",
         "generated-file": "fresh-agent",
+        "from-plan-task": "from-plan/guided/same-agent",
+        "from-plan-file": "from-plan/guided/fresh-agent",
     }.get(variant)
 
 

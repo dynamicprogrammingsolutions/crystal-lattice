@@ -102,12 +102,19 @@ def handoff_cell_identity(value: Mapping[str, Any]) -> str:
 
 
 def continuation_cell_identity(value: Mapping[str, Any]) -> str:
-    """The cell identity of one continuation record."""
+    """The cell identity of one same-agent-plan or fresh-agent record.
+
+    The reasoning-state variant and the task-file source are part of the
+    cell; historical records without them keep the default tokens.
+    """
 
     producer = value.get("producer") or {}
+    thinking = value.get("thinking")
+    token = "" if thinking in (None, "default") else f":{thinking}"
+    source = value.get("source") or "one-shot"
     return (
-        f"{value.get('scenario_id')}:{producer.get('profile')}:"
-        f"{producer.get('reasoning_effort')}"
+        f"{value.get('scenario_id')}:{source}:{producer.get('profile')}:"
+        f"{producer.get('reasoning_effort')}{token}"
     )
 
 

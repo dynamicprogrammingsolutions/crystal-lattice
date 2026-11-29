@@ -1031,6 +1031,97 @@ def test_collect_renders_each_handoff_variant_of_one_subject(
     assert "(generated-task, same-agent)" in results
 
 
+def test_collect_packages_from_plan_parity_legs(tmp_path: Path) -> None:
+    """The from-plan parity legs land inside the from-plan arm subtree.
+
+    The same-agent continuation of the writing run and the fresh-agent
+    read of its files package under ``from-plan/<arm>/`` with their
+    responses rendered from the recorded runs.
+    """
+
+    paths = _build_synthetic_evaluation(tmp_path)
+    parity_same = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "thinking": "preserve",
+        "source": "from-plan",
+        "planning_variant": "guided",
+        "valid": True,
+        "run_id": "synthetic-parity-same",
+        "producer": {
+            "profile": "glm",
+            "model": "glm-5.3-flash",
+            "reasoning_effort": "max",
+        },
+        "task_files": {"tasks/20260101-pagination.md": "# Pagination\n\nOne.\n"},
+        "response": "Continued planning from the from-plan run.",
+        "task_creation_tool_metrics": {"total": 4},
+        "continuation_tool_metrics": {"total": 1},
+    }
+    parity_fresh = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "source": "from-plan",
+        "planning_variant": "guided",
+        "valid": True,
+        "run_id": "synthetic-parity-fresh",
+        "producer": {
+            "profile": "glm",
+            "model": "glm-5.3-flash",
+            "reasoning_effort": "max",
+        },
+        "task_files": {"tasks/20260101-pagination.md": "# Pagination\n\nOne.\n"},
+        "response": "Planned from the from-plan files.",
+        "task_creation_tool_metrics": {"total": 4},
+        "planning_tool_metrics": {"total": 2},
+    }
+    for record, name in (
+        (parity_same, "task-guidance-same-agent-plan.json"),
+        (parity_fresh, "task-guidance-generated-plan.json"),
+    ):
+        _write_run(
+            paths["artifact_root"],
+            run_id=record["run_id"],
+            record_name=name,
+            record=record,
+            session=_session(
+                f"/tmp/synthetic-task-guidance/{record['run_id']}/workspace",
+                prompt="Present the plan.",
+                response=record["response"],
+                compiled=None,
+                run_id=record["run_id"],
+            ),
+        )
+    frozen = json.loads(Path(paths["frozen_path"]).read_text(encoding="utf-8"))
+    frozen["same_agent_records"] = [parity_same]
+    frozen["fresh_agent_records"] = [parity_fresh]
+    Path(paths["frozen_path"]).write_text(
+        json.dumps(frozen, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    package_dir = tmp_path / "package"
+    collect(
+        package_dir=package_dir,
+        artifact_root=paths["artifact_root"],
+        frozen_path=paths["frozen_path"],
+        cells=list(SYNTHETIC_CELLS),
+        bundle=DEFAULT_BUNDLE,
+    )
+    for stage in ("same-agent", "fresh-agent"):
+        page = (
+            package_dir
+            / f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/from-plan/guided/{stage}/s0/session.md"
+        )
+        assert page.is_file(), page
+        assert "Continued planning" in (
+            package_dir
+            / f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/from-plan/guided/same-agent/s0/session.md"
+        ).read_text(encoding="utf-8")
+        assert "Planned from the from-plan files" in (
+            package_dir
+            / f"scenarios/{HANDOFF_SCENARIO_ID}/glm-max/from-plan/guided/fresh-agent/s0/session.md"
+        ).read_text(encoding="utf-8")
+
+
 def test_collect_packages_reference_creation_and_derived_variants(
     tmp_path: Path,
 ) -> None:

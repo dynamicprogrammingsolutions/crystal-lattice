@@ -50,27 +50,37 @@ def test_consolidation_separates_invalid_and_missing_records(
         },
     )
 
-    for scenario_id, agent, effort in (
-        ("tg01-eleventy-archive-handoff", "glm", "max"),
-        ("tg01-eleventy-archive-handoff", "gpt", "high"),
-        ("tg02-fastapi-pagination-handoff", "glm", "max"),
-        ("tg02-fastapi-pagination-handoff", "gpt", "high"),
-        ("tg03-flask-vue-refresh-handoff", "glm", "max"),
-        ("tg03-flask-vue-refresh-handoff", "gpt", "high"),
-    ):
+    from ..evaluation.matrix import fresh_agent_plan_cases, same_agent_plan_cases
+
+    fresh_cases = fresh_agent_plan_cases()
+    same_cases = same_agent_plan_cases()
+    for case in (*fresh_cases, *same_cases):
+        record: dict[str, object] = {
+            "scenario_id": case.scenario_id,
+            "producer": {
+                "profile": case.agent,
+                "reasoning_effort": case.effort,
+            },
+            "run_attempt": "r1",
+            "valid": True,
+            "invalid_reasons": [],
+            "task_files": {"tasks/demo.md": "# Demo\n"},
+        }
+        if case.thinking != "default":
+            record["thinking"] = case.thinking
+        if case.source != "one-shot":
+            record["source"] = case.source
+            record["planning_variant"] = case.parent_variant
         _write_record(
             tmp_path,
-            agent,
-            {
-                "scenario_id": scenario_id,
-                "producer": {"profile": agent, "reasoning_effort": effort},
-                "run_attempt": "r1",
-                "valid": True,
-                "invalid_reasons": [],
-                "task_files": {"tasks/demo.md": "# Demo\n"},
-            },
-            record=STAGES["fresh-agent-plan"].record,
-            run_id=f"{scenario_id}-generated-{agent}-{effort}",
+            case.agent,
+            record,
+            record=(
+                STAGES["fresh-agent-plan"].record
+                if case.stage == "fresh-agent-plan"
+                else STAGES["same-agent-plan"].record
+            ),
+            run_id=f"{case.id}",
         )
 
     value = consolidate_results(tmp_path, labels=["r1"])
@@ -83,15 +93,27 @@ def test_consolidation_separates_invalid_and_missing_records(
         0,
         1,
     }
-    # Per-subject handoff assessments: fresh plans per variant and cell,
-    # same-agent continuations per cell, plus the designated control.
-    assert value["status"]["handoff_semantics"]["expected"] == 19
+    # Per-subject handoff assessments: reference plans per variant and
+    # cell, same-agent continuations and fresh-agent plans per source and
+    # thinking cell, plus the designated control.
+    from ..evaluation.matrix import handoff_assessment_cases
+
+    assert value["status"]["handoff_semantics"]["expected"] == len(
+        handoff_assessment_cases()
+    )
     assert value["status"]["fresh_agent_plans"] == {
-        "expected": 6,
+        "expected": len(fresh_cases),
         "invalid": 0,
         "missing": [],
-        "present": 6,
-        "valid": 6,
+        "present": len(fresh_cases),
+        "valid": len(fresh_cases),
+    }
+    assert value["status"]["same_agent"] == {
+        "expected": len(same_cases),
+        "invalid": 0,
+        "missing": [],
+        "present": len(same_cases),
+        "valid": len(same_cases),
     }
     assert value["status"]["negative_controls"]["expected"] == 1
     assert value["status"]["provider_blockers"]["present"] == 1

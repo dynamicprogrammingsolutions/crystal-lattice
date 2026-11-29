@@ -222,6 +222,7 @@ def continuation_identity(
     scenario: TaskGuidanceScenario,
     reasoning_effort: str,
     parent_identity: str,
+    thinking: str = "default",
 ) -> str:
     """The cache identity of one same-agent continuation request.
 
@@ -239,6 +240,7 @@ def continuation_identity(
             "model": AGENTS[agent_name]["model"],
             "scenario": scenario.scenario_id,
             "effort": reasoning_effort,
+            "thinking": thinking,
             "parent_identity": parent_identity,
         },
     )
@@ -770,6 +772,7 @@ class TaskGuidanceHarness:
         parent: Run[TaskRunValue],
         scenario: TaskGuidanceScenario,
         reasoning_effort: str,
+        thinking: str = "default",
         fresh: bool = False,
         samples: int = 1,
     ) -> tuple[Run[PlanRunValue], ...]:
@@ -780,6 +783,7 @@ class TaskGuidanceHarness:
             scenario=scenario,
             reasoning_effort=reasoning_effort,
             parent_identity=run_identity(parent),
+            thinking=thinking,
         )
         return self._execute(
             f"task-guidance-same-agent-{scenario.scenario_id}",

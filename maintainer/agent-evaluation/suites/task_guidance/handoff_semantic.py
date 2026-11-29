@@ -10,6 +10,7 @@ from typing import Any, Mapping, Sequence
 from agent_eval.runner import select_cell_records
 
 from .configuration import (
+    thinking_variants,
     CATEGORIES,
     negative_control,
     plan_variants,
@@ -54,6 +55,12 @@ def handoff_assessment_subject_identity(value: Mapping[str, Any]) -> str:
         f"{value.get('scenario_id')}:{normalize_variant(str(assessment.get('variant')))}:"
         f"{subject.get('profile')}:{subject.get('reasoning_effort')}"
     )
+
+
+def _cell_thinking(agent_name: str) -> tuple[str, ...]:
+    """The thinking variants one producer cell runs: declared or default."""
+
+    return thinking_variants(agent_name) or ("default",)
 
 
 def load_handoff_subjects(
@@ -163,15 +170,30 @@ def load_handoff_subjects(
             _add_subjects("fresh-agent", variant, profile, effort, fresh, "fresh")
     if has_continuation:
         for profile, effort in cells:
-            _add_subjects(
-                "same-agent",
-                "generated-task",
-                profile,
-                effort,
-                same,
-                "same",
-                key=f"{scenario.scenario_id}:{profile}:{effort}",
-            )
+            for thinking in _cell_thinking(profile):
+                token = "" if thinking == "default" else f":{thinking}"
+                _add_subjects(
+                    "same-agent",
+                    "generated-task",
+                    profile,
+                    effort,
+                    same,
+                    "same",
+                    key=(f"{scenario.scenario_id}:one-shot:{profile}:{effort}{token}"),
+                )
+    if has_continuation:
+        for profile, effort in cells:
+            for thinking in _cell_thinking(profile):
+                token = "" if thinking == "default" else f":{thinking}"
+                _add_subjects(
+                    "same-agent",
+                    "from-plan-task",
+                    profile,
+                    effort,
+                    same,
+                    "same",
+                    key=(f"{scenario.scenario_id}:from-plan:{profile}:{effort}{token}"),
+                )
     if "fresh-agent-plan" in CATEGORIES[scenario.category]["stages"]:
         for profile, effort in cells:
             _add_subjects(
@@ -181,8 +203,19 @@ def load_handoff_subjects(
                 effort,
                 generated,
                 "generated",
-                key=f"{scenario.scenario_id}:{profile}:{effort}",
+                key=f"{scenario.scenario_id}:one-shot:{profile}:{effort}",
             )
+            for thinking in _cell_thinking(profile):
+                token = "" if thinking == "default" else f":{thinking}"
+                _add_subjects(
+                    "fresh-agent",
+                    "from-plan-file",
+                    profile,
+                    effort,
+                    generated,
+                    "generated",
+                    key=(f"{scenario.scenario_id}:from-plan:{profile}:{effort}{token}"),
+                )
     if has_control:
         assert control is not None
         _add_subjects(

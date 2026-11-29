@@ -719,7 +719,49 @@ def _record_from_plan_run(
     assert not invalid_reasons, "\n".join(invalid_reasons)
 
 
-# --- continuation ----------------------------------------------------------
+# --- same-agent plan --------------------------------------------------------
+
+
+def _from_plan_parents(
+    harness_factory: HarnessFactory,
+    run_label: str,
+    options: Mapping[str, object],
+    case: CellCase,
+):
+    """Re-produce (or replay) the parity case's from-plan writing runs.
+
+    Same recipe the from-plan stage uses: the declared planning cell's
+    shared plan, continued by the producer cell's writing turn with the
+    case's thinking variant.
+    """
+
+    scenario = scenario_by_id(case.scenario_id)
+    planning_agent, planning_effort = planning_cell(scenario.category)
+    planning_harness = harness_factory(planning_agent)
+    fresh, samples = _options(options)
+    parents = planning_harness.run_planning_session(
+        scenario=scenario,
+        variant=case.parent_variant,
+        reasoning_effort=planning_effort,
+        fresh=fresh,
+        samples=samples,
+    )
+    harness = harness_factory(case.agent, thinking=case.thinking)
+    writing = []
+    for parent in parents:
+        parent_value = _require_planning_value(parent.value, parent.error)
+        _require_valid_planning_parent(parent, parent_value)
+        writing.extend(
+            harness.run_task_creation_from_plan(
+                parent=parent,
+                scenario=scenario,
+                variant="standard",
+                reasoning_effort=case.effort,
+                fresh=fresh,
+                samples=samples,
+            )
+        )
+    return harness, writing
 
 
 def execute_same_agent_plan(
@@ -729,14 +771,17 @@ def execute_same_agent_plan(
     case: CellCase,
 ) -> None:
     scenario = scenario_by_id(case.scenario_id)
-    harness = harness_factory(case.agent)
     fresh, samples = _options(options)
-    parents = harness.run_task_creation(
-        scenario=scenario,
-        reasoning_effort=case.effort,
-        fresh=fresh,
-        samples=samples,
-    )
+    if case.source == "from-plan":
+        harness, parents = _from_plan_parents(harness_factory, run_label, options, case)
+    else:
+        harness = harness_factory(case.agent, thinking=case.thinking)
+        parents = harness.run_task_creation(
+            scenario=scenario,
+            reasoning_effort=case.effort,
+            fresh=fresh,
+            samples=samples,
+        )
     for parent in parents:
         parent_value = _require_task_value(parent.value, parent.error)
         _require_valid_parent(parent, parent_value)
@@ -744,6 +789,7 @@ def execute_same_agent_plan(
             parent=parent,
             scenario=scenario,
             reasoning_effort=case.effort,
+            thinking=case.thinking,
             fresh=fresh,
             samples=samples,
         )
@@ -795,6 +841,9 @@ def _record_continuation_run(
     record = {
         "schema_version": 1,
         "scenario_id": scenario.scenario_id,
+        "thinking": case.thinking,
+        "source": case.source,
+        "planning_variant": case.parent_variant if case.source == "from-plan" else None,
         "producer": {
             "profile": case.agent,
             "model": harness.agent["model"],
@@ -822,14 +871,17 @@ def execute_fresh_agent_plan(
     case: CellCase,
 ) -> None:
     scenario = scenario_by_id(case.scenario_id)
-    harness = harness_factory(case.agent)
     fresh, samples = _options(options)
-    parents = harness.run_task_creation(
-        scenario=scenario,
-        reasoning_effort=case.effort,
-        fresh=fresh,
-        samples=samples,
-    )
+    if case.source == "from-plan":
+        harness, parents = _from_plan_parents(harness_factory, run_label, options, case)
+    else:
+        harness = harness_factory(case.agent)
+        parents = harness.run_task_creation(
+            scenario=scenario,
+            reasoning_effort=case.effort,
+            fresh=fresh,
+            samples=samples,
+        )
     for parent in parents:
         parent_value = _require_task_value(parent.value, parent.error)
         if not parent_value.task_files:
@@ -865,6 +917,8 @@ def _record_generated_plan_run(
     record = {
         "schema_version": 1,
         "scenario_id": scenario.scenario_id,
+        "source": case.source,
+        "planning_variant": case.parent_variant if case.source == "from-plan" else None,
         "producer": {
             "profile": case.agent,
             "model": harness.agent["model"],

@@ -103,11 +103,14 @@ def _expected_reference_plans() -> set[str]:
 
 
 def _expected_same_agent_plans() -> set[str]:
-    return {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("same-agent-plan")
-        for profile, effort in producer_cells(scenario.category)
-    }
+    from .evaluation.matrix import same_agent_plan_cases
+
+    return {_same_agent_cell_identity(case) for case in same_agent_plan_cases()}
+
+
+def _same_agent_cell_identity(case) -> str:
+    token = "" if case.thinking == "default" else f":{case.thinking}"
+    return f"{case.scenario_id}:{case.source}:{case.agent}:{case.effort}{token}"
 
 
 def _expected_semantics() -> set[str]:
@@ -131,11 +134,9 @@ def _expected_quality() -> set[str]:
 
 
 def _expected_fresh_agent_plans() -> set[str]:
-    return {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("fresh-agent-plan")
-        for profile, effort in producer_cells(scenario.category)
-    }
+    from .evaluation.matrix import fresh_agent_plan_cases
+
+    return {_same_agent_cell_identity(case) for case in fresh_agent_plan_cases()}
 
 
 def _expected_file_assessments() -> set[str]:
@@ -150,32 +151,12 @@ def _expected_file_assessments() -> set[str]:
 def _plan_stage_subjects() -> set[str]:
     """Shared subjects of the plan-judging assessment stages."""
 
-    subjects: set[str] = set()
-    for stage in ("handoff-assessment", "plan-content-assessment"):
-        subjects |= {
-            f"{scenario.scenario_id}:{variant}:{profile}:{effort}"
-            for scenario in _scenarios_with_stage(stage)
-            for variant in plan_variants(scenario.category)
-            for profile, effort in producer_cells(scenario.category)
-        }
-        subjects |= {
-            f"{scenario.scenario_id}:generated-task:{profile}:{effort}"
-            for scenario in _scenarios_with_stage(stage)
-            if "same-agent-plan" in CATEGORIES[scenario.category]["stages"]
-            for profile, effort in producer_cells(scenario.category)
-        }
-        subjects |= {
-            f"{scenario.scenario_id}:generated-file:{profile}:{effort}"
-            for scenario in _scenarios_with_stage(stage)
-            if "fresh-agent-plan" in CATEGORIES[scenario.category]["stages"]
-            for profile, effort in producer_cells(scenario.category)
-        }
-    subjects |= {
-        f"{control['scenario']}:{control['variant']}:"
-        f"{control['agent']}:{control['effort']}"
-        for control in negative_control_designations()
+    from .evaluation.matrix import handoff_assessment_cases
+
+    return {
+        f"{case.scenario_id}:{case.variant}:{case.agent}:{case.effort}"
+        for case in handoff_assessment_cases()
     }
-    return subjects
 
 
 def _expected_planning() -> set[str]:

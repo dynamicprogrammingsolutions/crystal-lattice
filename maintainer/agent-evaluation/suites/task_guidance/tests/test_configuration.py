@@ -383,13 +383,33 @@ def test_results_expected_sets_match_the_configuration(tmp_path: Path) -> None:
                         variant=variant,
                     ),
                 )
-        for agent, effort in cells:
+        from ..evaluation.matrix import (
+            fresh_agent_plan_cases,
+            same_agent_plan_cases,
+        )
+
+        for case in (
+            *same_agent_plan_cases(),
+            *fresh_agent_plan_cases(),
+        ):
+            if case.scenario_id != scenario.scenario_id:
+                continue
+            record = _producer_record(case.scenario_id, case.agent, case.effort)
+            if case.thinking != "default":
+                record["thinking"] = case.thinking
+            if case.source != "one-shot":
+                record["source"] = case.source
+                record["planning_variant"] = case.parent_variant
             _write_record(
                 tmp_path,
-                agent,
-                STAGES["same-agent-plan"].record,
-                f"{scenario.scenario_id}-same-{effort}",
-                _producer_record(scenario.scenario_id, agent, effort),
+                case.agent,
+                (
+                    STAGES["same-agent-plan"].record
+                    if case.stage == "same-agent-plan"
+                    else STAGES["fresh-agent-plan"].record
+                ),
+                f"{case.stage}-{case.id}",
+                record,
             )
     for control in negative_control_designations():
         _write_record(
@@ -426,11 +446,15 @@ def test_results_expected_sets_match_the_configuration(tmp_path: Path) -> None:
     assert status["reference_plans"]["expected"] == expected_reference_plans
     assert status["reference_plans"]["missing"] == []
 
-    expected_continuations = sum(
-        len(producer_cells(scenario.category)) for scenario in planning_scenarios
+    from ..evaluation.matrix import (
+        fresh_agent_plan_cases,
+        same_agent_plan_cases,
     )
-    assert status["same_agent"]["expected"] == expected_continuations
+
+    assert status["same_agent"]["expected"] == len(same_agent_plan_cases())
     assert status["same_agent"]["missing"] == []
+    assert status["fresh_agent_plans"]["expected"] == len(fresh_agent_plan_cases())
+    assert status["fresh_agent_plans"]["missing"] == []
 
     assert status["negative_controls"]["expected"] == len(
         negative_control_designations()
@@ -475,31 +499,35 @@ def test_handoff_semantic_expected_records_match_the_configuration(
                         attempt="h1",
                     ),
                 )
-        for agent, effort in cells:
-            _write_record(
-                tmp_path,
-                agent,
-                STAGES["same-agent-plan"].record,
-                f"{scenario.scenario_id}-same-{effort}",
-                _producer_record(
-                    scenario.scenario_id,
-                    agent,
-                    effort,
-                    attempt="p1",
-                ),
+        from ..evaluation.matrix import (
+            fresh_agent_plan_cases,
+            same_agent_plan_cases,
+        )
+
+        for case in (
+            *same_agent_plan_cases(),
+            *fresh_agent_plan_cases(),
+        ):
+            if case.scenario_id != scenario.scenario_id:
+                continue
+            record = _producer_record(
+                case.scenario_id, case.agent, case.effort, attempt="p1"
             )
-        for agent, effort in cells:
+            if case.thinking != "default":
+                record["thinking"] = case.thinking
+            if case.source != "one-shot":
+                record["source"] = case.source
+                record["planning_variant"] = case.parent_variant
             _write_record(
                 tmp_path,
-                agent,
-                STAGES["fresh-agent-plan"].record,
-                f"{scenario.scenario_id}-generated-{effort}",
-                _producer_record(
-                    scenario.scenario_id,
-                    agent,
-                    effort,
-                    attempt="g1",
+                case.agent,
+                (
+                    STAGES["same-agent-plan"].record
+                    if case.stage == "same-agent-plan"
+                    else STAGES["fresh-agent-plan"].record
                 ),
+                f"{case.stage}-{case.id}",
+                record,
             )
     designation = negative_control(control.category)
     assert designation is not None
@@ -525,12 +553,24 @@ def test_handoff_semantic_expected_records_match_the_configuration(
             labels=None,
             allow_partial=False,
         )
-        cells = producer_cells(scenario.category)
-        variants = plan_variants(scenario.category)
-        assert (
-            len(subjects)
-            == len(variants) * len(cells) + len(cells) + len(cells) + expected_negative
+        from ..evaluation.matrix import reference_plan_cases
+
+        # Every subject sample: reference cells one record each, plus
+        # every same-agent and fresh-agent run (thinking variants are
+        # samples of their subject cell), plus the control.
+        expected_subjects = sum(
+            1
+            for case in reference_plan_cases()
+            if case.scenario_id == scenario.scenario_id
+        ) + sum(
+            1
+            for case in (
+                *same_agent_plan_cases(),
+                *fresh_agent_plan_cases(),
+            )
+            if case.scenario_id == scenario.scenario_id
         )
+        assert len(subjects) == expected_subjects + expected_negative
         negative_subjects = [
             subject for subject in subjects if subject.variant == designation_variant
         ]
