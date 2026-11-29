@@ -415,9 +415,15 @@ docs TGEVAL-023+; final report.
   (catalog entry, glm:max declaration, matrix cases, runner method,
   source resolution with retain-fixture fallback for historical
   labels, deterministic with-plan/incomplete derivation, scenario-
-  level packaging with derived reference inputs exported, tests;
-  suite 251 green). Remaining Phase 1: (1b) same-agent thinking
-  variants + the 26-cell parity legs; then fixture retirement. (3) configuration.json + matrix enumeration updates (with-plan
+  level packaging with derived reference inputs exported, tests).
+  Landed November 5: (1b) same-agent thinking variants (preserve/strip
+  on glm cells) + the from-plan parity legs (standard × guided, 18
+  execution cells: 9 same-agent continuations + 9 fresh-agent reads;
+  judgment subjects extend to 31 cells, thinking variants count as
+  samples); hand-authored omit/incomplete fixtures retired — every
+  variant derives from the retain reference source (incomplete = plan
+  stripped + wrapped requirements gutted). Suite 252 green. Phase 1
+  COMPLETE. (3) configuration.json + matrix enumeration updates (with-plan
   only, same-agent thinking variants, 26-cell parity legs,
   standard×guided); (4) runner/executor wiring + fixture retirement;
   (5) freeze/discovery/package updates for the new stages; (6) test
