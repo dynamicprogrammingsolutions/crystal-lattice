@@ -1196,10 +1196,18 @@ def _discover_runs(
                         raw_subject.get("profile"),
                         raw_subject.get("reasoning_effort"),
                         raw_subject.get("sample_index"),
+                        raw_subject.get("source") or "one-shot",
+                        raw_subject.get("variant"),
+                        raw_subject.get("planning_variant"),
+                        raw_subject.get("thinking"),
                     ) != (
                         subject.get("profile"),
                         subject.get("reasoning_effort"),
                         subject.get("sample_index"),
+                        subject.get("source") or "one-shot",
+                        subject.get("variant"),
+                        subject.get("planning_variant"),
+                        subject.get("thinking"),
                     ):
                         continue
                     # Handoff judgments of one producer cell share the
@@ -1222,8 +1230,19 @@ def _discover_runs(
                     f"no raw run found for {record_name} scenario {scenario_id!r}"
                 )
             if subject is not None:
+                source = subject.get("source") or "one-shot"
+                source_segment = (
+                    ""
+                    if source == "one-shot"
+                    else (
+                        f":{source}"
+                        f"{':' + str(subject.get('variant')) if subject.get('variant') else ''}"
+                        f"{':' + str(subject.get('planning_variant')) if subject.get('planning_variant') else ''}"
+                        f"{':thinking-' + str(subject.get('thinking')) if subject.get('thinking') not in (None, 'default') else ''}"
+                    )
+                )
                 mapping[
-                    f"{group}:{scenario_id}:{variant}:"
+                    f"{group}:{scenario_id}:{variant}{source_segment}:"
                     f"{subject.get('profile')}:"
                     f"{subject.get('reasoning_effort')}:s{subject.get('sample_index')}"
                 ] = selected_path
@@ -2934,6 +2953,26 @@ def _collect_assessment(
         )
 
 
+def _file_subject_root(name: str, scenario_id: str, subject: Mapping[str, Any]) -> str:
+    """The evidence root of one file-assessment subject.
+
+    One-shot subjects live at their producer cell's root; from-plan
+    subjects inside the producer cell's from-plan arm; reference
+    subjects at the scenario's reference-creation subtree.
+    """
+
+    source = subject.get("source") or "one-shot"
+    cell = f"{subject.get('profile')}-{subject.get('reasoning_effort')}"
+    if source == "one-shot":
+        return f"scenarios/{scenario_id}/{cell}"
+    if source == "from-plan":
+        arm = subject.get("planning_variant") or "guided"
+        return f"scenarios/{scenario_id}/{cell}/from-plan/{arm}"
+    if source == "reference":
+        return f"scenarios/{scenario_id}/reference-creation"
+    return f"scenarios/{scenario_id}/{cell}"
+
+
 def _subject_directory(
     name: str, scenario_id: str, subject: Mapping[str, Any], variant: Any, stage: Any
 ) -> str | None:
@@ -2950,6 +2989,11 @@ def _subject_directory(
         if stage_dir is None:
             return None
         return f"scenarios/{scenario_id}/{subject_cell}/{stage_dir}/s{sample}"
+    source = subject.get("source") or "one-shot"
+    if source != "one-shot":
+        # From-plan and reference subjects accumulate one grade summary
+        # beside their arm's (or the reference subtree's) samples.
+        return _file_subject_root(name, scenario_id, subject)
     return f"scenarios/{scenario_id}/{subject_cell}/s{sample}"
 
 
@@ -2984,6 +3028,10 @@ def _collect_per_subject_assessment(
         variant = assessment.get("variant") if isinstance(assessment, Mapping) else None
         return (
             variant,
+            subject.get("source") or "one-shot",
+            subject.get("variant"),
+            subject.get("planning_variant"),
+            subject.get("thinking"),
             subject.get("profile"),
             subject.get("reasoning_effort"),
             subject.get("sample_index"),
@@ -2993,7 +3041,7 @@ def _collect_per_subject_assessment(
     # (sample_index, modified) order; a subject judged more than once
     # numbers its judgments so every run renders at its own location.
     judgment_totals = Counter(subject_key(record) for record in records)
-    judgment_seen: Counter[tuple[Any, Any, Any, Any]] = Counter()
+    judgment_seen: Counter[tuple[Any, ...]] = Counter()
 
     scenario_id = scenario.scenario_id
     assessor_name, effort = assessment_cell_or_history(
@@ -3007,11 +3055,22 @@ def _collect_per_subject_assessment(
         assessment = record.get("assessment")
         variant = assessment.get("variant") if isinstance(assessment, Mapping) else None
         stage = assessment.get("stage") if isinstance(assessment, Mapping) else None
+        source = subject.get("source") or "one-shot"
+        source_segment = (
+            ""
+            if source == "one-shot"
+            else (
+                f":{source}"
+                f"{':' + str(subject.get('variant')) if subject.get('variant') else ''}"
+                f"{':' + str(subject.get('planning_variant')) if subject.get('planning_variant') else ''}"
+                f"{':thinking-' + str(subject.get('thinking')) if subject.get('thinking') not in (None, 'default') else ''}"
+            )
+        )
         run_dir = _run_dir_for(
             discovery,
             record,
             (
-                f"{group}:{scenario_id}:{variant}:"
+                f"{group}:{scenario_id}:{variant}{source_segment}:"
                 f"{subject.get('profile')}:"
                 f"{subject.get('reasoning_effort')}:s{sample_index}"
             ),
@@ -3020,7 +3079,13 @@ def _collect_per_subject_assessment(
         ordinal = judgment_seen[subject_key(record)]
         numbered = judgment_totals[subject_key(record)] > 1
         variant_segment = f"{variant}/" if variant is not None else ""
-        subject_cell = f"{subject.get('profile')}-{subject.get('reasoning_effort')}"
+        source = subject.get("source") or "one-shot"
+        if source == "one-shot":
+            subject_cell = f"{subject.get('profile')}-{subject.get('reasoning_effort')}"
+        else:
+            subject_cell = _file_subject_root(name, scenario_id, subject).split(
+                f"scenarios/{scenario_id}/", 1
+            )[1]
         sample_segment = f"s{sample_index}"
         if numbered:
             sample_segment = f"{sample_segment}/j{ordinal}"

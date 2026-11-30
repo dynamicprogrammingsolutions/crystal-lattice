@@ -39,6 +39,7 @@ from typing import Mapping
 from .configuration import AGENTS, selected_artifact_root, selected_bundle
 from .evaluation import execution
 from .evaluation.matrix import (
+    task_quality_assessment_cases,
     reference_creation_cases,
     same_agent_plan_cases,
     file_fidelity_cases,
@@ -68,6 +69,7 @@ STAGE_GROUPS: tuple[tuple[str, ...], ...] = (
     ("task-creation-from-plan", "same-agent-plan", "fresh-agent-plan"),
     (
         "task-creation-assessment",
+        "task-quality-assessment",
         "handoff-assessment",
         "plan-content-assessment",
         "file-fidelity-assessment",
@@ -86,6 +88,7 @@ _STAGE_EXECUTORS = {
     "fresh-agent-plan": execution.execute_fresh_agent_plan,
     "negative-control": execution.execute_negative_control,
     "task-creation-assessment": execution.execute_task_creation_assessment,
+    "task-quality-assessment": execution.execute_task_quality_assessment,
     "handoff-assessment": execution.execute_handoff_assessment,
     "plan-content-assessment": execution.execute_plan_content_assessment,
     "file-fidelity-assessment": execution.execute_file_fidelity_assessment,
@@ -102,6 +105,7 @@ _STAGE_CASES = {
     "fresh-agent-plan": fresh_agent_plan_cases,
     "negative-control": negative_control_cases,
     "task-creation-assessment": task_creation_assessment_cases,
+    "task-quality-assessment": task_quality_assessment_cases,
     "handoff-assessment": handoff_assessment_cases,
     "plan-content-assessment": plan_content_cases,
     "file-fidelity-assessment": file_fidelity_cases,
@@ -171,6 +175,7 @@ def _assessment_agent(case) -> str:
 
 _ASSESSMENT_STAGE_NAMES = {
     "task-creation-assessment": "task-creation-assessment",
+    "task-quality-assessment": "task-quality-assessment",
     "handoff-assessment": "handoff-assessment",
     "plan-content-assessment": "plan-content-assessment",
     "file-fidelity-assessment": "file-fidelity-assessment",

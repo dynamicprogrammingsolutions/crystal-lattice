@@ -27,7 +27,7 @@ from string import Template
 from typing import Any, Mapping, Sequence
 
 from .scenarios import TaskGuidanceScenario
-from .semantic import ProducerSubject
+from .semantic import ProducerSubject, _subject_mapping
 from .structure import profile_sections
 
 FILE_FIDELITY_RECORD_VERSION = 1
@@ -355,11 +355,7 @@ def file_fidelity_record(
     return {
         "schema_version": FILE_FIDELITY_RECORD_VERSION,
         "scenario_id": scenario.scenario_id,
-        "subject": {
-            "profile": subject.profile,
-            "reasoning_effort": subject.effort,
-            "sample_index": subject.sample_index,
-        },
+        "subject": _subject_mapping(subject),
         "assessment": dict(assessment),
         "summary": _fidelity_summary(assessment),
     }
@@ -664,11 +660,7 @@ def file_readability_record(
     return {
         "schema_version": FILE_READABILITY_RECORD_VERSION,
         "scenario_id": scenario.scenario_id,
-        "subject": {
-            "profile": subject.profile,
-            "reasoning_effort": subject.effort,
-            "sample_index": subject.sample_index,
-        },
+        "subject": _subject_mapping(subject),
         "assessment": dict(assessment),
         "summary": _readability_summary(assessment),
     }

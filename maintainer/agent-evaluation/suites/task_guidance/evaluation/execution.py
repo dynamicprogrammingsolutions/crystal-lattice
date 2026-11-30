@@ -41,6 +41,13 @@ from ..handoff_semantic import (
     parse_handoff_semantic,
     validate_handoff_semantic,
 )
+from ..quality import (
+    normalize_quality_assessment,
+    parse_quality_response,
+    quality_prompt,
+    quality_record,
+    validate_quality_assessment,
+)
 from ..plan_content import (
     expected_plan_requirement_ids,
     normalize_plan_content_assessment,
@@ -54,7 +61,7 @@ from ..runner import PlanRunValue, PlanningRunValue, TaskRunValue, TaskGuidanceH
 from ..scenarios import TaskGuidanceScenario, scenario_by_id
 from ..semantic import (
     assessment_record,
-    load_producer_subjects,
+    load_file_subjects,
     normalize_semantic_assessment,
     parse_semantic_response,
     semantic_prompt,
@@ -1025,6 +1032,36 @@ def _require_planning_value(
 # --- assessments -------------------------------------------------------------
 
 
+def _subject_case(case: CellCase) -> dict[str, object]:
+    """One file-assessment case's subject-selection mapping."""
+
+    return {
+        "source": case.source,
+        "agent": case.agent,
+        "effort": case.effort,
+        "variant": case.variant,
+        "planning_variant": case.parent_variant,
+        "thinking": case.thinking,
+    }
+
+
+def _subject_test_id(prefix: str, subject) -> str:
+    """One judgment run's test id, source-aware to stay unique."""
+
+    tokens = [subject.source]
+    if subject.variant is not None:
+        tokens.append(subject.variant)
+    if subject.planning_variant is not None:
+        tokens.append(subject.planning_variant)
+    if subject.thinking != "default":
+        tokens.append(subject.thinking)
+    suffix = "-".join(tokens)
+    return (
+        f"{prefix}-{subject.scenario_id}-{subject.profile}-"
+        f"{subject.effort}-{suffix}-s{subject.sample_index}"
+    )
+
+
 def _load_subjects(loader, run_label: str, **kwargs):
     try:
         return loader(selected_artifact_root(), labels=[run_label], **kwargs)
@@ -1055,10 +1092,10 @@ def execute_task_creation_assessment(
     judge, judge_effort = assessment_cell(scenario.category, "task-creation-assessment")
     harness = harness_factory(judge)
     subjects = _load_subjects(
-        load_producer_subjects,
+        load_file_subjects,
         run_label,
         scenario=scenario,
-        cells=[(case.agent, case.effort)],
+        case=_subject_case(case),
     )
     from ..semantic import subjects_block_reason
 
@@ -1069,10 +1106,7 @@ def execute_task_creation_assessment(
     for subject in subjects:
         prompt = semantic_prompt(scenario, subject.record)
         runs = harness.run_assessment(
-            test_id=(
-                f"task-guidance-semantic-{scenario.scenario_id}-"
-                f"{subject.profile}-{subject.effort}-s{subject.sample_index}"
-            ),
+            test_id=_subject_test_id("task-guidance-semantic", subject),
             prompt=prompt,
             reasoning_effort=judge_effort,
             fresh=fresh,
@@ -1296,6 +1330,67 @@ def _parse_judge_response(run, parse, rerun):
     raise AssertionError("unreachable retry loop")  # pragma: no cover
 
 
+def execute_task_quality_assessment(
+    harness_factory: HarnessFactory,
+    run_label: str,
+    options: Mapping[str, object],
+    case: CellCase,
+) -> None:
+    scenario = scenario_by_id(case.scenario_id)
+    judge, judge_effort = assessment_cell(scenario.category, "task-quality-assessment")
+    harness = harness_factory(judge)
+    subjects = _load_subjects(
+        load_file_subjects,
+        run_label,
+        scenario=scenario,
+        case=_subject_case(case),
+    )
+    from ..semantic import subjects_block_reason
+
+    reason = subjects_block_reason(subjects)
+    if reason is not None:
+        raise CaseSkipped(reason)
+    fresh, samples = _options(options)
+    for subject in subjects:
+        prompt = quality_prompt(scenario, subject.record)
+        runs = harness.run_assessment(
+            test_id=_subject_test_id("task-guidance-quality", subject),
+            prompt=prompt,
+            reasoning_effort=judge_effort,
+            fresh=fresh,
+            samples=samples,
+        )
+        for run in runs:
+            judge_parsed, run = _parse_judge_response(
+                run,
+                lambda text: _parse_quality_contract(text, record=subject.record),
+                lambda: harness.run_assessment(
+                    test_id=_subject_test_id("task-guidance-quality", subject),
+                    prompt=prompt,
+                    reasoning_effort=judge_effort,
+                    fresh=True,
+                ),
+            )
+            record = quality_record(scenario, subject, judge_parsed)
+            run.record(STAGES["task-quality-assessment"].record, record)
+            run.record(
+                "task-guidance-quality-summary.md",
+                "# Task-guidance task-file quality assessment\n\n"
+                f"- Scenario: `{scenario.scenario_id}`\n"
+                f"- Subject: `{subject.profile}:{subject.effort}`"
+                f" sample {subject.sample_index}\n"
+                f"- Summary: `{record['summary']}`\n",
+            )
+
+
+def _parse_quality_contract(text, *, record):
+    """Full quality judge contract: JSON, normalization, validation."""
+
+    parsed = normalize_quality_assessment(parse_quality_response(text), record=record)
+    validate_quality_assessment(parsed)
+    return parsed
+
+
 def execute_file_fidelity_assessment(
     harness_factory: HarnessFactory,
     run_label: str,
@@ -1306,10 +1401,10 @@ def execute_file_fidelity_assessment(
     judge, judge_effort = assessment_cell(scenario.category, "file-fidelity-assessment")
     harness = harness_factory(judge)
     subjects = _load_subjects(
-        load_producer_subjects,
+        load_file_subjects,
         run_label,
         scenario=scenario,
-        cells=[(case.agent, case.effort)],
+        case=_subject_case(case),
     )
     from ..semantic import subjects_block_reason
 
@@ -1320,10 +1415,7 @@ def execute_file_fidelity_assessment(
     for subject in subjects:
         prompt = file_fidelity_prompt(scenario, subject.record)
         runs = harness.run_assessment(
-            test_id=(
-                f"task-guidance-file-fidelity-{scenario.scenario_id}-"
-                f"{subject.profile}-{subject.effort}-s{subject.sample_index}"
-            ),
+            test_id=_subject_test_id("task-guidance-file-fidelity", subject),
             prompt=prompt,
             reasoning_effort=judge_effort,
             fresh=fresh,
@@ -1334,10 +1426,7 @@ def execute_file_fidelity_assessment(
                 run,
                 lambda text: _parse_fidelity_contract(text, scenario=scenario),
                 lambda: harness.run_assessment(
-                    test_id=(
-                        f"task-guidance-file-fidelity-{scenario.scenario_id}-"
-                        f"{subject.profile}-{subject.effort}-s{subject.sample_index}"
-                    ),
+                    test_id=_subject_test_id("task-guidance-file-fidelity", subject),
                     prompt=prompt,
                     reasoning_effort=judge_effort,
                     fresh=True,
@@ -1368,10 +1457,10 @@ def execute_file_readability_assessment(
     )
     harness = harness_factory(judge)
     subjects = _load_subjects(
-        load_producer_subjects,
+        load_file_subjects,
         run_label,
         scenario=scenario,
-        cells=[(case.agent, case.effort)],
+        case=_subject_case(case),
     )
     from ..semantic import subjects_block_reason
 
@@ -1382,10 +1471,7 @@ def execute_file_readability_assessment(
     for subject in subjects:
         prompt = file_readability_prompt(scenario, subject.record)
         runs = harness.run_assessment(
-            test_id=(
-                f"task-guidance-file-readability-{scenario.scenario_id}-"
-                f"{subject.profile}-{subject.effort}-s{subject.sample_index}"
-            ),
+            test_id=_subject_test_id("task-guidance-file-readability", subject),
             prompt=prompt,
             reasoning_effort=judge_effort,
             fresh=fresh,
@@ -1400,10 +1486,7 @@ def execute_file_readability_assessment(
                     record=subject.record,
                 ),
                 lambda: harness.run_assessment(
-                    test_id=(
-                        f"task-guidance-file-readability-{scenario.scenario_id}-"
-                        f"{subject.profile}-{subject.effort}-s{subject.sample_index}"
-                    ),
+                    test_id=_subject_test_id("task-guidance-file-readability", subject),
                     prompt=prompt,
                     reasoning_effort=judge_effort,
                     fresh=True,

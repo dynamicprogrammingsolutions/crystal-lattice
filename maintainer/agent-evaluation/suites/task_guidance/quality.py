@@ -21,6 +21,7 @@ from typing import Any, Mapping, Sequence
 
 from .scenarios import TaskGuidanceScenario
 from .semantic import ProducerSubject
+from .semantic import _subject_mapping
 
 QUALITY_RECORD_VERSION = 1
 
@@ -249,11 +250,7 @@ def quality_record(
     return {
         "schema_version": QUALITY_RECORD_VERSION,
         "scenario_id": scenario.scenario_id,
-        "subject": {
-            "profile": subject.profile,
-            "reasoning_effort": subject.effort,
-            "sample_index": subject.sample_index,
-        },
+        "subject": _subject_mapping(subject),
         "assessment": dict(assessment),
         "summary": quality_summary(assessment),
     }

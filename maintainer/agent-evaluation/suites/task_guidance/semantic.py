@@ -125,24 +125,211 @@ def scenario_cell_identity(value: Mapping[str, Any]) -> str:
 
 
 def assessment_subject_identity(value: Mapping[str, Any]) -> str:
-    """The cell identity of one per-subject assessment record."""
+    """The cell identity of one per-subject assessment record.
+
+    One-shot subjects keep the historical identity; from-plan and
+    reference subjects carry their source tokens.
+    """
 
     subject = value.get("subject") or {}
+    source = subject.get("source") or "one-shot"
+    prefix = ""
+    if source != "one-shot":
+        tokens = [source]
+        for key in ("variant", "planning_variant"):
+            token = subject.get(key)
+            if token is not None:
+                tokens.append(str(token))
+        thinking = subject.get("thinking")
+        if thinking not in (None, "default"):
+            tokens.append(f"thinking-{thinking}")
+        prefix = ":".join(tokens) + ":"
     return (
-        f"{value.get('scenario_id')}:{subject.get('profile')}:"
+        f"{value.get('scenario_id')}:{prefix}{subject.get('profile')}:"
         f"{subject.get('reasoning_effort')}"
     )
 
 
 @dataclass(frozen=True)
 class ProducerSubject:
-    """One produced task set: a sample of one producer cell."""
+    """One produced task set: a sample of one producing cell.
+
+    The default fields describe a one-shot producer cell; the source
+    fields carry the two-stage line's cells (from-plan writing runs)
+    and the scenario's reference creations.
+    """
 
     scenario_id: str
     profile: str
     effort: str
     sample_index: int
     record: Mapping[str, Any]
+    source: str = "one-shot"
+    variant: str | None = None
+    planning_variant: str | None = None
+    thinking: str = "default"
+
+
+def load_file_subjects(
+    artifact_root: Path,
+    *,
+    scenario: TaskGuidanceScenario,
+    labels: Sequence[str] | None,
+    allow_partial: bool = False,
+    case: Mapping[str, Any] | None = None,
+) -> list[ProducerSubject]:
+    """The scenario's file-assessment subjects under the given labels.
+
+    One subject per sample of every producing cell: the one-shot
+    producer cells, the from-plan writing cells (every arm, variant,
+    and thinking dimension the matrix declares for the scenario), and
+    the scenario's reference creation. ``case`` limits the expected
+    cells to one assessment case's subject (matched on source,
+    producer, variant, arm, and thinking).
+    """
+
+    from .evaluation.matrix import (
+        reference_creation_cases,
+        task_creation_from_plan_cases,
+    )
+
+    subjects: list[ProducerSubject] = []
+    missing: list[str] = []
+
+    # --- one-shot producer cells ---------------------------------------
+    selected = select_cell_records(
+        artifact_root,
+        record_name=STAGES["task-creation"].record,
+        cell_identity=producer_cell_identity,
+        labels=labels,
+    )
+    expected = [
+        (agent, effort)
+        for agent, effort in expected_producer_cells(scenario)
+        if case is None
+        or (
+            case.get("source", "one-shot") == "one-shot"
+            and case.get("agent") == agent
+            and case.get("effort") == effort
+        )
+    ]
+    for agent, effort in expected:
+        key = f"{scenario.scenario_id}:{agent}:{effort}"
+        if key not in selected:
+            missing.append(f"producer:{agent}:{effort}")
+            continue
+        for record in sorted(selected[key], key=lambda item: item.sample_index):
+            if record.value.get("valid") is not True:
+                continue
+            subjects.append(
+                ProducerSubject(
+                    scenario_id=scenario.scenario_id,
+                    profile=agent,
+                    effort=effort,
+                    sample_index=record.sample_index,
+                    record=record.value,
+                )
+            )
+
+    # --- from-plan writing cells ---------------------------------------
+    from_plan_cases = [
+        item
+        for item in task_creation_from_plan_cases()
+        if item.scenario_id == scenario.scenario_id
+        and (
+            case is None
+            or (
+                case.get("source") == "from-plan"
+                and case.get("agent") == item.agent
+                and case.get("effort") == item.effort
+                and case.get("variant") == item.variant
+                and case.get("planning_variant") == item.parent_variant
+                and case.get("thinking", "default") == item.thinking
+            )
+        )
+    ]
+    if from_plan_cases:
+        from_plan = select_cell_records(
+            artifact_root,
+            record_name=STAGES["task-creation-from-plan"].record,
+            cell_identity=from_plan_cell_identity,
+            labels=labels,
+        )
+        for item in from_plan_cases:
+            thinking = item.thinking
+            token = "" if thinking == "default" else f":{thinking}"
+            key = (
+                f"{scenario.scenario_id}:{item.parent_variant}:{item.variant}:"
+                f"{item.agent}:{item.effort}{token}"
+            )
+            if key not in from_plan:
+                missing.append(
+                    f"from-plan:{item.parent_variant}:{item.variant}:"
+                    f"{item.agent}:{item.effort}{token}"
+                )
+                continue
+            for record in sorted(from_plan[key], key=lambda entry: entry.sample_index):
+                if record.value.get("valid") is not True:
+                    continue
+                subjects.append(
+                    ProducerSubject(
+                        scenario_id=scenario.scenario_id,
+                        profile=item.agent,
+                        effort=item.effort,
+                        sample_index=record.sample_index,
+                        record=record.value,
+                        source="from-plan",
+                        variant=item.variant,
+                        planning_variant=item.parent_variant,
+                        thinking=thinking,
+                    )
+                )
+
+    # --- reference creations --------------------------------------------
+    reference_cases = [
+        item
+        for item in reference_creation_cases()
+        if item.scenario_id == scenario.scenario_id
+        and (
+            case is None
+            or (
+                case.get("source") == "reference"
+                and case.get("agent") == item.agent
+                and case.get("effort") == item.effort
+            )
+        )
+    ]
+    if reference_cases:
+        reference = select_cell_records(
+            artifact_root,
+            record_name=STAGES["reference-creation"].record,
+            cell_identity=scenario_cell_identity,
+            labels=labels,
+        )
+        for item in reference_cases:
+            key = item.scenario_id
+            if key not in reference:
+                missing.append(f"reference:{item.agent}:{item.effort}")
+                continue
+            for record in sorted(reference[key], key=lambda entry: entry.sample_index):
+                if record.value.get("valid") is not True:
+                    continue
+                subjects.append(
+                    ProducerSubject(
+                        scenario_id=scenario.scenario_id,
+                        profile=item.agent,
+                        effort=item.effort,
+                        sample_index=record.sample_index,
+                        record=record.value,
+                        source="reference",
+                    )
+                )
+
+    if missing and not allow_partial:
+        raise FileNotFoundError(
+            f"missing file subjects for {scenario.scenario_id}: {missing}"
+        )
+    return subjects
 
 
 def load_producer_subjects(
@@ -535,14 +722,29 @@ def assessment_record(
     return {
         "schema_version": SEMANTIC_RECORD_VERSION,
         "scenario_id": scenario.scenario_id,
-        "subject": {
-            "profile": subject.profile,
-            "reasoning_effort": subject.effort,
-            "sample_index": subject.sample_index,
-        },
+        "subject": _subject_mapping(subject),
         "assessment": assessment,
         "summary": semantic_summary(assessment),
     }
+
+
+def _subject_mapping(subject: ProducerSubject) -> dict[str, Any]:
+    """The judgment's subject-to-producer mapping, with its source."""
+
+    value: dict[str, Any] = {
+        "profile": subject.profile,
+        "reasoning_effort": subject.effort,
+        "sample_index": subject.sample_index,
+    }
+    if subject.source != "one-shot":
+        value["source"] = subject.source
+    if subject.variant is not None:
+        value["variant"] = subject.variant
+    if subject.planning_variant is not None:
+        value["planning_variant"] = subject.planning_variant
+    if subject.thinking != "default":
+        value["thinking"] = subject.thinking
+    return value
 
 
 def aggregate_quality_metrics(

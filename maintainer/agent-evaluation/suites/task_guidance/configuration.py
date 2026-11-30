@@ -138,10 +138,9 @@ def omit_scenario(category: str) -> str | None:
 # Retired assessment stages and the judge declaration they ran with.
 # Historical frozen datasets still collect into packages, so their
 # assessor provenance stays resolvable after the stage leaves the live
-# configuration.
-RETIRED_ASSESSMENT_STAGES = {
-    "task-quality-assessment": {"agent": "glm", "effort": "max"},
-}
+# configuration. (task-quality-assessment is live again — declared in
+# every category.)
+RETIRED_ASSESSMENT_STAGES = {}
 
 
 def assessment_cell(category: str, stage: str) -> tuple[str, str]:

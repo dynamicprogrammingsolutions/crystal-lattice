@@ -107,7 +107,11 @@
           "agent": "glm",
           "effort": "max"
         },
-        "fresh-agent-plan": {}
+        "fresh-agent-plan": {},
+        "task-quality-assessment": {
+          "agent": "glm",
+          "effort": "max"
+        }
       }
     },
     "decomposition": {
@@ -166,6 +170,10 @@
         "file-readability-assessment": {
           "agent": "glm",
           "effort": "max"
+        },
+        "task-quality-assessment": {
+          "agent": "glm",
+          "effort": "max"
         }
       }
     },
@@ -197,6 +205,10 @@
           "effort": "max"
         },
         "file-readability-assessment": {
+          "agent": "glm",
+          "effort": "max"
+        },
+        "task-quality-assessment": {
           "agent": "glm",
           "effort": "max"
         }

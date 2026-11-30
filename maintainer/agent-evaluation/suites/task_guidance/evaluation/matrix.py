@@ -254,24 +254,11 @@ def negative_control_cases() -> tuple[CellCase, ...]:
 def task_creation_assessment_cases() -> tuple[CellCase, ...]:
     """One case per assessed subject cell, judged by the declared agent.
 
-    The subjects are the scenario's producer cells; the judging agent
-    comes from the stage's declared assessment cell.
+    The subjects are the scenario's file-producing cells — one-shot
+    producers, from-plan writing runs, and the reference creations;
+    the judging agent comes from the stage's declared assessment cell.
     """
-
-    cases = []
-    for scenario in _scenarios_with("task-creation-assessment"):
-        for subject_agent, subject_effort in producer_cells(scenario.category):
-            cases.append(
-                CellCase(
-                    id=f"{scenario.scenario_id}-{subject_agent}-{subject_effort}",
-                    scenario_id=scenario.scenario_id,
-                    agent=subject_agent,
-                    effort=subject_effort,
-                    category=scenario.category,
-                    stage="task-creation-assessment",
-                )
-            )
-    return tuple(cases)
+    return _file_subject_cases("task-creation-assessment")
 
 
 def fresh_agent_plan_cases() -> tuple[CellCase, ...]:
@@ -350,7 +337,7 @@ def task_quality_assessment_cases() -> tuple[CellCase, ...]:
     comparable.
     """
 
-    return _producer_assessment_cases("task-quality-assessment")
+    return _file_subject_cases("task-quality-assessment")
 
 
 def file_fidelity_cases() -> tuple[CellCase, ...]:
@@ -362,7 +349,7 @@ def file_fidelity_cases() -> tuple[CellCase, ...]:
     durable context.
     """
 
-    return _producer_assessment_cases("file-fidelity-assessment")
+    return _file_subject_cases("file-fidelity-assessment")
 
 
 def file_readability_cases() -> tuple[CellCase, ...]:
@@ -373,7 +360,7 @@ def file_readability_cases() -> tuple[CellCase, ...]:
     judge asks how easily a human reader can work with each section.
     """
 
-    return _producer_assessment_cases("file-readability-assessment")
+    return _file_subject_cases("file-readability-assessment")
 
 
 def _producer_assessment_cases(stage: str) -> tuple[CellCase, ...]:
@@ -390,6 +377,55 @@ def _producer_assessment_cases(stage: str) -> tuple[CellCase, ...]:
                     effort=subject_effort,
                     category=scenario.category,
                     stage=stage,
+                )
+            )
+    return tuple(cases)
+
+
+def _file_subject_cases(stage: str) -> tuple[CellCase, ...]:
+    """Enumerate every file-assessment subject cell for one stage.
+
+    The file assessments judge produced task files wherever they come
+    from: the one-shot producer cells, the from-plan writing cells
+    (every arm, variant, and thinking dimension), and the reference
+    creations.
+    """
+
+    cases = list(_producer_assessment_cases(stage))
+    for scenario in _scenarios_with(stage):
+        for item in task_creation_from_plan_cases():
+            if item.scenario_id != scenario.scenario_id:
+                continue
+            token = "" if item.thinking == "default" else f"-{item.thinking}"
+            cases.append(
+                CellCase(
+                    id=(
+                        f"{item.scenario_id}-{item.parent_variant}-"
+                        f"{item.variant}-{item.agent}-{item.effort}{token}"
+                    ),
+                    scenario_id=item.scenario_id,
+                    agent=item.agent,
+                    effort=item.effort,
+                    variant=item.variant,
+                    category=scenario.category,
+                    stage=stage,
+                    parent_variant=item.parent_variant,
+                    thinking=item.thinking,
+                    source="from-plan",
+                )
+            )
+        for item in reference_creation_cases():
+            if item.scenario_id != scenario.scenario_id:
+                continue
+            cases.append(
+                CellCase(
+                    id=f"{item.scenario_id}-reference-{item.agent}-{item.effort}",
+                    scenario_id=item.scenario_id,
+                    agent=item.agent,
+                    effort=item.effort,
+                    category=scenario.category,
+                    stage=stage,
+                    source="reference",
                 )
             )
     return tuple(cases)

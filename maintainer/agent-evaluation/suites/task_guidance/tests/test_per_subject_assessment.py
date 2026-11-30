@@ -582,7 +582,118 @@ def test_handoff_loader_selection_limits_the_expected_subjects(
     assert [subject.variant for subject in selected] == ["with-plan"]
 
 
-# --- Reference source resolution -------------------------------------------
+# --- Unified file subjects ---------------------------------------------------
+
+
+def test_file_subjects_span_all_three_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """File assessments judge every producing cell of the scenario.
+
+    One-shot producers, from-plan writing cells (with their variant,
+    arm, and thinking), and the reference creation all surface as
+    subjects; a case mapping selects exactly its own subject cell.
+    """
+
+    from ..evaluation.execution import load_reference_source_files  # noqa: F401
+    from ..semantic import load_file_subjects
+    from ..stages import STAGES
+
+    monkeypatch.setenv("AGENT_EVAL_ARTIFACT_ROOT", str(tmp_path))
+    _write_run_record(
+        tmp_path,
+        "glm",
+        "producer-run",
+        STAGES["task-creation"].record,
+        _producer_record(scenario_id=HANDOFF_SCENARIO.scenario_id),
+    )
+    from_plan = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO.scenario_id,
+        "variant": "standard",
+        "planning_variant": "guided",
+        "thinking": "preserve",
+        "producer": {
+            "profile": "glm",
+            "model": "glm-5.3-flash",
+            "reasoning_effort": "max",
+        },
+        "valid": True,
+        "invalid_reasons": [],
+        "task_files": {"tasks/from-plan.md": "# From plan\n"},
+        "response": "Created from the plan.",
+    }
+    _write_run_record(
+        tmp_path,
+        "glm",
+        "from-plan-run",
+        STAGES["task-creation-from-plan"].record,
+        from_plan,
+    )
+    reference = {
+        "schema_version": 1,
+        "role": "reference",
+        "scenario_id": HANDOFF_SCENARIO.scenario_id,
+        "valid": True,
+        "producer": {
+            "profile": "glm",
+            "model": "glm-5.3-flash",
+            "reasoning_effort": "max",
+        },
+        "task_files": {"tasks/reference.md": "# Reference\n"},
+        "response": "Created the reference file.",
+    }
+    _write_run_record(
+        tmp_path,
+        "glm",
+        "reference-run",
+        STAGES["reference-creation"].record,
+        reference,
+    )
+
+    subjects = load_file_subjects(
+        tmp_path, scenario=HANDOFF_SCENARIO, labels=["l1"], allow_partial=True
+    )
+    observed = [
+        (subject.source, subject.profile, subject.effort) for subject in subjects
+    ]
+    assert observed == [
+        ("one-shot", "glm", "max"),
+        ("from-plan", "glm", "max"),
+        ("reference", "glm", "max"),
+    ]
+    from_plan_subject = subjects[1]
+    assert from_plan_subject.variant == "standard"
+    assert from_plan_subject.planning_variant == "guided"
+    assert from_plan_subject.thinking == "preserve"
+
+    selected = load_file_subjects(
+        tmp_path,
+        scenario=HANDOFF_SCENARIO,
+        labels=["l1"],
+        allow_partial=True,
+        case={
+            "source": "from-plan",
+            "agent": "glm",
+            "effort": "max",
+            "variant": "standard",
+            "planning_variant": "guided",
+            "thinking": "preserve",
+        },
+    )
+    assert [subject.source for subject in selected] == ["from-plan"]
+
+    reference_only = load_file_subjects(
+        tmp_path,
+        scenario=HANDOFF_SCENARIO,
+        labels=["l1"],
+        allow_partial=True,
+        case={"source": "reference", "agent": "glm", "effort": "max"},
+    )
+    assert [subject.source for subject in reference_only] == ["reference"]
+
+
+# --- Reference source resolution -------------------------------------------# --- Reference source resolution -------------------------------------------
 
 
 def test_reference_source_resolution_prefers_latest_valid_creation(

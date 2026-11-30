@@ -114,11 +114,30 @@ def _same_agent_cell_identity(case) -> str:
 
 
 def _expected_semantics() -> set[str]:
-    return {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("task-creation-assessment")
-        for profile, effort in producer_cells(scenario.category)
-    }
+    from .evaluation.matrix import task_creation_assessment_cases
+
+    return {_file_subject_identity(case) for case in task_creation_assessment_cases()}
+
+
+def _file_subject_identity(case) -> str:
+    """One file-subject case's freeze identity.
+
+    Mirrors ``assessment_subject_identity``: one-shot subjects keep the
+    historical identity, from-plan and reference subjects carry their
+    source tokens.
+    """
+
+    prefix = ""
+    if case.source != "one-shot":
+        tokens = [case.source]
+        if case.variant is not None:
+            tokens.append(case.variant)
+        if case.parent_variant is not None:
+            tokens.append(case.parent_variant)
+        if case.thinking != "default":
+            tokens.append(f"thinking-{case.thinking}")
+        prefix = ":".join(tokens) + ":"
+    return f"{case.scenario_id}:{prefix}{case.agent}:{case.effort}"
 
 
 def _expected_negative_controls() -> set[str]:
@@ -126,11 +145,9 @@ def _expected_negative_controls() -> set[str]:
 
 
 def _expected_quality() -> set[str]:
-    return {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for scenario in _scenarios_with_stage("task-quality-assessment")
-        for profile, effort in producer_cells(scenario.category)
-    }
+    from .evaluation.matrix import task_quality_assessment_cases
+
+    return {_file_subject_identity(case) for case in task_quality_assessment_cases()}
 
 
 def _expected_fresh_agent_plans() -> set[str]:
@@ -140,12 +157,9 @@ def _expected_fresh_agent_plans() -> set[str]:
 
 
 def _expected_file_assessments() -> set[str]:
-    return {
-        f"{scenario.scenario_id}:{profile}:{effort}"
-        for stage in ("file-fidelity-assessment", "file-readability-assessment")
-        for scenario in _scenarios_with_stage(stage)
-        for profile, effort in producer_cells(scenario.category)
-    }
+    from .evaluation.matrix import file_fidelity_cases
+
+    return {_file_subject_identity(case) for case in file_fidelity_cases()}
 
 
 def _plan_stage_subjects() -> set[str]:
