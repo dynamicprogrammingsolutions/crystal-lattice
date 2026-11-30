@@ -432,7 +432,17 @@ docs TGEVAL-023+; final report.
   handoff-assessment instrument extends to the planning sessions
   (guided/unguided judged as plans; 37 plan-judgment subject cells).
   Suite 254 green; freeze checks on real artifacts consistent (new
-  cells legitimately missing until the combined run). (3) configuration.json + matrix enumeration updates (with-plan
+  cells legitimately missing until the combined run).
+- Phase 3 (view cleanup + regeneration) landed November 5
+  (`79fba14e`, `c7d8f2d0`): scenario results pages group runs into
+  catalog-titled pipeline-ordered stage sections and end with the plan
+  recovery comparison (same-agent legs with Δ to same-agent mean,
+  fresh-agent reads, negative-control floor); matrix renders Part I
+  (stages) / Part II (judgments) with latest-judgment-per-cell dedupe;
+  package index records the s<N>/planning layout note; both committed
+  packages (20261105-task-mechanics-b1v4, -b1v3-r2) refrozen under the
+  revised catalog, collected, and passing their package checks.
+  Suite 254 green. (3) configuration.json + matrix enumeration updates (with-plan
   only, same-agent thinking variants, 26-cell parity legs,
   standard×guided); (4) runner/executor wiring + fixture retirement;
   (5) freeze/discovery/package updates for the new stages; (6) test
