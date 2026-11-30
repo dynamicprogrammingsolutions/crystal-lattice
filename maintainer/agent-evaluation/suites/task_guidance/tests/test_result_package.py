@@ -1877,9 +1877,10 @@ def test_collect_renders_plan_content_judgment_beside_its_subject(
     plan_rows = [
         line
         for line in results.splitlines()
-        if "`reference-plan`" in line and line.startswith("|")
+        if "reference-plan" in line and line.startswith("|")
     ]
     assert plan_rows and plan_rows[0].rstrip().endswith("| 93% |")
+    assert "## Reference-file planning" in results
 
     matrix = (package_dir / "matrix.md").read_text(encoding="utf-8")
     assert "## Presented-plan content" in matrix

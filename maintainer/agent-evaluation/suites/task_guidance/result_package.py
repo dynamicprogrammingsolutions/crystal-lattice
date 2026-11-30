@@ -4289,6 +4289,11 @@ def _build_index_views(records: PackageRecords) -> list[GeneratedView]:
             " evidence. Every navigation, matrix, and cost view regenerates"
             " deterministically from the committed records.",
             "",
+            "Layout: bare `s<N>/` directories are the producer cell's own"
+            " samples for that stage; `planning/<arm>/` holds the shared"
+            " cross-model planning sessions, so `from-plan/<arm>/` reuses"
+            " the arm's name and the parity legs sit inside it.",
+            "",
             "## Navigation",
             "",
             "- [Quality matrix](matrix.md) — status and semantic dimensions.",
@@ -4364,18 +4369,58 @@ def _matrix_markdown(records: PackageRecords, aggregate: Mapping[str, Any]) -> s
             "provider_blocker_records": aggregate.get("provider_blocker_records", []),
         }
     )
-    sections = [summary.rstrip()]
+    sections = [
+        "## Part I — Stages",
+        "",
+        "Every stage cell of the pipeline: samples, validity, and the"
+        " status the frozen dataset expects.",
+        "",
+        summary.rstrip(),
+        "",
+        "## Part II — Judgments",
+        "",
+        "Every judge instrument: one cohort table and one detail table"
+        " per stage, the latest judgment per cell.",
+    ]
     sections.extend(_matrix_detail_sections(aggregate))
     sections.extend(_per_scenario_section(records))
     return "\n\n".join(sections) + "\n"
+
+
+def _latest_judgment_per_cell(
+    rows: Sequence[Mapping[str, Any]],
+) -> list[Mapping[str, Any]]:
+    """Deduplicate judgment rows to the latest per judged cell.
+
+    A cell judged more than once (re-runs, gate revisions) shows only
+    its most recent judgment; the detail rows stay one-per-cell.
+    """
+
+    latest: dict[tuple[Any, ...], Mapping[str, Any]] = {}
+    for row in rows:
+        key = (
+            row.get("kind"),
+            row.get("scenario_id"),
+            row.get("variant"),
+            row.get("stage"),
+            row.get("profile"),
+            row.get("reasoning_effort"),
+            row.get("sample_index"),
+        )
+        latest[key] = row
+    return list(latest.values())
 
 
 def _matrix_detail_sections(aggregate: Mapping[str, Any]) -> list[str]:
     """Explain every cohort row: one detail row per individual judgment."""
 
     details = aggregate.get("assessment_details", ())
-    task_rows = [row for row in details if row.get("kind") == "task-creation"]
-    handoff_rows = [row for row in details if row.get("kind") == "handoff"]
+    task_rows = _latest_judgment_per_cell(
+        [row for row in details if row.get("kind") == "task-creation"]
+    )
+    handoff_rows = _latest_judgment_per_cell(
+        [row for row in details if row.get("kind") == "handoff"]
+    )
     has_samples = any(
         row.get("sample_index") is not None for row in (*task_rows, *handoff_rows)
     )
@@ -5153,6 +5198,24 @@ def _readability_grades_text(row: Mapping[str, Any] | None) -> str:
     )
 
 
+_VIEW_STAGE_TITLES = {
+    "task-creation": "Task creation",
+    "reference-creation": "Reference creation",
+    "reference-plan": "Reference-file planning",
+    "same-agent": "Same-agent continuation",
+    "fresh-agent": "Fresh-agent planning",
+    "control": "Negative control",
+    "from-plan": "From-plan writing",
+    "planning": "Planning session",
+}
+
+
+def _stage_title(stage_dir: str) -> str:
+    """The catalog-named title of one stage directory in a cell."""
+
+    return _VIEW_STAGE_TITLES.get(stage_dir, stage_dir)
+
+
 def _scenario_results_view(
     records: PackageRecords, scenario_id: str, cell_keys: Sequence[str]
 ) -> GeneratedView | None:
@@ -5242,37 +5305,144 @@ def _scenario_results_view(
             "|---|---|---|---|---:|---|---|---|",
         ]
     )
-    for entry in runs:
-        run = entry["run"]
-        if run.get("kind") == KIND_TASK_CREATION:
-            continue
-        status = "valid" if run.get("valid") else "invalid"
-        row = by_run_path.get(("handoff", entry["path"]))
-        score = row and row.get("handoff_quality_score")
-        score_text = "—" if score is None else f"{score}"
-        coverage = (row and row.get("plan_coverage")) or "—"
-        rediscovery = row and row.get("broad_rediscovery")
-        rediscovery_text = "—" if rediscovery is None else str(rediscovery)
-        content_row = by_run_path.get(("plan-content", entry["path"]))
-        content_coverage = content_row and content_row.get("coverage")
-        content_text = "—" if content_coverage is None else f"{content_coverage:.0%}"
-        sample = entry["path"].rsplit("/", 1)[-1]
-        stage = entry["path"].split("/")[3]
-        cell = entry["path"].split("/")[2]
-        link = f"[`{sample}`]({_link(entry['path'] + '/session.md', page)})"
-        if f"{entry['path']}/assessment.md" in records.collected_paths:
-            link += f" ([assessment]({_link(entry['path'] + '/assessment.md', page)}))"
-        invalid_note = (
-            f" ([invalid]({_link(entry['path'] + '/invalid.md', page)}))"
-            if f"{entry['path']}/invalid.md" in records.collected_paths
-            else ""
+    stage_entries = [
+        entry for entry in runs if entry["run"].get("kind") != KIND_TASK_CREATION
+    ]
+    # Pipeline order: the stages a task flows through, then judgments.
+    stage_order = {name: index for index, name in enumerate(_VIEW_STAGE_TITLES)}
+
+    def _entry_stage_dir(entry: Mapping[str, Any]) -> str:
+        parts = entry["path"].split("/")
+        return parts[3] if len(parts) > 3 else "task-creation"
+
+    for stage in sorted(
+        {_entry_stage_dir(entry) for entry in stage_entries},
+        key=lambda name: stage_order.get(name, 99),
+    ):
+        entries = [entry for entry in stage_entries if _entry_stage_dir(entry) == stage]
+        lines.extend(
+            [
+                "",
+                f"## {_stage_title(stage)}",
+                "",
+                "| Cell | Arm / sample | Status | Handoff score | Coverage |"
+                " Broad rediscovery | Plan content |",
+                "|---|---|---|---:|---|---|---|",
+            ]
         )
-        lines.append(
-            f"| [`{cell}`]({cell}/index.md) | `{stage}` | {link}{invalid_note}"
-            f" | {status} | {score_text} | {coverage} | {rediscovery_text}"
-            f" | {content_text} |"
-        )
+        for entry in entries:
+            run = entry["run"]
+            status = "valid" if run.get("valid") else "invalid"
+            row = by_run_path.get(("handoff", entry["path"]))
+            score = row and row.get("handoff_quality_score")
+            score_text = "—" if score is None else f"{score}"
+            coverage = (row and row.get("plan_coverage")) or "—"
+            rediscovery = row and row.get("broad_rediscovery")
+            rediscovery_text = "—" if rediscovery is None else str(rediscovery)
+            content_row = by_run_path.get(("plan-content", entry["path"]))
+            content_coverage = content_row and content_row.get("coverage")
+            content_text = (
+                "—" if content_coverage is None else f"{content_coverage:.0%}"
+            )
+            sample = entry["path"].rsplit("/", 1)[-1]
+            cell = entry["path"].split("/")[2]
+            arm = "/".join(entry["path"].split("/")[3:-1]) or sample
+            link = f"[`{sample}`]({_link(entry['path'] + '/session.md', page)})"
+            if f"{entry['path']}/assessment.md" in records.collected_paths:
+                link += (
+                    f" ([assessment]({_link(entry['path'] + '/assessment.md', page)}))"
+                )
+            invalid_note = (
+                f" ([invalid]({_link(entry['path'] + '/invalid.md', page)}))"
+                if f"{entry['path']}/invalid.md" in records.collected_paths
+                else ""
+            )
+            lines.append(
+                f"| [`{cell}`]({cell}/index.md) | {arm} | {link}{invalid_note}"
+                f" | {status} | {score_text} | {coverage} | {rediscovery_text}"
+                f" | {content_text} |"
+            )
+
+    # Plan recovery comparison: the file-versus-session split on one
+    # page, with the negative control as the floor.
+    comparison = _plan_recovery_comparison(details, page)
+    if comparison is not None:
+        lines.extend(["", comparison])
     return GeneratedView(relative_path=page, content="\n".join(lines) + "\n")
+
+
+def _plan_recovery_comparison(
+    details: Sequence[Mapping[str, Any]], page: str
+) -> str | None:
+    """The recovery-comparison block for one scenario's judgments.
+
+    Same-agent continuations (each reasoning-state variant) sit beside
+    the fresh-agent reads of the same files, with the score delta to
+    the same-agent mean and the negative control as the floor.
+    """
+
+    rows = [row for row in details if row.get("kind") == "handoff"]
+    if not rows:
+        return None
+    same_rows = [row for row in rows if row.get("stage") == "same-agent"]
+    fresh_rows = [row for row in rows if row.get("stage") == "fresh-agent"]
+    control_rows = [
+        row
+        for row in rows
+        if row.get("variant") in ("incomplete", "omit")
+        and row.get("stage") != "planning"
+    ]
+    if not (same_rows or fresh_rows or control_rows):
+        return None
+    same_scores = [
+        row.get("handoff_quality_score")
+        for row in same_rows
+        if row.get("handoff_quality_score") is not None
+    ]
+    same_mean = sum(same_scores) / len(same_scores) if same_scores else None
+    lines = [
+        "## Plan recovery comparison",
+        "",
+        "File-versus-session split of the same task files: continuations"
+        " (with the session context) against fresh reads (files only),"
+        " with the negative control as the floor.",
+        "",
+        "| Leg | Variant | Score | Δ to same-agent mean |",
+        "|---|---|---:|---:|",
+    ]
+
+    def _delta(score: object) -> str:
+        if score is None or same_mean is None:
+            return "—"
+        return f"{score - same_mean:+g}"
+
+    for row in same_rows:
+        score = row.get("handoff_quality_score")
+        score_text = "—" if score is None else f"{score}"
+        variant = row.get("variant") or "—"
+        lines.append(f"| same-agent | {variant} | {score_text} | {_delta(score)} |")
+    for row in fresh_rows:
+        score = row.get("handoff_quality_score")
+        score_text = "—" if score is None else f"{score}"
+        variant = row.get("variant") or "—"
+        if row.get("variant") in ("incomplete", "omit"):
+            # The control row reads as the floor leg.
+            lines.append(
+                f"| negative control | {variant} | {score_text} | {_delta(score)} |"
+            )
+            continue
+        lines.append(f"| fresh-agent | {variant} | {score_text} | {_delta(score)} |")
+    control_variants = {row.get("variant") for row in control_rows}
+    for row in control_rows:
+        if row in fresh_rows and row.get("variant") in control_variants:
+            continue
+        score = row.get("handoff_quality_score")
+        score_text = "—" if score is None else f"{score}"
+        lines.append(
+            f"| negative control | {row.get('variant')} | {score_text}"
+            f" | {_delta(score)} |"
+        )
+    return "\n".join(lines)
 
 
 def _cell_views(
