@@ -2985,6 +2985,9 @@ def _subject_directory(
     subject_cell = f"{subject.get('profile')}-{subject.get('reasoning_effort')}"
     sample = _sample_index(subject)
     if name in ("handoff", "plan-content"):
+        if stage == "planning" and variant in ("guided", "unguided"):
+            # The shared planning session itself: scenario-level evidence.
+            return f"scenarios/{scenario_id}/planning/{variant}/s{sample}"
         stage_dir = _handoff_stage_dir(variant=variant, stage=stage)
         if stage_dir is None:
             return None
@@ -3080,7 +3083,12 @@ def _collect_per_subject_assessment(
         numbered = judgment_totals[subject_key(record)] > 1
         variant_segment = f"{variant}/" if variant is not None else ""
         source = subject.get("source") or "one-shot"
-        if source == "one-shot":
+        if stage == "planning" and variant in ("guided", "unguided"):
+            # Planning judgments sit inside the planning arm's subtree,
+            # beside the session they judge.
+            subject_cell = f"planning/{variant}"
+            variant_segment = ""
+        elif source == "one-shot":
             subject_cell = f"{subject.get('profile')}-{subject.get('reasoning_effort')}"
         else:
             subject_cell = _file_subject_root(name, scenario_id, subject).split(

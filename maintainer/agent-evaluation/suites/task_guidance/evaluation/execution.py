@@ -1141,7 +1141,12 @@ def execute_handoff_assessment(
     scenario = scenario_by_id(case.scenario_id)
     judge, judge_effort = assessment_cell(scenario.category, "handoff-assessment")
     harness = harness_factory(judge)
-    stage = "same-agent" if case.variant == "generated-task" else "fresh-agent"
+    if case.variant in ("guided", "unguided"):
+        stage = "planning"
+    elif case.variant == "generated-task":
+        stage = "same-agent"
+    else:
+        stage = "fresh-agent"
     subjects = _load_subjects(
         load_handoff_subjects,
         run_label,
@@ -1210,7 +1215,12 @@ def execute_plan_content_assessment(
     scenario = scenario_by_id(case.scenario_id)
     judge, judge_effort = assessment_cell(scenario.category, "plan-content-assessment")
     harness = harness_factory(judge)
-    stage = "same-agent" if case.variant == "generated-task" else "fresh-agent"
+    if case.variant in ("guided", "unguided"):
+        stage = "planning"
+    elif case.variant == "generated-task":
+        stage = "same-agent"
+    else:
+        stage = "fresh-agent"
     subjects = _load_subjects(
         load_handoff_subjects,
         run_label,

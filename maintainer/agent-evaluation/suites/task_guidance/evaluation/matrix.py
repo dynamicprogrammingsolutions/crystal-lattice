@@ -543,6 +543,22 @@ def _plan_stage_subject_cases(stage: str) -> tuple[CellCase, ...]:
                         source="from-plan",
                     )
                 )
+        if "planning-session" in CATEGORIES[scenario.category]["stages"]:
+            from ..configuration import planning_cell
+
+            planning_agent, planning_effort = planning_cell(scenario.category)
+            for arm in planning_variants(scenario.category):
+                cases.append(
+                    CellCase(
+                        id=f"{scenario.scenario_id}-{arm}-planning",
+                        scenario_id=scenario.scenario_id,
+                        agent=planning_agent,
+                        effort=planning_effort,
+                        variant=arm,
+                        category=scenario.category,
+                        stage=stage,
+                    )
+                )
         control = negative_control(scenario.category)
         if control is not None and control["scenario"] == scenario.scenario_id:
             cases.append(

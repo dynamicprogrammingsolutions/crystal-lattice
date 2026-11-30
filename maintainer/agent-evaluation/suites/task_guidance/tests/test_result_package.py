@@ -1031,6 +1031,117 @@ def test_collect_renders_each_handoff_variant_of_one_subject(
     assert "(generated-task, same-agent)" in results
 
 
+def test_collect_renders_planning_judgment_beside_its_session(
+    tmp_path: Path,
+) -> None:
+    """A planning-session handoff judgment packages inside its arm.
+
+    The judgment run lands under ``planning/<arm>/assessment/handoff/``
+    and the judged session sample accumulates its grade summary.
+    """
+
+    paths = _build_synthetic_evaluation(tmp_path)
+    planning_run = "synthetic-planning-guided-run"
+    planning_record = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "variant": "guided",
+        "valid": True,
+        "run_id": planning_run,
+        "producer": {
+            "profile": "gpt",
+            "model": "gpt-6-luna",
+            "reasoning_effort": "max",
+        },
+        "delivery": {
+            "include_tasks": True,
+            "agents_occurrences": 1,
+            "tasks_occurrences": 1,
+            "active_tools": [],
+            "tool_family_matches": True,
+        },
+        "prompt": "Plan the pagination work.",
+        "response": "The plan: two steps, then verification.",
+    }
+    _write_run(
+        paths["artifact_root"],
+        run_id=planning_run,
+        record_name="task-guidance-planning.json",
+        record=planning_record,
+        session=_session(
+            f"/tmp/synthetic-task-guidance/{planning_run}/workspace",
+            prompt="Plan the pagination work.",
+            response="The plan: two steps, then verification.",
+            compiled="synthetic compiled guidance",
+            run_id=planning_run,
+        ),
+    )
+    judgment = {
+        "schema_version": 1,
+        "scenario_id": HANDOFF_SCENARIO_ID,
+        "subject": {
+            "profile": "gpt",
+            "reasoning_effort": "max",
+            "sample_index": 0,
+        },
+        "assessment": {
+            "stage": "planning",
+            "variant": "guided",
+            "plan_coverage": "complete",
+            "missing_outcomes": [],
+            "lost_facts_or_decisions": [],
+            "invented_scope_or_decisions": [],
+            "testing_boundary": "decisive",
+            "documentation_boundary": "appropriate",
+            "task_self_contained": True,
+            "broad_rediscovery": False,
+            "handoff_quality_score": 88,
+            "efficiency_interpretation": "Planned directly.",
+            "summary": "Complete.",
+        },
+        "summary": "Complete.",
+        "run_id": "synthetic-planning-judgment",
+    }
+    _write_run(
+        paths["artifact_root"],
+        run_id="synthetic-planning-judgment",
+        record_name="task-guidance-handoff-semantic.json",
+        record=judgment,
+        session=_session(
+            "/tmp/synthetic-task-guidance/synthetic-planning-judgment/workspace",
+            prompt="Assess the planning session.",
+            response=json.dumps(judgment["assessment"], indent=2),
+            compiled="synthetic assessor guidance",
+            run_id="synthetic-planning-judgment",
+        ),
+    )
+    frozen = json.loads(Path(paths["frozen_path"]).read_text(encoding="utf-8"))
+    frozen["planning_records"] = [planning_record]
+    frozen["handoff_semantic_records"] = [judgment]
+    Path(paths["frozen_path"]).write_text(
+        json.dumps(frozen, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    package_dir = tmp_path / "package"
+    collect(
+        package_dir=package_dir,
+        artifact_root=paths["artifact_root"],
+        frozen_path=paths["frozen_path"],
+        cells=list(SYNTHETIC_CELLS),
+        bundle=DEFAULT_BUNDLE,
+    )
+    judgment_run = (
+        package_dir
+        / f"scenarios/{HANDOFF_SCENARIO_ID}/planning/guided/assessment/handoff/s0/run.json"
+    )
+    assert judgment_run.is_file(), judgment_run
+    note = (
+        package_dir
+        / f"scenarios/{HANDOFF_SCENARIO_ID}/planning/guided/s0/assessment.md"
+    ).read_text(encoding="utf-8")
+    assert "## handoff assessment" in note
+    assert "**88**" in note
+
+
 def test_collect_packages_from_plan_parity_legs(tmp_path: Path) -> None:
     """The from-plan parity legs land inside the from-plan arm subtree.
 

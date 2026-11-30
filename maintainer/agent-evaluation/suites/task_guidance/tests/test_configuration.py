@@ -529,6 +529,24 @@ def test_handoff_semantic_expected_records_match_the_configuration(
                 f"{case.stage}-{case.id}",
                 record,
             )
+        from ..configuration import planning_cell, planning_variants
+
+        planning_agent, planning_effort = planning_cell(scenario.category)
+        for arm in planning_variants(scenario.category):
+            planning_record = _producer_record(
+                scenario.scenario_id,
+                planning_agent,
+                planning_effort,
+                attempt="p1",
+            )
+            planning_record["variant"] = arm
+            _write_record(
+                tmp_path,
+                planning_agent,
+                STAGES["planning-session"].record,
+                f"planning-{scenario.scenario_id}-{arm}",
+                planning_record,
+            )
     designation = negative_control(control.category)
     assert designation is not None
     _write_record(
@@ -553,22 +571,27 @@ def test_handoff_semantic_expected_records_match_the_configuration(
             labels=None,
             allow_partial=False,
         )
+        from ..configuration import planning_variants
         from ..evaluation.matrix import reference_plan_cases
 
         # Every subject sample: reference cells one record each, plus
         # every same-agent and fresh-agent run (thinking variants are
         # samples of their subject cell), plus the control.
-        expected_subjects = sum(
-            1
-            for case in reference_plan_cases()
-            if case.scenario_id == scenario.scenario_id
-        ) + sum(
-            1
-            for case in (
-                *same_agent_plan_cases(),
-                *fresh_agent_plan_cases(),
+        expected_subjects = (
+            sum(
+                1
+                for case in reference_plan_cases()
+                if case.scenario_id == scenario.scenario_id
             )
-            if case.scenario_id == scenario.scenario_id
+            + len(planning_variants(scenario.category))
+            + sum(
+                1
+                for case in (
+                    *same_agent_plan_cases(),
+                    *fresh_agent_plan_cases(),
+                )
+                if case.scenario_id == scenario.scenario_id
+            )
         )
         assert len(subjects) == expected_subjects + expected_negative
         negative_subjects = [

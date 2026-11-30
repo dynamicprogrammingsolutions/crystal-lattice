@@ -10,6 +10,8 @@ from typing import Any, Mapping, Sequence
 from agent_eval.runner import select_cell_records
 
 from .configuration import (
+    planning_cell,
+    planning_variants,
     thinking_variants,
     CATEGORIES,
     negative_control,
@@ -19,6 +21,7 @@ from .configuration import (
 from .scenarios import TaskGuidanceScenario
 from .semantic import (
     continuation_cell_identity,
+    planning_cell_identity,
     handoff_cell_identity,
 )
 from .stages import STAGES
@@ -81,6 +84,15 @@ def load_handoff_subjects(
     continuations, and the designated negative control.
     """
 
+    planning = _scenario_cells(
+        select_cell_records(
+            artifact_root,
+            record_name=STAGES["planning-session"].record,
+            cell_identity=planning_cell_identity,
+            labels=labels,
+        ),
+        scenario.scenario_id,
+    )
     fresh = _scenario_cells(
         select_cell_records(
             artifact_root,
@@ -216,6 +228,20 @@ def load_handoff_subjects(
                     "generated",
                     key=(f"{scenario.scenario_id}:from-plan:{profile}:{effort}{token}"),
                 )
+    # The shared planning sessions themselves: the initial presented
+    # plan, judged as a plan rather than as a recovery of one.
+    if "planning-session" in CATEGORIES[scenario.category]["stages"]:
+        planning_agent, planning_effort = planning_cell(scenario.category)
+        for variant in planning_variants(scenario.category):
+            _add_subjects(
+                "planning",
+                variant,
+                planning_agent,
+                planning_effort,
+                planning,
+                "planning",
+                key=f"{scenario.scenario_id}:{variant}",
+            )
     if has_control:
         assert control is not None
         _add_subjects(
@@ -287,6 +313,15 @@ assess the result rather than assuming failure from the label.
 The `generated-file` variant is a fresh-session plan made only from another
 agent's generated task files: judge whether those files alone let the planning
 agent produce a complete plan without broad rediscovery.
+
+The `from-plan-task` and `from-plan-file` variants are the two-stage
+pipeline's parity legs: the same planning over the files a from-plan
+writing run produced, continued by that same agent or read fresh.
+
+The `guided` and `unguided` variants are shared planning sessions: the
+initial presented plan itself, not a recovery of one. Judge it as a
+plan (coverage, boundaries, self-containedness) without penalizing it
+for not reconstructing a handoff it never was.
 
 Return JSON only:
 
