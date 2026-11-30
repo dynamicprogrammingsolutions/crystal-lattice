@@ -423,7 +423,16 @@ docs TGEVAL-023+; final report.
   samples); hand-authored omit/incomplete fixtures retired — every
   variant derives from the retain reference source (incomplete = plan
   stripped + wrapped requirements gutted). Suite 252 green. Phase 1
-  COMPLETE. (3) configuration.json + matrix enumeration updates (with-plan
+  COMPLETE.
+- Phase 2 (instrument standardization) landed November 5
+  (`41a53508` + planning judgments): task-quality-assessment declared
+  live in every category; the four file assessments judge every
+  producing cell through one loader (one-shot 26 + from-plan 51 +
+  reference 3 = 80 subject cells per judge, 320 judgments); the
+  handoff-assessment instrument extends to the planning sessions
+  (guided/unguided judged as plans; 37 plan-judgment subject cells).
+  Suite 254 green; freeze checks on real artifacts consistent (new
+  cells legitimately missing until the combined run). (3) configuration.json + matrix enumeration updates (with-plan
   only, same-agent thinking variants, 26-cell parity legs,
   standard×guided); (4) runner/executor wiring + fixture retirement;
   (5) freeze/discovery/package updates for the new stages; (6) test
