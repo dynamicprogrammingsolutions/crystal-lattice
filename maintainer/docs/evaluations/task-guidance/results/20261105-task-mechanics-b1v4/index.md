@@ -1,9 +1,11 @@
 # task-mechanics b1v4 candidate result package
 
 - Dataset: `task-guidance-b1v4-20261105`
-- Run labels: `b1v4-gpt6-r1`
+- Run labels: `b1v3-k1`, `b1v3-r1`, `b1v4-gpt6-r1`
 
 This package preserves the completed evaluation's reviewed inputs, model outputs, execution context, semantic assessments, and usage evidence. Every navigation, matrix, and cost view regenerates deterministically from the committed records.
+
+Layout: bare `s<N>/` directories are the producer cell's own samples for that stage; `planning/<arm>/` holds the shared cross-model planning sessions, so `from-plan/<arm>/` reuses the arm's name and the parity legs sit inside it.
 
 ## Navigation
 

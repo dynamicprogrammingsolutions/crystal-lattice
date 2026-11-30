@@ -15,11 +15,38 @@ Every number for this scenario, one hop from the evidence it was computed from.
 
 | Cell | Stage | Sample | Status | Handoff score | Coverage | Broad rediscovery | Plan content |
 |---|---|---|---|---:|---|---|---|
-| [`glm-max`](glm-max/index.md) | `plan-retain` | [`s0`](glm-max/plan-retain/s0/session.md) ([assessment](glm-max/plan-retain/s0/assessment.md)) | valid | 94 | complete | False | 94% |
-| [`glm-max`](glm-max/index.md) | `plan-omit` | [`s0`](glm-max/plan-omit/s0/session.md) ([assessment](glm-max/plan-omit/s0/assessment.md)) | valid | 93 | complete | False | 82% |
-| [`glm-max`](glm-max/index.md) | `continuation` | [`s0`](glm-max/continuation/s0/session.md) ([assessment](glm-max/continuation/s0/assessment.md)) | valid | 96 | complete | False | 82% |
-| [`glm-max`](glm-max/index.md) | `generated-plan` | [`s0`](glm-max/generated-plan/s0/session.md) ([assessment](glm-max/generated-plan/s0/assessment.md)) | valid | 96 | complete | False | 88% |
-| [`gpt-high`](gpt-high/index.md) | `plan-retain` | [`s0`](gpt-high/plan-retain/s0/session.md) ([assessment](gpt-high/plan-retain/s0/assessment.md)) | valid | 92 | complete | False | 65% |
-| [`gpt-high`](gpt-high/index.md) | `plan-omit` | [`s0`](gpt-high/plan-omit/s0/session.md) ([invalid](gpt-high/plan-omit/s0/invalid.md)) | invalid | — | — | — | — |
-| [`gpt-high`](gpt-high/index.md) | `continuation` | [`s0`](gpt-high/continuation/s0/session.md) ([assessment](gpt-high/continuation/s0/assessment.md)) | valid | 93 | complete | False | 71% |
-| [`gpt-high`](gpt-high/index.md) | `generated-plan` | [`s0`](gpt-high/generated-plan/s0/session.md) ([assessment](gpt-high/generated-plan/s0/assessment.md)) | valid | 92 | complete | False | 71% |
+
+## Reference-file planning
+
+| Cell | Arm / sample | Status | Handoff score | Coverage | Broad rediscovery | Plan content |
+|---|---|---|---:|---|---|---|
+| [`glm-max`](glm-max/index.md) | reference-plan | [`s0`](glm-max/reference-plan/s0/session.md) ([assessment](glm-max/reference-plan/s0/assessment.md)) | valid | 94 | complete | False | 94% |
+| [`gpt-high`](gpt-high/index.md) | reference-plan | [`s0`](gpt-high/reference-plan/s0/session.md) ([assessment](gpt-high/reference-plan/s0/assessment.md)) | valid | 92 | complete | False | 65% |
+
+## Same-agent continuation
+
+| Cell | Arm / sample | Status | Handoff score | Coverage | Broad rediscovery | Plan content |
+|---|---|---|---:|---|---|---|
+| [`glm-max`](glm-max/index.md) | same-agent | [`s0`](glm-max/same-agent/s0/session.md) ([assessment](glm-max/same-agent/s0/assessment.md)) | valid | 96 | complete | False | 82% |
+| [`gpt-high`](gpt-high/index.md) | same-agent | [`s0`](gpt-high/same-agent/s0/session.md) ([assessment](gpt-high/same-agent/s0/assessment.md)) | valid | 93 | complete | False | 71% |
+
+## Fresh-agent planning
+
+| Cell | Arm / sample | Status | Handoff score | Coverage | Broad rediscovery | Plan content |
+|---|---|---|---:|---|---|---|
+| [`glm-max`](glm-max/index.md) | fresh-agent | [`s0`](glm-max/fresh-agent/s0/session.md) ([assessment](glm-max/fresh-agent/s0/assessment.md)) | valid | 96 | complete | False | 88% |
+| [`gpt-high`](gpt-high/index.md) | fresh-agent | [`s0`](gpt-high/fresh-agent/s0/session.md) ([assessment](gpt-high/fresh-agent/s0/assessment.md)) | valid | 92 | complete | False | 71% |
+
+## Plan recovery comparison
+
+File-versus-session split of the same task files: continuations (with the session context) against fresh reads (files only), with the negative control as the floor.
+
+| Leg | Variant | Score | Δ to same-agent mean |
+|---|---|---:|---:|
+| same-agent | generated-task | 96 | +1.5 |
+| same-agent | generated-task | 93 | -1.5 |
+| fresh-agent | generated-file | 96 | +1.5 |
+| fresh-agent | generated-file | 92 | -2.5 |
+| negative control | omit | 93 | -1.5 |
+| fresh-agent | retain | 94 | -0.5 |
+| fresh-agent | retain | 92 | -2.5 |

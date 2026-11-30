@@ -1,0 +1,31 @@
+{
+  "config": "shared/configs/gpt-high.json",
+  "invalid_reasons": [],
+  "kind": "same-agent",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "bounded by the parent run's saved session",
+        "state": "captured"
+      },
+      "length": 20
+    },
+    "parent_run_id": "20261102T040628.723389Z-task-guidance-tg03-flask-vue-refresh-handoff-high-ca541c70",
+    "parent_session": "scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/session.md"
+  },
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "high",
+  "run_id": "20261102T040631.414725Z-task-guidance-same-agent-tg03-flask-vue-refresh-handoff-cee342ab",
+  "system_message": {
+    "availability": {
+      "detail": "saved session retains no system message and no delivery hash was recorded",
+      "state": "unavailable"
+    },
+    "source": null
+  },
+  "task_files": [
+    "task-files/tasks/20261101-preserve-books-filter-after-crud.md"
+  ],
+  "valid": true
+}

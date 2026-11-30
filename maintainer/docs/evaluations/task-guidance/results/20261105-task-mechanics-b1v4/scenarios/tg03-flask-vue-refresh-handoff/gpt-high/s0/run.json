@@ -8,14 +8,10 @@
   "run_id": "20261101T231533.740269Z-task-guidance-tg03-flask-vue-refresh-handoff-high-a606bbda",
   "system_message": {
     "availability": {
-      "detail": "recompiled from the preserved runtime-config sources; SHA-256 does NOT match the recorded delivery hash",
-      "state": "reconstructed",
-      "verified": false
+      "detail": "reconstruction failed or was not applicable",
+      "state": "unavailable"
     },
-    "normalized_sha256": "1fe25bbfd1862e6ae9bef8306f82118b1e3099fa04b80e6b1ec967b39cf3111b",
-    "original_sha256": "9d932a7f28e45bcabaf57197f8c6c8c2ba0f57e04ed656c0a51946e52b9b837c",
-    "path": "shared/system-messages/gpt-1fe25bbfd186.md",
-    "source": "recompiled-from-preserved-sources"
+    "source": null
   },
   "task_files": [
     "task-files/tasks/20261101-preserve-books-filter-after-crud.md"

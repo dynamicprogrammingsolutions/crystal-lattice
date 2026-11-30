@@ -7,8 +7,8 @@
 
 | Cell | Runs |
 |---|---|
-| [`glm-max`](glm-max/index.md) | `task-creation`, `plan-retain`, `plan-omit`, `continuation`, `control`, `generated-plan` |
-| [`gpt-high`](gpt-high/index.md) | `task-creation`, `plan-retain`, `plan-omit`, `continuation`, `generated-plan` |
+| [`glm-max`](glm-max/index.md) | `task-creation`, `reference-plan`, `same-agent`, `control`, `fresh-agent` |
+| [`gpt-high`](gpt-high/index.md) | `task-creation`, `reference-plan`, `same-agent`, `fresh-agent` |
 
 ## Assessment summaries
 

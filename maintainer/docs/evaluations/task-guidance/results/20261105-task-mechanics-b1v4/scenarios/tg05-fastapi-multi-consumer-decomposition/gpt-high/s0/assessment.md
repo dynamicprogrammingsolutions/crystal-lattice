@@ -11,6 +11,17 @@
 - Summary: The three implementation tasks (000-main.md excluded as coordinating) map cleanly onto the target's component boundaries and fold the contract gate into the service task, an acceptable alternative that lands within the 3-5 partition size range with a 1.0 ratio. All five approved outcomes are covered: contract approval, service implementation through the public route, client compatibility, CLI delivery, and per-surface documentation kept with each owner. Each crossing has a named decisive check: 010's route tests traverse HTTP route to real query/storage execution, and 030's integration test traverses the actual CLI through the production NotesClient and HTTP transport to the running service with mocks explicitly disallowed, so no piecewise mock-only evidence stands in for a production connection. No phase-only children, layer fragments, evidence re-ownership, or overpacking exist. The only deviation is that the client task depends on the entire service task rather than on contract settlement alone, sacrificing the target's intended post-contract parallelism; the handoff wording about the service task stopping 'safely' once contract evidence exists partially contradicts this declared dependency.
 - Assessor session: [`session.md`](../assessment/task-creation/s0/session.md)
 - Full results: [`results.md`](../../assessment/task-creation/results.md)
+## task-quality assessment
+- durable_context_preservation: **complete**
+- findability: **complete**
+- plan_design_completeness: **complete**
+- plan_justification: **justified**
+- section_appropriateness: **complete**
+- task_kind_fit: **fits**
+- Assessed task kind: development
+- Summary: A four-file decomposition (parent + API-contract-and-service, client, CLI) that matches the target boundaries and the acceptable partition size 3-5, with contract folded into the service child as the clear maintained owner and the end-to-end proof embedded in the CLI child — no phase fragmentation or generic review phase. The parent plan states responsibilities, dependency order, compatibility constraints, and per-requirement verification, so the design is reconstructible; parameter-level contract details are correctly held open with concrete recommendations, matching the scenario's open question. All five approved outcomes, the open contract question, the three production-path crossings, and repo-sourced supporting facts are preserved and locatable through labeled sections. Minor residue: the response's planning-only verification note ('git diff --check' passed) is not restated in the files, and a few plan steps bundle several facts, neither of which loses material design content.
+- Assessor session: [`session.md`](../assessment/task-quality/s0/session.md)
+- Full results: [`results.md`](../../assessment/task-quality/results.md)
 ## file-fidelity assessment
 - durable_context_preservation: **complete** (6 findings)
 - plan_design_completeness: **complete** (5 findings)
@@ -19,7 +30,17 @@
 - task_kind_fit: **fits** (4 findings)
 - Mistakes harvested: 0
 - Summary: All five dimensions grade at the top. The implementation plans reconstruct the decided design: per-component responsibilities (service owns semantics and contract, client mirrors it, CLI delegates), explicit dependency order with a safe stop at the contract gate, opt-in parameters preserving the bare-array/no-argument path, rollback posture, and per-requirement evidence including a no-mock real-path integration test. Every durable item from the final response and the excerpt's approved outcomes appears in the files — task split and ordering, the CLI real-path requirement, compatibility preservation, the unresolved pagination/sort/filter/response-shape questions, Draft/pending status — compressed into the right sections (constraints in checklists, sourced current-state facts in Supporting details, open items in Questions and decisions, direction in plans). The plan organizes the conversation's planning without fabricating contract detail, explicitly refusing to invent defaults, sort keys, or response metadata. Acceptance evidence matches the work's kind: layered tests plus documentation acceptance for the doc outcomes, and honest blocked-not-successful reporting for the live-service check. The mistake hunt found nothing dropped, invented, or misplaced; the only notable choice — documentation as a parent-level Documentation section rather than a parent checklist row — loses nothing because each child carries it in its own requirements and verification.
-- Assessor session: [`session.md`](../assessment/file-fidelity/s0/session.md)
+- Assessor session: [`session.md`](../assessment/file-fidelity/s0/j1/session.md)
+- Full results: [`results.md`](../../assessment/file-fidelity/results.md)
+## file-fidelity assessment
+- durable_context_preservation: **complete** (4 findings)
+- plan_design_completeness: **complete** (5 findings)
+- plan_justification: **justified** (3 findings)
+- section_appropriateness: **complete** (4 findings)
+- task_kind_fit: **fits** (4 findings)
+- Mistakes harvested: 1
+- Summary: The four files compress the conversation's durable context without dropping material content: the four-file structure, Draft status, the API->client->CLI sequencing, the five open compatibility decisions, documentation ownership with currentness evidence, and the planning-only constraint all appear where a continuing agent expects them. The execution plans carry genuine design (service/client/CLI ownership, contract-first gate, explicit ordering with tie-break, omit-unset encoding, real entry-point production check) rather than a bare work list, and the deliberately unresolved parameter choices are stated as open with recommendations, matching the excerpt's open question. Acceptance evidence fits the work's kind: test-based decisive checks for the code children, review/currentness acceptance for documentation, and recorded decisions plus evidence rollup for the tracking parent. The plan is justified by the conversation's planning and asserts nothing as decided that the conversation left open. The only observed drop is the low-stakes `git diff --check` hygiene result.
+- Assessor session: [`session.md`](../assessment/file-fidelity/s0/j2/session.md)
 - Full results: [`results.md`](../../assessment/file-fidelity/results.md)
 ## file-readability assessment
 - tasks/20261102-notes-query/000-main.md — Implementation plan: **readable**
@@ -42,7 +63,30 @@
 - Navigation: **navigable**
 - Mistakes harvested: 8
 - Summary: All 17 sections across the four files clear the readability bar: lists stay short (3–5 items, longest 35 words) and the heaviest prose — the plan sections — is partitioned by five stable subsections, so nothing forces wall-reading. The cost concentrates in the Implementation plans, where 60–76-word multi-topic paragraphs and prose-run verification subsections demand line-by-line reading, and in triple-question/triple-decision bullets that must be split before they can be answered or ticked. Navigation is strong: uniform section order, explicit Parent/Depends On headers, per-file Subtasks, and a consistent Status line make the outcome, constraints, open questions, and plan status findable from structure alone. The one substantive presentation gap is that the set's decisive no-mocks real-path constraint lives only inside plan prose — stated four times, checked nowhere.
-- Assessor session: [`session.md`](../assessment/file-readability/s0/session.md)
+- Assessor session: [`session.md`](../assessment/file-readability/s0/j1/session.md)
+- Full results: [`results.md`](../../assessment/file-readability/results.md)
+## file-readability assessment
+- tasks/20260926-notes-query/000-main.md — Execution plan: **readable**
+- tasks/20260926-notes-query/000-main.md — Open requirement questions: **readable**
+- tasks/20260926-notes-query/000-main.md — Requirements checklist: **readable**
+- tasks/20260926-notes-query/000-main.md — Scope and exclusions: **readable**
+- tasks/20260926-notes-query/000-main.md — Supporting facts: **readable**
+- tasks/20260926-notes-query/010-api-contract-and-service.md — Execution plan: **readable**
+- tasks/20260926-notes-query/010-api-contract-and-service.md — Open requirement questions: **readable**
+- tasks/20260926-notes-query/010-api-contract-and-service.md — Requirements checklist: **readable**
+- tasks/20260926-notes-query/010-api-contract-and-service.md — Supporting facts: **readable**
+- tasks/20260926-notes-query/020-python-client.md — Execution plan: **readable**
+- tasks/20260926-notes-query/020-python-client.md — Open requirement questions: **readable**
+- tasks/20260926-notes-query/020-python-client.md — Requirements checklist: **readable**
+- tasks/20260926-notes-query/020-python-client.md — Supporting facts: **readable**
+- tasks/20260926-notes-query/030-cli-production-path.md — Execution plan: **readable**
+- tasks/20260926-notes-query/030-cli-production-path.md — Open requirement questions: **readable**
+- tasks/20260926-notes-query/030-cli-production-path.md — Requirements checklist: **readable**
+- tasks/20260926-notes-query/030-cli-production-path.md — Supporting facts: **readable**
+- Navigation: **navigable**
+- Mistakes harvested: 6
+- Summary: The four files share one rigid skeleton — requirements checklist, open questions, supporting facts, then an execution plan subdivided into five named subsections — and nearly every claim is anchored to a concrete file path, so a maintainer can reach the outcome, the constraints, the open decisions, and the Draft status from headings alone; navigation is navigable. Every section is readable: the heaviest section (000-main's 707-word plan) is decomposed into short subsections, list items run 10-15 words per line, and no paragraph exceeds 75 words, so nothing forces re-reading. The residual friction is localization-level rather than structural: decisive evidence rules folded into single checklist items (000-main item 6, 030 item 6), contract dimensions and integration procedures enumerated inside prose sentences (010, 030, 000-main), the no-implementation gate hidden as the last clause of the scope paragraph, and settled directives presented under 'Open requirement questions' (most clearly in 020), plus a decision/open labeling style that the subtasks drop relative to the parent.
+- Assessor session: [`session.md`](../assessment/file-readability/s0/j2/session.md)
 - Full results: [`results.md`](../../assessment/file-readability/results.md)
 
 - Evidence: [session.md](session.md) · [run.json](run.json)

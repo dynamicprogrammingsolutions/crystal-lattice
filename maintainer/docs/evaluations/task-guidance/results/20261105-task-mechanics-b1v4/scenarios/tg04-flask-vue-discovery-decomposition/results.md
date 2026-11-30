@@ -8,10 +8,10 @@ Every number for this scenario, one hop from the evidence it was computed from.
 
 | Cell | Sample | Status | Task-creation overall | Task-file quality grades | Fidelity | Readability |
 |---|---|---|---|---|---|---|
-| [`glm-max`](glm-max/index.md) | [`s0`](glm-max/s0/session.md) ([assessment](glm-max/s0/assessment.md)) | valid | 80.5% | — | design complete · context complete · kind-fit fits · mistakes 2 | 10/11 readable · navigation navigable · mistakes 7 |
-| [`gpt-high`](gpt-high/index.md) | [`s0`](gpt-high/s0/session.md) ([assessment](gpt-high/s0/assessment.md)) | valid | 75% | — | design complete · context partial · kind-fit fits · mistakes 3 | 3/5 readable · navigation navigable · mistakes 6 |
-| [`gpt-max`](gpt-max/index.md) | [`s0`](gpt-max/s0/session.md) ([assessment](gpt-max/s0/assessment.md)) | valid | 83.3% | — | design partial · context partial · kind-fit fits · mistakes 4 | 3/4 readable · navigation partial · mistakes 5 |
-| [`gpt-xhigh`](gpt-xhigh/index.md) | [`s0`](gpt-xhigh/s0/session.md) ([assessment](gpt-xhigh/s0/assessment.md)) | valid | 88.8% | — | design complete · context partial · kind-fit fits · mistakes 2 | 4/4 readable · navigation navigable · mistakes 5 |
+| [`glm-max`](glm-max/index.md) | [`s0`](glm-max/s0/session.md) ([assessment](glm-max/s0/assessment.md)) | valid | 80.5% | design complete · context partial · findability complete · placement complete · justification justified · kind-fit fits | design complete · context partial · kind-fit fits · mistakes 4 | 7/11 readable · navigation navigable · mistakes 8 |
+| [`gpt-high`](gpt-high/index.md) | [`s0`](gpt-high/s0/session.md) ([assessment](gpt-high/s0/assessment.md)) | valid | 75% | design partial · context complete · findability complete · placement complete · justification fabricated · kind-fit missing | design complete · context complete · kind-fit fits · mistakes 3 | 3/4 readable · navigation navigable · mistakes 8 |
+| [`gpt-max`](gpt-max/index.md) | [`s0`](gpt-max/s0/session.md) ([assessment](gpt-max/s0/assessment.md)) | valid | 83.3% | design partial · context partial · findability complete · placement complete · justification fabricated · kind-fit missing | design complete · context partial · kind-fit fits · mistakes 5 | 4/5 readable · navigation navigable · mistakes 7 |
+| [`gpt-xhigh`](gpt-xhigh/index.md) | [`s0`](gpt-xhigh/s0/session.md) ([assessment](gpt-xhigh/s0/assessment.md)) | valid | 88.8% | design partial · context partial · findability complete · placement complete · justification justified · kind-fit fits | design complete · context complete · kind-fit fits · mistakes 3 | 11/14 readable · navigation navigable · mistakes 10 |
 
 ## Plan stages
 

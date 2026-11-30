@@ -1,0 +1,34 @@
+{
+  "config": "shared/configs/gpt-high.json",
+  "invalid_reasons": [],
+  "kind": "same-agent",
+  "lineage": {
+    "inherited_prefix": {
+      "availability": {
+        "detail": "bounded by the parent run's saved session",
+        "state": "captured"
+      },
+      "length": 15
+    },
+    "parent_run_id": "20261105T034958.442295Z-task-guidance-tg01-eleventy-archive-handoff-high-047ab25d",
+    "parent_session": "scenarios/tg01-eleventy-archive-handoff/gpt-high/s0/session.md"
+  },
+  "model": "gpt-6-luna",
+  "provider": "gpt",
+  "reasoning_effort": "high",
+  "run_id": "20261105T035001.907158Z-task-guidance-same-agent-tg01-eleventy-archive-handoff-731304e0",
+  "system_message": {
+    "availability": {
+      "detail": "inherited from the cell's producer run, whose delivered instructions are reconstructed",
+      "state": "inherited"
+    },
+    "normalized_sha256": "c419e5877d274d5a5769db08c255b4472559d8653982415b0baff21d60bd2eab",
+    "original_sha256": "fc6475686c1689b4c6433e7a52637620aac6950f2cb5c827a975960aeb6e104d",
+    "path": "shared/system-messages/gpt-c419e5877d27.md",
+    "source": "inherited-from-producer-run"
+  },
+  "task_files": [
+    "task-files/tasks/20261102-blog-archive-pagination.md"
+  ],
+  "valid": true
+}

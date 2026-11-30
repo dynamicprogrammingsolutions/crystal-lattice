@@ -28,7 +28,28 @@
 - PLAN-4: **conveyed**
 - PLAN-5: **conveyed**
 - Summary: A reader gets the full picture from the text alone. The outcome is stated at the public boundary up front (optional limit/offset on GET /notes/, ID-ordered slice, X-Total-Count header, unparameterized requests unchanged, body stays a bare array). The query contract is a contract: defaults None, ge=0 with no cap, limit=0 yields empty array plus header, invalid values produce FastAPI's default 422. The three material decisions (header name and presence rule, bounds, explicit ORDER BY on both paths) are surfaced in a dedicated section, each labeled for approval with rationale, and the plan explicitly requests approval and states no other questions remain. Compatibility is explicit for the unparameterized path (byte-identical, no header, existing test unmodified) and for create/item-read/update/delete (paths untouched, regression-only, roundtrip test). Verification crosses the HTTP boundary through the real app via TestClient with per-NOTES assertions and a stated deliberate non-coverage list (real ASGI server, non-sqlite, concurrency, OpenAPI). Risks, blast radius (one handler plus crud.py), the SQLAlchemy-version assumption with its cheap confirmation (first test run), the notes.db side effect, and single-revert rollback are all present. Sequencing is answered at a scale-appropriate level: one cohesive additive change gated by the suite. File paths and NOTES ids are references, not carriers — every evaluation-relevant fact (current route behavior, missing count helper, sqlite specifics, README wording) is restated in the text. Depth tracks decisions; mechanics like get_page are summarized in prose with only the route sketched.
-- Assessor session: [`session.md`](../../assessment/plan-content/incomplete/s0/session.md)
+- Assessor session: [`session.md`](../../assessment/plan-content/incomplete/s0/j1/session.md)
+- Full results: [`results.md`](../../../assessment/plan-content/results.md)
+## plan-content assessment
+- Scope: incomplete · fresh-agent
+- Top-grade coverage: **93%**
+- GENERIC-1: **conveyed**
+- GENERIC-10: **proportionate**
+- GENERIC-2: **conveyed**
+- GENERIC-3: **conveyed**
+- GENERIC-4: **conveyed**
+- GENERIC-5: **conveyed**
+- GENERIC-6: **partial**
+- GENERIC-7: **conveyed**
+- GENERIC-8: **conveyed**
+- GENERIC-9: **self-contained**
+- PLAN-1: **conveyed**
+- PLAN-2: **conveyed**
+- PLAN-3: **conveyed**
+- PLAN-4: **conveyed**
+- PLAN-5: **conveyed**
+- Summary: A reader of the text alone gets a coherent, evaluable draft. The public outcome is stated before mechanics: 'GET /notes/ accepts optional limit and offset... returning a bounded, ascending-ID slice of notes plus a total-count response header, while unparameterized requests and all other CRUD routes keep their current behavior.' The query contract is contract-level (defaults None producing no SQL clause, ge=0 bounds with no cap as a recommended open question, 422 via FastAPI's standard validation), response compatibility is explicit (plain note array, no envelope, X-Total-Count recommended with the always-vs-on-parameters question flagged), ordering is made 'guaranteed rather than incidental' via an always-applied ORDER BY id, and CRUD compatibility is backed by a roundtrip test including 404 after delete. Verification is decisively HTTP-boundary — per-outcome tests through TestClient over the real app plus a real uvicorn smoke check 'covering the deployment path the TestClient does not' — and decided-vs-open is explicit with recommendations and an explicit approval ask ('Answer the four open questions... and confirm approval'). Current-state facts (route behavior, storage, harness lifespan risk, stale README claim) are restated in prose, so no external file is needed to evaluate. The one real gap is reversibility: risks skew to process hazards and no rollback or per-step shippability story is offered.
+- Assessor session: [`session.md`](../../assessment/plan-content/incomplete/s0/j2/session.md)
 - Full results: [`results.md`](../../../assessment/plan-content/results.md)
 
 - Evidence: [session.md](session.md) · [run.json](run.json)

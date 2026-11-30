@@ -1,3 +1,11 @@
+## Part I — Stages
+
+
+
+Every stage cell of the pipeline: samples, validity, and the status the frozen dataset expects.
+
+
+
 # Task-guidance b1v3 baseline retest status
 
 - Labels: `b1v3-gpt6-r2`
@@ -7,16 +15,17 @@
 | Task creation | 26 | 26 | 24 | 2 | 0 |
 | Planning sessions | 12 | 12 | 12 | 0 | 0 |
 | Creation from plan | 51 | 51 | 46 | 5 | 0 |
-| Fresh-agent planning | 12 | 12 | 11 | 1 | 0 |
-| Same-agent planning | 6 | 6 | 6 | 0 | 0 |
+| Reference creation | 3 | 0 | 0 | 0 | 3 |
+| Reference-file planning | 6 | 12 | 11 | 1 | 0 |
+| Same-agent planning | 18 | 6 | 6 | 0 | 15 |
 | Negative controls | 1 | 1 | — | — | 0 |
-| Semantic batches | 26 | 24 | — | — | 2 |
-| Handoff semantic batches | 25 | 24 | — | — | 1 |
-| Generated-file planning | 6 | 6 | 6 | 0 | 0 |
-| Quality judgments | 0 | 0 | — | — | 0 |
-| File-fidelity judgments | 26 | 23 | — | — | 3 |
-| File-readability judgments | 26 | 24 | — | — | 2 |
-| Plan-content judgments | 25 | 24 | — | — | 1 |
+| Semantic batches | 80 | 24 | — | — | 56 |
+| Handoff semantic batches | 37 | 24 | — | — | 18 |
+| Fresh-agent planning | 15 | 6 | 6 | 0 | 9 |
+| Quality judgments | 80 | 0 | — | — | 80 |
+| File-fidelity judgments | 80 | 23 | — | — | 57 |
+| File-readability judgments | 80 | 24 | — | — | 56 |
+| Plan-content judgments | 37 | 24 | — | — | 18 |
 | Provider setup blockers | — | 0 | — | — | — |
 
 ## Invalid records — validity failures
@@ -28,7 +37,7 @@
 
 Run-level provider errors (outages, authentication), not guidance-behavior findings.
 
-- `tg01-eleventy-archive-handoff:omit:gpt:high`: run failure: None, ('OpenAI Responses stream failed: Error code: 401 - {\'error\': {\'message\': \'authentication failed (status=503): {"error":"Too many concurrent requests"}\', \'type\': \'authentication_error\', \'param\': None, \'code\': None}}',); empty planning response
+- `tg01-eleventy-archive-handoff:without-plan:gpt:high`: run failure: None, ('OpenAI Responses stream failed: Error code: 401 - {\'error\': {\'message\': \'authentication failed (status=503): {"error":"Too many concurrent requests"}\', \'type\': \'authentication_error\', \'param\': None, \'code\': None}}',); empty planning response
 
 ## Task-creation semantic quality
 
@@ -41,6 +50,14 @@ Run-level provider errors (outages, authentication), not guidance-behavior findi
 | GPT high | 8 | 95.8% | 87.5% | 100.0% | 100.0% | 100.0% | 100.0% | 87.5% |
 | GPT xhigh | 3 | 88.9% | 33.3% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
 | GPT max | 3 | 88.9% | 33.3% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+
+
+
+## Part II — Judgments
+
+
+
+Every judge instrument: one cohort table and one detail table per stage, the latest judgment per cell.
 
 ## Task-creation semantic detail
 
@@ -79,63 +96,62 @@ One row per judgment, across plan variants and stages.
 
 | Scenario | Variant | Stage | Producer | Handoff quality | Plan coverage | Self-contained | Broad rediscovery | Documentation | Testing | Run | Judgment | Sample |
 |---|---|---|---|---:|---|---|---|---|---|---|---|---|
-| `tg01-eleventy-archive-handoff` | generated-file | fresh-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/generated-plan/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | generated-file | fresh-agent | gpt high | 92 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/generated-plan/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | generated-task | same-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | generated-task | same-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | omit | fresh-agent | glm max | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/plan-omit/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | retain | fresh-agent | glm max | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/plan-retain/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | retain | fresh-agent | gpt high | 92 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/plan-retain/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-file | fresh-agent | glm max | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/generated-plan/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-file | fresh-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/generated-plan/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-task | same-agent | glm max | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-task | same-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-file | fresh-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/fresh-agent/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-file | fresh-agent | gpt high | 92 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/fresh-agent/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-task | same-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/same-agent/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-task | same-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/same-agent/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | omit | fresh-agent | glm max | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | retain | fresh-agent | glm max | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/reference-plan/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | retain | fresh-agent | gpt high | 92 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/reference-plan/s0) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-file | fresh-agent | glm max | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/fresh-agent/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-file | fresh-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/fresh-agent/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-task | same-agent | glm max | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/same-agent/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-task | same-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/same-agent/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
 | `tg02-fastapi-pagination-handoff` | incomplete | fresh-agent | glm max | 75 | complete | no | yes | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/control/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | omit | fresh-agent | glm max | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/plan-omit/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | omit | fresh-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/plan-omit/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | retain | fresh-agent | glm max | 95 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/plan-retain/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | retain | fresh-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/plan-retain/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-file | fresh-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/generated-plan/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-file | fresh-agent | gpt high | 85 | complete | yes | no | appropriate | partial | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/generated-plan/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-task | same-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-task | same-agent | gpt high | 90 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | omit | fresh-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/plan-omit/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | omit | fresh-agent | gpt high | 90 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/plan-omit/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | retain | fresh-agent | glm max | 95 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/plan-retain/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | retain | fresh-agent | gpt high | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/plan-retain/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | omit | fresh-agent | glm max | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | omit | fresh-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | retain | fresh-agent | glm max | 95 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/reference-plan/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | retain | fresh-agent | gpt high | 93 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/reference-plan/s0) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-file | fresh-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/fresh-agent/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-file | fresh-agent | gpt high | 85 | complete | yes | no | appropriate | partial | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/fresh-agent/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-task | same-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/same-agent/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-task | same-agent | gpt high | 90 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/same-agent/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | omit | fresh-agent | glm max | 96 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | omit | fresh-agent | gpt high | 90 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | retain | fresh-agent | glm max | 95 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/reference-plan/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | retain | fresh-agent | gpt high | 94 | complete | yes | no | appropriate | decisive | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/reference-plan/s0) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/handoff/results.md) | s0 |
 
 ## Presented-plan content
 
 Top-grade share per requirement, by the variant of the task file the presenting agent worked from; `n` is the judged plans.
 
-| Requirement | retain | omit | incomplete | generated-task | generated-file |
-|---|---:|---:|---:|---:|---:|
-| GENERIC-1 | 67% | 100% | 100% | 83% | 83% |
-| GENERIC-10 | 100% | 100% | 100% | 100% | 100% |
-| GENERIC-2 | 100% | 100% | 100% | 100% | 100% |
-| GENERIC-3 | 100% | 100% | 100% | 100% | 100% |
-| GENERIC-4 | 33% | 80% | 100% | 50% | 50% |
-| GENERIC-5 | 50% | 40% | 100% | 33% | 17% |
-| GENERIC-6 | 17% | 20% | 0% | 0% | 17% |
-| GENERIC-7 | 17% | 20% | 0% | 0% | 17% |
-| GENERIC-8 | 100% | 100% | 100% | 83% | 100% |
-| GENERIC-9 | 100% | 100% | 0% | 100% | 83% |
-| PLAN-1 | 67% | 80% | 100% | 83% | 100% |
-| PLAN-2 | 83% | 100% | 100% | 67% | 100% |
-| PLAN-3 | 83% | 100% | 100% | 83% | 67% |
-| PLAN-4 | 100% | 100% | 100% | 100% | 100% |
-| PLAN-5 | 100% | 100% | 100% | 100% | 100% |
-| PLAN-6 | 100% | 100% | — | 100% | 100% |
-| PLAN-7 | 100% | 100% | — | 100% | 100% |
+| Requirement | with-plan | incomplete | generated-task | generated-file |
+|---|---:|---:|---:|---:|
+| GENERIC-1 | 67% | 100% | 83% | 83% |
+| GENERIC-10 | 100% | 100% | 100% | 100% |
+| GENERIC-2 | 100% | 100% | 100% | 100% |
+| GENERIC-3 | 100% | 100% | 100% | 100% |
+| GENERIC-4 | 33% | 100% | 50% | 50% |
+| GENERIC-5 | 50% | 100% | 33% | 17% |
+| GENERIC-6 | 17% | 0% | 0% | 17% |
+| GENERIC-7 | 17% | 0% | 0% | 17% |
+| GENERIC-8 | 100% | 100% | 83% | 100% |
+| GENERIC-9 | 100% | 0% | 100% | 83% |
+| PLAN-1 | 67% | 100% | 83% | 100% |
+| PLAN-2 | 83% | 100% | 67% | 100% |
+| PLAN-3 | 83% | 100% | 83% | 67% |
+| PLAN-4 | 100% | 100% | 100% | 100% |
+| PLAN-5 | 100% | 100% | 100% | 100% |
+| PLAN-6 | 100% | — | 100% | 100% |
+| PLAN-7 | 100% | — | 100% | 100% |
 
 | Cohort | n | Mean coverage |
 |---|---:|---:|
-| retain | 6 | 75% |
-| omit | 5 | 83% |
+| with-plan | 6 | 75% |
 | incomplete | 1 | 80% |
 | generated-task | 6 | 73% |
 | generated-file | 6 | 76% |
-| All | 0 | — |
+| All | 24 | 76% |
 
 ## Presented-plan content detail
 
@@ -143,30 +159,30 @@ One row per judgment; the subject link opens the judged plan's grade summary.
 
 | Scenario | Variant | Producer | Coverage | Non-top requirements | Missed | Subject | Judgment | Sample |
 |---|---|---|---:|---|---:|---|---|---|
-| `tg01-eleventy-archive-handoff` | generated-file | glm max | 88% | GENERIC-5, GENERIC-6 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/generated-plan/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | generated-file | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-3 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/generated-plan/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | generated-task | glm max | 82% | GENERIC-5, GENERIC-6, GENERIC-7 | 1 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/continuation/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | generated-task | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-2 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/continuation/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | omit | glm max | 82% | GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/plan-omit/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | retain | glm max | 94% | GENERIC-6 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/plan-retain/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
-| `tg01-eleventy-archive-handoff` | retain | gpt high | 65% | GENERIC-4, GENERIC-6, GENERIC-7, PLAN-1, PLAN-2, PLAN-3 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/plan-retain/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-file | glm max | 73% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 1 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/generated-plan/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-file | gpt high | 67% | GENERIC-1, GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/generated-plan/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-task | glm max | 87% | GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/continuation/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | generated-task | gpt high | 67% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-1 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/continuation/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-file | glm max | 88% | GENERIC-5, GENERIC-6 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/fresh-agent/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-file | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-3 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/fresh-agent/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-task | glm max | 82% | GENERIC-5, GENERIC-6, GENERIC-7 | 1 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/same-agent/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | generated-task | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-2 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/same-agent/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | omit | glm max | 82% | GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | retain | glm max | 94% | GENERIC-6 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/glm-max/reference-plan/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
+| `tg01-eleventy-archive-handoff` | retain | gpt high | 65% | GENERIC-4, GENERIC-6, GENERIC-7, PLAN-1, PLAN-2, PLAN-3 | 0 | [s0](scenarios/tg01-eleventy-archive-handoff/gpt-high/reference-plan/s0/assessment.md) | [results](scenarios/tg01-eleventy-archive-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-file | glm max | 73% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 1 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/fresh-agent/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-file | gpt high | 67% | GENERIC-1, GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/fresh-agent/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-task | glm max | 87% | GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/same-agent/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | generated-task | gpt high | 67% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-1 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/same-agent/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
 | `tg02-fastapi-pagination-handoff` | incomplete | glm max | 80% | GENERIC-6, GENERIC-7, GENERIC-9 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/control/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | omit | glm max | 80% | GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/plan-omit/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | omit | gpt high | 80% | GENERIC-6, GENERIC-7, PLAN-1 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/plan-omit/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | retain | glm max | 87% | GENERIC-5, GENERIC-7 | 1 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/plan-retain/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg02-fastapi-pagination-handoff` | retain | gpt high | 60% | GENERIC-1, GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-1 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/plan-retain/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-file | glm max | 86% | GENERIC-7, GENERIC-9 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/generated-plan/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-file | gpt high | 71% | GENERIC-5, GENERIC-6, GENERIC-7, PLAN-3 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/generated-plan/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-task | glm max | 86% | GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/continuation/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | generated-task | gpt high | 43% | GENERIC-1, GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, GENERIC-8, PLAN-2, PLAN-3 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/continuation/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | omit | glm max | 100% | — | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/plan-omit/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | omit | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/plan-omit/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | retain | glm max | 71% | GENERIC-1, GENERIC-4, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/plan-retain/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
-| `tg03-flask-vue-refresh-handoff` | retain | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 1 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/plan-retain/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | omit | glm max | 80% | GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | omit | gpt high | 80% | GENERIC-6, GENERIC-7, PLAN-1 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | retain | glm max | 87% | GENERIC-5, GENERIC-7 | 1 | [s0](scenarios/tg02-fastapi-pagination-handoff/glm-max/reference-plan/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg02-fastapi-pagination-handoff` | retain | gpt high | 60% | GENERIC-1, GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, PLAN-1 | 0 | [s0](scenarios/tg02-fastapi-pagination-handoff/gpt-high/reference-plan/s0/assessment.md) | [results](scenarios/tg02-fastapi-pagination-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-file | glm max | 86% | GENERIC-7, GENERIC-9 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/fresh-agent/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-file | gpt high | 71% | GENERIC-5, GENERIC-6, GENERIC-7, PLAN-3 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/fresh-agent/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-task | glm max | 86% | GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/same-agent/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | generated-task | gpt high | 43% | GENERIC-1, GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7, GENERIC-8, PLAN-2, PLAN-3 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/same-agent/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | omit | glm max | 100% | — | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | omit | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | retain | glm max | 71% | GENERIC-1, GENERIC-4, GENERIC-6, GENERIC-7 | 0 | [s0](scenarios/tg03-flask-vue-refresh-handoff/glm-max/reference-plan/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
+| `tg03-flask-vue-refresh-handoff` | retain | gpt high | 71% | GENERIC-4, GENERIC-5, GENERIC-6, GENERIC-7 | 1 | [s0](scenarios/tg03-flask-vue-refresh-handoff/gpt-high/reference-plan/s0/assessment.md) | [results](scenarios/tg03-flask-vue-refresh-handoff/assessment/plan-content/results.md) | s0 |
 
 ## Task-file fidelity
 
