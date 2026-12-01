@@ -95,7 +95,6 @@
       "tls_ca_bundle": "${env:EMBEDDED_REVIEWER_CA_BUNDLE}",
       "auth_mode": "api",
       "auth_mode_options": [],
-      "reasoning_effort": "low",
       "reasoning_summary": "concise",
       "image_attachment_mode": "inline",
       "show_flex_processing_ui": false,
@@ -113,7 +112,6 @@
       "auth_mode_options": ["api", "chatgpt"],
       "chatgpt_credentials_path": "${env:EMBEDDED_CHATGPT_CREDENTIALS_PATH}",
       "chatgpt_rate_limits_path": "${env:EMBEDDED_CHATGPT_RATE_LIMITS_PATH}",
-      "reasoning_effort": "low",
       "reasoning_summary": "concise",
       "image_attachment_mode": "inline",
       "timeout": 180

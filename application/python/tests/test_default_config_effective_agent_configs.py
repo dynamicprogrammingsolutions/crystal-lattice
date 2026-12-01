@@ -32,6 +32,17 @@ def test_default_config_codex_openai_uses_current_chatgpt_model() -> None:
     assert config["agents"]["codex-openai"]["model"] == "gpt-6.2-sol"
 
 
+def test_default_openai_responses_provider_does_not_inherit_effort_or_verbosity() -> None:
+    from agent_app.config import load_resolved_config
+
+    path = ROOT / "application/python/agent_terminal_app/default_config/config.json"
+    resolved, _, _ = load_resolved_config(path, env={})
+    provider = resolved["providers"]["openai"]
+    assert "reasoning_effort" not in provider
+    assert "verbosity" not in provider
+    assert resolved["providers"]["openrouter"]["reasoning_effort"] == "medium"
+
+
 def test_default_config_enables_session_list_status_footer_and_archive() -> None:
     config_path = (
         ROOT
@@ -171,7 +182,7 @@ def test_default_config_declares_openai_context_maintenance_variants() -> None:
     config = json.loads(config_path.read_text(encoding="utf-8"))
 
     assert config["providers"]["openai"]["mixin_refs"] == [
-        "provider_defaults",
+        "provider_defaults_without_effort",
         "openai_responses_model_variants",
     ]
     assert config["providers"]["openai"]["enable_openai_automatic_compaction"] is False
@@ -749,6 +760,11 @@ def test_default_config_effective_agent_configs_stay_intact(
         "claude-openrouter": {
             "provider": "openrouter",
             "model": "anthropic/claude-haiku-4.5",
+            "enabled_plugins": [
+                "claude_web_fetch_tool",
+                "claude_web_search_tool",
+            ],
+            "claude_read_images_enabled": True,
             "reasoning_max_tokens": 16000,
             "web_search_enabled": True,
             "web_search_provider": "gemini_api",
@@ -771,8 +787,7 @@ def test_default_config_effective_agent_configs_stay_intact(
             "enable_anthropic_tool_use_clearing": True,
             "anthropic_tool_use_clear_trigger_tokens": 200000,
             "anthropic_tool_uses_to_keep": 5,
-            "web_search_enabled": True,
-            "web_search_provider": "gemini_api",
+            "claude_read_images_enabled": True,
             "mcp_enabled": False,
             "mcp_reuse_runtime": True,
             "mcp_fail_on_startup_error": False,
@@ -791,6 +806,10 @@ def test_default_config_effective_agent_configs_stay_intact(
             "provider": "reference_openai_compatible",
             "base_url": "http://localhost:11434/v1",
             "model": "glm-5.2:cloud",
+            "enabled_plugins": [
+                "claude_web_fetch_tool",
+                "claude_web_search_tool",
+            ],
             "request_options": {"reasoning_effort": "max"},
             "request_options_ui": {
                 "reasoning_effort": {
@@ -804,6 +823,10 @@ def test_default_config_effective_agent_configs_stay_intact(
             "provider": "reference_openai_compatible",
             "base_url": "http://localhost:11434/v1",
             "model": "deepseek-v4-pro:cloud",
+            "enabled_plugins": [
+                "claude_web_fetch_tool",
+                "claude_web_search_tool",
+            ],
             "request_options": {"reasoning_effort": "max"},
             "request_options_ui": {
                 "reasoning_effort": {
@@ -834,6 +857,10 @@ def test_default_config_effective_agent_configs_stay_intact(
         "zai": {
             "provider": "reference_openai_compatible",
             "base_url": "https://api.z.ai/api/coding/paas/v4",
+            "enabled_plugins": [
+                "claude_web_fetch_tool",
+                "claude_web_search_tool",
+            ],
             "request_options": {
                 "reasoning_effort": "max",
                 "thinking": {"type": "enabled", "clear_thinking": False},

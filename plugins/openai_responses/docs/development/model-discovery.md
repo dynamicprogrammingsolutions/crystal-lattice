@@ -1,70 +1,44 @@
 # Model discovery
 
-This page describes how the `openai_responses` bundle discovers models for
-API-key and ChatGPT auth modes, and how the model picker is populated.
+The OpenAI Responses provider separates which models can be listed from which
+settings it knows about each model. An exact model ID is used for the join.
 
 ## API-key mode
 
-When credentials and network access are available, API-key mode fetches the
-real OpenAI model list through the OpenAI Python SDK. If discovery is
-unavailable, the UI retains the searchable dropdown with an empty catalog and
-validated custom model IDs.
+The configured API endpoint's `/v1/models` response supplies the picker. The
+provider enriches those IDs from the Codex catalog but does not add IDs that
+the API did not list. An API-listed model can be used immediately, even if the
+catalog does not know it yet. When discovery fails, the picker still accepts
+manually entered model IDs.
 
-## ChatGPT auth mode
+## ChatGPT mode
 
-ChatGPT mode merges three Codex-backed sources for model discovery. Later
-sources override earlier per model id:
+The Codex catalog supplies the picker before or after login. Only entries with
+list visibility are shown; manually maintained model IDs can fill gaps but do
+not override catalog entries. Catalog presence is not proof of entitlement.
+The provider does not call ChatGPT's authenticated `/models` endpoint.
 
-1. checked-in manual fallback models
-   (`src/openai_responses_plugins/data/openai_chatgpt_manual_models.json`);
-2. checked-in Codex snapshot
-   (`src/openai_responses_plugins/data/openai_codex_models.json`);
-3. the latest live Codex models catalog from GitHub
-   (`openai/codex` `main` `codex-rs/models-manager/models.json`).
+## Shared capability catalog
 
-These sources do not require a saved ChatGPT login, so the model picker can be
-populated before authentication. Request execution remains authentication
-protected.
+Discovery refreshes `openai/codex`'s `codex-rs/models-manager/models.json` from
+GitHub at most once per five minutes per process. UI and request validation use
+that same cache without fetching it again. A network failure, empty response,
+or incompatible response falls back to the bundled `openai_codex_models.json`.
+Before the first discovery call, the bundled data is available offline.
 
-The live Codex catalog is the authoritative source. The checked-in snapshot is
-a pinned fallback used when live GitHub access fails. Manual models only fill
-gaps that neither upstream source publishes.
+The catalog stores reasoning options, verbosity support, and their defaults.
+Catalog defaults are informational and never written to requests implicitly.
+An explicitly disabled capability has no control. If metadata is missing for
+one capability, that control falls back independently: `none`, `low`, `medium`,
+`high`, `xhigh`, `max` for effort, or `low`, `medium`, `high` for verbosity.
+The endpoint can still reject an explicit setting on an uncatalogued model.
+See [Reasoning controls](reasoning-controls.md) for Codex-only modes.
 
-### Refreshing the Codex snapshot
-
-Refresh the checked-in Codex snapshot with:
+## Refresh the bundled snapshot
 
 ```bash
 python plugins/openai_responses/scripts/refresh_openai_responses_models.py
 ```
 
-See [Model update](model-update.md) for the full model-update runbook. The
-snapshot's `source_commit` and `fetched_at` fields record which upstream
-commit it was taken from; read the model list from the snapshot itself
-rather than from prose documentation.
-
-### Last-resort fallback
-
-The direct ChatGPT `/models` endpoint
-(`https://chatgpt.com/backend-api/codex/models?client_version=...`) is only
-contacted when both the live Codex fetch fails and the checked-in snapshot is
-empty. When the snapshot is available, the ChatGPT `/models` endpoint is not
-called.
-
-The endpoint has been observed to return an empty `models` list even when
-upstream catalogs already list GPT-5.6, so tests and callers must not rely on
-it as a primary discovery source. It may still require `client_version`; if
-discovery is unavailable, pin `model` explicitly in config.
-
-## Bare `gpt-5.6` alias
-
-The bare `gpt-5.6` alias is intentionally not published in the model picker.
-OpenAI examples use `gpt-5.6` as a routing alias to `gpt-5.6-sol`, but the
-authoritative Codex catalog publishes only the three explicit family IDs
-(`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`).
-
-Users can still type `gpt-5.6` manually in the model field; the API will route
-it, but the UI will not suggest it as an option. When a user types it
-manually, the reasoning extension treats it as the Sol alias and offers the
-Sol effort set including `ultra`, the Pro reasoning mode control, and the
-reasoning context control.
+See [Model update](model-update.md) for the full runbook. The bundled artifact
+records its schema version, source commit (when available), and fetch time.

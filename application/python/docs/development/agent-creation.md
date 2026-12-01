@@ -136,9 +136,9 @@ The snapshot replaces its previous content, so retired upstream models drop
 out and new models appear. See
 [Model discovery](../../../../plugins/openai_responses/docs/development/model-discovery.md).
 
-Reasoning-effort gating in
-`openai_responses_reasoning_extension.py` uses per-family model patterns; add
-a pattern for a new model family so its real effort set is offered.
+Verify that the catalog snapshot preserves the model's reasoning-effort and
+verbosity metadata. Both auth modes use this metadata rather than new
+model-name patterns.
 
 ### Pricing snapshot
 

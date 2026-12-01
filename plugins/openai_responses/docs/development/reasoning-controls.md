@@ -12,28 +12,24 @@ for the reasoning config keys to take effect.
 
 - `reasoning_effort`: model-specific effort value.
 - `reasoning_summary`: one of `auto`, `concise`, `detailed`.
-- `reasoning_mode`: optional string enum `["pro"]`, GPT-5.6 family only.
+- `reasoning_mode`: optional string enum `["pro"]` for eligible API-key models.
 - `reasoning_context`: optional string enum `["auto", "current_turn",
   "all_turns"]`, GPT-5.6-and-later numeric GPT families.
 
 ## Per-model effort sets
 
-Current UI options for `reasoning_effort`:
-
-- GPT-5.6 Sol and Terra: `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
-- GPT-5.6 Luna: `low`, `medium`, `high`, `xhigh`, `max` (no `ultra`)
-- GPT-5.2 and GPT-5.4 models: `none`, `low`, `medium`, `high`, `xhigh`
-- GPT-5.1 models: `none`, `low`, `medium`, `high`
-- GPT-5 models: `minimal`, `low`, `medium`, `high`
-- GPT-5 pro: `high`
-- unknown models: fallback UI shows `none`, `minimal`, `low`, `medium`,
-  `high`, `xhigh` (no `max` or `ultra`)
+The [shared Codex catalog](model-discovery.md#shared-capability-catalog)
+defines the options for an exact model ID. An explicit empty effort list hides
+the selector. When effort metadata is unavailable, the selector offers `none`,
+`low`, `medium`, `high`, `xhigh`, and `max`; not every endpoint will accept every
+choice. The catalog default is informational. Leave the setting unset to omit
+`reasoning.effort` and let the endpoint pick its own default.
 
 ## `reasoning_mode` (Pro mode)
 
 `reasoning_mode` accepts an optional string enum `["pro"]` and applies to the
-GPT-5.6 family only (Sol, Terra, Luna, and the bare `gpt-5.6` alias). Absence
-means standard mode. When set to `"pro"`, the extension injects
+GPT-5.6, GPT-6, GPT-6.1, and GPT-6.2 model families covered by the
+separate Pro-mode eligibility rule. Absence means standard mode. When set to `"pro"`, the extension injects
 `reasoning.mode: "pro"` into the outbound request.
 
 The extension never sends `"mode": "standard"` because omission is the
@@ -55,8 +51,8 @@ still injected for ChatGPT auth.
 
 `reasoning.mode` and `reasoning.effort` are independent: mode selects standard
 or pro execution, while `reasoning.effort` controls how much reasoning the
-model applies within that mode. If `reasoning_effort` is unset, GPT-5.6
-defaults to `medium` in both modes (per the official reasoning guide).
+model applies within that mode. If `reasoning_effort` is unset, the endpoint
+chooses its default.
 
 ## `reasoning_context`
 
@@ -104,7 +100,7 @@ Unsupported values are silently dropped for the selected model rather than
 raising an error:
 
 - unsupported `reasoning_effort` values are not injected;
-- `reasoning_mode: "pro"` is silently dropped for non-GPT-5.6 models;
+- `reasoning_mode: "pro"` is silently dropped for ineligible models;
 - `reasoning_context: "current_turn"` or `"all_turns"` is silently dropped for
   models earlier than GPT-5.6 and non-numeric GPT families.
 
@@ -113,11 +109,11 @@ This matches the existing silent-drop behavior for unsupported
 
 ## `ultra` effort
 
-`ultra` is a multi-agent coordination mode: by default it coordinates four
-agents and consumes substantially more tokens than `max` or lower effort
-levels. It is not an efficiency mode. Use it only when the workflow demands
-it, and prefer Sol (the cheapest `ultra`-capable model) for tests and
-experiments.
+Codex uses `ultra` as a local delegation mode and maps it to a different wire
+effort. The plugin does not implement that mode: `ultra` is not selectable and
+existing configured values (including raw request options) are not sent or
+translated. Choose a supported effort instead. The `ultrafast` service tier
+is a separate setting.
 
 ## Metadata and footers
 

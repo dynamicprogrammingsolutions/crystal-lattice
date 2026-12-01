@@ -13,7 +13,7 @@ The overall flow, in order:
 2. [Refresh the pricing snapshot](#2-refresh-the-pricing-snapshot)
 3. [Check upstream instruction template drift](#3-check-upstream-instruction-template-drift)
 4. [Import dated instruction templates](#4-import-dated-instruction-templates)
-5. [Update reasoning-effort patterns for new families](#5-update-reasoning-effort-patterns-for-new-families)
+5. [Verify model capabilities](#5-verify-model-capabilities)
 6. [Update default configs](#6-update-default-configs)
 7. [Clean up hardcoded model references](#7-clean-up-hardcoded-model-references)
 8. [Run verification](#8-run-verification)
@@ -167,25 +167,21 @@ Import details learned in the 2026-11 update:
   constants; add a selection test file for genuinely new models; keep
   previous-version-file assertions intact (they pin the retained history).
 
-## 5. Update reasoning-effort patterns for new families
+## 5. Verify model capabilities
 
-`openai_responses_reasoning_extension.py` gates the offered effort set,
-Pro mode, and reasoning context per model family with regex patterns. Upstream
-publishes the authoritative facts in `supported_reasoning_levels` /
-`default_reasoning_level` per model; read them from the catalog and encode
-them as a pattern entry so a new family gets its real effort set.
+The live and bundled Codex catalogs supply reasoning effort and verbosity for
+both auth modes. The snapshot refresh preserves `supported_reasoning_levels`,
+`default_reasoning_level`, `support_verbosity`, `default_verbosity`, visibility,
+and multi-agent metadata. Check the refresh diff for changed or missing fields,
+then verify the settings and request payloads for an affected model. Do not add
+family regexes for either control. An omitted capability field and an explicit
+false or empty effort list have different meanings.
 
-Findings from the 2026-11 update:
-
-- Pro mode and reasoning-context gating key on the effort tuple, so a new
-  family with the `low`..`ultra` set gets both controls for free once its
-  pattern is added.
-- Bare family aliases: the GPT-5.6-era `^gpt-5\.6(?:-|$)` entry deliberately
-  maps the bare alias to Sol options, but the numeric GPT-6.x families have
-  no bare-alias pattern — a typed bare alias gets the unknown-model set.
-  Keep this per-family decision explicit in tests.
-- Update the README reasoning-keys list with the new family and note that
-  upstream `supported_reasoning_levels` is authoritative for future families.
+Codex defaults are informational; requests send neither field without an
+explicit setting. The `ultra` entry in Codex catalogs is a client-side
+delegation mode, not a selectable OpenAI Responses effort. Pro mode and
+reasoning retention have separate eligibility rules. See
+[Model discovery](model-discovery.md) and [Reasoning controls](reasoning-controls.md).
 
 ## 6. Update default configs
 

@@ -8,9 +8,8 @@ This documentation covers implementation and maintenance of the
 - [Model update](model-update.md): the recurring runbook for refreshing the
   checked-in model and pricing snapshots, importing dated Codex instruction
   templates, updating configs, and the verification slices to run.
-- [Model discovery](model-discovery.md): API-key and ChatGPT model discovery
-  precedence, Codex snapshot, last-resort fallback, and the bare `gpt-5.6`
-  alias.
+- [Model discovery](model-discovery.md): API-key and ChatGPT picker sources,
+  shared Codex capabilities, and bundled fallback.
 - [Reasoning controls](reasoning-controls.md): `reasoning.effort`,
   `reasoning.mode` (Pro mode), and `reasoning.context` shaping, per-model
   effort sets, silent drops, metadata footers, and Pro mode billing.

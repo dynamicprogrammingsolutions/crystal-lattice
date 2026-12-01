@@ -73,6 +73,13 @@ def test_embedded_ios_config_is_python_owned_and_secret_free() -> None:
     assert "sk-" not in raw_text
 
 
+def test_embedded_openai_responses_defaults_omit_verbosity_and_effort() -> None:
+    providers = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))["providers"]
+    for name in ("openai", "reviewer"):
+        assert "reasoning_effort" not in providers[name]
+        assert "verbosity" not in providers[name]
+
+
 def test_embedded_ios_config_resolves_selected_plugins_and_agents(
     tmp_path: Path,
 ) -> None:

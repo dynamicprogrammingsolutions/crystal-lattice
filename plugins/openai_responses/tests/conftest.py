@@ -4,6 +4,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 # Ensure repo root is importable for app/core modules used by tests.
 _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
@@ -40,9 +42,8 @@ from plugin_provision import (  # noqa: E402
     provision_plugin,
 )
 
-if (
-    not os.environ.get("CRYSTAL_EMBEDDED_PROVIDER_BUNDLE")
-    and not module_importable("feature_system_message")
+if not os.environ.get("CRYSTAL_EMBEDDED_PROVIDER_BUNDLE") and not module_importable(
+    "feature_system_message"
 ):
     import atexit
     import shutil
@@ -63,3 +64,16 @@ def pytest_configure() -> None:
     from repo_test_env import load_repo_root_env
 
     load_repo_root_env()
+
+
+@pytest.fixture(autouse=True)
+def offline_codex_catalog(request, monkeypatch):
+    """Default tests don't depend on the upstream catalog or WAN availability."""
+    if request.node.get_closest_marker("api"):
+        return
+    from openai_responses_plugins import openai_responses_codex_models
+
+    def offline(*args, **kwargs):
+        raise OSError("test has no upstream catalog")
+
+    monkeypatch.setattr(openai_responses_codex_models, "_fetch_json", offline)

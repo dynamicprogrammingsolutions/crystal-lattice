@@ -72,21 +72,13 @@ When `auth_mode: "chatgpt"` is selected, or when `auth_mode: "auto"` resolves
 to ChatGPT because a valid saved login exists, the provider reads a saved
 credential file instead of requiring `OPENAI_API_KEY`.
 
-ChatGPT credential refresh and direct discovery calls use an explicit
-Certifi-backed SSL context, which is important in fixed Python runtimes that
-do not have an operating-system OpenSSL default trust path.
+ChatGPT credential refresh and the shared Codex catalog fetch use an explicit
+Certifi-backed SSL context for runtimes without an operating-system trust path.
 
-When credentials and network access are available, API-key mode fetches the
-real OpenAI model list through the OpenAI Python SDK. For ChatGPT auth, the
-provider can populate the model picker before login by merging three
-Codex-backed sources that do not require saved ChatGPT credentials:
-
-- checked-in manual fallback models
-- a checked-in Codex models snapshot
-- the latest live Codex models catalog from GitHub
-
-If discovery is unavailable, the same searchable model dropdown remains
-available with an empty catalog and validated custom model IDs.
+API-key mode lists models from the configured API and enriches them with
+capability data from the Codex catalog. ChatGPT mode lists visible entries from
+that same catalog before or after login, without calling ChatGPT's own models
+endpoint. A bundled copy is used if the live catalog cannot be loaded.
 
 ## Quickstart
 
@@ -211,7 +203,7 @@ combination.
       "attachment_upload_mode": "upload_before_send",
       "enable_prompt_cache_key": true,
       "enable_prompt_cache_retention_24h": false,
-      "reasoning_effort": "minimal",
+      "reasoning_effort": "low",
       "reasoning_summary": "concise",
       "verbosity": "high"
     }
@@ -257,15 +249,10 @@ Relevant keys:
 - `chatgpt_credentials_path`
 - `chatgpt_base_url`
 - `chatgpt_account_id`
-- `chatgpt_client_version`
 - `strip_leading_system_or_developer_message`
 
-ChatGPT model discovery merges checked-in manual fallback models, a
-checked-in Codex snapshot, and the live Codex GitHub catalog without requiring
-a saved login. The authenticated ChatGPT `/models` endpoint is used only as a
-last resort when the public and checked-in catalogs are unavailable. See
-[Model discovery](docs/development/model-discovery.md) for the precedence
-rules, last-resort fallback, and the bare `gpt-5.6` alias.
+See [Model discovery](docs/development/model-discovery.md) for the API and
+ChatGPT picker sources and catalog fallback behavior.
 
 Defaults:
 
@@ -416,8 +403,12 @@ endpoint does not support this OpenAI API feature.
 ### Verbosity
 
 `verbosity` controls the Responses `text.verbosity` option for supported
-models. In the current implementation, that is enabled for models whose id
-contains `gpt-5`.
+models. The control is available unless the Codex catalog explicitly disables
+it, and the setting is only sent when explicitly configured.
+
+Verbosity and Reasoning Effort are both pinned to the composer by default
+when available. The text-lines icon identifies Verbosity; the sliders icon
+identifies Reasoning Effort. Both controls are also in Session Settings.
 
 ### Native compaction
 
@@ -446,7 +437,6 @@ Configuration is a flat dict shared across the provider and enabled extensions.
 - `chatgpt_credentials_path`: optional path to saved ChatGPT credentials
 - `chatgpt_account_id`: optional explicit ChatGPT account id override
 - `chatgpt_originator`: optional `Originator` header value for ChatGPT-authenticated requests; missing or blank values omit the header
-- `chatgpt_client_version`: optional, used for ChatGPT `/models` discovery
 - `strip_leading_system_or_developer_message`: optional compatibility flag for migrated sessions
 - `enable_openai_automatic_compaction`: optional, defaults to `false`; enables request-time context compaction
 - `openai_compaction_trigger_tokens`: optional automatic compaction threshold, defaults to `200000`
@@ -528,7 +518,7 @@ changes instruction templates, this package needs a recurring refresh. The
 full runbook lives in
 [docs/development/model-update.md](docs/development/model-update.md) and
 covers the model and pricing snapshot refresh scripts, instruction-template
-drift checks and imports, reasoning-effort patterns, default-config updates,
+drift checks and imports, model capabilities, default-config updates,
 cleanup of hardcoded model references, and the verification slices to run.
 
 The two snapshot refresh commands are:
@@ -543,7 +533,7 @@ For a full model update, ask an agent to follow the runbook, for example:
 > OpenAI released new models. Follow
 > `plugins/openai_responses/docs/development/model-update.md` to refresh the
 > model and pricing snapshots, check upstream Codex instruction-template
-> drift, import any changed templates, update reasoning patterns and default
+> drift, import any changed templates, verify model capabilities and default
 > configs, apply the runbook's cleanup steps, and run the verification
 > slices. Report credential-gated tests that could not run.
 
@@ -575,19 +565,10 @@ The script saves a text artifact under `artifacts/` containing:
 These require `plugins.request_options_feature.RequestOptionsFeature` to be
 loaded.
 
-- `reasoning_effort`: model-specific effort value. Current UI options are:
-  - GPT-6.2 Sol and Astra, GPT-6.1 Sol and Terra, GPT-6 Astra and Sol:
-    `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
-  - GPT-6 Luna: `low`, `medium`, `high`, `xhigh`, `max` (no `ultra`)
-  - GPT-5.6 Sol and Terra: `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
-  - GPT-5.6 Luna: `low`, `medium`, `high`, `xhigh`, `max` (no `ultra`)
-  - GPT-5.2 and GPT-5.4 models: `none`, `low`, `medium`, `high`, `xhigh`
-  - GPT-5.1 models: `none`, `low`, `medium`, `high`
-  - GPT-5 models: `minimal`, `low`, `medium`, `high`
-  - GPT-5 pro: `high`
-  - unknown models (including manually typed bare family aliases such as
-    `gpt-6.2`): fallback UI shows `none`, `minimal`, `low`, `medium`,
-    `high`, `xhigh` (no `max` or `ultra`)
+- `reasoning_effort`: the selected model's Codex catalog options. If unknown,
+  the choices are `none`, `low`, `medium`, `high`, `xhigh`, and `max`. An
+  explicit no-effort declaration hides the control. Codex's `ultra` mode
+  is not supported. Leave the setting unset to use the provider's default.
 - `reasoning_summary`: one of `auto`, `concise`, `detailed`
 - `reasoning_mode`: optional string enum `["pro"]`, GPT-6.2 family
   (Sol, Astra), GPT-6.1 family (Sol, Terra), GPT-6 family (Astra, Sol,
@@ -600,20 +581,17 @@ loaded.
 
 See [Reasoning controls](docs/development/reasoning-controls.md) for the full
 shaping rules, silent-drop behavior, metadata footers, Pro mode billing, and
-the `request_options.reasoning.*` expert escape hatches. The per-family effort
-sets above mirror the patterns in
-`openai_responses_reasoning_extension.py`; upstream
-`supported_reasoning_levels` in the Codex catalog is the authoritative source
-when a new family is published.
+the `request_options.reasoning.*` expert escape hatches.
 
 ### Verbosity keys
 
 - `verbosity`: one of `low`, `medium`, `high`
 - `show_verbosity_ui`: set to `false` to hide the verbosity selector in UI
 
-Verbosity only activates when the selected model is tagged with
-`supports_verbosity`. In the current implementation, that tag is added for
-models whose id contains `gpt-5`.
+The catalog's verbosity default, when shown, is informational. Leave the
+setting unset to omit `text.verbosity`. In Session Settings, clear an override
+to restore the agent setting if one exists, or return to the provider default
+otherwise. The same applies to reasoning effort.
 
 ### Usage keys
 
@@ -823,13 +801,9 @@ do not also place it in the ordinary session-action bar.
   is what makes `reasoning.context: "all_turns"` effective on follow-up turns.
 - Reasoning requests include `reasoning.encrypted_content` so raw reasoning can
   be preserved even when the model does not expose readable reasoning text.
-- Verbosity support is model-gated and currently follows the provider tag check
-  for `gpt-5` models.
 - ChatGPT-backed requests use top-level `instructions` and `store: false`.
 - Flex processing and prompt-cache retention are automatically disabled when
   the ChatGPT endpoint is selected.
-- ChatGPT `/models` discovery is a last-resort fallback. See
-  [Model discovery](docs/development/model-discovery.md) for details.
 - Native compaction is intentionally different from human-readable summary
   insertion. It preserves provider-native compacted artifacts for future
   Responses requests instead of replacing history with a plain assistant
@@ -860,8 +834,8 @@ and the implementation classes registered by the bundle.
 - Reasoning controls do nothing:
   make sure `plugins.request_options_feature.RequestOptionsFeature` is loaded.
 - Verbosity control does not appear or has no effect:
-  verify the model is tagged with `supports_verbosity`; today that means a
-  `gpt-5` model id.
+  check whether the catalog explicitly disables verbosity for this model or
+  `show_verbosity_ui` is false.
 - Tool calls never appear:
   load at least one tool plugin and use a model/prompt that will actually call
   tools.

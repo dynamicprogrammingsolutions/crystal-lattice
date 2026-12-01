@@ -21,9 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 try:
     from openai import OpenAI
@@ -100,19 +98,14 @@ from .openai_responses_runtime import (
     strip_leading_system_or_developer_message as _strip_leading_shared,
 )
 from .openai_responses_codex_models import (
-    fetch_codex_models as _fetch_codex_models_shared,
+    codex_catalog,
+    load_manual_chatgpt_model_descriptors,
+    model_controls,
 )
-from .openai_responses_codex_models import (
-    load_manual_chatgpt_model_descriptors as _load_manual_chatgpt_model_descriptors_shared,
-    load_snapshot_model_descriptors as _load_snapshot_model_descriptors_shared,
-    merge_model_descriptors as _merge_model_descriptors_shared,
-)
-from .verified_ssl import verified_ssl_context as _verified_ssl_context
 
 log = get_logger("openai_responses_provider")
 
 JsonObject = Dict[str, Any]
-_DEFAULT_CHATGPT_CLIENT_VERSION = "0.1.0"
 _RAW_USAGE_METADATA_KEY = "_openai_responses_usage_raw"
 _RAW_SERVICE_TIER_METADATA_KEY = "_openai_responses_service_tier"
 _RAW_REASONING_CONTEXT_METADATA_KEY = "_openai_responses_reasoning_context"
@@ -252,12 +245,6 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 "type": "string",
                 "required": False,
                 "description": "Path to the persisted ChatGPT/Codex rate-limit snapshot sidecar.",
-            },
-            "chatgpt_client_version": {
-                "type": "string",
-                "required": False,
-                "default": _DEFAULT_CHATGPT_CLIENT_VERSION,
-                "description": "Client version query parameter used for ChatGPT-backed /models discovery.",
             },
             "strip_leading_system_or_developer_message": {
                 "type": "boolean",
@@ -413,8 +400,22 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
     def get_models(self, config: Dict[str, Any]) -> List[Dict[str, Any]]:
         try:
-            raw_result = self._fetch_models_raw(config)
-            return self._normalize_model_descriptors(raw_result)
+            if self._discovery_auth_mode(config) == "chatgpt":
+                catalog = codex_catalog(refresh=True)
+                manual = {
+                    item["id"]: item for item in load_manual_chatgpt_model_descriptors()
+                }
+                models = {**manual, **catalog}
+                return [
+                    models[model_id]
+                    for model_id in sorted(models)
+                    if models[model_id].get("visibility", "list") == "list"
+                ]
+
+            client = self._create_sdk_client_for_discovery(config)
+            models = self._normalize_model_descriptors(client.models.list())
+            catalog = codex_catalog(refresh=True) if models else {}
+            return [{**model, **catalog.get(model["id"], {})} for model in models]
         except Exception as exc:
             get_logger("openai_responses_provider").warning(
                 "Failed to fetch models from OpenAI",
@@ -431,15 +432,16 @@ class OpenAIResponsesProvider(ProviderPlugin):
             "openai_responses",
             "supports_streaming",
             "supports_reasoning",
-            "supports_reasoning_effort",
             "supports_tools",
             # This provider stamps usage/cost metadata and a provider-defined
             # cost bucket, enabling the generic cost tracking plugin.
             "cost_tracking",
         ]
 
-        model = config.get("model")
-        if isinstance(model, str) and "gpt-5" in model:
+        controls = model_controls(config.get("model"))
+        if controls.efforts:
+            tags.append("supports_reasoning_effort")
+        if controls.verbosity:
             tags.append("supports_verbosity")
 
         return tags
@@ -594,48 +596,18 @@ class OpenAIResponsesProvider(ProviderPlugin):
             raise TypeError("[openai_responses_provider] config must be a dict")
         return self._create_sdk_client(config)
 
-    def _fetch_models_raw(self, config: Dict[str, Any]) -> Any:
-        mode = self._discovery_auth_mode(config)
-        if mode == "chatgpt":
-            return self._fetch_chatgpt_discovery_models(config)
-        client = self._create_sdk_client_for_discovery(config)
-        return client.models.list()
-
     def _discovery_auth_mode(self, config: Dict[str, Any]) -> str:
         requested = self._normalize_auth_mode(config.get("auth_mode"))
         if requested == "chatgpt":
             return "chatgpt"
         if requested == "auto":
-            credentials = self._chatgpt_discovery_credentials(config, require=False)
-            if credentials is not None:
+            token = config.get("chatgpt_access_token")
+            if isinstance(token, str) and token.strip():
+                return "chatgpt"
+            credentials = self._load_json_file(self._chatgpt_credentials_path(config))
+            if self._chatgpt_credentials_are_valid(credentials):
                 return "chatgpt"
         return "api"
-
-    def _chatgpt_discovery_credentials(
-        self,
-        config: Dict[str, Any],
-        *,
-        require: bool = True,
-    ) -> Optional[Dict[str, Any]]:
-        access_token = config.get("chatgpt_access_token")
-        if isinstance(access_token, str) and access_token.strip():
-            token_type = config.get("chatgpt_token_type")
-            account_id = config.get("chatgpt_account_id")
-            return {
-                "access_token": access_token.strip(),
-                "token_type": token_type if isinstance(token_type, str) else "Bearer",
-                "account_id": account_id if isinstance(account_id, str) else None,
-            }
-
-        path = self._chatgpt_credentials_path(config)
-        payload = self._load_json_file(path)
-        if isinstance(payload, dict) and self._chatgpt_credentials_are_valid(payload):
-            return payload
-        if require:
-            raise ValueError(
-                "[openai_responses_provider] chatgpt auth_mode requires a valid saved ChatGPT login"
-            )
-        return None
 
     def _chatgpt_credentials_path(self, config: Dict[str, Any]) -> Path:
         return _resolve_chatgpt_credentials_path_shared(config)
@@ -795,116 +767,6 @@ class OpenAIResponsesProvider(ProviderPlugin):
             max_retries=max_retries,
         )
         return self._request_client(client, timeout=timeout, max_retries=max_retries)
-
-    def _chatgpt_client_version(self, config: Dict[str, Any]) -> str:
-        raw = config.get("chatgpt_client_version") or _DEFAULT_CHATGPT_CLIENT_VERSION
-        if not isinstance(raw, str) or not raw.strip():
-            return _DEFAULT_CHATGPT_CLIENT_VERSION
-        return raw.strip()
-
-    def _chatgpt_models_base_url(self, config: Dict[str, Any]) -> str:
-        raw = config.get("chatgpt_base_url") or _DEFAULT_CHATGPT_BASE_URL
-        if not isinstance(raw, str) or not raw.strip():
-            return _DEFAULT_CHATGPT_BASE_URL
-        return raw.rstrip("/")
-
-    def _chatgpt_manual_models(self) -> List[Dict[str, Any]]:
-        return _load_manual_chatgpt_model_descriptors_shared()
-
-    def _chatgpt_snapshot_models(self) -> List[Dict[str, Any]]:
-        try:
-            return _load_snapshot_model_descriptors_shared()
-        except Exception:
-            return []
-
-    def _merge_model_descriptors(
-        self,
-        *descriptor_lists: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
-        return _merge_model_descriptors_shared(*descriptor_lists)
-
-    def _fetch_codex_models(self, config: Dict[str, Any]) -> List[Dict[str, Any]]:
-        timeout = self._coerce_timeout(config.get("timeout", _DEFAULT_TIMEOUT))
-        return _fetch_codex_models_shared(timeout=timeout)
-
-    def _fetch_chatgpt_models(self, config: Dict[str, Any]) -> Dict[str, Any]:
-        credentials = self._chatgpt_discovery_credentials(config)
-        token = credentials.get("access_token")
-        if not isinstance(token, str) or not token.strip():
-            raise ValueError(
-                "[openai_responses_provider] chatgpt auth_mode requires a valid saved ChatGPT login"
-            )
-        headers = {
-            "Authorization": self._authorization_header_value(config, token.strip()),
-            "Accept": "application/json",
-        }
-        account_id = credentials.get("account_id")
-        if isinstance(account_id, str) and account_id.strip():
-            headers["ChatGPT-Account-Id"] = account_id.strip()
-        url = "{}?{}".format(
-            f"{self._chatgpt_models_base_url(config)}/models",
-            urlencode({"client_version": self._chatgpt_client_version(config)}),
-        )
-        request = Request(url, headers=headers, method="GET")
-        timeout = self._coerce_timeout(config.get("timeout", _DEFAULT_TIMEOUT))
-        try:
-            with urlopen(
-                request,
-                timeout=timeout,
-                context=_verified_ssl_context(),
-            ) as response:
-                body = response.read().decode("utf-8")
-        except HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(
-                f"chatgpt models discovery failed with status {exc.code}: {body}"
-            ) from exc
-        except URLError as exc:
-            raise RuntimeError(f"chatgpt models discovery failed: {exc}") from exc
-        try:
-            payload = json.loads(body)
-        except Exception as exc:
-            raise RuntimeError(
-                "chatgpt models discovery returned invalid JSON"
-            ) from exc
-        if not isinstance(payload, dict):
-            raise RuntimeError(
-                "chatgpt models discovery returned an unexpected payload"
-            )
-        return payload
-
-    def _fetch_chatgpt_discovery_models(
-        self, config: Dict[str, Any]
-    ) -> List[Dict[str, Any]] | Dict[str, Any]:
-        manual_models = self._chatgpt_manual_models()
-        snapshot_models = self._chatgpt_snapshot_models()
-        codex_error: Exception | None = None
-        try:
-            codex_models = self._fetch_codex_models(config)
-            return self._merge_model_descriptors(
-                manual_models, snapshot_models, codex_models
-            )
-        except Exception as exc:
-            codex_error = exc
-
-        if snapshot_models:
-            if codex_error is not None:
-                log.warning(
-                    "Falling back to checked-in Codex models snapshot after live fetch failed",
-                    error=str(codex_error),
-                )
-            return self._merge_model_descriptors(manual_models, snapshot_models)
-
-        fallback_models = self._normalize_model_descriptors(
-            self._fetch_chatgpt_models(config)
-        )
-        merged = self._merge_model_descriptors(manual_models, fallback_models)
-        if codex_error is not None:
-            log.warning(
-                "Falling back to ChatGPT /models discovery after Codex catalog fetch failed",
-                error=str(codex_error),
-            )
-        return merged
 
     def _normalize_model_descriptors(self, raw_result: Any) -> List[Dict[str, Any]]:
         data = getattr(raw_result, "data", raw_result)

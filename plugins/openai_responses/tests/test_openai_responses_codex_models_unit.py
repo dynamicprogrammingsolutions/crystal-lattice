@@ -5,25 +5,15 @@ from pathlib import Path
 
 import pytest
 
+from openai_responses_plugins import openai_responses_codex_models as catalog
 from openai_responses_plugins.openai_responses_codex_models import (
     build_snapshot_payload,
     load_manual_chatgpt_model_pricing,
     load_snapshot_model_descriptors,
-    merge_model_descriptors,
     normalize_model_descriptor,
     normalize_models_payload,
 )
 from refresh_openai_responses_models import refresh_snapshot
-
-
-def test_merge_model_descriptors_applies_later_source_precedence() -> None:
-    merged = merge_model_descriptors(
-        [{"id": "gpt-5.4", "name": "manual", "description": "manual"}],
-        [{"id": "gpt-5.4", "name": "snapshot"}],
-        [{"id": "gpt-5.4", "name": "live"}],
-    )
-
-    assert merged == [{"id": "gpt-5.4", "name": "live", "description": "manual"}]
 
 
 def test_load_snapshot_model_descriptors_reads_snapshot_mapping(tmp_path: Path) -> None:
@@ -225,17 +215,35 @@ def test_normalize_models_payload_rejects_non_list_models() -> None:
         normalize_models_payload({"models": {"gpt-5.6": {}}})
 
 
-def test_merge_model_descriptors_preserves_earlier_only_ids_and_sorts() -> None:
-    merged = merge_model_descriptors(
-        [{"id": "gpt-5.5", "name": "manual 5.5"}],
-        [{"id": "gpt-5.6-sol", "name": "snapshot sol"}],
-        [{"id": "gpt-5.6-sol", "name": "live sol"}],
+@pytest.mark.parametrize(
+    ("metadata", "expected_efforts", "has_verbosity"),
+    [
+        ({}, ("none", "low", "medium", "high", "xhigh", "max"), True),
+        (
+            {"support_verbosity": False},
+            ("none", "low", "medium", "high", "xhigh", "max"),
+            False,
+        ),
+        ({"supported_reasoning_levels": []}, (), True),
+        ({"supports_reasoning_effort": False}, (), True),
+        (
+            {"supported_reasoning_levels": [{"effort": "high"}, {"effort": "ultra"}]},
+            ("high",),
+            True,
+        ),
+    ],
+)
+def test_model_capabilities_distinguish_disabled_from_missing(
+    monkeypatch, metadata, expected_efforts, has_verbosity
+) -> None:
+    monkeypatch.setattr(
+        catalog,
+        "codex_catalog",
+        lambda: {"model": normalize_model_descriptor({"slug": "model", **metadata})},
     )
-
-    assert merged == [
-        {"id": "gpt-5.5", "name": "manual 5.5"},
-        {"id": "gpt-5.6-sol", "name": "live sol"},
-    ]
+    controls = catalog.model_controls("model")
+    assert controls.efforts == expected_efforts
+    assert controls.verbosity == (("low", "medium", "high") if has_verbosity else ())
 
 
 def test_build_snapshot_payload_records_source_commit_and_sorts() -> None:

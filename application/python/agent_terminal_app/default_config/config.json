@@ -1,13 +1,16 @@
 {
   "plugin_cache_dir": "${env:CONFIG_DIR}/.plugin_cache/plugins",
   "mixins": {
-    "provider_defaults": {
+    "provider_defaults_without_effort": {
       "timeout": 300,
       "allowed_paths": [".", ".."],
       "max_file_size": 5242880,
       "max_output_chars": 10000,
       "working_directory": ".",
-      "enable_reasoning": true,
+      "enable_reasoning": true
+    },
+    "provider_defaults": {
+      "mixin_refs": ["provider_defaults_without_effort"],
       "reasoning_effort": "medium"
     },
     "crystal_lattice_access": {
@@ -691,7 +694,7 @@
       "aspect_ratio": "1:1"
     },
     "openai": {
-      "mixin_refs": ["provider_defaults", "openai_responses_model_variants"],
+      "mixin_refs": ["provider_defaults_without_effort", "openai_responses_model_variants"],
       "provider": "openai_responses",
       "api_key": "${env:OPENAI_API_KEY}",
       "base_url": "https://api.openai.com/v1",

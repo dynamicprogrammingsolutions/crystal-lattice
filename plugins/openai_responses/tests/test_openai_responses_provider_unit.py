@@ -18,6 +18,7 @@ from agent_core.tool_result_payloads import (
     make_provider_native_tool_result,
 )
 from agent_core.types import ProviderRequestCancelled
+import openai_responses_plugins.openai_responses_codex_models as codex_models
 import openai_responses_plugins.openai_responses_provider as provider_module
 import openai_responses_plugins.openai_responses_runtime as runtime_module
 from openai_responses_plugins.openai_responses_provider import OpenAIResponsesProvider
@@ -556,9 +557,9 @@ def test_provider_metadata_schema_and_tags() -> None:
         "openai_responses",
         "supports_streaming",
         "supports_reasoning",
-        "supports_reasoning_effort",
         "supports_tools",
         "cost_tracking",
+        "supports_reasoning_effort",
         "supports_verbosity",
     ]
 
@@ -571,12 +572,9 @@ def test_get_tags_advertises_cost_tracking_capability() -> None:
     assert "cost_tracking" in tags
 
 
-def test_get_tags_does_not_advertise_verbosity_for_non_gpt5_models() -> None:
-    provider = OpenAIResponsesProvider()
-
-    tags = provider.get_tags({"model": "gpt-4.1-mini"}, [{"id": "gpt-4.1-mini"}])
-
-    assert "supports_verbosity" not in tags
+def test_get_tags_advertises_unrestricted_controls_for_unknown_id() -> None:
+    tags = OpenAIResponsesProvider().get_tags({"model": "uncatalogued-model"}, [])
+    assert {"supports_verbosity", "supports_reasoning_effort"}.issubset(tags)
 
 
 def test_get_models_uses_sdk_and_normalizes_response(
@@ -600,6 +598,7 @@ def test_get_models_uses_sdk_and_normalizes_response(
         return fake_client
 
     monkeypatch.setattr(runtime_module, "OpenAI", _fake_openai)
+    monkeypatch.setattr(provider_module, "codex_catalog", lambda *, refresh: {})
     monkeypatch.setenv("OPENAI_API_KEY", "test_env_key")
 
     models = provider.get_models({"base_url": "https://example.test/v1", "timeout": 15})
@@ -662,634 +661,128 @@ def test_get_models_returns_empty_list_and_logs_warning_when_sdk_call_fails(
     assert warnings[0][1]["error"] == "network boom"
 
 
-def test_get_models_uses_codex_catalog_for_chatgpt_discovery(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+@pytest.fixture
+def isolated_codex_catalog():
+    codex_models.clear_codex_models_snapshot_cache()
+    yield
+    codex_models.clear_codex_models_snapshot_cache()
+
+
+@pytest.mark.parametrize(
+    "catalog_source", ["fresh", "unreachable", "incompatible", "empty"]
+)
+def test_discovery_shares_catalog_without_using_chatgpt_models_endpoint(
+    monkeypatch: pytest.MonkeyPatch, isolated_codex_catalog, catalog_source: str
 ) -> None:
     provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "account_id": "acct-123",
-                "expires_at": "2999-01-01T00:00:00Z",
+    listed = "gpt-6.2-sol"
+    upstream_requests: list[str] = []
+    api = _FixtureModelsClient(
+        _FixtureModelListResponse(
+            [
+                _FixtureModelObject(listed),
+                _FixtureModelObject("new-api-only-model"),
+            ]
+        )
+    )
+
+    def fetch(url: str, *, timeout: float) -> dict[str, Any]:
+        upstream_requests.append(url)
+        if catalog_source == "unreachable":
+            raise TimeoutError("offline")
+        if catalog_source == "incompatible":
+            return {
+                "models": [{"slug": listed, "supported_reasoning_levels": "invalid"}]
             }
-        ),
-        encoding="utf-8",
-    )
-    captured: dict[str, Any] = {}
-
-    def _fake_fetch_codex_models(config: Dict[str, Any]) -> list[Dict[str, Any]]:
-        captured["config"] = dict(config)
-        return [
-            {"id": "gpt-5.4", "name": "gpt-5.4"},
-            {"id": "gpt-5.3-codex", "name": "gpt-5.3-codex"},
-        ]
-
-    monkeypatch.setattr(provider, "_fetch_codex_models", _fake_fetch_codex_models)
-    monkeypatch.setattr(
-        provider_module, "_load_snapshot_model_descriptors_shared", lambda: []
-    )
-    monkeypatch.setattr(
-        provider_module, "_load_manual_chatgpt_model_descriptors_shared", lambda: []
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_base_url": "https://chatgpt.example.test/backend-api/codex",
-            "chatgpt_credentials_path": str(credentials_path),
-            "timeout": 15,
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.3-codex", "name": "gpt-5.3-codex"},
-        {"id": "gpt-5.4", "name": "gpt-5.4"},
-    ]
-    assert captured["config"]["auth_mode"] == "chatgpt"
-
-
-def test_get_models_uses_public_codex_catalog_without_chatgpt_credentials(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "missing-chatgpt-auth.json"
-
-    monkeypatch.setattr(
-        provider,
-        "_fetch_codex_models",
-        lambda config: [{"id": "gpt-5.6-sol", "name": "GPT-5.6-Sol"}],
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [{"id": "gpt-5.5", "name": "GPT-5.5"}],
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [],
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.5", "name": "GPT-5.5"},
-        {"id": "gpt-5.6-sol", "name": "GPT-5.6-Sol"},
-    ]
-    assert not credentials_path.exists()
-
-
-def test_get_models_merges_chatgpt_manual_models_into_codex_catalog(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(
-        provider,
-        "_fetch_codex_models",
-        lambda config: [{"id": "gpt-5.4", "name": "gpt-5.4"}],
-    )
-    monkeypatch.setattr(
-        provider_module, "_load_snapshot_model_descriptors_shared", lambda: []
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [
-            {"id": "gpt-5.5", "name": "gpt-5.5"},
-            {"id": "gpt-5.4", "name": "GPT-5.4 Override"},
-        ],
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.4", "name": "gpt-5.4"},
-        {"id": "gpt-5.5", "name": "gpt-5.5"},
-    ]
-
-
-def test_get_models_falls_back_to_chatgpt_models_endpoint_when_codex_fetch_fails(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "account_id": "acct-123",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-    captured: dict[str, Any] = {}
-
-    monkeypatch.setattr(
-        provider,
-        "_fetch_codex_models",
-        lambda config: (_ for _ in ()).throw(RuntimeError("codex unavailable")),
-    )
-    monkeypatch.setattr(
-        provider_module, "_load_snapshot_model_descriptors_shared", lambda: []
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [{"id": "gpt-5.5", "name": "gpt-5.5"}],
-    )
-
-    class _FakeHttpResponse:
-        def __enter__(self) -> "_FakeHttpResponse":
-            return self
-
-        def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
-            _ = (exc_type, exc, tb)
-
-        def read(self) -> bytes:
-            return json.dumps(
+        if catalog_source == "empty":
+            return {"models": []}
+        return {
+            "models": [
                 {
-                    "models": [
-                        {"slug": "gpt-5.2-codex", "display_name": "GPT-5.2 Codex"},
-                    ]
-                }
-            ).encode("utf-8")
-
-    def _fake_urlopen(
-        request: Any,
-        timeout: float,
-        context: Any,
-    ) -> _FakeHttpResponse:
-        assert context is not None
-        captured["url"] = request.full_url
-        captured["headers"] = dict(request.header_items())
-        captured["timeout"] = timeout
-        return _FakeHttpResponse()
-
-    monkeypatch.setattr(provider_module, "urlopen", _fake_urlopen)
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_base_url": "https://chatgpt.example.test/backend-api/codex",
-            "chatgpt_credentials_path": str(credentials_path),
-            "chatgpt_client_version": "0.1.0",
-            "timeout": 15,
+                    "slug": listed,
+                    "support_verbosity": False,
+                    "supported_reasoning_levels": [],
+                    "visibility": "list",
+                },
+                {
+                    "slug": "hidden-model",
+                    "support_verbosity": True,
+                    "visibility": "hide",
+                },
+            ]
         }
-    )
 
-    assert (
-        captured["url"]
-        == "https://chatgpt.example.test/backend-api/codex/models?client_version=0.1.0"
+    monkeypatch.setattr(codex_models, "_fetch_json", fetch)
+    monkeypatch.setattr(
+        provider, "_create_sdk_client_for_discovery", lambda config: api
     )
-    normalized_headers = {
-        key.lower(): value for key, value in captured["headers"].items()
+    api_models = provider.get_models({"auth_mode": "api"})
+    chatgpt_models = provider.get_models(
+        {"auth_mode": "chatgpt", "chatgpt_base_url": "https://do-not-contact.invalid"}
+    )
+    common = next(model for model in chatgpt_models if model["id"] == listed)
+    assert api_models == [common, {"id": "new-api-only-model"}]
+    assert api.models.calls == 1
+    assert upstream_requests == [codex_models.CODEX_RAW_MAIN_MODELS_URL]
+    assert not {"hidden-model", "codex-auto-review"} & {
+        model["id"] for model in chatgpt_models
     }
-    assert normalized_headers["authorization"] == "Bearer chatgpt-access-token"
-    assert normalized_headers["chatgpt-account-id"] == "acct-123"
-    assert captured["timeout"] == 15.0
-    assert models == [
-        {"id": "gpt-5.2-codex", "name": "GPT-5.2 Codex"},
-        {"id": "gpt-5.5", "name": "gpt-5.5"},
-    ]
-
-
-def test_get_models_uses_snapshot_when_live_codex_fetch_fails(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(
-        provider,
-        "_fetch_codex_models",
-        lambda config: (_ for _ in ()).throw(RuntimeError("codex unavailable")),
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [{"id": "gpt-5.4", "name": "gpt-5.4 snapshot"}],
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [{"id": "gpt-5.5", "name": "gpt-5.5"}],
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.4", "name": "gpt-5.4 snapshot"},
-        {"id": "gpt-5.5", "name": "gpt-5.5"},
-    ]
-
-
-def test_get_models_applies_live_over_snapshot_over_manual_precedence(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [
-            {"id": "gpt-5.4", "name": "manual 5.4", "description": "manual"},
-            {"id": "gpt-5.5", "name": "manual 5.5"},
-        ],
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [
-            {"id": "gpt-5.4", "name": "snapshot 5.4"},
-            {"id": "gpt-5.6", "name": "snapshot 5.6"},
-        ],
-    )
-    monkeypatch.setattr(
-        provider,
-        "_fetch_codex_models",
-        lambda config: [
-            {"id": "gpt-5.4", "name": "live 5.4"},
-            {"id": "gpt-5.7", "name": "live 5.7"},
-        ],
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.4", "name": "live 5.4"},
-        {"id": "gpt-5.5", "name": "manual 5.5"},
-        {"id": "gpt-5.6", "name": "snapshot 5.6"},
-        {"id": "gpt-5.7", "name": "live 5.7"},
-    ]
-
-
-def test_get_models_live_codex_overrides_stale_snapshot_and_manual_for_gpt_5_6(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [
-            {
-                "id": "gpt-5.6-sol",
-                "name": "manual sol",
-                "description": "stale manual",
-            },
-        ],
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [
-            {
-                "id": "gpt-5.6-sol",
-                "name": "snapshot sol",
-                "description": "stale snapshot",
-            },
-            {"id": "gpt-5.6-terra", "name": "snapshot terra"},
-        ],
-    )
-    monkeypatch.setattr(
-        provider,
-        "_fetch_codex_models",
-        lambda config: [
-            {
-                "id": "gpt-5.6-sol",
-                "name": "GPT-5.6-Sol",
-                "description": "Latest frontier agentic coding model.",
-            },
-            {
-                "id": "gpt-5.6-terra",
-                "name": "GPT-5.6-Terra",
-                "description": "Balanced agentic coding model for everyday work.",
-            },
-            {
-                "id": "gpt-5.6-luna",
-                "name": "GPT-5.6-Luna",
-                "description": "Fast and affordable agentic coding model.",
-            },
-        ],
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.6-luna", "name": "GPT-5.6-Luna"},
-        {"id": "gpt-5.6-sol", "name": "GPT-5.6-Sol"},
-        {"id": "gpt-5.6-terra", "name": "GPT-5.6-Terra"},
-    ]
-
-
-def test_get_models_snapshot_supplies_all_three_gpt_5_6_when_live_fetch_fails(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    def _raise_codex_error(config: Dict[str, Any]) -> list[Dict[str, Any]]:
-        raise RuntimeError("codex unavailable")
-
-    monkeypatch.setattr(provider, "_fetch_codex_models", _raise_codex_error)
-    monkeypatch.setattr(
-        provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [
-            {
-                "id": "gpt-5.6-luna",
-                "name": "GPT-5.6-Luna",
-                "description": "Fast and affordable agentic coding model.",
-            },
-            {
-                "id": "gpt-5.6-sol",
-                "name": "GPT-5.6-Sol",
-                "description": "Latest frontier agentic coding model.",
-            },
-            {
-                "id": "gpt-5.6-terra",
-                "name": "GPT-5.6-Terra",
-                "description": "Balanced agentic coding model for everyday work.",
-            },
-        ],
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [{"id": "gpt-5.5", "name": "gpt-5.5"}],
-    )
-
-    def _fail_if_chatgpt_models_called(config: Dict[str, Any]) -> Dict[str, Any]:
-        raise AssertionError(
-            "ChatGPT /models must not be called when snapshot is available"
+    tags = provider.get_tags({"model": listed}, api_models)
+    if catalog_source == "fresh":
+        assert common["support_verbosity"] is False
+        assert common["supported_reasoning_levels"] == []
+        assert (
+            "supports_verbosity" not in tags and "supports_reasoning_effort" not in tags
         )
-
-    monkeypatch.setattr(
-        provider, "_fetch_chatgpt_models", _fail_if_chatgpt_models_called
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.5", "name": "gpt-5.5"},
-        {"id": "gpt-5.6-luna", "name": "GPT-5.6-Luna"},
-        {"id": "gpt-5.6-sol", "name": "GPT-5.6-Sol"},
-        {"id": "gpt-5.6-terra", "name": "GPT-5.6-Terra"},
-    ]
+    else:
+        assert common["default_verbosity"] == "low"
+        assert common["default_reasoning_level"] == "low"
+        assert {"supports_verbosity", "supports_reasoning_effort"}.issubset(tags)
 
 
-def test_get_models_does_not_call_chatgpt_models_endpoint_when_snapshot_available(
+def test_chatgpt_discovery_manual_entries_only_fill_missing_ids(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
 ) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    def _raise_codex_error(config: Dict[str, Any]) -> list[Dict[str, Any]]:
-        raise RuntimeError("codex unavailable")
-
-    monkeypatch.setattr(provider, "_fetch_codex_models", _raise_codex_error)
     monkeypatch.setattr(
         provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [{"id": "gpt-5.4", "name": "gpt-5.4 snapshot"}],
+        "codex_catalog",
+        lambda *, refresh: {
+            "shared": {"id": "shared", "name": "catalog"},
+            "hidden": {"id": "hidden", "visibility": "hide"},
+        },
     )
     monkeypatch.setattr(
         provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [],
-    )
-
-    chatgpt_calls: list[Dict[str, Any]] = []
-
-    def _fail_if_chatgpt_models_called(config: Dict[str, Any]) -> Dict[str, Any]:
-        chatgpt_calls.append(config)
-        raise AssertionError(
-            "ChatGPT /models must not be called when snapshot is available"
-        )
-
-    monkeypatch.setattr(
-        provider, "_fetch_chatgpt_models", _fail_if_chatgpt_models_called
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert chatgpt_calls == []
-    assert models == [{"id": "gpt-5.4", "name": "gpt-5.4 snapshot"}]
-
-
-def test_get_models_handles_empty_chatgpt_models_payload(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    def _raise_codex_error(config: Dict[str, Any]) -> list[Dict[str, Any]]:
-        raise RuntimeError("codex unavailable")
-
-    monkeypatch.setattr(provider, "_fetch_codex_models", _raise_codex_error)
-    monkeypatch.setattr(
-        provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [],
-    )
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
-        lambda: [{"id": "gpt-5.5", "name": "gpt-5.5"}],
-    )
-    monkeypatch.setattr(
-        provider,
-        "_fetch_chatgpt_models",
-        lambda config: {"models": []},
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [{"id": "gpt-5.5", "name": "gpt-5.5"}]
-
-
-def test_get_models_manual_models_only_fill_gaps(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = OpenAIResponsesProvider()
-    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
-    credentials_path.parent.mkdir(parents=True, exist_ok=True)
-    credentials_path.write_text(
-        json.dumps(
-            {
-                "access_token": "chatgpt-access-token",
-                "expires_at": "2999-01-01T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(
-        provider_module,
-        "_load_manual_chatgpt_model_descriptors_shared",
+        "load_manual_chatgpt_model_descriptors",
         lambda: [
-            {"id": "gpt-5.5", "name": "manual 5.5"},
-            {"id": "gpt-5.6-sol", "name": "manual sol"},
+            {"id": "shared", "name": "manual", "support_verbosity": False},
+            {"id": "hidden"},
+            {"id": "manual-only"},
         ],
+    )
+    assert OpenAIResponsesProvider().get_models({"auth_mode": "chatgpt"}) == [
+        {"id": "manual-only"},
+        {"id": "shared", "name": "catalog"},
+    ]
+
+
+def test_auto_discovery_uses_catalog_with_saved_chatgpt_login(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "chatgpt-auth.json"
+    path.write_text(
+        json.dumps(
+            {"access_token": "fixture-token", "expires_at": "2999-01-01T00:00:00Z"}
+        )
     )
     monkeypatch.setattr(
         provider_module,
-        "_load_snapshot_model_descriptors_shared",
-        lambda: [],
+        "codex_catalog",
+        lambda *, refresh: {"from-catalog": {"id": "from-catalog"}},
     )
-    monkeypatch.setattr(
-        provider,
-        "_fetch_codex_models",
-        lambda config: [
-            {
-                "id": "gpt-5.6-sol",
-                "name": "GPT-5.6-Sol",
-                "description": "Latest frontier agentic coding model.",
-            },
-        ],
-    )
-
-    models = provider.get_models(
-        {
-            "auth_mode": "chatgpt",
-            "chatgpt_credentials_path": str(credentials_path),
-        }
-    )
-
-    assert models == [
-        {"id": "gpt-5.5", "name": "manual 5.5"},
-        {"id": "gpt-5.6-sol", "name": "GPT-5.6-Sol"},
-    ]
+    assert OpenAIResponsesProvider().get_models(
+        {"auth_mode": "auto", "chatgpt_credentials_path": str(path)}
+    ) == [{"id": "from-catalog"}]
 
 
 def test_get_ui_elements_uses_dropdown_when_models_are_available() -> None:
