@@ -592,6 +592,7 @@ omitted.
 Notification and direct displays can use:
 
 - `run_action`;
+- `invoke_ui_element`;
 - `open_url`;
 - `copy_text`;
 - `download_attachment_asset`;
@@ -618,6 +619,28 @@ Example:
     },
 ]
 ```
+
+`invoke_ui_element` is a reference to a currently applicable UI declaration,
+not a callable backend procedure:
+
+```python
+{
+    "kind": "invoke_ui_element",
+    "id": "browser-login",
+    "label": "Sign in in browser",
+    "plugin": self.name,
+    "element_id": "provider_browser_login",
+    "ui_type": "session_browser_auth",
+}
+```
+
+The host must resolve `plugin`, `element_id`, and `ui_type` against the current
+owning UI context before invoking it. The initial supported target is
+`session_browser_auth`: mobile and desktop pass the exact normalized element
+to their existing browser-auth controller so the localhost receiver binds
+before the provider start action. A missing, disabled, ambiguous,
+wrong-context, wrong-type, or unsupported target is unavailable. It must never
+fall back to invoking the element's underlying action directly.
 
 Displays may also contain the common embedded form schema. A `run_action`
 follow-up can map submitted fields through `$form.<field_name>`. See

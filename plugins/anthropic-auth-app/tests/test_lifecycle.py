@@ -610,6 +610,7 @@ def test_public_agent_application_actions_complete_manual_lifecycle(
                 "cancel_login",
                 "refresh",
                 "logout",
+                "sync_auth_notification",
             }
             started = app.execute_application_action(
                 "anthropic_auth",

@@ -37,6 +37,7 @@ jest.mock('@crystal-lattice/frontend-rn-components', () => {
 
 import { ApplicationPluginsProvider } from '../src/ApplicationPluginsContext';
 import { SessionBrowserAuthProvider } from '../src/browserAuth/SessionBrowserAuthContext';
+import GlobalDisplayLayer from '../src/components/GlobalDisplayLayer';
 import { PinnedActionsProvider } from '../src/PinnedActionsContext';
 import SessionChatScreen from '../src/SessionChatScreen';
 import { renderWithMobileProviders } from '../src/testUtils/renderWithMobileProviders';
@@ -47,6 +48,48 @@ const session = {
   preview: '',
   metadata: {},
 };
+
+function sessionWithBrowserNotification() {
+  return {
+    ...session,
+    metadata: {
+      notifications: {
+        items: [
+          {
+            id: 'notification-1',
+            key: 'chatgpt-auth:authentication-required',
+            kind: 'notification' as const,
+            status: 'pending' as const,
+            revision: 1,
+            severity: 'warning' as const,
+            title: 'Authentication required',
+            body: 'Sign in to continue.',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            source: { plugin: 'chatgpt_auth' },
+            display: {
+              format: 'text' as const,
+              title: 'Authentication required',
+              body: 'Sign in to continue.',
+              presentation: 'inline' as const,
+              actions: [
+                {
+                  kind: 'invoke_ui_element' as const,
+                  id: 'continue-browser-login',
+                  label: 'Continue browser sign-in',
+                  plugin: 'chatgpt_auth',
+                  element_id: 'chatgpt_auth_browser_login',
+                  ui_type: 'session_browser_auth',
+                },
+              ],
+            },
+            model_visibility: 'hidden' as const,
+          },
+        ],
+      },
+    },
+  };
+}
 
 const browserElement = {
   ui_type: 'session_browser_auth',
@@ -160,10 +203,13 @@ function makeBackend(
     browserElement,
     callbackElement,
     deviceElement,
-  ]
+  ],
+  sessionSummary: typeof session = session,
+  callOrder: string[] = [],
 ) {
   const executeSessionAction = jest.fn(async (params: any) => {
     if (params.actionId === 'login_start') {
+      callOrder.push('start');
       return result(params.inputs.method);
     }
     if (params.actionId === 'check_status') {
@@ -183,7 +229,7 @@ function makeBackend(
       applicationActions: true,
       sessionUiSchema: true,
     }),
-    listSessions: async () => [session],
+    listSessions: async () => [sessionSummary],
     listAgents: async () => ['default'],
     getSessionAgent: async () => 'default',
     listMessages: async () => ({
@@ -191,7 +237,7 @@ function makeBackend(
       cursorEventId: '0',
       activeRequestId: null,
     }),
-    getSessionSummary: async () => session,
+    getSessionSummary: async () => sessionSummary,
     getSelectedSessionSnapshot: async () => null,
     listSessionSnapshots: async () => [],
     listSessionPlugins: async () => [],
@@ -229,11 +275,14 @@ class FakeNativeAdapter implements SessionBrowserAuthNativeAdapter {
   callbackUrl =
     'http://localhost:1455/auth/callback?code=callback-secret&state=state-secret';
 
+  constructor(private readonly callOrder: string[] = []) {}
+
   getAvailability() {
     return { available: true };
   }
 
   async prepare() {
+    this.callOrder.push('prepare');
     return {
       flowId: 'flow-1',
       redirectUri: 'http://localhost:1455/auth/callback',
@@ -265,56 +314,59 @@ class FakeNativeAdapter implements SessionBrowserAuthNativeAdapter {
 function renderChat(
   backend: AgentBackend,
   nativeAdapter?: SessionBrowserAuthNativeAdapter,
-  connectionId = 'fixture'
+  connectionId = 'fixture',
+  sessionSummary: typeof session = session,
 ) {
   return renderWithMobileProviders(
-    <PinnedActionsProvider>
-      <ChatWorkspaceProvider>
-        <SessionBrowserAuthProvider
-          connections={[
-            {
-              id: connectionId,
-              kind: 'manual',
-              name: 'Fixture',
-              host: '127.0.0.1',
-              port: 9000,
-              lastUsedAt: 1,
-            } as any,
-          ]}
-          activeConnectionId={connectionId}
-          backend={backend}
-          nativeAdapter={nativeAdapter}
-        >
-          <ApplicationPluginsProvider
+    <GlobalDisplayLayer backend={backend} connectionId={connectionId}>
+      <PinnedActionsProvider>
+        <ChatWorkspaceProvider>
+          <SessionBrowserAuthProvider
+            connections={[
+              {
+                id: connectionId,
+                kind: 'manual',
+                name: 'Fixture',
+                host: '127.0.0.1',
+                port: 9000,
+                lastUsedAt: 1,
+              } as any,
+            ]}
+            activeConnectionId={connectionId}
             backend={backend}
-            connectionId={connectionId}
+            nativeAdapter={nativeAdapter}
           >
-            <SessionChatScreen
+            <ApplicationPluginsProvider
               backend={backend}
               connectionId={connectionId}
-              isActive
-              sessionId={session.session_id}
-              sessionSummary={session}
-              cachedMessages={[]}
-              lastLoadedAt={null}
-              cachedEventsCursorId={null}
-              cachedActiveRequestId={null}
-              onUpdateCache={jest.fn()}
-              onBack={jest.fn()}
-              initialComposeText=""
-              initialScrollAnchor={null}
-              initialRangeStartText="-50"
-              initialRangeEndText=""
-              onSaveComposeText={jest.fn()}
-              onSaveScrollAnchor={jest.fn()}
-              onSaveHistoryRange={jest.fn()}
-              debugTimeline={[]}
-              onAppendDebugTimelineEntry={jest.fn()}
-            />
-          </ApplicationPluginsProvider>
-        </SessionBrowserAuthProvider>
-      </ChatWorkspaceProvider>
-    </PinnedActionsProvider>
+            >
+              <SessionChatScreen
+                backend={backend}
+                connectionId={connectionId}
+                isActive
+                sessionId={session.session_id}
+                sessionSummary={sessionSummary}
+                cachedMessages={[]}
+                lastLoadedAt={null}
+                cachedEventsCursorId={null}
+                cachedActiveRequestId={null}
+                onUpdateCache={jest.fn()}
+                onBack={jest.fn()}
+                initialComposeText=""
+                initialScrollAnchor={null}
+                initialRangeStartText="-50"
+                initialRangeEndText=""
+                onSaveComposeText={jest.fn()}
+                onSaveScrollAnchor={jest.fn()}
+                onSaveHistoryRange={jest.fn()}
+                debugTimeline={[]}
+                onAppendDebugTimelineEntry={jest.fn()}
+              />
+            </ApplicationPluginsProvider>
+          </SessionBrowserAuthProvider>
+        </ChatWorkspaceProvider>
+      </PinnedActionsProvider>
+    </GlobalDisplayLayer>
   );
 }
 
@@ -400,6 +452,37 @@ describe('mobile session browser-auth UI', () => {
     expect(persisted).not.toContain('callback-secret');
     expect(persisted).not.toContain('state-secret');
     expect(persisted).not.toContain('authorization-secret');
+  });
+
+  it('invokes a notification UI-element follow-up through bind-before-start', async () => {
+    const callOrder: string[] = [];
+    const notificationSession = sessionWithBrowserNotification();
+    const fixture = makeBackend(
+      [browserElement, callbackElement, deviceElement],
+      notificationSession,
+      callOrder,
+    );
+    const native = new FakeNativeAdapter(callOrder);
+    renderChat(fixture.backend, native, 'fixture', notificationSession);
+
+    fireEvent.press(
+      await screen.findByTestId(
+        'action-display-action-continue-browser-login',
+      ),
+    );
+
+    await waitFor(() => {
+      expect(callOrder.slice(0, 2)).toEqual(['prepare', 'start']);
+    });
+    expect(fixture.executeSessionAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionId: 'login_start',
+        inputs: {
+          method: 'browser',
+          redirect_uri: 'http://localhost:1455/auth/callback',
+        },
+      }),
+    );
   });
 
   it('does not expose browser login without a backend session_browser_auth element', async () => {

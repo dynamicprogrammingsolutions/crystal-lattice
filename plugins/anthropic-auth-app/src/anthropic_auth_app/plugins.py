@@ -9,12 +9,18 @@ from typing import Any
 from .auth import (
     AnthropicAuthRequiredError,
     OAuthRuntimeAuth,
+    is_official_anthropic_base_url,
     register_application_credentials_path,
+    resolve_credentials_path,
     resolve_runtime_auth,
     unregister_application_credentials_path,
 )
 from .attempts import AttemptLifecycleError, AttemptStatus
-from .credentials import DEFAULT_CREDENTIALS_RELATIVE_PATH
+from .credentials import (
+    CredentialStore,
+    CredentialStoreError,
+    DEFAULT_CREDENTIALS_RELATIVE_PATH,
+)
 from .lifecycle import (
     LoginLifecycle,
     LoginLifecycleConfig,
@@ -31,6 +37,8 @@ from .protocol import (
     OAuthProtocolClient,
     OAuthProtocolConfig,
 )
+
+_AUTH_NOTIFICATION_KEY = "anthropic-auth:authentication-required"
 
 
 def _configured_credentials_path(config: dict[str, Any]) -> Path:
@@ -240,6 +248,18 @@ class AnthropicAuthAppPlugin:
                 "description": "Cancel login and delete saved Anthropic credentials.",
                 "inputs": {},
             },
+            {
+                "id": "sync_auth_notification",
+                "label": "Synchronize Anthropic authentication notification",
+                "description": "Internal request-lifecycle authentication notification synchronization.",
+                "inputs": {},
+                "trigger": [
+                    "request_prepare",
+                    "request_error",
+                    "request_complete",
+                ],
+                "internal": True,
+            },
         ]
 
     def get_ui_elements(
@@ -349,7 +369,8 @@ class AnthropicAuthAppPlugin:
         context: dict[str, Any] | None,
         state: dict[str, Any],
     ) -> dict[str, Any]:
-        _ = (app, context)
+        if action_id == "sync_auth_notification":
+            return self._sync_request_auth_notification(app, state, context)
         lifecycle = self._lifecycle(state)
         try:
             if action_id == "login_start":
@@ -365,15 +386,27 @@ class AnthropicAuthAppPlugin:
                     str(method),
                     redirect_uri=redirect_uri,
                 )
-                return self._result(
-                    started.status,
-                    authorization_url=started.authorization_url,
+                return self._sync_action_auth_notification(
+                    app,
+                    state,
+                    context,
+                    self._result(
+                        started.status,
+                        authorization_url=started.authorization_url,
+                    ),
+                    source_action="login_start",
                 )
             if action_id == "complete_login_callback":
                 redirect_url = params.get("redirect_url")
                 if not isinstance(redirect_url, str) or not redirect_url:
                     raise LoginLifecycleError("callback_url_required")
-                return self._result(lifecycle.complete_callback_url(redirect_url))
+                return self._sync_action_auth_notification(
+                    app,
+                    state,
+                    context,
+                    self._result(lifecycle.complete_callback_url(redirect_url)),
+                    source_action="complete_login_callback",
+                )
             if action_id == "complete_manual_login":
                 login_id = params.get("login_id")
                 manual_input = params.get("manual_input")
@@ -381,22 +414,52 @@ class AnthropicAuthAppPlugin:
                     raise LoginLifecycleError("login_id_required")
                 if not isinstance(manual_input, str) or not manual_input:
                     raise LoginLifecycleError("manual_input_required")
-                return self._result(lifecycle.complete_manual(login_id, manual_input))
+                return self._sync_action_auth_notification(
+                    app,
+                    state,
+                    context,
+                    self._result(lifecycle.complete_manual(login_id, manual_input)),
+                    source_action="complete_manual_login",
+                )
             if action_id == "check_status":
                 login_id = params.get("login_id")
                 if login_id is not None and not isinstance(login_id, str):
                     raise LoginLifecycleError("invalid_login_id")
                 status = lifecycle.check_status(login_id=login_id)
-                return self._mapping_result(status)
+                return self._sync_action_auth_notification(
+                    app,
+                    state,
+                    context,
+                    self._mapping_result(status),
+                    source_action="check_status",
+                )
             if action_id == "cancel_login":
                 login_id = params.get("login_id")
                 if login_id is not None and not isinstance(login_id, str):
                     raise LoginLifecycleError("invalid_login_id")
-                return self._result(lifecycle.cancel(login_id=login_id))
+                return self._sync_action_auth_notification(
+                    app,
+                    state,
+                    context,
+                    self._result(lifecycle.cancel(login_id=login_id)),
+                    source_action="cancel_login",
+                )
             if action_id == "refresh":
-                return self._mapping_result(lifecycle.refresh())
+                return self._sync_action_auth_notification(
+                    app,
+                    state,
+                    context,
+                    self._mapping_result(lifecycle.refresh()),
+                    source_action="refresh",
+                )
             if action_id == "logout":
-                return self._mapping_result(lifecycle.logout())
+                return self._sync_action_auth_notification(
+                    app,
+                    state,
+                    context,
+                    self._mapping_result(lifecycle.logout()),
+                    source_action="logout",
+                )
         except (AttemptLifecycleError, LoginLifecycleError) as exc:
             raise ValueError(str(exc)) from None
         raise KeyError(f"Unknown action_id {action_id!r}")
@@ -520,7 +583,287 @@ class AnthropicAuthAppPlugin:
         provider_match = config.get("provider") == "anthropic"
         tag_match = isinstance(tags, list) and "provider:anthropic" in tags
         mode = str(config.get("auth_mode") or "api").strip().lower()
-        return (provider_match or tag_match) and mode in {"oauth", "auto"}
+        return (
+            (provider_match or tag_match)
+            and mode in {"oauth", "auto"}
+            and is_official_anthropic_base_url(config.get("base_url"))
+        )
+
+    @staticmethod
+    def _context_session_id(context: dict[str, Any] | None) -> str | None:
+        session_id = (context or {}).get("session_id")
+        return session_id if isinstance(session_id, str) and session_id else None
+
+    @staticmethod
+    def _credentials_path(state: dict[str, Any]) -> Path:
+        raw = state.get("credentials_path")
+        if not isinstance(raw, str) or not raw:
+            raise RuntimeError("Anthropic OAuth credential path is unavailable")
+        return Path(raw).expanduser().absolute()
+
+    def _session_uses_app_credentials(
+        self,
+        state: dict[str, Any],
+        config: dict[str, Any],
+    ) -> bool:
+        return resolve_credentials_path(config) == self._credentials_path(state)
+
+    def _authentication_required(
+        self,
+        state: dict[str, Any],
+        config: dict[str, Any],
+    ) -> bool:
+        if not self._session_applicable(config, None):
+            return False
+        if not self._session_uses_app_credentials(state, config):
+            return False
+        path = self._credentials_path(state)
+        credential = None
+        invalid = False
+        try:
+            credential = CredentialStore(path).read()
+        except CredentialStoreError:
+            invalid = True
+        mode = str(config.get("auth_mode") or "api").strip().lower()
+        if credential is not None and not credential.needs_refresh():
+            return False
+        if mode == "oauth":
+            return True
+        if mode != "auto":
+            return False
+        if invalid or path.exists():
+            return True
+        api_key = config.get("api_key") or os.environ.get("ANTHROPIC_API_KEY")
+        return not isinstance(api_key, str) or not api_key.strip()
+
+    def _notification_payload(
+        self,
+        *,
+        session_id: str,
+        auth_status: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        status = auth_status if isinstance(auth_status, dict) else {}
+        state = str(status.get("state") or "logged_out")
+        pending = state in {"pending_callback", "manual_input_required"}
+        body = (
+            "Anthropic sign-in is in progress. Complete it in the selected login surface."
+            if pending
+            else "This session needs direct Anthropic authentication before it can continue."
+        )
+        actions: list[dict[str, Any]] = []
+        if pending:
+            login_id = status.get("login_id")
+            fixed_params = (
+                {"login_id": login_id} if isinstance(login_id, str) and login_id else {}
+            )
+            actions.extend(
+                [
+                    {
+                        "kind": "run_action",
+                        "id": "anthropic-auth-check-status",
+                        "label": "Check status",
+                        "plugin": self.name,
+                        "action_id": "check_status",
+                        "fixed_params": fixed_params,
+                        "preserve_display": True,
+                    },
+                    {
+                        "kind": "run_action",
+                        "id": "anthropic-auth-cancel",
+                        "label": "Cancel login",
+                        "plugin": self.name,
+                        "action_id": "cancel_login",
+                        "fixed_params": fixed_params,
+                        "preserve_display": True,
+                    },
+                ]
+            )
+        else:
+            actions.append(
+                {
+                    "kind": "invoke_ui_element",
+                    "id": "anthropic-auth-browser-login",
+                    "label": "Sign in in browser",
+                    "plugin": self.name,
+                    "element_id": "anthropic_browser_login",
+                    "ui_type": "session_browser_auth",
+                }
+            )
+        actions.append(
+            {
+                "kind": "run_action",
+                "id": "anthropic-auth-logout",
+                "label": "Log out",
+                "plugin": self.name,
+                "action_id": "logout",
+                "preserve_display": True,
+            }
+        )
+        return {
+            "key": _AUTH_NOTIFICATION_KEY,
+            "severity": "info" if pending else "warning",
+            "title": "Anthropic authentication required",
+            "body": body,
+            "source": {"plugin": self.name, "subsystem": "authentication"},
+            "display": {
+                "format": "text",
+                "title": "Anthropic authentication required",
+                "body": body,
+                "variant": "info" if pending else "warning",
+                "presentation": "inline",
+                "dismissible": True,
+                "actions": actions,
+            },
+            "ui_effects": {"reload_session_ids": [session_id]},
+            "model_visibility": "hidden",
+        }
+
+    @staticmethod
+    def _active_notification(
+        app: Any,
+        session_id: str,
+    ) -> dict[str, Any] | None:
+        try:
+            notifications = app.list_session_notifications(session_id)
+        except Exception:
+            return None
+        return next(
+            (
+                item
+                for item in notifications
+                if isinstance(item, dict)
+                and item.get("key") == _AUTH_NOTIFICATION_KEY
+                and item.get("status") == "pending"
+            ),
+            None,
+        )
+
+    def _resolve_session_auth_notification(
+        self,
+        app: Any,
+        session_id: str,
+        *,
+        action_id: str,
+    ) -> bool:
+        current = self._active_notification(app, session_id)
+        if current is None:
+            return False
+        try:
+            app.resolve_session_notification(
+                session_id,
+                current["id"],
+                {"action_id": action_id},
+            )
+        except Exception:
+            return False
+        return True
+
+    def _resolve_all_auth_notifications(
+        self,
+        app: Any,
+        *,
+        action_id: str,
+    ) -> list[str]:
+        try:
+            summaries = app.list_session_summaries()
+        except Exception:
+            return []
+        resolved: list[str] = []
+        for summary in summaries:
+            session_id = (
+                summary.get("session_id") if isinstance(summary, dict) else None
+            )
+            if not isinstance(session_id, str) or not session_id:
+                continue
+            if self._resolve_session_auth_notification(
+                app, session_id, action_id=action_id
+            ):
+                resolved.append(session_id)
+        return resolved
+
+    def _sync_request_auth_notification(
+        self,
+        app: Any,
+        state: dict[str, Any],
+        context: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        session_id = self._context_session_id(context)
+        if session_id is None:
+            return {"notification_status": "not_applicable"}
+        lifecycle = (context or {}).get("lifecycle")
+        config = (context or {}).get("config")
+        config = config if isinstance(config, dict) else {}
+        if lifecycle == "request_complete":
+            resolved = self._resolve_session_auth_notification(
+                app, session_id, action_id="request_complete"
+            )
+            return {"notification_status": "resolved" if resolved else "unchanged"}
+        if lifecycle not in {"request_prepare", "request_error"} or not (
+            self._authentication_required(state, config)
+        ):
+            return {"notification_status": "unchanged"}
+        try:
+            stored = app.create_session_notification(
+                session_id,
+                self._notification_payload(session_id=session_id),
+            )
+        except Exception:
+            return {"notification_status": "unavailable"}
+        return {
+            "notification_status": "published",
+            "notification_id": stored.get("id"),
+        }
+
+    def _sync_action_auth_notification(
+        self,
+        app: Any,
+        state: dict[str, Any],
+        context: dict[str, Any] | None,
+        result: dict[str, Any],
+        *,
+        source_action: str,
+    ) -> dict[str, Any]:
+        auth_status = result.get("auth_status")
+        if not isinstance(auth_status, dict):
+            return result
+        status_state = str(auth_status.get("state") or "")
+        session_id = self._context_session_id(context)
+        affected: list[str] = []
+        if status_state == "authenticated":
+            affected = self._resolve_all_auth_notifications(
+                app, action_id="login_completed"
+            )
+        elif status_state == "logged_out" and source_action == "logout":
+            affected = self._resolve_all_auth_notifications(app, action_id="logout")
+        elif session_id is not None:
+            try:
+                app.create_session_notification(
+                    session_id,
+                    self._notification_payload(
+                        session_id=session_id,
+                        auth_status=auth_status,
+                    ),
+                )
+                affected = [session_id]
+            except Exception:
+                affected = []
+        if not affected:
+            return result
+        existing_effects = result.get("ui_effects")
+        effects = dict(existing_effects) if isinstance(existing_effects, dict) else {}
+        reload_ids = effects.get("reload_session_ids")
+        merged_ids = list(reload_ids) if isinstance(reload_ids, list) else []
+        for affected_id in affected:
+            if affected_id not in merged_ids:
+                merged_ids.append(affected_id)
+        return {
+            **result,
+            "ui_effects": {
+                **effects,
+                "reload_session_ids": merged_ids,
+                "reload_application_actions": True,
+            },
+        }
 
     @staticmethod
     def _lifecycle(state: dict[str, Any]) -> LoginLifecycle:

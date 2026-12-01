@@ -7,6 +7,11 @@ only fully validated `session_browser_auth` elements that explicitly declare
 `presentation.macos.kind == "default_system_browser"` and only exposes them
 when the native adapter is available.
 
+Session notification follow-ups with `kind: "invoke_ui_element"` resolve an
+exact current plugin/element/type match and call this same controller. A
+stale, inapplicable, wrong-type, or unavailable reference cannot invoke the
+provider start action directly.
+
 The controller records the originating connection, session, plugin, element,
 and provider attempt. Every status, cancellation, and callback operation uses
 that identity. Closing the connection closes the native receiver immediately

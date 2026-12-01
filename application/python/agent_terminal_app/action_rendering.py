@@ -60,6 +60,11 @@ def render_action_result(
                 f"[download] {label}: "
                 f"{action.get('filename') or action.get('asset_id')}"
             )
+        elif kind == "invoke_ui_element":
+            write(
+                f"[follow-up] {label}: unavailable in the terminal; "
+                "use the provider login command"
+            )
         elif kind == "dismiss":
             write(f"[dismiss] {label}")
 

@@ -109,6 +109,16 @@ one-shot callback before exchanging and persisting credentials. It does not
 bind its own listener when the UI supplies the approved redirect. The frontend
 does not receive tokens, the PKCE verifier, or exchange behavior.
 
+When an applicable direct OAuth request cannot proceed because its credential
+is missing, malformed, expired, revoked, or permanently unrefreshable, the
+plugin publishes one stable notification in that session. Its browser action
+references the current `session_browser_auth` element, so receiver
+bind-before-start remains mandatory. Repeated failures update the same active
+occurrence; successful login, refresh, or an authenticated request resolves
+it silently. Dismissal does not cancel login or mutate credentials. API-key,
+compatible-endpoint, and OpenRouter sessions do not receive this direct OAuth
+notification.
+
 The production iOS adapter uses `ASWebAuthenticationSession`. The production
 macOS adapter opens the authorization URL in the default system browser and
 owns the declared localhost receiver, so it also works with a remote backend.

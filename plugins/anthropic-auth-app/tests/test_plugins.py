@@ -47,6 +47,7 @@ def test_application_plugin_exposes_approved_actions_and_global_command(
         "cancel_login",
         "refresh",
         "logout",
+        "sync_auth_notification",
     ]
     elements = plugin.get_ui_elements(state)
     assert [element["ui_type"] for element in elements] == ["cli_command"]
@@ -61,6 +62,268 @@ def test_application_plugin_exposes_approved_actions_and_global_command(
     with pytest.raises(KeyError, match="Unknown action_id"):
         plugin.execute_action(None, "login", {}, None, state)
     plugin.close(state)
+
+
+class _NotificationApp:
+    def __init__(self) -> None:
+        self.notifications: dict[str, dict] = {}
+
+    def create_session_notification(self, session_id: str, payload: dict) -> dict:
+        current = self.notifications.get(session_id)
+        stored = {
+            **payload,
+            "id": current["id"] if current else f"notification-{session_id}",
+            "status": "pending",
+            "revision": int(current["revision"]) + 1 if current else 1,
+        }
+        self.notifications[session_id] = stored
+        return stored
+
+    def list_session_notifications(self, session_id: str) -> list[dict]:
+        current = self.notifications.get(session_id)
+        return [current] if current and current["status"] == "pending" else []
+
+    def resolve_session_notification(
+        self,
+        session_id: str,
+        notification_id: str,
+        resolution: dict,
+    ) -> dict:
+        current = self.notifications[session_id]
+        assert current["id"] == notification_id
+        stored = {
+            **current,
+            "status": "resolved",
+            "resolution": resolution,
+            "revision": int(current["revision"]) + 1,
+        }
+        self.notifications[session_id] = stored
+        return stored
+
+    def list_session_summaries(self) -> list[dict]:
+        return [{"session_id": session_id} for session_id in self.notifications]
+
+
+def test_request_lifecycle_publishes_stable_direct_oauth_notification(
+    tmp_path: Path,
+) -> None:
+    plugin = AnthropicAuthAppPlugin()
+    state = plugin.init(
+        {
+            "application": {
+                "anthropic_auth": {
+                    "credentials_path": str(tmp_path / "auth.json"),
+                }
+            }
+        }
+    )
+    app = _NotificationApp()
+    context = {
+        "lifecycle": "request_prepare",
+        "session_id": "session-1",
+        "config": {
+            "provider": "anthropic",
+            "auth_mode": "oauth",
+            "base_url": "https://api.anthropic.com",
+            "anthropic_oauth_credentials_path": str(tmp_path / "auth.json"),
+        },
+    }
+    try:
+        first = plugin.execute_action(app, "sync_auth_notification", {}, context, state)
+        second = plugin.execute_action(
+            app,
+            "sync_auth_notification",
+            {},
+            {**context, "lifecycle": "request_error"},
+            state,
+        )
+
+        assert first["notification_status"] == "published"
+        assert second["notification_id"] == first["notification_id"]
+        notification = app.notifications["session-1"]
+        assert notification["revision"] == 2
+        assert notification["display"]["actions"] == [
+            {
+                "kind": "invoke_ui_element",
+                "id": "anthropic-auth-browser-login",
+                "label": "Sign in in browser",
+                "plugin": "anthropic_auth",
+                "element_id": "anthropic_browser_login",
+                "ui_type": "session_browser_auth",
+            },
+            {
+                "kind": "run_action",
+                "id": "anthropic-auth-logout",
+                "label": "Log out",
+                "plugin": "anthropic_auth",
+                "action_id": "logout",
+                "preserve_display": True,
+            },
+        ]
+        assert "token" not in json.dumps(notification).lower()
+
+        checked = plugin.execute_action(
+            app,
+            "check_status",
+            {},
+            {"session_id": "session-1"},
+            state,
+        )
+        assert checked["auth_status"]["state"] == "logged_out"
+        assert app.notifications["session-1"]["status"] == "pending"
+
+        completed = plugin.execute_action(
+            app,
+            "sync_auth_notification",
+            {},
+            {**context, "lifecycle": "request_complete"},
+            state,
+        )
+        assert completed["notification_status"] == "resolved"
+        assert app.notifications["session-1"]["status"] == "resolved"
+    finally:
+        plugin.close(state)
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {
+            "provider": "anthropic",
+            "auth_mode": "api",
+            "base_url": "https://api.anthropic.com",
+        },
+        {
+            "provider": "anthropic",
+            "auth_mode": "auto",
+            "api_key": "fixture-api-key",
+            "base_url": "https://api.anthropic.com",
+        },
+        {
+            "provider": "anthropic",
+            "auth_mode": "oauth",
+            "base_url": "https://compatible.example.test",
+        },
+        {
+            "provider": "openrouter",
+            "auth_mode": "oauth",
+            "base_url": "https://api.anthropic.com",
+        },
+    ],
+)
+def test_request_lifecycle_excludes_non_direct_oauth_configurations(
+    tmp_path: Path,
+    config: dict,
+) -> None:
+    plugin = AnthropicAuthAppPlugin()
+    state = plugin.init(
+        {
+            "application": {
+                "anthropic_auth": {
+                    "credentials_path": str(tmp_path / "auth.json"),
+                }
+            }
+        }
+    )
+    app = _NotificationApp()
+    try:
+        result = plugin.execute_action(
+            app,
+            "sync_auth_notification",
+            {},
+            {
+                "lifecycle": "request_error",
+                "session_id": "session-1",
+                "config": config,
+            },
+            state,
+        )
+        assert result["notification_status"] == "unchanged"
+        assert app.notifications == {}
+    finally:
+        plugin.close(state)
+
+
+@pytest.mark.parametrize(
+    "credential_text",
+    [
+        None,
+        "{not-json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "provider": "anthropic",
+                "credential_type": "oauth",
+                "access_token": "expired-access",
+                "refresh_token": "expired-refresh",
+                "token_type": "Bearer",
+                "obtained_at": "2020-01-01T00:00:00Z",
+                "expires_at": "2020-01-01T01:00:00Z",
+                "revision": 1,
+            }
+        ),
+    ],
+    ids=["missing", "malformed", "expired"],
+)
+def test_auth_required_state_classifies_unusable_anthropic_credentials(
+    tmp_path: Path,
+    credential_text: str | None,
+) -> None:
+    path = tmp_path / "auth.json"
+    if credential_text is not None:
+        path.write_text(credential_text, encoding="utf-8")
+    plugin = AnthropicAuthAppPlugin()
+    state = plugin.init(
+        {
+            "application": {
+                "anthropic_auth": {
+                    "credentials_path": str(path),
+                }
+            }
+        }
+    )
+    try:
+        assert plugin._authentication_required(
+            state,
+            {
+                "provider": "anthropic",
+                "auth_mode": "oauth",
+                "base_url": "https://api.anthropic.com",
+                "anthropic_oauth_credentials_path": str(path),
+            },
+        )
+    finally:
+        plugin.close(state)
+
+
+def test_auto_mode_environment_api_key_does_not_require_anthropic_oauth(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "environment-api-key")
+    path = tmp_path / "missing.json"
+    plugin = AnthropicAuthAppPlugin()
+    state = plugin.init(
+        {
+            "application": {
+                "anthropic_auth": {
+                    "credentials_path": str(path),
+                }
+            }
+        }
+    )
+    try:
+        assert not plugin._authentication_required(
+            state,
+            {
+                "provider": "anthropic",
+                "auth_mode": "auto",
+                "base_url": "https://api.anthropic.com",
+                "anthropic_oauth_credentials_path": str(path),
+            },
+        )
+    finally:
+        plugin.close(state)
 
 
 def test_application_plugin_honors_configured_credentials_path(

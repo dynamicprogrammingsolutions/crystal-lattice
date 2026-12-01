@@ -9,7 +9,7 @@ prerequisite.
 
 - [ ] Codex supports browser login alongside the existing device-code flow
   without changing the saved credential format consumed by OpenAI Responses.
-- [ ] Anthropic subscription OAuth adopts the same provider-neutral action,
+- [x] Anthropic subscription OAuth adopts the same provider-neutral action,
   callback, and owning-surface notification UX after its authentication plugin
   is implemented.
 - [ ] A contributed terminal login command drives one complete interactive
@@ -17,7 +17,7 @@ prerequisite.
   cancellation, or expiry.
 - [ ] Mobile and desktop invoke provider-owned actions and contain no OAuth
   token exchange, PKCE, or credential persistence logic.
-- [ ] Authentication-required conditions can create stable, actionable
+- [x] Authentication-required conditions can create stable, actionable
   notifications in their owning connection or session without depending on
   application-global attention.
 - [ ] Browser callbacks target only their named connection and login attempt;
@@ -50,7 +50,7 @@ prerequisite.
 
 - [ ] `tasks/20261016-provider-login-experience/010-codex-browser-login-and-method-selection.md`
 - [x] `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`
-- [ ] `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
+- [x] `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
 - [ ] `tasks/20261016-provider-login-experience/030-provider-auth-global-attention.md`
 
 ## Supporting details

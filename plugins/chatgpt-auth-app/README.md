@@ -85,6 +85,15 @@ The plugin exposes session UI for OpenAI Responses sessions with
 - **Cancel ChatGPT login** / **Log out of ChatGPT**: login lifecycle
   controls.
 
+When a ChatGPT-backed request cannot proceed because its owning credential is
+missing, malformed, expired, revoked, or permanently unrefreshable, the
+plugin publishes one stable session notification. Browser recovery references
+the applicable `session_browser_auth` element; device-code recovery remains a
+normal `run_action`. Repeated failures update the same active occurrence.
+Successful login or a successful authenticated request resolves it silently.
+Dismissal does not cancel login or change credentials, and `auto` sessions
+with a usable OpenAI API key do not receive a ChatGPT login prompt.
+
 The browser start action accepts an optional UI-provided `redirect_uri` only
 when it is exactly `http://localhost:1455/auth/callback` or
 `http://localhost:1457/auth/callback`. That branch does not bind a Python
