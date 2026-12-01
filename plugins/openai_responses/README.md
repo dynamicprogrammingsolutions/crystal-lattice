@@ -381,6 +381,35 @@ When the effective auth mode selects the ChatGPT endpoint:
 - `prompt_cache_retention: "24h"` is suppressed automatically even if
   `enable_prompt_cache_retention_24h` is `true`
 
+### Request debug log
+
+The request debug log extension is off by default and writes a content-free
+fingerprint of every outgoing request plus the backend cache report, so cache
+misses can be traced without logging conversations.
+
+- `enable_request_debug_log`
+- `request_debug_log_path`
+- `request_debug_log_keep_content`
+
+When enabled, each request appends one `request` record to the NDJSON file
+(default `~/.crystal/logs/openai_responses_requests.ndjson`): per input item a
+role, type, SHA-256 digest and length; digests of `instructions`, `tools` and
+the other payload parameters; and a `prefix` block comparing the request with
+the previous request of the same session seen by the process. `prefix.kind`
+is `first`, `append_only`, `truncated` or `modified`; `changed_at` is the first
+input item whose digest differs, and `tools_changed`, `instructions_changed`
+and `params_changed` list the other prefix components that moved.
+
+Each response appends a `response` record with the same `debug_id` carrying
+the backend-reported `cached_tokens`, the hit ratio and a `verdict`
+(`hit` >= 75%, `partial` >= 10%, `miss` below). `summarize_request_debug_log`
+joins both and counts verdicts per model split by whether the client-side
+prefix was stable: misses with a stable prefix point at the backend or
+transport, misses with a changed prefix point at this client.
+
+Set `request_debug_log_keep_content: true` only for local debugging; it writes
+the prompt content in clear text.
+
 ### Flex processing
 
 Flex processing controls are available through:

@@ -231,6 +231,12 @@ tokens per assigned request).
   request of the same session is older than `--cache-gap-minutes` (default 10):
   the cache is assumed to have expired. The backend-reported and journal-time
   values stay in the CSV for reference.
+- The journal-time estimate is the previous request's input size under the
+  same session; it assumes the prompt prefix did not change and does not know
+  what the backend actually served. For hit-rate analysis use
+  `cached_tokens_backend_reported` (`usage.input_tokens_details.cached_tokens`)
+  as the ground truth. To find out whether a prefix change is caused by this
+  client, enable the request debug log (see "Request debug log" in the README).
 - **Cache writes**: ChatGPT-backed usage never reports `cache_write_tokens`.
   With `--cache-write-model non_cached_input` (default) the non-cached input
   tokens of requests with at least `--cache-write-min-tokens` (default 1024)
