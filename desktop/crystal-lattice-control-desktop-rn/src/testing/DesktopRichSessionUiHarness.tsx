@@ -36,19 +36,65 @@ function actionResponse(actionId: string): ExecuteActionResponse {
   };
 }
 
+function browserAuthNotificationMetadata(): Record<string, unknown> {
+  return {
+    notifications: {
+      items: [
+        {
+          id: 'browser-auth-notification',
+          key: 'auth:required',
+          kind: 'notification',
+          status: 'pending',
+          revision: 1,
+          severity: 'warning',
+          title: 'Authentication required',
+          body: 'Sign in to continue.',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          source: { plugin: 'auth' },
+          display: {
+            format: 'text',
+            title: 'Authentication required',
+            body: 'Sign in to continue.',
+            presentation: 'inline',
+            actions: [
+              {
+                kind: 'invoke_ui_element',
+                id: 'continue-browser-login',
+                label: 'Continue browser sign-in',
+                plugin: 'auth',
+                element_id: 'browser-login',
+                ui_type: 'session_browser_auth',
+              },
+            ],
+          },
+          model_visibility: 'hidden',
+        },
+      ],
+    },
+  };
+}
+
 function createHarnessBackend(options: {
   onModelChange: (value: string) => void;
   onAction: (value: string) => void;
   onSummaryChange: (summary: SessionSummary) => void;
   activeRequestId: string | null;
   browserAuthEnabled: boolean;
+  browserAuthNotification: boolean;
 }): AgentBackend {
   let overrides: Record<string, unknown> = {};
   let summary: SessionSummary = {
     session_id: SESSION_ID,
     modified: 1,
     preview: 'Desktop rich UI harness',
-    metadata: { enabled: false, status: 'todo' },
+    metadata: {
+      enabled: false,
+      status: 'todo',
+      ...(options.browserAuthNotification
+        ? browserAuthNotificationMetadata()
+        : {}),
+    },
   };
 
   return {
@@ -473,6 +519,7 @@ export function DesktopRichSessionUiHarness(props: {
   composeText?: string;
   browserAuthNativeAdapter?: SessionBrowserAuthNativeAdapter;
   browserAuthBackendAvailable?: boolean;
+  browserAuthNotification?: boolean;
 }): React.JSX.Element {
   const theme = useDesktopTheme();
   const activeRequestId = props.activeRequestId ?? null;
@@ -487,7 +534,13 @@ export function DesktopRichSessionUiHarness(props: {
     session_id: SESSION_ID,
     modified: 1,
     preview: 'Desktop rich UI harness',
-    metadata: { enabled: false, status: 'todo' },
+    metadata: {
+      enabled: false,
+      status: 'todo',
+      ...(props.browserAuthNotification
+        ? browserAuthNotificationMetadata()
+        : {}),
+    },
   });
   const backend = useMemo(
     () =>
@@ -497,8 +550,13 @@ export function DesktopRichSessionUiHarness(props: {
         onSummaryChange: setSummary,
         activeRequestId,
         browserAuthEnabled: props.browserAuthNativeAdapter != null,
+        browserAuthNotification: props.browserAuthNotification === true,
       }),
-    [activeRequestId, props.browserAuthNativeAdapter],
+    [
+      activeRequestId,
+      props.browserAuthNativeAdapter,
+      props.browserAuthNotification,
+    ],
   );
 
   return (

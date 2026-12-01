@@ -166,13 +166,35 @@ test('desktop discovers browser auth in Session actions and completes opaquely',
   expect(screen.queryByText('state-secret')).toBeNull();
   expect(screen.queryByText('authorization-secret')).toBeNull();
 
-  fireEvent.press(screen.getByTestId('desktop-session-browser-auth-close'));
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('desktop-session-browser-auth-close'));
+    await Promise.resolve();
+  });
   await waitFor(() =>
     expect(
       screen.queryByTestId('desktop-session-browser-auth-close'),
     ).toBeNull(),
   );
   rendered.unmount();
+});
+
+test('desktop invokes a notification UI-element follow-up through bind-before-start', async () => {
+  const native = new FakeDesktopBrowserAuthAdapter();
+  render(
+    <DesktopRichSessionUiHarness
+      browserAuthNativeAdapter={native}
+      browserAuthNotification
+    />,
+  );
+
+  fireEvent.press(await screen.findByText('Continue browser sign-in'));
+
+  await waitFor(() =>
+    expect(native.calls.slice(0, 2)).toEqual(['prepare', 'present']),
+  );
+  expect(
+    screen.getByTestId('desktop-rich-session-ui-last-action').props.children,
+  ).toBe('start:http://localhost:1455/auth/callback');
 });
 
 test('desktop cancellation closes the receiver before canceling the attempt', async () => {

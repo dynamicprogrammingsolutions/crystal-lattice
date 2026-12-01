@@ -147,6 +147,11 @@ removed by non-preserving execution, invalidated by application replacement,
 or the terminal exits. Notification references are reread from authoritative
 notification state before execution.
 
+An `invoke_ui_element` browser-login follow-up is reported as unavailable in
+the terminal and is never converted into a bare provider start action. Use the
+provider's complete `/login` command flow instead; it owns its terminal
+listener and foreground lifecycle.
+
 ## Automatic notifications
 
 Pending application notifications and pending notifications for the active

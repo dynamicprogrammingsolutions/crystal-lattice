@@ -67,6 +67,7 @@ from .chatgpt_credentials import (
     credentials_are_valid as _chatgpt_credentials_are_valid_shared,
     credentials_have_access_token,
     isoformat_utc,
+    invalidate_chatgpt_credentials,
     load_credentials as _load_chatgpt_credentials_shared,
     refresh_chatgpt_credentials,
     resolve_credentials_path as _resolve_chatgpt_credentials_path_shared,
@@ -2668,6 +2669,9 @@ class OpenAIResponsesProvider(ProviderPlugin):
                         local_cfg, timeout=timeout
                     )
                 except ChatGPTRefreshPermanentError as refresh_exc:
+                    invalidate_chatgpt_credentials(
+                        self._chatgpt_credentials_path(local_cfg)
+                    )
                     raise RuntimeError(str(refresh_exc)) from refresh_exc
                 except ChatGPTRefreshTransientError as refresh_exc:
                     raise RuntimeError(str(refresh_exc)) from refresh_exc

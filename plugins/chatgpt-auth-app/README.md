@@ -39,10 +39,11 @@ exchanges the code, and closes the listener on every terminal outcome. The URL
 is always printed; a local interactive terminal may open it best-effort unless
 `--no-open` is supplied. No pasted callback/code flow is supported.
 
-Device code remains the production method for current mobile, remote, and
-headless arrangements. It prints the verification URL and code while the
-plugin-owned worker polls. No public bridge callback relay or embedded WebView
-is used.
+Device code remains available for Android and headless arrangements. iOS and
+macOS support browser login through their UI-owned localhost receivers even
+when the backend runs remotely. Device code prints the verification URL and
+code while the plugin-owned worker polls. No public bridge callback relay or
+embedded WebView is used.
 
 Both methods return only at authentication, failure, cancellation, or expiry.
 Ctrl-C requests cancellation for that exact attempt; a stale worker or
@@ -89,6 +90,15 @@ The plugin exposes session UI for OpenAI Responses sessions with
   zeroed-total row to the simplified usage summary CSV.
 - **Cancel ChatGPT login** / **Log out of ChatGPT**: login lifecycle
   controls.
+
+When a ChatGPT-backed request cannot proceed because its owning credential is
+missing, malformed, expired, revoked, or permanently unrefreshable, the
+plugin publishes one stable session notification. Browser recovery references
+the applicable `session_browser_auth` element; device-code recovery remains a
+normal `run_action`. Repeated failures update the same active occurrence.
+Successful login or a successful authenticated request resolves it silently.
+Dismissal does not cancel login or change credentials, and `auto` sessions
+with a usable OpenAI API key do not receive a ChatGPT login prompt.
 
 The browser start action accepts an optional UI-provided `redirect_uri` only
 when it is exactly `http://localhost:1455/auth/callback` or

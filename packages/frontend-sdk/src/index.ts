@@ -62,6 +62,7 @@ export type {
   ActionDisplayOpenUrlAction,
   ActionDisplayCopyTextAction,
   ActionDisplayRunActionAction,
+  ActionDisplayInvokeUiElementAction,
   ActionDisplayDismissAction,
   ActionDisplayDownloadAttachmentAssetAction,
   ActionDisplayFollowupAction,
@@ -285,6 +286,7 @@ export type {
 } from "./plugins/sessionBrowserAuth";
 export {
   normalizeSessionBrowserAuthElements,
+  resolveInvokedSessionBrowserAuthElement,
 } from "./plugins/sessionBrowserAuth";
 export type {
   PreparedSessionBrowserAuthReceiver,

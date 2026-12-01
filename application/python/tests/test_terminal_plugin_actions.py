@@ -939,6 +939,40 @@ def test_invalid_followup_binding_is_not_registered(tmp_path: Path) -> None:
     assert not any("/action --ref" in line for line in output)
 
 
+def test_ui_element_followup_is_not_registered_or_invoked_by_terminal(
+    tmp_path: Path,
+) -> None:
+    frontend, _app = _terminal(tmp_path)
+    output: list[str] = []
+
+    terminal._render_action_result(
+        frontend,
+        {
+            "display": {
+                "title": "Authentication required",
+                "actions": [
+                    {
+                        "kind": "invoke_ui_element",
+                        "id": "browser-login",
+                        "label": "Sign in in browser",
+                        "plugin": "terminal_action_fixture",
+                        "element_id": "browser-login",
+                        "ui_type": "session_browser_auth",
+                    }
+                ],
+            }
+        },
+        output.append,
+        context=frontend.action_context(),
+    )
+
+    assert any(
+        "unavailable in the terminal" in line and "provider login command" in line
+        for line in output
+    )
+    assert not any("/action --ref" in line for line in output)
+
+
 def _notification(
     *,
     key: str,

@@ -24,6 +24,11 @@ still active. The desktop provider also reports backend availability to the
 controller only when availability changes, rather than once per auth-status
 render.
 
+Session notification follow-ups with `kind: "invoke_ui_element"` resolve an
+exact current plugin/element/type match and call this same controller. A
+stale, inapplicable, wrong-type, or unavailable reference cannot invoke the
+provider start action directly.
+
 The controller records the originating connection, session, plugin, element,
 and provider attempt. Every status, cancellation, and callback operation uses
 that identity. Closing the connection closes the native receiver immediately

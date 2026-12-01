@@ -1,4 +1,5 @@
 import type {
+  ActionDisplayInvokeUiElementAction,
   ApplicationActionDefinition,
   ApplicationUiElement,
 } from "../types/plugins";
@@ -109,6 +110,20 @@ export interface SessionBrowserAuthNormalizationOptions {
 export interface SessionBrowserAuthNormalizationResult {
   elements: SessionBrowserAuthElement[];
   diagnostics: SessionBrowserAuthDiagnostic[];
+}
+
+export function resolveInvokedSessionBrowserAuthElement(
+  action: ActionDisplayInvokeUiElementAction,
+  elements: readonly SessionBrowserAuthElement[],
+): SessionBrowserAuthElement | null {
+  if (action.ui_type !== "session_browser_auth") {
+    return null;
+  }
+  const matches = elements.filter(
+    (element) =>
+      element.plugin === action.plugin && element.id === action.element_id,
+  );
+  return matches.length === 1 ? matches[0] : null;
 }
 
 const STATE_FIELDS = [

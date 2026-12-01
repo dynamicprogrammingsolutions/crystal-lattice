@@ -6,6 +6,12 @@ code therefore appear as independent action rows; the device-code row
 continues through the ordinary action runner with fixed
 `method=device-code`.
 
+Session notification follow-ups with `kind: "invoke_ui_element"` enter this
+same path. The chat host resolves the exact plugin, element ID, and UI type
+from its current normalized elements before calling the shared controller.
+Stale, inapplicable, wrong-type, or unavailable references do not invoke a
+backend action and never bypass receiver bind-before-start.
+
 The app-level `SessionBrowserAuthProvider` owns the host-neutral controller
 across session-screen remounts and tab changes. It resolves a backend only
 when the flow's recorded connection ID is the currently open connection. It

@@ -39,6 +39,7 @@ _DEFAULT_CHATGPT_RATE_LIMITS_RELATIVE_PATH = "auth/chatgpt-rate-limits.json"
 _NON_FATAL_TOKEN_ERRORS = {"authorization_pending", "slow_down"}
 _TERMINAL_TOKEN_ERRORS = {"access_denied", "expired_token", "invalid_grant"}
 _RATE_LIMIT_STALE_THRESHOLD_MINUTES = 15
+_AUTH_NOTIFICATION_KEY = "chatgpt-auth:authentication-required"
 
 
 def _base64url(value: bytes) -> str:
@@ -763,6 +764,18 @@ class ChatGPTAuthAppPlugin:
                 "description": "Delete saved ChatGPT credentials.",
                 "inputs": {},
             },
+            {
+                "id": "sync_auth_notification",
+                "label": "Synchronize ChatGPT authentication notification",
+                "description": "Internal request-lifecycle authentication notification synchronization.",
+                "inputs": {},
+                "trigger": [
+                    "request_prepare",
+                    "request_error",
+                    "request_complete",
+                ],
+                "internal": True,
+            },
         ]
 
     def execute_action(
@@ -773,14 +786,22 @@ class ChatGPTAuthAppPlugin:
         context: Optional[Dict[str, Any]],
         state: Dict[str, Any],
     ) -> Dict[str, Any]:
+        if action_id == "sync_auth_notification":
+            return self._sync_request_auth_notification(app, state, context)
         if action_id == "login_start":
-            return self._start_login(
+            return self._sync_action_auth_notification(
                 app,
                 state,
-                method=_normalize_login_method(params.get("method")),
-                redirect_uri=_normalize_ui_browser_redirect_uri(
-                    params.get("redirect_uri")
+                context,
+                self._start_login(
+                    app,
+                    state,
+                    method=_normalize_login_method(params.get("method")),
+                    redirect_uri=_normalize_ui_browser_redirect_uri(
+                        params.get("redirect_uri")
+                    ),
                 ),
+                source_action="login_start",
             )
         if action_id == "complete_browser_login":
             auth_status = self._complete_browser_redirect(
@@ -788,10 +809,16 @@ class ChatGPTAuthAppPlugin:
                 state,
                 str(params.get("redirect_url") or ""),
             )
-            return self._auth_action_result(
-                auth_status,
-                action="check_status",
-                context=context,
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                self._auth_action_result(
+                    auth_status,
+                    action="check_status",
+                    context=context,
+                ),
+                source_action="complete_browser_login",
             )
         if action_id == "check_status":
             auth_status = self._current_status(
@@ -802,10 +829,16 @@ class ChatGPTAuthAppPlugin:
                     else None
                 ),
             )
-            return self._auth_action_result(
-                auth_status,
-                action="check_status",
-                context=context,
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                self._auth_action_result(
+                    auth_status,
+                    action="check_status",
+                    context=context,
+                ),
+                source_action="check_status",
             )
         if action_id == "show_account_status":
             return self._show_account_status(app, state, params)
@@ -823,18 +856,30 @@ class ChatGPTAuthAppPlugin:
                     else None
                 ),
             )
-            return {
-                "display": self._status_display_payload(
-                    auth_status, action="cancel_login"
-                ),
-                "auth_status": auth_status,
-            }
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                {
+                    "display": self._status_display_payload(
+                        auth_status, action="cancel_login"
+                    ),
+                    "auth_status": auth_status,
+                },
+                source_action="cancel_login",
+            )
         if action_id == "logout":
             auth_status = self._logout(app, state)
-            return self._auth_action_result(
-                auth_status,
-                action="logout",
-                context=context,
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                self._auth_action_result(
+                    auth_status,
+                    action="logout",
+                    context=context,
+                ),
+                source_action="logout",
             )
         raise KeyError(f"Unknown action_id {action_id!r}")
 
@@ -876,6 +921,285 @@ class ChatGPTAuthAppPlugin:
                 "chatgpt_credentials_path": str(self._credentials_path(state)),
             }
         )
+
+    @staticmethod
+    def _context_session_id(context: Optional[Dict[str, Any]]) -> Optional[str]:
+        session_id = (context or {}).get("session_id")
+        return session_id if isinstance(session_id, str) and session_id else None
+
+    def _session_uses_app_credentials(
+        self,
+        state: Dict[str, Any],
+        config: Dict[str, Any],
+    ) -> bool:
+        raw = config.get("chatgpt_credentials_path")
+        session_path = (
+            Path(raw).expanduser()
+            if isinstance(raw, str) and raw.strip()
+            else self._credentials_path(state)
+        )
+        return session_path.absolute() == self._credentials_path(state).absolute()
+
+    def _authentication_required(
+        self,
+        state: Dict[str, Any],
+        config: Dict[str, Any],
+    ) -> bool:
+        if not self._should_show_session_actions(
+            config, [f"provider:{config.get('provider')}"]
+        ):
+            return False
+        if not self._session_uses_app_credentials(state, config):
+            return False
+        path = self._credentials_path(state)
+        credentials = _read_json(path)
+        valid = isinstance(credentials, dict) and self._credentials_are_valid(
+            credentials
+        )
+        mode = _normalize_auth_mode(config.get("auth_mode"))
+        if mode == "chatgpt":
+            return not valid
+        if mode != "auto" or valid:
+            return False
+        if path.exists():
+            return True
+        api_key = config.get("api_key") or os.environ.get("OPENAI_API_KEY")
+        return not isinstance(api_key, str) or not api_key.strip()
+
+    def _notification_payload(
+        self,
+        state: Dict[str, Any],
+        *,
+        session_id: str,
+        auth_status: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        status = auth_status if isinstance(auth_status, dict) else {}
+        status_state = str(status.get("state") or "logged_out")
+        pending = status_state == "pending"
+        body = (
+            "ChatGPT sign-in is in progress. Complete it in the selected login surface."
+            if pending
+            else "This session needs ChatGPT authentication before it can continue."
+        )
+        actions: List[Dict[str, Any]] = []
+        if pending:
+            login_id = status.get("login_id")
+            fixed_params = (
+                {"login_id": login_id} if isinstance(login_id, str) and login_id else {}
+            )
+            actions.extend(
+                [
+                    {
+                        "kind": "run_action",
+                        "id": "chatgpt-auth-check-status",
+                        "label": "Check status",
+                        "plugin": self.name,
+                        "action_id": "check_status",
+                        "fixed_params": fixed_params,
+                        "preserve_display": True,
+                    },
+                    {
+                        "kind": "run_action",
+                        "id": "chatgpt-auth-cancel",
+                        "label": "Cancel login",
+                        "plugin": self.name,
+                        "action_id": "cancel_login",
+                        "fixed_params": fixed_params,
+                        "preserve_display": True,
+                    },
+                ]
+            )
+        else:
+            if self._config(state).get("browser_login_enabled") is not False:
+                actions.append(
+                    {
+                        "kind": "invoke_ui_element",
+                        "id": "chatgpt-auth-browser-login",
+                        "label": "Sign in in browser",
+                        "plugin": self.name,
+                        "element_id": "chatgpt_auth_browser_login",
+                        "ui_type": "session_browser_auth",
+                    }
+                )
+            actions.append(
+                {
+                    "kind": "run_action",
+                    "id": "chatgpt-auth-device-code-login",
+                    "label": "Use device code",
+                    "plugin": self.name,
+                    "action_id": "login_start",
+                    "fixed_params": {"method": "device-code"},
+                    "preserve_display": True,
+                }
+            )
+        actions.append(
+            {
+                "kind": "run_action",
+                "id": "chatgpt-auth-logout",
+                "label": "Log out",
+                "plugin": self.name,
+                "action_id": "logout",
+                "preserve_display": True,
+            }
+        )
+        return {
+            "key": _AUTH_NOTIFICATION_KEY,
+            "severity": "warning" if not pending else "info",
+            "title": "ChatGPT authentication required",
+            "body": body,
+            "source": {"plugin": self.name, "subsystem": "authentication"},
+            "display": {
+                "format": "text",
+                "title": "ChatGPT authentication required",
+                "body": body,
+                "variant": "warning" if not pending else "info",
+                "presentation": "inline",
+                "dismissible": True,
+                "actions": actions,
+            },
+            "ui_effects": {"reload_session_ids": [session_id]},
+            "model_visibility": "hidden",
+        }
+
+    @staticmethod
+    def _active_notification(app: Any, session_id: str) -> Optional[Dict[str, Any]]:
+        try:
+            notifications = app.list_session_notifications(session_id)
+        except Exception:
+            return None
+        return next(
+            (
+                item
+                for item in notifications
+                if isinstance(item, dict)
+                and item.get("key") == _AUTH_NOTIFICATION_KEY
+                and item.get("status") == "pending"
+            ),
+            None,
+        )
+
+    def _resolve_session_auth_notification(
+        self,
+        app: Any,
+        session_id: str,
+        *,
+        action_id: str,
+    ) -> bool:
+        current = self._active_notification(app, session_id)
+        if current is None:
+            return False
+        try:
+            app.resolve_session_notification(
+                session_id,
+                current["id"],
+                {"action_id": action_id},
+            )
+        except Exception:
+            return False
+        return True
+
+    def _resolve_all_auth_notifications(self, app: Any, *, action_id: str) -> List[str]:
+        try:
+            summaries = app.list_session_summaries()
+        except Exception:
+            return []
+        resolved: List[str] = []
+        for summary in summaries:
+            session_id = (
+                summary.get("session_id") if isinstance(summary, dict) else None
+            )
+            if not isinstance(session_id, str) or not session_id:
+                continue
+            if self._resolve_session_auth_notification(
+                app, session_id, action_id=action_id
+            ):
+                resolved.append(session_id)
+        return resolved
+
+    def _sync_request_auth_notification(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        session_id = self._context_session_id(context)
+        if session_id is None:
+            return {"notification_status": "not_applicable"}
+        lifecycle = (context or {}).get("lifecycle")
+        config = (context or {}).get("config")
+        config = config if isinstance(config, dict) else {}
+        if lifecycle == "request_complete":
+            resolved = self._resolve_session_auth_notification(
+                app, session_id, action_id="request_complete"
+            )
+            return {"notification_status": "resolved" if resolved else "unchanged"}
+        if lifecycle not in {"request_prepare", "request_error"} or not (
+            self._authentication_required(state, config)
+        ):
+            return {"notification_status": "unchanged"}
+        try:
+            stored = app.create_session_notification(
+                session_id,
+                self._notification_payload(state, session_id=session_id),
+            )
+        except Exception:
+            return {"notification_status": "unavailable"}
+        return {
+            "notification_status": "published",
+            "notification_id": stored.get("id"),
+        }
+
+    def _sync_action_auth_notification(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        context: Optional[Dict[str, Any]],
+        result: Dict[str, Any],
+        *,
+        source_action: str,
+    ) -> Dict[str, Any]:
+        auth_status = result.get("auth_status")
+        if not isinstance(auth_status, dict):
+            return result
+        status_state = str(auth_status.get("state") or "")
+        session_id = self._context_session_id(context)
+        affected: List[str] = []
+        if status_state == "authenticated":
+            affected = self._resolve_all_auth_notifications(
+                app, action_id="login_completed"
+            )
+        elif status_state == "logged_out" and source_action == "logout":
+            affected = self._resolve_all_auth_notifications(app, action_id="logout")
+        elif session_id is not None:
+            try:
+                app.create_session_notification(
+                    session_id,
+                    self._notification_payload(
+                        state,
+                        session_id=session_id,
+                        auth_status=auth_status,
+                    ),
+                )
+                affected = [session_id]
+            except Exception:
+                affected = []
+        if not affected:
+            return result
+        existing_effects = result.get("ui_effects")
+        effects = dict(existing_effects) if isinstance(existing_effects, dict) else {}
+        reload_ids = effects.get("reload_session_ids")
+        merged_ids = list(reload_ids) if isinstance(reload_ids, list) else []
+        for affected_id in affected:
+            if affected_id not in merged_ids:
+                merged_ids.append(affected_id)
+        return {
+            **result,
+            "ui_effects": {
+                **effects,
+                "reload_session_ids": merged_ids,
+                "reload_application_actions": True,
+            },
+        }
 
     def _session_config(self, app: Any, session_id: str) -> Dict[str, Any]:
         ctx = app.load_session(session_id)
