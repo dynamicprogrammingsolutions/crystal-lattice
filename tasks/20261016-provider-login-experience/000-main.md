@@ -30,6 +30,12 @@ prerequisite.
 - [ ] Credentials, authorization codes, refresh tokens, PKCE verifiers, and
   callback secrets remain backend/plugin-owned and absent from ordinary
   displays, notifications, command completion, logs, and diagnostics.
+- [x] iOS Local provider settings supports browser-first ChatGPT and Anthropic
+  login, preserves API-key and ChatGPT device-code alternatives, and remains
+  usable with the keyboard open.
+- [ ] Direct Anthropic can use provider-native web tools without competing
+  `claude-tools` defaults; client web tools and visual reads are explicit
+  per-agent opt-ins.
 
 ## Open requirement questions
 
@@ -52,6 +58,12 @@ prerequisite.
 - [x] `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`
 - [ ] `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
 - [ ] `tasks/20261016-provider-login-experience/030-provider-auth-global-attention.md`
+- [x] `tasks/20261016-provider-login-experience/040-local-provider-authentication.md`
+  - Owns the Local provider settings login, credential selection, and keyboard
+    requirements. Physical-device acceptance was confirmed on December 1,
+    2026.
+- [ ] `tasks/20261016-provider-login-experience/050-claude-tool-capability-defaults.md`
+  - Owns the Claude tool opt-ins and direct Anthropic native-web verification.
 
 ## Supporting details
 
@@ -87,6 +99,10 @@ acceptance task.
 Treat global attention as a separate final subtask. Core login, callback,
 credential, command, and owning-notification requirements must be independently
 complete before attention work begins.
+
+The iOS Local provider settings and Claude tool capability follow-ups are
+independent of each other and do not require global attention or Android
+delivery. Each owns its verification before the refreshed release review.
 
 ### Implementation decisions and open questions
 

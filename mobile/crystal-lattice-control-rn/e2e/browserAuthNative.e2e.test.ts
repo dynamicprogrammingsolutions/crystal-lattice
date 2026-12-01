@@ -48,7 +48,7 @@ afterAll(async () => {
 
 async function launchReceiverHarness(
   interruptListenerOnBackground = false,
-  receiver?: { ports: number[]; path: string },
+  receiver?: { ports: number[]; path: string }
 ): Promise<void> {
   await device.launchApp({
     newInstance: true,
@@ -84,7 +84,7 @@ test("receiver accepts a provider-declared unprivileged port and path", async ()
       "Connection: close",
       "",
       "",
-    ].join("\r\n"),
+    ].join("\r\n")
   );
 
   await waitFor(element(by.id("browser-auth-native-harness-status")))
@@ -97,7 +97,7 @@ test("receiver accepts a provider-declared unprivileged port and path", async ()
 function sendRawRequest(
   port: number,
   request: string,
-  endRequest = true,
+  endRequest = true
 ): Promise<{ socket: net.Socket; response: Promise<string> }> {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host: "127.0.0.1", port }, () => {
@@ -132,7 +132,7 @@ function expectConnectionRefused(port: number): Promise<void> {
 
 async function sendRawRequestWithRetry(
   port: number,
-  request: string,
+  request: string
 ): Promise<{ socket: net.Socket; response: Promise<string> }> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 40; attempt += 1) {
@@ -178,7 +178,7 @@ test("receiver returns a fixed no-store response and closes after one callback",
       "Connection: close",
       "",
       "",
-    ].join("\r\n"),
+    ].join("\r\n")
   );
 
   await waitFor(element(by.id("browser-auth-native-harness-status")))
@@ -207,7 +207,7 @@ test("receiver falls back to 1457 when 1455 is occupied", async () => {
         "Connection: close",
         "",
         "",
-      ].join("\r\n"),
+      ].join("\r\n")
     );
     await waitFor(element(by.id("browser-auth-native-harness-status")))
       .toHaveText("completed")
@@ -230,7 +230,7 @@ test("receiver rejects an unapproved Host and closes the flow", async () => {
       "Connection: close",
       "",
       "",
-    ].join("\r\n"),
+    ].join("\r\n")
   );
 
   await waitFor(element(by.id("browser-auth-native-harness-status")))
@@ -251,7 +251,7 @@ test("receiver rejects non-GET callback requests", async () => {
       "Connection: close",
       "",
       "",
-    ].join("\r\n"),
+    ].join("\r\n")
   );
 
   await waitFor(element(by.id("browser-auth-native-harness-status")))
@@ -317,22 +317,22 @@ test("receiver bounds request headers and accepted-connection time", async () =>
       `X-Oversized: ${"a".repeat(17 * 1024)}`,
       "",
       "",
-    ].join("\r\n"),
+    ].join("\r\n")
   );
   await waitFor(element(by.id("browser-auth-native-harness-status")))
     .toHaveText("failed")
     .withTimeout(30_000);
   assert.ok(
     (await oversized.response).includes(
-      "HTTP/1.1 431 Request Header Fields Too Large",
-    ),
+      "HTTP/1.1 431 Request Header Fields Too Large"
+    )
   );
 
   await launchReceiverHarness();
   const partial = await sendRawRequest(
     1455,
     "GET /auth/callback HTTP/1.1\r\nHost: localhost:1455\r\n",
-    false,
+    false
   );
   await waitFor(element(by.id("browser-auth-native-harness-status")))
     .toHaveText("failed")
@@ -346,11 +346,15 @@ test("ASWebAuthenticationSession completes through the real localhost module", a
     launchArgs: {
       clcBrowserAuthHarness: "1",
       clcBrowserAuthAuthorizeUrl: authorizationURL,
+      clcBrowserAuthScenario: "present_on_tap",
+      detoxEnableSynchronization: "0",
     },
   });
-  await waitFor(element(by.id("browser-auth-native-harness-ready")))
-    .toExist()
+  await device.disableSynchronization();
+  await waitFor(element(by.id("browser-auth-native-harness-start")))
+    .toBeVisible()
     .withTimeout(30_000);
+  await element(by.id("browser-auth-native-harness-start")).tap();
 
   await new Promise((resolve) => setTimeout(resolve, 2_000));
   for (const label of ["Continue", "Open"]) {
@@ -363,7 +367,7 @@ test("ASWebAuthenticationSession completes through the real localhost module", a
     .toHaveText("completed")
     .withTimeout(30_000);
   await detoxExpect(
-    element(by.id("browser-auth-native-harness-status")),
+    element(by.id("browser-auth-native-harness-status"))
   ).toHaveText("completed");
   await detoxExpect(element(by.text("simulator-code-canary"))).not.toExist();
   await detoxExpect(element(by.text("simulator-state-canary"))).not.toExist();

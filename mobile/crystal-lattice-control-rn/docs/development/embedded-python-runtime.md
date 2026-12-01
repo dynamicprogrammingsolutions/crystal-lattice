@@ -92,20 +92,28 @@ history, and relevant tool inputs/results to the selected external service.
 The reusable OpenAI Responses provider supports `api`, `auto`, and `chatgpt`
 authentication modes. The embedded mobile profile deliberately exposes only
 **API key** and **ChatGPT** in Local provider settings. Existing mobile
-`auto` values migrate to `api`. This is a provider default: sessions can choose
-API or ChatGPT independently in Session Settings, and removing that override
-restores the default. Reviewer remains API-only.
+`auto` values migrate to `api`. The embedded Anthropic profile similarly
+exposes **API key** and **Anthropic**, mapping the latter to the provider's
+`oauth` mode. These are provider defaults: sessions can choose independently
+where the provider supports an override, and removing an override restores
+the current provider default. Reviewer remains API-only.
 
-The bundle includes `chatgpt-auth-app` and the Responses ChatGPT auth feature.
-The OpenAI card's Authentication section shows **Default authentication**,
-**API key**, then **ChatGPT account**, with both credential paths always
-available. API does not disable ChatGPT login, and ChatGPT does not hide the
-key. The account section invokes the
-plugin's ordinary **Sign in**, **Check status**, **Cancel**, and **Log out**
-actions. The generic action display renders the returned login URL, user code,
-Open-link, Copy-code, and follow-up status action. React Native does not
-implement the authorization protocol itself. Account actions do not change
-the saved default authentication method.
+The bundle includes `chatgpt-auth-app`, `anthropic-auth-app`, and their
+request-time authentication features. Both provider cards retain their API
+key and account credentials independently. The primary account action uses
+the plugin-contributed `session_browser_auth` element and the existing native
+`ASWebAuthenticationSession` adapter. OpenAI also keeps **Use device code
+instead** as a separate plugin-contributed alternative. Status, cancellation,
+refresh where supported, logout, callback validation, token exchange, and
+credential persistence remain plugin-owned. React Native adapts embedded
+application actions to the shared browser-auth controller; it does not
+implement either authorization protocol. Account actions do not change the
+saved default authentication method.
+
+**Test** checks the selected authentication mode and model without saving the
+form. For ChatGPT mode, a saved login is required even if the model is already
+available in the catalog. Sending a message verifies that the account is
+accepted by the hosted service.
 
 ChatGPT HTTPS calls use the bundled Certifi roots with verification enabled.
 OpenAI's device-auth endpoint can return a Cloudflare route error to
@@ -234,9 +242,10 @@ On iOS:
    **Connections**.
 2. From Home, open **Local providers** in the actions bar or
    **Local provider settings** in the menu.
-3. In the **OpenAI** card, choose **Default authentication**, enter an API key,
-   or use ChatGPT login/status controls. Both credential paths stay available;
-   sessions can override the default in **Session settings**.
+3. In the **OpenAI** or **Anthropic** card, choose the default authentication
+   method, enter an API key, or use the browser-login controls. OpenAI retains
+   device code as an alternative. Both credential paths stay available;
+   sessions can override the default where supported.
 4. Enable a profile and set its URL, **Default model**, and credentials.
    For Reviewer, enable **Show reviewer sample provider** in Global Settings,
    then enter the supplied key in Local provider settings.

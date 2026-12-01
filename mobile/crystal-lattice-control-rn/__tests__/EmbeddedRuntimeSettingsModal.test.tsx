@@ -1,16 +1,40 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import type { SessionBrowserAuthNativeEvent } from "@crystal-lattice/frontend-sdk";
 
 import EmbeddedRuntimeSettingsModal from "../src/embeddedRuntime/EmbeddedRuntimeSettingsModal";
 import {
   configureEmbeddedPythonRuntime,
   executeEmbeddedRuntimeApplicationAction,
+  getEmbeddedProviderAuthenticationUi,
   getEmbeddedPythonRuntimeConfiguration,
   validateEmbeddedPythonRuntimeConfiguration,
   type EmbeddedRuntimePublicConfiguration,
 } from "../src/embeddedRuntime/embeddedPythonRuntime";
 import { lightTheme, ThemeProvider } from "../src/theme";
 import { NEUTRAL_FOLLOWUP_DISPLAY } from "../../../test/fixture/displayFollowupDialog";
+
+const mockBrowserAuthNativeAdapter = {
+  getAvailability: () => ({ available: true }),
+  prepare: jest.fn(async ({ receiver }) => ({
+    flowId: "embedded-auth-flow",
+    redirectUri: `http://localhost:${receiver.ports[0]}${receiver.path}`,
+  })),
+  present: jest.fn(async () => undefined),
+  consumeCallback: jest.fn(
+    async (): Promise<{ redirectUrl: string } | null> => null
+  ),
+  close: jest.fn(async () => undefined),
+  subscribe: jest.fn(
+    (_listener: (event: SessionBrowserAuthNativeEvent) => void) => () =>
+      undefined
+  ),
+};
+
+jest.mock("../src/browserAuth/iosSessionBrowserAuthNativeAdapter", () => ({
+  createProductionSessionBrowserAuthNativeAdapter: () =>
+    mockBrowserAuthNativeAdapter,
+}));
 
 jest.mock("@crystal-lattice/frontend-rn-components", () => ({
   ...jest.requireActual("@crystal-lattice/frontend-rn-components"),
@@ -19,6 +43,7 @@ jest.mock("@crystal-lattice/frontend-rn-components", () => ({
 jest.mock("../src/embeddedRuntime/embeddedPythonRuntime", () => ({
   configureEmbeddedPythonRuntime: jest.fn(),
   executeEmbeddedRuntimeApplicationAction: jest.fn(),
+  getEmbeddedProviderAuthenticationUi: jest.fn(),
   getEmbeddedPythonRuntimeConfiguration: jest.fn(),
   validateEmbeddedPythonRuntimeConfiguration: jest.fn(),
 }));
@@ -27,13 +52,7 @@ const configuration: EmbeddedRuntimePublicConfiguration = {
   version: 3,
   defaultAgent: "openai-codex",
   reviewerVisible: false,
-  profileOrder: [
-    "openai",
-    "compatible",
-    "openrouter",
-    "anthropic",
-    "reviewer",
-  ],
+  profileOrder: ["openai", "compatible", "openrouter", "anthropic", "reviewer"],
   proxyUrl: "http://127.0.0.1:3000/v1",
   model: "qwen3.5:0.8b",
   hasApiKey: true,
@@ -54,8 +73,7 @@ const configuration: EmbeddedRuntimePublicConfiguration = {
       agentId: "reviewer-codex",
       toolFamily: "codex-like",
       enabled: true,
-      baseUrl:
-        "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
+      baseUrl: "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
       model: "gpt-5.6-luna",
       tlsCaBundle: "/runtime/reviewer-proxy-ca.pem",
       hasApiKey: true,
@@ -89,10 +107,143 @@ const configuration: EmbeddedRuntimePublicConfiguration = {
       enabled: false,
       baseUrl: "https://api.anthropic.com",
       model: "claude-haiku-4-5-20251001",
+      authMode: "api",
       hasApiKey: false,
     },
   },
 };
+
+function providerAuthenticationUi(profileId: "openai" | "anthropic") {
+  const plugin = profileId === "openai" ? "chatgpt_auth" : "anthropic_auth";
+  const callbackAction =
+    profileId === "openai"
+      ? "complete_browser_login"
+      : "complete_login_callback";
+  const callbackElement =
+    profileId === "openai"
+      ? "chatgpt_browser_oauth_callback"
+      : "anthropic_oauth_callback";
+  const browserElement =
+    profileId === "openai"
+      ? "chatgpt_auth_browser_login"
+      : "anthropic_browser_login";
+  const authorizationUrlPath =
+    profileId === "openai"
+      ? "auth_status.verification_url"
+      : "authorization_url";
+  return {
+    profile_id: profileId,
+    plugin,
+    actions: [
+      "login_start",
+      callbackAction,
+      "check_status",
+      "cancel_login",
+      "logout",
+      ...(profileId === "anthropic" ? ["refresh"] : []),
+    ].map((id) => ({
+      id,
+      plugin,
+      label: id,
+      description: id,
+      inputs: {},
+    })),
+    elements: [
+      ...[
+        "check_status",
+        "cancel_login",
+        "logout",
+        ...(profileId === "anthropic" ? ["refresh"] : []),
+      ].map((actionId) => ({
+        ui_type: "session_action",
+        id: `${plugin}_${actionId}`,
+        plugin,
+        label: actionId,
+        action_id: actionId,
+        dialog: { kind: "none" },
+      })),
+      ...(profileId === "openai"
+        ? [
+            {
+              ui_type: "session_action",
+              id: "chatgpt_auth_login_start",
+              plugin,
+              label: "Sign in with ChatGPT using device code",
+              action_id: "login_start",
+              fixed_params: { method: "device-code" },
+              dialog: { kind: "none" },
+            },
+          ]
+        : []),
+      {
+        ui_type: "session_action_callback",
+        id: callbackElement,
+        plugin,
+        label: "Complete login",
+        action_id: callbackAction,
+        param_map: { redirect_url: "$callback.redirect_url" },
+      },
+      {
+        ui_type: "session_browser_auth",
+        id: browserElement,
+        plugin,
+        label:
+          profileId === "openai"
+            ? "Sign in with ChatGPT in browser"
+            : "Sign in to Anthropic in browser",
+        start: {
+          action_id: "login_start",
+          fixed_params: { method: "browser" },
+          result_condition: {
+            path: "auth_status.method",
+            eq: "browser",
+          },
+        },
+        authorization_url_path: authorizationUrlPath,
+        foreground: {
+          attempt_id_path: "auth_status.login_id",
+          state_path: "auth_status.state",
+          expires_at_path: "auth_status.expires_at",
+          pending_states: ["pending"],
+          success_states: ["authenticated"],
+          failure_states: ["failed"],
+          cancelled_states: ["canceled"],
+          expired_states: ["expired"],
+          poll_interval_seconds: 1,
+          status: {
+            action_id: "check_status",
+            attempt_param: "login_id",
+          },
+          cancel: {
+            action_id: "cancel_login",
+            attempt_param: "login_id",
+          },
+        },
+        callback: {
+          plugin,
+          element_id: callbackElement,
+        },
+        loopback_receiver: {
+          owner: "ui",
+          bind_host: "127.0.0.1",
+          advertised_host: "localhost",
+          ports: [profileId === "openai" ? 1455 : 54545],
+          path: profileId === "openai" ? "/auth/callback" : "/callback",
+          bind_before_start: true,
+          redirect_uri_param: "redirect_uri",
+          one_shot: true,
+        },
+        presentation: {
+          ios: {
+            kind: "as_web_authentication_session",
+            prefers_ephemeral: false,
+          },
+          android: { kind: "custom_tabs" },
+        },
+      },
+    ],
+  };
+}
 
 function renderModal(onSaved = jest.fn(), onRequestClose = jest.fn()) {
   return {
@@ -116,24 +267,27 @@ beforeEach(() => {
     .mocked(getEmbeddedPythonRuntimeConfiguration)
     .mockResolvedValue(configuration);
   jest
-    .mocked(validateEmbeddedPythonRuntimeConfiguration)
-    .mockResolvedValue({
-      status: "ok",
-      profile_id: "openai",
-      model: "gpt-5.6-luna",
-    });
+    .mocked(getEmbeddedProviderAuthenticationUi)
+    .mockImplementation(async (profileId) =>
+      providerAuthenticationUi(profileId)
+    );
+  jest.mocked(validateEmbeddedPythonRuntimeConfiguration).mockResolvedValue({
+    status: "ok",
+    profile_id: "openai",
+    model: "gpt-5.6-luna",
+  });
   jest
     .mocked(configureEmbeddedPythonRuntime)
     .mockImplementation(async (update) => ({
       ...configuration,
       defaultAgent: update.defaultAgent ?? configuration.defaultAgent,
-      reviewerVisible:
-        update.reviewerVisible ?? configuration.reviewerVisible,
+      reviewerVisible: update.reviewerVisible ?? configuration.reviewerVisible,
       providers: Object.fromEntries(
         Object.entries(configuration.providers).map(([profileId, profile]) => {
-          const profileUpdate = update.providers?.[
-            profileId as keyof typeof configuration.providers
-          ];
+          const profileUpdate =
+            update.providers?.[
+              profileId as keyof typeof configuration.providers
+            ];
           return [
             profileId,
             {
@@ -247,10 +401,14 @@ test("autosaves edits without writing global visibility or default selection", a
     { timeout: 2500 }
   );
   await waitFor(() => expect(onSaved).toHaveBeenCalled());
-  const update = jest.mocked(configureEmbeddedPythonRuntime).mock.calls.at(-1)![0];
+  const update = jest
+    .mocked(configureEmbeddedPythonRuntime)
+    .mock.calls.at(-1)![0];
   expect(update).not.toHaveProperty("defaultAgent");
   expect(update).not.toHaveProperty("reviewerVisible");
-  expect(screen.queryByTestId("embedded-provider-openrouter-default")).toBeNull();
+  expect(
+    screen.queryByTestId("embedded-provider-openrouter-default")
+  ).toBeNull();
   expect(screen.queryByTestId("embedded-runtime-settings-save")).toBeNull();
 });
 
@@ -266,28 +424,23 @@ test("keeps reviewer exposure in global settings and hides the profile until exp
 
 test("exposes a reviewer enable switch and key last without editable deployment fields", async () => {
   jest.mocked(getEmbeddedPythonRuntimeConfiguration).mockResolvedValue({
-    ...configuration, reviewerVisible: true,
+    ...configuration,
+    reviewerVisible: true,
   });
   const { screen } = renderModal();
 
   await waitFor(() =>
     expect(screen.getByTestId("embedded-provider-reviewer")).toBeTruthy()
   );
-  expect(
-    screen.getByTestId("embedded-provider-reviewer-enabled")
-  ).toBeTruthy();
+  expect(screen.getByTestId("embedded-provider-reviewer-enabled")).toBeTruthy();
   expect(
     screen.queryByTestId("embedded-provider-reviewer-base-url")
   ).toBeNull();
-  expect(
-    screen.queryByTestId("embedded-provider-reviewer-model")
-  ).toBeNull();
+  expect(screen.queryByTestId("embedded-provider-reviewer-model")).toBeNull();
   expect(
     screen.queryByTestId("embedded-provider-reviewer-tls-ca-bundle")
   ).toBeNull();
-  expect(
-    screen.getByTestId("embedded-provider-reviewer-api-key")
-  ).toBeTruthy();
+  expect(screen.getByTestId("embedded-provider-reviewer-api-key")).toBeTruthy();
   const providerChildren = screen.getByTestId("embedded-provider-list").props
     .children as React.ReactElement<{ testID?: string }>[];
   expect(providerChildren.at(-1)?.props.testID).toBe(
@@ -295,7 +448,9 @@ test("exposes a reviewer enable switch and key last without editable deployment 
   );
 
   fireEvent(
-    screen.getByTestId("embedded-provider-reviewer-enabled-control"), "valueChange", false
+    screen.getByTestId("embedded-provider-reviewer-enabled-control"),
+    "valueChange",
+    false
   );
   await waitFor(
     () =>
@@ -316,28 +471,22 @@ test("runs plugin-driven ChatGPT login actions from provider settings", async ()
     expect(screen.getByTestId("embedded-provider-openai")).toBeTruthy()
   );
 
-  expect(
-    screen.queryByTestId("embedded-provider-openai-auth-auto")
-  ).toBeNull();
+  expect(screen.queryByTestId("embedded-provider-openai-auth-auto")).toBeNull();
 
-  expect(
-    screen.getByTestId("embedded-provider-openai-api-key")
-  ).toBeTruthy();
-  fireEvent.press(
-    screen.getByTestId("embedded-provider-openai-chatgpt-login_start")
-  );
+  expect(screen.getByTestId("embedded-provider-openai-api-key")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("embedded-provider-openai-device-login"));
 
   await waitFor(() =>
     expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenCalledWith({
       pluginId: "chatgpt_auth",
       actionId: "login_start",
       actionOwner: undefined,
-      inputs: undefined,
+      inputs: { method: "device-code" },
     })
   );
   expect(
     screen.getByTestId("embedded-provider-openai-chatgpt-auth-state")
-  ).toHaveTextContent("ChatGPT status: pending");
+  ).toHaveTextContent("ChatGPT account status: pending");
   expect(
     screen.getByTestId("embedded-provider-openai-chatgpt-login-url")
   ).toHaveTextContent("https://auth.openai.test/device");
@@ -351,8 +500,9 @@ test("runs plugin-driven ChatGPT login actions from provider settings", async ()
     screen.getByTestId("action-display-action-copy-chatgpt-login-code")
   ).toBeTruthy();
   expect(configureEmbeddedPythonRuntime).not.toHaveBeenCalled();
-  expect(screen.getByTestId("embedded-provider-openai-auth-selected"))
-    .toHaveTextContent("Default authentication: API key");
+  expect(
+    screen.getByTestId("embedded-provider-openai-auth-selected")
+  ).toHaveTextContent("Default authentication: API key");
 
   jest.mocked(executeEmbeddedRuntimeApplicationAction).mockResolvedValueOnce({
     auth_status: { state: "authenticated" },
@@ -376,7 +526,7 @@ test("runs plugin-driven ChatGPT login actions from provider settings", async ()
   await waitFor(() =>
     expect(
       screen.getByTestId("embedded-provider-openai-chatgpt-auth-state")
-    ).toHaveTextContent("ChatGPT status: authenticated")
+    ).toHaveTextContent("ChatGPT account status: authenticated")
   );
   expect(
     screen.queryByTestId("embedded-provider-openai-chatgpt-login-code")
@@ -386,16 +536,175 @@ test("runs plugin-driven ChatGPT login actions from provider settings", async ()
   ).toBeTruthy();
 });
 
+test("starts ChatGPT browser login as the primary local-provider flow", async () => {
+  jest.mocked(executeEmbeddedRuntimeApplicationAction).mockResolvedValueOnce({
+    auth_status: {
+      method: "browser",
+      state: "pending",
+      login_id: "login-1",
+      expires_at: "2099-01-01T00:00:00Z",
+      verification_url: "https://auth.openai.test/authorize",
+    },
+  });
+  const { screen } = renderModal();
+  await waitFor(() =>
+    expect(
+      screen.getByTestId("embedded-provider-openai-browser-login")
+    ).toBeTruthy()
+  );
+
+  fireEvent.press(screen.getByTestId("embedded-provider-openai-browser-login"));
+
+  await waitFor(() =>
+    expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenCalledWith({
+      pluginId: "chatgpt_auth",
+      actionId: "login_start",
+      actionOwner: undefined,
+      inputs: {
+        method: "browser",
+        redirect_uri: "http://localhost:1455/auth/callback",
+      },
+    })
+  );
+  expect(mockBrowserAuthNativeAdapter.present).toHaveBeenCalledWith({
+    flowId: "embedded-auth-flow",
+    authorizationUrl: "https://auth.openai.test/authorize",
+    presentation: expect.objectContaining({
+      ios: expect.objectContaining({
+        kind: "as_web_authentication_session",
+      }),
+    }),
+  });
+});
+
+test.each([
+  {
+    profileId: "openai",
+    pluginId: "chatgpt_auth",
+    callbackAction: "complete_browser_login",
+    redirect: "http://localhost:1455/auth/callback",
+    accountSlug: "chatgpt",
+    accountLabel: "ChatGPT account",
+  },
+  {
+    profileId: "anthropic",
+    pluginId: "anthropic_auth",
+    callbackAction: "complete_login_callback",
+    redirect: "http://localhost:54545/callback",
+    accountSlug: "anthropic",
+    accountLabel: "Anthropic account",
+  },
+])(
+  "forwards the native $profileId callback to the local provider",
+  async ({
+    profileId,
+    pluginId,
+    callbackAction,
+    redirect,
+    accountSlug,
+    accountLabel,
+  }) => {
+    const redirectUrl = `${redirect}?code=fixture-code&state=fixture-state`;
+    const authorizationUrl = "https://auth.example.com/authorize";
+    jest
+      .mocked(executeEmbeddedRuntimeApplicationAction)
+      .mockResolvedValueOnce({
+        authorization_url: authorizationUrl,
+        auth_status: {
+          method: "browser",
+          state: "pending",
+          login_id: "local-attempt",
+          expires_at: "2099-01-01T00:00:00Z",
+          verification_url: authorizationUrl,
+        },
+      })
+      .mockResolvedValueOnce({ auth_status: { state: "authenticated" } });
+    mockBrowserAuthNativeAdapter.consumeCallback.mockResolvedValueOnce({
+      redirectUrl,
+    });
+
+    const { screen } = renderModal();
+    fireEvent.press(
+      await screen.findByTestId(`embedded-provider-${profileId}-browser-login`)
+    );
+    await waitFor(() =>
+      expect(mockBrowserAuthNativeAdapter.present).toHaveBeenCalled()
+    );
+    await act(async () => {
+      mockBrowserAuthNativeAdapter.subscribe.mock.calls[0][0]({
+        type: "callback_ready",
+        flowId: "embedded-auth-flow",
+      });
+    });
+
+    expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenLastCalledWith({
+      pluginId,
+      actionId: callbackAction,
+      inputs: { redirect_url: redirectUrl },
+    });
+    expect(
+      screen.getByTestId(
+        `embedded-provider-${profileId}-${accountSlug}-auth-state`
+      )
+    ).toHaveTextContent(`${accountLabel} status: authenticated`);
+    expect(
+      screen.getByTestId(`embedded-provider-${profileId}-auth-selected`)
+    ).toHaveTextContent("Default authentication: API key");
+  }
+);
+
+test("cancels the local attempt when the native browser is canceled", async () => {
+  jest
+    .mocked(executeEmbeddedRuntimeApplicationAction)
+    .mockResolvedValueOnce({
+      authorization_url: "https://auth.example.com/authorize",
+      auth_status: {
+        method: "browser",
+        state: "pending",
+        login_id: "local-anthropic-attempt",
+        expires_at: "2099-01-01T00:00:00Z",
+      },
+    })
+    .mockResolvedValueOnce({ auth_status: { state: "canceled" } });
+  const { screen } = renderModal();
+  fireEvent.press(
+    await screen.findByTestId("embedded-provider-anthropic-browser-login")
+  );
+  await waitFor(() =>
+    expect(mockBrowserAuthNativeAdapter.present).toHaveBeenCalled()
+  );
+  await act(async () => {
+    mockBrowserAuthNativeAdapter.subscribe.mock.calls[0][0]({
+      type: "canceled",
+      flowId: "embedded-auth-flow",
+    });
+  });
+
+  expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenLastCalledWith({
+    pluginId: "anthropic_auth",
+    actionId: "cancel_login",
+    actionOwner: undefined,
+    inputs: { login_id: "local-anthropic-attempt" },
+  });
+  expect(
+    screen.getByTestId("embedded-provider-anthropic-anthropic-auth-state")
+  ).toHaveTextContent("Anthropic account status: canceled");
+});
+
 test("groups ordered authentication controls inside OpenAI and retains both credential paths", async () => {
   const { screen } = renderModal();
   const card = await screen.findByTestId("embedded-provider-openai");
-  const authentication = card.findByProps({ testID: "embedded-openai-auth-settings" });
+  const authentication = card.findByProps({
+    testID: "embedded-openai-auth-settings",
+  });
   const children = authentication.findAll(
-    (node) => typeof node.type === "string" && [
-      "embedded-provider-openai-default-authentication",
-      "embedded-provider-openai-api-key-field",
-      "embedded-provider-openai-chatgpt-account",
-    ].includes(node.props.testID)
+    (node) =>
+      typeof node.type === "string" &&
+      [
+        "embedded-provider-openai-default-authentication",
+        "embedded-provider-openai-api-key-field",
+        "embedded-provider-openai-chatgpt-account",
+      ].includes(node.props.testID)
   );
   expect(children.map((child) => child.props.testID)).toEqual([
     "embedded-provider-openai-default-authentication",
@@ -403,25 +712,115 @@ test("groups ordered authentication controls inside OpenAI and retains both cred
     "embedded-provider-openai-chatgpt-account",
   ]);
   expect(screen.getByText("Local provider settings")).toBeTruthy();
+  expect(screen.getByTestId("embedded-runtime-settings-viewport")).toBeTruthy();
   expect(screen.getAllByText("Default model")).toHaveLength(4);
-  expect(screen.getByText(
-    "Sessions use this authentication method unless overridden in Session Settings."
-  )).toBeTruthy();
+  expect(
+    screen.getAllByText(
+      "Sessions use this authentication method unless overridden in Session Settings."
+    )
+  ).toHaveLength(2);
   fireEvent.press(screen.getByTestId("embedded-provider-openai-auth-chatgpt"));
   expect(screen.getByTestId("embedded-provider-openai-api-key")).toBeTruthy();
-  expect(screen.getByTestId("embedded-provider-openai-chatgpt-login_start")).toBeEnabled();
-  await waitFor(() => expect(configureEmbeddedPythonRuntime).toHaveBeenCalledWith(
-    expect.objectContaining({
-      providers: expect.objectContaining({
-        openai: expect.objectContaining({ authMode: "chatgpt" }),
-      }),
+  expect(
+    screen.getByTestId("embedded-provider-openai-browser-login")
+  ).toBeTruthy();
+  expect(
+    screen.getByTestId("embedded-provider-openai-device-login")
+  ).toBeEnabled();
+  await waitFor(() =>
+    expect(configureEmbeddedPythonRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providers: expect.objectContaining({
+          openai: expect.objectContaining({ authMode: "chatgpt" }),
+        }),
+      })
+    )
+  );
+});
+
+test("offers Anthropic API and browser-login authentication without device code", async () => {
+  const { screen } = renderModal();
+  await waitFor(() =>
+    expect(screen.getByTestId("embedded-provider-anthropic")).toBeTruthy()
+  );
+
+  expect(
+    screen.getByTestId("embedded-provider-anthropic-auth-api")
+  ).toBeTruthy();
+  expect(
+    screen.getByTestId("embedded-provider-anthropic-auth-oauth")
+  ).toBeTruthy();
+  expect(
+    screen.getByTestId("embedded-provider-anthropic-browser-login")
+  ).toBeTruthy();
+  expect(
+    screen.queryByTestId("embedded-provider-anthropic-device-login")
+  ).toBeNull();
+
+  fireEvent.press(screen.getByTestId("embedded-provider-anthropic-auth-oauth"));
+  await waitFor(() =>
+    expect(configureEmbeddedPythonRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providers: expect.objectContaining({
+          anthropic: expect.objectContaining({ authMode: "oauth" }),
+        }),
+      })
+    )
+  );
+  expect(
+    screen.getByTestId("embedded-provider-anthropic-auth-selected")
+  ).toHaveTextContent("Default authentication: Login");
+});
+
+test("starts Anthropic browser login through its contributed UI element", async () => {
+  jest.mocked(executeEmbeddedRuntimeApplicationAction).mockResolvedValueOnce({
+    authorization_url: "https://claude.ai/oauth/authorize",
+    auth_status: {
+      method: "browser",
+      state: "pending",
+      login_id: "anthropic-login-1",
+      expires_at: "2099-01-01T00:00:00Z",
+    },
+  });
+  const { screen } = renderModal();
+  await waitFor(() =>
+    expect(
+      screen.getByTestId("embedded-provider-anthropic-browser-login")
+    ).toBeTruthy()
+  );
+
+  fireEvent.press(
+    screen.getByTestId("embedded-provider-anthropic-browser-login")
+  );
+
+  await waitFor(() =>
+    expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenCalledWith({
+      pluginId: "anthropic_auth",
+      actionId: "login_start",
+      actionOwner: undefined,
+      inputs: {
+        method: "browser",
+        redirect_uri: "http://localhost:54545/callback",
+      },
     })
-  ));
+  );
+  expect(mockBrowserAuthNativeAdapter.present).toHaveBeenCalledWith({
+    flowId: "embedded-auth-flow",
+    authorizationUrl: "https://claude.ai/oauth/authorize",
+    presentation: expect.objectContaining({
+      ios: expect.objectContaining({
+        kind: "as_web_authentication_session",
+      }),
+    }),
+  });
 });
 
 test("flushes a pending key edit when the window is closed before debounce", async () => {
   const { screen, onSaved, onRequestClose } = renderModal();
-  fireEvent.changeText(await screen.findByTestId("embedded-provider-openai-api-key"), "pending-key");
+  fireEvent.changeText(
+    await screen.findByTestId("embedded-provider-openai-api-key"),
+    "pending-key"
+  );
   fireEvent.press(screen.getByTestId("embedded-runtime-settings-close"));
   await waitFor(() => expect(onRequestClose).toHaveBeenCalled());
   expect(configureEmbeddedPythonRuntime).toHaveBeenCalledWith(
@@ -459,21 +858,33 @@ test("provider settings use neutral result dialogs and generic parameter mapping
     display: NEUTRAL_FOLLOWUP_DISPLAY,
   });
   const { screen } = renderModal();
-  await waitFor(() => expect(screen.getByTestId("embedded-provider-openai")).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByTestId("embedded-provider-openai")).toBeTruthy()
+  );
   fireEvent.press(screen.getByTestId("embedded-provider-openai-auth-chatgpt"));
-  fireEvent.press(screen.getByTestId("embedded-provider-openai-chatgpt-login_start"));
+  fireEvent.press(screen.getByTestId("embedded-provider-openai-device-login"));
   fireEvent.press(await screen.findByText("Enter value"));
   expect(screen.getByText("Edit value")).toBeTruthy();
   fireEvent.press(screen.getByTestId("application-action-dialog-cancel"));
   expect(screen.getByText("Neutral result")).toBeTruthy();
   expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByText("Enter value"));
-  fireEvent.changeText(screen.getByTestId("action-form-input-value"), "settings value");
+  fireEvent.changeText(
+    screen.getByTestId("action-form-input-value"),
+    "settings value"
+  );
   fireEvent.press(screen.getByTestId("application-action-dialog-primary"));
-  await waitFor(() => expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenLastCalledWith({
-    pluginId: "fixture",
-    actionId: "save",
-    actionOwner: "application",
-    inputs: { source: "neutral-result", value: "settings value", cleared: "", note: "kept note" },
-  }));
+  await waitFor(() =>
+    expect(executeEmbeddedRuntimeApplicationAction).toHaveBeenLastCalledWith({
+      pluginId: "fixture",
+      actionId: "save",
+      actionOwner: "application",
+      inputs: {
+        source: "neutral-result",
+        value: "settings value",
+        cleared: "",
+        note: "kept note",
+      },
+    })
+  );
 });

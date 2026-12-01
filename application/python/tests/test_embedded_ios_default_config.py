@@ -41,13 +41,11 @@ def _config_environment(tmp_path: Path) -> dict[str, str]:
         "EMBEDDED_ANTHROPIC_API_KEY": "",
         "EMBEDDED_ANTHROPIC_BASE_URL": "https://api.anthropic.com",
         "EMBEDDED_ANTHROPIC_MODEL": "claude-test",
+        "EMBEDDED_ANTHROPIC_AUTH_MODE": "api",
+        "EMBEDDED_ANTHROPIC_CREDENTIALS_PATH": str(auth / "anthropic-oauth.json"),
         "EMBEDDED_CHATGPT_CREDENTIALS_PATH": str(auth / "chatgpt-auth.json"),
-        "EMBEDDED_CHATGPT_RATE_LIMITS_PATH": str(
-            auth / "chatgpt-rate-limits.json"
-        ),
-        "EMBEDDED_COST_TRACKING_DB_PATH": str(
-            tmp_path / "cost-tracking.sqlite3"
-        ),
+        "EMBEDDED_CHATGPT_RATE_LIMITS_PATH": str(auth / "chatgpt-rate-limits.json"),
+        "EMBEDDED_COST_TRACKING_DB_PATH": str(tmp_path / "cost-tracking.sqlite3"),
     }
 
 
@@ -65,11 +63,13 @@ def test_embedded_ios_config_is_python_owned_and_secret_free() -> None:
     assert raw["providers"]["reviewer"]["model"] == "gpt-6.2-sol"
     assert raw["providers"]["reviewer"]["auth_mode_options"] == []
     assert raw["providers"]["openai"]["auth_mode_options"] == ["api", "chatgpt"]
+    assert settings["profiles"]["anthropic"]["authMode"] == "api"
+    assert raw["providers"]["anthropic"]["auth_mode"] == (
+        "${env:EMBEDDED_ANTHROPIC_AUTH_MODE}"
+    )
     assert settings["profiles"]["reviewer"]["enabledByDefault"] is False
     assert settings["profiles"]["openai"]["label"] == "OpenAI"
-    assert raw["providers"]["openai"]["api_key"] == (
-        "${env:EMBEDDED_OPENAI_API_KEY}"
-    )
+    assert raw["providers"]["openai"]["api_key"] == ("${env:EMBEDDED_OPENAI_API_KEY}")
     assert "sk-" not in raw_text
 
 
@@ -89,9 +89,7 @@ def test_embedded_ios_config_resolves_selected_plugins_and_agents(
         config_env=_config_environment(tmp_path),
     )
 
-    assert not [
-        error for error in errors if error.get("severity") != "warning"
-    ]
+    assert not [error for error in errors if error.get("severity") != "warning"]
     assert resolved["agents"]["openai-codex"]["enabled"] == "true"
     assert resolved["agents"]["reviewer-codex"]["enabled"] == "false"
     assert resolved["providers"]["openai"]["api_key"] == "test-key"
@@ -105,6 +103,8 @@ def test_embedded_ios_config_resolves_selected_plugins_and_agents(
         "timestamp_extension.duration_extension.DurationExtension",
         "cost_tracking_plugins.cost_tracking_extension.CostTrackingExtension",
         "embedded_workspace_settings.workspace_settings_feature.EmbeddedWorkspaceSettingsFeature",
+        "anthropic_auth_app.AnthropicOAuthFeature",
+        "anthropic_auth_app.AnthropicAuthAppPlugin",
         "openai_responses_plugins.openai_responses_attachments_extension.OpenAIResponsesAttachmentsExtension",
         "openai_responses_plugins.openai_responses_flex_processing_extension.OpenAIResponsesFlexProcessingExtension",
         "openai_responses_plugins.openai_responses_fast_mode_extension.OpenAIResponsesFastModeExtension",

@@ -481,7 +481,13 @@ final class CrystalLatticePythonRuntime: NSObject {
         (rawProfile["authMode"] as? String)?
           .trimmingCharacters(in: .whitespacesAndNewlines)
           .lowercased()
-      let authMode = ["api", "chatgpt"].contains(
+      let allowedAuthModes =
+        profileId == "openai"
+          ? ["api", "chatgpt"]
+          : profileId == "anthropic"
+            ? ["api", "oauth"]
+            : ["api"]
+      let authMode = allowedAuthModes.contains(
         requestedAuthMode ?? ""
       )
         ? requestedAuthMode!
@@ -504,7 +510,7 @@ final class CrystalLatticePythonRuntime: NSObject {
             ? model!
             : defaultProfile["model"] as? String ?? "",
       ]
-      if profileId == "openai" {
+      if defaultProfile["authMode"] != nil {
         profile["authMode"] = authMode
       }
       if profileId == "reviewer" {
@@ -703,13 +709,17 @@ final class CrystalLatticePythonRuntime: NSObject {
           }
           profile["model"] = normalized
         }
-        if profileId == "openai",
+        if ["openai", "anthropic"].contains(profileId),
           let authMode = rawProfile["authMode"] as? String
         {
           let normalized = authMode.trimmingCharacters(
             in: .whitespacesAndNewlines
           ).lowercased()
-          guard ["api", "chatgpt"].contains(normalized) else {
+          let allowed =
+            profileId == "openai"
+              ? ["api", "chatgpt"]
+              : ["api", "oauth"]
+          guard allowed.contains(normalized) else {
             throw RuntimeError.invalidConfiguration
           }
           profile["authMode"] = normalized
@@ -860,7 +870,7 @@ final class CrystalLatticePythonRuntime: NSObject {
         "model": stored["model"] as? String ?? "",
         "api_key": key,
       ]
-      if profileId == "openai" {
+      if providerDefinitions[profileId]?["authMode"] != nil {
         profile["auth_mode"] = stored["authMode"] as? String ?? "api"
       }
       if profileId == "reviewer" {
@@ -908,7 +918,7 @@ final class CrystalLatticePythonRuntime: NSObject {
         "model": stored["model"] as? String ?? "",
         "hasApiKey": !apiKey(profileId: profileId).isEmpty,
       ]
-      if profileId == "openai" {
+      if definition["authMode"] != nil {
         profile["authMode"] = stored["authMode"] as? String ?? "api"
       }
       if profileId == "reviewer" {
