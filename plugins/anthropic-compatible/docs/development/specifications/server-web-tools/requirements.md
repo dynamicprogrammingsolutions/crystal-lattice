@@ -11,7 +11,7 @@ These requirements track the implementation described by the
 | ASWT-004 | Ordinary and streamed server-tool blocks, errors, citations, sources, and usage map to bounded safe public metadata while provider-native continuation blocks remain lossless. | Implemented | Automated | Documented | reducer/projection/bounds tests; stack persistence test |
 | ASWT-005 | Persisted server-tool history survives session serialization/reload and is replayed unchanged on a later provider request. | Implemented | Automated | Documented | deterministic Core stack and descriptor-loaded local HTTP application follow-up |
 | ASWT-006 | Unsupported compatible endpoints omit the extensions, request descriptors, and UI without changing baseline provider behavior. | Implemented | Automated | Documented | explicit tag/UI tests; enabled local Ollama omission test |
-| ASWT-007 | Search and fetch complete through the official hosted API with source attribution, usage, persistence, and a post-reload follow-up. | Not started | Unverified | Documented | Hosted calls require separate approval |
+| ASWT-007 | Search and fetch complete through the official hosted API with source attribution, usage, persistence, and a post-reload follow-up. | Implemented | Hosted API | Documented | `test_anthropic_server_web_tools_api_integration.py`: hosted search/reload and fetch tests passed on 2026-11-12 |
 | ASWT-008 | A saved OAuth credential completes native search with citations and post-reload continuation through supported clients. | Not started | Unverified | Pending | Subtask 030 |
 
 The package-level umbrella requirement is `ANTH-022`. `ANTH-021` is reserved
