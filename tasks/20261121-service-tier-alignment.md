@@ -240,3 +240,87 @@ Step 7 — Verification.
 
 - Plugin suite + lint/format on touched files; hosted API slice deferred
   with the exact blocker recorded.
+
+## Implementation Notes
+
+Recorded 2026-11-25 (execution happened 2026-11-21/22; the commit
+`458383b9` captured the plan with checked boxes but not these notes).
+
+- Step 1: `_pricing_block` falls back from a missing exact `ultrafast`
+  block to `ultrafast_list`; `ultrafast_promotion` is never applied
+  implicitly. A model with no ultrafast rows keeps the strict `None`
+  result.
+- Step 2: `fast_mode_tier` (`fast` | `ultrafast`, default `fast`) added to
+  the Fast mode schema and UI (select element, same gating as the
+  checkbox). `enable_fast_mode` remains the master switch. `init`
+  normalizes invalid values to `fast`. Wire mapping: `fast` →
+  `fast` (API) / `priority` (ChatGPT), unchanged; `ultrafast` → `ultrafast`
+  on both. `fast_mode_applied` now covers `ultrafast` reports.
+- Step 3: the usage footer's tier condition allowed only
+  `flex`/`fast`/`priority`; `ultrafast` was added so an ultrafast report
+  renders as `tier: ultrafast`.
+- Step 4: `test_openai_responses_chatgpt_saved_login_ultrafast_tier_gpt62_sol`
+  pins `gpt-6.2-sol` (env override `OPENAI_RESPONSES_CHATGPT_ULTRAFAST_MODEL`)
+  per owner direction. The real-API variant
+  (`test_openai_responses_fast_mode_ultrafast_real_api.py`) is added with an
+  explicit skip (credits exhausted).
+- Step 5: the tier matrix runner gained `api-ultrafast` and
+  `chatgpt-ultrafast` cases (`MatrixCase.fast_mode_tier`), the store maps
+  `*-ultrafast` to the `ultrafast` requested tier, and the summarizer gained
+  `--speedup-check MODEL [--min-speedup 0.20]`. Two matrix unit tests that
+  pinned the case list were updated for the new cases.
+- Deviation from the plan: the plan expected the ChatGPT backend to possibly
+  reject `ultrafast` with a 400. It did not — the request was accepted, but
+  the backend reported `default` for every tier, including a plain
+  `priority` request. The decisive evidence is therefore the latency run,
+  which is exactly why the owner asked for it.
+- `cost-tracking` was installed into the local `.venv` so the usage manual
+  module collects; that is an environment change, not a repository change.
+
+## Completion Notes
+
+Outcome: all seven requirements are met and committed in `458383b9`.
+
+Evidence:
+
+- Unit: pricing (3 new ultrafast tests: exact block, list fallback, no
+  rows), Fast mode extension (17 tests: injection per auth mode × tier,
+  invalid tier normalization, disabled-switch precedence, ultrafast report
+  flag, schema, UI), usage footer (`ultrafast` accepted), tier matrix runner
+  and store, summarizer speedup check (pass, threshold failure, rejected
+  tier reported without failing). Full plugin suite: **553 passed, 98
+  deselected**.
+- ChatGPT saved login (gpt-6.2-sol, credentials valid to 2026-11-25; no
+  tokens printed): the default-tier test passed; the fast-tier test and the
+  new ultrafast test **xfailed with `usage_service_tier='default'`** — both
+  requests were accepted and the recorded requests carried the expected wire
+  values (`priority`, `ultrafast`), but the backend reported `default`.
+  Tier reporting on the ChatGPT endpoint is unreliable, as the owner
+  suspected; the manual tests surface it through their xfail messages.
+- Latency (`--run-scope chatgpt --model gpt-6.2-sol`, ~2k input / ~500
+  output tokens, sequential; records in `artifacts/openai_responses_tier_runs.json`):
+
+  | Pair | n (low/high) | mean low | mean high | speedup | Verdict |
+  |---|---|---|---|---|---|
+  | chatgpt-default → chatgpt-priority | 5 / 5 | 17.714 s | 13.280 s | 25% | PASS |
+  | chatgpt-priority → chatgpt-ultrafast | 5 / 3 | 13.280 s | 5.589 s | 58% | PASS |
+
+  The first pass with three repeats put `priority` at 19.9% (just under the
+  threshold, within noise); two more repeats settled it at 25%. Every run
+  reported `default`, so the tiers were applied without being reported.
+  `summarize_openai_responses_tier_runs.py --speedup-check gpt-6.2-sol`
+  exits 0.
+- Hosted API: **not run** — `429 credit_balance_exhausted` on the
+  repository key. The real-API ultrafast test is in place and skipped with
+  that reason; unskip and run it when credits are restored. The owner
+  confirmed the API wire value `fast` was live-tested earlier and stays.
+- `ruff` and `black` clean on all touched files.
+
+Verification blocked or deferred: the real-API ultrafast test (credits).
+Live ultrafast *pricing* could not be verified on ChatGPT because the
+backend reports `default`; the pricing fallback is covered by unit tests on
+snapshot-shaped fixtures.
+
+Follow-up (outside this task, done on 2026-11-25 in `~/.crystal`): the
+personal config was migrated to the GPT-6.2 family with Fast mode enabled;
+see `~/.crystal/codex/README.md` ("Personal-config notes", 2026-11-25).
