@@ -87,6 +87,7 @@ def test_ui_exposes_disabled_or_enabled_rich_toggle(monkeypatch) -> None:
 
 def test_config_and_ui_distinguish_client_search_from_server_search() -> None:
     tool = ClaudeWebSearchTool()
+    assert tool.default_enabled is False
     schema = tool.get_config_schema()
     element = tool.get_ui_elements({"gemini_api_key": "gemini-test"})[0]
 

@@ -156,7 +156,7 @@ def _anthropic_server() -> Iterator[tuple[str, _AnthropicFixture]]:
         thread.join(timeout=5)
 
 
-def _config(tmp_path: Path, base_url: str) -> Path:
+def _config(tmp_path: Path, base_url: str, *, opt_in_to_client_web: bool) -> Path:
     config = {
         "plugin_cache_dir": str(tmp_path / "plugin-cache"),
         "plugin_policy": {"install_deps": False},
@@ -184,6 +184,16 @@ def _config(tmp_path: Path, base_url: str) -> Path:
                 "plugins": [
                     f"path:{CLAUDE_TOOLS_PLUGIN}",
                 ],
+                **(
+                    {
+                        "enabled_plugins": [
+                            "claude_web_search_tool",
+                            "claude_web_fetch_tool",
+                        ]
+                    }
+                    if opt_in_to_client_web
+                    else {}
+                ),
             }
         },
     }
@@ -198,12 +208,14 @@ def _last_final(events: list[dict[str, Any]]) -> dict[str, Any]:
     return finals[-1]
 
 
+@pytest.mark.parametrize("opt_in_to_client_web", [False, True])
 def test_descriptor_loaded_application_server_only_and_reload_follow_up(
     tmp_path: Path,
+    opt_in_to_client_web: bool,
 ) -> None:
     with _anthropic_server() as (base_url, fixture):
         app = AgentApplication(
-            str(_config(tmp_path, base_url)),
+            str(_config(tmp_path, base_url, opt_in_to_client_web=opt_in_to_client_web)),
             str(tmp_path / "sessions"),
             event_store=InMemoryEventStore(),
         )
@@ -221,18 +233,22 @@ def test_descriptor_loaded_application_server_only_and_reload_follow_up(
             ui_by_key["enable_anthropic_server_web_fetch"]["label"]
             == "Enable Anthropic server web fetch"
         )
-        assert (
-            ui_by_key["web_search_enabled"]["label"]
-            == "Enable client web search (Gemini/Tavily)"
-        )
-        assert ui_by_key["web_fetch_enabled"]["label"] == "Enable client web fetch"
+        if opt_in_to_client_web:
+            assert (
+                ui_by_key["web_search_enabled"]["label"]
+                == "Enable client web search (Gemini/Tavily)"
+            )
+            assert ui_by_key["web_fetch_enabled"]["label"] == "Enable client web fetch"
+        else:
+            assert "web_search_enabled" not in ui_by_key
+            assert "web_fetch_enabled" not in ui_by_key
 
         config_overrides = {
             "enable_anthropic_server_web_search": True,
             "enable_anthropic_server_web_fetch": True,
-            "web_search_enabled": False,
-            "web_fetch_enabled": False,
         }
+        if opt_in_to_client_web:
+            config_overrides.update(web_search_enabled=False, web_fetch_enabled=False)
         effective = app.resolve_effective_config(
             base_config,
             session,

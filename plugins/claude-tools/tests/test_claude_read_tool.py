@@ -52,12 +52,13 @@ def _png_bytes() -> bytes:
     return base64.b64decode(PNG_BASE64)
 
 
-def _wrapper(tmp_path: Path):
+def _wrapper(tmp_path: Path, *, images_enabled: bool = False):
     tool = ClaudeReadTool()
     state = tool.init(
         {
             "working_directory": str(tmp_path),
             "allowed_paths": [str(tmp_path)],
+            "claude_read_images_enabled": images_enabled,
         }
     )
     return tool, state
@@ -74,7 +75,12 @@ def _fixture(name: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _execute_with_core(tmp_path: Path, arguments: dict) -> dict:
+def _execute_with_core(
+    tmp_path: Path,
+    arguments: dict,
+    *,
+    images_enabled: bool = False,
+) -> dict:
     core = AgentCore()
     core.register_tool(ClaudeReadTool)
     messages = list(
@@ -92,6 +98,7 @@ def _execute_with_core(tmp_path: Path, arguments: dict) -> dict:
             {
                 "working_directory": str(tmp_path),
                 "allowed_paths": [str(tmp_path)],
+                "claude_read_images_enabled": images_enabled,
             },
         )
     )
@@ -100,7 +107,7 @@ def _execute_with_core(tmp_path: Path, arguments: dict) -> dict:
 
 
 def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
-    tool, state = _wrapper(tmp_path)
+    tool, state = _wrapper(tmp_path, images_enabled=True)
 
     assert (
         tool.get_tool_schemas(state)[0] == _fixture("success-small-file")["tool_schema"]
@@ -176,7 +183,11 @@ def test_image_read_returns_anthropic_image_and_openai_chat_conversion(
     path = tmp_path / "tiny.png"
     path.write_bytes(_png_bytes())
 
-    message = _execute_with_core(tmp_path, {"file_path": str(path)})
+    message = _execute_with_core(
+        tmp_path,
+        {"file_path": str(path)},
+        images_enabled=True,
+    )
 
     tool_result = message[TOOL_RESULT_FIELD]
     block = tool_result["content"][0]
@@ -188,6 +199,52 @@ def test_image_read_returns_anthropic_image_and_openai_chat_conversion(
     assert chat_content is not None
     assert chat_content[0]["type"] == "image_url"
     assert chat_content[0]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_image_read_is_disabled_by_default(tmp_path: Path) -> None:
+    path = tmp_path / "tiny.png"
+    path.write_bytes(_png_bytes())
+
+    message = _execute_with_core(tmp_path, {"file_path": str(path)})
+
+    block = message[TOOL_RESULT_FIELD]["content"][0]
+    assert block["is_error"] is True
+    assert block["content"] == "Image reading is disabled for this agent."
+
+
+def test_pdf_page_rendering_is_disabled_with_image_capability(tmp_path: Path) -> None:
+    path = tmp_path / "small.pdf"
+    path.write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+    message = _execute_with_core(
+        tmp_path,
+        {"file_path": str(path), "pages": "1"},
+    )
+
+    block = message[TOOL_RESULT_FIELD]["content"][0]
+    assert block["is_error"] is True
+    assert block["content"] == "Visual PDF page rendering is disabled for this agent."
+
+
+def test_schema_advertises_images_only_when_enabled(tmp_path: Path) -> None:
+    tool = ClaudeReadTool()
+    disabled_state = tool.init(
+        {
+            "working_directory": str(tmp_path),
+            "allowed_paths": [str(tmp_path)],
+        }
+    )
+    enabled_state = tool.init(
+        {
+            "working_directory": str(tmp_path),
+            "allowed_paths": [str(tmp_path)],
+            "claude_read_images_enabled": True,
+        }
+    )
+
+    assert "read images" not in tool.get_tool_schemas(disabled_state)[0]["description"]
+    assert "read images" in tool.get_tool_schemas(enabled_state)[0]["description"]
+    assert tool.get_config_schema()["claude_read_images_enabled"]["default"] is False
 
 
 def test_notebook_read_returns_text_block_array(tmp_path: Path) -> None:

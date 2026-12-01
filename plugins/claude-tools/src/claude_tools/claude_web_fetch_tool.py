@@ -198,6 +198,7 @@ def _run_async(awaitable: Any) -> Any:
 class ClaudeWebFetchTool(ToolPlugin):
     name = "claude_web_fetch_tool"
     version = "0.1.0"
+    default_enabled = False
 
     def get_config_schema(self) -> Dict[str, Any]:
         return {

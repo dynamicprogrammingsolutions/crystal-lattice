@@ -41,7 +41,12 @@ Anthropic-prefixed settings, credentials, billing, and result blocks.
 
 - `Compact conversation`: Claude Code-compatible compaction session action that captures the observed Claude `/compact` prompt contract, validates the Claude-style numbered summary output, and rewrites session history into the investigated compact-summary shape.
 
-`Read` currently supports text files, images, PDF status/page rendering through Poppler, simple Jupyter notebooks, and observed Claude Code error formatting. OpenAI Chat Completions-compatible providers consume the Anthropic-native result through a narrow temporary bridge until first-class tool-result interop lands.
+`Read` supports text files and simple Jupyter notebooks by default. Direct
+images and PDF page rendering through Poppler are opt-in through
+`claude_read_images_enabled`; the maintained default configuration enables
+that capability only for Claude agents. OpenAI Chat Completions-compatible
+providers consume enabled Anthropic-native image results through a narrow
+temporary bridge until first-class tool-result interop lands.
 
 `Write` currently supports new-file creation, full overwrites after a prior `Read`, and the observed Claude error payload when attempting to overwrite an unread existing file.
 
@@ -110,14 +115,30 @@ For custom templates, the tool-usage variants are available as `files` variables
 
 `WebSearch` currently supports the Claude `WebSearch` schema and Claude-shaped text results while letting the app choose either `gemini_api` or `tavily` as the backend provider through config.
 
-Client web-tool enablement settings:
+Both client web plugins are disabled by default at plugin-catalog level. An
+agent must list `claude_web_search_tool` or `claude_web_fetch_tool` in
+`enabled_plugins` before the ordinary runtime settings below can expose or
+execute it.
+
+Client web-tool runtime settings:
 
 - `web_search_enabled`: expose/execute client `WebSearch` (default `true`);
 - `web_fetch_enabled`: expose/execute client `WebFetch` (default `true`).
 
-Set both false when using only Anthropic server web tools or when no web
-access should be available. Enabling Anthropic server tools does not remove or
-rename these client tools.
+The maintained `claude-anthropic` agent does not enable either client web
+plugin, so its Anthropic server web tools cannot be shadowed by the
+Claude-compatible client tools. Other maintained agents that rely on this
+package opt in explicitly. Enabling Anthropic server tools does not remove or
+rename client tools in custom configurations.
+
+Image-reading setting:
+
+- `claude_read_images_enabled`: allow `Read` to return direct image content and
+  rendered PDF pages (default `false`).
+
+When false, text and notebook reads remain available, PDF metadata can still
+be inspected, and image-bearing reads return a clear disabled-capability
+error.
 
 `ClaudeMCPTool` currently supports stdio/SSE/HTTP MCP servers through the shared `mcp-shared` runtime package. It keeps runtime lifecycle, discovery, and raw tool calls in `mcp-shared`, while this package owns the Claude-facing schema and result shape observed in `investigation/fixtures/mcp/`. Successful text MCP results are returned as Claude-style Anthropic `tool_result` blocks containing a JSON string such as `{"content":"..."}`; MCP errors are returned with `is_error: true`. Large successful MCP outputs follow Claude Code's observed `<persisted-output>` shape with a first-2KB preview and the full JSON output saved under `.crystal/mcp-tool-results/` by default; large MCP errors are truncated with a Claude-style middle marker.
 
