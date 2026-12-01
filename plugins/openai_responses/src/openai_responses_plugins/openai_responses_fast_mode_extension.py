@@ -1,7 +1,7 @@
 """OpenAI Responses Fast mode extension.
 
-Owns Fast mode configuration and request-state injection. Fast mode offers
-the speed processing tiers: ``fast`` (the default) and ``ultrafast``. The
+Owns Fast mode configuration and request-state injection. Selecting ``fast``
+or ``ultrafast`` requests that tier. Fast mode is off by default. The
 current service-tier name for the fast tier is ``fast``; the previous name
 ``priority`` is obsolete upstream and kept there only for compatibility.
 The official API accepts ``fast``, but the ChatGPT backend
@@ -22,7 +22,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from agent_core.types import ProviderExtensionPlugin
 
 
-_ENABLE_FAST_MODE_KEY = "enable_fast_mode"
 _FAST_MODE_TIER_KEY = "fast_mode_tier"
 _FAST_MODE_STATE_KEY = "openai_responses_fast_mode"
 _RAW_SERVICE_TIER_METADATA_KEY = "_openai_responses_service_tier"
@@ -36,7 +35,6 @@ _API_WIRE_SERVICE_TIER = "fast"
 _ULTRAFAST_WIRE_SERVICE_TIER = "ultrafast"
 
 _FAST_MODE_TIERS = ("fast", "ultrafast")
-_DEFAULT_FAST_MODE_TIER = "fast"
 
 
 class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
@@ -55,29 +53,13 @@ class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
 
     def get_config_schema(self) -> Dict[str, Any]:
         return {
-            _ENABLE_FAST_MODE_KEY: {
-                "type": "boolean",
-                "required": False,
-                "default": False,
-                "description": (
-                    "Applies the selected speed processing tier to Responses "
-                    "calls for both API-key and ChatGPT auth modes. The fast "
-                    f'tier sends ``service_tier: "{_API_WIRE_SERVICE_TIER}"`` '
-                    f'(or the legacy ``"{_CHATGPT_WIRE_SERVICE_TIER}"`` name '
-                    "required by the ChatGPT backend); the ultrafast tier "
-                    f'sends ``service_tier: "{_ULTRAFAST_WIRE_SERVICE_TIER}"`` '
-                    "on both backends."
-                ),
-            },
             _FAST_MODE_TIER_KEY: {
                 "type": "string",
-                "enum": list(_FAST_MODE_TIERS),
+                "enum": ["none", *_FAST_MODE_TIERS],
                 "required": False,
-                "default": _DEFAULT_FAST_MODE_TIER,
                 "description": (
-                    "Speed tier applied when Fast mode is enabled: ``fast`` "
-                    "(the default) or ``ultrafast``. Ignored while "
-                    "``enable_fast_mode`` is false."
+                    "Request the fast or ultrafast tier. Leave unset or select "
+                    "Off to make no Fast mode tier request."
                 ),
             },
         }
@@ -96,39 +78,23 @@ class OpenAIResponsesFastModeExtension(ProviderExtensionPlugin):
             return []
         return [
             {
-                "type": "checkbox",
-                "key": _ENABLE_FAST_MODE_KEY,
-                "label": "Enable Fast mode",
-                "description": (
-                    "Applies the selected speed processing tier to Responses "
-                    "calls for both API-key and ChatGPT auth modes."
-                ),
-            },
-            {
                 "type": "select",
                 "key": _FAST_MODE_TIER_KEY,
                 "label": "Fast mode tier",
                 "options": [
-                    {"value": value, "label": value} for value in _FAST_MODE_TIERS
+                    {"value": "none", "label": "Off"},
+                    *(
+                        {"value": value, "label": value} for value in _FAST_MODE_TIERS
+                    ),
                 ],
-                "description": (
-                    "Speed tier used while Fast mode is enabled: ``fast`` or "
-                    "``ultrafast``."
-                ),
             },
         ]
 
     def init(self, config: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
-        if config.get(_ENABLE_FAST_MODE_KEY) is not True:
-            return state
         tier = config.get(_FAST_MODE_TIER_KEY)
-        normalized_tier = tier if isinstance(tier, str) else ""
-        if normalized_tier not in _FAST_MODE_TIERS:
-            normalized_tier = _DEFAULT_FAST_MODE_TIER
-        return {
-            **state,
-            _FAST_MODE_STATE_KEY: {"enabled": True, "tier": normalized_tier},
-        }
+        if tier not in _FAST_MODE_TIERS:
+            return state
+        return {**state, _FAST_MODE_STATE_KEY: {"tier": tier}}
 
     def to_native_messages(
         self,

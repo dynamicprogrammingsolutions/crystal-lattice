@@ -195,8 +195,6 @@ combination.
       "auth_mode": "api",
       "timeout": 120,
       "enable_flex_processing": false,
-      "enable_fast_mode": false,
-      "fast_mode_tier": "fast",
       "flex_timeout_seconds": 300,
       "enable_flex_retries": true,
       "flex_max_retries": 2,
@@ -465,14 +463,14 @@ selects the ChatGPT endpoint.
 
 ### Fast mode
 
-Fast mode applies a speed processing tier to Responses calls for both
-API-key and ChatGPT auth modes. The controls are:
+Set `fast_mode_tier` to `fast` or `ultrafast` to request a speed tier with
+API-key or ChatGPT auth. By default the setting is unset, and Fast mode
+leaves `service_tier` alone. Select **Off** (`none`) to override a tier set
+by the agent. Flex processing is configured separately.
 
-- `enable_fast_mode`: enable the selected speed processing tier (applies to
-  both API-key and ChatGPT auth modes)
-- `fast_mode_tier`: which speed tier to request while Fast mode is enabled —
-  `fast` (the default) or `ultrafast`; ignored while `enable_fast_mode` is
-  false
+For an existing config, replace `enable_fast_mode: true` with your chosen
+`fast_mode_tier`. The old switch is ignored. If your config sets a tier
+with the old switch off, remove the tier or set it to `none` to keep it off.
 
 Wire values by tier and auth mode:
 

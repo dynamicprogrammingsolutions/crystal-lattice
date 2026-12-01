@@ -91,8 +91,7 @@ class MatrixCase:
     name: str
     auth_mode: str
     enable_flex_processing: bool = False
-    enable_fast_mode: bool = False
-    fast_mode_tier: str = "fast"
+    fast_mode_tier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -401,8 +400,7 @@ def _case_config(
         config = _base_config(model, desired_output_tokens)
         config["auth_mode"] = case.auth_mode
         config["enable_flex_processing"] = case.enable_flex_processing
-        config["enable_fast_mode"] = case.enable_fast_mode
-        if case.enable_fast_mode:
+        if case.fast_mode_tier is not None:
             config["fast_mode_tier"] = case.fast_mode_tier
         if case.auth_mode == "chatgpt":
             if credentials_path is None:
@@ -548,12 +546,11 @@ def build_matrix_cases(run_scope: str, provider_family: str) -> List[MatrixCase]
                 MatrixCase(
                     name="api-priority",
                     auth_mode="api",
-                    enable_fast_mode=True,
+                    fast_mode_tier="fast",
                 ),
                 MatrixCase(
                     name="api-ultrafast",
                     auth_mode="api",
-                    enable_fast_mode=True,
                     fast_mode_tier="ultrafast",
                 ),
             ]
@@ -563,12 +560,11 @@ def build_matrix_cases(run_scope: str, provider_family: str) -> List[MatrixCase]
             [
                 MatrixCase(name="chatgpt-default", auth_mode="chatgpt"),
                 MatrixCase(
-                    name="chatgpt-priority", auth_mode="chatgpt", enable_fast_mode=True
+                    name="chatgpt-priority", auth_mode="chatgpt", fast_mode_tier="fast"
                 ),
                 MatrixCase(
                     name="chatgpt-ultrafast",
                     auth_mode="chatgpt",
-                    enable_fast_mode=True,
                     fast_mode_tier="ultrafast",
                 ),
             ]
@@ -717,8 +713,7 @@ def _format_metric_lines(result: RunResult) -> Iterable[str]:
     yield f"[model={spec.model} case={spec.case.name} repeat={spec.repeat_index}]"
     yield f"auth_mode={spec.case.auth_mode}"
     yield f"enable_flex_processing={spec.case.enable_flex_processing}"
-    yield f"enable_fast_mode={spec.case.enable_fast_mode}"
-    if spec.case.enable_fast_mode:
+    if spec.case.fast_mode_tier is not None:
         yield f"fast_mode_tier={spec.case.fast_mode_tier}"
     yield f"approx_input_tokens_target={spec.prompt.approx_total_input_tokens}"
     yield f"approx_output_tokens_target={spec.prompt.approx_transform_tokens}"

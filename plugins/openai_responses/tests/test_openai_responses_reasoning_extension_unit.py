@@ -931,7 +931,7 @@ def test_initialize_request_pro_mode_and_fast_mode_coexist() -> None:
         "_openai_responses_effective_auth_mode": "api",
         "reasoning_mode": "pro",
         "reasoning_effort": "medium",
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
     }
     state: Dict[str, Any] = {
         "config": config,
@@ -967,7 +967,7 @@ def test_initialize_request_pro_mode_dropped_for_chatgpt_while_fast_mode_applies
         "reasoning_mode": "pro",
         "reasoning_effort": "medium",
         "reasoning_summary": "concise",
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
     }
     state: Dict[str, Any] = {
         "config": config,

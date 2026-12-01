@@ -1,14 +1,8 @@
 """Real-API ultrafast Fast mode test for the OpenAI Responses provider.
 
-Sends a request with ``enable_fast_mode`` + ``fast_mode_tier: "ultrafast"``
+Sends a request with ``fast_mode_tier: "ultrafast"``
 using API-key auth against ``api.openai.com`` and asserts the ultrafast wire
 value is accepted end to end.
-
-Currently SKIPPED: the repository API key has no credits
-(``429 credit_balance_exhausted``), so the API variant cannot run. Unskip
-when credits are restored and verify before treating the ultrafast tier as
-API-verified; the ChatGPT saved-login variant already covers the ultrafast
-wire value live.
 """
 
 from __future__ import annotations
@@ -35,12 +29,6 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.api,
     pytest.mark.openai,
-    pytest.mark.skip(
-        reason=(
-            "API credits exhausted (429 credit_balance_exhausted); "
-            "unskip when credits are restored"
-        )
-    ),
 ]
 
 
@@ -92,7 +80,6 @@ def test_openai_responses_ultrafast_fast_mode_real_api() -> None:
         "base_url": os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
         "model": model,
         "timeout": 120,
-        "enable_fast_mode": True,
         "fast_mode_tier": "ultrafast",
     }
 

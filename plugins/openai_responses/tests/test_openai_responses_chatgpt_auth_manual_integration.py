@@ -345,7 +345,7 @@ def test_openai_responses_chatgpt_saved_login_fast_mode_round_trip() -> None:
             **_chatgpt_config(credentials_path),
             "auth_mode": "auto",
             "model": model,
-            "enable_fast_mode": True,
+            "fast_mode_tier": "fast",
             "show_openai_auth_mode": True,
         }
 

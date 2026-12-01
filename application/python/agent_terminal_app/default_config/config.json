@@ -702,7 +702,6 @@
       "chatgpt_originator": "crystal_lattice_control",
       "allowed_paths": [".", "..", "${env:CONFIG_DIR}"],
       "enable_flex_processing": true,
-      "enable_fast_mode": false,
       "reasoning_summary": "detailed",
       "enable_openai_automatic_compaction": false,
       "openai_compaction_trigger_tokens": 200000,

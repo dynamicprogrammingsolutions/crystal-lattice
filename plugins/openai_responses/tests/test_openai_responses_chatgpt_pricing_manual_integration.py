@@ -436,7 +436,7 @@ def test_openai_responses_chatgpt_saved_login_fast_tier_pricing(
         **_chatgpt_config(credentials_path),
         "auth_mode": "auto",
         "prompt_cache_key": generated_key,
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
         "show_openai_auth_mode": True,
     }
 
@@ -561,7 +561,6 @@ def test_openai_responses_chatgpt_saved_login_ultrafast_tier_gpt62_sol(
     config = {
         **_chatgpt_config(credentials_path),
         "model": model,
-        "enable_fast_mode": True,
         "fast_mode_tier": "ultrafast",
     }
 

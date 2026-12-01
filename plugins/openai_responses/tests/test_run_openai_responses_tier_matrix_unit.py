@@ -60,15 +60,14 @@ def test_build_matrix_cases_respects_scope() -> None:
     ]
 
 
-def test_ultrafast_cases_select_the_ultrafast_fast_mode_tier() -> None:
+def test_benchmark_cases_configure_only_the_selected_fast_mode_tier() -> None:
     module = _load_module()
 
-    for case_name in ("api-ultrafast", "chatgpt-ultrafast"):
-        case = module.parse_case_names(
-            case_name, module.build_matrix_cases("both", module.OPENAI_RESPONSES_FAMILY)
-        )[0]
-        assert case.enable_fast_mode is True
-        assert case.fast_mode_tier == "ultrafast"
+    for case in module.build_matrix_cases("both", module.OPENAI_RESPONSES_FAMILY):
+        expected_tier = {"priority": "fast", "ultrafast": "ultrafast"}.get(
+            case.name.split("-", 1)[1]
+        )
+        assert case.fast_mode_tier == expected_tier
 
         config = module._case_config(
             module.OPENAI_RESPONSES_FAMILY,
@@ -79,8 +78,8 @@ def test_ultrafast_cases_select_the_ultrafast_fast_mode_tier() -> None:
             else Path("/tmp/creds.json"),
             desired_output_tokens=500,
         )
-        assert config["enable_fast_mode"] is True
-        assert config["fast_mode_tier"] == "ultrafast"
+        assert "enable_fast_mode" not in config
+        assert config.get("fast_mode_tier") == expected_tier
 
 
 def test_build_benchmark_prompt_targets_input_and_output_tokens() -> None:

@@ -24,9 +24,9 @@ The per-auth cases are:
 - `api`: `api-default`, `api-flex`, `api-priority`, `api-ultrafast`
 - `chatgpt`: `chatgpt-default`, `chatgpt-priority`, `chatgpt-ultrafast`
 
-The `*-priority` cases enable Fast mode with the `fast` tier; the
-`*-ultrafast` cases enable Fast mode with `fast_mode_tier: "ultrafast"`
-(wire value `ultrafast` on both backends).
+The `*-priority` cases set `fast_mode_tier: "fast"`. The `*-ultrafast` cases
+set `fast_mode_tier: "ultrafast"` (wire value `ultrafast` on both backends).
+The other cases leave `fast_mode_tier` unset.
 
 Useful options:
 
