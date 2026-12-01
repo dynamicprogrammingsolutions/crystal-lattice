@@ -17,7 +17,8 @@ benchmark tools that are not part of the runtime plugin.
   - `data/`: checked-in snapshots (`openai_codex_models.json`,
     `openai_model_pricing.json`, `openai_chatgpt_manual_models.json`).
 - `scripts/`: maintainer scripts (snapshot refresh, usage journal inspection,
-  session usage sanitization). Not runtime plugin code.
+  API-equivalent usage cost reconstruction and per-percent reporting, session
+  usage sanitization). Not runtime plugin code.
 - `benchmark/`: tier/latency benchmark runners. Not runtime plugin code.
 - `docs/development/`: implementation and maintenance docs.
 - `tests/`: package tests; default run excludes `integration` and

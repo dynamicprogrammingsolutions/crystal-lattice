@@ -193,6 +193,77 @@ python plugins/openai_responses/scripts/inspect_chatgpt_usage_journal.py \
 `--from`/`--to`/`--at` accept a date (`2026-09-19`) or date and time
 (`2026-09-19 14:30`) interpreted in the server's own timezone.
 
+## API-equivalent cost per 1% of plan usage
+
+Two maintainer scripts turn the journal into a per-request cost
+reconstruction and attribute that cost to the plan-limit percentage drops the
+requests caused. The logic lives in `chatgpt_usage_cost` (generic, no I/O
+beyond the journal and the pricing snapshot); the scripts are CLI wrappers.
+
+```bash
+python plugins/openai_responses/scripts/reconstruct_chatgpt_api_equivalent_usage.py \
+    --out-dir out/usage \
+    --period "sep_oct=2026-09-24=2026-10-24" --period "last24h=end-24h=end"
+
+python plugins/openai_responses/scripts/report_chatgpt_usage_per_percent.py \
+    --requests-csv out/usage/sep_oct.requests.csv --period-name sep_oct \
+    --out-dir out/usage --summary-csv out/usage/summary.csv
+```
+
+The reconstruct script reads every `request_usage` record (journal path and
+pricing snapshot are options; defaults follow `resolve_usage_journal_path`
+and the checked-in snapshot) and writes `requests_all.csv` for the whole
+journal plus `<period>.requests.csv` per `--period name=from=to`. Boundaries
+accept `start`, `end`, `now`, anchor offsets such as `end-24h`, ISO dates
+(midnight in `--time-zone`) and offset-aware datetimes. The report script
+re-runs the attribution for one period CSV and writes
+`<period>.percent_events.csv` (one row per observed drop),
+`<period>.percent_points.csv` (one row per 1% point, multi-point drops split
+evenly), `<period>.report.md`, and upserts the headline row into
+`--summary-csv`. Both per-percent CSVs carry the assigned cost, the request and
+token counts, the model list (`models`, dominant first) with the dominant
+model's cost share, and the average context (`avg_context_tokens`: mean input
+tokens per assigned request).
+
+### Correction model
+
+- **Cached tokens** use `estimated_cached_tokens`, set to `0` when the previous
+  request of the same session is older than `--cache-gap-minutes` (default 10):
+  the cache is assumed to have expired. The backend-reported and journal-time
+  values stay in the CSV for reference.
+- **Cache writes**: ChatGPT-backed usage never reports `cache_write_tokens`.
+  With `--cache-write-model non_cached_input` (default) the non-cached input
+  tokens of requests with at least `--cache-write-min-tokens` (default 1024)
+  input tokens are priced at the published cache-write rate (input rate as the
+  fallback, like the runtime estimator). `none` keeps only the reported
+  counter. Both totals are written so the effect stays visible.
+- **Zero-remaining usage** is excluded: a request made while the primary or
+  secondary `codex` window was already at `used_percent >= 100` (credit-funded
+  or at the limit) never counts toward the per-percent cost. The request that
+  reaches 100% itself still counts.
+- Every request is priced at one `--service-tier` (default `standard`).
+
+### Percent-drop attribution
+
+`used_percent` is an integer reading that jitters by a point under
+concurrency. Within one plan window the running maximum is tracked; a drop of
+at least `--window-reset-threshold` points (default 10), a window-length
+change, or a forward jump of `resets_at` starts a new window. A **drop event**
+is the first request whose reading raises the running maximum; every request
+since the previous event — including the triggering one — is assigned to it.
+Trailing requests after the last event of a window (plateaus at 100%,
+credit-funded bursts) stay unassigned, and events whose requests were all
+excluded are reported as `credit_funded` without counting toward the points.
+
+```text
+cost per 1% = cost of requests assigned to counted drop events / counted points
+```
+
+The per-request CSV carries the original usage fields, the corrected and
+modeled token buckets, the applied prices, the cost components, the percent
+level before/after, the exclusion flag, and the assigned `event_id`, so the
+reports can be rebuilt from the CSV alone (`rows_from_csv`).
+
 ## Cost buckets and the generic cost tracking plugin
 
 The provider emits the `cost_tracking` capability tag, which enables the
