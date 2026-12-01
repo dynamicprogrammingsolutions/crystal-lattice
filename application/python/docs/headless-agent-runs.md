@@ -201,12 +201,16 @@ result.agent_id        # configured agent used by the session
 result.persistence     # persisted or ephemeral
 result.output_text     # final assistant text
 result.final_messages  # final response messages
+result.final_message_indices  # canonical indices for the final response
 result.error           # bounded RunError or None
 ```
 
 The result intentionally does not contain the complete serialized session.
 Earlier messages, provider-native state, and long tool output therefore do not
 enter a calling script merely because it needs the final answer.
+`result.to_dict()` retains this exact Python result. The CLI uses
+`result.to_compact_dict()` by default so an ordinary shell call does not print
+unrestricted assistant metadata or an arbitrarily long physical JSON line.
 
 An error contains a stable category and bounded message without a traceback or
 complete provider response. Use configured logs or the lower-level event API
@@ -249,9 +253,16 @@ with open_runtime() as runtime:
     )
 ```
 
-Progress records are ordered and bounded. They can identify request,
-assistant, and tool phases, but they do not carry complete tool results,
-provider-native payloads, tool arguments, or multipart bodies.
+Progress records are ordered and bounded. Completed intermediary assistant
+messages include bounded text and a canonical `message_index` when available.
+Tool calls include their name and call ID, and tool results prefer the
+plugin-provided one-line display plus their canonical message index. Use
+`runtime.get_message(session_id, index)` when the complete persisted message
+is needed.
+
+Progress never carries hidden reasoning, unrestricted tool arguments, complete
+tool results, provider-native payloads, or multipart bodies. `sequence`
+increases monotonically within one run.
 
 The callback runs synchronously and should return promptly. If it raises,
 Crystal Lattice requests cancellation, completes request cleanup, and
@@ -452,6 +463,7 @@ Use JSON for orchestration:
 crystal-lattice run \
   --agent codex-openai \
   --prompt-file investigation.md \
+  --progress-format jsonl \
   --format json \
   > result.json \
   2> progress.log
@@ -466,19 +478,24 @@ Stdout contains exactly one JSON document:
   "request_id": "<request-id>",
   "agent_id": "codex-openai",
   "persistence": "persisted",
-  "output_text": "<assistant response>",
-  "final_messages": [
-    {
-      "role": "assistant",
-      "content": "<assistant response>"
-    }
-  ],
+  "output_text": "<bounded assistant response>",
+  "output_text_length": 128,
+  "output_text_truncated": false,
+  "final_message_indices": [7],
   "error": null
 }
 ```
 
 Application logs, startup output, and progress are kept away from stdout.
-`--no-progress` suppresses ordinary progress but not errors.
+`--progress-format jsonl` emits bounded machine-readable progress records on
+stderr; other diagnostics may also use stderr. `--no-progress` suppresses
+ordinary progress but not errors.
+
+The compact JSON result gives the output preview a 6,000-character serialized
+JSON budget and reports the original text length and truncation state.
+Retrieve a referenced canonical message when more is needed.
+`--full-result --format json` intentionally restores the complete Python
+result, including full final messages, and may be large.
 
 ## Command-line history
 
@@ -511,6 +528,48 @@ crystal-lattice history \
 ```
 
 `--index` cannot be combined with range or role options.
+
+## Live and snapshot reads
+
+The default read source remains the frontend-selected view. Every history,
+single-message, and projected-message result reports whether it came from the
+live session, a selected snapshot, or an explicitly requested snapshot.
+
+List snapshots without selecting one:
+
+```bash
+crystal-lattice snapshots --session "<session-id>" --format json
+```
+
+Read the live tail while a snapshot remains selected:
+
+```bash
+crystal-lattice history \
+  --session "<session-id>" \
+  --live \
+  --start -50 \
+  --format json
+```
+
+Read one snapshot without changing frontend state:
+
+```bash
+crystal-lattice history \
+  --session "<session-id>" \
+  --snapshot "<snapshot-id>" \
+  --start -50 \
+  --format json
+```
+
+Python methods `list_messages()`, `history()`, and `get_message()` accept
+`source="selected"`, `source="live"`, or
+`source="snapshot", snapshot_id="..."`. `list_snapshots()` returns path-free
+metadata and message counts. `get_session_summary()` retrieves one exact
+shared summary without enumerating the session collection.
+
+Explicit reads never select, restore, clear, or delete a snapshot. Compact
+rows include `timestamp` only when the canonical message has a non-empty
+`metadata.timestamp`.
 
 ## Parallel shell runs
 
@@ -556,7 +615,8 @@ Lattice Access Guidance**. When enabled, the agent receives:
 - the active `--config` and `--sessions-dir`, so delegated calls cannot select
   an unrelated project config or session store;
 - examples for agent discovery, initial runs, completed-session follow-ups,
-  compact history, session enumeration, and projected canonical messages;
+  bounded progress, compact results, compact history, snapshot/live reads,
+  exact session lookup, session enumeration, and projected canonical messages;
 - the applicable Python interpreter and
   `from agent_terminal_app import open_runtime` when a general Python runtime
   is available;

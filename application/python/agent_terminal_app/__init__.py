@@ -20,7 +20,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from agent_app import CompactHistory, CompactMessage
+    from agent_app import (
+        CompactHistory,
+        CompactMessage,
+        SessionReadSource,
+        SessionReadView,
+    )
 
     from .local_runtime import (
         AgentRunResult,
@@ -30,6 +35,8 @@ if TYPE_CHECKING:
         RunProgressKind,
         RunPersistence,
         RunStatus,
+        SessionSnapshotInventory,
+        SessionSnapshotSummary,
         open_runtime,
     )
     from .server import app, run_api
@@ -45,6 +52,10 @@ __all__ = [
     "RunProgressKind",
     "RunPersistence",
     "RunStatus",
+    "SessionReadSource",
+    "SessionReadView",
+    "SessionSnapshotInventory",
+    "SessionSnapshotSummary",
     "app",
     "open_runtime",
     "run_api",
@@ -63,9 +74,18 @@ def __getattr__(name: str):
         "RunProgressKind",
         "RunPersistence",
         "RunStatus",
+        "SessionReadSource",
+        "SessionReadView",
+        "SessionSnapshotInventory",
+        "SessionSnapshotSummary",
         "open_runtime",
     }:
-        from agent_app import CompactHistory, CompactMessage
+        from agent_app import (
+            CompactHistory,
+            CompactMessage,
+            SessionReadSource,
+            SessionReadView,
+        )
 
         from .local_runtime import (
             AgentRunResult,
@@ -75,6 +95,8 @@ def __getattr__(name: str):
             RunProgressKind,
             RunPersistence,
             RunStatus,
+            SessionSnapshotInventory,
+            SessionSnapshotSummary,
             open_runtime,
         )
 
@@ -88,6 +110,10 @@ def __getattr__(name: str):
             "RunProgressKind": RunProgressKind,
             "RunPersistence": RunPersistence,
             "RunStatus": RunStatus,
+            "SessionReadSource": SessionReadSource,
+            "SessionReadView": SessionReadView,
+            "SessionSnapshotInventory": SessionSnapshotInventory,
+            "SessionSnapshotSummary": SessionSnapshotSummary,
             "open_runtime": open_runtime,
         }[name]
     if name in {"app", "run_api"}:

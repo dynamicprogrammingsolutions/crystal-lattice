@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import concurrent.futures
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import inspect
@@ -58,6 +58,7 @@ from .history_projection import (
 )
 from .json_projection import project_json_document
 from .session_data_query import serialize_session_messages
+from .session_read_views import SessionReadSource, SessionReadView
 from .session_assets import FilesystemSessionAssetStore
 from .session_listing import SessionListFilterEvaluator, SessionListService
 from .session_request_status import SessionRequestStatusService
@@ -4245,6 +4246,68 @@ class AgentApplication:
             raise ValueError("session_id must be a non-empty string")
         return self._session_store.load(session_id)
 
+    def load_session_read_view(
+        self,
+        session_id: str,
+        *,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
+    ) -> Tuple[Session, SessionReadView]:
+        """Load one session source without mutating explicit read selection."""
+
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        if source not in {"selected", "live", "snapshot"}:
+            raise ValueError("source must be 'selected', 'live', or 'snapshot'")
+        if source == "snapshot":
+            if not isinstance(snapshot_id, str) or not snapshot_id:
+                raise ValueError("snapshot_id is required when source is 'snapshot'")
+            session = self._session_store.load(
+                session_id,
+                snapshot_id=snapshot_id,
+            )
+            if session is None:
+                raise KeyError(
+                    f"Snapshot {snapshot_id!r} not found for session {session_id!r}"
+                )
+            return session, SessionReadView(
+                kind="explicit_snapshot",
+                snapshot_id=snapshot_id,
+                readonly=True,
+            )
+        if snapshot_id is not None:
+            raise ValueError("snapshot_id is valid only when source is 'snapshot'")
+        if source == "live":
+            session = self._session_store.load(session_id)
+            if session is None:
+                raise KeyError(f"Session {session_id!r} not found")
+            return session, SessionReadView(
+                kind="live",
+                snapshot_id=None,
+                readonly=False,
+            )
+
+        selected_snapshot_id = self.get_selected_session_snapshot(session_id)
+        if selected_snapshot_id is not None:
+            session = self._session_store.load(
+                session_id,
+                snapshot_id=selected_snapshot_id,
+            )
+            if session is not None:
+                return session, SessionReadView(
+                    kind="selected_snapshot",
+                    snapshot_id=selected_snapshot_id,
+                    readonly=True,
+                )
+        session = self._session_store.load(session_id)
+        if session is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        return session, SessionReadView(
+            kind="live",
+            snapshot_id=None,
+            readonly=False,
+        )
+
     def list_session_messages_document(
         self,
         session_id: str,
@@ -4253,22 +4316,29 @@ class AgentApplication:
         end: int | None = None,
         include: Sequence[str] | None = None,
         exclude: Sequence[str] | None = None,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> Any:
         """Return one canonical message-range envelope with optional projection."""
 
-        session = self.load_session_record(session_id)
-        if session is None:
-            raise KeyError(f"Session {session_id!r} not found")
+        session, view = self.load_session_read_view(
+            session_id,
+            source=source,
+            snapshot_id=snapshot_id,
+        )
         document = serialize_session_messages(
             session,
             start=start,
             end=end,
         )
-        return project_json_document(
+        projected = project_json_document(
             document,
             include=include,
             exclude=exclude,
         )
+        if not isinstance(projected, dict):
+            return {"data": projected, "view": view.to_dict()}
+        return {**projected, "view": view.to_dict()}
 
     def get_compact_session_history(
         self,
@@ -4280,33 +4350,48 @@ class AgentApplication:
         max_messages: int = 100,
         max_content_chars: int = 500,
         max_total_content_chars: int = 20_000,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> CompactHistory:
         """Return a bounded deterministic projection of one stored session."""
 
-        session = self.load_session_record(session_id)
-        if session is None:
-            raise KeyError(f"Session {session_id!r} not found")
-        return project_session_history(
-            session,
-            start=start,
-            end=end,
-            roles=roles,
-            max_messages=max_messages,
-            max_content_chars=max_content_chars,
-            max_total_content_chars=max_total_content_chars,
+        session, view = self.load_session_read_view(
+            session_id,
+            source=source,
+            snapshot_id=snapshot_id,
+        )
+        return replace(
+            project_session_history(
+                session,
+                start=start,
+                end=end,
+                roles=roles,
+                max_messages=max_messages,
+                max_content_chars=max_content_chars,
+                max_total_content_chars=max_total_content_chars,
+            ),
+            view=view,
         )
 
     def get_session_message(
         self,
         session_id: str,
         index: int,
+        *,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> Dict[str, Any]:
         """Return one explicitly selected canonical message with its index."""
 
-        session = self.load_session_record(session_id)
-        if session is None:
-            raise KeyError(f"Session {session_id!r} not found")
-        return get_canonical_message(session, index)
+        session, view = self.load_session_read_view(
+            session_id,
+            source=source,
+            snapshot_id=snapshot_id,
+        )
+        return {
+            **get_canonical_message(session, index),
+            "view": view.to_dict(),
+        }
 
     def get_selected_session_snapshot(self, session_id: str) -> str | None:
         if not isinstance(session_id, str) or not session_id:
@@ -4318,6 +4403,14 @@ class AgentApplication:
             self._snapshot_selection_store.clear_selected_snapshot(session_id)
             return None
         return selected
+
+    def inspect_selected_session_snapshot(self, session_id: str) -> str | None:
+        """Return raw selected-snapshot identity without validating or mutating it."""
+
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        selected = self._snapshot_selection_store.get_selected_snapshot(session_id)
+        return selected if isinstance(selected, str) and selected else None
 
     def _require_live_session_writable(self, session_id: str) -> None:
         selected = self._snapshot_selection_store.get_selected_snapshot(session_id)

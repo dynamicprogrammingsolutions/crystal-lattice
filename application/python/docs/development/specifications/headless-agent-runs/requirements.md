@@ -61,3 +61,21 @@ surfaces through the
 
 Requirements `HLR-090` through `HLR-093` are implemented, verified, and
 documented.
+
+## Bounded activity and explicit read-view requirements
+
+These requirements extend the ordinary local Python and one-shot CLI surfaces
+without changing persistent-subagent contracts.
+
+| ID | Requirement | Implementation | Verification | Documentation | Evidence |
+|---|---|---|---|---|---|
+| HLR-100 | Python progress reports ordered bounded completed assistant messages, tool calls, tool results, and terminal request state with canonical message indices where available and without hidden reasoning, unrestricted arguments/results, native payloads, or binary data. | Implemented | Automated | Documented | Runtime long-tool activity tests; [progress](../../../headless-agent-runs.md#progress) |
+| HLR-101 | CLI progress supports bounded human text and machine-readable JSONL records with implementation-owned field and physical-line bounds. | Implemented | Automated | Documented | Real CLI JSONL subprocess test; [JSON output](../../../headless-agent-runs.md#json-output) |
+| HLR-102 | Default CLI run JSON contains bounded final output, original length, truncation state, status/error, and canonical result references without duplicating unrestricted final messages; explicit full-result mode retains the prior complete representation. | Implemented | Automated | Documented | Long/control-heavy serialization and CLI compact/full-result tests |
+| HLR-103 | Python `AgentRunResult.to_dict()` and low-level session/message projection remain exact and compatible while CLI compact rendering is a separate representation. | Implemented | Automated | Documented | Runtime exact/compact serialization plus existing projection suites |
+| HLR-104 | Local Python and CLI APIs enumerate path-free snapshot descriptors with ID, creation time, reason, structured metadata, canonical message count, and selected state. | Implemented | Automated | Documented | Runtime and `snapshots` subprocess tests; [snapshot guide](../../../session-snapshots.md#read-only-headless-inspection) |
+| HLR-105 | Message ranges, compact history, and single-message retrieval accept selected, live, or explicit snapshot sources and always report resolved source provenance and readonly state. | Implemented | Automated | Documented | Core, runtime, and CLI selected/live/snapshot tests |
+| HLR-106 | Explicit live and snapshot reads do not mutate selected-snapshot state, restore data, or change write eligibility. | Implemented | Automated | Documented | Selection-preservation tests through Python and real CLI subprocesses |
+| HLR-107 | Python and CLI callers retrieve one exact shared session summary without enumerating the collection or applying collection filters. | Implemented | Automated | Documented | Runtime `get_session_summary` and `sessions --session` subprocess tests |
+| HLR-108 | Compact message rows expose canonical `metadata.timestamp` when it is a non-empty string and omit the field otherwise without consuming content budget. | Implemented | Automated | Documented | Core compact-history timestamp test |
+| HLR-109 | The extension remains independent from model-facing persistent-subagent tools and does not prescribe their spawn/wait/status behavior. | Implemented | Inspection | Documented | No persistent-subagent files or model-facing tool contracts changed |

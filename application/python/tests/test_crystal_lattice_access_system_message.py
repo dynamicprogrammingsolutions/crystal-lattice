@@ -326,6 +326,10 @@ def test_access_message_is_owned_by_one_config_mixin_not_helper_code() -> None:
     assert "--stdin" in delegation_text
     assert "Discover capabilities from the active config" in delegation_text
     assert "${env:BUILTIN_PLUGINS}" in delegation_text
+    assert "--progress-format jsonl" in delegation_text
+    assert 'snapshots --session "<session-id>"' in delegation_text
+    assert "--live" in delegation_text
+    assert "Start with bounded `history`" in delegation_text
     assert (
         "selected Crystal Lattice agent's own configured system/developer message"
         in delegation_text

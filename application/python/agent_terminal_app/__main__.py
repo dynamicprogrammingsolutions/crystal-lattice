@@ -12,7 +12,7 @@ import threading
 import uuid
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from .runtime_layout import RuntimeLayout, load_runtime_layout
 from .runtime_environment import (
@@ -690,7 +690,7 @@ def _resolve_config_and_session_paths(
 
 
 _LOCAL_HEADLESS_COMMANDS = frozenset(
-    {"agents", "models", "run", "history", "sessions", "messages"}
+    {"agents", "models", "run", "history", "sessions", "messages", "snapshots"}
 )
 _MAX_RUN_SETTING_ASSIGNMENTS = 64
 _MAX_RUN_SETTING_ASSIGNMENT_CHARS = 4096
@@ -707,7 +707,19 @@ def _render_progress_to_stderr(progress: Any) -> None:
     suffix = ""
     if progress.kind == "request_started":
         suffix = f" (session={progress.session_id}, request={progress.request_id})"
-    print(f"[{progress.kind}] {progress.message}{suffix}", file=sys.stderr)
+    print(f"[{progress.kind}] {progress.message}{suffix}", file=sys.stderr, flush=True)
+
+
+def _render_progress_jsonl_to_stderr(progress: Any) -> None:
+    print(
+        json.dumps(
+            progress.to_dict(),
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 def _run_agents_command(
@@ -900,6 +912,17 @@ def _run_agent_command(
     command_parser.add_argument("--timeout", type=float, default=None)
     command_parser.add_argument("--no-progress", action="store_true")
     command_parser.add_argument(
+        "--progress-format",
+        choices=["text", "jsonl"],
+        default="text",
+        help="render bounded progress as human text or JSON Lines on stderr",
+    )
+    command_parser.add_argument(
+        "--full-result",
+        action="store_true",
+        help="emit the complete legacy JSON result instead of compact JSON",
+    )
+    command_parser.add_argument(
         "--set",
         action="append",
         default=[],
@@ -917,6 +940,8 @@ def _run_agent_command(
     parsed = command_parser.parse_args(command_args)
     if parsed.ephemeral and parsed.session is not None:
         command_parser.error("--ephemeral cannot be combined with --session")
+    if parsed.full_result and parsed.format != "json":
+        command_parser.error("--full-result requires --format json")
     prompt = _read_run_prompt(parsed, command_parser)
     overrides = _parse_run_setting_assignments(parsed.set, command_parser)
 
@@ -937,7 +962,13 @@ def _run_agent_command(
                     overrides=overrides,
                     timeout=parsed.timeout,
                     on_progress=(
-                        None if parsed.no_progress else _render_progress_to_stderr
+                        None
+                        if parsed.no_progress
+                        else (
+                            _render_progress_jsonl_to_stderr
+                            if parsed.progress_format == "jsonl"
+                            else _render_progress_to_stderr
+                        )
                     ),
                     persistence=("ephemeral" if parsed.ephemeral else "persisted"),
                 )
@@ -949,7 +980,8 @@ def _run_agent_command(
         raise SystemExit(2) from exc
 
     if parsed.format == "json":
-        print(json.dumps(result.to_dict(), ensure_ascii=False))
+        payload = result.to_dict() if parsed.full_result else result.to_compact_dict()
+        print(json.dumps(payload, ensure_ascii=False))
     else:
         if result.output_text:
             print(result.output_text)
@@ -990,6 +1022,44 @@ def _render_compact_history_text(history: Any) -> None:
         )
 
 
+def _session_read_source_arguments(command_parser: argparse.ArgumentParser) -> None:
+    source = command_parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "--live",
+        action="store_true",
+        help="read the live session even when a snapshot is selected",
+    )
+    source.add_argument(
+        "--snapshot",
+        metavar="SNAPSHOT_ID",
+        help="read one snapshot without selecting it",
+    )
+
+
+def _resolved_cli_read_source(
+    parsed: argparse.Namespace,
+) -> tuple[Literal["selected", "live", "snapshot"], str | None]:
+    if parsed.live:
+        return "live", None
+    if parsed.snapshot is not None:
+        return "snapshot", parsed.snapshot
+    return "selected", None
+
+
+def _render_read_view_to_stderr(view: Any) -> None:
+    if not isinstance(view, dict):
+        return
+    kind = str(view.get("kind") or "unknown")
+    snapshot_id = view.get("snapshot_id")
+    suffix = (
+        f" snapshot={snapshot_id}"
+        if isinstance(snapshot_id, str) and snapshot_id
+        else ""
+    )
+    readonly = " readonly" if view.get("readonly") is True else ""
+    print(f"[view] {kind}{suffix}{readonly}", file=sys.stderr)
+
+
 def _run_history_command(
     command_args: list[str],
     *,
@@ -1016,6 +1086,7 @@ def _run_history_command(
         choices=["text", "json"],
         default="text",
     )
+    _session_read_source_arguments(command_parser)
     parsed = command_parser.parse_args(command_args)
     if parsed.index is not None and (
         parsed.start is not None or parsed.end is not None or parsed.role is not None
@@ -1023,6 +1094,8 @@ def _run_history_command(
         command_parser.error("--index cannot be combined with range or role options")
 
     from .local_runtime import open_runtime
+
+    source, snapshot_id = _resolved_cli_read_source(parsed)
 
     try:
         with redirect_stdout(sys.stderr):
@@ -1036,6 +1109,8 @@ def _run_history_command(
                     full_message = runtime.get_message(
                         parsed.session,
                         parsed.index,
+                        source=source,
+                        snapshot_id=snapshot_id,
                     )
                     history = None
                 else:
@@ -1045,6 +1120,8 @@ def _run_history_command(
                         start=parsed.start,
                         end=parsed.end,
                         roles=parsed.role,
+                        source=source,
+                        snapshot_id=snapshot_id,
                     )
     except (FileNotFoundError, IndexError, KeyError, RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
@@ -1052,16 +1129,19 @@ def _run_history_command(
 
     if full_message is not None:
         if parsed.format == "json":
-            print(json.dumps(full_message, ensure_ascii=False))
+            print(json.dumps(full_message, ensure_ascii=False, indent=2))
         else:
             print(json.dumps(full_message, ensure_ascii=False, indent=2))
         return
 
     assert history is not None
     if parsed.format == "json":
-        print(json.dumps(history.to_dict(), ensure_ascii=False))
+        print(json.dumps(history.to_dict(), ensure_ascii=False, indent=2))
     else:
         _render_compact_history_text(history)
+        _render_read_view_to_stderr(
+            history.view.to_dict() if history.view is not None else None
+        )
 
 
 def _query_projection_arguments(command_parser: argparse.ArgumentParser) -> None:
@@ -1126,8 +1206,22 @@ def _run_sessions_command(
         help="ignore plugin-declared filter defaults",
     )
     command_parser.add_argument("--limit", type=int)
+    command_parser.add_argument(
+        "--session",
+        help="return one exact session summary without collection filters",
+    )
     _query_projection_arguments(command_parser)
     parsed = command_parser.parse_args(command_args)
+    if parsed.session is not None and (
+        parsed.filter
+        or parsed.no_filter_defaults
+        or parsed.limit is not None
+        or parsed.include is not None
+        or parsed.exclude is not None
+    ):
+        command_parser.error(
+            "--session cannot be combined with filters, limits, or projection"
+        )
 
     from .local_runtime import open_runtime
     from .query_rendering import render_sessions_document
@@ -1140,24 +1234,33 @@ def _run_sessions_command(
                 runtime_layout=runtime_layout,
                 env_overrides=env_overrides,
             ) as runtime:
-                filter_values = _coerce_cli_session_filters(
-                    runtime,
-                    parsed.filter,
-                    command_parser,
-                )
-                document = runtime.list_sessions(
-                    filter_values=filter_values,
-                    apply_filter_defaults=not parsed.no_filter_defaults,
-                    limit=parsed.limit,
-                    include=parsed.include,
-                    exclude=parsed.exclude,
-                )
+                if parsed.session is not None:
+                    summary = runtime.get_session_summary(parsed.session)
+                    document = {"session": summary}
+                else:
+                    filter_values = _coerce_cli_session_filters(
+                        runtime,
+                        parsed.filter,
+                        command_parser,
+                    )
+                    document = runtime.list_sessions(
+                        filter_values=filter_values,
+                        apply_filter_defaults=not parsed.no_filter_defaults,
+                        limit=parsed.limit,
+                        include=parsed.include,
+                        exclude=parsed.exclude,
+                    )
     except (FileNotFoundError, KeyError, RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(2) from exc
 
     try:
-        rendered = render_sessions_document(document, parsed.format)
+        rendering_document = (
+            {"sessions": [document["session"]]}
+            if parsed.session is not None and parsed.format != "json"
+            else document
+        )
+        rendered = render_sessions_document(rendering_document, parsed.format)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(2) from exc
@@ -1179,11 +1282,14 @@ def _run_messages_command(
     command_parser.add_argument("--session", required=True)
     command_parser.add_argument("--start", type=int)
     command_parser.add_argument("--end", type=int)
+    _session_read_source_arguments(command_parser)
     _query_projection_arguments(command_parser)
     parsed = command_parser.parse_args(command_args)
 
     from .local_runtime import open_runtime
     from .query_rendering import render_messages_document
+
+    source, snapshot_id = _resolved_cli_read_source(parsed)
 
     try:
         with redirect_stdout(sys.stderr):
@@ -1199,6 +1305,8 @@ def _run_messages_command(
                     end=parsed.end,
                     include=parsed.include,
                     exclude=parsed.exclude,
+                    source=source,
+                    snapshot_id=snapshot_id,
                 )
     except (FileNotFoundError, KeyError, RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
@@ -1214,6 +1322,61 @@ def _run_messages_command(
         print(str(exc), file=sys.stderr)
         raise SystemExit(2) from exc
     print(rendered, end="")
+    if parsed.format != "json" and isinstance(document, dict):
+        _render_read_view_to_stderr(document.get("view"))
+
+
+def _run_snapshots_command(
+    command_args: list[str],
+    *,
+    config_path: Path,
+    session_root: Path,
+    runtime_layout: RuntimeLayout,
+    env_overrides: dict[str, str],
+) -> None:
+    command_parser = _command_parser(
+        "snapshots",
+        "List read-only snapshots for one session",
+    )
+    command_parser.add_argument("--session", required=True)
+    command_parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+    )
+    parsed = command_parser.parse_args(command_args)
+
+    from .local_runtime import open_runtime
+
+    try:
+        with redirect_stdout(sys.stderr):
+            with open_runtime(
+                config_path=config_path,
+                session_root=session_root,
+                runtime_layout=runtime_layout,
+                env_overrides=env_overrides,
+            ) as runtime:
+                inventory = runtime.list_snapshots(parsed.session)
+    except (FileNotFoundError, KeyError, RuntimeError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(2) from exc
+
+    if parsed.format == "json":
+        print(json.dumps(inventory.to_dict(), ensure_ascii=False, indent=2))
+        return
+    for snapshot in inventory.snapshots:
+        selected = "*" if snapshot.selected else "-"
+        print(
+            "\t".join(
+                (
+                    selected,
+                    snapshot.snapshot_id,
+                    snapshot.created_at,
+                    str(snapshot.message_count),
+                    " ".join(snapshot.reason.split()),
+                )
+            )
+        )
 
 
 def _run_local_headless_command(
@@ -1272,6 +1435,15 @@ def _run_local_headless_command(
         return
     if command == "messages":
         _run_messages_command(
+            command_args,
+            config_path=config_path,
+            session_root=session_root,
+            runtime_layout=runtime_layout,
+            env_overrides=env_overrides,
+        )
+        return
+    if command == "snapshots":
+        _run_snapshots_command(
             command_args,
             config_path=config_path,
             session_root=session_root,

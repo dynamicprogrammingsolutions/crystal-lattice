@@ -1609,6 +1609,9 @@ source provenance through Python and real CLI subprocesses; and cover a large
 snapshot containing long assistant/tool metadata without returning those
 fields in inventory or compact defaults.
 
+Both immediate follow-ups were implemented and verified on 2026-10-20 under
+`tasks/20260825-crystal-lattice-product-positioning-and-website/023-bounded-headless-activity-and-session-read-views.md`.
+
 #### Priority 1: direct delegation ergonomics
 
 - **Effective run context:** Expose the current effective agent ID, provider

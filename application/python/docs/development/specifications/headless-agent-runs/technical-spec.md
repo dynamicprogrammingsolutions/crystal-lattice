@@ -42,6 +42,10 @@ from agent_terminal_app import (
     LocalAgentRuntime,
     RunProgress,
     RunPersistence,
+    SessionReadSource,
+    SessionReadView,
+    SessionSnapshotInventory,
+    SessionSnapshotSummary,
     open_runtime,
 )
 ```
@@ -251,6 +255,10 @@ class RunProgress:
     message: str
     tool_name: str | None = None
     tool_call_id: str | None = None
+    sequence: int | None = None
+    message_index: int | None = None
+    content_length: int | None = None
+    content_truncated: bool = False
 ```
 
 Progress normalization consumes the public events observed by the coordinator.
@@ -267,6 +275,22 @@ The normalizer:
 - may suppress token-level partial events that provide no useful bounded
   progress;
 - preserves event order for records it emits.
+
+Completed public `final` events produce one progress record for each assistant
+message. The record contains bounded whitespace-normalized content and the
+canonical index derived from the event's `start_index`; empty assistant tool
+request messages still produce lifecycle activity without exposing arguments.
+`tool_results` records similarly derive canonical indices from their
+`start_index`.
+
+Tool-call activity includes tool name and call ID. A one-line description is
+used only when the event explicitly carries safe display metadata. Raw tool
+arguments are never a fallback. Tool-result activity retains the existing
+display-metadata-first selection.
+
+`LocalAgentRuntime.run(...)` assigns a monotonically increasing sequence to
+every normalized record in one request. Sequence values are observation
+identities, not persisted cross-process event cursors.
 
 The same normalization drives CLI stderr progress.
 
@@ -452,8 +476,22 @@ Default progress is bounded human text on stderr. `--no-progress` suppresses
 normal progress but not errors.
 
 Text stdout contains only `AgentRunResult.output_text`, followed by one final
-newline when non-empty. JSON stdout contains one compact result object and one
-final newline.
+newline when non-empty. Default JSON stdout contains one compact result object
+and one final newline. It retains status and identities, a bounded
+`output_text` preview, `output_text_length`, `output_text_truncated`,
+`final_message_indices`, and safe error data. It does not contain unrestricted
+`final_messages`.
+
+`--full-result` is valid only with JSON output and emits the exact
+`AgentRunResult.to_dict()` representation, including complete output and final
+messages. It is an intentional high-volume operation. Python `to_dict()`
+remains exact; `to_compact_dict()` owns the default CLI representation.
+
+`--progress-format text|jsonl` selects human or machine progress on stderr.
+Every JSONL activity record uses compact JSON serialization and bounded fields.
+The command accepts no caller-selected progress line budget. Application and
+plugin diagnostics may also appear on stderr and are not JSONL progress
+records.
 
 Application logs, startup summaries, direct initialization prints, plugin
 diagnostics, and progress are routed away from stdout during these one-shot
@@ -520,6 +558,59 @@ it does not change the existing `agents`, `run`, compact `history`, or
 full-message `history --index` behavior. Its HTTP and frontend changes are
 owned by that specification rather than this specification's original
 compatibility boundary.
+
+## Explicit session read views
+
+The application defines:
+
+```python
+SessionReadSource = Literal["selected", "live", "snapshot"]
+
+@dataclass(frozen=True)
+class SessionReadView:
+    kind: Literal["live", "selected_snapshot", "explicit_snapshot"]
+    snapshot_id: str | None
+    readonly: bool
+```
+
+The selected source preserves current behavior: it returns the selected
+snapshot when one is valid and otherwise returns the live session. `live`
+bypasses selected state. `snapshot` requires `snapshot_id` and reads that
+snapshot directly. Explicit reads never call selection, clear, restore,
+delete, or save operations.
+
+`list_session_messages_document(...)`, `get_compact_session_history(...)`, and
+`get_session_message(...)` accept `source` and `snapshot_id`. Their results
+include `view`. Message JSONPath include/exclude applies to the canonical
+message document; `view` is attached afterward as non-projectable control
+metadata.
+
+Compact history adds optional `timestamp` to each row from a non-empty
+canonical `metadata.timestamp`. The field is omitted from serialized rows when
+unavailable.
+
+The local runtime additionally exposes:
+
+```python
+runtime.get_session_summary(session_id)
+runtime.list_snapshots(session_id)
+```
+
+Snapshot descriptors omit storage paths and include snapshot identity,
+creation time, reason, metadata, canonical message count, and whether the
+snapshot is selected.
+
+The CLI adds:
+
+```text
+crystal-lattice snapshots --session ID [--format text|json]
+crystal-lattice sessions --session ID [--format text|json|tsv|csv]
+crystal-lattice messages --session ID [--live | --snapshot SNAPSHOT_ID] ...
+crystal-lattice history --session ID [--live | --snapshot SNAPSHOT_ID] ...
+```
+
+Collection filters and limits do not apply to exact `sessions --session`
+lookup. The default source remains selected.
 
 ## External-project access
 
