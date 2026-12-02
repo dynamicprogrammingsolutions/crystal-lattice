@@ -306,6 +306,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 **Extensions & features**
 - Extensions (`ProviderExtensionPlugin`): hot-path streaming enrichments + finalize.
 - Features (`FeaturePlugin`): cold-path per-turn behavior, operate in `init` / `initialize_request` / `finalize`.
+- Both may implement `prepare_request`: shaping run after all `initialize_request` hooks, right before the send; with a provider request-only channel (`state["request"]["messages"]`) its output is sent but never persisted, otherwise it becomes history.
 - See `plugins/docs/provider-extensions.md`, `plugins/docs/feature-plugins.md`, and `plugins/docs/actions.md` for the current hook surface.
 
 **Application plugins** (`ApplicationPlugin`)

@@ -652,6 +652,33 @@ class ProviderExtensionDefaultsAdapter(_BasePluginDefaults, ProviderExtensionPlu
                 return native_messages, out
         return native_messages, state
 
+    def prepare_request(  # type: ignore[override]
+        self,
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        fn = getattr(self.impl, "prepare_request", None)
+        if callable(fn):
+            out = self._call_with_optional_kwargs(
+                fn,
+                native_messages,
+                state,
+                context=context,
+            )
+            if isinstance(out, tuple) and len(out) == 2:
+                raw_native, raw_state = out
+                new_state = raw_state if isinstance(raw_state, dict) else state
+                if isinstance(raw_native, list):
+                    if all(isinstance(m, dict) for m in raw_native):
+                        return raw_native, new_state
+                    return native_messages, new_state
+                return native_messages, new_state
+            if isinstance(out, dict):
+                return native_messages, out
+        return native_messages, state
+
     def get_tool_interop_contribution(  # type: ignore[override]
         self,
         config: Dict[str, Any],
@@ -961,6 +988,33 @@ class FeatureDefaultsAdapter(_BasePluginDefaults, FeaturePlugin):
         context: Optional[Dict[str, Any]] = None,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         fn = getattr(self.impl, "initialize_request", None)
+        if callable(fn):
+            out = self._call_with_optional_kwargs(
+                fn,
+                native_messages,
+                state,
+                context=context,
+            )
+            if isinstance(out, tuple) and len(out) == 2:
+                raw_native, raw_state = out
+                new_state = raw_state if isinstance(raw_state, dict) else state
+                if isinstance(raw_native, list):
+                    if all(isinstance(m, dict) for m in raw_native):
+                        return raw_native, new_state
+                    return native_messages, new_state
+                return native_messages, new_state
+            if isinstance(out, dict):
+                return native_messages, out
+        return native_messages, state
+
+    def prepare_request(  # type: ignore[override]
+        self,
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        fn = getattr(self.impl, "prepare_request", None)
         if callable(fn):
             out = self._call_with_optional_kwargs(
                 fn,

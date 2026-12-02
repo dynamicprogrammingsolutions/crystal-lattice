@@ -381,6 +381,45 @@ class ProviderPlugin(BasePlugin, Protocol):
         """
         return native_messages, state
 
+    def prepare_request(
+        self,
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Shape the outgoing request after all ``initialize_request`` chains.
+
+        Note:
+            In the default ``AgentCore`` request flow this hook runs after
+            every feature ``initialize_request`` hook, immediately before the
+            request is sent: feature hooks run first (in feature priority
+            order), then the provider's own hook and the active provider
+            extension hooks (in extension priority order).
+
+        The hooks shape ``state["request"]["messages"]`` when the provider
+        declared request-only messages there; the result is written back to
+        that channel, sent, and never persisted as session history. That is
+        the place for wire-only adjustments such as prompt-cache breakpoints
+        or provider-specific rewrites. Without such a channel the hooks shape
+        the native history instead and the result is persisted for this
+        request like any history change, so request-only semantics require
+        provider support for ``request.messages``. Return the input objects
+        unchanged when nothing needs to change.
+
+        Args:
+            native_messages: Provider-native messages about to be sent.
+            state: Current shared provider state (``state["request"]["payload"]``
+                carries the provider's request parameters).
+            context: Optional request context. The core provides keys such as
+                `core`, `config`, `session_id`, `request_id`, `tags`, `models`,
+                `available_tools`, `tools`, and `tool_interop` here.
+
+        Returns:
+            Tuple of (provider-native messages to send, updated shared state).
+        """
+        return native_messages, state
+
     def get_tool_interop_contribution(
         self,
         config: Dict[str, Any],
@@ -1206,6 +1245,45 @@ class FeaturePlugin(BasePlugin, Protocol):
         Returns:
             Tuple of (provider-native messages for this request, updated shared state).
             Implementations MAY return the same native_messages when only state changes.
+        """
+        return native_messages, state
+
+    def prepare_request(
+        self,
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Shape the outgoing request after all ``initialize_request`` chains.
+
+        Note:
+            In the default ``AgentCore`` request flow this hook runs after
+            every feature ``initialize_request`` hook, immediately before the
+            request is sent: feature hooks run first (in feature priority
+            order), then the provider's own hook and the active provider
+            extension hooks (in extension priority order).
+
+        The hooks shape ``state["request"]["messages"]`` when the provider
+        declared request-only messages there; the result is written back to
+        that channel, sent, and never persisted as session history. That is
+        the place for wire-only adjustments such as prompt-cache breakpoints
+        or provider-specific rewrites. Without such a channel the hooks shape
+        the native history instead and the result is persisted for this
+        request like any history change, so request-only semantics require
+        provider support for ``request.messages``. Return the input objects
+        unchanged when nothing needs to change.
+
+        Args:
+            native_messages: Provider-native messages about to be sent.
+            state: Current shared provider state (``state["request"]["payload"]``
+                carries the provider's request parameters).
+            context: Optional request context. The core provides keys such as
+                `core`, `config`, `session_id`, `request_id`, `tags`, `models`,
+                `available_tools`, `tools`, and `tool_interop` here.
+
+        Returns:
+            Tuple of (provider-native messages to send, updated shared state).
         """
         return native_messages, state
 

@@ -92,6 +92,19 @@ class FeaturePlugin(BasePlugin, Protocol):
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """Prepare for a new request (optional)."""
 
+    def prepare_request(
+        self,
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Shape the outgoing request after all initialize_request hooks (optional).
+
+        With a provider request-only channel (``state["request"]["messages"]``)
+        the result is sent and never persisted; otherwise it becomes history.
+        """
+
     # Message transformation (stateless)
     def to_native_messages(
         self, messages: List[Dict[str, Any]], native_messages: List[Dict[str, Any]]
@@ -170,6 +183,32 @@ class FeaturePlugin(BasePlugin, Protocol):
 ```
 
 ---
+
+## Request-only shaping with `prepare_request`
+
+`initialize_request` output becomes part of the native history the core
+persists, and features only see each other's `initialize_request` output by
+priority. When a feature must change what is *sent* without changing what is
+*stored* (for example prompt-cache breakpoints on the rendered system prompt,
+or a provider-specific rewrite of the outgoing copy), implement
+`prepare_request` instead:
+
+- The core runs it after every feature's `initialize_request`, immediately
+  before the request is sent: feature hooks in priority order, then the
+  provider's extensions.
+- The hooks shape `state["request"]["messages"]` when the provider declared
+  request-only messages there (features such as the system message feature
+  render into it); the result is written back to that channel and sent, and
+  the stored native history is untouched, so markers or rewrites never leak
+  into the session.
+- Without such a channel the hooks shape the native history instead and their
+  result is persisted for this request like any history change. Request-only
+  semantics therefore require provider support for `request.messages`.
+- Return the input objects unchanged when nothing needs to change.
+
+Use `initialize_request` for changes that belong to the history (inserting a
+persistent system message, rebuilding items); use `prepare_request` for
+wire-only adjustments.
 
 ## Tool-call and message-append hooks
 
