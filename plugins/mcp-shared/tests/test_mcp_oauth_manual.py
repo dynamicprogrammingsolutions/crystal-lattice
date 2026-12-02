@@ -7,7 +7,7 @@ import pytest
 from manual_mcp_oauth_flow import DEFAULT_SCENARIO, build_parser
 
 
-pytestmark = [pytest.mark.integration, pytest.mark.manual_integration]
+pytestmark = [pytest.mark.integration, pytest.mark.manual]
 
 
 def test_manual_oauth_default_scenario_is_available() -> None:

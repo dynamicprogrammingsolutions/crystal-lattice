@@ -209,7 +209,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
   - `core/python`: excludes `integration`
   - `application/python`: excludes `integration` and `docker`
   - `plugins/openrouter`: excludes `integration`
-  - `plugins/openai_responses`: excludes `integration` and `manual_integration`
+  - `plugins/openai_responses`: excludes `integration` and `saved_credentials`
   - `plugins/reference-openai-compatible-provider`: excludes `integration`
 - Fast default verification:
   - `pytest core/python/tests -q`
@@ -220,7 +220,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 - Integration verification:
   - Core non-API integration: `pytest core/python/tests -m 'integration and not api and not slow_integration' -q`
   - Application non-API integration: `pytest application/python/tests -m 'integration and not api and not slow_integration and not docker' -q`
-  - OpenAI Responses non-API integration: `pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not manual_integration' -q`
+  - OpenAI Responses non-API integration: `pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not saved_credentials' -q`
   - Local Ollama verification: `pytest core/python/tests -m 'ollama and not api' -q`
 - Hosted API verification:
   - Examples / SDK smoke tests: `pytest core/python/examples/tests -m 'integration and api and not slow_integration' -q`
@@ -335,7 +335,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 - Use **integration tests** for multi-layer flows or provider-backed behavior; mark them with `integration`.
 - Add `api` for hosted real-provider tests that require credentials and may incur cost.
 - Add `slow_integration` for broad, high-latency, or expensive integration suites that should be run selectively.
-- Keep provider selectors such as `openrouter`, `openai`, `ollama`, `gemini`, `fireworks`, `zai`, plus `docker` and `manual_integration`, so specific integration slices stay easy to target.
+- Keep provider selectors such as `openrouter`, `openai`, `ollama`, `gemini`, `fireworks`, `zai`, plus `docker` and `saved_credentials`, so specific integration slices stay easy to target.
 - Treat `not integration` as the practical quick filter for local verification; some intentionally fast local Ollama coverage may still remain in that path if it is not marked `integration`.
 - Use **example / end-to-end tests** for high-level flows (`core/python/examples/tests`, `application/python/tests`).
 

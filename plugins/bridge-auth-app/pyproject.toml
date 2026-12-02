@@ -34,5 +34,5 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 markers = [
   "integration: integration tests that call real services",
-  "manual_integration: semiautomated tests requiring a human to complete login",
+  "manual: tests that need a human to complete an interactive login",
 ]

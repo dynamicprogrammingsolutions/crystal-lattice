@@ -206,7 +206,7 @@ def _chatgpt_config(
     }
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_gpt62_sol_system_instructions_round_trip(
@@ -306,7 +306,7 @@ def test_openai_responses_chatgpt_gpt62_sol_system_instructions_round_trip(
     assert metadata.get("usage_effective_auth_mode") == "chatgpt"
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_gpt62_sol_selection_only() -> None:

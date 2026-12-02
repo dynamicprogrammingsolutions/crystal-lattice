@@ -167,5 +167,5 @@ auth). See
   personality fallback, content distinctions, older-model regressions) under
   `application/python/tests/`.
 - Prove end-to-end delivery with a real-API test (compiled instructions reach
-  the request) and, for ChatGPT auth, a `manual_integration` test using the
+  the request) and, for ChatGPT auth, a `saved_credentials` test using the
   saved-login recording provider.

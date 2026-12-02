@@ -54,7 +54,7 @@ _DEFAULT_CHATGPT_AUTH_STATE_DIR = (
 )
 GPT_6_DISTINCTIVE_SUBSTRING = "You are Codex, an agent based on GPT-6"
 GPT_6_CONNECTOR_PLACEHOLDER = "app://{{connector_id}}"
-EXPECTED_REPLY_MARKER = "CHATGPT_GPT6SOL_INSTRUCTIONS_OK"
+EXPECTED_REPLY_MARKER = "CHATGPT_GPT6_INSTRUCTIONS_OK"
 
 pytestmark = pytest.mark.api
 
@@ -211,10 +211,10 @@ def _chatgpt_config(
     }
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
-def test_openai_responses_chatgpt_gpt6_sol_system_instructions_round_trip(
+def test_openai_responses_chatgpt_gpt6_astra_system_instructions_round_trip(
     openai_responses_plugin: None,
 ) -> None:
     from feature_system_message.system_message_feature import SystemMessageFeature
@@ -264,7 +264,7 @@ def test_openai_responses_chatgpt_gpt6_sol_system_instructions_round_trip(
     credentials_path = _credentials_path()
     _load_saved_credentials()
 
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_GPT6_MODEL") or "gpt-6-sol"
+    model = os.getenv("OPENAI_RESPONSES_CHATGPT_GPT6_MODEL") or "gpt-6-astra"
     compiled_system_message = _compiled_codex_developer_message(model)
     assert (
         GPT_6_DISTINCTIVE_SUBSTRING in compiled_system_message
@@ -306,25 +306,23 @@ def test_openai_responses_chatgpt_gpt6_sol_system_instructions_round_trip(
     assert metadata.get("usage_effective_auth_mode") == "chatgpt"
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
-def test_openai_responses_chatgpt_gpt6_sol_selection_only() -> None:
+def test_openai_responses_chatgpt_gpt6_astra_selection_only() -> None:
     load_dotenv(ROOT / ".env")
 
     _credentials_path()
     _load_saved_credentials()
 
-    compiled = _compiled_codex_developer_message("gpt-6-sol")
+    compiled = _compiled_codex_developer_message("gpt-6-astra")
     assert GPT_6_DISTINCTIVE_SUBSTRING in compiled, (
-        "compiled system message for gpt-6-sol should contain the GPT-6 "
+        "compiled system message for gpt-6-astra should contain the GPT-6 "
         "distinctive substring"
     )
-    # The GPT-6 family members have pairwise-distinct templates, and each is
-    # distinct from every GPT-5.6 family member.
-    astra = _compiled_codex_developer_message("gpt-6-astra")
-    luna6 = _compiled_codex_developer_message("gpt-6-luna")
-    assert len({compiled, astra, luna6}) == 3
+    # The GPT-6-Astra template is distinct from every GPT-5.6 family member.
     for model in ("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"):
         family_compiled = _compiled_codex_developer_message(model)
-        assert compiled != family_compiled, f"gpt-6-sol should be distinct from {model}"
+        assert (
+            compiled != family_compiled
+        ), f"gpt-6-astra should be distinct from {model}"

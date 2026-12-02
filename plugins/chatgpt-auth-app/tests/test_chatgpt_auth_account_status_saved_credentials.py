@@ -110,7 +110,7 @@ def _write_config(state_dir: Path) -> Path:
     return path
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_chatgpt_account_status_after_real_request() -> None:

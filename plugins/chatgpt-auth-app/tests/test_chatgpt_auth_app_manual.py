@@ -27,7 +27,8 @@ def _manual_state_dir() -> Path:
     return _DEFAULT_MANUAL_STATE_DIR
 
 
-@pytest.mark.manual_integration
+@pytest.mark.manual
+@pytest.mark.integration
 def test_manual_device_login_flow() -> None:
     state_dir = _manual_state_dir()
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -51,9 +52,7 @@ def test_manual_device_login_flow() -> None:
 
     cfg: Dict[str, Any] = {
         "plugin_cache_dir": str(state_dir / ".plugin_cache"),
-        "providers": {
-            "echo": {"provider": "echo_openai_like", "model": "test-model"}
-        },
+        "providers": {"echo": {"provider": "echo_openai_like", "model": "test-model"}},
         "plugins": [
             "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
             _plugin_entry(
@@ -98,9 +97,9 @@ def test_manual_device_login_flow() -> None:
     deadline = time.time() + 300
     last_status = auth_status
     while time.time() < deadline:
-        last_status = app.execute_application_action("chatgpt_auth", "check_status", {})[
-            "auth_status"
-        ]
+        last_status = app.execute_application_action(
+            "chatgpt_auth", "check_status", {}
+        )["auth_status"]
         if last_status["state"] == "authenticated":
             break
         time.sleep(5)

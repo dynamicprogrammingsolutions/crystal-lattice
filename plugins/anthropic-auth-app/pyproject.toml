@@ -37,5 +37,5 @@ addopts = "-m 'not integration'"
 markers = [
   "integration: integration tests that call real services",
   "anthropic: tests requiring Anthropic credentials",
-  "manual_integration: semiautomated tests requiring a human to complete login",
+  "manual: tests that need a human to complete an interactive login",
 ]

@@ -42,6 +42,7 @@ CONFIG_PATH = (
     / "default_config"
     / "config.json"
 )
+CODEX_DIR = CONFIG_PATH.parent / "codex"
 HELPER_PATH = (
     CONFIG_PATH.parent
     / "system_messages"
@@ -52,9 +53,8 @@ HELPER_PATH = (
 _DEFAULT_CHATGPT_AUTH_STATE_DIR = (
     ROOT / "plugins" / "chatgpt-auth-app" / "tests" / ".manual-state"
 )
-GPT_6_DISTINCTIVE_SUBSTRING = "You are Codex, an agent based on GPT-6"
-GPT_6_CONNECTOR_PLACEHOLDER = "app://{{connector_id}}"
-EXPECTED_REPLY_MARKER = "CHATGPT_GPT61SOL_INSTRUCTIONS_OK"
+GPT_56_DISTINCTIVE_SUBSTRING = "You are Codex, an agent based on GPT-5"
+EXPECTED_REPLY_MARKER = "CHATGPT_GPT56_INSTRUCTIONS_OK"
 
 pytestmark = pytest.mark.api
 
@@ -211,10 +211,10 @@ def _chatgpt_config(
     }
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
-def test_openai_responses_chatgpt_gpt61_sol_system_instructions_round_trip(
+def test_openai_responses_chatgpt_gpt56_system_instructions_round_trip(
     openai_responses_plugin: None,
 ) -> None:
     from feature_system_message.system_message_feature import SystemMessageFeature
@@ -264,14 +264,11 @@ def test_openai_responses_chatgpt_gpt61_sol_system_instructions_round_trip(
     credentials_path = _credentials_path()
     _load_saved_credentials()
 
-    model = os.getenv("OPENAI_RESPONSES_CHATGPT_GPT61_MODEL") or "gpt-6.1-sol"
+    model = os.getenv("OPENAI_RESPONSES_CHATGPT_MODEL") or "gpt-5.6-luna"
     compiled_system_message = _compiled_codex_developer_message(model)
     assert (
-        GPT_6_DISTINCTIVE_SUBSTRING in compiled_system_message
-    ), "compiled system message should contain the GPT-6 distinctive substring"
-    assert (
-        GPT_6_CONNECTOR_PLACEHOLDER in compiled_system_message
-    ), "the literal {{connector_id}} app-trigger syntax should be kept verbatim"
+        GPT_56_DISTINCTIVE_SUBSTRING in compiled_system_message
+    ), "compiled system message should contain the GPT-5.6 distinctive substring"
 
     _RecordingChatGPTProvider.recorded_requests = []
     core = _build_recording_core()
@@ -298,39 +295,35 @@ def test_openai_responses_chatgpt_gpt61_sol_system_instructions_round_trip(
     instructions = _RecordingChatGPTProvider.recorded_requests[0].get("instructions")
     assert isinstance(instructions, str)
     assert (
-        GPT_6_DISTINCTIVE_SUBSTRING in instructions
-    ), "recorded request instructions should contain the GPT-6 distinctive substring"
+        GPT_56_DISTINCTIVE_SUBSTRING in instructions
+    ), "recorded request instructions should contain the GPT-5.6 distinctive substring"
 
     metadata = final.get("metadata") or {}
     assert isinstance(metadata, dict)
     assert metadata.get("usage_effective_auth_mode") == "chatgpt"
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
-def test_openai_responses_chatgpt_gpt61_sol_selection_only() -> None:
+def test_openai_responses_chatgpt_gpt56_family_selection_only() -> None:
     load_dotenv(ROOT / ".env")
 
     _credentials_path()
     _load_saved_credentials()
 
-    compiled = _compiled_codex_developer_message("gpt-6.1-sol")
-    assert GPT_6_DISTINCTIVE_SUBSTRING in compiled, (
-        "compiled system message for gpt-6.1-sol should contain the GPT-6 "
-        "distinctive substring"
-    )
-    # The gpt-6.1-sol template is distinct from every GPT-6 and GPT-5.6
-    # family member.
-    for model in (
-        "gpt-6-sol",
-        "gpt-6-luna",
-        "gpt-6-astra",
-        "gpt-5.6-sol",
-        "gpt-5.6-terra",
-        "gpt-5.6-luna",
-    ):
-        family_compiled = _compiled_codex_developer_message(model)
-        assert (
-            compiled != family_compiled
-        ), f"gpt-6.1-sol should be distinct from {model}"
+    for model in ("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"):
+        compiled = _compiled_codex_developer_message(model)
+        assert GPT_56_DISTINCTIVE_SUBSTRING in compiled, (
+            f"compiled system message for {model} should contain the GPT-5.6 "
+            "distinctive substring"
+        )
+
+    sol = _compiled_codex_developer_message("gpt-5.6-sol")
+    terra = _compiled_codex_developer_message("gpt-5.6-terra")
+    luna = _compiled_codex_developer_message("gpt-5.6-luna")
+    # Since the 2026-07-18 upstream refresh, all three family members share
+    # one byte-identical template; Sol's distinct variant is gone.
+    assert (
+        sol == terra == luna
+    ), "GPT-5.6 family members should share the 20260718 template"
