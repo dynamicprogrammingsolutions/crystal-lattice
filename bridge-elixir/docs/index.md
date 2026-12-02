@@ -1,31 +1,28 @@
 # Bridge service documentation
 
-The Bridge service lets remote Crystal Lattice frontends discover and pair
-with registered local servers, then relay HTTP-shaped application requests
-without requiring the server to be publicly addressable.
+Connect Crystal Lattice Control to your local servers across networks.
+Servers connect outward to the bridge; account login and optional code
+pairing control access.
 
-Start here:
+## Start here
 
-- [Quickstart](quickstart.md)
-- [Bridge protocol guide](bridge-protocol.md)
+- [Connect through an existing bridge](quickstart.md#connect-to-an-existing-bridge).
+- [Try a local bridge](quickstart.md#run-one-bridge-with-docker).
+- [Deploy an authenticated bridge on EC2](ec2-bridge-deployment-walkthrough.md).
+  This account-login walkthrough is a preview pending live AWS verification.
+- [Set up Authentik](authentik-deployment.md) on AWS or your own Docker host.
+- [Create, invite and approve users](authentik-users.md).
+
+## Other deployment options
+
+- [Standalone EC2 reference](../deploy/aws-ec2/README.md)
+- [Fargate deployment](../deploy/aws-fargate/README.md)
 - [Remote Docker deployment](remote-docker-deployment.md)
-- [Production deployment](../PRODUCTION_DEPLOYMENT.md)
+- [Advanced Docker, clustering and TLS](../PRODUCTION_DEPLOYMENT.md)
 
-Maintainer documentation:
+## Integration and development
 
+- [Bridge protocol and transport reference](bridge-protocol.md)
 - [Development index](development/index.md)
 - [Architecture](development/architecture.md)
 - [Testing](development/testing.md)
-
-## Supported connection paths
-
-The registered server always maintains a Phoenix WebSocket control connection.
-A frontend can use:
-
-- WebSocket-only mode for discovery, pairing, events, and proxied requests;
-- HTTP-only mode for all frontend control and proxy operations;
-- hybrid mode, where only exact `GET /events` requests use the legacy
-  frontend WebSocket path.
-
-HTTP is the frontend product default. WebSocket and hybrid are explicit
-frontend choices.

@@ -61,6 +61,13 @@ def main() -> None:
         help="Enable backend test-control endpoints (C1).",
     )
     args = parser.parse_args()
+    if args.bridge_url and args.bridge_url == os.environ.get("BRIDGE_E2E_URL"):
+        args.bridge_server_token = args.bridge_server_token or os.environ.get(
+            "BRIDGE_E2E_SERVER_TOKEN"
+        )
+        args.bridge_access_token = args.bridge_access_token or os.environ.get(
+            "BRIDGE_E2E_ACCESS_TOKEN"
+        )
 
     _add_repo_paths()
 

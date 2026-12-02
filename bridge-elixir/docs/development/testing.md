@@ -38,12 +38,18 @@ The suite covers:
 
 ## Two-node integration
 
+Use an activated Python virtual environment. From the repository root:
+
 ```bash
 cd bridge-elixir
-./run-integration-tests.sh
+docker compose up --build -d --wait
+python3 -m pip install -r requirements.txt
+BRIDGE_URL=ws://localhost:4000/ws/websocket python3 test_docker.py
+BRIDGE_URL=ws://localhost:4000/ws/websocket \
+BRIDGE_HTTP_BASE_URL=http://localhost:4000 python3 test_http_cluster.py
 ```
 
-The runner starts or reuses the Docker/HAProxy cluster, then runs:
+These commands start the Docker/HAProxy cluster, then run:
 
 - legacy server registration, cluster-visible discovery, pairing, and resume;
 - HTTP pairing through HAProxy;
@@ -51,7 +57,9 @@ The runner starts or reuses the Docker/HAProxy cluster, then runs:
 - HAProxy log assertions proving that one transfer's proxy, request download,
   and response upload span both bridge nodes.
 
-Use `make docker-down` after manual runs.
+Stop it with `docker compose down`. The existing Makefile and
+`run-integration-tests.sh` convenience runner use the legacy `docker-compose`
+executable; the commands above use the Compose v2 plugin directly.
 
 ## Frontend SDK E2E
 
@@ -102,7 +110,7 @@ simulators when bridge connection UI or persistence changes.
 
 ## Focused safety coverage
 
-The opt-in baseline combines broad E2E evidence with deterministic state tests
+The coverage combines broad E2E evidence with deterministic state tests
 that E2E cannot reliably inspect:
 
 - atomic active-transfer saturation;
@@ -111,6 +119,3 @@ that E2E cannot reliably inspect:
 - complete token/server/direction/expiry mismatch cases;
 - Python cancellation during each I/O phase and task-map cleanup;
 - complete saved mobile mode/token reconstruction.
-
-Physical-device network checks and a bounded load/soak run are required only
-before a separately approved permanent default switch.

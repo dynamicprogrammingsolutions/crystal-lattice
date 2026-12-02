@@ -219,6 +219,8 @@ smoke-test flows.
 
 ### Bridge
 
+For an invited-user deployment, set the OIDC issuer, audience, client ID and pairing policy before running `up.sh`. Without access settings the bridge accepts unrestricted server registration. See the [bridge access examples](bridge-elixir/deploy/aws-ec2/README.md#choose-who-may-connect).
+
 Deploy only the external bridge:
 
 ```bash

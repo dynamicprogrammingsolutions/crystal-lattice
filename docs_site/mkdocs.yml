@@ -177,7 +177,14 @@ nav:
         - Development: packages/crystal-lattice-control-desktop/development/index.md
     - Services and integrations:
       - Node Tool Host: packages/tool-host-node/index.md
-      - Bridge Service: packages/bridge-elixir/index.md
+      - Bridge Service:
+        - Overview: packages/bridge-elixir/index.md
+        - Connect and Try Locally: packages/bridge-elixir/quickstart.md
+        - Deploy on EC2: packages/bridge-elixir/ec2-bridge-deployment-walkthrough.md
+        - Authentik Setup: packages/bridge-elixir/authentik-deployment.md
+        - Manage Users: packages/bridge-elixir/authentik-users.md
+        - Protocol: packages/bridge-elixir/bridge-protocol.md
+        - Development: packages/bridge-elixir/development/index.md
       - Cloud Orchestrator: packages/cloud-orchestrator/index.md
   - Plugin Development:
     - Start Here: plugin-development/index.md

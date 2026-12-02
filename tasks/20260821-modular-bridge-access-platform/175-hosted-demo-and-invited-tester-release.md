@@ -67,6 +67,13 @@ allowances, quotas, billing, and push delivery are outside this task.
   can be deployed reproducibly behind HTTPS/WSS without an additional Crystal
   account, ownership, entitlement, or grant-service process.
 - [ ] **P1** — Every supported bridge deployment method passes a real integration/E2E through its documented public entry point. Static validation alone is not acceptance. Remove only resources created exclusively for testing.
+- [ ] **P1** — After standalone EC2 automated acceptance and before combined
+  EC2 acceptance, the owner deploys from an undeployed state by following the
+  maintained manual. Required prerequisites and authentication setup are
+  explicit, and deployment usability issues are resolved and retested before
+  proceeding. The manual covers the first administrator and bridge user,
+  direct user creation, invitations, optional self-registration, approval of
+  registered users and disabling access.
 - [ ] **P1** — Global mobile bridge login uses browser Authorization Code + PKCE and a native callback before server selection.
 
 - [ ] **P1** — The existing
@@ -296,7 +303,7 @@ together; SDK and server credential work can use the same issuer fixtures.
      short-lived tokens to `BridgeClient`.
    - Reconnect or reauthenticate registration before access-token expiry.
 
-**Stage B — Client login and deployment readiness (current).** Steps 6 and 7
+**Stage B — Client login and deployment readiness.** Steps 6 and 7
 share auth states and errors, but neither client owns the other's credentials.
 Complete real local login verification alongside step 8, documentation and the
 local part of step 10. No remote or provider-owner approval is needed for those
@@ -356,7 +363,7 @@ operator commands only after exercising the corresponding guide.
      Fargate, header forwarding and account-specific cache behavior. Prepare
      rollback/recovery and verify test resource ownership.
 
-**Stage C — Prove all deployment methods.** Local rows may run independently.
+**Stage C — Prove all deployment methods (current).** Local rows may run independently.
 **Human checkpoint before remote tests:** present account/host, region, exact
 build/up/test/down commands and effects, unique names, spend/time ceiling and
 stop conditions. Request approval as soon as these are known; unrelated local
@@ -375,6 +382,51 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
    Start live AWS acceptance with standalone EC2/CloudFront. Record revision,
    invocation, endpoint, evidence and cleanup per row; fix the guide/product
    and rerun failures. The required rows are:
+
+   **Execution order within step 9**
+
+   1. **9.1 — Standalone EC2 automated acceptance.** Follow the guide from a
+      fresh build, verify static-token pairing and hosted OIDC through the
+      public endpoint, and exercise headers, account isolation and restart.
+      The first static-token run described below is one part of this acceptance.
+   2. **9.2 — Human checkpoint: standalone EC2 manual deployment.** After
+      approved cleanup of the automated run, the owner starts with no deployed
+      resources for this walkthrough and no saved deployment state or shell
+      variables from earlier runs. Existing AWS credentials and installed
+      prerequisites may remain, but the manual must name them. The owner
+      follows the maintained standalone EC2 guide, including its linked
+      Authentik setup, from build and deployment through login, owned-server
+      connection and documented cleanup. Any chosen external issuer prerequisite
+      must be explicit; an agent-prepared issuer, image, account, secret, domain
+      or certificate cannot silently substitute for a documented setup step.
+      Record the starting inventory and each resource created so cleanup
+      remains restricted to this walkthrough.
+
+      Evaluate the actual operator experience: command count and complexity,
+      the number and length of environment variables, repeated values,
+      discoverability of required settings, secret entry, outputs, progress,
+      errors and recovery. Capture needed assistance and undocumented steps.
+      Simplify scripts/configuration and the manual where this reveals
+      friction, run affected automated checks, then have the owner repeat the
+      affected steps. Keep the checkpoint incomplete until the owner confirms
+      the deployment and guide are usable. Block the subsequent combined EC2
+      and Fargate live acceptance runs until this checkpoint passes. Local
+      preparation and Ireland tooling work may continue alongside it.
+      The handoff manual must explain initial `akadmin` access, creating the
+      first regular bridge user, invitation enrollment, enabling optional
+      self-registration without automatically granting bridge access, group
+      approval of registered users, and suspension/revocation. Use local
+      passwords first; social-provider setup remains in step 12.
+   3. **9.3 — Combined EC2 automated acceptance.** Follow the combined guide
+      and verify both services and the authenticated bridge connection.
+   4. **9.4 — Secure Fargate automated acceptance.** Verify the generated
+      endpoint, hosted authentication, custom domain and stop/start recovery.
+   5. **9.5 — Public-task Fargate automated acceptance.** Verify compatibility
+      with disposable data and no real credentials.
+   6. **9.6 — Finish the matrix.** Complete local Compose, Authentik Compose
+      and isolated generic remote Docker rows. Independent local checks and
+      deployment-tool preparation may run earlier. All rows must pass before
+      the Ireland production deployment.
 
    | Deployment method | Required acceptance beyond the common registration → proxy check |
    |---|---|
@@ -536,6 +588,165 @@ parallel with steps 8–9. Do not deploy until all required matrix rows pass.
   embedding Authentik state into the bridge, replacing the existing Ireland
   bridge, or using the CloudFormation test stack as the initial demo service.
 
+#### First live EC2 run and cleanup approval
+
+Step 9 begins in account `874087778966`, region `eu-west-1`, with standalone EC2/CloudFront and static server-token pairing. Budget estimate under USD 2 for a two-hour test. Proposed spend ceiling USD 5. Stop creating resources at the first failed prerequisite, at 90 minutes of active testing or at a projected USD 5. Reserve the last 30 minutes for teardown and continue monitoring stack deletion through completion. A billing estimate is advisory. Capture stack events, runtime IDs, descriptor and test results without credentials. Hosted OIDC, combined EC2, Fargate and the Ireland deployment have separate acceptance rows.
+
+Run from the repo root in Bash, using private, fresh local deployment state. Before creating anything, confirm the account, region and absence of all three named stacks, bucket, secret and repository. Record successful creations in order. A permission error or an existing name stops this run. For a partial deployment, clean up only resources confirmed as created by this invocation.
+
+```bash
+set -euo pipefail
+export AWS_REGION=eu-west-1 ALLOW_AWS_DEPLOY=1 BRIDGE_AWS_PURPOSE=task175-test
+S=cl175-ec2-r1
+B=cl175-ec2-r1-874087778966-eu-west-1
+D=bridge-elixir/deploy/aws-ec2
+export BRIDGE_SOURCE_BUCKET="$B" BRIDGE_AUTH_MODE=static_server_token BRIDGE_PAIRING_MODE=required
+export BRIDGE_AWS_EC2_STATE_DIR="$(mktemp -d)"
+aws s3api create-bucket --bucket "$B" --create-bucket-configuration LocationConstraint=eu-west-1
+export BRIDGE_E2E_SERVER_TOKEN="$(openssl rand -hex 32)"
+BRIDGE_SERVER_TOKEN_SECRET_ARN=$(printf %s "$BRIDGE_E2E_SERVER_TOKEN" | aws secretsmanager create-secret --name "$S/server" --secret-string file:///dev/stdin --query ARN --output text)
+export BRIDGE_SERVER_TOKEN_SECRET_ARN
+"$D/build.sh" --stack-name "$S" --region "$AWS_REGION"
+result=$("$D/up.sh" --stack-name "$S" --region "$AWS_REGION" --json)
+BRIDGE_E2E_URL=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["bridgeWebSocketUrl"])' <<<"$result")
+instance=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["instanceId"])' <<<"$result")
+export BRIDGE_E2E_URL BRIDGE_E2E_MODE=external
+npm --workspace @crystal-lattice/frontend-sdk run integration:bridge -- -t 'supports HTTP-only large JSON'
+aws ec2 reboot-instances --instance-ids "$instance"
+# Wait for the test instance to boot and its CloudFront /health to recover, then repeat.
+npm --workspace @crystal-lattice/frontend-sdk run integration:bridge -- -t 'supports HTTP-only large JSON'
+```
+
+Teardown removes the test runtime, edge, builder/log group, its image repository, the single source object, its dedicated empty bucket and its generated registration secret. Verify the IDs and ownership against this run immediately before deletion and inspect the inventory again afterward.
+
+```bash
+"$D/down.sh" --stack-name "$S" --region "$AWS_REGION"
+aws cloudformation delete-stack --stack-name "$S-builder"
+aws cloudformation wait stack-delete-complete --stack-name "$S-builder"
+aws ecr delete-repository --repository-name "$S/bridge" --force
+aws s3api delete-object --bucket "$B" --key "$S/bridge-source.tar.gz"
+aws s3api delete-bucket --bucket "$B"
+aws secretsmanager delete-secret --secret-id "$BRIDGE_SERVER_TOKEN_SECRET_ARN" --force-delete-without-recovery
+```
+
+This runbook covers the first automated static-token run in step 9.1.
+Complete its hosted OIDC checks before handing off step 9.2. The human
+walkthrough uses the maintained deployment manual and fresh test-owned
+resources; it does not depend on these temporary shell variables or state.
+Agree its resource names, costs and exact cleanup operations before it starts.
+
+#### Supplemental hosted OIDC run and cleanup approval
+
+Status: Pending owner approval. The first run's exact approval covers only
+the static-token stack. The fresh manual additionally needs an identity
+provider: bridge CloudFormation did not provision one. A candidate helper
+now deploys the committed Authentik Compose services on a separate dedicated
+EC2 host, with generated secrets and a generated HTTPS CloudFront hostname.
+It preserves the selected single-host Compose design for the later Ireland
+demo. It is not deployed or live-accepted yet.
+
+Proposed supplemental run: account `874087778966`, region `eu-west-1`, name
+`cl175-oidc-r1`, dedicated source bucket
+`cl175-oidc-r1-874087778966-eu-west-1`. The four named stacks are
+`cl175-oidc-r1-authentik`, `cl175-oidc-r1-builder`,
+`cl175-oidc-r1-origin`, and `cl175-oidc-r1-edge`; the ECR repository is
+`cl175-oidc-r1/bridge`. The Authentik host defaults to `t3.medium`; the bridge
+uses `t3.micro`. Both use generated CloudFront endpoints, separate VPCs and
+CloudFront-only origin ingress. The Authentik stack creates four private
+Secrets Manager values and a 24 GB root disk containing disposable users/data.
+No custom DNS, production host, social provider or existing identity instance
+is used.
+
+Authorize a separate two-hour run with a projected USD 5 ceiling; this is a
+test budget, not a billing guarantee. Stop new operations on the first failed
+prerequisite, at 90 minutes of active testing or at the projected ceiling,
+then complete approved teardown. Verify the account and all names are unused
+before creation. Record successful creations and physical resource IDs,
+including the stack-generated secrets. If a partial operation fails, delete
+only positively identified resources created by this invocation.
+
+Run the following from the repository root in Bash. Runtime instance IDs are
+obtained only from these named test stacks; record/compare boot identities
+through read-only SSM before and after the approved reboot. Public health
+recovery alone is not evidence that a reboot occurred.
+
+```bash
+set -euo pipefail
+umask 077
+export AWS_REGION=eu-west-1 ALLOW_AWS_DEPLOY=1 BRIDGE_AWS_PURPOSE=task175-test
+S=cl175-oidc-r1
+B=cl175-oidc-r1-874087778966-eu-west-1
+D=bridge-elixir/deploy/aws-ec2
+A=bridge-elixir/deploy/authentik/aws/deploy.sh
+run_dir=$(mktemp -d)
+export BRIDGE_SOURCE_BUCKET="$B" BRIDGE_AWS_EC2_STATE_DIR="$run_dir/state"
+aws s3api create-bucket --bucket "$B" --create-bucket-configuration LocationConstraint=eu-west-1
+"$A" up --stack-name "$S" --region "$AWS_REGION"
+auth_url=$(aws cloudformation describe-stacks --stack-name "$S-authentik" --query "Stacks[0].Outputs[?OutputKey=='AuthentikUrl'].OutputValue | [0]" --output text)
+export BRIDGE_OIDC_ISSUER=$(aws cloudformation describe-stacks --stack-name "$S-authentik" --query "Stacks[0].Outputs[?OutputKey=='OidcIssuer'].OutputValue | [0]" --output text)
+export BRIDGE_AUTH_MODE=oidc BRIDGE_PAIRING_MODE=disabled
+export BRIDGE_OIDC_CLIENT_ID=crystal-bridge-public BRIDGE_OIDC_AUDIENCE=crystal-bridge-public
+"$D/build.sh" --stack-name "$S" --region "$AWS_REGION"
+result=$("$D/up.sh" --stack-name "$S" --region "$AWS_REGION" --json)
+export BRIDGE_E2E_URL=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["bridgeWebSocketUrl"])' <<<"$result")
+bridge_instance=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["instanceId"])' <<<"$result")
+auth_instance=$(aws cloudformation describe-stacks --stack-name "$S-authentik" --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue | [0]" --output text)
+"$A" admin-token --stack-name "$S" --region "$AWS_REGION" > "$run_dir/admin-token"
+python3 bridge-elixir/deploy/tests/authentik-accounts.py prepare --url "$auth_url" --admin-token-file "$run_dir/admin-token" --directory "$run_dir/accounts"
+export BRIDGE_HOSTED_AUTH_TOKEN_FILE="$run_dir/accounts/tokens.json"
+npm --workspace @crystal-lattice/frontend-sdk run integration:bridge:hosted-auth
+aws ec2 reboot-instances --instance-ids "$bridge_instance" "$auth_instance"
+aws ec2 wait instance-status-ok --instance-ids "$bridge_instance" "$auth_instance"
+wait_health() {
+  for attempt in $(seq 1 90); do
+    if curl --connect-timeout 5 --max-time 10 -fsS "$1" >/dev/null; then return 0; fi
+    sleep 10
+  done
+  return 1
+}
+wait_health "$auth_url/-/health/live/"
+bridge_base="${BRIDGE_E2E_URL/wss:/https:}"
+bridge_base="${bridge_base%/ws/websocket}"
+wait_health "$bridge_base/health"
+python3 bridge-elixir/deploy/tests/authentik-accounts.py refresh --url "$auth_url" --admin-token-file "$run_dir/admin-token" --directory "$run_dir/accounts"
+npm --workspace @crystal-lattice/frontend-sdk run integration:bridge:hosted-auth
+```
+
+Acceptance crosses the actual hosted invitation/enrollment and PKCE endpoints,
+then the production Python bridge adapter and SDK transport. It covers
+one-use invitations, direct user creation, optional self-registration denied
+before membership approval and accepted after it, real two-account grants,
+owned-server discovery/proxying without pairing, and wrong-account rejection.
+The helper's optional registration flow is disposable and does not change the
+default authentication flow. Check descriptor/discovery, forwarded headers,
+caching, secret redaction, issuer persistence and fresh registration after
+the recorded instance restarts. On failure, fix the guide/product and rerun
+within the approved limits rather than weakening checks.
+
+**Approved teardown must include deletion of the disposable Authentik
+database, users, root disk and all four generated secrets**, in addition to
+the bridge runtime and its secrets, CodeBuild/log group, ECR image repository,
+the two source objects and dedicated empty bucket. Inventory tags, source
+object keys and physical IDs immediately before deletion. Leave no test host
+running for the owner's manual test; that checkpoint starts undeployed.
+
+```bash
+python3 bridge-elixir/deploy/tests/authentik-accounts.py cleanup --url "$auth_url" --admin-token-file "$run_dir/admin-token" --directory "$run_dir/accounts"
+"$D/down.sh" --stack-name "$S" --region "$AWS_REGION"
+"$A" down --stack-name "$S" --region "$AWS_REGION"
+aws cloudformation delete-stack --stack-name "$S-builder"
+aws cloudformation wait stack-delete-complete --stack-name "$S-builder"
+aws ecr delete-repository --repository-name "$S/bridge" --force
+aws s3api delete-object --bucket "$B" --key "$S/bridge-source.tar.gz"
+aws s3api delete-object --bucket "$B" --key "$S/authentik-source.tar.gz"
+aws s3api delete-bucket --bucket "$B"
+```
+
+After teardown, verify all four stacks are deleted and no run-owned instance,
+distribution, secret, CodeBuild project/log group, repository or source
+bucket remains. Remove private local administrator/token files; retain only
+sanitized results and the ownership inventory.
+
 ### Implementation decisions and open questions
 
 - Approved: global mobile login exists before server connection and is scoped
@@ -565,6 +776,11 @@ parallel with steps 8–9. Do not deploy until all required matrix rows pass.
   `crystallatice.dev` currently has none. Neither demo hostname currently has
   an A record.
 - Confirmed: use both `crystallattice.dev` demo names on the existing Ireland EC2 instance; all deployment methods require integration/E2E. Cleanup is test-only. Mobile uses browser Authorization Code + PKCE, not device polling.
+- Supplemental approval pending: use the candidate optional CloudFormation
+  Authentik host for the standalone hosted OIDC run and fresh manual. It
+  avoids an undeclared pre-existing identity host or custom-domain setup.
+  The new resource names, costs, restarts and data-deleting cleanup are
+  specified above; the existing static-token approval does not cover them.
 
 ### Documentation
 
@@ -584,6 +800,17 @@ parallel with steps 8–9. Do not deploy until all required matrix rows pass.
   select an authentication profile, generate/protect required tokens, build,
   deploy, read outputs, run the documented smoke/E2E, estimate resources, and
   clean up without hidden local state.
+- Use step 9.2's owner walkthrough to improve the maintained standalone EC2
+  manual and deployment commands. Keep repeated configuration and lengthy
+  environment-variable setup to the minimum needed, make prerequisites
+  explicit, and record owner acceptance after any required usability fixes.
+- Maintain `bridge-elixir/docs/ec2-bridge-deployment-walkthrough.md` as the manual handoff
+  and `bridge-elixir/docs/authentik-users.md` as the first-user, invitation,
+  optional registration and access-approval guide. Link them from the package
+  docs and deployment guides; keep the hosted acceptance status explicit.
+- Keep Authentik setup in `bridge-elixir/docs/authentik-deployment.md`, with
+  the deployment-directory README linking to it. Expose the deployment and
+  user-management guides in the documentation site's Bridge navigation.
 - Add automated documentation/command checks that keep the root README,
   EC2/Fargate READMEs, scripts, parameters, outputs, and package scripts
   synchronized.
@@ -635,13 +862,42 @@ are known. Each test stays open until the tester confirms its outcome.
 - [x] **Step 7:** Implement global mobile bridge PKCE callback follow-up locally.
 - [x] **Step 7:** Verify real local Authentik callback login. The LAN and public-domain human tests are tracked separately.
 - [x] **Human test · after step 7, physical iPhone on local Wi-Fi:** Complete global login against the LAN Authentik/bridge, return to the signed app, and open an owned server session without a pairing code. Retest on the public domains in step 12.
-- [ ] **Step 8:** Harden and test the EC2/Fargate CloudFormation authentication/profile
+- [x] **Step 8:** Harden and test the EC2/Fargate CloudFormation authentication/profile
   parameters, fresh-user smoke path, secret boundary, and deployment docs.
 
 **Stage C — Deployment acceptance**
 
 - [ ] **Owner approval · step 9:** Authorize the named remote test deployments and E2Es after reviewing the account/hosts, commands, cost ceiling and run window.
 - [ ] **Owner approval · step 9, cleanup:** Confirm the exact teardown commands and test-owned targets. This may be approved with the run; shared resources and the Ireland demo are excluded.
+- [x] **Owner approval · step 9.1, static-token run:** Proceed with the named
+  `cl175-ec2-r1` deployment, controlled reboot and recorded test-only cleanup.
+- [ ] **Owner approval · step 9.1, hosted OIDC supplement:** Confirm the named
+  `cl175-oidc-r1` Authentik/bridge run, two-instance reboot and exact teardown
+  above, including the disposable identity database and generated secrets.
+- [ ] **Step 9.1:** Complete standalone EC2 automated static-token and hosted
+  OIDC acceptance, then clean up its test-only resources under approval.
+- [x] **Step 9.1 · static-token live test:** Fresh AWS build/up, public
+  registration/pairing/proxy, missing/wrong-token rejection, controlled EC2
+  reboot, all four external-compatible SDK cases, and secret-output checks.
+- [x] **Step 9.1 · static-token cleanup evidence:** Verify all named stacks,
+  runtime and build resources, secrets and source bucket are removed.
+- [x] **Step 9.1 · hosted-test preparation:** Add the candidate Authentik
+  CloudFormation host and gated real-provider SDK acceptance. Validate
+  invitation, direct creation, PKCE grants, refresh and account isolation on
+  the LAN; live AWS OIDC acceptance remains outstanding.
+- [x] **Step 9.2 · manual preparation:** Draft the fresh-deployment walkthrough,
+  saved OIDC configuration example and first-user/invitation/registration/
+  approval guide. Hosted acceptance remains a prerequisite to the human test.
+- [ ] **Human test · step 9.2, standalone EC2 deployment from the manual:**
+  Owner starts undeployed with fresh deployment state, follows the documented
+  authentication/deployment/connection/cleanup flow, and identifies setup friction.
+- [ ] **Step 9.2 · usability fixes and human acceptance:** Simplify the manual
+  and commands where needed, rerun affected checks and have the owner confirm
+  the corrected steps before subsequent combined EC2/Fargate live tests.
+- [ ] **Step 9.3:** Complete combined EC2 automated acceptance.
+- [ ] **Step 9.4:** Complete secure Fargate automated acceptance.
+- [ ] **Step 9.5:** Complete public-task Fargate automated acceptance.
+- [ ] **Step 9.6:** Complete the remaining deployment-method matrix rows.
 - [ ] **Step 9:** Complete the full real deployment-method matrix, public smoke/E2E,
   status/restart inspection, and explicitly approved test-only cleanup.
 
@@ -675,6 +931,10 @@ are known. Each test stays open until the tester confirms its outcome.
 
 ### Requirement verification
 
+- Manual deployment usability: record the owner's step 9.2 walkthrough from
+  undeployed resources and fresh deployment state, the guide revision, any
+  assistance required, resolved usability issues and explicit acceptance.
+  Leave the requirement incomplete until the owner confirms the corrected flow.
 - Authentication discovery requirements: an unconfigured production mobile
   build starts from its default bridge URL, reads the real public descriptor,
   offers global login before server selection, and keeps additional bridges
@@ -855,3 +1115,82 @@ are known. Each test stays open until the tester confirms its outcome.
   The owner subsequently confirmed repeated interactive sign-in works on the
   physical iPhone. This completes the Step 7 LAN acceptance. The hosted
   desktop, iOS and Android walkthrough remains scheduled for Step 12.
+
+- Step 8 verified all 11 deployment templates using AWS `validate-template` in `eu-west-1`. `cfn-lint` reported zero errors and seven warnings (three optional ARN defaults, three redundant substitutions, one unused stack-name parameter). A fresh sparse checkout with the candidate deployment changes passed the image archive and shell contract tests. The recording CLI exercised both EC2 build/up/verify/down paths and Fargate credential restrictions and saved-profile restart. A real local Elixir container, Python server and SDK passed external-mode registration, six-digit pairing and HTTP-only JSON/binary proxying with a disposable static token. Live stack behavior and hosted OIDC remain in Step 9.
+
+- Step 9.1, December 1, 2026: real AWS standalone static-token acceptance
+  passed in account `874087778966`, `eu-west-1`, using image inputs from
+  `5bc15e66` and the candidate deployment scripts. The fresh
+  `cl175-ec2-r1` CodeBuild/ECR build and origin/edge `up.sh` completed. The
+  public CloudFront path passed Python registration, six-digit pairing and
+  JSON/binary proxying. Missing and incorrect registration tokens were
+  rejected. A controlled reboot of `i-081f2cb142f0a7d3a` was verified by a
+  changed boot ID plus healthy origin/public endpoints. All four
+  external-compatible SDK cases then passed; the suite's self-managed
+  bridge-restart case was intentionally not run in external mode and is not
+  counted as coverage. This run's separate EC2 reboot is the restart evidence.
+  Raw registration credentials were absent from build/deploy/test output,
+  CloudFormation output and instance user data; signing parameters were masked.
+- Static-token cleanup is verified: `cl175-ec2-r1-origin`, `-edge` and
+  `-builder` report `DELETE_COMPLETE`, the instance is terminated, and
+  post-cleanup inventory found no run-owned CloudFront distribution,
+  registration/runtime secrets (including planned deletions), repository,
+  source bucket, CodeBuild project or log group. No Ireland host or
+  production DNS was accessed. The local private registration token was removed.
+- CloudFront's control-plane provisioning took about 35 minutes in this run
+  after distribution creation, although public health and proxying worked
+  earlier. The manual now explains that responding endpoints do not replace
+  successful `up.sh` completion and provides a separate status command.
+- Fresh hosted-login preparation exposed a missing operator prerequisite:
+  the bridge CloudFormation path did not install its identity provider.
+  Added a candidate optional `deploy/authentik/aws/` helper/template running
+  the existing committed Compose services on a dedicated EC2 host with
+  generated CloudFront HTTPS and Secrets Manager values. AWS
+  `validate-template`, `cfn-lint`, bootstrap Bash/Python parsing and the
+  recording-CLI lifecycle/secret-output contracts passed. No instance from
+  this new template has been created. The supplemental named AWS run,
+  restarts and data-deleting cleanup above await owner approval; hosted
+  OIDC and the owner manual checkpoint remain incomplete. The candidate helper
+  covers fresh installation/restart; existing-host profile/image upgrades
+  are not implemented or claimed by the manual.
+- The new real-provider fixture and gated SDK test were enabled and passed
+  over verified LAN HTTPS against the existing Authentik/bridge. Public HTTP
+  flow/API checks proved invitation enrollment and single-use rejection,
+  direct user creation, separate self-registration denied bridge authorization
+  before group approval and allowed after approval, two real PKCE grants,
+  refresh-token rotation, Python registration, owned-server SDK discovery/
+  proxying and wrong-account rejection. The denial page is Authentik's normal
+  HTTP-200 permission-denied page; the fixture explicitly recognizes it
+  instead of treating arbitrary missing redirects as a successful denial.
+  These are real issuer/backend/SDK checks on the LAN, not AWS deployment or
+  native/browser UI acceptance. All disposable accounts, invitations and
+  separate registration flows/stages were removed; the default login and
+  existing Step 7 users were preserved.
+- The scoped new SDK integration consumer and its real harness imports
+  type-check successfully. Whole-package TypeScript checking still fails in
+  unchanged test mocks, including `restBackend.idempotency.test.ts`; it is not
+  reported as passing. Walkthrough/user-guide links and Compose configuration
+  were checked. The manual and user guide cover bootstrap administrator,
+  first user, invitations, optional registration, group approval and
+  suspension. The new CloudFormation recipe is explicitly marked as awaiting
+  live acceptance.
+
+- User-documentation review: the package README now starts with audience/
+  deployment choices and a single-node Compose v2 example. Native Elixir
+  setup and test ownership remain in development docs; protocol modes and
+  account/connection headers live in the protocol reference, whose obsolete
+  legacy-default claim was corrected. The EC2 walkthrough now describes
+  deployment, user login, maintenance/troubleshooting and optional removal,
+  without task IDs, Ireland-specific resources or human-acceptance reporting.
+  The acceptance procedure remains in step 9.2 above.
+- Authentik setup now lives in
+  `bridge-elixir/docs/authentik-deployment.md` so package publication includes
+  it; `deploy/authentik/README.md` is a compatibility entry point. The site
+  navigation exposes the bridge overview, quickstart, EC2 guide, Authentik
+  setup, user management, protocol and development pages. Source links/
+  anchors and actual package-doc preparation were checked; all 17 existing
+  preparation tests passed. Compose v2 option/configuration checks passed.
+  The guides also explain existing project-profile URL precedence and
+  validate real Compose settings without printing secrets. AWS-hosted OIDC
+  remains explicitly preview/unverified; the supplemental approval and
+  subsequent human deployment acceptance have not been completed.

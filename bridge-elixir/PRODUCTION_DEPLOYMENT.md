@@ -8,7 +8,7 @@ It focuses on:
 - Multi-node clustered deployments with HAProxy
 - Where and how to terminate TLS
 
-Internal TLS directly in the Elixir app is **not** enabled by default. At the end
+Internal TLS directly in the Elixir app is **not implemented**. At the end
 of this document there is a short section describing what would need to be changed
 if you decide to add it later.
 
@@ -108,7 +108,7 @@ For current protocol details and environment defaults, see
 [`docs/bridge-protocol.md`](docs/bridge-protocol.md).
 
 The recommended single-host Authentik composition is documented under
-[`deploy/authentik/`](deploy/authentik/README.md).
+[Authentik deployment](docs/authentik-deployment.md).
 
 ### TLS-related variables (for future internal TLS)
 
@@ -119,7 +119,7 @@ read by the current bridge:
 - `TLS_CERT_PATH` – path to a certificate file inside the container.
 - `TLS_KEY_PATH` – path to the private key file inside the container.
 
-See [Section 7](#7-future-adding-internal-tls) for what would need to change in
+See [Section 7](#7-future-adding-internal-tls-not-implemented-yet) for what would need to change in
 the code base to support these.
 
 ---
