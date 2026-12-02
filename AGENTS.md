@@ -370,34 +370,11 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 Treat applicable tests, type hints, and documentation updates as part of
 “done” for substantive changes.
 
-## Long-running work and waiting
+## Waiting
 
-- Start safe, authorized commands expected to take longer than 10 minutes in
-  the background, and keep a process ID, log, or other status mechanism.
-- Continue independent in-scope work while background commands run. Use
-  waiting intervals only when completion blocks the remaining work.
-- Monitor at intervals of up to 10 minutes. Limit waiting-only work to two
-  hours or 12 wait calls.
-- Read the current time at the start of commands whose behavior depends on it.
-
-For example, start a long-running command and continue other work:
-
-```bash
-nohup <command> > /tmp/<task-name>.log 2>&1 < /dev/null &
-pid=$!
-```
-
-Check it later:
-
-```bash
-date -u
-kill -0 "$pid" && tail -n 50 /tmp/<task-name>.log
-```
-
-For a scheduled wait, calculate from the current time read by that command:
-
-```bash
-now=$(date -u +%s)
-(( now < target_epoch )) &&
-  sleep $(( target_epoch - now < 600 ? target_epoch - now : 600 ))
-```
+- When a command or external operation is still running and the next useful action depends on it, wait with a tool call instead of using model time to reason or repeatedly check status.
+- When `exec_command` returns a running session, the next call should normally be `write_stdin` with an empty `chars` value and `yield_time_ms: 300000`. This waits up to five minutes and returns early if the command completes.
+- If the command is still running, immediately repeat the same wait. Do not choose a shorter interval or report unchanged checkpoints unless the user or an operational requirement needs a faster reaction.
+- These direct tool waits are exempt from the general guidance to avoid blocking calls longer than 60 seconds.
+- For a condition without a running tool session, wait and check in one command, for example: `date -u && sleep 600 && <status-command>`.
+- Limit waiting-only work to two hours or 12 wait calls.
