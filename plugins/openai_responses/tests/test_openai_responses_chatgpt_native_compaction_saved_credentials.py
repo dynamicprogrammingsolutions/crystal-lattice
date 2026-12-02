@@ -126,7 +126,7 @@ class _RecordedCompactionTransport(CancellableAsyncOpenAIResponsesCompactionTran
         )
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 @pytest.mark.parametrize(
@@ -243,7 +243,7 @@ def test_openai_responses_chatgpt_saved_login_native_compaction(
     )
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_automatic_compaction() -> None:

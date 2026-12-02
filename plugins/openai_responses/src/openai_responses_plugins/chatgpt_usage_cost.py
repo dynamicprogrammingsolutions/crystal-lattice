@@ -14,9 +14,15 @@ maintainer scripts in ``scripts/`` are thin CLI wrappers around these helpers.
 Correction model
 ----------------
 
-* Cached-read tokens use the journal's ``estimated_cached_tokens``. When the
-  previous request of the same session is older than ``cache_gap_minutes``,
-  the cached tokens are treated as expired and set to ``0``.
+* Cached-read tokens use the backend-reported
+  ``usage.input_tokens_details.cached_tokens`` whenever the journal record
+  carries it; that counter is what the prompt cache actually served and is
+  trusted as is. Only records without it fall back to the journal-time
+  ``estimated_cached_tokens`` (the previous request's input size), and for
+  those the estimate is treated as expired and set to ``0`` when the previous
+  request of the same session is older than ``cache_gap_minutes``. The
+  ``cached_tokens_source`` column records which of ``backend``, ``estimated``,
+  or ``none`` applied.
 * ChatGPT-backed usage never reports ``cache_write_tokens``. With
   ``cache_write_model="non_cached_input"`` the non-cached input tokens of
   requests with at least ``cache_write_min_tokens`` input tokens are modeled
@@ -84,6 +90,7 @@ REQUEST_CSV_COLUMNS: Tuple[str, ...] = (
     "cached_tokens_journal",
     "estimated_cached_tokens_journal",
     "cached_tokens_backend_reported",
+    "cached_tokens_source",
     "cache_write_tokens_reported",
     "cache_gap_minutes",
     "cache_gap_rule_applied",
@@ -443,18 +450,20 @@ def build_request_rows(
         timestamp = parse_timestamp(record.get("timestamp"))
         model = str(record.get("model") or "")
         usage = record.get("usage") if isinstance(record.get("usage"), dict) else {}
-        details = (
-            usage.get("input_tokens_details")
-            if isinstance(usage.get("input_tokens_details"), dict)
-            else {}
-        )
+        raw_details = usage.get("input_tokens_details")
+        details: Dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
 
         input_tokens = max(0, _int(record.get("input_tokens")))
         output_tokens = max(0, _int(record.get("output_tokens")))
         reasoning_tokens = max(0, _int(record.get("reasoning_tokens")))
         journal_cached = record.get("cached_tokens")
         journal_estimated = record.get("estimated_cached_tokens")
-        backend_cached = _int(details.get("cached_tokens"))
+        backend_cached: Optional[int] = (
+            max(0, _int(details.get("cached_tokens")))
+            if isinstance(details.get("cached_tokens"), (int, float))
+            and not isinstance(details.get("cached_tokens"), bool)
+            else None
+        )
         reported_cache_write = max(
             0,
             _int(details.get("cache_write_tokens"))
@@ -474,7 +483,18 @@ def build_request_rows(
                 gap_minutes = round((timestamp - previous).total_seconds() / 60.0, 3)
             last_seen_by_session[session_id] = timestamp
         rule_applied = gap_minutes is not None and gap_minutes > cache_gap_minutes
-        corrected_cached = 0 if rule_applied else _int(journal_estimated)
+        if backend_cached is not None:
+            # Backend-reported cache hits are the ground truth; the gap rule
+            # only guards the journal-time estimate used as the fallback.
+            corrected_cached = backend_cached
+            cached_source = "backend"
+            rule_applied = False
+        elif journal_estimated is not None:
+            corrected_cached = 0 if rule_applied else _int(journal_estimated)
+            cached_source = "estimated"
+        else:
+            corrected_cached = 0
+            cached_source = "none"
         corrected_cached = max(0, min(corrected_cached, input_tokens))
 
         if (
@@ -586,7 +606,8 @@ def build_request_rows(
                 "estimated_cached_tokens_journal": _fmt_number(
                     _number(journal_estimated)
                 ),
-                "cached_tokens_backend_reported": backend_cached,
+                "cached_tokens_backend_reported": backend_cached or 0,
+                "cached_tokens_source": cached_source,
                 "cache_write_tokens_reported": reported_cache_write,
                 "cache_gap_minutes": gap_minutes,
                 "cache_gap_rule_applied": rule_applied,

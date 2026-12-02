@@ -240,7 +240,7 @@ expired as not run, with the exact reason):
 ```bash
 pytest plugins/openai_responses/tests -m 'integration and api and not slow_integration and openai' -q
 CHATGPT_TEST_STATE_DIR="$HOME/.crystal" \
-  pytest plugins/openai_responses/tests -m 'manual_integration and integration and openai' -q
+  pytest plugins/openai_responses/tests -m 'saved_credentials and integration and openai' -q
 ```
 
 Never print access tokens, refresh tokens, id tokens, account ids, or emails.
@@ -250,7 +250,7 @@ Reporting conventions learned in the 2026-11 update:
 - A hosted-API run can fail wholesale with `429 credit_balance_exhausted`
   (no credits on the key). That is a quota gate, not a code failure: report
   the slice as not run with that exact reason instead of counting red tests.
-- `test_openai_responses_chatgpt_usage_manual_integration.py` fails
+- `test_openai_responses_chatgpt_usage_saved_credentials.py` fails
   collection in a dev venv unless the `cost-tracking` plugin package is
   installed (`pip install -e plugins/cost-tracking`); exclude it or install
   the plugin, and say which happened.

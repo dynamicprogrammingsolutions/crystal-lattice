@@ -119,6 +119,28 @@ _PDF_ATTACHMENT_TYPES = ["pdf"]
 _COMPACTION_ITEM_TYPES = {"compaction", "compaction_summary"}
 
 
+def _record_transport_event(state: Dict[str, Any], event: Dict[str, Any]) -> None:
+    """Record a transport-level fact (retry, failure) for diagnostics.
+
+    Stored in place on ``state["request"]["transport_events"]``: the request
+    dict is shared through the shallow state copies the stream pipeline makes,
+    so extensions see the events in ``finalize``. They never become content.
+    The list append is atomic, so the worker thread may record while the
+    consumer thread reads.
+    """
+    if not isinstance(state, dict):
+        return
+    request = state.get("request")
+    if not isinstance(request, dict):
+        request = {}
+        state["request"] = request
+    events = request.get("transport_events")
+    if not isinstance(events, list):
+        events = []
+        request["transport_events"] = events
+    events.append(dict(event))
+
+
 @dataclass
 class _InflightRequest:
     cancelled: threading.Event = field(default_factory=threading.Event)
@@ -317,9 +339,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
             if not configured_auth_modes:
                 show_auth_mode = False
             allowed_auth_modes = {
-                value
-                for value in configured_auth_modes
-                if isinstance(value, str)
+                value for value in configured_auth_modes if isinstance(value, str)
             }
             filtered = [
                 option
@@ -362,39 +382,39 @@ class OpenAIResponsesProvider(ProviderPlugin):
         if show_auth_mode:
             elements.append(
                 {
-                "ui_type": "config",
-                "type": "select",
-                "key": "auth_mode",
-                "label": "OpenAI auth mode",
-                "options": auth_mode_options,
-                "default": "api",
+                    "ui_type": "config",
+                    "type": "select",
+                    "key": "auth_mode",
+                    "label": "OpenAI auth mode",
+                    "options": auth_mode_options,
+                    "default": "api",
                 }
             )
         elements.extend(
             [
-            {
-                "ui_type": "config",
-                "type": "checkbox",
-                "key": "enable_terminal_error_retries",
-                "label": "Retry on terminal stream errors",
-            },
-            {
-                "ui_type": "config",
-                "type": "number",
-                "key": "terminal_error_max_retries",
-                "label": "Terminal error max retries",
-            },
-            {
-                "ui_type": "composer_attachment",
-                "key": "openai_responses:attachment:image",
-                "attachment_type": "image",
-                "attachment_action_plugin": "openai_responses_attachments",
-                "supports_url": True,
-                "supported_file_types": _IMAGE_ATTACHMENT_TYPES,
-                "display_placement": "below",
-                "label": "Image",
-                "icon": "image",
-            },
+                {
+                    "ui_type": "config",
+                    "type": "checkbox",
+                    "key": "enable_terminal_error_retries",
+                    "label": "Retry on terminal stream errors",
+                },
+                {
+                    "ui_type": "config",
+                    "type": "number",
+                    "key": "terminal_error_max_retries",
+                    "label": "Terminal error max retries",
+                },
+                {
+                    "ui_type": "composer_attachment",
+                    "key": "openai_responses:attachment:image",
+                    "attachment_type": "image",
+                    "attachment_action_plugin": "openai_responses_attachments",
+                    "supports_url": True,
+                    "supported_file_types": _IMAGE_ATTACHMENT_TYPES,
+                    "display_placement": "below",
+                    "label": "Image",
+                    "icon": "image",
+                },
             ]
         )
         return elements
@@ -2239,11 +2259,24 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
         if event_type == "error":
             message = (
-                event.get("message")
-                if isinstance(event.get("message"), str)
-                else "unknown error"
+                event.get("message") if isinstance(event.get("message"), str) else None
             )
             code = event.get("code") if isinstance(event.get("code"), str) else None
+            if message is None and code is None:
+                # The ChatGPT backend sometimes emits a bare ``error`` event
+                # (observed for an over-long gpt-6.1-sol request). Keep the
+                # remaining fields so the cause stays diagnosable.
+                extra = {key: value for key, value in event.items() if key != "type"}
+                extra_text = json.dumps(extra, default=str)[:500]
+                message = (
+                    f"unknown error (event fields: {extra_text})"
+                    if extra
+                    else "unknown error (no message or code in the error event)"
+                )
+                log.warning(
+                    "openai_responses_terminal_error_event_without_message",
+                    error_event=extra_text,
+                )
             details = f" code={code}" if code else ""
             return f"OpenAI Responses stream failed: terminal event error{details}: {message}"
 
@@ -2488,6 +2521,14 @@ class OpenAIResponsesProvider(ProviderPlugin):
                             action="call_api",
                             attempt=1,
                         )
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "attachment_upload",
+                                "attempt": 2,
+                            },
+                        )
                         sdk_response = local_request_client.responses.create(  # type: ignore[union-attr]
                             **{**payload, "input": retry_input_items, "stream": False},
                             extra_headers=extra_headers,
@@ -2619,6 +2660,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
         input_items = [self._sanitize_input_item(item) for item in request_history]
         runtime = self._register_inflight(request_id)
         results: queue.Queue[Tuple[str, Any]] = queue.Queue()
+        wire_attempt = 0
 
         def _close_candidate(candidate: Any) -> None:
             close = getattr(candidate, "close", None)
@@ -2626,6 +2668,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 close()
 
         def _worker() -> None:
+            nonlocal wire_attempt
             local_request_client = request_client
             runtime.add_closer(
                 lambda candidate=local_request_client: _close_candidate(candidate)
@@ -2700,6 +2743,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 while True:
                     if runtime.cancelled.is_set():
                         raise ProviderRequestCancelled(request_id)
+                    wire_attempt += 1
                     responses_resource = getattr(
                         local_request_client, "responses", None
                     )
@@ -2760,6 +2804,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                                 action="stream_api",
                                 attempt=1,
                             )
+                            wire_attempt += 1
+                            _record_transport_event(
+                                state,
+                                {
+                                    "kind": "retry",
+                                    "reason": "attachment_upload",
+                                    "attempt": wire_attempt,
+                                },
+                            )
                             if use_raw_streaming:
                                 sdk_stream = raw_stream_resource.create(  # type: ignore[union-attr]
                                     **{
@@ -2782,6 +2835,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                                 )
                         else:
                             if _attempt_chatgpt_auth_recovery(exc):
+                                _record_transport_event(
+                                    state,
+                                    {
+                                        "kind": "retry",
+                                        "reason": "chatgpt_auth_recovery",
+                                        "attempt": wire_attempt,
+                                        "error": str(exc)[:300],
+                                    },
+                                )
                                 continue
                             raise
 
@@ -2877,6 +2939,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                         and not emitted_visible_output
                         and _attempt_chatgpt_auth_recovery(stream_error)
                     ):
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "chatgpt_auth_recovery",
+                                "attempt": wire_attempt,
+                                "error": str(stream_error)[:300],
+                            },
+                        )
                         continue
 
                     if saw_completed:
@@ -2897,6 +2968,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                             attempt=terminal_error_attempts,
                             error=str(stream_error),
                         )
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "terminal_error",
+                                "attempt": wire_attempt,
+                                "error": str(stream_error)[:300],
+                            },
+                        )
                         continue
 
                     should_recover = (
@@ -2915,6 +2995,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                             attempt=recovery_attempts,
                             mode=stream_recovery_mode,
                         )
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "stream_recovery",
+                                "attempt": wire_attempt,
+                                "mode": stream_recovery_mode,
+                            },
+                        )
                         continue
 
                     if stream_error is not None:
@@ -2922,6 +3011,19 @@ class OpenAIResponsesProvider(ProviderPlugin):
                     results.put(("done", None))
                     return
             except Exception as exc:
+                _record_transport_event(
+                    state,
+                    {
+                        "kind": "failed",
+                        "reason": (
+                            "cancelled"
+                            if isinstance(exc, ProviderRequestCancelled)
+                            else "error"
+                        ),
+                        "attempt": wire_attempt,
+                        "error": str(exc)[:300],
+                    },
+                )
                 results.put(("error", exc))
             finally:
                 runtime.done.set()

@@ -287,7 +287,7 @@ def _run_bank_reasoning_flow_chatgpt(
     )
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_reasoning_context_all_turns_reuses_prior_reasoning_gpt_5_6_luna() -> (
@@ -377,7 +377,7 @@ def test_openai_responses_chatgpt_reasoning_context_all_turns_reuses_prior_reaso
     )
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_reasoning_context_current_turn_focus_gpt_5_6_luna() -> (

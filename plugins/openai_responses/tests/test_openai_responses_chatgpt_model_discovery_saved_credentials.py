@@ -65,7 +65,7 @@ def _load_saved_credentials() -> dict[str, object]:
     return payload
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_model_discovery_includes_newest_snapshot_family() -> (

@@ -1,13 +1,15 @@
 """OpenAI Responses request debug log extension.
 
 Opt-in diagnostics for prompt-cache behaviour. Writes one NDJSON record per
-outgoing request and one per response. Message content is never written: every
-prompt component is reduced to a SHA-256 digest and a length, so the log can be
-shared and diffed without leaking conversations.
+request (from the request-only ``prepare_request`` hook, so it reflects the
+final inputs including the rendered system prompt), one record per transport
+event (retry, failure) and one per response. Message content is never
+written: every prompt component is reduced to a SHA-256 digest and a length,
+so the log can be shared and diffed without leaking conversations.
 
-The request record carries a client-side prefix comparison against the previous
-request of the same session (as seen by this process). Joined with the
-backend-reported ``cached_tokens`` on the response record, it separates
+The request record carries a client-side prefix comparison against the
+previous request of the same session (as seen by this process). Joined with
+the backend-reported ``cached_tokens`` on the response record, it separates
 "our prompt prefix changed" from "the backend did not serve the cache".
 """
 
@@ -35,7 +37,10 @@ _PATH_KEY = "request_debug_log_path"
 _KEEP_CONTENT_KEY = "request_debug_log_keep_content"
 _DEFAULT_FILE_NAME = "openai_responses_requests.ndjson"
 _DEBUG_ID_KEY = "_openai_responses_request_debug_id"
-_CLIENT_PREFIX_KEY = "_openai_responses_request_debug_prefix"
+
+# Wire payload keys that are fingerprinted separately (items, tools block,
+# instructions) rather than as scalar parameters.
+_SEPARATE_PAYLOAD_KEYS = frozenset({"input", "tools", "instructions"})
 
 # Scalar payload parameters that are safe to log verbatim; everything else in
 # the payload is logged as a digest plus length.
@@ -55,6 +60,7 @@ _VERBATIM_PARAMS = frozenset(
         "reasoning",
         "text",
         "include",
+        "prompt_cache_options",
         "user",
         "background",
         "top_p",
@@ -63,13 +69,18 @@ _VERBATIM_PARAMS = frozenset(
 )
 
 # Small structured parameters that carry settings rather than content.
-_VERBATIM_STRUCTURED = frozenset({"reasoning", "text", "include"})
+_VERBATIM_STRUCTURED = frozenset(
+    {"reasoning", "text", "include", "prompt_cache_options"}
+)
 
-# In-process memory of the last request fingerprint per session. Extensions are
-# short-lived, so this deliberately lives at module level. It is bounded and
-# only used when the debug log is enabled.
+# In-process memory of the last request fingerprint per session and of the
+# pending request record per debug id. Extensions are short-lived, so this
+# deliberately lives at module level. It is bounded and only used when the
+# debug log is enabled.
 _LAST_BY_SESSION: Dict[str, Dict[str, Any]] = {}
+_PENDING_BY_DEBUG_ID: Dict[str, Dict[str, Any]] = {}
 _LAST_SESSION_LIMIT = 256
+_PENDING_LIMIT = 256
 
 
 def _sha(value: Any) -> str:
@@ -80,9 +91,12 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
 
 
+_RESPONSE_ONLY_FIELDS = frozenset({"_metadata", "id", "status", "namespace", "phase"})
+
+
 def _without_metadata(item: Any) -> Any:
     if isinstance(item, dict):
-        return {k: v for k, v in item.items() if k != "_metadata"}
+        return {k: v for k, v in item.items() if k not in _RESPONSE_ONLY_FIELDS}
     return item
 
 
@@ -208,8 +222,12 @@ def summarize_request_debug_log(path: str | Path) -> Dict[str, Any]:
 
     Returns per-model counts of cache verdicts split by whether the client-side
     prefix was stable (``append_only`` with the same tools, instructions and
-    parameters) or changed. Misses with a stable prefix point at the backend
-    or transport; misses with a changed prefix point at this client.
+    parameters), changed, or this was the first request seen for the session
+    (``first_*``). Misses with a stable prefix point at the backend or
+    transport; misses with a changed prefix point at this client.
+
+    Every wire attempt is a request record; the ``response`` record joins to
+    the last attempt of its ``debug_id``.
     """
     requests: Dict[str, Dict[str, Any]] = {}
     joined: List[Dict[str, Any]] = []
@@ -238,11 +256,13 @@ def summarize_request_debug_log(path: str | Path) -> Dict[str, Any]:
             and not prefix.get("instructions_changed")
             and not prefix.get("params_changed")
         )
+        if prefix.get("kind") == "first":
+            group = "first"
+        else:
+            group = "stable" if stable else "changed"
         verdict = row["response"].get("verdict", "unknown")
         bucket = per_model.setdefault(str(row.get("model")), {})
-        bucket[f"{'stable' if stable else 'changed'}_{verdict}"] = (
-            bucket.get(f"{'stable' if stable else 'changed'}_{verdict}", 0) + 1
-        )
+        bucket[f"{group}_{verdict}"] = bucket.get(f"{group}_{verdict}", 0) + 1
     return {"requests": len(requests), "joined": len(joined), "per_model": per_model}
 
 
@@ -324,86 +344,65 @@ class OpenAIResponsesRequestDebugExtension(ProviderExtensionPlugin):
         self,
         native_messages: List[Dict[str, Any]],
         state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Allocate the debug id for this request; the fingerprint is taken later.
+
+        The inputs are only complete after features ran, so the record is
+        written from ``prepare_request`` instead of here.
+        """
+        if not _truthy(_state_config(state).get(_ENABLE_KEY)):
+            return native_messages, state
+        debug_id = _new_debug_id()
+        session_id = _context_session_id(context) or session_id_from_state(state) or ""
+        _remember_pending(debug_id, {"session_id": session_id or None, "attempts": 0})
+        return native_messages, {**state, _DEBUG_ID_KEY: debug_id}
+
+    def prepare_request(
+        self,
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Fingerprint the final inputs and append the ``request`` record."""
         config = _state_config(state)
         if not _truthy(config.get(_ENABLE_KEY)):
             return native_messages, state
-
-        raw_request = state.get("request") if isinstance(state, dict) else None
-        request = raw_request if isinstance(raw_request, dict) else {}
-        payload = dict(request.get("payload") or {})
-        keep_content = _truthy(config.get(_KEEP_CONTENT_KEY))
-        session_id = session_id_from_state(state) or ""
-        debug_id = f"req_{int(time.time() * 1000)}_{os.urandom(3).hex()}"
-
-        items = [_item_digest(item, keep_content) for item in native_messages]
-        instructions = _digest_block(request.get("instructions"), keep_content)
-        tools = _digest_block(payload.get("tools"), keep_content)
-        tools["names"] = _tool_names(payload.get("tools"))
-        params = _param_digests(payload, keep_content)
-
-        previous = _LAST_BY_SESSION.get(session_id) if session_id else None
-        prefix = _compare_prefix(items, previous["items"] if previous else None)
-        if previous is not None:
-            prefix["tools_changed"] = tools["sha"] != previous["tools_sha"]
-            prefix["instructions_changed"] = (
-                instructions["sha"] != previous["instructions_sha"]
-            )
-            prefix["params_changed"] = sorted(
-                key
-                for key in set(params) | set(previous["params"])
-                if key != "tools" and params.get(key) != previous["params"].get(key)
-            )
-            prefix["prev_debug_id"] = previous["debug_id"]
-            prefix["prev_ts"] = previous["ts"]
-        else:
-            prefix["tools_changed"] = None
-            prefix["instructions_changed"] = None
-            prefix["params_changed"] = []
-            prefix["prev_debug_id"] = None
-            prefix["prev_ts"] = None
-
-        record = {
-            "event": "request",
-            "ts": time.time(),
-            "debug_id": debug_id,
-            "session_id": session_id,
-            "working_directory": config.get("working_directory"),
-            "model": payload.get("model") or config.get("model"),
-            "auth_mode": config.get("_openai_responses_effective_auth_mode")
-            or config.get("auth_mode"),
-            "n_items": len(items),
-            "items": items,
-            "instructions": instructions,
-            "tools": tools,
-            "params": params,
-            "prefix": prefix,
-        }
+        debug_id = state.get(_DEBUG_ID_KEY)
+        debug_id = debug_id if isinstance(debug_id, str) else _new_debug_id()
+        session_id = (
+            _context_session_id(context)
+            or session_id_from_state(state)
+            or _PENDING_BY_DEBUG_ID.get(debug_id, {}).get("session_id")
+            or ""
+        )
+        fingerprint = _request_fingerprint(
+            native_messages, state, session_id=session_id
+        )
+        fingerprint["record"]["debug_id"] = debug_id
+        fingerprint["memory"]["debug_id"] = debug_id
         try:
-            _append_line(_resolve_log_path(config), record)
+            _append_line(_resolve_log_path(config), fingerprint["record"])
         except OSError:
             pass
 
+        _remember_pending(
+            debug_id,
+            {
+                "session_id": session_id or None,
+                "prefix": fingerprint["record"]["prefix"],
+            },
+        )
         if session_id:
             if (
                 len(_LAST_BY_SESSION) >= _LAST_SESSION_LIMIT
                 and session_id not in _LAST_BY_SESSION
             ):
                 _LAST_BY_SESSION.pop(next(iter(_LAST_BY_SESSION)))
-            _LAST_BY_SESSION[session_id] = {
-                "debug_id": debug_id,
-                "ts": record["ts"],
-                "items": items,
-                "tools_sha": tools["sha"],
-                "instructions_sha": instructions["sha"],
-                "params": params,
-            }
-
-        return native_messages, {
-            **state,
-            _DEBUG_ID_KEY: debug_id,
-            _CLIENT_PREFIX_KEY: prefix,
-        }
+            _LAST_BY_SESSION[session_id] = fingerprint["memory"]
+        return native_messages, state
 
     def process_chunk(
         self,
@@ -428,25 +427,45 @@ class OpenAIResponsesRequestDebugExtension(ProviderExtensionPlugin):
         if not _truthy(config.get(_ENABLE_KEY)) or not isinstance(debug_id, str):
             return final_messages, native_messages, state
 
-        usage: Optional[Dict[str, Any]] = None
-        response_id: Optional[str] = None
-        for item in reversed(native_messages):
-            internal = item.get("_metadata") if isinstance(item, dict) else None
-            if not isinstance(internal, dict):
-                continue
-            candidate = internal.get(_RAW_USAGE_METADATA_KEY)
-            if isinstance(candidate, dict) and candidate:
-                usage = candidate
-                if isinstance(internal.get("response_id"), str):
-                    response_id = internal.get("response_id")
-                break
-        if usage is None:
+        # The core finalizes more than once per request; the pending entry is
+        # consumed by the first finalize so each record is written once.
+        pending = _PENDING_BY_DEBUG_ID.pop(debug_id, None)
+        if not pending:
             return final_messages, native_messages, state
 
+        raw_request = state.get("request")
+        request: Dict[str, Any] = raw_request if isinstance(raw_request, dict) else {}
+        session_id = (
+            (pending or {}).get("session_id") or session_id_from_state(state) or ""
+        )
+        log_path = _resolve_log_path(config)
+        transport_events = list(request.get("transport_events") or [])
+        for event in transport_events:
+            try:
+                _append_line(
+                    log_path,
+                    {
+                        "event": "transport",
+                        "ts": time.time(),
+                        "debug_id": debug_id,
+                        "session_id": session_id,
+                        **{k: v for k, v in event.items() if k != "type"},
+                    },
+                )
+            except OSError:
+                pass
+
+        found = _find_usage(native_messages)
+        if found is None:
+            return final_messages, native_messages, state
+        usage, response_id = found
+
         input_tokens = usage.get("input_tokens")
-        details = usage.get("input_tokens_details") or {}
-        cached = details.get("cached_tokens") if isinstance(details, dict) else None
-        output_details = usage.get("output_tokens_details") or {}
+        details = usage.get("input_tokens_details")
+        details = details if isinstance(details, dict) else {}
+        cached = details.get("cached_tokens")
+        output_details = usage.get("output_tokens_details")
+        output_details = output_details if isinstance(output_details, dict) else {}
         hit_ratio = (
             float(cached) / float(input_tokens)
             if isinstance(cached, (int, float))
@@ -454,37 +473,158 @@ class OpenAIResponsesRequestDebugExtension(ProviderExtensionPlugin):
             and input_tokens
             else None
         )
+        retries = [event for event in transport_events if event.get("kind") == "retry"]
         record = {
             "event": "response",
             "ts": time.time(),
             "debug_id": debug_id,
-            "session_id": session_id_from_state(state) or "",
+            "session_id": session_id,
             "response_id": response_id,
             "model": config.get("model"),
+            "attempts": 1 + len(retries),
             "usage": {
                 "input_tokens": input_tokens,
                 "cached_tokens_backend": cached,
-                "cache_write_tokens_backend": (
-                    details.get("cache_write_tokens")
-                    if isinstance(details, dict)
-                    else None
-                ),
+                "cache_write_tokens_backend": details.get("cache_write_tokens"),
+                "cache_write_tokens_details": details.get("cache_write_tokens_details"),
                 "output_tokens": usage.get("output_tokens"),
-                "reasoning_tokens": (
-                    output_details.get("reasoning_tokens")
-                    if isinstance(output_details, dict)
-                    else None
-                ),
+                "reasoning_tokens": output_details.get("reasoning_tokens"),
             },
             "hit_ratio": hit_ratio,
             "verdict": _hit_verdict(hit_ratio),
-            "prefix": state.get(_CLIENT_PREFIX_KEY),
+            "prefix": pending.get("prefix"),
         }
         try:
-            _append_line(_resolve_log_path(config), record)
+            _append_line(log_path, record)
         except OSError:
             pass
         return final_messages, native_messages, state
+
+
+def _new_debug_id() -> str:
+    return f"req_{int(time.time() * 1000)}_{os.urandom(3).hex()}"
+
+
+def _context_session_id(context: Optional[Dict[str, Any]]) -> Optional[str]:
+    if not isinstance(context, dict):
+        return None
+    value = context.get("session_id")
+    return value if isinstance(value, str) and value else None
+
+
+def _remember_pending(debug_id: str, entry: Dict[str, Any]) -> None:
+    if debug_id in _PENDING_BY_DEBUG_ID:
+        _PENDING_BY_DEBUG_ID[debug_id] = {
+            **_PENDING_BY_DEBUG_ID[debug_id],
+            **entry,
+        }
+        return
+    if len(_PENDING_BY_DEBUG_ID) >= _PENDING_LIMIT:
+        _PENDING_BY_DEBUG_ID.pop(next(iter(_PENDING_BY_DEBUG_ID)))
+    _PENDING_BY_DEBUG_ID[debug_id] = entry
+
+
+def _request_fingerprint(
+    native_messages: List[Dict[str, Any]],
+    state: Dict[str, Any],
+    *,
+    session_id: str,
+) -> Dict[str, Any]:
+    """Build the request record for the final inputs of ``state``'s request.
+
+    ``native_messages`` are the request-only inputs handed to the hook; the
+    payload parameters come from ``state["request"]``. Response-only fields
+    the provider strips before sending are ignored so the digests track what
+    the backend receives.
+    """
+    config = _state_config(state)
+    keep_content = _truthy(config.get(_KEEP_CONTENT_KEY))
+    raw_request = state.get("request")
+    request: Dict[str, Any] = raw_request if isinstance(raw_request, dict) else {}
+    raw_payload = request.get("payload")
+    payload: Dict[str, Any] = dict(raw_payload) if isinstance(raw_payload, dict) else {}
+    debug_id = (
+        state.get(_DEBUG_ID_KEY) if isinstance(state.get(_DEBUG_ID_KEY), str) else None
+    )
+    debug_id = debug_id or _new_debug_id()
+
+    items = [_item_digest(item, keep_content) for item in native_messages]
+    instructions = _digest_block(
+        payload.get("instructions", request.get("instructions")), keep_content
+    )
+    tools = _digest_block(payload.get("tools"), keep_content)
+    tools["names"] = _tool_names(payload.get("tools"))
+    params = _param_digests(
+        {k: v for k, v in payload.items() if k not in _SEPARATE_PAYLOAD_KEYS},
+        keep_content,
+    )
+
+    previous = _LAST_BY_SESSION.get(session_id) if session_id else None
+    prefix = _compare_prefix(items, previous["items"] if previous else None)
+    if previous is not None:
+        prefix["tools_changed"] = tools["sha"] != previous["tools_sha"]
+        prefix["instructions_changed"] = (
+            instructions["sha"] != previous["instructions_sha"]
+        )
+        prefix["params_changed"] = sorted(
+            key
+            for key in set(params) | set(previous["params"])
+            if params.get(key) != previous["params"].get(key)
+        )
+        prefix["prev_debug_id"] = previous["debug_id"]
+        prefix["prev_ts"] = previous["ts"]
+    else:
+        prefix["tools_changed"] = None
+        prefix["instructions_changed"] = None
+        prefix["params_changed"] = []
+        prefix["prev_debug_id"] = None
+        prefix["prev_ts"] = None
+
+    record = {
+        "event": "request",
+        "ts": time.time(),
+        "debug_id": debug_id,
+        "session_id": session_id,
+        "working_directory": config.get("working_directory"),
+        "model": payload.get("model") or config.get("model"),
+        "auth_mode": config.get("_openai_responses_effective_auth_mode")
+        or config.get("auth_mode"),
+        "n_items": len(items),
+        "items": items,
+        "instructions": instructions,
+        "tools": tools,
+        "params": params,
+        "prefix": prefix,
+    }
+    memory = {
+        "debug_id": debug_id,
+        "ts": record["ts"],
+        "items": items,
+        "tools_sha": tools["sha"],
+        "instructions_sha": instructions["sha"],
+        "params": params,
+    }
+    return {"record": record, "memory": memory}
+
+
+def _find_usage(
+    native_messages: List[Dict[str, Any]],
+) -> Optional[Tuple[Dict[str, Any], Optional[str]]]:
+    """Return ``(usage, response_id)`` of the latest response item, if any.
+
+    Prefers the raw usage the usage extension keeps internally; falls back to
+    the persisted public ``usage`` metadata for callers that strip internals.
+    """
+    for key in (_RAW_USAGE_METADATA_KEY, "usage"):
+        for item in reversed(native_messages):
+            internal = item.get("_metadata") if isinstance(item, dict) else None
+            if not isinstance(internal, dict):
+                continue
+            candidate = internal.get(key)
+            if isinstance(candidate, dict) and candidate:
+                response_id = internal.get("response_id")
+                return candidate, response_id if isinstance(response_id, str) else None
+    return None
 
 
 def _truthy(value: Any) -> bool:

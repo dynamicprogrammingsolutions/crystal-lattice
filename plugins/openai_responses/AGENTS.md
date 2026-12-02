@@ -22,7 +22,7 @@ benchmark tools that are not part of the runtime plugin.
 - `benchmark/`: tier/latency benchmark runners. Not runtime plugin code.
 - `docs/development/`: implementation and maintenance docs.
 - `tests/`: package tests; default run excludes `integration` and
-  `manual_integration` markers.
+  `saved_credentials` markers.
 
 ## Model update (recurring)
 

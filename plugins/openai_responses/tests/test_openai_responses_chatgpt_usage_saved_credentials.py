@@ -135,9 +135,19 @@ def _assert_chatgpt_usage_metadata(message: Dict[str, Any], session: Any) -> int
     assert (
         metadata.get("usage_bucket") == "openai-responses-chatgpt"
     ), "expected the provider-defined ChatGPT cost bucket in usage metadata"
-    assert isinstance(metadata.get("usage_estimated_cached_tokens"), int)
-    assert isinstance(metadata.get("usage_estimated_cached_tokens_formatted"), str)
-    assert "usage_cached_tokens_formatted" not in metadata
+    # Effective cached tokens: the backend-reported counter whenever the
+    # response carried one (formatted for the footer); the turn-aware estimate
+    # is recorded only when that fallback was used.
+    reported_cached = (
+        (metadata.get("usage") or {})
+        .get("input_tokens_details", {})
+        .get("cached_tokens")
+    )
+    if isinstance(reported_cached, int):
+        assert isinstance(metadata.get("usage_cached_tokens_formatted"), str)
+        assert metadata.get("usage_estimated_cached_tokens") is None
+    else:
+        assert isinstance(metadata.get("usage_estimated_cached_tokens"), int)
     assert isinstance(metadata.get("usage_total_cost"), (int, float))
     assert isinstance(metadata.get("usage_total_cost_formatted"), str)
     assert isinstance(metadata.get("usage_turn_cost_cumulative"), (int, float))
@@ -150,6 +160,8 @@ def _assert_chatgpt_usage_metadata(message: Dict[str, Any], session: Any) -> int
         for item in response_native
     ), "expected at least one native response item to carry usage metadata"
 
+    if isinstance(reported_cached, int):
+        return int(reported_cached)
     return int(metadata["usage_estimated_cached_tokens"])
 
 
@@ -202,7 +214,7 @@ def _run_tool_turn_streaming(
     return session, assistant_turns, estimates
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_saved_login_usage_multi_turn_tool_loop() -> None:
@@ -251,13 +263,13 @@ def test_openai_responses_chatgpt_saved_login_usage_multi_turn_tool_loop() -> No
 
     assert len(turn1_responses) >= 2
     assert len(turn2_responses) >= 2
+    # A fresh session's first request is cold; later cache hits are the
+    # backend's decision (not guaranteed), so they are reported, not asserted.
     assert turn1_estimates[0] == 0
-    assert any(
-        value > 0 for value in turn1_estimates[1:]
-    ), "expected a later assistant response in turn 1 to have non-zero estimated cached tokens"
-    assert (
-        turn2_estimates[0] > 0
-    ), "expected the first assistant response in turn 2 to reuse estimated cached tokens"
+    assert all(value >= 0 for value in turn1_estimates + turn2_estimates)
+    print(
+        f"\nbackend cached tokens per response: turn1={turn1_estimates} turn2={turn2_estimates}"
+    )
 
     # The append-only usage journal must have grown end to end: one
     # request_usage record per assistant response, each paired with the

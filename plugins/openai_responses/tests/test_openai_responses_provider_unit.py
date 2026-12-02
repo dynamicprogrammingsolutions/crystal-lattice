@@ -1089,7 +1089,7 @@ def test_api_mode_keeps_leading_system_message_without_strip_flag() -> None:
     assert [item["role"] for item in call["input"]] == ["system", "user"]
 
 
-def test_chatgpt_stream_moves_leading_system_message_to_instructions() -> None:
+def test_chatgpt_stream_keeps_leading_system_message_in_input() -> None:
     provider = OpenAIResponsesProvider()
     fixture_client = _FixtureStreamingClient(_load_stream_fixture_events())
     native_messages = provider.to_native_messages(
@@ -1123,12 +1123,18 @@ def test_chatgpt_stream_moves_leading_system_message_to_instructions() -> None:
     list(provider.stream_api(native_messages, state))
 
     call = fixture_client.responses.calls[0]
-    assert call["instructions"] == "Visible system prompt"
-    assert [item["role"] for item in call["input"]] == ["user"]
+    # GPT-6.2 bills top-level ``instructions`` uncached on every request, so
+    # the leading system prompt stays the first ``input`` item in ChatGPT mode.
+    assert "instructions" not in call
+    # The ChatGPT endpoint rejects ``system`` input messages, so the outgoing
+    # copy carries the ``developer`` role; stored history is unchanged.
+    assert [item["role"] for item in call["input"]] == ["developer", "user"]
+    assert call["input"][0]["content"][0]["text"] == "Visible system prompt"
     assert native_messages == original_native
+    assert native_messages[0]["role"] == "system"
 
 
-def test_chatgpt_stream_moves_leading_developer_message_to_instructions() -> None:
+def test_chatgpt_stream_keeps_leading_developer_message_in_input() -> None:
     provider = OpenAIResponsesProvider()
     fixture_client = _FixtureStreamingClient(_load_stream_fixture_events())
     native_messages = provider.to_native_messages(
@@ -1161,8 +1167,9 @@ def test_chatgpt_stream_moves_leading_developer_message_to_instructions() -> Non
     list(provider.stream_api(native_messages, state))
 
     call = fixture_client.responses.calls[0]
-    assert call["instructions"] == "Visible developer prompt"
-    assert [item["role"] for item in call["input"]] == ["user"]
+    assert "instructions" not in call
+    assert [item["role"] for item in call["input"]] == ["developer", "user"]
+    assert call["input"][0]["content"][0]["text"] == "Visible developer prompt"
 
 
 def test_chatgpt_stream_preserves_existing_request_instructions() -> None:
@@ -1200,10 +1207,10 @@ def test_chatgpt_stream_preserves_existing_request_instructions() -> None:
 
     call = fixture_client.responses.calls[0]
     assert call["instructions"] == "Explicit instructions"
-    assert [item["role"] for item in call["input"]] == ["system", "user"]
+    assert [item["role"] for item in call["input"]] == ["developer", "user"]
 
 
-def test_runtime_extracts_leading_system_text_from_responses_parts() -> None:
+def test_runtime_rewrites_leading_system_role_for_chatgpt_mode_only() -> None:
     native_messages = [
         {
             "type": "message",
@@ -1221,15 +1228,26 @@ def test_runtime_extracts_leading_system_text_from_responses_parts() -> None:
         },
     ]
 
-    prepared = runtime_module.prepare_input_and_instructions_for_endpoint(
+    chatgpt = runtime_module.prepare_input_and_instructions_for_endpoint(
         native_messages,
         None,
         {"_openai_responses_effective_auth_mode": "chatgpt"},
     )
 
-    assert prepared.instructions == "First\nSecond"
-    assert prepared.input_items == [native_messages[1]]
-    assert prepared.stripped_leading_message == native_messages[0]
+    assert chatgpt.instructions is None
+    rewritten = chatgpt.input_items[0]
+    assert rewritten["role"] == "developer"
+    assert rewritten["content"] == native_messages[0]["content"]
+    assert chatgpt.input_items[1:] == native_messages[1:]
+    # Only the outgoing copy changes; the stored native item keeps ``system``.
+    assert native_messages[0]["role"] == "system"
+
+    api = runtime_module.prepare_input_and_instructions_for_endpoint(
+        native_messages,
+        None,
+        {"_openai_responses_effective_auth_mode": "api"},
+    )
+    assert api.input_items is native_messages
 
 
 def test_stream_api_can_strip_leading_developer_message_from_request_history() -> None:
@@ -4042,3 +4060,23 @@ def test_streaming_fixture_finals_receive_feature_finalize_stamps() -> None:
     last_native = native_history[-1]
     assert isinstance(last_native, dict)
     assert last_native.get("_metadata", {}).get("stamped") is True
+
+
+def test_terminal_error_event_without_message_keeps_event_fields() -> None:
+    provider = OpenAIResponsesProvider()
+
+    bare = provider._terminal_stream_error_message({"type": "error"})
+    assert "unknown error (no message or code in the error event)" in bare
+
+    with_fields = provider._terminal_stream_error_message(
+        {"type": "error", "error": {"type": "context_length_exceeded"}, "seq": 3}
+    )
+    assert "context_length_exceeded" in with_fields
+    assert '"seq": 3' in with_fields
+
+    explicit = provider._terminal_stream_error_message(
+        {"type": "error", "code": "server_error", "message": "boom"}
+    )
+    assert explicit == (
+        "OpenAI Responses stream failed: terminal event error code=server_error: boom"
+    )

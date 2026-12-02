@@ -113,7 +113,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--cache-gap-minutes",
         type=float,
         default=10.0,
-        help="Zero the estimated cached tokens when the previous request of the same "
+        help="Zero the estimated cached tokens of records without a backend-"
+        "reported cached-token counter when the previous request of the same "
         "session is older than this many minutes (default: 10).",
     )
     parser.add_argument(

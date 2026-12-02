@@ -76,12 +76,14 @@ def _record(
     session: str = "s1",
     input_tokens: int = 100_000,
     output_tokens: int = 1_000,
-    est_cached: int = 0,
+    est_cached: Optional[int] = 0,
     used_percent: Optional[float] = None,
     window: Optional[int] = 10080,
     resets_at: Optional[int] = 1_800_000_000,
     secondary_percent: Optional[float] = None,
-    reported_cached: int = 0,
+    # ``None`` omits ``usage.input_tokens_details`` entirely, like the oldest
+    # journal records that predate backend cache reporting.
+    reported_cached: Optional[int] = 0,
 ) -> Dict[str, Any]:
     primary: Dict[str, Any] = {"used_percent": used_percent, "window_minutes": window}
     if resets_at is not None:
@@ -90,6 +92,15 @@ def _record(
         "used_percent": secondary_percent or 0.0,
         "window_minutes": 10080 if secondary_percent is not None else 0,
     }
+    usage: Dict[str, Any] = {
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+    }
+    if reported_cached is not None:
+        usage["input_tokens_details"] = {
+            "cached_tokens": reported_cached,
+            "cache_write_tokens": 0,
+        }
     return {
         "type": "request_usage",
         "timestamp": _ts(minutes),
@@ -102,14 +113,7 @@ def _record(
         "cached_tokens": est_cached,
         "estimated_cached_tokens": est_cached,
         "estimated_cost": 0.0,
-        "usage": {
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "input_tokens_details": {
-                "cached_tokens": reported_cached,
-                "cache_write_tokens": 0,
-            },
-        },
+        "usage": usage,
         "rate_limits": {
             "plan_type": "pro",
             "snapshots": [
@@ -135,11 +139,25 @@ def _rows(records: List[Dict[str, Any]], **kwargs: Any) -> List[Dict[str, Any]]:
 
 
 def test_gap_rule_and_cache_write_model_split_input_buckets() -> None:
+    # Records without backend cache details fall back to the journal-time
+    # estimate, guarded by the gap rule.
     rows = _rows(
         [
-            _record(0, est_cached=0, used_percent=10),
-            _record(5, input_tokens=120_000, est_cached=100_000, used_percent=11),
-            _record(40, input_tokens=120_000, est_cached=100_000, used_percent=12),
+            _record(0, est_cached=0, used_percent=10, reported_cached=None),
+            _record(
+                5,
+                input_tokens=120_000,
+                est_cached=100_000,
+                used_percent=11,
+                reported_cached=None,
+            ),
+            _record(
+                40,
+                input_tokens=120_000,
+                est_cached=100_000,
+                used_percent=12,
+                reported_cached=None,
+            ),
         ]
     )
 
@@ -154,6 +172,7 @@ def test_gap_rule_and_cache_write_model_split_input_buckets() -> None:
         100_000 * 5.0 / 1e6 + 1_000 * 20.0 / 1e6
     )
     assert first["cache_gap_rule_applied"] is False
+    assert first["cached_tokens_source"] == "estimated"
     # Five minutes later: estimate kept, only the non-cached remainder is a write.
     assert (
         second["cached_tokens_corrected"],
@@ -176,12 +195,67 @@ def test_gap_rule_and_cache_write_model_split_input_buckets() -> None:
     assert third["cost_total"] > third["cost_total_without_cache_write_model"]
 
 
+def test_backend_reported_cached_tokens_override_estimate_and_gap_rule() -> None:
+    rows = _rows(
+        [
+            _record(0, est_cached=0, used_percent=10),
+            # The estimate assumes the whole previous prompt was cached; the
+            # backend only served part of it.
+            _record(
+                5, input_tokens=120_000, est_cached=100_000, reported_cached=38_000
+            ),
+            # A gap longer than ``cache_gap_minutes`` does not expire a hit the
+            # backend actually reported.
+            _record(
+                40,
+                input_tokens=150_000,
+                est_cached=100_000,
+                reported_cached=90_000,
+            ),
+        ]
+    )
+
+    first, second, third = rows
+    assert first["cached_tokens_source"] == "backend"
+    assert first["cached_tokens_corrected"] == 0
+    assert (
+        second["cached_tokens_source"],
+        second["cached_tokens_corrected"],
+        second["cache_write_tokens_modeled"],
+        second["ordinary_input_tokens"],
+    ) == ("backend", 38_000, 82_000, 0)
+    assert second["cost_cached"] == pytest.approx(38_000 * 0.4 / 1e6)
+    assert second["cost_cache_write"] == pytest.approx(82_000 * 5.0 / 1e6)
+    assert (
+        third["cached_tokens_source"],
+        third["cache_gap_minutes"] > 10,
+        third["cache_gap_rule_applied"],
+        third["cached_tokens_corrected"],
+        third["cache_write_tokens_modeled"],
+    ) == ("backend", True, False, 90_000, 60_000)
+
+
+def test_record_without_backend_details_or_estimate_reports_none_source() -> None:
+    rows = _rows(
+        [_record(0, input_tokens=100_000, est_cached=None, reported_cached=None)]
+    )
+    assert rows[0]["cached_tokens_source"] == "none"
+    assert rows[0]["cached_tokens_corrected"] == 0
+    assert rows[0]["cached_tokens_backend_reported"] == 0
+    assert rows[0]["cache_write_tokens_modeled"] == 100_000
+
+
 def test_small_requests_stay_ordinary_input_and_sessions_are_independent() -> None:
     rows = _rows(
         [
             _record(0, session="a", input_tokens=500, used_percent=10),
             _record(
-                1, session="b", input_tokens=50_000, est_cached=50_000, used_percent=10
+                1,
+                session="b",
+                input_tokens=50_000,
+                est_cached=50_000,
+                used_percent=10,
+                reported_cached=None,
             ),
         ]
     )
@@ -499,7 +573,13 @@ def test_request_csv_round_trip_preserves_typed_values(tmp_path: Path) -> None:
     rows = _rows(
         [
             _record(0, used_percent=10),
-            _record(60, input_tokens=120_000, est_cached=100_000, used_percent=11),
+            _record(
+                60,
+                input_tokens=120_000,
+                est_cached=100_000,
+                used_percent=11,
+                reported_cached=None,
+            ),
         ]
     )
     cost.attribute_percent_drops(rows)
@@ -509,6 +589,8 @@ def test_request_csv_round_trip_preserves_typed_values(tmp_path: Path) -> None:
     loaded = cost.rows_from_csv(target)
     assert len(loaded) == 2
     assert loaded[0]["timestamp"] == rows[0]["timestamp"]
+    assert loaded[0]["cached_tokens_source"] == "backend"
+    assert loaded[1]["cached_tokens_source"] == "estimated"
     assert loaded[1]["cache_gap_rule_applied"] is True
     assert loaded[1]["cached_tokens_corrected"] == 0
     assert loaded[1]["cost_total"] == pytest.approx(rows[1]["cost_total"])

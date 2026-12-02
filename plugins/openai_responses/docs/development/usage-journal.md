@@ -81,10 +81,11 @@ streaming and non-streaming paths):
 }
 ```
 
-`cached_tokens` holds the effective cached-read count (the turn-aware
-estimate for ChatGPT mode, as described in
-[Cost estimation](cost-estimation.md)); `estimated_cached_tokens` records the
-estimate itself. `rate_limits` carries the snapshot observed on the same
+`cached_tokens` holds the effective cached-read count: the backend-reported
+counter (`usage.input_tokens_details.cached_tokens`) whenever the response
+carried one, otherwise the turn-aware fallback estimate for ChatGPT mode (see
+[Cost estimation](cost-estimation.md)); `estimated_cached_tokens` is written
+only when that fallback estimate was used. `rate_limits` carries the snapshot observed on the same
 response — taken from shared provider state when available, otherwise from
 the latest persisted rate-limits file — so each request's plan-limit state
 (left percentage, next reset time) can be reconstructed.
@@ -227,16 +228,20 @@ tokens per assigned request).
 
 ### Correction model
 
-- **Cached tokens** use `estimated_cached_tokens`, set to `0` when the previous
-  request of the same session is older than `--cache-gap-minutes` (default 10):
-  the cache is assumed to have expired. The backend-reported and journal-time
-  values stay in the CSV for reference.
+- **Cached tokens** use the backend-reported counter
+  (`cached_tokens_backend_reported`, `usage.input_tokens_details.cached_tokens`)
+  whenever the record carries it; it is what the prompt cache actually served
+  and is trusted without correction (`cached_tokens_source = backend`). Only
+  the oldest records, written before the backend reported the counter, fall
+  back to `estimated_cached_tokens` (`cached_tokens_source = estimated`), set
+  to `0` when the previous request of the same session is older than
+  `--cache-gap-minutes` (default 10) because the cache is assumed to have
+  expired. Records with neither value get `cached_tokens_source = none`.
 - The journal-time estimate is the previous request's input size under the
   same session; it assumes the prompt prefix did not change and does not know
-  what the backend actually served. For hit-rate analysis use
-  `cached_tokens_backend_reported` (`usage.input_tokens_details.cached_tokens`)
-  as the ground truth. To find out whether a prefix change is caused by this
-  client, enable the request debug log (see "Request debug log" in the README).
+  what the backend actually served. To find out whether a cache miss is caused
+  by a prefix change from this client, enable the request debug log (see
+  "Request debug log" in the README).
 - **Cache writes**: ChatGPT-backed usage never reports `cache_write_tokens`.
   With `--cache-write-model non_cached_input` (default) the non-cached input
   tokens of requests with at least `--cache-write-min-tokens` (default 1024)

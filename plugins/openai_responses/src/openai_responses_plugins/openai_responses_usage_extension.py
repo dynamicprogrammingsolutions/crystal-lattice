@@ -69,6 +69,8 @@ _PUBLIC_USAGE_METADATA_KEYS = (
     "usage_prompt_tokens_formatted",
     "usage_cached_tokens_formatted",
     "usage_cache_write_tokens_formatted",
+    "usage_cache_write_tokens_modeled",
+    "usage_cache_write_tokens_modeled_formatted",
     "usage_estimated_cached_tokens",
     "usage_estimated_cached_tokens_formatted",
     "usage_completion_tokens_formatted",
@@ -86,11 +88,15 @@ _PUBLIC_USAGE_METADATA_KEYS = (
     "usage_turn_reasoning_tokens_cumulative",
     "usage_turn_reasoning_tokens_cumulative_formatted",
 )
+# Same eligibility threshold as the cache-write model in ``chatgpt_usage_cost``.
+_MODELED_CACHE_WRITE_MIN_TOKENS = 1024
+
 _USAGE_MESSAGE_FOOTER_FIELDS = (
     "input",
     "cached",
     "cache_write",
     "estimated_cached",
+    "estimated_cache_write",
     "completion",
     "auth",
     "tier",
@@ -193,7 +199,11 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                 "type": "boolean",
                 "required": False,
                 "default": False,
-                "description": "Show estimated cached tokens for ChatGPT-backed usage footers.",
+                "description": (
+                    "Show the estimated cached-token and modeled cache-write "
+                    "footer fields for ChatGPT-backed "
+                    "usage when the backend did not report cached tokens."
+                ),
             },
             "show_openai_auth_mode": {
                 "type": "boolean",
@@ -284,12 +294,6 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                     "ui_type": "message_footer",
                     "data": "metadata.usage_cached_tokens_formatted",
                     "template": "cached: {{data}}",
-                    "condition": {
-                        "not": {
-                            "path": "metadata.usage_effective_auth_mode",
-                            "eq": "chatgpt",
-                        }
-                    },
                 }
             )
         if includes("cache_write"):
@@ -322,6 +326,30 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                             },
                             {
                                 "path": "metadata.usage_estimated_cached_tokens_formatted",
+                                "exists": True,
+                            },
+                        ]
+                    },
+                }
+            )
+        if (
+            includes("estimated_cache_write")
+            and isinstance(config, dict)
+            and config.get("show_estimated_cached_tokens") is True
+        ):
+            elements.append(
+                {
+                    "ui_type": "message_footer",
+                    "data": "metadata.usage_cache_write_tokens_modeled_formatted",
+                    "template": "cache write≈: {{data}}",
+                    "condition": {
+                        "all": [
+                            {
+                                "path": "metadata.usage_effective_auth_mode",
+                                "eq": "chatgpt",
+                            },
+                            {
+                                "path": "metadata.usage_cache_write_tokens_modeled_formatted",
                                 "exists": True,
                             },
                         ]
@@ -668,12 +696,16 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
     def _effective_cached_tokens_from_internal(cls, internal: Any) -> Optional[int]:
         if not isinstance(internal, dict):
             return None
+        usage = cls._public_usage_from_internal(internal)
+        if isinstance(usage, dict):
+            reported = cls._usage_cached_tokens(usage)
+            if isinstance(reported, int):
+                return reported
+        # Older ChatGPT-mode messages were priced with the turn-aware estimate
+        # because the backend did not report cached tokens at that time.
         estimated = internal.get("usage_estimated_cached_tokens")
         if isinstance(estimated, (int, float)) and not isinstance(estimated, bool):
             return max(0, int(estimated))
-        usage = cls._public_usage_from_internal(internal)
-        if isinstance(usage, dict):
-            return cls._usage_cached_tokens(usage)
         return None
 
     @classmethod
@@ -684,7 +716,14 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
             return None
         usage = cls._public_usage_from_internal(internal)
         if isinstance(usage, dict):
-            return cls._usage_cache_write_tokens(usage)
+            reported = cls._usage_cache_write_tokens(usage)
+            if reported:
+                return reported
+        # ChatGPT mode never reports writes; earlier messages of the turn carry
+        # the modeled figure instead.
+        modeled = internal.get("usage_cache_write_tokens_modeled")
+        if isinstance(modeled, (int, float)) and not isinstance(modeled, bool):
+            return max(0, int(modeled))
         return None
 
     @staticmethod
@@ -1026,42 +1065,47 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
         if isinstance(input_tokens, (int, float)):
             prompt_tokens_str = f"{int(input_tokens):,}"
 
-        reported_cached = None
-        try:
-            reported_cached = (usage.get("input_tokens_details") or {}).get(
-                "cached_tokens"
-            )
-        except Exception:
-            reported_cached = None
-        if isinstance(reported_cached, (int, float)):
-            cached_tokens_str = f"{int(reported_cached):,}"
+        reported_cached = self._usage_cached_tokens(usage)
+        if isinstance(reported_cached, int):
+            cached_tokens_str = f"{reported_cached:,}"
 
         reported_cache_write = self._usage_cache_write_tokens(usage)
         if isinstance(reported_cache_write, int):
             cache_write_tokens_str = f"{reported_cache_write:,}"
 
+        # The backend-reported ``cached_tokens`` is the ground truth for what
+        # the prompt cache actually served, so it drives pricing, turn totals,
+        # and the journal. Only when the backend omits the counter (older
+        # ChatGPT-mode responses) do we fall back to the turn-aware estimate.
+        effective_cached: Optional[int] = reported_cached
         effective_usage = usage
-        if effective_auth_mode == "chatgpt":
+        if reported_cached is None and effective_auth_mode == "chatgpt":
             estimated_cached_tokens = self._estimated_cached_tokens_for_current(
                 base_native, usage
             )
             if isinstance(estimated_cached_tokens, int):
                 estimated_cached_tokens_str = f"{estimated_cached_tokens:,}"
-        if effective_auth_mode == "chatgpt" and isinstance(
-            estimated_cached_tokens, int
+                effective_cached = estimated_cached_tokens
+                raw_details = usage.get("input_tokens_details")
+                details: Dict[str, Any] = (
+                    dict(raw_details) if isinstance(raw_details, dict) else {}
+                )
+                details["cached_tokens"] = estimated_cached_tokens
+                effective_usage = {**usage, "input_tokens_details": details}
+
+        # The ChatGPT backend never reports cache writes. For API-equivalent
+        # reporting, the non-cached input of an eligible request is the write
+        # that an API-key request of the same shape would be billed for (the
+        # same model ``chatgpt_usage_cost`` applies to journal records).
+        modeled_cache_write: Optional[int] = None
+        if (
+            effective_auth_mode == "chatgpt"
+            and isinstance(input_tokens, int)
+            and isinstance(effective_cached, int)
+            and input_tokens >= _MODELED_CACHE_WRITE_MIN_TOKENS
+            and not reported_cache_write
         ):
-            # Preserve the existing ChatGPT cached-read estimation logic: replace
-            # ``cached_tokens`` with the turn-aware estimate. Do NOT synthesize
-            # ``cache_write_tokens`` from the estimate; preserve any backend-
-            # reported write counter so the estimator can price it at the
-            # cache-write rate when present.
-            details = (
-                dict(usage.get("input_tokens_details"))
-                if isinstance(usage.get("input_tokens_details"), dict)
-                else {}
-            )
-            details["cached_tokens"] = estimated_cached_tokens
-            effective_usage = {**usage, "input_tokens_details": details}
+            modeled_cache_write = max(0, input_tokens - effective_cached)
 
         output_tokens = usage.get("output_tokens")
         if isinstance(output_tokens, (int, float)):
@@ -1155,12 +1199,11 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
         cumulative_cost = base_total + effective_total_cost
         usage_turn_cumulative = base_total_turn + effective_total_cost
         current_input = self._usage_input_tokens(usage) or 0
-        current_cached = (
-            estimated_cached_tokens
-            if isinstance(estimated_cached_tokens, int)
-            else self._usage_cached_tokens(usage) or 0
-        )
+        current_cached = effective_cached if isinstance(effective_cached, int) else 0
         current_cache_write = self._usage_cache_write_tokens(usage) or 0
+        if not current_cache_write and modeled_cache_write is not None:
+            # ChatGPT mode: the modeled write stands in for the unreported one.
+            current_cache_write = modeled_cache_write
         current_output = self._usage_output_tokens(usage) or 0
         usage_turn_input_cumulative = base_total_turn_input + current_input
         usage_turn_cached_cumulative = base_total_turn_cached + current_cached
@@ -1234,7 +1277,7 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
 
         if prompt_tokens_str is not None:
             extra_md["usage_prompt_tokens_formatted"] = prompt_tokens_str
-        if cached_tokens_str is not None and effective_auth_mode != "chatgpt":
+        if cached_tokens_str is not None and reported_cached is not None:
             extra_md["usage_cached_tokens_formatted"] = cached_tokens_str
         if (
             cache_write_tokens_str is not None
@@ -1242,6 +1285,11 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
             and reported_cache_write > 0
         ):
             extra_md["usage_cache_write_tokens_formatted"] = cache_write_tokens_str
+        if modeled_cache_write is not None:
+            extra_md["usage_cache_write_tokens_modeled"] = modeled_cache_write
+            extra_md["usage_cache_write_tokens_modeled_formatted"] = (
+                f"{modeled_cache_write:,}"
+            )
         if estimated_cached_tokens is not None:
             extra_md["usage_estimated_cached_tokens"] = estimated_cached_tokens
         if estimated_cached_tokens_str is not None:

@@ -128,8 +128,8 @@ It assumes:
 
 - the `chatgpt-auth-app` application plugin is loaded
 - the system-message feature is loaded
-- top-level `instructions` should come from the system-message feature rather
-  than a provider-only `instructions` config key
+- any top-level `instructions` should come from the system-message feature
+  rather than a provider-only `instructions` config key
 
 ```json
 {
@@ -258,21 +258,31 @@ Defaults:
 - saved credentials default to `CONFIG_DIR/auth/chatgpt-auth.json` when the
   auth feature can discover `CONFIG_DIR` from runtime env
 
-### Instructions path for ChatGPT mode
+### System prompt placement for ChatGPT mode
 
-For the ChatGPT endpoint, the recommended shape is:
+For the ChatGPT endpoint, the recommended shape is the default one:
 
-- set `system_message_as_instructions: true` on the provider config
-- let the system-message feature compile the prompt into
-  `state["request"]["instructions"]`
+- keep `system_message_as_instructions` unset (`false`)
+- let the system-message feature render the prompt as the leading
+  `system` message in the request `input`
 - avoid a provider-only `instructions` config key
 
-This mirrors how Codex-style requests send top-level `instructions`.
+A leading message in `input` is part of the cached prompt prefix. GPT-6.2
+models bill the top-level `instructions` field at the uncached input rate on
+every request, so a prompt sent there is paid for again on each step; the
+same text as a leading `developer`/`system` message in `input` is cached from
+the second request on. The provider keeps the leading message in `input` for
+both API and ChatGPT auth modes, and native compaction sends it the same way.
+
+`system_message_as_instructions: true` still compiles the prompt into
+`state["request"]["instructions"]`; use it only for an endpoint that requires
+top-level instructions and does not cache `input` prefixes.
 
 ### Migrating older sessions
 
 If older session histories contain a leading provider-native `system` or
-`developer` message from before top-level `instructions` were used, enable:
+`developer` message that should no longer be sent (for example when explicit
+top-level `instructions` replace it), enable:
 
 - `strip_leading_system_or_developer_message: true`
 
@@ -361,6 +371,10 @@ Prompt caching controls are available through:
 - `enable_prompt_cache_key`
 - `prompt_cache_key`
 - `enable_prompt_cache_retention_24h`
+- `prompt_cache_mode`
+- `prompt_cache_ttl`
+- `prompt_cache_breakpoints`
+- `prompt_cache_tool_output_breakpoint`
 
 When prompt cache key support is enabled:
 
@@ -381,6 +395,44 @@ When the effective auth mode selects the ChatGPT endpoint:
 - `prompt_cache_retention: "24h"` is suppressed automatically even if
   `enable_prompt_cache_retention_24h` is `true`
 
+#### Cache mode, TTL and explicit breakpoints (API-key mode, GPT-5.6 and later)
+
+The OpenAI prompt cache breaks at the end of the latest user message, the last
+tool response and the initial developer block (implicit mode). Three opt-in
+controls shape it for API-key requests on GPT-5.6+ models. They are **never
+sent to the ChatGPT endpoint**: on 2026-12-02 the endpoint answered
+`400 "prompt_cache_options is not supported on this model"` and
+`400 "prompt_cache_breakpoint is not supported on this model"` on
+gpt-5.6-luna, gpt-6.1-terra and gpt-6.2-sol (a breakpoint on a tool output is
+`unknown_parameter`), so ChatGPT-backed requests stay implicit-only, like the
+Codex CLI. Older models and invalid values are left untouched as well:
+
+- `prompt_cache_ttl`: `30m` or `12h`, sent as `prompt_cache_options.ttl`.
+  `12h` keeps cache entries for a longer minimum lifetime; API-key requests pay
+  a higher write rate for it.
+- `prompt_cache_mode`: `implicit` (default) or `explicit`. `explicit` sends
+  `prompt_cache_options.mode = "explicit"`, so only the breakpoints below are
+  written and looked up; with no breakpoints the request then uses no cache.
+- `prompt_cache_breakpoints: auto`: marks the end of the initial developer
+  block and the last user message with `prompt_cache_breakpoint`, within the
+  four-write budget (three in implicit mode, the implicit breakpoint uses one).
+- `prompt_cache_tool_output_breakpoint: true`: also marks the latest tool
+  output. The Responses API documents breakpoints on text blocks only; verify
+  the endpoint accepts this before relying on it.
+
+Breakpoints are placed on the outgoing copy only (through the core's
+`prepare_request` hook), on the rendered system prompt, and are never stored in
+the session's native history. API-key requests pay cache writes at 1.25×
+(`30m`) or 2.5× (`12h`); ChatGPT-backed requests have never reported
+cache-write charges (`cache_write_tokens` stays 0).
+
+`scripts/benchmark_prompt_cache.py probe` re-checks what the endpoint
+accepts (five small requests on one model line) and `run`/`report` measure the
+variants against each other; see the script's `--help` for the cost. Re-run
+the probe before relying on the explicit controls in ChatGPT mode.
+
+### Request debug log
+
 ### Request debug log
 
 The request debug log extension is off by default and writes a content-free
@@ -392,20 +444,31 @@ misses can be traced without logging conversations.
 - `request_debug_log_keep_content`
 
 When enabled, each request appends one `request` record to the NDJSON file
-(default `~/.crystal/logs/openai_responses_requests.ndjson`): per input item a
-role, type, SHA-256 digest and length; digests of `instructions`, `tools` and
-the other payload parameters; and a `prefix` block comparing the request with
-the previous request of the same session seen by the process. `prefix.kind`
-is `first`, `append_only`, `truncated` or `modified`; `changed_at` is the first
-input item whose digest differs, and `tools_changed`, `instructions_changed`
-and `params_changed` list the other prefix components that moved.
+(default `~/.crystal/logs/openai_responses_requests.ndjson`). The fingerprint
+is taken from the core's `prepare_request` hook, so it covers the final inputs
+including everything features added (the rendered system prompt) and the
+payload parameters at that point (`reasoning`, `include`, `prompt_cache_options`,
+...; `stream` is added later by the provider). Per input item it stores a
+role, type, SHA-256 digest and length; plus digests of `instructions`, `tools`
+and the other payload parameters; and a `prefix` block comparing the request
+with the previous request of the same session seen by the process.
+`prefix.kind` is `first`, `append_only`, `truncated` or `modified`;
+`changed_at` is the first input item whose digest differs, and
+`tools_changed`, `instructions_changed` and `params_changed` list the other
+prefix components that moved.
 
-Each response appends a `response` record with the same `debug_id` carrying
-the backend-reported `cached_tokens`, the hit ratio and a `verdict`
-(`hit` >= 75%, `partial` >= 10%, `miss` below). `summarize_request_debug_log`
-joins both and counts verdicts per model split by whether the client-side
-prefix was stable: misses with a stable prefix point at the backend or
-transport, misses with a changed prefix point at this client.
+Retries and failures inside the provider (terminal-error retries, stream
+recovery, ChatGPT auth recovery, attachment re-uploads) are kept in request
+state and written as `transport` records (`kind` `retry` with the `reason`, or
+`failed`) with the response. Each response appends exactly one `response`
+record with the same `debug_id`, the number of attempts, the backend-reported
+`cached_tokens`, cache writes (including the `ttl_30m_tokens`/`ttl_12h_tokens`
+split when the backend reports it), the hit ratio and a `verdict` (`hit` >=
+75%, `partial` >= 10%, `miss` below). `summarize_request_debug_log` joins both
+and counts verdicts per model split by whether the client-side prefix was
+stable, changed, or this was the first request seen for the session: misses
+with a stable prefix point at the backend or transport, misses with a changed
+prefix point at this client.
 
 Set `request_debug_log_keep_content: true` only for local debugging; it writes
 the prompt content in clear text.
@@ -632,15 +695,23 @@ otherwise. The same applies to reasoning effort.
   an empty list hides message-level usage while allowing the status total.
 - `show_usage_status_total`: set to `false` to hide cumulative cost from the
   chat status bar while retaining selected message-footer usage
-- `show_estimated_cached_tokens`: set to `true` to show ChatGPT estimated cached-token footers
+- `show_estimated_cached_tokens`: set to `true` to show the estimated cached-token
+  footer for ChatGPT-backed responses that did not report cached tokens, and the
+  modeled `cache write≈` footer for ChatGPT-backed responses (the backend never
+  reports cache writes; the non-cached input of a request with at least 1,024
+  input tokens is the API-equivalent cache write)
 - `show_openai_auth_mode`: set to `true` to show the effective auth mode (`API` or `ChatGPT`) in usage footers
 
-ChatGPT-backed Responses usage estimates cached tokens using turn-aware
-heuristics. The usage extension also surfaces `usage_reasoning_mode` metadata
+The message footer shows `cached:` from the backend-reported counter in both
+auth modes, `cache write:` when the backend reports cache writes (API-key
+requests), and `cache write≈` for the modeled figure in ChatGPT mode.
+ChatGPT-backed Responses usage prices the backend-reported `cached_tokens`
+counter. Responses without that counter fall back to a turn-aware estimate of
+the cached tokens. The usage extension also surfaces `usage_reasoning_mode` metadata
 and a `mode: pro` footer entry when the response reports
 `reasoning.mode: "pro"`. See [Cost estimation](docs/development/cost-estimation.md)
-for the pricing snapshot format, token-bucket splitting, ChatGPT cached-token
-estimation, and explicit cache boundaries.
+for the pricing snapshot format, token-bucket splitting, ChatGPT cached tokens,
+and explicit cache boundaries.
 
 ### Prompt caching keys
 
@@ -828,7 +899,9 @@ do not also place it in the ordinary session-action bar.
   is what makes `reasoning.context: "all_turns"` effective on follow-up turns.
 - Reasoning requests include `reasoning.encrypted_content` so raw reasoning can
   be preserved even when the model does not expose readable reasoning text.
-- ChatGPT-backed requests use top-level `instructions` and `store: false`.
+- ChatGPT-backed requests use `store: false`; the system prompt stays a leading
+  `system`/`developer` message in `input` (see
+  [System prompt placement for ChatGPT mode](#system-prompt-placement-for-chatgpt-mode)).
 - Flex processing and prompt-cache retention are automatically disabled when
   the ChatGPT endpoint is selected.
 - Native compaction is intentionally different from human-readable summary
@@ -884,13 +957,13 @@ Run the fast default package suite:
 pytest plugins/openai_responses/tests -q
 ```
 
-This package defaults to `-m 'not integration and not manual_integration'`.
+This package defaults to `-m 'not integration and not saved_credentials'`.
 
 Run local (non-hosted) integration tests, including the application-level
 endpoint tests that exercise this plugin through `AgentApplication`:
 
 ```bash
-pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not manual_integration' -q
+pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not saved_credentials' -q
 ```
 
 Run hosted API integration tests:
@@ -907,7 +980,7 @@ prebuilt ZIP; ordinary source runs retain the package's normal SDK defaults.
 Run manual ChatGPT-auth integration tests separately:
 
 ```bash
-pytest plugins/openai_responses/tests -m 'manual_integration' -q
+pytest plugins/openai_responses/tests -m 'saved_credentials' -q
 ```
 
 The OpenAI Responses test suite bootstraps the repo root `.env` during local

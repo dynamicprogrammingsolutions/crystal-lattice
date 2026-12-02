@@ -10,8 +10,8 @@ Run with:
 
     CHATGPT_TEST_STATE_DIR="$HOME/.crystal" \
     OPENAI_RESPONSES_CHATGPT_MODEL="gpt-5.6-luna" \
-      pytest plugins/openai_responses/tests/test_openai_responses_chatgpt_pricing_manual_integration.py \
-        -m "manual_integration and integration and openai" -q
+      pytest plugins/openai_responses/tests/test_openai_responses_chatgpt_pricing_saved_credentials.py \
+        -m "saved_credentials and integration and openai" -q
 """
 
 from __future__ import annotations
@@ -250,7 +250,7 @@ def _agent_application_config(credentials_path: Path, tmp_path: Path) -> Path:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_saved_login_default_tier_pricing(
@@ -332,11 +332,16 @@ def test_openai_responses_chatgpt_saved_login_default_tier_pricing(
     ), "expected positive estimated cost for gpt-5.6-luna after pricing fix"
     assert isinstance(metadata.get("usage_total_cost_formatted"), str)
 
-    # Estimated cached tokens are present (estimate preserved).
-    assert isinstance(metadata.get("usage_estimated_cached_tokens"), int)
-
     # Report cache_write_tokens presence/absence explicitly.
     details = usage.get("input_tokens_details") or {}
+
+    # Effective cached tokens come from the backend counter (formatted for the
+    # footer); the estimate is only recorded when the fallback was used.
+    if isinstance(details.get("cached_tokens"), int):
+        assert isinstance(metadata.get("usage_cached_tokens_formatted"), str)
+        assert metadata.get("usage_estimated_cached_tokens") is None
+    else:
+        assert isinstance(metadata.get("usage_estimated_cached_tokens"), int)
     cache_write_tokens = details.get("cache_write_tokens")
     if isinstance(cache_write_tokens, int) and cache_write_tokens > 0:
         assert metadata.get("usage_cache_write_tokens_formatted") is not None
@@ -384,13 +389,11 @@ def test_openai_responses_chatgpt_saved_login_default_tier_pricing(
         f"  cached_tokens={follow_up_details.get('cached_tokens')}\n"
         f"  cache_write_tokens={follow_up_details.get('cache_write_tokens')}"
     )
-    assert isinstance(follow_up_metadata.get("usage_estimated_cached_tokens"), int)
-    assert (
-        follow_up_metadata.get("usage_estimated_cached_tokens") > 0
-    ), "expected follow-up turn to reuse estimated cached tokens"
+    # Cache hits are not guaranteed (backend-side); the printed values above
+    # document what the follow-up turn reported.
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_saved_login_fast_tier_pricing(
@@ -511,7 +514,7 @@ def test_openai_responses_chatgpt_saved_login_fast_tier_pricing(
         )
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_saved_login_ultrafast_tier_gpt62_sol(

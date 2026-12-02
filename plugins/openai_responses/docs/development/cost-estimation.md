@@ -24,7 +24,7 @@ snapshot path when needed.
 
 The provider passes the complete response `usage` object to the usage extension
 as transient private metadata. The extension uses that object to calculate
-token fields, cached-token estimates, cost, turn totals, service tier, and
+token fields, cached tokens, cost, turn totals, service tier, and
 display metadata.
 
 Persisted core and provider-native usage metadata retains this explicit
@@ -106,15 +106,30 @@ the client does not add an explicit cache breakpoint. The estimator uses the
 reported `cache_write_tokens` counter; it does not infer write tokens from
 prompt shape, cache keys, or estimated cache hits.
 
-## ChatGPT cached-token estimation
+## ChatGPT cached tokens
 
-ChatGPT-backed Responses usage currently estimates cached tokens using
-turn-aware heuristics. That estimate is kept separate from the raw provider
-usage payload and is used for ChatGPT-mode pricing instead of any
-backend-reported cached-token field. By default it is not displayed; enable
-`show_estimated_cached_tokens` to show the footer.
+ChatGPT-backed Responses usage prices the backend-reported
+`usage.input_tokens_details.cached_tokens` counter: it is what the prompt
+cache actually served and is trusted as is, for pricing, turn totals, the
+`cached` footer, and the usage journal. The counter has been reported by the
+ChatGPT backend since the journal's first records (September 2026).
 
-### Estimator logic
+Only when a response carries no `cached_tokens` counter (responses from before
+the backend reported it) does the extension fall back to a turn-aware estimate
+of the cached tokens. That estimate is kept separate from the raw provider
+usage payload in `usage_estimated_cached_tokens` and is displayed only when
+`show_estimated_cached_tokens` is enabled.
+
+The ChatGPT backend always reports `cache_write_tokens: 0`, so the footer's
+`cache write:` field (backend-reported writes) never appears for it. When
+`show_estimated_cached_tokens` is enabled, ChatGPT-backed messages instead carry
+`usage_cache_write_tokens_modeled` (`cache write≈` in the footer): the
+non-cached input of a request with at least 1,024 input tokens, which is the
+cache write an API-key request of the same shape would be billed for. The turn
+cumulative includes it. It is a reporting aid only and does not change the
+per-message cost.
+
+### Estimator logic (fallback)
 
 The estimator considers user boundaries and usage-bearing assistant or
 tool-call generations; tool results are ignored. Within one user turn, the
@@ -171,3 +186,34 @@ Explicit cache-boundary support (`prompt_cache_options`,
 `prompt_cache_breakpoint`) is intentionally unsupported for the current use
 case. The framework relies on implicit caching and the session-owned
 `prompt_cache_key`.
+
+## Prompt cache reliability and explicit breakpoints (2026-12-02)
+
+Measured from the usage journal for requests with at least 20k input tokens
+(cached/input < 0.5 counts as a miss), the daily miss rate is a steady state:
+gpt-5.6-sol 15–25 % every day since 2026-11-10 (mean ratio 0.72–0.89),
+gpt-6.2-sol about 50 %, gpt-6.2-astra about 55 %, gpt-6.1-sol about 50 %.
+Client-side causes were ruled out with the request debug log (stable tools,
+cache key and parameters, append-only history, static rendered prompt): the
+misses are backend lookups that fail for the latest boundaries while the tools
+boundary (≈3.7k tokens) still matches.
+
+The OpenAI explicit cache controls were probed live against the ChatGPT
+endpoint on gpt-5.6-luna, gpt-6.1-terra and gpt-6.2-sol: `prompt_cache_options`
+and `prompt_cache_breakpoint` are rejected (`invalid_parameter`, "not
+supported on this model"), a breakpoint on a tool output is `unknown_parameter`.
+The ChatGPT endpoint therefore stays implicit-only (the Codex CLI subset:
+`prompt_cache_key` plus automatic breakpoints) and the provider never sends
+the explicit fields in ChatGPT mode.
+
+Decision: keep the implicit defaults for every auth mode. `prompt_cache_ttl`,
+`prompt_cache_mode` and `prompt_cache_breakpoints` remain available as opt-ins
+for API-key requests on GPT-5.6+; their benefit there is unmeasured because
+the comparison matrix is void on the ChatGPT endpoint. Re-run
+`scripts/benchmark_prompt_cache.py probe` when a backend change is suspected.
+
+Related finding: a gpt-6.1-sol request with about 304k input tokens (session
+`4ba86594…`, 404 items) failed three times with a message-less `error` event
+while gpt-5.6-sol accepted 287k input the same hour; the provider now keeps the
+event's fields in the error message so the cause stays visible. Compact long
+sessions (native compaction) before they reach that size.

@@ -183,7 +183,7 @@ def _send_streaming_request(
     return final_session, final_messages
 
 
-@pytest.mark.manual_integration
+@pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_reasoning_mode_pro_gpt_5_6_sol() -> None:

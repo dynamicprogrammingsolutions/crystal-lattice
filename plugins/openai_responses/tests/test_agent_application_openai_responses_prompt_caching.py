@@ -137,6 +137,10 @@ def test_openai_prompt_cache_ui_schema_and_create_time_key(
         "enable_prompt_cache_key",
         "prompt_cache_key",
         "enable_prompt_cache_retention_24h",
+        "prompt_cache_mode",
+        "prompt_cache_ttl",
+        "prompt_cache_breakpoints",
+        "prompt_cache_tool_output_breakpoint",
     }
 
     session_actions = [
