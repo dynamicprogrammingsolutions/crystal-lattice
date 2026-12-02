@@ -297,6 +297,7 @@ class LoginLifecycle:
             active = self.attempts.active_status()
             if active is not None:
                 self.attempts.cancel(active.login_id)
+            self.attempts.clear()
             self._close_runtime_locked()
             self._release_path_ownership()
         self.store.logout()

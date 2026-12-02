@@ -302,6 +302,16 @@ class AnthropicAuthAppPlugin:
                 "browser": self._browser_contract(),
             },
             {
+                "ui_type": "slash_command",
+                "id": "anthropic_logout_slash",
+                "label": "Log out of Anthropic",
+                "description": "Delete saved Anthropic account credentials.",
+                "path": ["logout"],
+                "scope": "session",
+                "action_id": "logout",
+                "dialog": {"kind": "none"},
+            },
+            {
                 "ui_type": "session_action_callback",
                 "id": "anthropic_oauth_callback",
                 "label": "Complete Anthropic browser login",

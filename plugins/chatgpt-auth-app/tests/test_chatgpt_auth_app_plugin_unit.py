@@ -550,11 +550,7 @@ def test_logout_invalidates_models_and_requests_session_ui_reload(
     )
     plugin = ChatGPTAuthAppPlugin()
     state = plugin.init(
-        {
-            "application": {
-                "chatgpt_auth": {"credentials_path": str(credentials_path)}
-            }
-        }
+        {"application": {"chatgpt_auth": {"credentials_path": str(credentials_path)}}}
     )
 
     class _App:
@@ -1764,7 +1760,7 @@ def test_usage_report_actions_gated_to_chatgpt_sessions(tmp_path: Path) -> None:
     assert not _journal_path(tmp_path).exists()
 
 
-def test_codex_command_elements_bind_method_selection_without_logout() -> None:
+def test_codex_command_elements_bind_login_method_and_logout() -> None:
     plugin = ChatGPTAuthAppPlugin()
     state = plugin.init({})
 
@@ -1781,16 +1777,29 @@ def test_codex_command_elements_bind_method_selection_without_logout() -> None:
         [],
     )
     command_paths = {
-        element["ui_type"]: element["path"]
+        (element["ui_type"], element["id"]): (
+            element["path"],
+            element["action_id"],
+        )
         for element in session_elements
         if element["ui_type"] in {"cli_command", "slash_command"}
     }
     assert command_paths == {
-        "cli_command": ["auth", "login", "codex"],
-        "slash_command": ["login", "codex"],
+        ("cli_command", "codex_login_cli"): (
+            ["auth", "login", "codex"],
+            "login_start",
+        ),
+        ("slash_command", "codex_login_slash"): (
+            ["login", "codex"],
+            "login_start",
+        ),
+        ("slash_command", "codex_logout_slash"): (["logout"], "logout"),
     }
     for element in session_elements:
-        if element.get("ui_type") not in {"cli_command", "slash_command"}:
+        if element.get("action_id") != "login_start" or element.get("ui_type") not in {
+            "cli_command",
+            "slash_command",
+        }:
             continue
         dialog = element.get("dialog")
         assert dialog["kind"] == "form"
@@ -1801,7 +1810,12 @@ def test_codex_command_elements_bind_method_selection_without_logout() -> None:
             "result_path": "auth_status.method",
             "equals": "browser",
         }
-        assert "logout" not in element["path"]
+    logout = next(
+        element
+        for element in session_elements
+        if element.get("id") == "codex_logout_slash"
+    )
+    assert logout["dialog"] == {"kind": "none"}
 
     callback = next(
         element
@@ -1891,6 +1905,7 @@ def test_browser_method_can_be_disabled_for_mobile_runtime() -> None:
         element
         for element in elements
         if element.get("ui_type") in {"cli_command", "slash_command"}
+        and element.get("action_id") == "login_start"
     ]
     assert command_elements
     for element in command_elements:

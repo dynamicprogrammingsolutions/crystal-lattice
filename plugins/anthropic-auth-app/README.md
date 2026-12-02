@@ -91,10 +91,13 @@ In a direct Anthropic session configured with `auth_mode: oauth` or `auto`:
 ```text
 /login anthropic method=browser
 /login anthropic method=manual
+/logout
 ```
 
 The manual callback value is collected through a secret foreground prompt
 after the command starts. It is never accepted as a command argument.
+`/logout` is session-scoped and invokes the same provider-owned logout action
+as the graphical session action.
 
 ## Frontend browser login
 

@@ -81,6 +81,7 @@ crystal-lattice auth login codex --method device-code
 ```text
 /login codex method=browser
 /login codex method=device-code
+/logout
 ```
 
 Browser login is for a browser on the same host as the terminal/backend. It
@@ -100,6 +101,7 @@ crystal-lattice auth login anthropic --method manual --no-open
 ```text
 /login anthropic method=browser
 /login anthropic method=manual
+/logout
 ```
 
 Browser mode is a same-host flow using the plugin-owned localhost listener.
@@ -107,6 +109,10 @@ Manual mode keeps the same command active and prompts privately for a
 state-bearing callback URL, `code#state`, or query string. The secret
 continuation is never a command argument. Saved OAuth credentials are consumed
 by the direct Anthropic provider in `oauth` or applicable `auto` mode.
+`/logout` invokes the applicable provider's existing logout action for the
+active session. Login form arguments complete their names and declared select
+values, including `method=browser`, `method=device-code`, and
+`method=manual` where applicable.
 
 ## Running action UI elements
 

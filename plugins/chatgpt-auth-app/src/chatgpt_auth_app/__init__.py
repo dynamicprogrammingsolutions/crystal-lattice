@@ -355,6 +355,16 @@ class ChatGPTAuthAppPlugin:
                     },
                 },
             },
+            {
+                "ui_type": "slash_command",
+                "id": "codex_logout_slash",
+                "label": "Log out of ChatGPT",
+                "description": "Delete saved ChatGPT credentials.",
+                "path": ["logout"],
+                "scope": "session",
+                "action_id": "logout",
+                "dialog": {"kind": "none"},
+            },
         ]
         if browser_enabled:
             session_elements.append(self._session_browser_auth_element())

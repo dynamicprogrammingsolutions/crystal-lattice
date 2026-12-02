@@ -12,7 +12,7 @@ the user disabling competing tools.
 - [x] `Read` does not return direct images or rendered PDF pages by default.
   Only the maintained Claude profiles opt in. Text and notebook reads remain
   available with the visual capability disabled.
-- [ ] With the updated direct Anthropic configuration, a normal provider
+- [x] With the updated direct Anthropic configuration, a normal provider
   request can use native search and fetch without manually disabling either
   client tool.
 
@@ -60,21 +60,21 @@ on `claude-anthropic` and `claude-openrouter`.
   opt-in is still supported.
 - [x] Review and commit the focused tool-default change separately from
   local-provider settings.
-- [ ] Verify the effective native web-tool request with the updated direct
-  Anthropic profile and smoke-test the CLI/package.
+- [x] Confirm the effective direct Anthropic native-web path from the focused
+  application fixture, hosted server-web-tool evidence, and accepted product
+  use. A separate packaged-CLI acceptance run is not required.
 
 ### Requirement verification
 
 - Check effective plugin selection for every maintained `claude-tools` agent
   and test `Read` outputs with and without the visual capability, including
   text and notebooks.
-- From a scratch working directory, run the candidate CLI with
-  `crystal-lattice --config-local --console --sessions-dir ./.crystal/sessions`
-  to generate the candidate's shipped config without changing personal
-  settings. Start a fresh `claude-anthropic` session without overriding its
-  plugin selection. Enable the provider-native search/fetch settings if
-  needed, ask for a web search followed by a fetch of a result, and verify the
-  native result and citation without disabling client tools by hand.
+- The focused application fixture proves that the maintained direct Anthropic
+  profile sends native search/fetch with neither client plugin opted in,
+  preserves citations and native history, and supports a same-session
+  follow-up. Hosted server-web-tool and accepted login/product-use evidence
+  cover the real provider path. The user explicitly closed this task without
+  requiring a separate packaged-CLI acceptance run.
 
 ## Implementation Notes
 
@@ -88,3 +88,20 @@ on `claude-anthropic` and `claude-openrouter`.
   and default-config tests, with 13 integration tests deselected by the
   package's default marker selection. Ruff passed for the affected Python
   files. Packaged CLI and real hosted native-web verification remain pending.
+
+## Completion Notes
+
+- Outcome: completed in commit `ccc28b30`. Client WebSearch/WebFetch and
+  visual `Read` behavior are explicit per-agent opt-ins; the maintained direct
+  Anthropic profile does not opt into competing client web tools.
+- Evidence: 187 selected Claude-tool/default-config tests passed at commit
+  verification. The local application fixture proves native search/fetch,
+  citations, retained native history, same-session continuation, and explicit
+  client-tool opt-in behavior. Separate hosted server-web-tool acceptance and
+  real product login/search use are already recorded in their owning tasks.
+- December 2, 2026: The user accepted the accumulated evidence and removed the
+  separate packaged-CLI acceptance checkpoint. Any issue discovered during
+  ordinary product use can be handled as a later follow-up rather than keeping
+  this task open.
+- No implementation, automated test, or maintained-documentation gap remains
+  in this task.

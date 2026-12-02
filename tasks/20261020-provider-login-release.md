@@ -18,8 +18,9 @@ download while preserving the separate website history on `main`.
 - [x] Build and upload the same reviewed iOS source to internal TestFlight from
   the local Mac, install it through TestFlight, and complete the agreed smoke
   test.
-- [ ] Verify both approved follow-ups and review a replacement internal
-  TestFlight candidate before requesting the `develop`-to-`main` approval.
+- [ ] Commit the final provider-auth UI/terminal follow-up and review a
+  replacement internal TestFlight candidate before requesting the
+  `develop`-to-`main` approval.
 - [ ] Do not merge `develop` into `main` until the user reviews the local and
   TestFlight evidence and gives explicit confirmation.
 - [ ] After confirmation, merge and push `main` without losing its website
@@ -72,7 +73,9 @@ The following release values are proposed for approval with this Draft:
   `tasks/20261016-provider-login-experience/050-claude-tool-capability-defaults.md`.
   This release task owns only their impact on candidate review and publication.
   Local provider settings physical-device acceptance was confirmed on
-  December 1, 2026; the refreshed internal TestFlight review remains pending.
+  December 1, 2026. The Claude tool-default task was closed on December 2,
+  2026 without requiring a separate packaged-CLI acceptance run. The
+  refreshed internal TestFlight review remains pending.
 
 ## Supporting details
 
@@ -161,13 +164,13 @@ compact device smoke matrix:
 
 Record only safe version/build/status evidence.
 
-Build 15 is already accepted for the earlier scope. Before release review,
-finish local iOS acceptance and CLI/package verification for the follow-ups,
-then review a new internal TestFlight candidate at the existing upload
-approval checkpoint. Include the Local provider settings login and keyboard
-smoke in the new candidate. The iOS changes alone do not require replacing
-the accepted desktop review DMG; the official macOS candidate still follows
-the existing workflow.
+Build 15 is already accepted for the earlier scope. Both approved follow-up
+tasks are complete. Before release review, commit the final provider-auth
+mode, `/logout`, and terminal-completion change, then review a new internal
+TestFlight candidate at the existing upload approval checkpoint. Include the
+Local provider settings login and keyboard smoke in the new candidate. The
+iOS changes alone do not require replacing the accepted desktop review DMG;
+the official macOS candidate still follows the existing workflow.
 
 Present all local and TestFlight evidence and request explicit approval before
 merging `develop` into `main`. After approval, merge in the separate clean
@@ -220,8 +223,8 @@ publisher for this release.
 - [x] Build, verify, install, and smoke-test the local signed macOS DMG.
 - [x] Upload locally to internal TestFlight, wait for processing, install, and
   complete the compact device smoke test.
-- [ ] Verify the local provider settings and Claude tool follow-ups, and
-  repeat the focused TestFlight acceptance on the refreshed iOS candidate.
+- [ ] Commit the provider-auth UI/terminal follow-up and repeat the focused
+  TestFlight acceptance on the refreshed iOS candidate.
 - [ ] Present evidence and obtain explicit `develop` to `main` approval.
 - [ ] Merge, verify, and push `main`.
 - [ ] Select, commit, and push the CLI patch version.

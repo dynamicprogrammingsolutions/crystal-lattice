@@ -532,10 +532,34 @@ async def test_dynamic_slash_help_and_completion_use_current_catalog(
             CompleteEvent(),
         )
     )
+    select_name = list(
+        completer.get_completions(
+            Document("/fixture record ch"),
+            CompleteEvent(),
+        )
+    )
+    select_values = list(
+        completer.get_completions(
+            Document("/fixture record choice="),
+            CompleteEvent(),
+        )
+    )
+    next_argument = list(
+        completer.get_completions(
+            Document("/fixture record text=value ch"),
+            CompleteEvent(),
+        )
+    )
     assert [item.text for item in first] == ["fixture"]
     assert [item.text for item in second] == ["record"]
     assert [item.text for item in alias] == ["record"]
     assert [item.text for item in argument] == ["text="]
+    assert [item.text for item in select_name] == ["choice="]
+    assert [item.text for item in select_values] == [
+        "choice=alpha",
+        "choice=beta",
+    ]
+    assert [item.text for item in next_argument] == ["choice="]
     assert sensitive_argument == []
 
 

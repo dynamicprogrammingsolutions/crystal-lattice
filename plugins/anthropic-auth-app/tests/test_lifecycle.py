@@ -224,6 +224,7 @@ def test_manual_login_commit_refresh_and_logout(tmp_path: Path) -> None:
         }
         assert lifecycle.logout()["state"] == "logged_out"
         assert CredentialStore(tmp_path / "auth.json").read() is None
+        assert lifecycle.check_status()["state"] == "logged_out"
         lifecycle.close()
 
 

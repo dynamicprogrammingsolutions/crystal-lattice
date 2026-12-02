@@ -33,7 +33,7 @@ prerequisite.
 - [x] iOS Local provider settings supports browser-first ChatGPT and Anthropic
   login, preserves API-key and ChatGPT device-code alternatives, and remains
   usable with the keyboard open.
-- [ ] Direct Anthropic can use provider-native web tools without competing
+- [x] Direct Anthropic can use provider-native web tools without competing
   `claude-tools` defaults; client web tools and visual reads are explicit
   per-agent opt-ins.
 
@@ -67,7 +67,7 @@ prerequisite.
   - Owns the Local provider settings login, credential selection, and keyboard
     requirements. Physical-device acceptance was confirmed on December 1,
     2026.
-- [ ] `tasks/20261016-provider-login-experience/050-claude-tool-capability-defaults.md`
+- [x] `tasks/20261016-provider-login-experience/050-claude-tool-capability-defaults.md`
   - Owns the Claude tool opt-ins and direct Anthropic native-web verification.
 
 ## Supporting details

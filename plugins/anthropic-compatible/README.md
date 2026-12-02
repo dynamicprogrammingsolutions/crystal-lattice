@@ -304,6 +304,11 @@ Register the request-options feature whenever these fields are used. The
 provider reserves `messages`, `system`, and `stream`; unknown compatible
 request fields are forwarded through the SDK body escape hatch.
 
+The generic configuration UI exposes **Anthropic auth mode** for official
+Anthropic endpoints with API key, Anthropic account, and Auto choices.
+Compatible endpoints expose only API-key mode. The same declaration makes
+`auth_mode` available through terminal `/set`.
+
 ## Native context management
 
 `AnthropicCompactionExtension` owns automatic token-triggered compaction.

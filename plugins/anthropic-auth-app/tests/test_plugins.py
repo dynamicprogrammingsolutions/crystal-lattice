@@ -387,6 +387,15 @@ def test_session_ui_is_direct_anthropic_only_and_declares_browser_auth(
         assert [element["id"] for element in visible_login_elements] == [
             "anthropic_browser_login"
         ]
+        slash_commands = {
+            tuple(element["path"]): element["action_id"]
+            for element in oauth_elements
+            if element["ui_type"] == "slash_command"
+        }
+        assert slash_commands == {
+            ("login", "anthropic"): "login_start",
+            ("logout",): "logout",
+        }
         callback = next(
             element
             for element in oauth_elements

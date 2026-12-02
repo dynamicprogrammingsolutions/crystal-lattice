@@ -6,6 +6,7 @@ import os
 import queue
 from threading import Lock, Thread
 from typing import Any, Iterator
+from urllib.parse import urlparse
 
 from agent_core.types import ProviderPlugin, ProviderRequestCancelled
 from agent_core.utils import get_logger
@@ -74,6 +75,21 @@ _BETA_MESSAGE_KEYS = {
     "speed",
 }
 _RESERVED_REQUEST_OPTION_KEYS = {"messages", "stream", "system"}
+
+
+def _is_official_anthropic_base_url(value: Any) -> bool:
+    raw = value if isinstance(value, str) and value else "https://api.anthropic.com"
+    parsed = urlparse(raw)
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname == "api.anthropic.com"
+        and parsed.port in {None, 443}
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.path.rstrip("/") in {"", "/v1"}
+        and not parsed.params
+        and not parsed.query
+    )
 
 
 def _effective_api_key(config: dict[str, Any]) -> str:
@@ -234,15 +250,11 @@ def _enforce_cache_control_budget(payload: dict[str, Any]) -> dict[str, Any]:
     if isinstance(messages, list):
         rebuilt: list[Any] = []
         for message in messages:
-            if isinstance(message, dict) and isinstance(
-                message.get("content"), list
-            ):
+            if isinstance(message, dict) and isinstance(message.get("content"), list):
                 rebuilt.append(
                     {
                         **message,
-                        "content": [
-                            _clean(block) for block in message["content"]
-                        ],
+                        "content": [_clean(block) for block in message["content"]],
                     }
                 )
             else:
@@ -340,8 +352,29 @@ class AnthropicProvider(ProviderPlugin):
                 "default_pinned": True,
             },
         }
+        auth_mode_options = [{"value": "api", "label": "API key"}]
+        if _is_official_anthropic_base_url(config.get("base_url")):
+            auth_mode_options.extend(
+                [
+                    {"value": "oauth", "label": "Anthropic account"},
+                    {"value": "auto", "label": "Auto"},
+                ]
+            )
+        auth_mode_ui = {
+            "ui_type": "config",
+            "type": "select",
+            "key": "auth_mode",
+            "label": "Anthropic auth mode",
+            "description": (
+                "Choose API-key authentication, Anthropic account login, "
+                "or automatic credential selection."
+            ),
+            "options": auth_mode_options,
+            "default": "api",
+        }
         return [
             model_ui,
+            auth_mode_ui,
             {"type": "text", "key": "base_url", "label": "Base URL"},
         ]
 

@@ -29,7 +29,11 @@ crystal-lattice auth login codex --method browser --no-open
 ```text
 /login codex method=browser
 /login codex method=device-code
+/logout
 ```
+
+`/logout` is session-scoped and invokes the same provider-owned logout action
+as the graphical session action.
 
 Command flows default to browser. Browser login is supported only when the
 browser runs on the same host as the backend/plugin listener. The plugin binds
