@@ -224,3 +224,27 @@ Deferred / follow-up: measure the explicit variants on the API endpoint with
 an API key (costs real money); re-run `probe` when the ChatGPT backend may
 have changed; consider native compaction defaults for agents that reach
 ≈300k input tokens.
+
+## Post-completion follow-up
+
+2026-12-02, hosted verification requested by the user after the commits:
+
+- Saved ChatGPT login (`-m saved_credentials`, `CHATGPT_TEST_STATE_DIR=~/.crystal`
+  because the test-state login's refresh token is stale): 16 passed after
+  aligning two tests with the backend-counter contract of Change B
+  (`usage_cached_tokens_formatted` when the backend reported `cached_tokens`,
+  `usage_estimated_cached_tokens` only for the fallback; cache hits are printed,
+  not asserted). Pre-existing failure left alone:
+  `test_openai_responses_chatgpt_reasoning_effort_ultra_gpt_5_6_sol` expects
+  `effort: ultra` on gpt-5.6-sol, but the model-controls catalog does not list
+  `ultra` for that model, so the extension drops it — a catalog/test mismatch to
+  decide on separately.
+- Hosted API (`-m "integration and api and not slow_integration"`): full run
+  29 passed / 38 failed; rerunning the failing files gave 45 passed / 6 failed,
+  so most failures were load-dependent (rate limits/timeouts). Reproducible
+  ones: the same `ultra` effort mismatch (API variant); the apply-patch
+  real-API tests never saved the session before `send_request`, which the
+  request preflight (commits `5a2e95b7`, `4c5ff639`) rejects — fixed by saving
+  the session (2 passed live); the websearch non-streaming test and the seeded
+  reasoning scenario (`'Fox' != 'Clock'`) failed in the full run but passed
+  alone, i.e. flaky/model-behaviour drift, not request-path defects.
