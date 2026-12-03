@@ -93,9 +93,10 @@ remains independent and is not a prerequisite.
 
 ## Approved scope and ownership
 
-The task placement, product direction, and implementation plan were approved
-on November 12, 2026. Provider deployment remains separately gated by the
-provider-owner and hosted-enablement checkpoints below.
+The task placement and product direction were approved on November 12, 2026.
+The implementation plan was approved on November 13, 2026. Provider deployment
+remains separately gated by the provider-owner and hosted-enablement
+checkpoints below.
 
 This task owns the first account-routed remote push vertical slice. It reuses
 Task 175's bridge account identity and active server ownership. It does not

@@ -27,6 +27,9 @@ services.
 - [ ] **P2** — Authenticated servers can optionally produce account-routed OS
   push notifications selected by an application plugin, with safe
   session/message destinations and push-disabled compatibility.
+- [ ] **P2** — Operators can administer bridge users, bridge-access membership
+  and invitations through a local CLI using the existing deployment settings
+  and protected Authentik API access.
 - [ ] **P2** — Public AWS deployment components expose the configuration,
   metrics, and lifecycle hooks needed by community and hosted deployments.
 
@@ -76,6 +79,7 @@ sheet.
 - [ ] `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/176-account-routed-push-notification-delivery.md`
+- [ ] `tasks/20260821-modular-bridge-access-platform/177-bridge-user-administration-cli.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/180-public-aws-bridge-template-modularization.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/200-production-autoscaling-public-metrics-and-validation-tools.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/210-public-privacy-terms-store-and-e2ee-documentation.md`
@@ -115,6 +119,11 @@ milestone.
 Task 176 owns the optional account-routed remote-push vertical slice after 175.
 The application plugin selects push-worthy lifecycle actions; the bridge owns
 device routing and provider delivery.
+
+Task 177 owns the operator user/access/invitation administration CLI using
+175's existing deployment/API baseline. Its restricted administrator and
+portal-first web UI are later optional directions, not CLI completion gates
+or prerequisites for 175/176.
 
 Commercial account/control-plane storage, payment-provider adapters,
 commercial entitlement administration, private infrastructure composition,
@@ -238,6 +247,10 @@ self-hosters and fail safely when a selected security profile is incomplete.
   enforcement contract.
 - Public AWS tests prove cluster compatibility, metrics, draining, and
   configurable providers without production credentials.
+- Operator administration is owned by 177. Its decisive connection check
+  `bridge-admin-hosted-e2e` exercises the actual CLI through AWS metadata/secret
+  lookup and the real Authentik API, then confirms the resulting account/access
+  through the normal hosted login and bridge path.
 - Public mobile, desktop, and terminal tests prove global/provider-discovered
   login, active account/server isolation, pairing-policy, and error UX at
   their public boundaries.
