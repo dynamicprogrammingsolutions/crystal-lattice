@@ -2004,3 +2004,20 @@ sandbox. Ephemeral execution prevents canonical session persistence; it does
 not suppress provider usage journals or ordinary runtime diagnostics.
 Persistent parent-child relationships and restart recovery remain outside
 this completed slice.
+
+### Effective-context and guidance follow-up
+
+The user approved recording the next focused delivery in
+`tasks/20260825-crystal-lattice-product-positioning-and-website/024-effective-agent-context-and-delegation-guidance.md`.
+It owns current effective agent/model/reasoning context and default-selection
+guidance, natural compiled-instruction inspection and child-only append,
+positive self-contained child prompting, explicit operation applicability,
+mandatory relevant-documentation lookup, and config/plugin/docs/source
+discovery.
+
+The new task preserves the completed outcomes and historical evidence above.
+Its Draft plan retains the remaining public-interface and instruction-lifetime
+decisions for review before execution. Full instruction replacement, arbitrary
+configuration inheritance, broad overlays, and generic headless actions remain
+separate scope. The larger further-development outline is still partially
+implemented.
