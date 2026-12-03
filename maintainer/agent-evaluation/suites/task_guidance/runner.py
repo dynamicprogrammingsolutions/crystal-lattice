@@ -1228,7 +1228,10 @@ def request_overrides(
     vary per request. Preserve is a request option on zai (the provider
     keeps reasoning server-side when ``clear_thinking`` is false);
     ollama preserves by default and strips through the config-variant
-    plugin, so no request option applies there.
+    plugin, so no request option applies there. On gpt the from-plan
+    stage runs preserve/strip through ``request_options.reasoning.context``
+    (all_turns/current_turn): the openai_responses reasoning extension
+    deep-merges that raw option into the outbound reasoning object.
     """
 
     if thinking not in THINKING_VARIANTS:
@@ -1250,6 +1253,14 @@ def request_overrides(
     else:
         values["reasoning_effort"] = reasoning_effort
         values["reasoning_summary"] = "detailed"
+        if agent_name == "gpt" and thinking != "default":
+            values["request_options"] = {
+                "reasoning": {
+                    "context": (
+                        "all_turns" if thinking == "preserve" else "current_turn"
+                    )
+                }
+            }
     return values
 
 

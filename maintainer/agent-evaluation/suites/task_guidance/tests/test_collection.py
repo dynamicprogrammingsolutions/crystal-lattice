@@ -98,14 +98,19 @@ def _collect(
 
 
 def test_from_plan_matrix_expands_declared_thinking_variants() -> None:
-    from ..configuration import thinking_variants
+    from ..configuration import stage_thinking, thinking_variants
     from ..evaluation.matrix import task_creation_from_plan_cases
 
     cases = task_creation_from_plan_cases()
     glm = [case for case in cases if case.agent == "glm"]
     gpt = [case for case in cases if case.agent == "gpt"]
     assert {case.thinking for case in glm} == set(thinking_variants("glm"))
-    assert {case.thinking for case in gpt} == {"default"}
+    # The stage-scoped declaration extends gpt beyond its (empty) agent
+    # declaration for the writing turn only.
+    assert {case.thinking for case in gpt} == set(
+        stage_thinking("handoff", "task-creation-from-plan", "gpt")
+    )
+    assert {case.thinking for case in gpt} == {"preserve", "strip"}
     # The variant is part of every expanded case id and the ids stay unique.
     assert all(
         case.thinking == "default" or f"-{case.thinking}" in case.id for case in cases

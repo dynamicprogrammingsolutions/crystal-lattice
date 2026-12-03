@@ -21,6 +21,7 @@ from ..configuration import (
     planning_variants,
     producer_cells,
     reference_cell,
+    stage_thinking,
     thinking_variants,
 )
 from ..scenarios import SCENARIOS
@@ -134,14 +135,29 @@ def _cell_thinking(agent: str) -> tuple[str, ...]:
     return thinking_variants(agent) or ("default",)
 
 
+def _from_plan_cell_thinking(scenario, agent: str) -> tuple[str, ...]:
+    """The thinking variants one from-plan writing cell runs.
+
+    The from-plan writing turn is the one stage a stage-scoped
+    declaration may extend an agent beyond its own variants (gpt
+    preserve/strip via ``request_options.reasoning.context``); every
+    other stage keeps the agent-level declaration.
+    """
+
+    stage_declared = stage_thinking(scenario.category, "task-creation-from-plan", agent)
+    return stage_declared or _cell_thinking(agent)
+
+
 def task_creation_from_plan_cases() -> tuple[CellCase, ...]:
     """One case per from-plan scenario × producer cell × creation variant.
 
     Every producer cell continues every planning arm with the standard
     creation ask; the instructed omit-plan ask runs only on its
     designated scenario, on top of the guided arm. Cells of agents that
-    declare thinking variants run each way (the reasoning-state
-    dimension); other cells keep provider-default behavior.
+    run thinking variants in this stage do so each way (the
+    reasoning-state dimension): glm via its agent declaration, gpt via
+    the stage-scoped ``request_options.reasoning.context`` expansion;
+    other cells keep provider-default behavior.
     """
 
     cases = []
@@ -153,7 +169,7 @@ def task_creation_from_plan_cases() -> tuple[CellCase, ...]:
             if "standard" not in creation_variants(category):
                 continue
             for agent, effort in cells:
-                for thinking in _cell_thinking(agent):
+                for thinking in _from_plan_cell_thinking(scenario, agent):
                     token = f"-{thinking}" if thinking != "default" else ""
                     cases.append(
                         CellCase(
@@ -176,7 +192,7 @@ def task_creation_from_plan_cases() -> tuple[CellCase, ...]:
             and designated == scenario.scenario_id
         ):
             for agent, effort in cells:
-                for thinking in _cell_thinking(agent):
+                for thinking in _from_plan_cell_thinking(scenario, agent):
                     token = f"-{thinking}" if thinking != "default" else ""
                     cases.append(
                         CellCase(

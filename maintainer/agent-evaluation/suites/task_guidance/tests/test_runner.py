@@ -75,10 +75,37 @@ def test_two_stage_pipeline_declares_its_variants_and_asks() -> None:
 
 
 def test_thinking_variants_declare_the_reasoning_state_dimension() -> None:
-    # GLM cells run both ways; GPT keeps provider-default thinking (the
-    # documented plugin limitation).
+    # GLM cells run both ways; GPT keeps provider-default thinking in
+    # every stage except the stage-scoped from-plan expansion.
     assert thinking_variants("glm") == ("preserve", "strip")
     assert thinking_variants("gpt") == ()
+
+
+def test_from_plan_stage_scopes_the_gpt_thinking_expansion() -> None:
+    # The reasoning-context expansion is declared on the from-plan
+    # writing turn only: gpt writing cells run preserve/strip while
+    # gpt one-shot producer cells keep the provider default.
+    from ..evaluation.matrix import (
+        task_creation_cases,
+        task_creation_from_plan_cases,
+    )
+    from ..configuration import stage_thinking
+
+    assert stage_thinking("handoff", "task-creation-from-plan", "gpt") == (
+        "preserve",
+        "strip",
+    )
+    assert stage_thinking("handoff", "task-creation-from-plan", "glm") == ()
+    assert stage_thinking("handoff", "task-creation", "gpt") == ()
+
+    from_plan_gpt = {
+        case.thinking for case in task_creation_from_plan_cases() if case.agent == "gpt"
+    }
+    assert from_plan_gpt == {"preserve", "strip"}
+    one_shot_gpt = {
+        case.thinking for case in task_creation_cases() if case.agent == "gpt"
+    }
+    assert one_shot_gpt == {"default"}
 
 
 def test_strip_thinking_config_variant_loads_the_plugin_for_ollama(
@@ -145,6 +172,32 @@ def test_request_overrides_map_thinking_onto_provider_mechanisms(
         thinking="preserve",
     )
     assert "thinking" not in ollama["request_options"]
+
+    # gpt reasoning retention is the raw reasoning-context option: the
+    # openai_responses reasoning extension merges it into the outbound
+    # reasoning object (the config-level reasoning_context is
+    # model-gated, so the raw request_options path is the one that
+    # reaches the API for the suite's model).
+    gpt_preserve = request_overrides(
+        "gpt",
+        tmp_path,
+        reasoning_effort="high",
+        thinking="preserve",
+    )
+    assert gpt_preserve["request_options"] == {"reasoning": {"context": "all_turns"}}
+    gpt_strip = request_overrides(
+        "gpt",
+        tmp_path,
+        reasoning_effort="high",
+        thinking="strip",
+    )
+    assert gpt_strip["request_options"] == {"reasoning": {"context": "current_turn"}}
+    gpt_default = request_overrides(
+        "gpt",
+        tmp_path,
+        reasoning_effort="high",
+    )
+    assert "request_options" not in gpt_default
 
 
 def test_harness_rejects_unknown_thinking_variants(

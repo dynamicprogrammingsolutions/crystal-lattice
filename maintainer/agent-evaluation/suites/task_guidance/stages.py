@@ -116,11 +116,14 @@ STAGES: dict[str, StageSpec] = {
         name="task-creation-from-plan",
         # Continues a planning-session run; tasks guidance included for the
         # writing turn; agent creates the task files. The omit-plan
-        # variant runs only on its designated scenario.
+        # variant runs only on its designated scenario. The stage-scoped
+        # thinking declaration extends an agent beyond its own variants
+        # for this writing turn only (gpt preserve/strip through
+        # request_options.reasoning.context).
         workspace="parent",
         parent="planning-session",
         runs_per="scenario × producer cell × creation variant",
-        config=("variants", "omit_scenario"),
+        config=("variants", "omit_scenario", "thinking"),
         executor="run_task_creation_from_plan",
         record="task-guidance-from-plan.json",
         export=ExportSpec(

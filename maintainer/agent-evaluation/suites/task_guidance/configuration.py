@@ -126,6 +126,25 @@ def creation_variants(category: str) -> tuple[str, ...]:
     return tuple(stage_config(category, "task-creation-from-plan")["variants"])
 
 
+def stage_thinking(category: str, stage: str, agent: str) -> tuple[str, ...]:
+    """The stage-scoped thinking variants one agent runs in a stage.
+
+    A stage declaration may extend an agent beyond its own thinking
+    variants: the from-plan writing turn runs gpt preserve/strip through
+    ``request_options.reasoning.context`` (the openai_responses
+    reasoning retention control) even though gpt cells in every other
+    stage keep provider-default reasoning behavior. An empty
+    declaration defers to the agent's own thinking declaration.
+    """
+
+    declared = stage_config(category, stage).get("thinking", {})
+    if not isinstance(declared, dict):
+        raise ValueError(
+            f"stage {stage!r} thinking declaration must map agents to variants"
+        )
+    return tuple(declared.get(agent, ()))
+
+
 def omit_scenario(category: str) -> str | None:
     """The scenario whose from-plan run also takes the instructed omission.
 

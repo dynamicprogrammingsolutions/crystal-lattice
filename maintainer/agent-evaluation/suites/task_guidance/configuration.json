@@ -69,7 +69,13 @@
             "standard",
             "omit-plan"
           ],
-          "omit_scenario": "tg01-eleventy-archive-handoff"
+          "omit_scenario": "tg01-eleventy-archive-handoff",
+          "thinking": {
+            "gpt": [
+              "preserve",
+              "strip"
+            ]
+          }
         },
         "reference-creation": {
           "agent": "glm",
@@ -157,7 +163,13 @@
             "standard",
             "omit-plan"
           ],
-          "omit_scenario": null
+          "omit_scenario": null,
+          "thinking": {
+            "gpt": [
+              "preserve",
+              "strip"
+            ]
+          }
         },
         "task-creation-assessment": {
           "agent": "glm",
