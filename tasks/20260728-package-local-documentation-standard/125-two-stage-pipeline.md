@@ -447,6 +447,32 @@ docs TGEVAL-023+; final report.
   standard×guided); (4) runner/executor wiring + fixture retirement;
   (5) freeze/discovery/package updates for the new stages; (6) test
   updates; suite green at each landing.
+- Phase 4 (gpt reasoning-context expansion) landed November 5
+  (`00e2efd3`): `task-creation-from-plan` declares stage-scoped
+  thinking `{gpt: [preserve, strip]}` (catalog schema gains the
+  `thinking` key; `stage_thinking(category, stage, agent)` helper);
+  matrix from-plan writing cells enumerate it (`_from_plan_cell_
+  thinking` — every other stage keeps agent-level declarations, gpt
+  one-shot cells stay default). from-plan 51 -> 76 cells (gpt 25
+  default -> 25 preserve + 25 strip); file subjects 80 -> 105 per
+  judge; parity legs and plan subjects unchanged (18/15/37).
+  Mechanism: `request_overrides` maps gpt preserve/strip onto the raw
+  `request_options.reasoning.context` (`all_turns`/`current_turn`) —
+  verified against the openai_responses reasoning extension: the raw
+  option deep-merges into the outbound reasoning object while the
+  flat config-level `reasoning_context` is model-gated OFF for
+  `gpt-6-luna` (the plugin's effort patterns know only gpt-5.x, so
+  the expert escape hatch is the only path that reaches the API).
+  Pre-existing finding from the same probe, NOT changed by this
+  phase: `reasoning_effort: max` is silently dropped for gpt-6-luna
+  by the same model gate (unknown-model fallback lists
+  none/minimal/low/medium/high/xhigh), so gpt max cells have been
+  running at the API-default effort. high/xhigh flow correctly.
+  Flagged for the user at the next milestone; not Phase 4 scope.
+  Suite 255 green; freeze on real artifacts lossless (51 historical
+  from-plan cells present, gpt default; new cells legitimately absent
+  until the combined run); committed b1v4 package still passes
+  `result_package check` under the new matrix.
 
 ## Implementation Notes
 
