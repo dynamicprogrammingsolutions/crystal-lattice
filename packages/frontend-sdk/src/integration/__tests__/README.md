@@ -27,6 +27,11 @@ npm exec -- vitest run --config vitest.integration.config.ts src/integration/__t
 and disabled-feature eligibility through real FastAPI, `FetchTransport`, and
 `RestAgentBackend`. It makes no provider requests and requires no credentials.
 
+`backend.openai-model-controls.integration.test.ts` checks catalog-backed
+reasoning and verbosity settings, override/reset, and the resulting Responses
+payloads through FastAPI and `RestAgentBackend`. It uses a local mock Responses
+endpoint for both auth modes and requires no credentials.
+
 The package scripts select exact files. Environment variables are kept for
 credentials, optional modes, and AWS danger interlocks. Provider-backed tests may
 need keys in the shell or in the repository root `.env`, depending on the suite.
