@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect } from 'vitest';
 import { HttpBridgeTransport } from '../transport/httpBridgeTransport';
@@ -7,7 +8,8 @@ export async function verifyHostedBridgeAccounts(
   bridgeUrl: string,
   serverId: string,
   tokenFile: string,
-  issuer?: string
+  issuer?: string,
+  exerciseLargePayload = false
 ) {
   const grants = JSON.parse(readFileSync(tokenFile, 'utf8'));
   const claimsFor = (account: string) =>
@@ -40,6 +42,24 @@ export async function verifyHostedBridgeAccounts(
       status: 200,
       data: { message: 'Hello from Bonjour Server!' },
     });
+    if (exerciseLargePayload) {
+      const payload = '0123456789abcdef'.repeat(131072);
+      const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+      const uploaded = await owner.request<any>({
+        method: 'PUT',
+        path: '/api/data',
+        body: { sizing_payload: payload },
+      });
+      expect(uploaded.status).toBe(200);
+      expect(digest(uploaded.data.updated.sizing_payload)).toBe(digest(payload));
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, () => owner.request<any>({ method: 'GET', path: '/api/data' }))
+      );
+      for (const response of responses) {
+        expect(response.status).toBe(200);
+        expect(digest(response.data.data.sizing_payload)).toBe(digest(payload));
+      }
+    }
     await other.connect();
     expect((await other.listServers()).some((row) => row.server_id === serverId)).toBe(false);
     await expect(other.authorizeServer(serverId)).rejects.toThrow('account_mismatch');

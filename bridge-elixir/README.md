@@ -12,7 +12,8 @@ without a pairing code. Six-digit pairing is also available.
 | What you want to do | Start here |
 |---|---|
 | Connect through an existing bridge | [Connect a server and app](docs/quickstart.md#connect-to-an-existing-bridge) |
-| Deploy a bridge with user login on AWS | [EC2 bridge installation guide](docs/ec2-bridge-with-user-login.md) |
+| Deploy a bridge with user login on AWS | [Single-server EC2 installation guide](docs/ec2-single-host.md) |
+| Use separate bridge and Authentik servers | [Separate-server EC2 guide](docs/ec2-bridge-with-user-login.md) |
 | Run Authentik and a bridge on a Docker host | [Authentik deployment](docs/authentik-deployment.md) |
 | Create, invite or approve users | [Manage bridge users](docs/authentik-users.md) |
 | Try code pairing on your computer | Local example below |

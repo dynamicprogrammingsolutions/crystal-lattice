@@ -8,12 +8,16 @@ The embedded Authentik outpost is disabled, so the worker does not require the
 Docker socket or root privileges.
 
 For a complete AWS setup, start with the
-[EC2 bridge installation guide](ec2-bridge-with-user-login.md).
+[single-server EC2 installation guide](ec2-single-host.md), which installs
+Authentik and the bridge together. To install them separately, use the
+[separate-server EC2 guide](ec2-bridge-with-user-login.md).
 For first-user setup and invitations, see [Manage bridge users](authentik-users.md).
 
-## Optional CloudFormation identity host
+<a id="optional-cloudformation-identity-host"></a>
 
-For an operator without an existing Docker/TLS host, the optional AWS helper
+## Separate CloudFormation identity host
+
+For an operator who wants a separate identity host, the AWS helper
 deploys the same PostgreSQL, Authentik server and worker services on a separate
 EC2 instance, behind a generated CloudFront HTTPS hostname. It does not start
 the Compose bridge; use the standalone bridge EC2 guide with its printed issuer.
@@ -100,17 +104,17 @@ docker compose --env-file .env -f compose.yml ps
 The host needs Docker Compose v2 and enough capacity for Authentik, PostgreSQL
 and the bridge; budget at least two CPU cores and 2 GB RAM for Authentik.
 Configure the two HTTPS hostnames at the reverse proxy before client login.
-The EC2 bridge CloudFormation guide can also use just the identity-provider
-services from this project:
+The [separate-server EC2 guide](ec2-bridge-with-user-login.md) can also use
+just the identity-provider services from this project:
 
 ```bash
 docker compose --env-file .env -f compose.yml up -d postgresql authentik-server authentik-worker
 ```
 
 In that arrangement this Docker host publishes the Authentik hostname, and
-the CloudFormation bridge uses its generated CloudFront hostname. The bridge
-CloudFormation templates do not install Authentik; the optional identity-host
-helper above provisions it separately. All required Compose
+the bridge-only EC2 helper uses its generated CloudFront hostname. That helper
+does not install Authentik; the separate identity-host helper above provisions
+it. All required Compose
 variables still need values when validating the file, including the bridge
 signing secret even if the bridge service is not started.
 

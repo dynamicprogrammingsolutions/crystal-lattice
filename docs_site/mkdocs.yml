@@ -180,7 +180,8 @@ nav:
       - Bridge Service:
         - Overview: packages/bridge-elixir/index.md
         - Connect and Try Locally: packages/bridge-elixir/quickstart.md
-        - Deploy on EC2 with User Login: packages/bridge-elixir/ec2-bridge-with-user-login.md
+        - Deploy on EC2: packages/bridge-elixir/ec2-single-host.md
+        - Separate-Server EC2: packages/bridge-elixir/ec2-bridge-with-user-login.md
         - Authentik Setup: packages/bridge-elixir/authentik-deployment.md
         - Manage Users: packages/bridge-elixir/authentik-users.md
         - Protocol: packages/bridge-elixir/bridge-protocol.md

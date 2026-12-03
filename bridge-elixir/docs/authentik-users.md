@@ -25,8 +25,9 @@ The bootstrap values are read on initial startup. Editing them later does not
 reset an existing account's password. Keep the database when updating the
 deployment. An API bootstrap token is optional and is unnecessary for manual
 user administration.
-For the optional CloudFormation host, retrieve the initial password using
-the deployment guide's `admin-password` command; no SSH session is needed.
+For an AWS installation, retrieve the initial password using the
+`admin-password` command for the deployment helper you used; no SSH session
+is needed.
 
 Check these objects before creating users:
 

@@ -2,7 +2,11 @@
 
 This directory contains AWS CLI driven deployment helpers for the Crystal Lattice bridge using one EC2 Docker host and a generated CloudFront HTTPS/WSS URL.
 
-The existing Fargate helpers under `deploy/aws-fargate/` remain supported. This EC2 path is the default low-cost single-user/testing path.
+For a new installation with user login, use the recommended
+[single-server EC2 guide](../../docs/ec2-single-host.md), which installs the
+bridge and Authentik together. This directory deploys the bridge alone and
+supports a separate identity host or an existing issuer. The Fargate helpers
+under `deploy/aws-fargate/` remain available.
 
 Image builds use the Dockerfile, entrypoint, Mix files, config and library
 sources from **the checked-out Git commit**. Commit image changes before
@@ -17,7 +21,7 @@ AWS credentials: `bash deploy/tests/image-context.sh` from `bridge-elixir`.
 - `ALLOW_AWS_DEPLOY=1` for commands that create or delete AWS resources.
 
 For account login and first-user setup, follow
-[Deploy a bridge with user login on EC2](../../docs/ec2-bridge-with-user-login.md).
+[Deploy with a separate Authentik server](../../docs/ec2-bridge-with-user-login.md).
 It includes identity-provider prerequisites, a saved configuration file,
 user administration, connection checks and deployment removal.
 

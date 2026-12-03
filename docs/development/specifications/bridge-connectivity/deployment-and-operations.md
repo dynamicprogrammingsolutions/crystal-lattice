@@ -170,6 +170,29 @@ An existing external Authentik deployment may be used through the same public
 descriptor and OIDC verifier. No additional Crystal account/grant service is
 required.
 
+### Single-host EC2 deployment
+
+The recommended AWS installation uses the
+`bridge-elixir/deploy/aws-ec2-single-host/` entry point to place
+Authentik server/worker, PostgreSQL and the bridge on one EC2 instance with a
+selectable instance type. Separate generated HTTPS endpoints retain the public
+OIDC issuer and bridge descriptor contracts. The existing two-host entry points
+and defaults remain available independently.
+
+The runtime CloudFormation stack owns the host, private identity persistence,
+secrets, two CloudFront distributions and an SSM startup association. The
+association configures the generated public issuer after its hostname becomes
+available, then starts the prebuilt bridge image. This keeps identity bootstrap
+separate from EC2 creation without requiring a second runtime host. The helper
+waits for the public issuer discovery document as well as process health;
+worker blueprint creation can outlive initial web readiness.
+
+Both local proxy hops preserve HTTPS scheme and required headers. Bridge
+proxying preserves opaque bodies, WebSocket upgrades and long request timeouts.
+The two public origin ports use separate CloudFront-only security groups so
+the AWS-managed prefix list's rule weight fits each group. This topology does
+not imply autoscaling or independent failure domains for identity and relay.
+
 ## Recovery
 
 - A failed bridge node is removed from the Erlang cluster by normal cluster
@@ -188,7 +211,9 @@ required.
 
 ## Operating guides
 
-Command-oriented setup, Docker, TLS reverse-proxy, AWS, and cleanup procedures
-remain in `bridge-elixir/PRODUCTION_DEPLOYMENT.md`. The bridge package
-quickstart covers local first use. This specification defines required
+User setup and cleanup procedures are in the [single-host EC2 guide](../../../../bridge-elixir/docs/ec2-single-host.md),
+[two-host EC2 guide](../../../../bridge-elixir/docs/ec2-bridge-with-user-login.md)
+and [Authentik guide](../../../../bridge-elixir/docs/authentik-deployment.md).
+`bridge-elixir/PRODUCTION_DEPLOYMENT.md` covers advanced Docker/TLS setup. The
+bridge package quickstart covers local first use. This specification defines required
 behavior, not provider-specific deployment steps.

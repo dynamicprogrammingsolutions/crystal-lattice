@@ -1,8 +1,11 @@
-# Deploy a bridge with user login on EC2
+# Deploy a bridge with a separate Authentik server on EC2
 
-Install a Crystal Lattice bridge on AWS, set up user login with Authentik, and
-connect your local server and apps with your account. The default setup
-connects your own servers without a six-digit pairing code.
+Use this installation when you want separate identity and bridge servers, or
+already have an Authentik issuer. For personal use or a small group of friends,
+start with the [recommended single-server EC2 guide](ec2-single-host.md).
+
+This installation connects your local server and apps with your account.
+Six-digit pairing is disabled by default.
 
 ## What you need
 
@@ -13,7 +16,7 @@ connects your own servers without a six-digit pairing code.
   [standalone EC2 guide](../deploy/aws-ec2/README.md).
 - An installed Crystal Lattice terminal/server with the bridge-auth plugin,
   and Crystal Lattice Control on desktop or mobile to connect to your servers.
-- For a new Authentik installation: the optional CloudFormation identity-host
+- For a new Authentik installation: the separate CloudFormation identity-host
   helper below, or your own Docker Compose v2 host with public HTTPS.
 - A unique stack name and a chosen AWS region.
 
@@ -57,7 +60,7 @@ No access token, password or client secret belongs in this configuration file.
 ## Prepare authentication and the first user
 
 For a new AWS identity host, use the
-[CloudFormation Authentik recipe](authentik-deployment.md#optional-cloudformation-identity-host):
+[CloudFormation Authentik recipe](authentik-deployment.md#separate-cloudformation-identity-host):
 
 ```bash
 bridge-elixir/deploy/authentik/aws/deploy.sh up \
@@ -194,7 +197,7 @@ the private bridge state and follow the
 [Authentik backup guidance](authentik-deployment.md#backup-and-rollback)
 before changing identity services.
 
-The optional Authentik EC2 helper currently supports fresh installation and
+The separate Authentik EC2 helper currently supports fresh installation and
 restart. Profile/image upgrades on an existing identity host are not
 implemented.
 

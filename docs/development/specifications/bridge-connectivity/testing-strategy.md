@@ -61,6 +61,28 @@ Every implementation change retains:
 - existing valid saved pairing behavior where profile identity remains
   compatible.
 
+## Single-host AWS acceptance
+
+The single-host deployment uses `integration:bridge:aws:single-host` to
+provision fresh runtime/build resources and run the same real Authentik browser,
+terminal device login, saved-credential CLI registration and production SDK
+account-isolation checks used for hosted acceptance. All auth/client traffic
+uses the generated public endpoints. A whole-instance reboot exercises both
+identity persistence and relay reconnection together.
+
+Capacity evidence records the actual one-instance topology, available host
+memory, container cgroup memory peaks and zero kernel OOM kills before and
+after reboot on the selected 2 GiB instance. A 2 MiB public API upload and
+concurrent downloads exercise the new reverse proxy beyond its ordinary small
+request path. These checkpoints are not a continuous aggregate-memory profile
+or a load/capacity guarantee for larger installations. Other instance sizes
+remain selectable; untested smaller sizes are not qualified by this run.
+
+The fixture checks test-owned stack/runtime/build cleanup even when setup
+fails. Existing two-host entry points keep their original defaults and can be
+run with the original gated command. Native browser callback delivery and
+physical device UX retain their separate manual checkpoints.
+
 ## Manual checkpoints
 
 Automation does not replace:

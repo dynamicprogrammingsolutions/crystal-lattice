@@ -52,6 +52,7 @@ forwarded after `--`.
 | Bridge e2e / real issuer | `npm run integration:bridge:hosted-auth` | Existing HTTPS/WSS bridge and private tokens obtained through real Authentik PKCE flows; no resource creation. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-secure` | Bridge e2e against AWS Fargate secure deployment. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-public` | Bridge e2e against AWS Fargate public-task deployment. |
+| Bridge e2e / AWS | `npm run integration:bridge:aws:single-host` | Fresh Authentik and bridge on one 2 GiB EC2 host; shared browser/CLI/SDK acceptance plus memory/OOM checks. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:auth` | Fresh Authentik and standalone EC2 bridge, real Chromium/CLI login, SDK access, reboot and test resource cleanup. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:ec2` | Bridge e2e against AWS EC2 secure deployment. |
 | Bridge CLI e2e | `npm run integration:bridge:cli` | Bridge e2e using the real CLI entrypoint (`--no-tty --enable-bridge`); requires Docker. |
@@ -380,6 +381,21 @@ cleanup in the same AWS account:
 RUN_AWS_BRIDGE_TESTS=1 .venv/bin/python bridge-elixir/deploy/tests/hosted_auth_aws.py \
   --cleanup-receipt /path/from/run/output.json
 ```
+
+The single-host deployment runs that same case with one EC2 instance
+and four containers. Its command uses the single-host public deployment helper,
+then checks actual instance count, host available memory, per-container memory
+peaks and zero kernel OOM kills before and after reboot:
+
+```bash
+AWS_REGION=eu-west-1 PYTHON="$PWD/.venv/bin/python" \
+  npm --workspace @crystal-lattice/frontend-sdk run integration:bridge:aws:single-host
+```
+
+Snapshots are checkpoints, not a continuous measurement of aggregate peak RAM.
+The cleanup receipt records the layout, so the existing cleanup command also
+supports this variant. The original two-host test and commands keep their
+existing defaults.
 
 ### `bridge.cli.e2e.integration.test.ts`
 

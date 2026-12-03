@@ -66,6 +66,12 @@ allowances, quotas, billing, and push delivery are outside this task.
 - [x] **P1** — Authentik, its required persistence, and the authenticated bridge
   can be deployed reproducibly behind HTTPS/WSS without an additional Crystal
   account, ownership, entitlement, or grant-service process.
+- [x] **P1 — Single-host deployment:** The primary EC2 installation guide
+  deploys Authentik, PostgreSQL and the bridge together on one instance with
+  a selectable instance type. The
+  existing two-host deployment, its defaults and the owner's running setup
+  remain intact. The optional profile passes the real AWS authentication,
+  client/SDK, reboot/recovery and cleanup integration flow.
 - [ ] **P1** — Every supported bridge deployment method passes a real integration/E2E through its documented public entry point. Static validation alone is not acceptance. Remove only resources created exclusively for testing.
 - [ ] **P1** — After standalone EC2 automated acceptance and before combined
   EC2 acceptance, the owner deploys from an undeployed state by following the
@@ -400,6 +406,15 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
       verify static-token pairing and hosted OIDC through the public
       endpoint, and exercise browser login, headers, account isolation and restart.
       The first static-token run described below is one part of this acceptance.
+   - **9.1a — Optional single-host Authentik/bridge acceptance (approved
+     extension).** Commit the existing accepted two-host work first. Add and
+     document a separate single-host deployment entry point with configurable
+     instance type. Run the existing public browser, CLI and SDK authentication
+     flow against a fresh 2 GiB host, prove that only one EC2 instance exists,
+     check host/container memory and OOM counters before and after reboot,
+     and remove all test-owned resources. Keep the two-host manual and
+     checkpoints available independently. This is separate from step 9.3's
+     bridge/orchestrator deployment.
    2. **9.2 — Human checkpoint: standalone EC2 manual deployment.** After
       approved cleanup of the automated run, the owner starts with no deployed
       resources for this walkthrough and no saved deployment state or shell
@@ -675,6 +690,43 @@ the owner's fresh manual acceptance. Reuse the fixture through deployment
 adapters for later TLS-capable EC2/Fargate rows; retain plain-WS public-task
 coverage as compatibility testing without real account credentials.
 
+#### Single-host Authentik/bridge extension design
+
+Status: Approved by the owner's request to create and integration-test it.
+
+Add `bridge-elixir/deploy/aws-ec2-single-host/` as an independent opt-in
+entry point. Reuse the committed Authentik Compose profile and the existing
+CodeBuild image builder. One CloudFormation runtime stack owns one EC2
+instance, Authentik persistence/secrets and separate generated Authentik and
+bridge CloudFront endpoints. Each origin port has its own CloudFront-only
+security group to accommodate the managed prefix list's rule weight.
+
+The host boots the identity services first. An SSM association in the same
+CloudFormation stack waits for cloud-init, writes the generated public issuer
+to the private Compose environment, pulls the prebuilt bridge image and starts
+the bridge. Depending on the generated Authentik hostname in this later
+association avoids a circular EC2/CloudFront bootstrap dependency. Nginx sets
+the HTTPS scheme on both local proxy hops and forwards WebSockets and opaque
+bridge HTTP bodies. The old templates and entry points keep their behavior.
+
+Expose build/up/status/admin-password/admin-token/down operations in the new
+entry point, with `--instance-type` and isolated deployment state. Document
+normal installation and cleanup in its owning deployment README; link it as
+an alternative without replacing the existing two-host installation guide.
+
+Extend the hosted AWS fixture with a single-host mode, reusing the existing
+Vitest/browser/CLI/SDK consumer. Before reboot, obtain instance IDs from only
+the owned stack and assert one distinct instance. Record host MemAvailable,
+kernel OOM count, container memory peaks and container status before and after
+reboot. Verify OOM-free operation alongside complete login/proxy acceptance;
+do not call snapshots a continuous measurement of aggregate peak RAM.
+
+Use account `874087778966`, `eu-west-1`, generated `cl-oidc-e2e-*` names, a
+dedicated source bucket/repository, and the existing 90-minute active/two-hour
+projected USD 5 run bounds. Cleanup includes the runtime/builder stacks,
+secrets, distributions, instance/disks/network interfaces and image/source
+artifacts. The user's manual stacks and Ireland resources remain excluded.
+
 #### First live EC2 run and cleanup approval
 
 Step 9 begins in account `874087778966`, region `eu-west-1`, with standalone EC2/CloudFront and static server-token pairing. Budget estimate under USD 2 for a two-hour test. Proposed spend ceiling USD 5. Stop creating resources at the first failed prerequisite, at 90 minutes of active testing or at a projected USD 5. Reserve the last 30 minutes for teardown and continue monitoring stack deletion through completion. A billing estimate is advisory. Capture stack events, runtime IDs, descriptor and test results without credentials. Hosted OIDC, combined EC2, Fargate and the Ireland deployment have separate acceptance rows.
@@ -884,16 +936,20 @@ sanitized results and the ownership inventory.
   connection credential so the existing proxy-token boundary remains.
 - Approved: Authentik is decoupled through in-process provider interfaces; no
   additional Crystal identity/account service is deployed.
-- Deployment proposal following owner feedback, pending a design decision:
-  make a single EC2 host running Authentik, PostgreSQL, the bridge and its
-  reverse proxy the recommended installation for personal/friends use.
-  Keep instance type configurable and retain separated deployments as an
-  advanced/existing-issuer option. The current two fixed instances do not
-  provide autoscaling. Qualify a 2 GiB instance with the complete public-path
-  AWS E2E plus startup/peak memory and reboot measurements before selecting
-  a smaller default; 1 GiB is below Authentik's documented minimum.
-  This investigation does not authorize changing the existing deployment
-  topology, requirement checklist or completed acceptance evidence.
+- Approved extension: the owner requested a commit of the existing work,
+  followed by creating and integration-testing a combined Authentik/bridge
+  deployment while keeping the current setup intact. Add an opt-in single-host
+  profile; retain the two-host interfaces, defaults and running deployments.
+  Start capacity acceptance on configurable `t3.small` (2 GiB), measure memory
+  and OOM outcomes, and retain separate deployments as the advanced/existing-
+  issuer option. No autoscaling is implied. The new test owns disposable AWS
+  resources and their cleanup under the existing account/region/run bounds.
+- Approved documentation choice: the owner requested the single-server EC2
+  installation as the primary deployment option, with a complete guide like
+  the earlier manual. Present it as the recommended personal/friends setup,
+  not as optional. Retain the separate-server guide and existing deployment
+  interfaces as alternatives; this changes documentation priority, not the
+  owner's running infrastructure.
 - Approved: active server discovery is account-filtered; offline inventory and
   durable claims are deferred.
 - Decision: mobile uses the Authentik-hosted provider chooser.
@@ -933,8 +989,9 @@ sanitized results and the ownership inventory.
   manual and deployment commands. Keep repeated configuration and lengthy
   environment-variable setup to the minimum needed, make prerequisites
   explicit, and record owner acceptance after any required usability fixes.
-- Maintain `bridge-elixir/docs/ec2-bridge-with-user-login.md` as the installation guide
-  and `bridge-elixir/docs/authentik-users.md` as the first-user, invitation,
+- Maintain `bridge-elixir/docs/ec2-single-host.md` as the primary installation
+  guide, `bridge-elixir/docs/ec2-bridge-with-user-login.md` as the separate-server
+  alternative, and `bridge-elixir/docs/authentik-users.md` as the first-user, invitation,
   optional registration and access-approval guide. Link them from the package
   docs and deployment guides; keep the hosted acceptance status explicit.
 - Keep Authentik setup in `bridge-elixir/docs/authentik-deployment.md`, with
@@ -1021,6 +1078,12 @@ are known. Each test stays open until the tester confirms its outcome.
   CloudFormation host and gated real-provider SDK acceptance. Validate
   invitation, direct creation, PKCE grants, refresh and account isolation on
   the LAN. The subsequent fresh AWS run is recorded under hosted AWS evidence.
+- [x] **Step 9.1a · baseline commit:** Preserve current two-host work as
+  `03a580c6` (`Verify hosted bridge login`), excluding unrelated changes.
+- [x] **Step 9.1a · implementation:** Add the optional single-host entry point,
+  owned templates and installation guide with configurable instance size.
+- [x] **Step 9.1a · live acceptance:** Run the real AWS/browser/CLI/SDK test on
+  one 2 GiB instance, record memory and reboot evidence, verify full cleanup.
 - [x] **Step 9.2 · manual preparation:** Draft the fresh-deployment walkthrough,
   saved OIDC configuration example and first-user/invitation/registration/
   approval guide. Hosted acceptance remains a prerequisite to the human test.
@@ -1467,3 +1530,71 @@ are known. Each test stays open until the tester confirms its outcome.
   AWS charges remain separate. No instance was resized or provisioned for
   this investigation. The proposed topology/default change is recorded
   among implementation decisions for a subsequent owner decision.
+
+- Single-host extension: committed the existing two-host baseline as
+  `03a580c6`, excluding unrelated provider/mobile work. Added a separate
+  `aws-ec2-single-host` entry point, selectable instance type, two CloudFront
+  endpoints on one EC2 host, and CloudFormation-owned SSM bridge bootstrap.
+  The existing deployment helpers/templates and manual stack are untouched.
+- First single-host attempt `cl-oidc-e2e-8225b1b1c4` reached CloudFormation
+  success and four healthy containers on `t3.small`, but failed before the
+  browser suite when public issuer discovery returned HTTP 404. Added the
+  public discovery readiness wait already present in the separate Authentik
+  helper, plus a script regression that starts with discovery unavailable.
+  This is failed startup acceptance, not a passed E2E. The run's full cleanup,
+  including its recorded root disk and network interface, was verified.
+  A diagnostic snapshot before teardown showed 1,909 MiB total, 463 MiB
+  available and zero kernel OOM kills; this does not establish peak capacity.
+- Fresh retry uses `cl-oidc-e2e-d133b2a94a`, account `874087778966`,
+  `eu-west-1`, with the same projected USD 5/two-hour bounds. The shared
+  public browser/CLI/SDK case now also exercises a 2 MiB upload, eight concurrent
+  downloads, per-container memory peaks and the existing hosted-auth consumer.
+  Completion remains pending the successful test and cleanup result.
+
+- Single-host extension complete: the fresh retry `cl-oidc-e2e-d133b2a94a`
+  passed the full public-path browser/CLI/SDK E2E in 196.60 seconds and the
+  original hosted-auth consumer in 2.16 seconds. The command
+  `AWS_REGION=eu-west-1 PYTHON="$PWD/.venv/bin/python" npm --workspace @crystal-lattice/frontend-sdk run integration:bridge:aws:single-host`
+  exited 0 after verified teardown. Exactly one runtime EC2 instance,
+  `i-077faceb906c06f83` (`t3.small`), ran the four services. Source images
+  and Compose used committed inputs at `03a580c6`; the new profile's
+  CloudFormation template and helper came from the working tree.
+- Capacity evidence for the combined 2 GiB instance: initial available host
+  memory was 555,036,672 bytes; before reboot after browser logins and the
+  2 MiB/eight-download workload it was 452,612,096 bytes (about 432 MiB).
+  After reboot/reconnection and the repeated payload workload it was
+  742,739,968 bytes (about 708 MiB). Kernel OOM counters were zero and all
+  containers were running with no recorded OOM kill at every checkpoint.
+  Per-container cgroup peaks before reboot were bridge 88,719,360 bytes,
+  worker 405,790,720, Authentik server 571,547,648 and PostgreSQL 201,924,608.
+  These individual peaks are not simultaneous aggregate memory usage. This
+  qualifies this workload on `t3.small`, not `t3.micro` or arbitrary larger load.
+- Cleanup evidence: the successful run's fixture checked runtime/builder
+  stack deletion, generated secrets, two distributions, SSM association,
+  terminated instance, its recorded root disk and network interface, builder
+  project/log group, ECR repository and dedicated source bucket. Independent
+  checks confirmed both attempts' four stacks reached `DELETE_COMPLETE` and
+  both repositories/buckets were absent. The failed run's root disk/interface
+  were also independently confirmed absent. The owner's manual deployment
+  and Ireland resources were not modified.
+- Supporting verification: CloudFormation validation and lint, the existing
+  deployment script contracts extended for the new entry point (including
+  unavailable issuer discovery and non-default instance type), five existing
+  proxy/Compose regressions, 434 SDK tests, scoped type checks for hosted/CLI
+  consumers, Python lint and 17 documentation preparation tests passed.
+  Added the optional installation guide, discoverability, and BRG-026 plus
+  deployment/testing specification updates. The existing two-host deployment
+  helpers/templates, defaults and installation guide are unchanged from the
+  baseline commit. No additional human acceptance is claimed by this E2E.
+
+- Tested single-host runtime template SHA-256: `34b5ce28a5d2aca345143b62ab02cc263bc3b8821177c79b72fb2ecff9387e53`. The new profile/tests are left uncommitted for review; the requested pre-change baseline commit is `03a580c6`.
+
+- Owner requested the single-server EC2 guide as the primary installation
+  manual. Expanded `bridge-elixir/docs/ec2-single-host.md` with deployment
+  settings, concrete first-user creation/password/group steps, local server
+  and mobile login, maintenance and removal. Updated the package README,
+  quickstart, documentation index, deployment references and site navigation
+  so the main EC2 entry points lead there. The former guide remains a clearly
+  labelled separate-server alternative. Removed optional-profile wording
+  from the current deployment and testing specifications and updated BRG-026.
+  This is a documentation change; no deployment or runtime defaults were altered.

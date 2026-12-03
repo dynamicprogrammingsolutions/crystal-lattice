@@ -15,6 +15,7 @@ case "$*" in
   *get-caller-identity*) echo 123456789012 ;;
   *describe-managed-prefix-lists*) echo pl-123 ;;
   *get-managed-prefix-list-entries*) echo '["54.239.128.0/18"]' ;;
+  *describe-images*imageDigest*) echo sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
   *batch-get-builds*) echo SUCCEEDED ;;
   *start-build*) echo test-build ;;
   *get-command-invocation*) echo Success ;;
@@ -33,6 +34,10 @@ AWS
 cat > "$tmp/curl" <<'CURL'
 #!/usr/bin/env bash
 if [[ $* == *openid-configuration ]]; then
+  if [[ -n ${AUTH_FIXTURE_NOT_READY_FILE:-} && ! -f $AUTH_FIXTURE_NOT_READY_FILE ]]; then
+    touch "$AUTH_FIXTURE_NOT_READY_FILE"
+    exit 22
+  fi
   base="${AUTH_FIXTURE_SCHEME:-https}://auth.test.invalid"
   printf '{"issuer":"%s/application/o/crystal-bridge/","authorization_endpoint":"%s/application/o/authorize/","token_endpoint":"%s/application/o/token/","jwks_uri":"%s/application/o/crystal-bridge/jwks/","device_authorization_endpoint":"%s/application/o/device/"}' "$base" "$base" "$base" "$base" "$base"
 elif [[ $* == *default-authentication-flow/ ]]; then
@@ -81,6 +86,20 @@ if AUTH_FIXTURE_LOGIN_SCHEME=http "$auth" up --stack-name auth-fixture >"$tmp/no
 grep -q '^private-admin-fixture$' "$tmp/explicit-secret"
 "$auth" down --stack-name auth-fixture
 grep -q 'cloudformation delete-stack --stack-name auth-fixture-authentik' "$AWS_TRACE"
+: >"$AWS_TRACE"
+single="$root/bridge-elixir/deploy/aws-ec2-single-host/deploy.sh"
+export BRIDGE_SINGLE_HOST_STATE_DIR="$tmp/single-host" EXPECT_MODE=oidc EXPECT_PAIRING=disabled
+if ALLOW_AWS_DEPLOY=0 RUN_AWS_BRIDGE_TESTS=0 "$single" up --stack-name single-fixture >/dev/null 2>&1; then exit 1; fi
+[[ ! -s $AWS_TRACE ]]
+"$single" build --stack-name single-fixture >"$tmp/result"
+AUTH_FIXTURE_NOT_READY_FILE="$tmp/issuer-not-ready" "$single" up --stack-name single-fixture --json >>"$tmp/result"
+grep -q 'cloudformation deploy --stack-name single-fixture-single-host .*InstanceType=t3.small' "$AWS_TRACE"
+grep -q 'BridgeImageUri=.*@sha256:' "$AWS_TRACE"
+"$single" up --stack-name single-fixture --instance-type t3.medium --json >>"$tmp/result"
+grep -q 'cloudformation deploy --stack-name single-fixture-single-host .*InstanceType=t3.medium' "$AWS_TRACE"
+! grep -q 'private-.*-fixture' "$tmp/result" || exit 1
+"$single" down --stack-name single-fixture
+grep -q 'cloudformation delete-stack --stack-name single-fixture-single-host' "$AWS_TRACE"
 echo 'EC2/combined, Fargate policy/restart and Authentik host lifecycle/secret-output contracts passed.'
 python3 - "$root" <<'PY'
 from pathlib import Path

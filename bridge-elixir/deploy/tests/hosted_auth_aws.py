@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from threading import RLock
 from uuid import UUID
 
 import boto3
@@ -50,7 +51,7 @@ def healthy(url):
 
 
 class Deployment:
-    def __init__(self, directory, region, receipt, previous=None):
+    def __init__(self, directory, region, receipt, previous=None, single_host=False):
         self.directory = directory
         self.session = boto3.Session(region_name=region)
         account = self.session.client("sts").get_caller_identity()["Account"]
@@ -69,11 +70,16 @@ class Deployment:
         self.cf = self.session.client("cloudformation")
         self.s3 = self.session.client("s3")
         self.ecr = self.session.client("ecr")
-        self.stacks = [
-            f"{self.name}-{suffix}"
-            for suffix in ("edge", "origin", "builder", "authentik")
-        ]
+        self.single_host = (previous or {}).get("single_host", single_host)
+        suffixes = (
+            ("single-host", "builder")
+            if self.single_host
+            else ("edge", "origin", "builder", "authentik")
+        )
+        self.stacks = [f"{self.name}-{suffix}" for suffix in suffixes]
         self.resources = (previous or {}).get("resources", {})
+        self.storage = (previous or {}).get("storage", {})
+        self.record_lock = RLock()
         self.created_bucket = (previous or {}).get("created_bucket", False)
         self.created_repo = (previous or {}).get("created_repo", False)
         self.deadline = time.monotonic() + 90 * 60
@@ -94,26 +100,31 @@ class Deployment:
             BRIDGE_OIDC_CLIENT_ID="crystal-bridge-public",
             BRIDGE_OIDC_AUDIENCE="crystal-bridge-public",
             PYTHON=sys.executable,
+            BRIDGE_SINGLE_HOST_STATE_DIR=str(directory / "deploy-state"),
+            BRIDGE_HOSTED_AUTH_LAYOUT="single-host" if self.single_host else "separate",
         )
         self.args = ["--stack-name", self.name, "--region", region]
         self.started = bool(previous)
         print(
-            f"AWS account {account}, {region}, stacks {self.name}-{{authentik,builder,origin,edge}}, bucket {self.bucket}",
+            f"AWS account {account}, {region}, stacks {self.stacks}, bucket {self.bucket}",
             flush=True,
         )
 
     def record(self):
-        record = dict(
-            account=self.account,
-            region=self.region,
-            name=self.name,
-            created_bucket=self.created_bucket,
-            created_repo=self.created_repo,
-            resources=self.resources,
-        )
-        pending = self.receipt.with_suffix(".tmp")
-        pending.write_text(json.dumps(record, indent=2))
-        pending.replace(self.receipt)
+        with self.record_lock:
+            record = dict(
+                account=self.account,
+                single_host=self.single_host,
+                region=self.region,
+                name=self.name,
+                created_bucket=self.created_bucket,
+                created_repo=self.created_repo,
+                resources=self.resources,
+                storage=self.storage,
+            )
+            pending = self.receipt.with_suffix(".tmp")
+            pending.write_text(json.dumps(record, indent=2))
+            pending.replace(self.receipt)
 
     def run(self, *args, private=False, cwd=ROOT, stream=False):
         # Never combine stdout with stderr: admin-password and admin-token return secrets on stdout.
@@ -176,6 +187,9 @@ class Deployment:
         )
         self.created_repo = True
         self.record()
+        if self.single_host:
+            self.up_single_host()
+            return
         auth = DEPLOY / "authentik/aws/deploy.sh"
         print("Deploying fresh identity host and building bridge image", flush=True)
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -199,6 +213,27 @@ class Deployment:
         )
         self.env["BRIDGE_HOSTED_AUTH_STACK"] = self.name
 
+    def up_single_host(self):
+        script = DEPLOY / "aws-ec2-single-host/deploy.sh"
+        print(
+            "Building and deploying one Authentik/bridge EC2 host (t3.small)",
+            flush=True,
+        )
+        self.run(script, "build", *self.args)
+        result = json.loads(self.run(script, "up", *self.args, "--json"))
+        self.env.update(
+            BRIDGE_OIDC_ISSUER=result["oidcIssuer"],
+            AUTHENTIK_E2E_URL=result["authentikUrl"],
+            BRIDGE_E2E_URL=result["bridgeWebSocketUrl"],
+            BRIDGE_HOSTED_AUTH_DIR=str(self.directory),
+            BRIDGE_HOSTED_AUTH_STACK=self.name,
+        )
+        for action in ("admin-password", "admin-token"):
+            (self.directory / action).write_text(
+                self.run(script, action, *self.args, private=True)
+            )
+        inspect_host(self.env)
+
     def delete_stack(self, stack):
         record = self.describe(stack)
         if not record:
@@ -213,12 +248,32 @@ class Deployment:
         resources = self.cf.list_stack_resources(StackName=stack_id)[
             "StackResourceSummaries"
         ]
-        self.resources[stack] = [
-            (row["ResourceType"], row["PhysicalResourceId"])
-            for row in resources
-            if row.get("PhysicalResourceId")
-        ]
-        self.cf.delete_stack(StackName=stack_id)
+        with self.record_lock:
+            self.resources[stack] = [
+                (row["ResourceType"], row["PhysicalResourceId"])
+                for row in resources
+                if row.get("PhysicalResourceId")
+            ]
+            for kind, resource in self.resources[stack]:
+                if kind == "AWS::EC2::Instance":
+                    instance = self.session.client("ec2").describe_instances(
+                        InstanceIds=[resource]
+                    )["Reservations"][0]["Instances"][0]
+                    self.storage[resource] = dict(
+                        volumes=[
+                            row["Ebs"]["VolumeId"]
+                            for row in instance.get("BlockDeviceMappings", [])
+                            if row["Ebs"].get("DeleteOnTermination")
+                        ],
+                        interfaces=[
+                            row["NetworkInterfaceId"]
+                            for row in instance.get("NetworkInterfaces", [])
+                            if row.get("Attachment", {}).get("DeleteOnTermination")
+                        ],
+                    )
+            self.record()
+        if record["StackStatus"] != "DELETE_IN_PROGRESS":
+            self.cf.delete_stack(StackName=stack_id)
         self.cf.get_waiter("stack_delete_complete").wait(
             StackName=stack_id, WaiterConfig={"Delay": 15, "MaxAttempts": 180}
         )
@@ -301,37 +356,126 @@ class Deployment:
                     )["logGroups"]
                     if any(g["logGroupName"] == resource for g in groups):
                         errors.append(f"Log group {resource} remains")
+                elif kind == "AWS::SSM::Association":
+                    if not absent(
+                        self.session.client("ssm").describe_association,
+                        ["AssociationDoesNotExist"],
+                        AssociationId=resource,
+                    ):
+                        errors.append(f"SSM association {resource} remains")
                 elif kind == "AWS::CodeBuild::Project":
                     if self.session.client("codebuild").batch_get_projects(
                         names=[resource]
                     )["projects"]:
                         errors.append(f"Build project {resource} remains")
+        ec2 = self.session.client("ec2")
+        for storage in self.storage.values():
+            for volume in storage["volumes"]:
+                if not absent(
+                    ec2.describe_volumes, ["InvalidVolume.NotFound"], VolumeIds=[volume]
+                ):
+                    errors.append(f"Root disk {volume} remains")
+            for interface in storage["interfaces"]:
+                if not absent(
+                    ec2.describe_network_interfaces,
+                    ["InvalidNetworkInterfaceID.NotFound"],
+                    NetworkInterfaceIds=[interface],
+                ):
+                    errors.append(f"Network interface {interface} remains")
         if errors:
             raise RuntimeError("; ".join(errors))
         self.receipt.unlink(missing_ok=True)
         print(f"Verified cleanup of {self.name}", flush=True)
 
 
-def reboot():
-    session = boto3.Session(region_name=os.environ["AWS_REGION"])
-    ssm = session.client("ssm")
-    name = os.environ["BRIDGE_HOSTED_AUTH_STACK"]
+def owned_instances(env):
+    session = boto3.Session(region_name=env["AWS_REGION"])
+    name = env["BRIDGE_HOSTED_AUTH_STACK"]
     if not re.fullmatch(r"cl-oidc-e2e-[a-f0-9]{10}", name):
         raise ValueError("Invalid E2E stack name")
     cf = session.client("cloudformation")
+    single = env.get("BRIDGE_HOSTED_AUTH_LAYOUT") == "single-host"
+    suffixes = ("single-host",) if single else ("origin", "authentik")
     ids = []
-    for suffix in ("origin", "authentik"):
+    for suffix in suffixes:
         stack = cf.describe_stacks(StackName=name + "-" + suffix)["Stacks"][0]
         tags = {row["Key"]: row["Value"] for row in stack["Tags"]}
         if tags.get("StackName") != name or tags.get("Purpose") != "hosted-auth-e2e":
-            raise RuntimeError("Unexpected owner for reboot target")
-        ids.append(
-            next(
-                row["OutputValue"]
-                for row in stack["Outputs"]
-                if row["OutputKey"] == "InstanceId"
-            )
+            raise RuntimeError("Unexpected owner for test target")
+        resources = cf.list_stack_resources(StackName=stack["StackId"])[
+            "StackResourceSummaries"
+        ]
+        ids.extend(
+            row["PhysicalResourceId"]
+            for row in resources
+            if row["ResourceType"] == "AWS::EC2::Instance"
         )
+    if len(set(ids)) != (1 if single else 2):
+        raise RuntimeError("Unexpected test instance count")
+    return session, ids
+
+
+def shell_output(session, instance, command):
+    ssm = session.client("ssm")
+    command_id = ssm.send_command(
+        DocumentName="AWS-RunShellScript",
+        InstanceIds=[instance],
+        Parameters={"commands": [command]},
+    )["Command"]["CommandId"]
+    ssm.get_waiter("command_executed").wait(CommandId=command_id, InstanceId=instance)
+    result = ssm.get_command_invocation(CommandId=command_id, InstanceId=instance)
+    if result["Status"] != "Success":
+        raise RuntimeError("Owned test host inspection failed")
+    return result["StandardOutputContent"].strip()
+
+
+def inspect_host(env):
+    session, ids = owned_instances(env)
+    if len(ids) != 1:
+        raise RuntimeError("Memory acceptance requires one combined host")
+    command = """python3 - <<'INSPECT'
+import json, pathlib, subprocess
+mem = {line.split(':')[0]: int(line.split()[1])*1024 for line in pathlib.Path('/proc/meminfo').read_text().splitlines() if ':' in line and len(line.split()) >= 2}
+oom = dict(line.split() for line in pathlib.Path('/proc/vmstat').read_text().splitlines())['oom_kill']
+containers = []
+for container in subprocess.check_output(['docker','ps','-aq'], text=True).split():
+    data = json.loads(subprocess.check_output(['docker','inspect',container], text=True))[0]
+    state = data['State']
+    peak = None
+    if state['Running']:
+        path = pathlib.Path('/proc')/str(state['Pid'])/'cgroup'
+        group = next(line.split(':',2)[2] for line in path.read_text().splitlines() if line.startswith('0::'))
+        counter = pathlib.Path('/sys/fs/cgroup')/group.lstrip('/')/'memory.peak'
+        if counter.exists(): peak = int(counter.read_text())
+    containers.append(dict(service=data['Config']['Labels'].get('com.docker.compose.service'), running=state['Running'], oom_killed=state['OOMKilled'], memory_peak_bytes=peak))
+print(json.dumps(dict(mem_total_bytes=mem['MemTotal'], mem_available_bytes=mem['MemAvailable'], oom_kills=int(oom), containers=containers)))
+INSPECT"""
+    metrics = json.loads(shell_output(session, ids[0], command))
+    expected = {"bridge", "authentik-server", "authentik-worker", "postgresql"}
+    if {row["service"] for row in metrics["containers"]} != expected:
+        raise RuntimeError(
+            "The combined host does not run exactly the four production services"
+        )
+    if metrics["oom_kills"] or any(
+        not row["running"] or row["oom_killed"] for row in metrics["containers"]
+    ):
+        raise RuntimeError(
+            "The combined host experienced an OOM kill or stopped service"
+        )
+    if not 1.8 * 1024**3 < metrics["mem_total_bytes"] <= 2 * 1024**3:
+        raise RuntimeError(
+            "The acceptance instance does not have the requested 2 GiB capacity"
+        )
+    instance = session.client("ec2").describe_instances(InstanceIds=ids)[
+        "Reservations"
+    ][0]["Instances"][0]
+    metrics.update(instance_id=ids[0], instance_type=instance["InstanceType"])
+    print(json.dumps(metrics), flush=True)
+
+
+def reboot():
+    session, ids = owned_instances(os.environ)
+    ssm = session.client("ssm")
 
     def boot_id(instance):
         command = ssm.send_command(
@@ -371,10 +515,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reboot", action="store_true")
+    mode.add_argument("--inspect-host", action="store_true")
+    parser.add_argument("--single-host", action="store_true")
     mode.add_argument("--cleanup-receipt", type=Path)
     args = parser.parse_args()
     if os.environ.get("RUN_AWS_BRIDGE_TESTS") != "1":
         parser.error("Select the gated AWS integration command")
+    if args.inspect_host:
+        inspect_host(os.environ)
+        return
     if args.reboot:
         reboot()
         return
@@ -394,7 +543,10 @@ def main():
         with sync_playwright() as playwright:
             playwright.chromium.launch().close()
         deployment = Deployment(
-            directory, os.environ.get("AWS_REGION", "eu-west-1"), receipt
+            directory,
+            os.environ.get("AWS_REGION", "eu-west-1"),
+            receipt,
+            single_host=args.single_host,
         )
         print(f"Cleanup receipt: {receipt}", flush=True)
         try:
