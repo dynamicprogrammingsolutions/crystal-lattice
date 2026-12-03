@@ -14,6 +14,7 @@ printf '%s\n' "$*" >> "$AWS_TRACE"
 case "$*" in
   *get-caller-identity*) echo 123456789012 ;;
   *describe-managed-prefix-lists*) echo pl-123 ;;
+  *get-managed-prefix-list-entries*) echo '["54.239.128.0/18"]' ;;
   *batch-get-builds*) echo SUCCEEDED ;;
   *start-build*) echo test-build ;;
   *get-command-invocation*) echo Success ;;
@@ -31,7 +32,12 @@ esac
 AWS
 cat > "$tmp/curl" <<'CURL'
 #!/usr/bin/env bash
-if [[ $* == *authentication ]]; then
+if [[ $* == *openid-configuration ]]; then
+  base="${AUTH_FIXTURE_SCHEME:-https}://auth.test.invalid"
+  printf '{"issuer":"%s/application/o/crystal-bridge/","authorization_endpoint":"%s/application/o/authorize/","token_endpoint":"%s/application/o/token/","jwks_uri":"%s/application/o/crystal-bridge/jwks/","device_authorization_endpoint":"%s/application/o/device/"}' "$base" "$base" "$base" "$base" "$base"
+elif [[ $* == *default-authentication-flow/ ]]; then
+  printf 'api: { base: "%s://auth.test.invalid/" }' "${AUTH_FIXTURE_LOGIN_SCHEME:-https}"
+elif [[ $* == *authentication ]]; then
   printf '{"authentication":{"mode":"%s","issuer":"%s","client_id":"%s","audience":"%s"},"pairing":{"mode":"%s"}}' "$EXPECT_MODE" "${BRIDGE_OIDC_ISSUER:-}" "${BRIDGE_OIDC_CLIENT_ID:-}" "${BRIDGE_OIDC_AUDIENCE:-}" "$EXPECT_PAIRING"
 fi
 CURL
@@ -65,7 +71,12 @@ if ALLOW_AWS_DEPLOY=0 RUN_AWS_BRIDGE_TESTS=0 "$auth" up --stack-name auth-fixtur
 "$auth" up --stack-name auth-fixture >"$tmp/result"
 grep -q 'cloudformation deploy --stack-name auth-fixture-authentik' "$AWS_TRACE"
 grep -q 'SourceKey=auth-fixture/authentik-source.tar.gz' "$AWS_TRACE"
+grep -q 'TrustedProxyCidrs=.*54.239.128.0/18' "$AWS_TRACE"
 ! grep -q 'private-.*-fixture' "$tmp/result" || exit 1
+if AUTH_FIXTURE_SCHEME=http "$auth" up --stack-name auth-fixture >"$tmp/not-ready" 2>&1; then exit 1; fi
+! grep -q '^AuthentikUrl=' "$tmp/not-ready"
+if AUTH_FIXTURE_LOGIN_SCHEME=http "$auth" up --stack-name auth-fixture >"$tmp/not-ready" 2>&1; then exit 1; fi
+! grep -q '^AuthentikUrl=' "$tmp/not-ready"
 "$auth" admin-password --stack-name auth-fixture >"$tmp/explicit-secret" 2>/dev/null
 grep -q '^private-admin-fixture$' "$tmp/explicit-secret"
 "$auth" down --stack-name auth-fixture

@@ -33,6 +33,11 @@ case "$action" in
   up)
     require_aws_deploy_enabled
     auth_prefix=$(bridge_origin_prefix)
+    auth_proxy_cidrs=$(
+      aws_out ec2 get-managed-prefix-list-entries --prefix-list-id "$auth_prefix" \
+        --query 'Entries[].Cidr' --output json |
+        python3 "$auth_deploy_dir/proxy_config.py" cidrs
+    )
     ensure_source_bucket
     auth_source_key="${SOURCE_BUNDLE_KEY:-${STACK_NAME}/authentik-source.tar.gz}"
     auth_bundle=$(mktemp -t authentik-source.XXXXXX.tar.gz)
@@ -47,11 +52,16 @@ case "$action" in
     aws_out s3 cp "$auth_bundle" "s3://${SOURCE_BUCKET}/${auth_source_key}" >/dev/null
     deploy_stack "$auth_stack" "$auth_deploy_dir/host.yaml" \
       SourceBucket="$SOURCE_BUCKET" SourceKey="$auth_source_key" \
-      OriginPrefixListId="$auth_prefix" InstanceType="$INSTANCE_TYPE"
+      OriginPrefixListId="$auth_prefix" TrustedProxyCidrs="$auth_proxy_cidrs" \
+      InstanceType="$INSTANCE_TYPE"
     auth_url=$(stack_output "$auth_stack" AuthentikUrl)
     auth_issuer=$(stack_output "$auth_stack" OidcIssuer)
     wait_http_health "$auth_url/-/health/live/"
     wait_http_health "$auth_issuer.well-known/openid-configuration"
+    curl --fail --silent --show-error "$auth_issuer.well-known/openid-configuration" |
+      python3 "$auth_deploy_dir/proxy_config.py" discovery "$auth_issuer"
+    curl --fail --silent --show-error "$auth_url/if/flow/default-authentication-flow/" |
+      python3 "$auth_deploy_dir/proxy_config.py" login "$auth_url"
     printf 'AuthentikUrl=%s\nOidcIssuer=%s\nClientId=crystal-bridge-public\nSourceBucket=%s\nSourceKey=%s\n' \
       "$auth_url" "$auth_issuer" "$SOURCE_BUCKET" "$auth_source_key"
     ;;

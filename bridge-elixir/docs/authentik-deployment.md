@@ -35,6 +35,10 @@ secrets and the source bundle in S3, in addition to the bridge resources.
 There is no custom-domain or certificate prerequisite for the generated
 hostname. The origin only accepts CloudFront connections. The helper archives
 the committed profile and blueprint, not local `.env`, databases or backups.
+It resolves the CloudFront origin networks from the AWS-managed prefix list
+and adds them to Authentik's trusted proxy configuration. The deployer needs
+`ec2:GetManagedPrefixListEntries` permission. Deployment completes only after
+the public discovery document and login page advertise HTTPS URLs.
 This helper covers fresh installation and restart. Re-running `up` does not
 apply profile/image upgrades to an existing identity host; that upgrade path
 is not implemented.
@@ -171,6 +175,18 @@ port 4000 and must:
 - disable caching for `/bridge/v1/*`;
 - redact account, pairing, transfer, and provider credentials from access
   logs.
+
+Authentik accepts forwarded headers only from its trusted proxy networks.
+Set `AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS` in `.env` to the actual proxy
+source networks when they are outside the default private ranges; the
+Compose profile passes this to both Authentik services. Preserve any
+private ranges needed by local proxies and keep the configured networks
+aligned with the proxies allowed to reach the origin.
+
+If a login page reports a request/interceptor error, inspect the issuer
+discovery document and the page's API base URL. An `http://` address on an
+HTTPS site indicates incorrect forwarded-scheme handling. A healthy process
+alone does not confirm that browser login can work.
 
 ## Backup and rollback
 

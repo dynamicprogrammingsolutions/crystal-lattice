@@ -749,6 +749,29 @@ sanitized results and the ownership inventory.
 
 ### Implementation decisions and open questions
 
+- Decision — the owner will clean-install Authentik from the committed proxy
+  fix to test the deployment workflow. The earlier in-place repair proposal
+  below is retained for reference and is not selected for execution:
+  the owner created `crystal-bridge-authentik` in `eu-west-1`, instance
+  `i-09252e8129f9094a4`, public host `d38rpsc4dordao.cloudfront.net`.
+  This is owner-managed manual-test infrastructure, outside automated
+  `cl175-*` cleanup inventories. Read-only inspection is authorized; live
+  configuration changes/container recreation require separate confirmation.
+  The prepared `.crystal/task175-authentik-proxy-repair/repair.sh` verifies the
+  reviewed Compose hash, backs up private configuration, adds the current
+  CloudFront origin CIDRs, recreates only Authentik server/worker, and
+  validates public HTTPS discovery/login URLs. It preserves the PostgreSQL
+  service/data and restores configuration on failure. The exact SSM payload
+  is `.crystal/task175-authentik-proxy-repair/parameters.json`.
+  Proposed invocation, not executed:
+
+  ```bash
+  aws ssm send-command --region eu-west-1 \
+    --instance-ids i-09252e8129f9094a4 \
+    --document-name AWS-RunShellScript \
+    --parameters file://.crystal/task175-authentik-proxy-repair/parameters.json
+  ```
+
 - Approved: global mobile login exists before server connection and is scoped
   to the selected bridge authentication profile.
 - Approved: the bridge carries public Authentik/OIDC discovery information;
@@ -891,6 +914,12 @@ are known. Each test stays open until the tester confirms its outcome.
 - [ ] **Human test · step 9.2, standalone EC2 deployment from the manual:**
   Owner starts undeployed with fresh deployment state, follows the documented
   authentication/deployment/connection/cleanup flow, and identifies setup friction.
+- [x] **Decision · step 9.2, proxy fix verification:** Owner chose a clean
+  Authentik reinstall from committed fixed sources instead of an in-place
+  repair. No live repair was applied.
+- [ ] **Human test · step 9.2, clean reinstall after proxy fix:** Owner recreates
+  Authentik, uses the newly printed issuer/password and verifies administrator
+  login before continuing the deployment walkthrough.
 - [ ] **Step 9.2 · usability fixes and human acceptance:** Simplify the manual
   and commands where needed, rerun affected checks and have the owner confirm
   the corrected steps before subsequent combined EC2/Fargate live tests.
@@ -1194,3 +1223,34 @@ are known. Each test stays open until the tester confirms its outcome.
   validate real Compose settings without printing secrets. AWS-hosted OIDC
   remains explicitly preview/unverified; the supplemental approval and
   subsequent human deployment acceptance have not been completed.
+
+- Owner manual deployment investigation: created commit `8f943cf4` before
+  inspection as requested, containing this session's bridge deployment,
+  documentation and test changes while leaving unrelated work unstaged.
+  The owner's env has the correct HTTPS issuer. Public discovery nevertheless
+  advertised an HTTP issuer and endpoints, and the HTML embedded
+  `api.base = http://d38rpsc4dordao.cloudfront.net/`. This causes mixed-content
+  browser fetch failures. CloudFront correctly sends `X-Forwarded-Proto:
+  https`; read-only SSM confirmed that Authentik trusts only its default
+  private networks and ignores the public CloudFront peer's forwarded headers.
+  The origin security group allows port 9000 only from managed prefix list
+  `pl-4fa04526`. No live configuration or database was changed.
+- Proxy fix prepared locally: Compose forwards the trusted-proxy setting,
+  and new host deployment supplies the current CloudFront origin networks
+  plus the existing private defaults. Public readiness now validates both
+  issuer endpoints and the login-page API URL. All eight regression checks
+  and the deployment shell contracts passed; AWS template validation/lint
+  passed. The new readiness checks also reject the actual broken live
+  responses. Docker's daemon is stopped locally, so a fresh container runtime
+  test has not run. Compose rendering was tested without the daemon.
+  The repair payload passed isolated success, rollback and unexpected-
+  customization tests; no credentials appeared in its output. It remains
+  unapplied, awaiting the owner's exact remote-change approval. Future
+  source-bundle deployment needs the proxy fix committed, because the helpers
+  archive committed inputs.
+
+- Owner selected a clean Authentik reinstall to validate the documented
+  workflow and requested the proxy fix commit before retrying. The previous
+  in-place repair remains unapplied and is no longer the planned action.
+  The owner will perform teardown/redeployment; no remote deletion, creation
+  or configuration change is authorized by this commit request.

@@ -9,6 +9,9 @@ Parameters:
   OriginPrefixListId:
     Type: String
     AllowedPattern: pl-[0-9a-f]+
+  TrustedProxyCidrs:
+    Type: String
+    AllowedPattern: '[0-9a-fA-F:.,/]+'
   InstanceType:
     Type: String
     Default: t3.medium
@@ -168,6 +171,7 @@ Resources:
               "AUTHENTIK_BOOTSTRAP_TOKEN")}
           values.update(
               COMPOSE_PORT_HTTP="0.0.0.0:9000",
+              AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS="${TrustedProxyCidrs}",
               AUTHENTIK_BOOTSTRAP_EMAIL="",
               BRIDGE_TOKEN_SECRET=secrets.token_hex(32),
               BRIDGE_OIDC_ISSUER="https://unused.invalid/application/o/crystal-bridge/")
