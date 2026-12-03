@@ -8,8 +8,7 @@ pairing control access.
 
 - [Connect through an existing bridge](quickstart.md#connect-to-an-existing-bridge).
 - [Try a local bridge](quickstart.md#run-one-bridge-with-docker).
-- [Deploy an authenticated bridge on EC2](ec2-bridge-deployment-walkthrough.md).
-  This account-login walkthrough is a preview pending live AWS verification.
+- [Deploy a bridge with user login on EC2](ec2-bridge-with-user-login.md).
 - [Set up Authentik](authentik-deployment.md) on AWS or your own Docker host.
 - [Create, invite and approve users](authentik-users.md).
 

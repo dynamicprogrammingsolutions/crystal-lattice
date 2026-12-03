@@ -18,6 +18,7 @@
     "integration:bridge": "vitest run --config vitest.integration.config.ts src/integration/__tests__/bridge.e2e.integration.test.ts",
     "integration:bridge:auth": "vitest run --config vitest.integration.config.ts src/integration/__tests__/bridge.auth.e2e.integration.test.ts",
     "integration:bridge:hosted-auth": "BRIDGE_HOSTED_AUTH_E2E=1 vitest run --config vitest.integration.config.ts src/integration/__tests__/bridge.hosted-auth.e2e.integration.test.ts",
+    "integration:bridge:aws:auth": "RUN_AWS_BRIDGE_TESTS=1 ${PYTHON:-python3} ../../bridge-elixir/deploy/tests/hosted_auth_aws.py",
     "integration:bridge:aws:fargate-secure": "RUN_AWS_BRIDGE_TESTS=1 BRIDGE_E2E_MODE=aws-secure vitest run --config vitest.integration.config.ts src/integration/__tests__/bridge.e2e.integration.test.ts",
     "integration:bridge:aws:fargate-public": "RUN_AWS_BRIDGE_TESTS=1 BRIDGE_E2E_MODE=aws-public-task vitest run --config vitest.integration.config.ts src/integration/__tests__/bridge.e2e.integration.test.ts",
     "integration:bridge:aws:ec2": "RUN_AWS_BRIDGE_TESTS=1 BRIDGE_E2E_MODE=aws-ec2-secure vitest run --config vitest.integration.config.ts src/integration/__tests__/bridge.e2e.integration.test.ts",

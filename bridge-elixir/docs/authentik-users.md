@@ -15,7 +15,11 @@ be configured separately.
 On the first start with an empty database, the deployment's
 `AUTHENTIK_BOOTSTRAP_PASSWORD` initializes the `akadmin` password.
 `AUTHENTIK_BOOTSTRAP_EMAIL` sets that account's email. Open your Authentik
-hostname, sign in as `akadmin`, and switch to the **Admin interface**.
+hostname and sign in as `akadmin`. The user dashboard can say **No Applications
+available** because the bridge policy grants access to members of `bridge-users`.
+Select **Admin interface**, or open `/if/admin/` on the same hostname. Under
+**Applications > Applications**, you should see **Crystal Bridge** even before
+you create your first bridge user.
 
 The bootstrap values are read on initial startup. Editing them later does not
 reset an existing account's password. Keep the database when updating the
@@ -37,16 +41,21 @@ Do not grant all accounts access to work around an unapplied blueprint.
 
 ## Add the first bridge user directly
 
-1. Open **Directory > Users**, select **Create**, and enter a username,
-   display name and email. Use the **External** account type for a regular bridge user,
-   keep the account active, and save it.
-2. Open that user's details and use **Set password**. Give the user the
-   credentials through your private channel.
-3. Add the user to `bridge-users` using the user's **Groups** tab or the
-   group's member editor under **Directory > Groups**.
-4. In a separate browser session, sign in as that user. Start a Crystal
-   terminal/server login using your deployed bridge URL and verify that the
-   account can authorize the application.
+1. In the Admin interface, open **Directory > Users** and select **New User**.
+   Choose **External User** and select **Next**. Enter a **Username**, **Display Name**
+   and **Email Address**, leave **Active** enabled, keep the default **Path**
+   and select **Create**.
+2. Open the new user's username in **Directory > Users**. On **Overview**,
+   under **Recovery**, select **Set password**. Enter the password and select
+   **Set Password**. Give the user the credentials through your private channel.
+3. On the user's **Groups** tab, select **Add to existing group**, then the
+   **+** button beside **Groups to add**. Select `bridge-users` and select
+   **Confirm**, then **Add** in the add-group dialog. Check that `bridge-users`
+   appears on the user's **Groups** tab. This membership grants bridge access.
+4. Start a Crystal terminal/server login using your deployed bridge URL.
+   Open the displayed device-login URL in a private browser window and sign
+   in as the new user. This keeps the login separate from your administrator
+   session.
 5. Log into the same bridge account on desktop or mobile. The registered
    server should appear. With pairing disabled, selecting it needs no code.
 

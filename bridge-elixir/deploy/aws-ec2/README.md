@@ -17,7 +17,7 @@ AWS credentials: `bash deploy/tests/image-context.sh` from `bridge-elixir`.
 - `ALLOW_AWS_DEPLOY=1` for commands that create or delete AWS resources.
 
 For account login and first-user setup, follow
-[Deploy an authenticated bridge on EC2](../../docs/ec2-bridge-deployment-walkthrough.md).
+[Deploy a bridge with user login on EC2](../../docs/ec2-bridge-with-user-login.md).
 It includes identity-provider prerequisites, a saved configuration file,
 user administration, connection checks and deployment removal.
 

@@ -2,7 +2,7 @@
 
 Use an existing bridge to connect your server and apps, or run the local
 example below. For hosted account login, follow the
-[EC2 deployment walkthrough](ec2-bridge-deployment-walkthrough.md) or
+[EC2 bridge installation guide](ec2-bridge-with-user-login.md) or
 [Authentik deployment guide](authentik-deployment.md).
 
 ## Connect to an existing bridge
@@ -93,7 +93,7 @@ Use your computer's reachable LAN address in the phone's bridge URL, for
 example `ws://192.168.1.10:4000/ws/websocket`. Keep the phone on the same
 network and allow the port through your computer's firewall.
 Account login requires an HTTPS issuer trusted by both the app and server;
-the [hosted deployment](ec2-bridge-deployment-walkthrough.md) provides public
+the [hosted deployment](ec2-bridge-with-user-login.md) provides public
 HTTPS endpoints.
 
 ## Keep a stable server identity

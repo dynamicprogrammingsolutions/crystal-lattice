@@ -52,6 +52,7 @@ forwarded after `--`.
 | Bridge e2e / real issuer | `npm run integration:bridge:hosted-auth` | Existing HTTPS/WSS bridge and private tokens obtained through real Authentik PKCE flows; no resource creation. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-secure` | Bridge e2e against AWS Fargate secure deployment. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-public` | Bridge e2e against AWS Fargate public-task deployment. |
+| Bridge e2e / AWS | `npm run integration:bridge:aws:auth` | Fresh Authentik and standalone EC2 bridge, real Chromium/CLI login, SDK access, reboot and test resource cleanup. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:ec2` | Bridge e2e against AWS EC2 secure deployment. |
 | Bridge CLI e2e | `npm run integration:bridge:cli` | Bridge e2e using the real CLI entrypoint (`--no-tty --enable-bridge`); requires Docker. |
 | Cloud e2e | `npm run integration:cloud` | Cloud orchestrator e2e in local Docker mode by default. |
@@ -339,6 +340,46 @@ For private-CA LAN tests, set `REQUESTS_CA_BUNDLE` for the Python helper and
 `NODE_EXTRA_CA_CERTS` for Node. Keep TLS verification enabled. A LAN run with
 this suite verifies the real issuer/SDK/backend boundary; it is not acceptance
 of a CloudFormation deployment.
+
+### `bridge.aws-auth.e2e.integration.test.ts`
+
+Run the complete test from the repository root with AWS credentials for the
+selected account. Use a Python environment containing the local terminal app,
+`requests`, `boto3` and `playwright`. Install Chromium for that interpreter.
+Install the workspace npm dependencies and the AWS CLI before starting.
+
+```bash
+.venv/bin/python -m pip install boto3 playwright
+.venv/bin/python -m playwright install chromium --only-shell
+AWS_REGION=eu-west-1 PYTHON="$PWD/.venv/bin/python" \
+  npm --workspace @crystal-lattice/frontend-sdk run integration:bridge:aws:auth
+```
+
+The fixture calls the public Authentik deployment helper, `aws-ec2/build.sh`
+(CodeBuild/ECR), and `aws-ec2/up.sh` (EC2/CloudFront). Source bundles use the
+committed revision. It uses unique resource names, private credential storage,
+a local browser callback on port 1455 and two generated public hostnames. The
+run provisions billable AWS resources and allows up to 90 minutes before
+teardown. Account administration and enrollment use disposable accounts in
+the test's Authentik database.
+
+Chromium signs into the public administrator interface, enrolls through the
+invitation and registration flows, and obtains PKCE grants. The terminal
+initiates device login and a real CLI server reads the saved credential.
+Production SDK clients check owner-only discovery, a proxied backend request
+and cross-account denial before and after the two EC2 hosts reboot. The
+browser's normal HTTPS checks stay enabled throughout.
+
+The fixture deletes its stacks, secrets, source objects, bucket and ECR
+repository, and checks for remaining runtime and build resources. It prints a
+private cleanup receipt before provisioning. An interrupted runner may leave
+AWS resources. After the runner has exited, use its printed receipt to finish
+cleanup in the same AWS account:
+
+```bash
+RUN_AWS_BRIDGE_TESTS=1 .venv/bin/python bridge-elixir/deploy/tests/hosted_auth_aws.py \
+  --cleanup-receipt /path/from/run/output.json
+```
 
 ### `bridge.cli.e2e.integration.test.ts`
 

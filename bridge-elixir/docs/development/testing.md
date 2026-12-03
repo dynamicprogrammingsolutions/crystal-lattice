@@ -77,8 +77,10 @@ Docker mode covers five production-adapter cases:
 - bridge restart/recovery;
 - legacy concurrent slow/fast requests.
 
-Optional AWS scripts and external mode are documented in
-`packages/frontend-sdk/src/integration/__tests__/README.md`.
+`integration:bridge:aws:auth` provisions a fresh standalone EC2 bridge and
+Authentik. It runs Chromium and CLI logins through the public endpoints,
+checks owner-only SDK requests across an EC2 reboot, and verifies cleanup.
+For prerequisites and commands see the [SDK integration guide](../../../packages/frontend-sdk/src/integration/__tests__/README.md).
 
 For a remote single-node deployment:
 

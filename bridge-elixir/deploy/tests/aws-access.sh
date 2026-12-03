@@ -71,7 +71,7 @@ if ALLOW_AWS_DEPLOY=0 RUN_AWS_BRIDGE_TESTS=0 "$auth" up --stack-name auth-fixtur
 "$auth" up --stack-name auth-fixture >"$tmp/result"
 grep -q 'cloudformation deploy --stack-name auth-fixture-authentik' "$AWS_TRACE"
 grep -q 'SourceKey=auth-fixture/authentik-source.tar.gz' "$AWS_TRACE"
-grep -q 'TrustedProxyCidrs=.*54.239.128.0/18' "$AWS_TRACE"
+grep -q 'OriginPrefixListId=pl-123' "$AWS_TRACE"
 ! grep -q 'private-.*-fixture' "$tmp/result" || exit 1
 if AUTH_FIXTURE_SCHEME=http "$auth" up --stack-name auth-fixture >"$tmp/not-ready" 2>&1; then exit 1; fi
 ! grep -q '^AuthentikUrl=' "$tmp/not-ready"

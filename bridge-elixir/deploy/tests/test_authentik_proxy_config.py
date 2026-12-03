@@ -25,18 +25,13 @@ def discovery(scheme="https"):
     }
 
 
-def test_cloudfront_trust_is_limited_to_origin_networks_and_existing_private_proxies():
-    cidrs = proxy.trusted_proxy_cidrs(["54.239.128.0/18", "54.239.128.0/18"]).split(",")
-    assert "54.239.128.0/18" in cidrs
-    assert "172.16.0.0/12" in cidrs
-    assert cidrs.count("54.239.128.0/18") == 1
-    assert "0.0.0.0/0" not in cidrs
-
-
-@pytest.mark.parametrize("entries", [[], ["0.0.0.0/0"], ["not-a-network"]])
-def test_invalid_prefix_data_cannot_weaken_proxy_trust(entries):
-    with pytest.raises(ValueError):
-        proxy.trusted_proxy_cidrs(entries)
+def test_cloudfront_only_origin_sets_scheme_on_loopback_proxy_hop():
+    template = (AUTH / "aws/host.yaml").read_text()
+    assert "ViewerProtocolPolicy: https-only" in template
+    assert "SourcePrefixListId: !Ref OriginPrefixListId" in template
+    assert 'COMPOSE_PORT_HTTP="127.0.0.1:9001"' in template
+    assert "proxy_pass http://127.0.0.1:9001;" in template
+    assert "proxy_set_header X-Forwarded-Proto https;" in template
 
 
 def test_http_issuer_is_rejected_even_when_discovery_returned_json_successfully():
@@ -69,7 +64,7 @@ def test_login_page_cannot_embed_the_http_api_address_that_browsers_block():
 
 
 def test_real_compose_forwards_the_resolved_networks_to_both_identity_services():
-    cidrs = proxy.trusted_proxy_cidrs(["54.239.128.0/18"])
+    cidrs = "127.0.0.1/32,172.16.0.0/12"
     result = subprocess.run(
         [
             "docker", "compose", "--env-file", str(AUTH / ".env.example"),

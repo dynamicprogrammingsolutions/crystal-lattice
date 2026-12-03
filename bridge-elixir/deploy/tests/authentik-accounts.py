@@ -124,6 +124,7 @@ def main():
     parser.add_argument("--admin-token-file", type=Path, required=True)
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--client-id", default="crystal-bridge-public")
+    parser.add_argument("--browser", action="store_true", help="Use Chromium for enrollment and PKCE")
     args = parser.parse_args()
     base = args.url.rstrip("/")
     if not (
@@ -215,19 +216,23 @@ def main():
     query = urlencode({"itoken": invitation_id})
     session = requests.Session()
     slug = "crystal-bridge-invitation-enrollment"
-    result = flow_step(session, base, slug, query)
-    if result.get("component") != "ak-stage-prompt":
-        raise RuntimeError("Invitation did not reach enrollment")
-    result = flow_step(
-        session, base, slug, query,
-        {"username": owner_name, "password": owner_password, "password_repeat": owner_password},
-    )
-    if result.get("component") != "ak-stage-prompt":
-        raise RuntimeError("Invitation did not reach the details prompt")
-    result = flow_step(
-        session, base, slug, query,
-        {"name": owner_name, "email": owner_name + "@example.invalid"},
-    )
+    if args.browser:
+        import authentik_browser
+        authentik_browser.enroll(base, slug, query, owner_name, owner_password)
+    else:
+        result = flow_step(session, base, slug, query)
+        if result.get("component") != "ak-stage-prompt":
+            raise RuntimeError("Invitation did not reach enrollment")
+        result = flow_step(
+            session, base, slug, query,
+            {"username": owner_name, "password": owner_password, "password_repeat": owner_password},
+        )
+        if result.get("component") != "ak-stage-prompt":
+            raise RuntimeError("Invitation did not reach the details prompt")
+        result = flow_step(
+            session, base, slug, query,
+            {"name": owner_name, "email": owner_name + "@example.invalid"},
+        )
     owners = checked(
         admin, "GET", api + "core/users/", params={"username": owner_name}
     ).json()["results"]
@@ -294,15 +299,18 @@ def main():
     pending_name = prefix + "-registered"
     pending_password = secrets.token_urlsafe(24)
     pending_session = requests.Session()
-    flow_step(pending_session, base, registration_slug)
-    flow_step(
-        pending_session, base, registration_slug,
-        data={"username": pending_name, "password": pending_password, "password_repeat": pending_password},
-    )
-    flow_step(
-        pending_session, base, registration_slug,
-        data={"name": pending_name, "email": pending_name + "@example.invalid"},
-    )
+    if args.browser:
+        authentik_browser.enroll(base, registration_slug, "", pending_name, pending_password)
+    else:
+        flow_step(pending_session, base, registration_slug)
+        flow_step(
+            pending_session, base, registration_slug,
+            data={"username": pending_name, "password": pending_password, "password_repeat": pending_password},
+        )
+        flow_step(
+            pending_session, base, registration_slug,
+            data={"name": pending_name, "email": pending_name + "@example.invalid"},
+        )
     pending = checked(
         admin, "GET", api + "core/users/", params={"username": pending_name}
     ).json()["results"][0]
@@ -310,19 +318,29 @@ def main():
     save_private(manifest_path, manifest)
     if not pending["is_active"] or group_id in pending["groups"]:
         raise RuntimeError("Self-registration unexpectedly granted bridge access")
-    try:
-        authorization_code(login(base, pending_name, pending_password), base, args.client_id)
-    except AuthorizationDenied:
-        pass
-    else:
-        raise RuntimeError("Unapproved registrant obtained a bridge token")
+    def grant(username, password, denied=False):
+        if args.browser:
+            return authentik_browser.grant(base, args.client_id, username, password, denied=denied)
+        try:
+            result = authorization_code(login(base, username, password), base, args.client_id)
+        except AuthorizationDenied:
+            if denied:
+                return None
+            raise
+        if denied:
+            raise RuntimeError("Unapproved registrant obtained a bridge token")
+        return result
+
+    grant(pending_name, pending_password, denied=True)
     checked(
         admin, "PATCH", api + f"core/users/{pending['pk']}/",
         json={"groups": [group_id]},
     )
-    authorization_code(login(base, pending_name, pending_password), base, args.client_id)
-    owner_tokens = authorization_code(login(base, owner_name, owner_password), base, args.client_id)
-    other_tokens = authorization_code(login(base, other_name, other_password), base, args.client_id)
+    grant(pending_name, pending_password)
+    owner_tokens = grant(owner_name, owner_password)
+    other_tokens = grant(other_name, other_password)
+    if args.browser:
+        save_private(directory / "owner-login.json", {"username": owner_name, "password": owner_password})
     save_private(directory / "tokens.json", {"owner": owner_tokens, "other": other_tokens})
     print("Invitation, single-use rejection, direct creation, registration/approval and real PKCE grants passed.")
     print("Credentials saved only in the private fixture directory.")

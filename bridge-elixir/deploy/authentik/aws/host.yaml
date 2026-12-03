@@ -9,9 +9,6 @@ Parameters:
   OriginPrefixListId:
     Type: String
     AllowedPattern: pl-[0-9a-f]+
-  TrustedProxyCidrs:
-    Type: String
-    AllowedPattern: '[0-9a-fA-F:.,/]+'
   InstanceType:
     Type: String
     Default: t3.medium
@@ -145,7 +142,7 @@ Resources:
           #!/bin/bash
           set -euo pipefail
           umask 077
-          dnf install -y docker awscli
+          dnf install -y docker awscli nginx
           systemctl enable --now docker
           mkdir -p /usr/local/lib/docker/cli-plugins /opt/crystal-authentik
           curl --fail --location --retry 3 \
@@ -170,8 +167,7 @@ Resources:
               "PG_PASS", "AUTHENTIK_SECRET_KEY", "AUTHENTIK_BOOTSTRAP_PASSWORD",
               "AUTHENTIK_BOOTSTRAP_TOKEN")}
           values.update(
-              COMPOSE_PORT_HTTP="0.0.0.0:9000",
-              AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS="${TrustedProxyCidrs}",
+              COMPOSE_PORT_HTTP="127.0.0.1:9001",
               AUTHENTIK_BOOTSTRAP_EMAIL="",
               BRIDGE_TOKEN_SECRET=secrets.token_hex(32),
               BRIDGE_OIDC_ISSUER="https://unused.invalid/application/o/crystal-bridge/")
@@ -183,6 +179,33 @@ Resources:
           pathlib.Path(".env").chmod(0o600)
           PY
           docker compose --env-file .env -f compose.yml up -d postgresql authentik-server authentik-worker
+          # This origin only serves HTTPS viewers. Supply the scheme at the last hop.
+          cat >/etc/nginx/conf.d/authentik.conf <<'NGINX'
+          map $http_upgrade $auth_connection {
+              default upgrade;
+              '' close;
+          }
+          server {
+              listen 9000;
+              access_log off;
+              location / {
+                  proxy_pass http://127.0.0.1:9001;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Forwarded-Host $host;
+                  proxy_set_header X-Forwarded-Proto https;
+                  proxy_set_header X-Forwarded-For $remote_addr;
+                  proxy_set_header Forwarded "";
+                  proxy_set_header SSL-Client-Cert "";
+                  proxy_set_header X-Forwarded-TLS-Client-Cert "";
+                  proxy_set_header X-Forwarded-Client-Cert "";
+                  proxy_set_header Upgrade $http_upgrade;
+                  proxy_set_header Connection $auth_connection;
+              }
+          }
+          NGINX
+          nginx -t
+          systemctl enable --now nginx
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -191,9 +214,6 @@ Resources:
         Origins:
           - Id: authentik
             DomainName: !GetAtt Instance.PublicDnsName
-            OriginCustomHeaders:
-              - HeaderName: X-Forwarded-Proto
-                HeaderValue: https
             CustomOriginConfig:
               HTTPPort: 9000
               OriginProtocolPolicy: http-only

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 
-import { HttpBridgeTransport } from '../../transport/httpBridgeTransport';
-import { startBackendServer, waitForAsync } from '../harness';
+import { verifyHostedBridgeAccounts } from '../hostedBridgeAccounts';
+import { startBackendServer } from '../harness';
 
 const enabled = process.env.BRIDGE_HOSTED_AUTH_E2E === '1';
 
@@ -16,12 +16,6 @@ describe.runIf(enabled)('hosted Authentik bridge public path', () => {
     }
     const tokens = JSON.parse(readFileSync(tokenFile, 'utf8'));
     const ownerToken: string = tokens.owner.access_token;
-    const otherToken: string = tokens.other.access_token;
-    const ownerClaims = JSON.parse(Buffer.from(ownerToken.split('.')[1], 'base64url').toString());
-    const otherClaims = JSON.parse(Buffer.from(otherToken.split('.')[1], 'base64url').toString());
-    expect(ownerClaims.sub).not.toBe(otherClaims.sub);
-    expect(ownerClaims.exp).toBeGreaterThan(Date.now() / 1000 + 60);
-    expect(otherClaims.exp).toBeGreaterThan(Date.now() / 1000 + 60);
     const serverId = `hosted-auth-${Date.now()}`;
     const backend = await startBackendServer({
       env: {
@@ -39,36 +33,9 @@ describe.runIf(enabled)('hosted Authentik bridge public path', () => {
         displayName: 'Hosted Authentik Acceptance Server',
       },
     });
-    const owner = new HttpBridgeTransport({
-      bridgeUrl,
-      accessTokenProvider: async () => ownerToken,
-    });
-    const other = new HttpBridgeTransport({
-      bridgeUrl,
-      accessTokenProvider: async () => otherToken,
-    });
     try {
-      await owner.connect();
-      const descriptor = owner.getAuthenticationDescriptor();
-      expect(descriptor?.pairing.mode).toBe('disabled');
-      if (descriptor?.authentication.mode !== 'oidc') {
-        throw new Error('The deployment did not advertise OIDC');
-      }
-      expect(descriptor.authentication.issuer).toBe(ownerClaims.iss);
-      await waitForAsync(
-        async () => (await owner.listServers()).some(server => server.server_id === serverId),
-        { timeoutMs: 30_000, intervalMs: 250 },
-      );
-      await owner.authorizeServer(serverId);
-      const hello = await owner.request<any>({ method: 'GET', path: '/api/hello' });
-      expect(hello.status).toBe(200);
-      expect(hello.data.message).toMatch(/Hello from Bonjour Server!/);
-      await other.connect();
-      expect((await other.listServers()).some(server => server.server_id === serverId)).toBe(false);
-      await expect(other.authorizeServer(serverId)).rejects.toThrow('account_mismatch');
+      await verifyHostedBridgeAccounts(bridgeUrl, serverId, tokenFile);
     } finally {
-      owner.disconnect();
-      other.disconnect();
       await backend.stop();
     }
   }, 120_000);

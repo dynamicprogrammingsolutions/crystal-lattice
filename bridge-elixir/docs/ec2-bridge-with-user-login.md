@@ -1,11 +1,8 @@
-# Deploy an authenticated bridge on EC2
+# Deploy a bridge with user login on EC2
 
-Deploy a new Crystal Lattice bridge on AWS, create a user in Authentik, and
-connect your local server and apps with that account. The default setup
+Install a Crystal Lattice bridge on AWS, set up user login with Authentik, and
+connect your local server and apps with your account. The default setup
 connects your own servers without a six-digit pairing code.
-
-**Preview:** The optional Authentik EC2 host and the complete AWS account-login
-setup have not yet been verified in a live deployment.
 
 ## What you need
 
@@ -15,7 +12,7 @@ setup have not yet been verified in a live deployment.
   The AWS permissions and cost categories are listed in the
   [standalone EC2 guide](../deploy/aws-ec2/README.md).
 - An installed Crystal Lattice terminal/server with the bridge-auth plugin,
-  and a desktop/mobile build for the connection checks.
+  and Crystal Lattice Control on desktop or mobile to connect to your servers.
 - For a new Authentik installation: the optional CloudFormation identity-host
   helper below, or your own Docker Compose v2 host with public HTTPS.
 - A unique stack name and a chosen AWS region.
@@ -54,8 +51,8 @@ source "$HOME/.config/crystal-lattice/bridge.env"
 aws sts get-caller-identity
 ```
 
-Check the account before proceeding. No access token, password or client
-secret belongs in this configuration file.
+The identity command shows the AWS account that will own the deployment.
+No access token, password or client secret belongs in this configuration file.
 
 ## Prepare authentication and the first user
 
@@ -79,28 +76,43 @@ host. Use its identity-provider-only command when the bridge will run on EC2.
 For an existing issuer, skip identity-host creation and keep its current
 administrator credentials.
 
-Then follow [Manage bridge users](authentik-users.md):
+Open the printed `AuthentikUrl` in your browser and sign in as `akadmin` using
+the password from the second command. For an existing issuer, use its
+administrator account. Select **Admin interface**, or append `/if/admin/` to
+that hostname. If the user dashboard says **No Applications available**, switch
+to the Admin interface to create your bridge user.
 
-1. At the printed `AuthentikUrl`, sign in as `akadmin` using the initial
-   password. For an existing issuer, use its administrator account.
-2. Verify the `Crystal Bridge` application, invitation flow and `bridge-users`
-   policy/group exist.
-3. Create your first regular user and add it to `bridge-users`, or create a one-use
-   invitation and enroll through it.
-4. Record the issuer URL from the OAuth provider. With the committed blueprint,
-   the public client ID and audience are both `crystal-bridge-public`.
+Create your first regular bridge user in the Admin interface:
+
+1. Open **Directory > Users** and select **New User**. Choose **External User**
+   and select **Next**.
+2. Enter a **Username** such as `demo-user`, a **Display Name** and an
+   **Email Address**. Leave **Active** enabled and keep the default **Path**.
+   Select **Create**.
+3. In **Directory > Users**, open the new user's username. On the **Overview**
+   tab, find **Recovery** and select **Set password**. Enter the password you
+   will use for bridge login and select **Set Password**.
+4. On that same user's **Groups** tab, select **Add to existing group**.
+   Beside **Groups to add**, select the **+** button, select `bridge-users`
+   in the group list, and select **Confirm**. Back in the add-group dialog,
+   select **Add**.
+
+Membership of `bridge-users` grants this account access to the bridge.
+Use this regular username and password for the terminal and mobile login
+later in this guide. Keep the administrator account for administration.
 
 Replace the example `BRIDGE_OIDC_ISSUER` in the saved settings file with the
-printed `OidcIssuer`. For an existing provider, use its exact issuer, public
+printed `OidcIssuer`, including its trailing slash. With the committed
+blueprint, keep both `BRIDGE_OIDC_CLIENT_ID` and `BRIDGE_OIDC_AUDIENCE` set to
+`crystal-bridge-public`. For an existing provider, use its exact issuer, public
 client ID and access-token audience. Reload the file:
 
 ```bash
 source "$HOME/.config/crystal-lattice/bridge.env"
 ```
 
-The user guide also covers inviting additional people, enabling optional
-self-registration without automatically granting bridge access, approving a
-registered user, and disabling access.
+For invitations, optional self-registration, approving registered users and
+disabling access, see [Manage bridge users](authentik-users.md).
 
 ## Build and deploy
 
@@ -113,8 +125,8 @@ bridge-elixir/deploy/aws-ec2/up.sh \
 ```
 
 The first command builds the image using CodeBuild and saves its ECR URI.
-The second creates the EC2 origin and CloudFront edge, waits for public
-health and checks the public authentication settings. CloudFront provisioning
+The second creates the EC2 origin and CloudFront edge and prints the public
+connection URLs when the deployment is ready. CloudFront provisioning
 can take tens of minutes. The scripts generate and privately save the bridge
 signing secret and runtime settings under `bridge-elixir/deploy/aws-ec2/.state/`.
 Keep those files private and retain them for later operations.
@@ -139,8 +151,8 @@ use `status.sh` before retrying with the same stack name and region.
 ## Log in and connect
 
 In the local Crystal Lattice server configuration, set
-`application.bridge_url` to the printed bridge WebSocket URL. The maintained
-default configuration includes the bridge-auth application plugin; a custom
+`application.bridge_url` to the printed bridge WebSocket URL. The default
+configuration includes the bridge-auth application plugin; a custom
 configuration must retain it. If `.crystal/profile.json` already contains
 `bridge_url`, update it to the same address: that project setting takes
 precedence over `application.bridge_url`. Record any previous values you
@@ -152,29 +164,29 @@ instructions](../../plugins/bridge-auth-app/README.md) to run:
 crystal-lattice auth login bridge
 ```
 
-Open the displayed device-login URL, enter its code if prompted, and sign in
-as the user you created. After login completes, start the server with bridge
-registration enabled:
+Open the displayed device-login URL in a private browser window, enter its
+code if prompted, and sign in as the regular user you created. This keeps the
+login separate from your administrator browser session. After login completes,
+start the server with bridge registration enabled:
 
 ```bash
 crystal-lattice --server --enable-bridge
 ```
 
-Confirm the local server registers. The [registered-server configuration
-guide](../../application/python/docs/development/bridge-server-adapter.md)
-describes the URL resolution and advanced options.
+Keep this server running while you connect from Crystal Lattice Control.
 On mobile, add this bridge and use its global login action before selecting
-a server. Use the same account. The server should appear and connect
+a server. Use the same account, then select your registered server to connect
 without a six-digit pairing code.
 
-Only currently connected servers belonging to that account appear. Keep the
-server running while using it from another device. Desktop can also start
-login through a directly connected local server.
+Only currently connected servers belonging to that account appear. Desktop
+can also start login through a directly connected local server.
+For URL resolution and advanced options, see the [registered-server
+configuration guide](../../application/python/docs/development/bridge-server-adapter.md).
 
 The initial setup uses usernames and passwords. To offer Apple and Google,
 follow the [social-provider setup](authentik-deployment.md#social-login).
 
-## Check and maintain the deployment
+## Maintain the deployment
 
 Reload your saved settings in each new terminal before running the helpers.
 Use the same stack name and region for status and later operations. Back up
@@ -185,13 +197,6 @@ before changing identity services.
 The optional Authentik EC2 helper currently supports fresh installation and
 restart. Profile/image upgrades on an existing identity host are not
 implemented.
-
-| Symptom | What to check |
-|---|---|
-| Login is denied | The account is active and belongs to `bridge-users` |
-| Login succeeds but no server appears | The server process is running with bridge registration enabled, using the same bridge and account |
-| `up.sh` reports no prebuilt image | Run `build.sh` with the same stack name, region and saved deployment state |
-| Login cannot reach the issuer | The configured issuer is exact, uses HTTPS, and is reachable from the bridge, local server and app |
 
 ## Remove a deployment
 

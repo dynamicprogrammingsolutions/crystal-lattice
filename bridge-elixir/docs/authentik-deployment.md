@@ -8,13 +8,10 @@ The embedded Authentik outpost is disabled, so the worker does not require the
 Docker socket or root privileges.
 
 For a complete AWS setup, start with the
-[EC2 bridge deployment walkthrough](ec2-bridge-deployment-walkthrough.md).
+[EC2 bridge installation guide](ec2-bridge-with-user-login.md).
 For first-user setup and invitations, see [Manage bridge users](authentik-users.md).
 
 ## Optional CloudFormation identity host
-
-**Preview:** This host recipe has passed static checks but has not yet been
-verified in a live AWS deployment.
 
 For an operator without an existing Docker/TLS host, the optional AWS helper
 deploys the same PostgreSQL, Authentik server and worker services on a separate
@@ -33,11 +30,11 @@ The default identity host is `t3.medium` with a 24 GB root disk. Budget for
 that instance, EBS, public IPv4, CloudFront traffic, four Secrets Manager
 secrets and the source bundle in S3, in addition to the bridge resources.
 There is no custom-domain or certificate prerequisite for the generated
-hostname. The origin only accepts CloudFront connections. The helper archives
+hostname. The helper archives
 the committed profile and blueprint, not local `.env`, databases or backups.
-It resolves the CloudFront origin networks from the AWS-managed prefix list
-and adds them to Authentik's trusted proxy configuration. The deployer needs
-`ec2:GetManagedPrefixListEntries` permission. Deployment completes only after
+CloudFront requires HTTPS from browsers and forwards HTTP to EC2 port 9000.
+The security group allows that port only from CloudFront origin networks.
+Nginx on EC2 sets the HTTPS scheme and forwards to Authentik on loopback. Deployment completes only after
 the public discovery document and login page advertise HTTPS URLs.
 This helper covers fresh installation and restart. Re-running `up` does not
 apply profile/image upgrades to an existing identity host; that upgrade path
