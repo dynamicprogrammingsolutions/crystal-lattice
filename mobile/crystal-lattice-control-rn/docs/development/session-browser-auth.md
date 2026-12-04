@@ -6,6 +6,12 @@ code therefore appear as independent action rows; the device-code row
 continues through the ordinary action runner with fixed
 `method=device-code`.
 
+Session notification follow-ups with `kind: "invoke_ui_element"` enter this
+same path. The chat host resolves the exact plugin, element ID, and UI type
+from its current normalized elements before calling the shared controller.
+Stale, inapplicable, wrong-type, or unavailable references do not invoke a
+backend action and never bypass receiver bind-before-start.
+
 The app-level `SessionBrowserAuthProvider` owns the host-neutral controller
 across session-screen remounts and tab changes. It resolves a backend only
 when the flow's recorded connection ID is the currently open connection. It
@@ -14,8 +20,10 @@ response to a callback.
 
 Current iOS builds link `IOSSessionBrowserAuthNativeAdapter`, backed by the
 local `CrystalLatticeBrowserAuth` pod. Production composition supplies that
-adapter whenever the native module is linked. Android and iOS builds without
-the module receive the unavailable adapter. A validated, backend-contributed
+adapter whenever the native module is linked. Android links the Kotlin
+`CrystalLatticeBrowserAuth` module through its local React package and uses
+`AndroidSessionBrowserAuthNativeAdapter`. Builds without their platform
+module receive the unavailable adapter. A validated, backend-contributed
 `session_browser_auth` element is the sole feature-exposure gate in ordinary
 session UI; native capability alone does not create an action. Device code
 remains independently usable on both platforms. The deterministic native
@@ -46,6 +54,32 @@ The iOS module:
 It does not use embedded Python, an iOS background task or mode,
 `SFSafariViewController`, a WebView, or a public callback relay.
 
+The Android module uses the same adapter contract. It binds a one-shot
+`ServerSocket` to `127.0.0.1` using the provider-declared ports and path, before
+the start action runs. Codex declares `1455` then `1457` at `/auth/callback`;
+Anthropic declares `53692` at `/callback`. GET, Host, path, body declarations,
+the 16 KiB header bound, the absolute 10-second request deadline, and the
+15-minute native lifetime bound are enforced locally. Address reuse allows
+subsequent attempts after a connection closes; simultaneous active listeners
+cannot share a port.
+
+Presentation resolves an installed AndroidX Custom Tabs provider explicitly;
+it never falls back to a plain browser intent or WebView. Each browser
+activity result belongs to its own attempt. Dismissal cancels only that
+attempt; closing the flow finishes its browser activity and releases sockets,
+timers, and callback memory. Activity callbacks do not independently own the
+receiver. If recreation replaces the React root, its teardown retires the
+flow; process death also loses the flow safely. Recovery requires a new login.
+No Android service, background-execution permission, embedded Python, or
+callback persistence is added.
+
+The local callback response is a fixed no-store response with a redirect to
+`crystal-lattice://auth-return/<opaque-flow-id>`. The app intent contains no
+callback URL, code, OAuth state, or token. The native module recognizes only
+a matching in-memory callback-ready flow; an app-return link cannot complete
+OAuth or revive a flow after process death. OAuth validation and token
+exchange remain backend-owned.
+
 Flow state is memory-only. The public modal contains fixed status text and
 Cancel or Close controls, never an authorization URL, callback URL, OAuth
 state, code, verifier, token, or account identifier. One opaque callback URL
@@ -67,10 +101,11 @@ own or bind the mobile localhost receiver.
 Maintainer entry points:
 
 - `src/browserAuth/SessionBrowserAuthContext.tsx`
-- `src/browserAuth/iosSessionBrowserAuthNativeAdapter.ts`
+- `src/browserAuth/sessionBrowserAuthNativeAdapter.ts`
 - `src/SessionChatScreen.tsx`
 - `ios/CrystalLatticeBrowserAuth/Sources/CrystalLatticeBrowserAuth.swift`
 - `ios/CrystalLatticePythonRuntime/Python/crystal_lattice_mobile_runtime.py`
+- `android/app/src/main/java/com/dynamicprogrammingsolutions/crystallatticecontrolrn/CrystalLatticeBrowserAuthModule.kt`
 
 Focused verification:
 
@@ -81,9 +116,22 @@ npm test -- --runInBand --runTestsByPath \
 npm run test:components:integration -- --runTestsByPath \
   __integration__/SessionBrowserAuth.realBackend.integration.test.ts
 npm run detox:test:browser-auth-native:ios
+DETOX_ANDROID_COLD_BOOT=1 DETOX_ANDROID_HEADLESS=1 \
+  DETOX_ANDROID_AVD=CLC_HTTP_Bridge_API35_20261010 \
+  npm run detox:test:browser-auth-native:android
 pytest python_tests/test_crystal_lattice_mobile_runtime.py -q \
   -k session_action_callbacks
 ```
+
+The Android suite requires a root-capable Google APIs emulator for inspecting
+private app stores. It guards against physical-device execution and uses ADB
+root only for that emulator inspection; the app keeps its normal release
+permissions. Modal assertions and repeated action-menu taps after Custom Tabs
+use Android's accessibility hierarchy and the production control IDs, avoiding
+Espresso's stale underlying-window selection. The complete flow still starts
+from the ordinary app connection wizard and session menu, uses the real native
+adapter, and reaches the real Codex plugin through `RestAgentBackend` and the
+public callback route against local authorization/token fixtures.
 
 The iOS primary adapter has passed deterministic simulator callback completion.
 The real-native simulator harness also verifies the fixed no-store response
@@ -114,10 +162,24 @@ occupied-original-port terminal failure.
 
 The remaining competing-auth-session, process-termination/relaunch, physical
 port-conflict, duplicate/late-callback, secret-store/log inspection, and
-hosted-provider checks are not complete. Custom Tabs, Android listener/app
-return, background mechanisms, and every fallback browser surface remain
-unimplemented. Device code remains a supported production alternative to the
-ordinary iOS browser-login action.
+hosted forced-refresh checks are not complete. Android physical-device
+acceptance remains a separate pending checkpoint; emulator success does not
+establish that evidence. Background mechanisms and every fallback browser
+surface remain unimplemented. Device code remains an independently supported
+production alternative.
+
+Android verification passed all 16 cases in one cold, headless API 35 Google
+APIs emulator run. Coverage includes strict HTTP validation and bounds,
+one-shot cleanup, Codex port fallback/conflicts, the Anthropic port/path,
+explicit cancellation, tab dismissal, task switching with a bounded fixture
+delay, process-death cleanup, and a stale app return. The combined ordinary-app
+case verifies PKCE, the real Codex plugin's token exchange and owner-only
+credential write, safe visible completion, and absence of canaries from app
+stores, logs, completed activity intents, and the accessibility tree. Denial
+preserves the credential without another exchange. Font-scale-driven Activity
+recreation retires the pending flow without killing the process or replacing
+the saved credential. These local fixture checks do not establish physical
+device, long MFA, hosted provider, or forced-refresh acceptance.
 
 ## Physical-device checkpoint
 
@@ -178,3 +240,26 @@ backend-contributed rows. Real ChatGPT sign-in completed through
 the credential, reloaded it after restart, discovered supported models, and
 completed a `gpt-5.6-sol` request initiated from the mobile app. Forced token
 refresh remains a separate unchecked acceptance item.
+
+## Android physical-device checkpoint
+
+This checkpoint is pending and must not be inferred from emulator results.
+Install the current Android build on a development device with a Custom Tabs
+provider. Use the local authorization/token fixture and a backend reachable at
+the workstation's LAN address, while keeping the OAuth callback on the phone
+at the provider-declared `http://localhost:<port>/<path>`.
+
+Start from the ordinary session browser-login row. Verify completion, denial,
+tab dismissal, explicit cancellation, delayed MFA-style interaction, Home and
+task switching, lock/unlock, Activity recreation, process termination and
+relaunch, preferred-port conflict, both ports unavailable, and duplicate/late
+callbacks. Require safe status, one backend exchange on success, and released
+listeners on every terminal outcome. Capture the device/OS and native
+lifecycle evidence, and inspect app intents, logs, preferences, databases,
+saved state, and accessibility text for fixture canaries.
+
+Keep the device-code action independently available. Do not add a service,
+background mechanism, alternative browser surface, or hosted-provider sign-in
+as part of this checkpoint without its separate approval. The existing generic
+HTTP bridge coverage and transport-neutral reconnect tests remain the bridge
+boundary; a provider-specific real-bridge OAuth run is not required.

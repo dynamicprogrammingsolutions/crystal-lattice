@@ -49,6 +49,8 @@ const RootComponent = (props) => {
     Component = MobileConnectionsSettingsHarness;
   } else if (props?.clcActionFormsHarness === "1") {
     Component = MobileActionFormsHarness;
+  } else if (props?.clcBrowserAuthHarness === "1") {
+    Component = MobileBrowserAuthNativeHarness;
   } else if (props?.clcHomeHarness === "1") {
     Component = MobileHomeHarness;
   } else if (props?.clcRichSessionUiHarness === "1") {

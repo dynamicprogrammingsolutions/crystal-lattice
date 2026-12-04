@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { createProductionSessionBrowserAuthNativeAdapter } from "../browserAuth/iosSessionBrowserAuthNativeAdapter";
+import { createProductionSessionBrowserAuthNativeAdapter } from "../browserAuth/sessionBrowserAuthNativeAdapter";
 import { lightTheme, ThemeProvider } from "../theme";
 
 interface MobileBrowserAuthNativeHarnessProps {
@@ -30,6 +30,7 @@ export function MobileBrowserAuthNativeHarness({
 }: MobileBrowserAuthNativeHarnessProps): React.JSX.Element {
   const [status, setStatus] = useState("starting");
   const flowIdRef = useRef<string | null>(null);
+  const cancelRef = useRef<() => void>(() => {});
   const callbackPath = clcBrowserAuthPath || "/auth/callback";
   const ports = useMemo(
     () =>
@@ -54,6 +55,11 @@ export function MobileBrowserAuthNativeHarness({
 
   useEffect(() => {
     const adapter = createProductionSessionBrowserAuthNativeAdapter();
+    cancelRef.current = () => {
+      if (flowIdRef.current) {
+        void adapter.close(flowIdRef.current).then(() => setStatus("canceled"));
+      }
+    };
     let disposed = false;
     let completed = false;
     const unsubscribe = adapter.subscribe((event) => {
@@ -134,8 +140,16 @@ export function MobileBrowserAuthNativeHarness({
     <ThemeProvider theme={lightTheme}>
       <SafeAreaProvider>
         <View style={styles.root} testID="browser-auth-native-harness-ready">
-          <Text style={styles.title}>iOS browser-auth native harness</Text>
+          <Text style={styles.title}>Browser-auth native harness</Text>
           <Text testID="browser-auth-native-harness-status">{status}</Text>
+          <Pressable
+            testID="browser-auth-native-harness-cancel"
+            accessibilityRole="button"
+            accessibilityLabel="Cancel browser authentication"
+            onPress={() => cancelRef.current()}
+          >
+            <Text>Cancel</Text>
+          </Pressable>
         </View>
       </SafeAreaProvider>
     </ThemeProvider>

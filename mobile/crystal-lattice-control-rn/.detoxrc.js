@@ -48,6 +48,12 @@ module.exports = {
     },
     androidEmulator: {
       type: "android.emulator",
+      ...(process.env.DETOX_ANDROID_COLD_BOOT === "1"
+        ? { bootArgs: "-no-snapshot-load -no-snapshot-save" }
+        : {}),
+      ...(process.env.DETOX_ANDROID_HEADLESS === "1"
+        ? { headless: true }
+        : {}),
       device: {
         avdName: androidAvd,
       },

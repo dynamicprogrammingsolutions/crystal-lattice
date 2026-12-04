@@ -26,8 +26,8 @@
 - [Action forms and results](action-forms-and-results.md) — viewport sizing,
   keyboard handling, native tests, and real-plugin manual checkpoints.
 - [Session browser-auth integration](session-browser-auth.md) — app-level
-  orchestration ownership, exact callback routing, and the unavailable native
-  boundary.
+  orchestration ownership, exact callback routing, and native iOS/Android
+  receivers and system browser presentation.
 - [Website visual capture](website-visual-capture.md) — deterministic product
   states, real action-display fixtures, sanitization, and capture boundaries.
 

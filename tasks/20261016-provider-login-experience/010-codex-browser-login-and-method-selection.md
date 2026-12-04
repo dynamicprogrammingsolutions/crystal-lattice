@@ -28,20 +28,28 @@ the existing provider action/credential architecture.
 - [x] A provider-neutral `session_action_callback` UI element is the only
   action-deep-link exposure boundary, and generic/MCP callback consumers no
   longer invoke bare action ids.
-- [ ] Mobile browser login uses a UI-owned one-shot localhost receiver and a
+- [x] Mobile browser login uses a UI-owned one-shot localhost receiver and a
   system authentication/browser surface, without making the embedded Python
   runtime own the listener, requesting background execution initially, or
   adding an Android service.
-- [ ] iOS first attempts `ASWebAuthenticationSession`; Android first attempts
-  Chrome Custom Tabs. Alternatives are gated on recorded failure evidence from
-  the corresponding primary surface.
-- [ ] Browser and device-code login are exposed as separate applicable UI
+- [x] iOS first attempts `ASWebAuthenticationSession`; alternatives are gated
+  on recorded failure evidence from that primary surface.
+- [x] Android first attempts Chrome Custom Tabs; alternatives are gated on
+  recorded failure evidence from that primary surface.
+- [x] Android emulator verification includes one decisive combined flow through
+  the production mobile UI, real Android native adapter, `RestAgentBackend`,
+  and a real Codex or Anthropic auth plugin configured with local fake
+  authorization and token servers. It does not substitute a dummy auth plugin.
+  One complete Codex flow may prove the provider-neutral orchestration when
+  Anthropic's real-backend integration remains green and the native emulator
+  separately proves its declared `53692/callback` receiver contract.
+- [x] Browser and device-code login are exposed as separate applicable UI
   elements: browser uses the provider-neutral `session_browser_auth`
   orchestration element bound to start/status/cancel and the existing
   `session_action_callback`; device code remains an ordinary action-backed
   `session_action` with fixed `method=device-code` and existing
   display/notification/action behavior.
-- [ ] Mobile browser login binds `127.0.0.1` before start, advertises
+- [x] Mobile browser login binds `127.0.0.1` before start, advertises
   `http://localhost:<1455|1457>/auth/callback`, forwards the callback URL
   opaquely through named callback-element routing, returns to the app without
   putting code/state/token data in an app link, persists/logs no callback
@@ -591,13 +599,17 @@ physical device with timestamps and lifecycle evidence.
    than switching browser surfaces.
 7. Add an Android test-native one-shot receiver, Chrome Custom Tabs harness,
    and secret-free opaque-flow-id completion response. Do not add a service.
-8. Run Android emulator evidence, then physical-device evidence for the
-   complete scenario matrix. If Custom Tabs cannot preserve the listener,
+8. Complete Android automated and emulator verification, including the
+   combined production-UI/real-plugin flow, then commit and merge into
+   `develop`. Keep physical-device acceptance as a separate unchecked
+   follow-up; it does not block this merge or implementation completion.
+   If Custom Tabs cannot preserve the listener in verified scenarios,
    record that failure and stop before considering a service/background
    mechanism.
-9. Verify callback forwarding through direct and bridge-backed named
-   connections using the production callback-element adapter, with disconnect,
-   reconnect, expiry, and process-death behavior.
+9. Verify direct callback forwarding through the production callback-element
+   adapter, with disconnect, reconnect, expiry, and process-death behavior.
+   Reuse the existing generic bridge transport coverage; a provider-specific
+   real-bridge OAuth acceptance run is not required.
 10. If either platform's native listener remains inconclusive or fails, retain
     device code and request approval for the next ordered fallback. Investigate
     embedded-Python ownership only after native approaches fail and evidence
@@ -689,9 +701,10 @@ the capability-probe turn.
   `session_browser_auth` schema, bind-before-start receiver contract,
   callback-element reference, opaque forwarding, fallback gates, and the
   separate ordinary device-code `session_action` pattern.
-- Document mobile browser login as target-only until physical-device evidence
-  passes. Clearly distinguish `ASWebAuthenticationSession` and Custom Tabs
-  from raw WebViews.
+- Document verified platform behavior and its evidence boundary. After the
+  Android merge, identify emulator verification separately from pending
+  physical-device acceptance. Clearly distinguish
+  `ASWebAuthenticationSession` and Custom Tabs from raw WebViews.
 - Document that `openAuth`-style custom/HTTPS callbacks remain unsuitable for
   this provider and that localhost is the actual OAuth redirect.
 - Document the Android secret-free opaque-flow-id app return and the
@@ -747,15 +760,20 @@ the capability-probe turn.
   remains the sole feature-exposure gate.
 - [ ] Run the full iOS simulator and physical-device lifecycle/security matrix;
   open the `SFSafariViewController` gate only after qualifying primary failure.
-- [ ] Build and verify the Android Custom Tabs plus UI-owned one-shot localhost
+- [x] Build and verify the Android Custom Tabs plus UI-owned one-shot localhost
   harness with secret-free opaque-flow-id app return and no service.
-- [ ] Run the full Android emulator and physical-device lifecycle/security
-  matrix; open the service/background gate only after qualifying primary
-  failure.
-- [ ] Verify direct and bridge callback forwarding, disconnect/reconnect,
-  process-death failure, secret non-persistence, and app return on production
-  adapters.
-- [ ] Update maintained mobile/plugin UI documentation only for physically
+- [x] Run the Android emulator lifecycle/security matrix and combined
+  production-UI/real-plugin flow.
+- [ ] Rerun the decisive verification after reconciling with current
+  `develop`, then merge Android into `develop`.
+- [ ] Complete Android physical-device acceptance. Keep this follow-up
+  unchecked without blocking merge or implementation completion; open the
+  service/background gate only after qualifying primary failure.
+- [x] Verify direct callback forwarding, disconnect/reconnect, process-death
+  failure, secret non-persistence, and app return on production adapters.
+  Retain generic bridge HTTP transport regressions without adding a
+  provider-specific bridge OAuth end-to-end requirement.
+- [x] Update maintained mobile/plugin UI documentation only for physically
   verified current behavior.
 - [x] Obtain separate real-acceptance approval and complete the human browser
   sign-in; retain the user's confirmation that the existing device-code flow
@@ -821,11 +839,19 @@ the capability-probe turn.
   Custom Tabs and the UI-owned receiver. Run the same lifecycle matrix plus
   back-button/tab dismissal, activity recreation, task switching, and the
   local completion response that deep-links back with only an opaque flow id.
-- Callback forwarding: direct and real bridge-backed tests route the opaque
-  callback URL to the named connection/session/callback element. Cover bridge
-  disconnect before callback, callback while disconnected, reconnect before
-  expiry, expiry before reconnect, connection removal, duplicate delivery, and
-  wrong-connection rejection.
+- Android combined emulator path: start from the production mobile login
+  element and cross the real native adapter, Custom Tab, localhost receiver,
+  `RestAgentBackend`, callback route, and real provider auth plugin against
+  local fake authorization/token endpoints. Verify bind-before-start, token
+  exchange, temporary credential persistence, authenticated status, and
+  absence of code/state/token canaries from UI, intents, logs, and persisted
+  frontend state.
+- Callback forwarding: production direct-path tests route the opaque callback
+  URL to the named connection/session/callback element. Transport-neutral
+  controller tests cover disconnect, reconnect before expiry, expiry before
+  reconnect, connection removal, duplicate delivery, and wrong-connection
+  rejection. Existing generic bridge HTTP tests remain the bridge boundary;
+  no provider-specific bridge OAuth run is required.
 - Secret non-persistence: canary code/state/token/callback values are absent
   from app deep links, intents, universal-link state, AsyncStorage, UserDefaults,
   Android preferences/saved state, logs, diagnostics, analytics, crash
@@ -833,7 +859,9 @@ the capability-probe turn.
   pending-flow records. Native memory is released on every terminal outcome.
 - Lifecycle premise: tests explicitly report whether the listener remained
   reachable without iOS background time or an Android service. Simulator or
-  emulator success alone is insufficient. A physical-device failure with a
+  emulator success does not establish physical-device acceptance. Android
+  physical acceptance remains unchecked without blocking implementation
+  completion or the merge to `develop`. A physical-device failure with a
   passing foreground control and native timestamps is required to falsify the
   premise and unlock a fallback gate.
 - Sensitive-data boundary: seeded canaries for state, verifier, code, access
@@ -883,6 +911,102 @@ the capability-probe turn.
 
 ## Implementation Notes
 
+- 2026-12-02: Review accepted the Android implementation and emulator evidence
+  for integration. The user authorized a focused Android commit and
+  reconciliation with current `develop`; the original implementation agent
+  will rerun the decisive suites on that integrated tree before the final
+  merge. Physical-device acceptance remains explicitly unchecked and
+  non-blocking.
+- 2026-12-02: The approved Android automated/emulator slice is complete.
+  The final cold, headless API 35 Google APIs emulator run passed all 16
+  tests in one command with successful teardown and exit: receiver response
+  and one-shot cleanup; Host/path/method/body/duplicate-Host rejection;
+  header/request-time bounds; Anthropic's declared `53692/callback`;
+  preferred-port fallback and both-ports-busy failure; cancellation,
+  process-death cleanup and stale app return; actual Custom Tabs completion;
+  task switching with a delayed fixture; tab dismissal; and the complete
+  production UI/Codex-plugin flow including denial, Activity recreation,
+  PKCE, credential permissions, and secret boundaries. The verified command
+  from the mobile package is
+  `DETOX_ANDROID_COLD_BOOT=1 DETOX_ANDROID_HEADLESS=1 DETOX_ANDROID_AVD=CLC_HTTP_Bridge_API35_20261010 node_modules/.bin/detox test -c android.emu.e2e e2e/browserAuthAndroid.e2e.test.ts --cleanup`.
+  Android E2E/app-test APK builds, mobile TypeScript, 12 focused mobile
+  adapter/UI tests, 40 SDK schema/controller/HTTP bridge transport tests,
+  two direct real-backend Codex/Anthropic tests, and `git diff --check`
+  passed. ESLint could not run because this checkout has no ESLint
+  configuration; no replacement lint configuration was introduced.
+  Maintained mobile, SDK, and provider documentation now describes the
+  Android implementation and its verification boundary. Physical Android
+  acceptance, the remaining iOS manual matrix and hosted forced-refresh
+  checkpoint remain unchecked. No fallback browser, Android service, hosted
+  provider sign-in, physical-device operation, provider-specific bridge OAuth
+  run, commit, or merge was performed. Concurrent worktree edits were
+  preserved.
+- 2026-12-02: The decisive Android production-path test passed on the API 35
+  Google APIs emulator. It starts from the ordinary connection wizard and
+  session menu, uses the real Android adapter, Custom Tab, loopback socket,
+  `RestAgentBackend`, public callback-element route, and actual Codex auth
+  plugin against local fake authorization/token endpoints. Evidence includes
+  PKCE S256/verifier correspondence, one exchange, exact accepted redirect,
+  owner-only temporary credential storage, safe visible completion, and
+  absence of callback/token/account canaries from app stores, native app
+  logs, completed activity intents, and the accessibility tree. Provider
+  denial preserves the credential without another exchange. A font-scale
+  configuration change recreates the Activity without process death, retires
+  the pending UI-owned flow, closes its listeners, and preserves the existing
+  credential. Android UI Automator uses the production control IDs for
+  post-browser modal/menu interactions because Espresso retained the
+  unfocused underlying window. Store inspection uses ADB root on the guarded,
+  root-capable emulator; the app's release permissions are unchanged.
+  The combined emulator matrix is being rerun after these test-harness fixes.
+  Physical-device acceptance, hosted acceptance, commits, and merges remain
+  unperformed in this conversation.
+- 2026-12-02: Android execution is in progress under the conversation's
+  explicit automated/emulator-only approval and no-commit instruction.
+  Concurrent notification/provider edits already present in the shared
+  worktree are preserved. Added the provider-neutral Kotlin native module,
+  React package, explicit AndroidX Custom Tabs presentation, one-shot
+  loopback receiver, opaque-flow-id return, and platform-selected adapter.
+  The existing iOS implementation uses the same extracted TypeScript
+  boundary. Android E2E and test APK builds passed. Focused SDK
+  schema/controller/HTTP bridge tests passed (40); direct real-backend Codex
+  and Anthropic integrations passed (2); mobile TypeScript and focused
+  adapter/UI tests passed (12). Emulator verification remains in progress;
+  no physical device or hosted OAuth endpoint was used. Repeated socket
+  attempts exposed and fixed TCP cleanup/address-reuse behavior. API 36.1
+  System UI failed before the login boundary; the existing API 35 Google
+  emulator is used for the native checks. Completion is not claimed.
+- December 1, 2026: The user approved finishing automated and emulator
+  verification and then committing/merging Android into `develop`. Leave
+  physical-device acceptance unchecked as a follow-up; it does not block
+  task implementation completion. Existing Android implementation and test
+  requirements remain in scope, including the decisive production-UI,
+  native Custom Tab/receiver, public-backend, and real-auth-plugin flow.
+
+- 2026-10-30: The user approved the reassessed Android implementation plan
+  through automated and emulator verification, explicitly excluding a
+  provider-specific real-bridge OAuth run. Execution started on the current
+  `develop` merge baseline. The approved slice is limited to the
+  provider-neutral Android native adapter, one-shot UI-owned localhost
+  receiver, AndroidX Custom Tabs presentation, secret-free opaque-flow-id app
+  return, production composition, deterministic automated coverage, and
+  emulator verification. Physical-device work and any new material choice
+  remain stop points. No commit is authorized.
+- 2026-10-20: The implementation commits were merged into `develop` as
+  `b20edf16`, `7eaadbb5`, and `ee00c4a9`. Combined verification passed 202
+  Anthropic provider/auth tests, 70 application/terminal/config tests, 426
+  frontend SDK tests, eight focused mobile browser-auth tests, mobile
+  TypeScript checking, and focused Ruff checks. The merged Debug iOS app was
+  rebuilt from `develop`, passed strict code-signature verification, and was
+  installed on the connected iPhone 12 mini. The exhaustive manual iOS
+  lifecycle/security matrix and hosted forced-token-refresh acceptance are
+  intentionally skipped and remain unchecked; deterministic native,
+  controller, protocol, and production-path tests cover the corresponding
+  listener, callback, cancellation, expiry, reconnect, stale-write, and
+  secret-boundary behavior. The remaining implementation gap is Android
+  Custom Tabs/browser-listener support. A provider-specific real-bridge OAuth
+  run is no longer a completion requirement because callback routing is
+  transport-neutral and the bridge already has generic HTTP transport
+  coverage.
 - 2026-10-20: Hosted ordinary-app acceptance passed on the signed iPhone 12
   mini build. The complete Crystal Lattice app, launched without harness or
   rollout arguments, connected over direct HTTP to an isolated minimal

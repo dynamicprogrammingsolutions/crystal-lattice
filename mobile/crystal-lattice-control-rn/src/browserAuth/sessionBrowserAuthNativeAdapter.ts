@@ -13,7 +13,7 @@ import { UnavailableSessionBrowserAuthNativeAdapter } from '@crystal-lattice/fro
 
 const EVENT_NAME = 'CrystalLatticeBrowserAuthEvent';
 
-interface BrowserAuthNativeModule {
+export interface BrowserAuthNativeModule {
   prepare(receiver: object): Promise<unknown>;
   present(options: Record<string, unknown>): Promise<void>;
   consumeCallback(flowId: string): Promise<unknown>;
@@ -39,10 +39,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-export class IOSSessionBrowserAuthNativeAdapter
+abstract class NativeSessionBrowserAuthAdapter
   implements SessionBrowserAuthNativeAdapter
 {
-  private readonly nativeModule: BrowserAuthNativeModule;
+  protected readonly nativeModule: BrowserAuthNativeModule;
   private readonly eventSource: BrowserAuthEventSource;
 
   constructor(
@@ -79,25 +79,9 @@ export class IOSSessionBrowserAuthNativeAdapter
     };
   }
 
-  async present(
+  abstract present(
     options: Parameters<SessionBrowserAuthNativeAdapter['present']>[0]
-  ): Promise<void> {
-    const ios = options.presentation.ios;
-    if (
-      ios.kind !== 'as_web_authentication_session' ||
-      ios.prefers_ephemeral !== false
-    ) {
-      throw new Error('native_presentation_contract_invalid');
-    }
-    await this.nativeModule.present({
-      flowId: options.flowId,
-      authorizationUrl: options.authorizationUrl,
-      presentation: {
-        kind: ios.kind,
-        prefersEphemeral: false,
-      },
-    });
-  }
+  ): Promise<void>;
 
   async consumeCallback(
     flowId: string
@@ -146,6 +130,46 @@ export class IOSSessionBrowserAuthNativeAdapter
   }
 }
 
+export class IOSSessionBrowserAuthNativeAdapter extends NativeSessionBrowserAuthAdapter {
+  async present(
+    options: Parameters<SessionBrowserAuthNativeAdapter['present']>[0]
+  ): Promise<void> {
+    const ios = options.presentation.ios;
+    if (
+      ios.kind !== 'as_web_authentication_session' ||
+      ios.prefers_ephemeral !== false
+    ) {
+      throw new Error('native_presentation_contract_invalid');
+    }
+    await this.nativeModule.present({
+      flowId: options.flowId,
+      authorizationUrl: options.authorizationUrl,
+      presentation: {
+        kind: ios.kind,
+        prefersEphemeral: false,
+      },
+    });
+  }
+}
+
+export class AndroidSessionBrowserAuthNativeAdapter extends NativeSessionBrowserAuthAdapter {
+  async present(
+    options: Parameters<SessionBrowserAuthNativeAdapter['present']>[0]
+  ): Promise<void> {
+    const android = options.presentation.android;
+    if (android.kind !== 'custom_tabs') {
+      throw new Error('native_presentation_contract_invalid');
+    }
+    await this.nativeModule.present({
+      flowId: options.flowId,
+      authorizationUrl: options.authorizationUrl,
+      presentation: {
+        kind: android.kind,
+      },
+    });
+  }
+}
+
 export function createProductionSessionBrowserAuthNativeAdapter(
   options: ProductionBrowserAuthAdapterOptions = {}
 ): SessionBrowserAuthNativeAdapter {
@@ -153,16 +177,25 @@ export function createProductionSessionBrowserAuthNativeAdapter(
   const nativeModule =
     'nativeModule' in options
       ? options.nativeModule ?? undefined
-      : platform === 'ios'
+      : platform === 'ios' || platform === 'android'
       ? (NativeModules.CrystalLatticeBrowserAuth as
           | BrowserAuthNativeModule
           | undefined)
       : undefined;
-  if (platform !== 'ios' || !nativeModule) {
+  if (!nativeModule) {
     return new UnavailableSessionBrowserAuthNativeAdapter();
   }
-  return new IOSSessionBrowserAuthNativeAdapter(
-    nativeModule,
-    options.eventSource
-  );
+  if (platform === 'ios') {
+    return new IOSSessionBrowserAuthNativeAdapter(
+      nativeModule,
+      options.eventSource
+    );
+  }
+  if (platform === 'android') {
+    return new AndroidSessionBrowserAuthNativeAdapter(
+      nativeModule,
+      options.eventSource
+    );
+  }
+  return new UnavailableSessionBrowserAuthNativeAdapter();
 }

@@ -1,5 +1,6 @@
 package com.dynamicprogrammingsolutions.crystallatticecontrolrn
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -49,6 +50,11 @@ class MainActivity : ReactActivity() {
       }
       hideSystemUI()
     }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
   }
   
   private fun hideSystemUI() {

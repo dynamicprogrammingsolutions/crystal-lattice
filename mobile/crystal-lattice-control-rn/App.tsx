@@ -82,7 +82,7 @@ import { useDevelopmentSettings } from './src/settings/useDevelopmentSettings';
 import { bridgeConnectionErrorMessage } from './src/connections/bridgeErrors';
 import {
   createProductionSessionBrowserAuthNativeAdapter,
-} from './src/browserAuth/iosSessionBrowserAuthNativeAdapter';
+} from './src/browserAuth/sessionBrowserAuthNativeAdapter';
 
 const connectionsStore: KeyValueStore = {
   get: (key) => AsyncStorage.getItem(key),

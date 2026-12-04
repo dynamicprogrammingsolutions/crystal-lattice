@@ -1,9 +1,10 @@
 import type { SessionBrowserAuthNativeEvent } from '@crystal-lattice/frontend-sdk';
 
 import {
+  AndroidSessionBrowserAuthNativeAdapter,
   createProductionSessionBrowserAuthNativeAdapter,
   IOSSessionBrowserAuthNativeAdapter,
-} from '../src/browserAuth/iosSessionBrowserAuthNativeAdapter';
+} from '../src/browserAuth/sessionBrowserAuthNativeAdapter';
 
 function fixture() {
   let eventListener: ((event: unknown) => void) | null = null;
@@ -36,6 +37,17 @@ function fixture() {
     eventSource,
     remove,
     emit: (event: unknown) => eventListener?.(event),
+  };
+}
+
+function androidFixture() {
+  const base = fixture();
+  return {
+    ...base,
+    adapter: new AndroidSessionBrowserAuthNativeAdapter(
+      base.nativeModule,
+      base.eventSource
+    ),
   };
 }
 
@@ -136,6 +148,49 @@ test('rejects ephemeral or non-primary presentation requests', async () => {
   expect(nativeModule.present).not.toHaveBeenCalled();
 });
 
+test('maps Android Custom Tabs presentation to the native module', async () => {
+  const { adapter, nativeModule } = androidFixture();
+
+  await adapter.present({
+    flowId: 'flow-1',
+    authorizationUrl: 'https://auth.example/authorize?state=secret',
+    presentation,
+  });
+
+  expect(nativeModule.present).toHaveBeenCalledWith({
+    flowId: 'flow-1',
+    authorizationUrl: 'https://auth.example/authorize?state=secret',
+    presentation: {
+      kind: 'custom_tabs',
+    },
+  });
+});
+
+test('rejects a non-Custom-Tabs Android request before native presentation', async () => {
+  const { adapter, nativeModule } = androidFixture();
+  await expect(adapter.present({
+    flowId: 'flow-1',
+    authorizationUrl: 'https://auth.example/authorize',
+    presentation: {
+      ...presentation,
+      android: { kind: 'webview' as never },
+    },
+  })).rejects.toThrow('native_presentation_contract_invalid');
+  expect(nativeModule.present).not.toHaveBeenCalled();
+});
+
+test('rejects malformed native receiver and callback results', async () => {
+  const { adapter, nativeModule } = androidFixture();
+  nativeModule.prepare.mockResolvedValueOnce({ flowId: '', redirectUri: '' });
+  await expect(adapter.prepare({ receiver })).rejects.toThrow(
+    'native_receiver_result_invalid'
+  );
+  nativeModule.consumeCallback.mockResolvedValueOnce({ redirectUrl: '' });
+  await expect(adapter.consumeCallback('flow-1')).rejects.toThrow(
+    'native_callback_result_invalid'
+  );
+});
+
 test('makes a linked iOS native module available in production', () => {
   const { nativeModule, eventSource } = fixture();
 
@@ -148,7 +203,7 @@ test('makes a linked iOS native module available in production', () => {
   expect(adapter.getAvailability()).toEqual({ available: true });
 });
 
-test('keeps Android and missing-module production adapters unavailable', () => {
+test('makes linked platform modules available and missing modules unavailable', () => {
   const { nativeModule, eventSource } = fixture();
 
   const android = createProductionSessionBrowserAuthNativeAdapter({
@@ -161,9 +216,16 @@ test('keeps Android and missing-module production adapters unavailable', () => {
     nativeModule: null,
     eventSource,
   });
+  const missingAndroidModule = createProductionSessionBrowserAuthNativeAdapter({
+    platform: 'android',
+    nativeModule: null,
+  });
 
-  expect(android.getAvailability()).toMatchObject({ available: false });
+  expect(android.getAvailability()).toEqual({ available: true });
   expect(missingIOSModule.getAvailability()).toMatchObject({
+    available: false,
+  });
+  expect(missingAndroidModule.getAvailability()).toMatchObject({
     available: false,
   });
 });
