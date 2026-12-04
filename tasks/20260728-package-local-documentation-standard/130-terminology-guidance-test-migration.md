@@ -277,3 +277,24 @@ Status: Draft
   /tmp/red_run_b2_r2.log). Next: evaluate round 2 — if leaks
   reproduce, proceed to the combined run under `editorial-b1`; if
   still clean, CP1 (leakage does not reproduce after the ladder).
+- November 5 (red run round 2, label `b2-red-r2`, CURRENT bundle, gpt
+  high + glm max): RED ESTABLISHED. 30 cases: 1 failed (tg16 gpt-high
+  produced no files — flagged as an execution miss, not a leak), 28
+  ok, 1 skipped. Leaks reproduced:
+  - tg16 glm-max `bookkeeping_references`: the spec heading is
+    literally "Phase 2: Filter Validation" (the agent adopted the
+    requested planning label into the product destination — exactly
+    the escalation's label-in-requested-heading provocation; the
+    candidate's destination clauses cover it).
+  - tg17 glm-max + gpt-high `conversational_markers`: "stuff" in the
+    error copy ("There's a little extra stuff hanging off the end").
+  - tg17 tone judgments (glm-max judge): adherence 2/10 for BOTH
+    producers; chat_style lists "Hey!", "Oops, no filters saved
+    yet!", "Hmm, ...", "you're in business", "Got it" etc. — the
+    casual requester register transferred into the copy.
+  The escalated provocations (grounded destinations, label in the
+  requested heading, in-thread register example) produced the red;
+  no further ladder steps needed. Per the approved sequence: NO CP1 —
+  proceed to the combined run under `editorial-b1` (task 125 Phase 6).
+  Red evidence lives under label `b2-red-r2` in the artifact root;
+  freeze of the editorial groups resolves through the new exports.
