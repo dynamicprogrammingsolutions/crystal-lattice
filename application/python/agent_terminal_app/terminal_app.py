@@ -2,8 +2,18 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Iterator,
+    List,
+    Mapping,
+    Optional,
+    Tuple,
+)
 
 from agent_app.application_owner import AgentApplicationOwner
 from agent_app.application_future import AgentApplication
@@ -41,6 +51,12 @@ class TerminalApplication:
     terminal UI go through this class; the prompt_toolkit-based UI in
     ``terminal.py`` is responsible only for representation and user
     interaction.
+
+    Once a session has been stored, the stored copy is authoritative:
+    background requests and other clients persist changes without going
+    through this object. The cached session is therefore reloaded when a
+    request completes (:meth:`reload_active_session`) and before the active
+    session is updated (:meth:`_active_session_update`).
     """
 
     def __init__(
@@ -404,6 +420,52 @@ class TerminalApplication:
         self._notification_hydration_required = True
         return session
 
+    def reload_active_session(self) -> Session:
+        """Adopt the newest stored version of the active session.
+
+        Background requests persist their results without going through
+        this object, so the cached session can lag behind the stored one
+        once a request finishes. When the session has been stored, the
+        stored copy replaces the cached ``(core, base_config, session)``.
+        Sessions that were never stored (ephemeral) keep their in-memory
+        copy.
+        """
+
+        session = self.session
+        try:
+            loaded = self._app.load_session(session.session_id)
+        except KeyError:
+            # The session's agent is no longer configured. Keep the runtime
+            # that is already loaded for it, as switch_session does.
+            stored = self._app.load_session_record(session.session_id)
+            if stored is not None:
+                self._session = stored
+                return stored
+            return session
+        if loaded is not None:
+            core, base_config, stored = loaded
+            self._core = core
+            self._base_config = base_config
+            self._session = stored
+            return stored
+        return session
+
+    @contextmanager
+    def _active_session_update(self) -> Iterator[None]:
+        """Reload the active session and hold the session lock for an update.
+
+        The caller reads the active session, builds the updated session from
+        it, and saves that inside the ``with`` block. Reloading first keeps
+        the update from being built on an older cached copy and overwriting
+        changes persisted since; holding the session lock keeps the
+        load/mutate/save sequence from interleaving with a request
+        checkpoint or another client writing the same session.
+        """
+
+        with self._app.acquire_session_lock(self.session.session_id):
+            self.reload_active_session()
+            yield
+
     # ------------------------------------------------------------------
     # Messages
     # ------------------------------------------------------------------
@@ -413,23 +475,24 @@ class TerminalApplication:
     ) -> Session:
         """Append a user message to the active session."""
 
-        core, _base_config, session = self.require_session()
-
         base_md: Dict[str, Any] = metadata or {}
 
-        # Append via core so that features (including timestamp plugins)
-        # can enrich metadata such as ``metadata.timestamp``.
-        new_session = core.add_message(
-            session,
-            "user",
-            content,
-            base_md,
-            config=_base_config,
-            context=self._app._context.build_core_handoff_context(
-                base_config=_base_config
-            ),
-        )
-        self._app.save_session(new_session)
+        with self._active_session_update():
+            core, _base_config, session = self.require_session()
+
+            # Append via core so that features (including timestamp plugins)
+            # can enrich metadata such as ``metadata.timestamp``.
+            new_session = core.add_message(
+                session,
+                "user",
+                content,
+                base_md,
+                config=_base_config,
+                context=self._app._context.build_core_handoff_context(
+                    base_config=_base_config
+                ),
+            )
+            self._app.save_session(new_session)
 
         last_message = new_session.messages[-1] if new_session.messages else None
         last_md: Dict[str, Any] = {}
@@ -520,6 +583,9 @@ class TerminalApplication:
         session.
         """
 
+        # The fork is written under a new session id, so only the read
+        # needs the newest stored history.
+        self.reload_active_session()
         core, base_config, session = self.require_session()
 
         if not isinstance(index, int):
@@ -567,46 +633,47 @@ class TerminalApplication:
         self._last_event_id = None
         return new_session
 
-    def delete_messages(self, indices: List[int]) -> Session:
-        """Delete one or more messages by core index.
+    def _delete_selected_messages(
+        self, select_indices: Callable[[int], List[int]]
+    ) -> Tuple[Session, List[int]]:
+        """Delete the messages ``select_indices`` picks from the stored session.
 
-        Indices are 0-based; negative values follow Python semantics
-        relative to the current message list length. Deletion uses the
-        core's config-aware slice_session helper so that provider-native
-        history is preserved when possible.
+        ``select_indices`` receives the message count and returns the indices
+        to delete, with Python index semantics. Selection, deletion and
+        saving happen in one locked update, so the indices are resolved
+        against the same stored session that is changed. Returns the updated
+        session and the concrete indices that were removed.
         """
 
-        if not indices:
-            return self.session
+        with self._active_session_update():
+            core, base_config, session = self.require_session()
 
-        core, base_config, session = self.require_session()
+            message_count = len(session.messages)
+            if message_count == 0:
+                raise TerminalUserError("no messages to delete")
 
-        message_count = len(session.messages)
-        if message_count == 0:
-            raise TerminalUserError("no messages to delete")
+            normalized: List[int] = []
+            for raw in select_indices(message_count):
+                if not isinstance(raw, int):
+                    raise TerminalUserError("indices must be integers")
+                try:
+                    idx = self._normalize_index(raw, message_count)
+                except IndexError:
+                    raise TerminalUserError("message index out of range")
+                normalized.append(idx)
 
-        normalized: List[int] = []
-        for raw in indices:
-            if not isinstance(raw, int):
-                raise TerminalUserError("indices must be integers")
-            try:
-                idx = self._normalize_index(raw, message_count)
-            except IndexError:
-                raise TerminalUserError("message index out of range")
-            normalized.append(idx)
+            if not normalized:
+                raise TerminalUserError("no messages selected for deletion")
 
-        if not normalized:
-            raise TerminalUserError("no messages selected for deletion")
+            metadata = session.metadata if isinstance(session.metadata, dict) else {}
+            overrides_val = metadata.get("overrides")
+            overrides: Dict[str, Any] = (
+                overrides_val if isinstance(overrides_val, dict) else {}
+            )
+            config = resolve_request_config(base_config, overrides)
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-        config = resolve_request_config(base_config, overrides)
-
-        new_session = core.slice_session(session, config, remove_indices=normalized)
-        self._app.save_session(new_session)
+            new_session = core.slice_session(session, config, remove_indices=normalized)
+            self._app.save_session(new_session)
 
         concrete_indices = sorted(set(normalized))
 
@@ -623,6 +690,23 @@ class TerminalApplication:
             pass
 
         self._session = new_session
+        return new_session, concrete_indices
+
+    def delete_messages(self, indices: List[int]) -> Session:
+        """Delete one or more messages by core index.
+
+        Indices are 0-based; negative values follow Python semantics
+        relative to the current message list length. Deletion uses the
+        core's config-aware slice_session helper so that provider-native
+        history is preserved when possible.
+        """
+
+        if not indices:
+            return self.session
+
+        new_session, _removed = self._delete_selected_messages(
+            lambda _message_count: list(indices)
+        )
         return new_session
 
     def delete_messages_by_range(
@@ -637,20 +721,16 @@ class TerminalApplication:
         concrete indices that were removed.
         """
 
-        core, _base_config, session = self.require_session()
-        message_count = len(session.messages)
+        def _select(message_count: int) -> List[int]:
+            try:
+                start_idx, end_idx = self._normalize_slice_bounds(
+                    message_count, start, end
+                )
+            except ValueError:
+                raise TerminalUserError("range selects no messages")
+            return list(range(start_idx, end_idx))
 
-        if message_count == 0:
-            raise TerminalUserError("no messages to delete")
-
-        try:
-            start_idx, end_idx = self._normalize_slice_bounds(message_count, start, end)
-        except ValueError:
-            raise TerminalUserError("range selects no messages")
-
-        indices = list(range(start_idx, end_idx))
-        new_session = self.delete_messages(indices)
-        return new_session, sorted(set(indices))
+        return self._delete_selected_messages(_select)
 
     def delete_last_messages(self, count: int) -> Tuple[Session, List[int]]:
         """Delete the last ``count`` messages in the active session.
@@ -662,19 +742,10 @@ class TerminalApplication:
         if count <= 0:
             raise TerminalUserError("count must be a positive integer")
 
-        core, _base_config, session = self.require_session()
-        message_count = len(session.messages)
+        def _select(message_count: int) -> List[int]:
+            return list(range(max(0, message_count - count), message_count))
 
-        if message_count == 0:
-            raise TerminalUserError("no messages to delete")
-
-        if count > message_count:
-            count = message_count
-
-        start_idx = message_count - count
-        indices = list(range(start_idx, message_count))
-        new_session = self.delete_messages(indices)
-        return new_session, sorted(set(indices))
+        return self._delete_selected_messages(_select)
 
     def list_messages_by_range(
         self,
@@ -753,47 +824,68 @@ class TerminalApplication:
 
         return target_index, session.messages[target_index]
 
-    def modify_message(self, index: int, content: str) -> Session:
+    def modify_message(
+        self,
+        index: int,
+        content: str,
+        *,
+        expected_message: Optional[Dict[str, Any]] = None,
+    ) -> Session:
         """Modify the content of a message in the active session.
 
         Index semantics follow Python list indexing (0-based, negatives
         allowed). The underlying core enforces supported roles and
         native-history behaviour.
+
+        ``expected_message`` is the message the caller saw at ``index``. When
+        the stored message at that index is no longer the same, for example
+        because another client deleted an earlier message, nothing is
+        modified and ``TerminalUserError`` is raised.
         """
 
-        core, base_config, session = self.require_session()
+        with self._active_session_update():
+            core, base_config, session = self.require_session()
 
-        if not isinstance(index, int):
-            raise TerminalUserError("index must be an integer")
-        if not isinstance(content, str):
-            raise TerminalUserError("content must be a string")
+            if not isinstance(index, int):
+                raise TerminalUserError("index must be an integer")
+            if not isinstance(content, str):
+                raise TerminalUserError("content must be a string")
 
-        message_count = len(session.messages)
-        if message_count == 0:
-            raise TerminalUserError("no messages to modify")
+            message_count = len(session.messages)
+            if message_count == 0:
+                raise TerminalUserError("no messages to modify")
 
-        try:
-            target_index = self._normalize_index(index, message_count)
-        except IndexError:
-            raise TerminalUserError("message index out of range")
+            try:
+                target_index = self._normalize_index(index, message_count)
+            except IndexError:
+                raise TerminalUserError("message index out of range")
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-        config = resolve_request_config(base_config, overrides)
+            if (
+                expected_message is not None
+                and session.messages[target_index].to_dict() != expected_message
+            ):
+                raise TerminalUserError(
+                    f"message {target_index} changed since it was opened; "
+                    f"run /modify {target_index} again"
+                )
 
-        new_session = core.modify_message(
-            session,
-            target_index,
-            content,
-            config,
-            context=self._app._context.build_core_handoff_context(
-                base_config=base_config
-            ),
-        )
-        self._app.save_session(new_session)
+            metadata = session.metadata if isinstance(session.metadata, dict) else {}
+            overrides_val = metadata.get("overrides")
+            overrides: Dict[str, Any] = (
+                overrides_val if isinstance(overrides_val, dict) else {}
+            )
+            config = resolve_request_config(base_config, overrides)
+
+            new_session = core.modify_message(
+                session,
+                target_index,
+                content,
+                config,
+                context=self._app._context.build_core_handoff_context(
+                    base_config=base_config
+                ),
+            )
+            self._app.save_session(new_session)
 
         updated_message = new_session.messages[target_index]
 
@@ -896,6 +988,15 @@ class TerminalApplication:
 
         return result.final_session, result.final_messages, result.request_id
 
+    def active_request_id(self) -> Optional[str]:
+        """Return the request the application is running for the active session."""
+
+        try:
+            session_id = self.session_id
+        except RuntimeError:
+            return None
+        return self._app.get_active_session_request_id(session_id)
+
     def poll_new_events(self, limit: int = 50) -> List[Dict[str, Any]]:
         """Return events for the active session since the last poll."""
 
@@ -986,28 +1087,29 @@ class TerminalApplication:
         content: str,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Append a message to an arbitrary session and publish an event.
+        """Append a message to the active session and publish an event.
 
         Returns a dict with the updated session under the "session" key.
         """
-
-        core, _base_config, session = self.require_session()
 
         normalized_role = (
             role if role in {"system", "user", "assistant", "tool"} else "user"
         )
 
-        new_session: Session = core.add_message(
-            session,
-            normalized_role,
-            content,
-            metadata,
-            config=_base_config,
-            context=self._app._context.build_core_handoff_context(
-                base_config=_base_config
-            ),
-        )
-        self._app.save_session(new_session)
+        with self._active_session_update():
+            core, _base_config, session = self.require_session()
+
+            new_session: Session = core.add_message(
+                session,
+                normalized_role,
+                content,
+                metadata,
+                config=_base_config,
+                context=self._app._context.build_core_handoff_context(
+                    base_config=_base_config
+                ),
+            )
+            self._app.save_session(new_session)
 
         if (
             self._session is not None
@@ -1065,33 +1167,33 @@ class TerminalApplication:
         return sorted(unique.keys())
 
     def switch_agent(self, target_agent_id: str) -> Session:
-        session = self.session
-
         if not isinstance(target_agent_id, str) or not target_agent_id:
             raise TerminalUserError("agent_id must be a non-empty string")
 
         if target_agent_id not in self.available_agents():
             raise TerminalUserError(f"unknown agent: {target_agent_id!r}")
 
-        # Rebuild core/base_config for the new agent and update
-        # session metadata, but do not decide on persistence here.
-        core, base_config, new_session = self._app.update_agent(
-            target_agent_id, session
-        )
+        with self._active_session_update():
+            # Rebuild core/base_config for the new agent and update
+            # session metadata, but do not decide on persistence here.
+            session = self.session
+            core, base_config, new_session = self._app.update_agent(
+                target_agent_id, session
+            )
 
-        # Decide whether to persist:
-        # - If the session has messages, always save.
-        # - If it is empty but was previously saved, update the file.
-        # - If it is empty and has never been saved (initial ephemeral
-        #   session), keep it purely in memory.
-        is_empty = not session.messages
-        is_persisted = (
-            self._app.load_live_session_record(session.session_id) is not None
-        )
-        should_save = (not is_empty) or is_persisted
+            # Decide whether to persist:
+            # - If the session has messages, always save.
+            # - If it is empty but was previously saved, update the file.
+            # - If it is empty and has never been saved (initial ephemeral
+            #   session), keep it purely in memory.
+            is_empty = not session.messages
+            is_persisted = (
+                self._app.load_live_session_record(session.session_id) is not None
+            )
+            should_save = (not is_empty) or is_persisted
 
-        if should_save:
-            self._app.save_session(new_session)
+            if should_save:
+                self._app.save_session(new_session)
 
         self._core = core
         self._base_config = base_config
@@ -2130,23 +2232,24 @@ class TerminalApplication:
         }
 
     def update_override(self, key: str, value: Any) -> Session:
-        session = self.session
+        with self._active_session_update():
+            session = self.session
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
+            metadata = session.metadata if isinstance(session.metadata, dict) else {}
+            overrides_val = metadata.get("overrides")
+            overrides: Dict[str, Any] = (
+                overrides_val if isinstance(overrides_val, dict) else {}
+            )
 
-        new_overrides = {**overrides, key: value}
-        new_metadata = {**metadata, "overrides": new_overrides}
+            new_overrides = {**overrides, key: value}
+            new_metadata = {**metadata, "overrides": new_overrides}
 
-        new_session = Session(
-            session_id=session.session_id,
-            messages=session.messages,
-            metadata=new_metadata,
-        )
-        self._app.save_session(new_session)
+            new_session = Session(
+                session_id=session.session_id,
+                messages=session.messages,
+                metadata=new_metadata,
+            )
+            self._app.save_session(new_session)
 
         ctx = self._app.load_session(new_session.session_id)
         if ctx is not None:
@@ -2259,9 +2362,6 @@ class TerminalApplication:
         so subsequent requests use the updated plugin set.
         """
 
-        session = self.session
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-
         seen: Dict[str, None] = {}
         normalized: List[str] = []
         for pid in enabled_ids:
@@ -2272,14 +2372,18 @@ class TerminalApplication:
             seen[pid] = None
             normalized.append(pid)
 
-        new_metadata = {**metadata, "plugins": normalized}
+        with self._active_session_update():
+            session = self.session
+            metadata = session.metadata if isinstance(session.metadata, dict) else {}
 
-        new_session = Session(
-            session_id=session.session_id,
-            messages=session.messages,
-            metadata=new_metadata,
-        )
-        self._app.save_session(new_session)
+            new_metadata = {**metadata, "plugins": normalized}
+
+            new_session = Session(
+                session_id=session.session_id,
+                messages=session.messages,
+                metadata=new_metadata,
+            )
+            self._app.save_session(new_session)
 
         ctx = self._app.load_session(new_session.session_id)
         if ctx is not None:
@@ -2298,20 +2402,21 @@ class TerminalApplication:
         agent-level defaults (or implicit all-enabled behaviour).
         """
 
-        session = self.session
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        if "plugins" not in metadata:
-            return session
+        with self._active_session_update():
+            session = self.session
+            metadata = session.metadata if isinstance(session.metadata, dict) else {}
+            if "plugins" not in metadata:
+                return session
 
-        new_metadata = dict(metadata)
-        new_metadata.pop("plugins", None)
+            new_metadata = dict(metadata)
+            new_metadata.pop("plugins", None)
 
-        new_session = Session(
-            session_id=session.session_id,
-            messages=session.messages,
-            metadata=new_metadata,
-        )
-        self._app.save_session(new_session)
+            new_session = Session(
+                session_id=session.session_id,
+                messages=session.messages,
+                metadata=new_metadata,
+            )
+            self._app.save_session(new_session)
 
         ctx = self._app.load_session(new_session.session_id)
         if ctx is not None:
