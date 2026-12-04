@@ -171,49 +171,6 @@ Task
 is superseded for this baseline: no additional community account/ownership/
 grant adapter is required by the selected milestone.
 
-## Current Stage D request — December 3, 2026
-
-The owner explicitly accepts/checks step 9.2, keeps 9.3–9.6 unchecked, and
-requests Stage D next. Steps 10 and 11 and retirement of the existing bridge
-are authorized in scope. This changes ordering and the earlier legacy-bridge
-preservation constraint; it does not mark the remaining deployment matrix
-passed or authorize unrelated service changes.
-
-The owner subsequently narrows the plan: do not increase instance capacity;
-ensure enough swap, deploy and watch actual performance. The old hostname need
-not be retained. Keep the reusable script limited to syncing files and
-redeploying with Docker Compose, similar to the existing bridge workflow.
-One-time DNS/Nginx/TLS setup is acceptable; do not generalize host administration.
-
-Investigate and present the revised execution plan before implementation.
-Keep actual host access and deployment values in private operator configuration,
-not a server-named reusable deployment script. The owner subsequently clarified incremental execution: perform already approved
-safe/additive operations in small observed chunks. Ask immediately before
-potentially destructive actions: legacy deployment/domain removal and root
-Nginx configuration installation/replacement. Show the commands and important
-configuration inline; do not make a whole-batch review a prerequisite. General
-step-10/11 authorization is already supplied.
-
-## Revised deployment request — November 13, 2026 (historical)
-
-The earlier request required that the existing public bridge at
-`crystal-bridge.dynamicprogrammingsolutions.com` remain in place without
-being reused, restarted, reconfigured, or having its Nginx site overwritten by
-the demo deployment. This preservation constraint is superseded by the current
-explicit retirement authorization above; the prior request is retained as history.
-
-The following is the historical deployment request. The detailed, current
-order and inline approval points are in [Implementation order](#implementation-order):
-
-1. verify and, where needed, correct the public CloudFormation deployment as a
-   user following the documented guide;
-2. run integration/E2E for every available deployment method; record each run and remove only test-owned resources;
-3. deploy the separate production demo to the existing Ireland EC2 host at `bridgedemo.crystallattice.dev` and `authdemo.crystallattice.dev`;
-4. verify both public hosts, then hand off desktop and physical-device acceptance using an invited local Authentik account;
-5. enable Apple and Google after that acceptance and repeat real social-login checks.
-
-Use the existing mobile provider browser/callback implementation for bridge Authorization Code + PKCE, adapting it for global use without a connected backend. Device authorization remains suitable for headless terminal/server login, not the selected mobile acceptance path.
-
 ## Resolved requirement decisions
 
 - Mobile exposes one global `Log in` action that opens the Authentik-hosted
@@ -391,12 +348,13 @@ Read-only planning findings on December 3:
 
 ### Implementation order
 
-Steps 1–12 retain their approved numbering. Read the stage annotations here for
-what is complete, what can run in parallel, and exactly where consent is needed.
-The checklist below tracks status only. Earlier approvals and observations are
-retained as history; they do not authorize remote actions.
+Steps 1–12 retain their approved numbering. This section gives the execution
+sequence, parallel work, and checkpoints. The [Task checklist](#task-checklist)
+tracks status. [Implementation Notes](#implementation-notes) preserve the
+scope of earlier approvals and the evidence from completed work.
 
-**Stage A — Contract and shared implementation (baseline committed in `17b8cb2e`).**
+#### Stage A — Contract and shared implementation (baseline committed in `17b8cb2e`)
+
 Scope checkpoint complete: real E2E for every deployment method, production on
 Ireland EC2, test-only cleanup and global mobile browser callback. After step 1,
 OIDC verification and Authentik Compose/blueprints can proceed together. After
@@ -451,8 +409,10 @@ together; SDK and server credential work can use the same issuer fixtures.
      short-lived tokens to `BridgeClient`.
    - Reconnect or reauthenticate registration before access-token expiry.
 
-**Stage B — Client login and deployment readiness.** Steps 6 and 7
-share auth states and errors, but neither client owns the other's credentials.
+#### Stage B — Client login and deployment readiness
+
+Steps 6 and 7 share auth states and errors, but neither client owns the other's
+credentials.
 Complete real local login verification alongside step 8, documentation and the
 local part of step 10. No remote or provider-owner approval is needed for those
 local activities. Draft user guidance can mark unverified behavior; publish
@@ -511,18 +471,19 @@ operator commands only after exercising the corresponding guide.
      Fargate, header forwarding and account-specific cache behavior. Prepare
      rollback/recovery and verify test resource ownership.
 
-**Stage C — Prove all deployment methods (partially complete).** Local rows may
-run independently. The owner accepts 9.2 and advances to Stage D while
-9.3–9.6 remain outstanding; do not execute or check them merely to start D.
-Current authorization: the owner authorized creating and running the automated
-hosted Authentik/bridge E2E against real AWS resources without further approval
-for this test. This covers its isolated test provisioning, controlled restarts
-and test-owned cleanup. Record the account, region, unique resource names,
-commands and budget before execution. Preserve the existing two-hour/projected
-USD 5 run bounds. The owner's `crystal-bridge-*` manual deployment, shared
-source bucket and existing Ireland services are outside this test lifecycle.
-Do not repeat the former hosted-test authorization question. The checkpoints
-below still apply to operations outside that authorization.
+#### Stage C — Prove all deployment methods (partially complete)
+
+Local rows may run independently. The owner accepted 9.2 and advanced to
+Stage D while 9.3–9.6 were outstanding. See the [deployment matrix run
+results](#stage-c-deployment-matrix-run--december-4-2026) for the verification
+already performed and the remaining failures.
+
+The [standalone hosted OIDC approval](#supplemental-hosted-oidc-run-and-cleanup-approval)
+covers that test's isolated provisioning, controlled restarts and test-owned
+cleanup. The December 4 launch is separately recorded in the matrix run results.
+Preserve the existing two-hour/projected USD 5 run bounds. The owner's
+`crystal-bridge-*` manual deployment, shared source bucket and existing
+Ireland services are outside the test lifecycle.
 
 **Human checkpoint before remote tests:** present account/host, region, exact
 build/up/test/down commands and effects, unique names, spend/time ceiling and
@@ -539,17 +500,18 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
    - For each, use a production client and backend for registration, discovery, pairing/authorization and a proxied request. Exercise hosted OIDC login on TLS-capable authenticated deployments, not merely a health check or static token. Use disposable non-sensitive fixtures only for the plain-WS test profile; do not send real credentials there.
    - Follow fresh documented commands on unique test resources; record failures, fix the guide or deployment and rerun. Inventory and clean up only positively identified test resources. Do not use the existing bridge for destructive tests.
 
-   Start live AWS acceptance with standalone EC2/CloudFront. Record revision,
-   invocation, endpoint, evidence and cleanup per row; fix the guide/product
-   and rerun failures. The required rows are:
+   Record revision, invocation, endpoint, evidence and cleanup per row. Fix
+   the guide or product and rerun failed rows. The order below begins with the
+   completed standalone EC2/CloudFront acceptance.
 
    **Execution order within step 9**
 
-   1. **9.1 — Standalone EC2 automated acceptance.** Use an E2E integration
-      fixture to call the documented scripts from a fresh build/deployment,
-      verify static-token pairing and hosted OIDC through the public
-      endpoint, and exercise browser login, headers, account isolation and restart.
-      The first static-token run described below is one part of this acceptance.
+   - **9.1 — Standalone EC2 automated acceptance.** Use an E2E integration
+     fixture to call the documented scripts from a fresh build/deployment,
+     verify static-token pairing and hosted OIDC through the public
+     endpoint, and exercise browser login, headers, account isolation and restart.
+     The [first static-token run](#first-live-ec2-run-and-cleanup-approval)
+     is one part of this acceptance.
    - **9.1a — Single-host Authentik/bridge acceptance (approved
      extension).** Commit the existing accepted two-host work first. Add and
      document a separate single-host deployment entry point with configurable
@@ -559,44 +521,43 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
      and remove all test-owned resources. Keep the two-host manual and
      checkpoints available independently. This is separate from step 9.3's
      bridge/orchestrator deployment.
-   2. **9.2 — Human checkpoint: standalone EC2 manual deployment.** After
-      approved cleanup of the automated run, the owner starts with no deployed
-      resources for this walkthrough and no saved deployment state or shell
-      variables from earlier runs. Existing AWS credentials and installed
-      prerequisites may remain, but the manual must name them. The owner
-      follows the maintained standalone EC2 guide, including its linked
-      Authentik setup, from build and deployment through login, owned-server
-      connection and documented cleanup. Any chosen external issuer prerequisite
-      must be explicit; an agent-prepared issuer, image, account, secret, domain
-      or certificate cannot silently substitute for a documented setup step.
-      Record the starting inventory and each resource created so cleanup
-      remains restricted to this walkthrough.
+   - **9.2 — Human checkpoint: standalone EC2 manual deployment.** After
+     approved cleanup of the automated run, the owner starts with no deployed
+     resources for this walkthrough and no saved deployment state or shell
+     variables from earlier runs. Existing AWS credentials and installed
+     prerequisites may remain, but the manual must name them. The owner
+     follows the maintained standalone EC2 guide, including its linked
+     Authentik setup, from build and deployment through login, owned-server
+     connection and documented cleanup. Any chosen external issuer prerequisite
+     must be explicit; an agent-prepared issuer, image, account, secret, domain
+     or certificate cannot silently substitute for a documented setup step.
+     Record the starting inventory and each resource created so cleanup
+     remains restricted to this walkthrough.
 
-      Evaluate the actual operator experience: command count and complexity,
-      the number and length of environment variables, repeated values,
-      discoverability of required settings, secret entry, outputs, progress,
-      errors and recovery. Capture needed assistance and undocumented steps.
-      Simplify scripts/configuration and the manual where this reveals
-      friction, run affected automated checks, then have the owner repeat the
-      affected steps. The owner explicitly accepts this checkpoint in the
-      December 3 request and asks to advance to Stage D, leaving 9.3–9.6
-      unchecked. Prior detailed login evidence below remains unchanged;
-      acceptance is not evidence that the deferred matrix rows passed.
-      The handoff manual must explain initial `akadmin` access, creating the
-      first regular bridge user, invitation enrollment, enabling optional
-      self-registration without automatically granting bridge access, group
-      approval of registered users, and suspension/revocation. Use local
-      passwords first; social-provider setup remains in step 12.
-   3. **9.3 — Combined EC2 automated acceptance.** Follow the combined guide
-      and verify both services and the authenticated bridge connection.
-   4. **9.4 — Secure Fargate automated acceptance.** Verify the generated
-      endpoint, hosted authentication, custom domain and stop/start recovery.
-   5. **9.5 — Public-task Fargate automated acceptance.** Verify compatibility
-      with disposable data and no real credentials.
-   6. **9.6 — Finish the matrix.** Complete local Compose, Authentik Compose
-      and isolated generic remote Docker rows. Independent local checks and
-      deployment-tool preparation may run earlier. These rows remain required
-      for full task completion, but the owner now allows Stage D before them.
+     Evaluate the actual operator experience: command count and complexity,
+     the number and length of environment variables, repeated values,
+     discoverability of required settings, secret entry, outputs, progress,
+     errors and recovery. Capture needed assistance and undocumented steps.
+     Simplify scripts/configuration and the manual where this reveals
+     friction, run affected automated checks, then have the owner repeat the
+     affected steps. The owner explicitly accepts this checkpoint in the
+     December 3 request and advances to Stage D. Review each subsequent
+     deployment result in the [matrix run evidence](#stage-c-deployment-matrix-run--december-4-2026).
+     The handoff manual must explain initial `akadmin` access, creating the
+     first regular bridge user, invitation enrollment, enabling optional
+     self-registration without automatically granting bridge access, group
+     approval of registered users, and suspension/revocation. Use local
+     passwords first; social-provider setup remains in step 12.
+   - **9.3 — Combined EC2 automated acceptance.** Follow the combined guide
+     and verify both services and the authenticated bridge connection.
+   - **9.4 — Secure Fargate automated acceptance.** Verify the generated
+     endpoint, hosted authentication, custom domain and stop/start recovery.
+   - **9.5 — Public-task Fargate automated acceptance.** Verify compatibility
+     with disposable data and no real credentials.
+   - **9.6 — Finish the matrix.** Complete local Compose, Authentik Compose
+     and isolated generic remote Docker rows. Independent local checks and
+     deployment-tool preparation may run earlier. These rows remain required
+     for full task completion, but the owner now allows Stage D before them.
 
    | Deployment method | Required acceptance beyond the common registration → proxy check |
    |---|---|
@@ -614,14 +575,17 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
    buckets left by `down.sh`. If not covered, present exact IDs and commands
    for confirmation. Keep public demo infrastructure out of that inventory.
 
-**Stage D — Simple remote Compose deployment (complete).**
-The owner authorizes steps 10 and 11 and legacy-bridge retirement. Keep the
-instance capacity unchanged, ensure enough swap and observe actual performance.
-Steps 9.3–9.6 remain unchecked and are not Stage D prerequisites.
+#### Stage D — Simple remote Compose deployment (complete)
+
+The owner authorized steps 10 and 11 and legacy-bridge retirement. The approved
+deployment kept instance capacity unchanged, added swap, and observed actual
+performance. The owner advanced Stage D before 9.3–9.6. Their status is tracked
+under [Stage C](#stage-c--deployment-acceptance).
 
 10. **Deployment command and one-time setup preparation**
     1. **10.1 — Read-only preflight (done).** SSH/SSM, DNS, Nginx/certificates,
-       projects/ports, disk/swap and legacy service baseline are recorded above.
+       projects/ports, disk/swap and legacy service baseline are recorded in the
+       [Stage D preparation evidence](#stage-d-preparation-evidence-and-exact-command-checkpoint).
        Recheck volatile resource values before the actual change.
     - **Plan checkpoint (complete):** the owner approved the narrowed plan. Decisions
       on current capacity, swap observation, hostname retirement and script
@@ -680,32 +644,74 @@ Steps 9.3–9.6 remain unchecked and are not Stage D prerequisites.
        the new URL and an invited local-account path for Stage E; desktop and
        physical-device acceptance remain explicit human checks in step 12.
 
-**Stage E — Accept the public-domain login, enable social sources, release.**
+#### Stage E — Accept the public-domain login, enable social sources, release
 
 12. **User login acceptance and staged social providers**
     - Create one invitation-gated local Authentik tester account or add one
       explicitly approved user to `bridge-users`.
-    - **Product checkpoint (local account first):** hand off the production-domain terminal/server, desktop, and physical
-      mobile PKCE callback walkthrough to the user.
-    - Resolve any browser/callback UX defects before social-provider setup.
-    - Resume deferred 9.3–9.6 after the public-domain local-account handoff,
-      alongside provider-owner preparation where independent. Keep those rows
-      unchecked until their own real runs pass. They still belong in the final
-      evidence review before invited-release approval; advancing Stage D does
-      not waive them.
-    - **Provider-owner checkpoint (after product acceptance):** configure Google and Apple
-      together, verify the hosted chooser and callback registrations, and
-      repeat iOS/Android login and revocation acceptance.
+    - **Product checkpoint (local account first):** hand off the production-domain
+      terminal/server and physical mobile PKCE checks, and follow
+      [Build and test Desktop](#build-and-test-desktop) for the desktop check.
+    - Resolve login UX defects before social-provider setup. Investigate the
+      reported short-lived server sign-in and fix sign-in from the Desktop
+      session list after logout, including a notification with a follow-up
+      action using the mobile app's existing contract. The
+      [owner report](#stage-e-server-login-and-desktop-session-list-report)
+      and [verification procedure](#requirement-verification) describe the
+      observed symptoms and how to verify the fix.
+    - Review the [9.3–9.6 run results](#stage-c-deployment-matrix-run--december-4-2026)
+      and resume outstanding rows alongside independent provider-owner
+      preparation. Include the real run evidence for each row in the final
+      review before invited-release approval.
+    - **Provider-owner checkpoint (after product acceptance):** use
+      [Prepare Apple and Google sign-in](#prepare-apple-and-google-sign-in)
+      for the registrations. Configure both sources together, verify the
+      hosted chooser and callback registrations, and repeat iOS/Android login.
+      Account-disablement verification belongs to automated integration/E2E
+      and is deferred from immediate work.
     - **Invitation-release checkpoint:** demonstrate restart and isolated backup
       restore, two-account isolation and disablement within ten minutes. Review
       secret redaction, relay visibility, support/recovery instructions and
-      the specific cohort with the owner before sending invitations. Verify
-      both social providers work and cannot bypass group membership.
+      the specific cohort with the owner before sending invitations. Invitation
+      operator workflow is deferred to the admin CLI. Verify both social
+      providers work and cannot bypass group membership.
     - Record results, any outstanding limitations, cleanup and approved
       invitations. Update requirement evidence, verified docs and the parent
       status; append Completion Notes only on completion. Push remains Task 176.
 
-**Testing strategy**
+##### Build and test Desktop
+
+From the repository root, build a signed, notarized review DMG:
+
+```bash
+npm run desktop:macos:build
+```
+
+If the CocoaPods dependencies need refreshing, run `npm run desktop:pod-install` first. The build prints the exact `open` command for the DMG. Quit the old app, install the new one from the DMG, and launch it. The build uses the current working tree and leaves publication as a separate step. [macOS release guide](../../desktop/crystal-lattice-control-desktop-rn/docs/development/macos-release.md)
+
+Test these interactions:
+
+1. Start a **logged-out local Crystal server** with `application.bridge_url` set to `wss://bridgedemo.crystallattice.dev/ws/websocket`. Start it with `crystal-lattice --server --console --enable-bridge` and connect Desktop to it directly.
+2. In the **Sessions actions** menu, choose **Log in to bridge**. Use **Open login** and enter the displayed device code if Authentik asks for it. Complete sign-in with your regular account.
+3. Back in Desktop, verify **Bridge login status** reports success. On your phone, verify the newly signed-in server appears under the same account and opens a session without a pairing prompt.
+4. In Desktop, choose **Log out of bridge**, confirm the logged-out status and check that the server disappears from the phone’s bridge list. Sign in again from Desktop and confirm it returns.
+
+##### Prepare Apple and Google sign-in
+
+Both providers use **web OAuth registrations** because Authentik handles their callbacks. Register these exact return URLs, including the trailing slash:
+
+```text
+Apple   https://authdemo.crystallattice.dev/source/oauth/callback/crystal-bridge-apple/
+Google  https://authdemo.crystallattice.dev/source/oauth/callback/crystal-bridge-google/
+```
+
+**Apple.** In Apple Developer **Certificates, Identifiers & Profiles**, enable **Sign in with Apple** on the primary App ID. The iOS bundle ID in this repo is `com.dynamicprogrammingsolutions.crystallatticecontrolrn`. Create a **Services ID**, enable and configure Sign in with Apple for it, associate it with the primary App ID, and register `authdemo.crystallattice.dev` and the Apple return URL above. Create a **Sign in with Apple** key associated with that primary App ID. Have the **Services ID, Team ID, Key ID, and downloaded `.p8` private key** ready. Authentik uses those values to sign the Apple client secret.
+
+**Google.** In a Google Cloud project, configure **Google Auth Platform → Branding and Audience**. For personal Gmail testers, use **External** and have their addresses ready for the testing audience. In **Clients**, create a **Web application**, register the Google redirect URI above, and have the **client ID and client secret** ready.
+
+Keep the `.p8` and Google secret in a private location. I checked the registration details against Apple Developer Account Help, Google’s OAuth web-server guide, and the pinned Authentik 2026.8.5 source. Once the registrations are ready, we can configure both sources in Authentik and verify that the `bridge-users` policy still controls access.
+
+### Testing strategy
 
 - **Elixir unit/component:** policy validation; descriptor normalization; JWT
   signature, issuer, audience, time and subject checks; JWKS refresh/rotation;
@@ -753,10 +759,10 @@ Steps 9.3–9.6 remain unchecked and are not Stage D prerequisites.
   SDK E2E and secure smoke. Inspect stack/task/instance/log outputs for secrets,
   test stop/start or controlled restart, and verify cleanup from recorded
   resource IDs.
-- **Ireland isolation:** before and after deployment, assert the existing
-  bridge DNS, health, Nginx file hash, Compose project/container IDs, ports, and
-  pairing behavior remain unchanged. Verify the demo uses different names,
-  ports, volumes, secrets, certificates, and routes.
+- **Ireland isolation and retirement:** verify independent demo names, ports,
+  volumes, secrets, certificates and routes. Compare unrelated service state
+  before and after the approved legacy retirement. Use the recorded Stage D
+  preflight and retirement evidence for the scope of each check.
 - **Ireland external authenticated E2E:** run the production SDK/Python path
   against the demo WSS/HTTPS host with two Authentik users, owned-server
   positive access, wrong-account negative access, pairing disabled and
@@ -766,7 +772,416 @@ Steps 9.3–9.6 remain unchecked and are not Stage D prerequisites.
   WebSocket/HTTP/hybrid explicit modes; direct/Bonjour connections; backend
   `Authorization` forwarding; bridge-disabled startup.
 
-**Approved deployment topology and boundaries** (reference, not a second plan)
+### Implementation decisions and open questions
+
+- Approved: global mobile login exists before server connection and is scoped
+  to the selected bridge authentication profile.
+- Approved: the bridge carries public Authentik/OIDC discovery information;
+  clients do not require environment-specific issuer configuration.
+- Deferred owner choice for a later change: global mobile login should have
+  its own default Authentik login URL, which the user can change. If a bridge
+  advertises a different login URL, keep that bridge's login configuration
+  and authentication context separate from the global login. Record this
+  direction for later design and implementation; it does not change the
+  current bridge-derived login behavior or this milestone's requirements.
+- Approved: Apple and Google are both required before a public iOS release
+  offers Google; they do not gate the private initial demo using local
+  invitation credentials.
+- Approved: desktop login delegates to the directly connected server and makes
+  that server authenticated.
+- Approved: pairing remains supported and is deployment-configurable when
+  authentication is enabled; authenticated hosted operation defaults to
+  pairing disabled.
+- Approved: pairing-disabled selection automatically issues an account-bound
+  connection credential so the existing proxy-token boundary remains.
+- Approved: Authentik is decoupled through in-process provider interfaces; no
+  additional Crystal identity/account service is deployed.
+- Approved documentation choice: the owner requested the single-server EC2
+  installation as the primary deployment option, with a complete guide like
+  the earlier manual. Present it as the recommended personal/friends setup,
+  not as optional. Retain the separate-server guide and existing deployment
+  interfaces as alternatives; this changes documentation priority, not the
+  owner's running infrastructure.
+- Approved: active server discovery is account-filtered; offline inventory and
+  durable claims are deferred.
+- Decision: mobile uses the Authentik-hosted provider chooser.
+- Decision: the initial revocation bound is the configurable access-token
+  lifetime, defaulting to ten minutes.
+- Confirmed: use both `crystallattice.dev` demo names on the existing Ireland EC2 instance; all deployment methods require integration/E2E. Cleanup is test-only. Mobile uses browser Authorization Code + PKCE, not device polling.
+- Resolved Stage D resource decision: do not resize the instance or plan a
+  whole-host stop/start. The owner chooses adequate swap plus monitored
+  deployment for this low-user-count service. Initial one-time proposal is
+  4 GiB total swap, adding 2 GiB separately if the baseline is unchanged;
+  preserve existing active swap and observe real performance before drawing
+  conclusions about capacity. Additional swap was authorized as safe additive
+  work and is executed incrementally, not gated on whole-batch review.
+- Resolved Stage D URL decision: retire the old hostname without an alias.
+  Change the mobile first-party default to the new bridge and document manual
+  saved/server-URL updates. Do not silently migrate account credentials or
+  preserve obsolete anonymous authorization.
+- Resolved Stage D tooling scope: generalize only file sync and Docker Compose
+  redeployment. One-time Nginx/DNS/TLS/swap setup and manual rollback in a
+  private runbook are acceptable. Drop the proposed generic root/DNS/TLS
+  framework and deployment command suite.
+
+### Documentation
+
+- Update the existing cross-package
+  `docs/development/specifications/bridge-connectivity/` specification rather
+  than create a competing bridge-authentication specification.
+- Add an authentication-focused page within that specification if the
+  descriptor, token boundaries, pairing state machine, and identity-provider
+  abstraction would make the existing protocol or technical pages unwieldy.
+- Update its product, protocol, frontend behavior, technical, deployment/
+  operations, requirements, and testing coverage for authenticated discovery
+  and pairing on/off.
+- Update bridge user/developer documentation for profiles, public descriptor,
+  issuer/JWKS behavior, headers/join payloads, redaction, TLS, Authentik
+  composition, invitations, recovery, and troubleshooting.
+- Update the root README and EC2/Fargate deployment guides so a fresh user can
+  select an authentication profile, generate/protect required tokens, build,
+  deploy, read outputs, run the documented smoke/E2E, estimate resources, and
+  clean up without hidden local state.
+- Use step 9.2's owner walkthrough to improve the maintained standalone EC2
+  manual and deployment commands. Keep repeated configuration and lengthy
+  environment-variable setup to the minimum needed, make prerequisites
+  explicit, and record owner acceptance after any required usability fixes.
+- Maintain `bridge-elixir/docs/ec2-single-host.md` as the primary installation
+  guide, `bridge-elixir/docs/ec2-bridge-with-user-login.md` as the separate-server
+  alternative, and `bridge-elixir/docs/authentik-users.md` as the first-user, invitation,
+  optional registration and access-approval guide. Link them from the package
+  docs and deployment guides; keep the hosted acceptance status explicit.
+- Keep Authentik setup in `bridge-elixir/docs/authentik-deployment.md`, with
+  the deployment-directory README linking to it. Expose the deployment and
+  user-management guides in the documentation site's Bridge navigation.
+- Add automated documentation/command checks that keep the root README,
+  EC2/Fargate READMEs, scripts, parameters, outputs, and package scripts
+  synchronized.
+- Update the Authentik deployment guide with the two-host reverse-proxy model,
+  invitation/local-user first acceptance, deferred social-source activation,
+  backup/restore, token lifetime, and external verification commands.
+- Keep concrete target identity, directories, secret files, DNS zone identifiers
+  and SSM payloads in private operator settings/runbooks. Update the existing
+  remote-Docker guide/README for the small sync/Compose command, private state
+  protection and one-time host prerequisites. Link existing Authentik/TLS/user
+  setup guidance instead of creating a general infrastructure tool. Document
+  hostname retirement, first-party defaults, swap/performance observation and
+  manual backup/rollback. Keep concrete one-time server values private and
+  retain CloudFormation as the primary new-server deployment path.
+- Update the existing bridge-connectivity deployment/testing/requirements
+  specification for the delivered remote-host profile and its actual evidence.
+  No separate competing authentication/deployment specification is needed.
+  Keep user-management CLI/portal work in task 177; this deployment must not
+  depend on it or presume CloudFormation outputs exist on a generic host.
+- Update frontend SDK documentation for auth providers, descriptor parsing,
+  secure credential injection, pairing negotiation, and migration.
+- Update terminal/server documentation for bridge URL discovery, login,
+  status, logout, credential ownership, desktop delegation, and headless use.
+- Update mobile and desktop user/developer documentation for global login,
+  default/additional bridges, Apple/Google behavior, pairing policy, account
+  switching, and secure storage.
+- Keep target-only user text visibly marked `Not implemented` until verified;
+  remove the marker only with implementation evidence.
+
+### Task checklist
+
+Stage and step numbers refer to the [Implementation order](#implementation-order).
+Owner approval items record permission for a named action. Human and automated
+checks record observed results at their respective boundaries. The checkpoints
+in the implementation order govern any new actions outside the recorded scope.
+
+#### Stage A — Contract and shared implementation
+
+- [x] **Owner approval · scope:** Confirm domains, deployment coverage, cleanup boundary and mobile login method (not permission to deploy).
+- [x] **Step 1:** Resolve the provider-chooser and revocation-bound questions.
+- [x] **Step 1:** Update the bridge-connectivity specification and stable requirements.
+- [x] **Step 2:** Implement public authentication/pairing discovery and profile validation.
+- [x] **Step 2:** Implement provider-neutral verification and Authentik OIDC/JWKS support.
+- [x] **Step 2 · parallel Authentik work:** Add Authentik invitation/group/provider deployment and recovery assets.
+- [x] **Step 3:** Bind registration, discovery, pairing/automatic authorization, resume,
+  and proxy paths to account identity across all transports.
+- [x] **Step 4:** Add SDK auth-session, credential-boundary, policy, migration, and error
+  support.
+- [x] **Step 5:** Add server/terminal bridge-auth plugin and authenticated `BridgeClient`.
+
+#### Stage B — Client login and deployment readiness
+
+- [x] **Step 6:** Add desktop-triggered server login without desktop refresh-token
+  persistence.
+- [x] **Step 7:** Add global mobile login, default/additional bridge accounts, secure
+  device-flow storage, and pairing-aware connection UX.
+- [x] **Step 7:** Implement global mobile bridge PKCE callback follow-up locally.
+- [x] **Step 7:** Verify real local Authentik callback login. The LAN and public-domain human tests are tracked separately.
+- [x] **Human test · after step 7, physical iPhone on local Wi-Fi:** Complete global login against the LAN Authentik/bridge, return to the signed app, and open an owned server session without a pairing code. Retest on the public domains in step 12.
+- [x] **Step 8:** Harden and test the EC2/Fargate CloudFormation authentication/profile
+  parameters, fresh-user smoke path, secret boundary, and deployment docs.
+
+#### Stage C — Deployment acceptance
+
+- [x] **Owner approval · step 9.1, static-token run:** Proceed with the named
+  `cl175-ec2-r1` deployment, controlled reboot and recorded test-only cleanup.
+- [x] **Owner approval · step 9.1, hosted OIDC E2E:** Owner authorized the
+  automated test on real AWS resources without further authorization for its
+  isolated provisioning, controlled restart and test-owned cleanup lifecycle.
+- [x] **Step 9.1 · harness investigation:** Inspect existing AWS bridge/cloud,
+  hosted-auth, account-helper and real-CLI tests; identify fresh-build,
+  browser-login, persisted-credential and full-cleanup gaps.
+- [x] **Step 9.1 · automated hosted AWS suite:** Add the fresh Authentik/bridge
+  fixture, real browser/CLI login and production SDK account-isolation checks.
+- [x] **Step 9.1 · hosted AWS evidence:** Run the full suite against fresh
+  resources, resolve failures and verify restart plus complete test cleanup.
+- [x] **Step 9.1:** Complete standalone EC2 automated static-token and hosted
+  OIDC acceptance, then clean up its test-only resources under approval.
+- [x] **Step 9.1 · static-token live test:** Fresh AWS build/up, public
+  registration/pairing/proxy, missing/wrong-token rejection, controlled EC2
+  reboot, all four external-compatible SDK cases, and secret-output checks.
+- [x] **Step 9.1 · static-token cleanup evidence:** Verify all named stacks,
+  runtime and build resources, secrets and source bucket are removed.
+- [x] **Step 9.1 · hosted-test preparation:** Add the candidate Authentik
+  CloudFormation host and gated real-provider SDK acceptance. Validate
+  invitation, direct creation, PKCE grants, refresh and account isolation on
+  the LAN. The subsequent fresh AWS run is recorded under hosted AWS evidence.
+- [x] **Step 9.1a · baseline commit:** Preserve current two-host work as
+  `03a580c6` (`Verify hosted bridge login`), excluding unrelated changes.
+- [x] **Step 9.1a · implementation:** Add the single-host entry point,
+  templates and installation guide with configurable instance size.
+- [x] **Step 9.1a · live acceptance:** Run the real AWS/browser/CLI/SDK test on
+  one 2 GiB instance, record memory and reboot evidence, verify full cleanup.
+- [x] **Step 9.2 · manual preparation:** Draft the fresh-deployment walkthrough,
+  saved OIDC configuration example and first-user/invitation/registration/
+  approval guide. Hosted acceptance remains a prerequisite to the human test.
+- [x] **Human test · step 9.2, standalone EC2 deployment from the manual:**
+  Owner starts undeployed with fresh deployment state, follows the documented
+  authentication/deployment/connection/cleanup flow, and identifies setup friction.
+- [x] **Decision · step 9.2, proxy fix verification:** Owner chose a clean
+  Authentik reinstall from committed fixed sources instead of an in-place
+  repair. No live repair was applied.
+- [x] **Human test · step 9.2, clean reinstall after proxy fix:** Owner recreates
+  Authentik, uses the newly printed issuer/password and verifies administrator
+  login before continuing the deployment walkthrough.
+- [x] **Human test · step 9.2, manual login:** Owner confirmed the login test
+  succeeded after the `Crystal Bridge users` policy-denial discussion.
+  The account and client used were not specified.
+- [x] **Step 9.2 · usability fixes and human acceptance:** Owner explicitly
+  accepts/checks 9.2 in the December 3 request. The revised guide and prior
+  checks are recorded under [Requirement verification](#requirement-verification).
+- [x] **Owner approval · steps 9.3–9.6, December 4 run:** Launch the prepared
+  [deployment matrix runner](#stage-c-deployment-matrix-run--december-4-2026)
+  with its isolated provisioning, restart, and test-only cleanup.
+- [ ] **Automated test · step 9.3:** Complete combined EC2 acceptance.
+- [ ] **Automated test · step 9.4:** Complete secure Fargate acceptance for both
+  generated and custom endpoints.
+- [ ] **Automated test · step 9.5:** Review the recorded public-task Fargate
+  pass for matrix closeout.
+- [ ] **Automated test · step 9.6:** Complete the remaining Compose and remote
+  Docker rows. See the [per-row evidence](#stage-c-deployment-matrix-run--december-4-2026).
+- [ ] **Step 9:** Close the full deployment matrix after reviewing per-row
+  results, restart coverage, and test-only cleanup.
+
+#### Stage D — Simple remote Compose deployment
+
+- [x] **Owner approval · steps 10/11:** Owner authorizes Stage D next while
+  leaving 9.3–9.6 pending; general step authorization need not be requested again.
+- [x] **Owner approval · step 11, retirement scope:** Owner authorizes removal
+  of the existing bridge; exact destructive commands remain a separate check.
+- [x] **Step 10.1 · inspection:** Complete read-only SSH/AWS/SSM, DNS, Nginx,
+  certificates, Docker/ports, capacity and old bridge baseline inspection.
+- [x] **Owner decision · step 10, resources:** Keep existing instance capacity;
+  ensure enough swap and monitor actual deployment/use. No RAM increase.
+- [x] **Owner decision · step 10, hostname:** Retire the old hostname; no alias.
+- [x] **Owner decision · step 10, script scope:** Generalize only file sync
+  and Docker Compose redeployment; one-time edge/host setup is acceptable.
+- [x] **Owner plan checkpoint · step 10:** Owner explicitly approved the
+  narrowed plan and instructed execution.
+- [x] **Step 10.2:** Implement the small parameterized sync/Compose command,
+  protect private state and replace hardcoded `deploy:bridge`.
+- [x] **Step 10.3:** Prepare the one-time private swap/DNS/Nginx/TLS/application
+  setup, renewal, backups and manual rollback commands.
+- [x] **Step 10.4:** Complete focused script/Compose/config checks and prepare
+  the real hosted acceptance path and exact operational change set.
+- [x] **Step 10:** Complete narrowed deployment preparation.
+- [x] **Owner execution policy · step 11:** Safe/additive operations are
+  authorized incrementally; no whole-batch review. Check results before moving on.
+- [x] **Step 11.1:** Verify/ensure active persistent swap and disk headroom;
+  capture performance baseline and begin monitoring without resizing.
+- [x] **Step 11.2 · additive DNS:** CREATE the two new A records only;
+  the change reached INSYNC.
+- [x] **Step 11.2 · source/config/build:** Upload committed source and private
+  configuration into the new project; validate real Compose and build its image.
+- [x] **Step 11.2 · identity startup:** New PostgreSQL/server/worker are healthy;
+  local issuer/application/group/invitation readiness passed before the Nginx
+  checkpoint.
+- [x] **Owner approval · step 11.2, root Nginx:** Confirm the named HTTP/TLS
+  site and renewal changes shown inline before installation.
+- [x] **Step 11.2:** Complete one-time setup and deploy via sync/Compose;
+  verify a routine redeploy preserves identity/database/private state.
+- [x] **Step 11.3:** Pass real public browser/CLI/SDK/restart checks and
+  record performance through the post-deploy observation window.
+- [x] **Owner approval · step 11.4, retirement:** Confirm the named legacy
+  stop/site-disable/renewal and DNS removal commands after public acceptance.
+  See the [retirement evidence](#stage-d-verified-handoff--december-4-2026).
+- [x] **Step 11.4:** Retire the old bridge/hostname, update first-party defaults
+  and verify the new URL with no compatibility alias.
+- [x] **Step 11.5 · recovery/renewal checks:** Protected server and off-host
+  backups, database archive parse, redaction, fixture cleanup and renewal
+  configuration are verified. No full restore/native acceptance is claimed.
+- [x] **Step 11.5:** Verify protected recovery inputs and hand off Stage E.
+- [x] **Step 11:** Complete monitored deployment and public-domain verification.
+
+#### Stage E — User acceptance and invited release
+
+- [x] **Step 12 · acceptance preparation:** One single-use, 24-hour owner
+  enrollment invitation and migration instructions handed off. See the
+  [handoff evidence](#stage-d-verified-handoff--december-4-2026).
+- [ ] **Human test · step 12, terminal:** Use an invited local Authentik account to log in from a server configured only with the demo bridge URL; confirm it registers.
+- [ ] **Step 12 · server login and Desktop session-list action:** Resolve the
+  [reported login issues](#stage-e-server-login-and-desktop-session-list-report),
+  including the notification with a follow-up action.
+- [ ] **Human test · step 12, desktop:** Complete
+  [Build and test Desktop](#build-and-test-desktop), including server
+  registration, logout, and sign-in again from the session list.
+- [x] **Human test · step 12, physical iOS hosted connection:** Owner confirmed
+  the phone connection through the new deployment works.
+- [ ] **Human test · step 12, physical iOS remaining variants:** Record the
+  callback/ownership and logout/relogin variants separately where the owner
+  has not reported them explicitly.
+- [ ] **Human test · step 12, physical Android:** Repeat the same global login, callback, owned-server connection and logout/relogin on Android.
+- [ ] **Owner approval · step 12, provider setup:** Follow
+  [Prepare Apple and Google sign-in](#prepare-apple-and-google-sign-in).
+  Approve both registrations, callbacks, and activation after local-account
+  acceptance. Enter credentials through the private operator channel.
+- [ ] **Step 12 · social providers:** Configure Apple and Google together.
+- [ ] **Human test · step 12, social login on iOS:** On the signed build, confirm Apple and Google are both visible and complete a real login with each.
+- [ ] **Human test · step 12, social login on Android:** Complete the hosted social-login flow on the physical device and confirm access is still limited to authorized users.
+- [ ] **Automated test · step 12, account disablement (deferred):** Exercise
+  disablement and expired-access rejection in real integration/E2E. No owner
+  manual account-disablement test is required. Resume this check before the
+  eventual release evidence review.
+- [ ] **Owner approval · step 12, invited release:** Review isolation, automated
+  revocation, recovery and support evidence. Cohort and invitation-flow work
+  is deferred while the admin CLI is prepared.
+
+#### Cross-stage closeout
+
+- [ ] **Stages A–E · verification:** Complete deterministic, local Authentik, native, compatibility, and
+  hosted verification.
+- [ ] **Stages A–E · final sign-off in step 12:** Complete all required human checkpoints and publish verified guidance.
+
+### Requirement verification
+
+- Manual deployment usability: record the owner's step 9.2 walkthrough from
+  undeployed resources and fresh deployment state, the guide revision, any
+  assistance required, resolved usability issues and explicit acceptance.
+  Owner acceptance/checking of 9.2 is recorded in the December 3 request;
+  do not infer completion of 9.3–9.6 from that acceptance.
+- Authentication discovery requirements: an unconfigured production mobile
+  build starts from its default bridge URL, reads the real public descriptor,
+  offers global login before server selection, and keeps additional bridges
+  independently addressable.
+- Apple/Google requirement: actual hosted Authentik login on the signed/test
+  iOS build visibly offers and completes both Apple and Google; Android
+  completes the applicable real-provider flow. This is verified after the
+  private invitation/local-user demo, not as its deployment prerequisite.
+- Terminal/desktop requirements: a server configured only with the bridge URL
+  logs in and registers; the production desktop UI triggers login through that
+  local server and the server reconnects authenticated without desktop storing
+  its refresh credential.
+- Step 12 server login and Desktop session-list regression: start with a
+  logged-out server directly connected to the production Desktop UI. Invoke
+  **Log in to bridge** from Sessions actions, verify that the notification
+  exposes the follow-up action through the existing notification contract,
+  and use it to complete sign-in. Observe the server remain registered across
+  an access-token refresh with the account still authorized. Log out and
+  repeat sign-in from the same menu. Use the owned-server discovery and session
+  checks in [Build and test Desktop](#build-and-test-desktop) to confirm each
+  sign-in registered the server under the intended account.
+- Ownership/discovery requirements: two real accounts register separate
+  servers; each production frontend lists only its own account's currently
+  connected servers over the normal HTTP product path and the explicit legacy
+  path.
+- Pairing requirements: with authenticated pairing disabled, selecting an
+  owned server connects without a code; with pairing required, the existing
+  six-digit production flow succeeds; wrong-account, account-token-only, and
+  stale-pairing cases fail at the actual bridge boundary.
+- Invitation/revocation requirements: an operator invitation grants access
+  through normal Authentik policy, removal/disablement blocks renewal and
+  access within the approved bound, and no challenge/allowance/rate-limit
+  service participates.
+- Compatibility requirements: local-open and static-server-token profiles run
+  without Authentik; unsafe configurations fail startup; direct/Bonjour and
+  existing bridge transport behaviors remain usable.
+- Security/deployment requirements: inspect real saved state, logs, proxy
+  headers, deployment output, backups, and public artifacts; credentials are
+  absent, HTTPS/WSS is effective, and restart/restore preserves only the
+  approved identity state.
+- CloudFormation requirement: a fresh documented secure EC2 build/up emits the
+  expected CloudFront/instance outputs, passes health/capability/static-token
+  registration/pairing/proxy E2E, exposes no secrets, and is removed using the
+  explicitly approved test-only cleanup. Fargate and all other supported deployment paths pass real integration/E2E, with per-method evidence.
+- Narrow deployment-script requirement: verify actual SSH sync and Docker
+  Compose redeployment, protected environment/data paths and unchanged project
+  identity. `bridge.remote-auth.e2e` exercises the deployed real Authentik/
+  browser/CLI/SDK registration-to-proxy path after one-time edge setup. No
+  DNS/SSM/ACME framework is required to prove the simple script; recording
+  command tests alone are not hosted authentication acceptance.
+- Resource constraint: before/after inspection shows unchanged instance type,
+  adequate active/persistent swap and disk, plus recorded RAM/swap/CPU/iowait,
+  OOM/restart and response-time observations across build/startup, acceptance
+  and the observation window. Diagnose actual failures without assuming a
+  physical-RAM upgrade or treating swap allocation alone as performance proof.
+- Legacy retirement/isolation requirement: the confirmed scoped retirement
+  follows replacement acceptance; the old hostname is not an alias, first-party
+  defaults reach the new bridge and manual saved-URL changes are documented.
+  Manual rollback inputs remain available and unrelated workloads/configuration
+  are preserved.
+- Remote demo requirement: the approved demo/auth hostnames provide valid
+  HTTPS/WSS, Authentik invitation/device login, account-filtered servers,
+  pairing-disabled connection, restart/recovery, and wrong-account rejection.
+
+### Additional implementation verification
+
+- Rotate Authentik signing keys with an overlap window and prove cached JWKS
+  refresh without accepting unknown or stale keys.
+- Exercise Authentik and network outage during login, refresh, registration,
+  and active proxy use; authenticated profiles fail closed while independent
+  local/static profiles remain available.
+- Verify multiple bridges sharing one issuer/client profile reuse the intended
+  mobile account session, while different profiles cannot mix credentials.
+- Verify saved connection migration does not leave orphaned account tokens or
+  silently reuse a pairing credential under another account/profile.
+- Verify account credentials are never placed in URL query parameters and are
+  stripped before backend forwarding.
+
+## Implementation Notes
+
+### Initial deployment requests, designs, and approvals — November 2026
+
+The following records preserve the original scope, topology, test designs, and
+exact approval commands. The [Implementation order](#implementation-order)
+contains the operative sequence, including the later Stage D revision.
+
+#### Revised deployment request — November 13, 2026 (historical)
+
+The earlier request required that the existing public bridge at
+`crystal-bridge.dynamicprogrammingsolutions.com` remain in place without
+being reused, restarted, reconfigured, or having its Nginx site overwritten by
+the demo deployment. The later
+[Stage D retirement authorization](#stage-d-request-and-approval-history--december-34-2026)
+superseded this preservation constraint.
+
+The following is the historical deployment request. The detailed, current
+order and inline approval points are in [Implementation order](#implementation-order):
+
+1. verify and, where needed, correct the public CloudFormation deployment as a
+   user following the documented guide;
+2. run integration/E2E for every available deployment method; record each run and remove only test-owned resources;
+3. deploy the separate production demo to the existing Ireland EC2 host at `bridgedemo.crystallattice.dev` and `authdemo.crystallattice.dev`;
+4. verify both public hosts, then hand off desktop and physical-device acceptance using an invited local Authentik account;
+5. enable Apple and Google after that acceptance and repeat real social-login checks.
+
+Use the existing mobile provider browser/callback implementation for bridge Authorization Code + PKCE, adapting it for global use without a connected backend. Device authorization remains suitable for headless terminal/server login, not the selected mobile acceptance path.
+
+#### Original approved deployment topology and boundaries
 
 - **First — deployment matrix:** run the documented deployment methods and profiles listed in step 9. Static validation supplements, but cannot replace, real deployment evidence.
 
@@ -784,6 +1199,59 @@ Steps 9.3–9.6 remain unchecked and are not Stage D prerequisites.
 - **Not selected:** a separate Crystal account/grant-service container,
   embedding Authentik state into the bridge, replacing the existing Ireland
   bridge, or using the CloudFormation test stack as the initial demo service.
+
+- **Ireland isolation:** before and after deployment, assert the existing
+  bridge DNS, health, Nginx file hash, Compose project/container IDs, ports, and
+  pairing behavior remain unchanged. Verify the demo uses different names,
+  ports, volumes, secrets, certificates, and routes.
+
+#### Standalone-host decisions before the completed acceptance runs
+
+The inventory and pending approval wording here describe the state before
+provisioning. The later scoped approvals and execution evidence follow.
+
+- Decision — the owner will clean-install Authentik from the committed proxy
+  fix to test the deployment workflow. The earlier in-place repair proposal
+  below is retained for reference and is not selected for execution:
+  the owner created `crystal-bridge-authentik` in `eu-west-1`, instance
+  `i-09252e8129f9094a4`, public host `d38rpsc4dordao.cloudfront.net`.
+  This is owner-managed manual-test infrastructure, outside automated
+  `cl175-*` cleanup inventories. Read-only inspection is authorized; live
+  configuration changes/container recreation require separate confirmation.
+  The prepared `.crystal/task175-authentik-proxy-repair/repair.sh` verifies the
+  reviewed Compose hash, backs up private configuration, adds the current
+  CloudFront origin CIDRs, recreates only Authentik server/worker, and
+  validates public HTTPS discovery/login URLs. It preserves the PostgreSQL
+  service/data and restores configuration on failure. The exact SSM payload
+  is `.crystal/task175-authentik-proxy-repair/parameters.json`.
+  Proposed invocation, not executed:
+
+  ```bash
+  aws ssm send-command --region eu-west-1 \
+    --instance-ids i-09252e8129f9094a4 \
+    --document-name AWS-RunShellScript \
+    --parameters file://.crystal/task175-authentik-proxy-repair/parameters.json
+  ```
+
+- Approved extension: the owner requested a commit of the existing work,
+  followed by creating and integration-testing a combined Authentik/bridge
+  deployment while keeping the current setup intact. Add an opt-in single-host
+  profile; retain the two-host interfaces, defaults and running deployments.
+  Start capacity acceptance on configurable `t3.small` (2 GiB), measure memory
+  and OOM outcomes, and retain separate deployments as the advanced/existing-
+  issuer option. No autoscaling is implied. The new test owns disposable AWS
+  resources and their cleanup under the existing account/region/run bounds.
+- Fact: the existing bridge resolves to Ireland public IP `34.241.86.46`; the
+  known Ireland instance is `i-0d675c4913029c747` in `eu-west-1`.
+- Fact: `crystallattice.dev` has Route 53 nameservers; the requested spelling
+  `crystallatice.dev` currently has none. Neither demo hostname currently has
+  an A record.
+- Supplemental approval pending: use the candidate optional CloudFormation
+  Authentik host for the standalone hosted OIDC run and fresh manual. It
+  avoids an undeclared pre-existing identity host or custom-domain setup.
+  The new resource names, costs, restarts and data-deleting cleanup are
+  specified in the [supplemental hosted OIDC scope](#supplemental-hosted-oidc-run-and-cleanup-approval).
+  The existing static-token approval did not cover them.
 
 #### Hosted AWS E2E integration design
 
@@ -1065,407 +1533,7 @@ distribution, secret, CodeBuild project/log group, repository or source
 bucket remains. Remove private local administrator/token files; retain only
 sanitized results and the ownership inventory.
 
-### Implementation decisions and open questions
-
-- Decision — the owner will clean-install Authentik from the committed proxy
-  fix to test the deployment workflow. The earlier in-place repair proposal
-  below is retained for reference and is not selected for execution:
-  the owner created `crystal-bridge-authentik` in `eu-west-1`, instance
-  `i-09252e8129f9094a4`, public host `d38rpsc4dordao.cloudfront.net`.
-  This is owner-managed manual-test infrastructure, outside automated
-  `cl175-*` cleanup inventories. Read-only inspection is authorized; live
-  configuration changes/container recreation require separate confirmation.
-  The prepared `.crystal/task175-authentik-proxy-repair/repair.sh` verifies the
-  reviewed Compose hash, backs up private configuration, adds the current
-  CloudFront origin CIDRs, recreates only Authentik server/worker, and
-  validates public HTTPS discovery/login URLs. It preserves the PostgreSQL
-  service/data and restores configuration on failure. The exact SSM payload
-  is `.crystal/task175-authentik-proxy-repair/parameters.json`.
-  Proposed invocation, not executed:
-
-  ```bash
-  aws ssm send-command --region eu-west-1 \
-    --instance-ids i-09252e8129f9094a4 \
-    --document-name AWS-RunShellScript \
-    --parameters file://.crystal/task175-authentik-proxy-repair/parameters.json
-  ```
-
-- Approved: global mobile login exists before server connection and is scoped
-  to the selected bridge authentication profile.
-- Approved: the bridge carries public Authentik/OIDC discovery information;
-  clients do not require environment-specific issuer configuration.
-- Deferred owner choice for a later change: global mobile login should have
-  its own default Authentik login URL, which the user can change. If a bridge
-  advertises a different login URL, keep that bridge's login configuration
-  and authentication context separate from the global login. Record this
-  direction for later design and implementation; it does not change the
-  current bridge-derived login behavior or this milestone's requirements.
-- Approved: Apple and Google are both required before a public iOS release
-  offers Google; they do not gate the private initial demo using local
-  invitation credentials.
-- Approved: desktop login delegates to the directly connected server and makes
-  that server authenticated.
-- Approved: pairing remains supported and is deployment-configurable when
-  authentication is enabled; authenticated hosted operation defaults to
-  pairing disabled.
-- Approved: pairing-disabled selection automatically issues an account-bound
-  connection credential so the existing proxy-token boundary remains.
-- Approved: Authentik is decoupled through in-process provider interfaces; no
-  additional Crystal identity/account service is deployed.
-- Approved extension: the owner requested a commit of the existing work,
-  followed by creating and integration-testing a combined Authentik/bridge
-  deployment while keeping the current setup intact. Add an opt-in single-host
-  profile; retain the two-host interfaces, defaults and running deployments.
-  Start capacity acceptance on configurable `t3.small` (2 GiB), measure memory
-  and OOM outcomes, and retain separate deployments as the advanced/existing-
-  issuer option. No autoscaling is implied. The new test owns disposable AWS
-  resources and their cleanup under the existing account/region/run bounds.
-- Approved documentation choice: the owner requested the single-server EC2
-  installation as the primary deployment option, with a complete guide like
-  the earlier manual. Present it as the recommended personal/friends setup,
-  not as optional. Retain the separate-server guide and existing deployment
-  interfaces as alternatives; this changes documentation priority, not the
-  owner's running infrastructure.
-- Approved: active server discovery is account-filtered; offline inventory and
-  durable claims are deferred.
-- Decision: mobile uses the Authentik-hosted provider chooser.
-- Decision: the initial revocation bound is the configurable access-token
-  lifetime, defaulting to ten minutes.
-- Fact: the existing bridge resolves to Ireland public IP `34.241.86.46`; the
-  known Ireland instance is `i-0d675c4913029c747` in `eu-west-1`.
-- Fact: `crystallattice.dev` has Route 53 nameservers; the requested spelling
-  `crystallatice.dev` currently has none. Neither demo hostname currently has
-  an A record.
-- Confirmed: use both `crystallattice.dev` demo names on the existing Ireland EC2 instance; all deployment methods require integration/E2E. Cleanup is test-only. Mobile uses browser Authorization Code + PKCE, not device polling.
-- Supplemental approval pending: use the candidate optional CloudFormation
-  Authentik host for the standalone hosted OIDC run and fresh manual. It
-  avoids an undeclared pre-existing identity host or custom-domain setup.
-  The new resource names, costs, restarts and data-deleting cleanup are
-  specified above; the existing static-token approval does not cover them.
-
-- Resolved Stage D resource decision: do not resize the instance or plan a
-  whole-host stop/start. The owner chooses adequate swap plus monitored
-  deployment for this low-user-count service. Initial one-time proposal is
-  4 GiB total swap, adding 2 GiB separately if the baseline is unchanged;
-  preserve existing active swap and observe real performance before drawing
-  conclusions about capacity. Additional swap was authorized as safe additive
-  work and is executed incrementally, not gated on whole-batch review.
-- Resolved Stage D URL decision: retire the old hostname without an alias.
-  Change the mobile first-party default to the new bridge and document manual
-  saved/server-URL updates. Do not silently migrate account credentials or
-  preserve obsolete anonymous authorization.
-- Resolved Stage D tooling scope: generalize only file sync and Docker Compose
-  redeployment. One-time Nginx/DNS/TLS/swap setup and manual rollback in a
-  private runbook are acceptable. Drop the proposed generic root/DNS/TLS
-  framework and deployment command suite.
-- Current Stage D approval state: steps 10 and 11 and legacy removal are
-  authorized in scope. The owner approved this narrowed plan; precise
-  destructive/high-impact command confirmation is still required by the
-  sensitive-server instructions as clarified by the owner: safe additions
-  proceed incrementally, while root Nginx changes and deployment/domain removal
-  get immediate inline command/configuration confirmation.
-
-### Documentation
-
-- Update the existing cross-package
-  `docs/development/specifications/bridge-connectivity/` specification rather
-  than create a competing bridge-authentication specification.
-- Add an authentication-focused page within that specification if the
-  descriptor, token boundaries, pairing state machine, and identity-provider
-  abstraction would make the existing protocol or technical pages unwieldy.
-- Update its product, protocol, frontend behavior, technical, deployment/
-  operations, requirements, and testing coverage for authenticated discovery
-  and pairing on/off.
-- Update bridge user/developer documentation for profiles, public descriptor,
-  issuer/JWKS behavior, headers/join payloads, redaction, TLS, Authentik
-  composition, invitations, recovery, and troubleshooting.
-- Update the root README and EC2/Fargate deployment guides so a fresh user can
-  select an authentication profile, generate/protect required tokens, build,
-  deploy, read outputs, run the documented smoke/E2E, estimate resources, and
-  clean up without hidden local state.
-- Use step 9.2's owner walkthrough to improve the maintained standalone EC2
-  manual and deployment commands. Keep repeated configuration and lengthy
-  environment-variable setup to the minimum needed, make prerequisites
-  explicit, and record owner acceptance after any required usability fixes.
-- Maintain `bridge-elixir/docs/ec2-single-host.md` as the primary installation
-  guide, `bridge-elixir/docs/ec2-bridge-with-user-login.md` as the separate-server
-  alternative, and `bridge-elixir/docs/authentik-users.md` as the first-user, invitation,
-  optional registration and access-approval guide. Link them from the package
-  docs and deployment guides; keep the hosted acceptance status explicit.
-- Keep Authentik setup in `bridge-elixir/docs/authentik-deployment.md`, with
-  the deployment-directory README linking to it. Expose the deployment and
-  user-management guides in the documentation site's Bridge navigation.
-- Add automated documentation/command checks that keep the root README,
-  EC2/Fargate READMEs, scripts, parameters, outputs, and package scripts
-  synchronized.
-- Update the Authentik deployment guide with the two-host reverse-proxy model,
-  invitation/local-user first acceptance, deferred social-source activation,
-  backup/restore, token lifetime, and external verification commands.
-- Keep concrete target identity, directories, secret files, DNS zone identifiers
-  and SSM payloads in private operator settings/runbooks. Update the existing
-  remote-Docker guide/README for the small sync/Compose command, private state
-  protection and one-time host prerequisites. Link existing Authentik/TLS/user
-  setup guidance instead of creating a general infrastructure tool. Document
-  hostname retirement, first-party defaults, swap/performance observation and
-  manual backup/rollback. Keep concrete one-time server values private and
-  retain CloudFormation as the primary new-server deployment path.
-- Update the existing bridge-connectivity deployment/testing/requirements
-  specification for the delivered remote-host profile and its actual evidence.
-  No separate competing authentication/deployment specification is needed.
-  Keep user-management CLI/portal work in task 177; this deployment must not
-  depend on it or presume CloudFormation outputs exist on a generic host.
-- Update frontend SDK documentation for auth providers, descriptor parsing,
-  secure credential injection, pairing negotiation, and migration.
-- Update terminal/server documentation for bridge URL discovery, login,
-  status, logout, credential ownership, desktop delegation, and headless use.
-- Update mobile and desktop user/developer documentation for global login,
-  default/additional bridges, Apple/Google behavior, pairing policy, account
-  switching, and secure storage.
-- Keep target-only user text visibly marked `Not implemented` until verified;
-  remove the marker only with implementation evidence.
-
-### Task checklist
-
-Stage and step numbers refer to the [Implementation order](#implementation-order).
-**Owner approval** records permission for a named action; **Human test** records
-an observed result, not permission or an automated test pass. Multiple named
-approvals may be given together when the exact commands, targets and effects
-are known. Each test stays open until the tester confirms its outcome.
-
-**Stage A — Contract and shared implementation**
-
-- [x] **Owner approval · scope:** Confirm domains, deployment coverage, cleanup boundary and mobile login method (not permission to deploy).
-- [x] **Step 1:** Resolve the provider-chooser and revocation-bound questions.
-- [x] **Step 1:** Update the bridge-connectivity specification and stable requirements.
-- [x] **Step 2:** Implement public authentication/pairing discovery and profile validation.
-- [x] **Step 2:** Implement provider-neutral verification and Authentik OIDC/JWKS support.
-- [x] **Step 2 · parallel Authentik work:** Add Authentik invitation/group/provider deployment and recovery assets.
-- [x] **Step 3:** Bind registration, discovery, pairing/automatic authorization, resume,
-  and proxy paths to account identity across all transports.
-- [x] **Step 4:** Add SDK auth-session, credential-boundary, policy, migration, and error
-  support.
-- [x] **Step 5:** Add server/terminal bridge-auth plugin and authenticated `BridgeClient`.
-
-**Stage B — Client login and deployment readiness**
-
-- [x] **Step 6:** Add desktop-triggered server login without desktop refresh-token
-  persistence.
-- [x] **Step 7:** Add global mobile login, default/additional bridge accounts, secure
-  device-flow storage, and pairing-aware connection UX.
-- [x] **Step 7:** Implement global mobile bridge PKCE callback follow-up locally.
-- [x] **Step 7:** Verify real local Authentik callback login. The LAN and public-domain human tests are tracked separately.
-- [x] **Human test · after step 7, physical iPhone on local Wi-Fi:** Complete global login against the LAN Authentik/bridge, return to the signed app, and open an owned server session without a pairing code. Retest on the public domains in step 12.
-- [x] **Step 8:** Harden and test the EC2/Fargate CloudFormation authentication/profile
-  parameters, fresh-user smoke path, secret boundary, and deployment docs.
-
-**Stage C — Deployment acceptance**
-
-- [ ] **Owner approval · step 9:** Authorize the named remote test deployments and E2Es after reviewing the account/hosts, commands, cost ceiling and run window.
-- [ ] **Owner approval · step 9, cleanup:** Confirm the exact teardown commands and test-owned targets. This may be approved with the run; shared resources and the Ireland demo are excluded.
-- [x] **Owner approval · step 9.1, static-token run:** Proceed with the named
-  `cl175-ec2-r1` deployment, controlled reboot and recorded test-only cleanup.
-- [x] **Owner approval · step 9.1, hosted OIDC E2E:** Owner authorized the
-  automated test on real AWS resources without further authorization for its
-  isolated provisioning, controlled restart and test-owned cleanup lifecycle.
-- [x] **Step 9.1 · harness investigation:** Inspect existing AWS bridge/cloud,
-  hosted-auth, account-helper and real-CLI tests; identify fresh-build,
-  browser-login, persisted-credential and full-cleanup gaps.
-- [x] **Step 9.1 · automated hosted AWS suite:** Add the fresh Authentik/bridge
-  fixture, real browser/CLI login and production SDK account-isolation checks.
-- [x] **Step 9.1 · hosted AWS evidence:** Run the full suite against fresh
-  resources, resolve failures and verify restart plus complete test cleanup.
-- [x] **Step 9.1:** Complete standalone EC2 automated static-token and hosted
-  OIDC acceptance, then clean up its test-only resources under approval.
-- [x] **Step 9.1 · static-token live test:** Fresh AWS build/up, public
-  registration/pairing/proxy, missing/wrong-token rejection, controlled EC2
-  reboot, all four external-compatible SDK cases, and secret-output checks.
-- [x] **Step 9.1 · static-token cleanup evidence:** Verify all named stacks,
-  runtime and build resources, secrets and source bucket are removed.
-- [x] **Step 9.1 · hosted-test preparation:** Add the candidate Authentik
-  CloudFormation host and gated real-provider SDK acceptance. Validate
-  invitation, direct creation, PKCE grants, refresh and account isolation on
-  the LAN. The subsequent fresh AWS run is recorded under hosted AWS evidence.
-- [x] **Step 9.1a · baseline commit:** Preserve current two-host work as
-  `03a580c6` (`Verify hosted bridge login`), excluding unrelated changes.
-- [x] **Step 9.1a · implementation:** Add the optional single-host entry point,
-  owned templates and installation guide with configurable instance size.
-- [x] **Step 9.1a · live acceptance:** Run the real AWS/browser/CLI/SDK test on
-  one 2 GiB instance, record memory and reboot evidence, verify full cleanup.
-- [x] **Step 9.2 · manual preparation:** Draft the fresh-deployment walkthrough,
-  saved OIDC configuration example and first-user/invitation/registration/
-  approval guide. Hosted acceptance remains a prerequisite to the human test.
-- [x] **Human test · step 9.2, standalone EC2 deployment from the manual:**
-  Owner starts undeployed with fresh deployment state, follows the documented
-  authentication/deployment/connection/cleanup flow, and identifies setup friction.
-- [x] **Decision · step 9.2, proxy fix verification:** Owner chose a clean
-  Authentik reinstall from committed fixed sources instead of an in-place
-  repair. No live repair was applied.
-- [x] **Human test · step 9.2, clean reinstall after proxy fix:** Owner recreates
-  Authentik, uses the newly printed issuer/password and verifies administrator
-  login before continuing the deployment walkthrough.
-- [x] **Human test · step 9.2, manual login:** Owner confirmed the login test
-  succeeded after the `Crystal Bridge users` policy-denial discussion.
-  The account and client used were not specified.
-- [x] **Step 9.2 · usability fixes and human acceptance:** Owner explicitly
-  accepts/checks 9.2 in the December 3 request. The revised guide and prior
-  checks are recorded below; 9.3–9.6 remain unchecked by explicit instruction.
-- [ ] **Step 9.3:** Complete combined EC2 automated acceptance.
-- [ ] **Step 9.4:** Complete secure Fargate automated acceptance.
-- [ ] **Step 9.5:** Complete public-task Fargate automated acceptance.
-- [ ] **Step 9.6:** Complete the remaining deployment-method matrix rows.
-- [ ] **Step 9:** Complete the full real deployment-method matrix, public smoke/E2E,
-  status/restart inspection, and explicitly approved test-only cleanup.
-
-**Stage D — Simple remote Compose deployment**
-
-- [x] **Owner approval · steps 10/11:** Owner authorizes Stage D next while
-  leaving 9.3–9.6 pending; general step authorization need not be requested again.
-- [x] **Owner approval · step 11, retirement scope:** Owner authorizes removal
-  of the existing bridge; exact destructive commands remain a separate check.
-- [x] **Step 10.1 · inspection:** Complete read-only SSH/AWS/SSM, DNS, Nginx,
-  certificates, Docker/ports, capacity and old bridge baseline inspection.
-- [x] **Owner decision · step 10, resources:** Keep existing instance capacity;
-  ensure enough swap and monitor actual deployment/use. No RAM increase.
-- [x] **Owner decision · step 10, hostname:** Retire the old hostname; no alias.
-- [x] **Owner decision · step 10, script scope:** Generalize only file sync
-  and Docker Compose redeployment; one-time edge/host setup is acceptable.
-- [x] **Owner plan checkpoint · step 10:** Owner explicitly approved the
-  narrowed plan and instructed execution.
-- [x] **Step 10.2:** Implement the small parameterized sync/Compose command,
-  protect private state and replace hardcoded `deploy:bridge`.
-- [x] **Step 10.3:** Prepare the one-time private swap/DNS/Nginx/TLS/application
-  setup, renewal, backups and manual rollback commands.
-- [x] **Step 10.4:** Complete focused script/Compose/config checks and prepare
-  the real hosted acceptance path and exact operational change set.
-- [x] **Step 10:** Complete narrowed deployment preparation.
-- [x] **Owner execution policy · step 11:** Safe/additive operations are
-  authorized incrementally; no whole-batch review. Check results before moving on.
-- [x] **Owner Nginx checkpoint · step 11.2:** Owner confirmed the inline root
-  HTTP/TLS site installation/replacement and renewal setup. Original review: show actual root installation/
-  replacement commands and important snippets inline, then obtain confirmation.
-- [x] **Owner removal checkpoint · step 11.4:** Owner explicitly confirmed
-  the inline legacy stop/site-disable/renewal-retirement and exact DNS DELETE
-  commands after public acceptance and observation passed.
-- [x] **Step 11.1:** Verify/ensure active persistent swap and disk headroom;
-  capture performance baseline and begin monitoring without resizing.
-- [x] **Step 11.2 · additive DNS:** CREATE the two new A records only;
-  the change is INSYNC. Legacy DNS is unchanged.
-- [x] **Step 11.2 · source/config/build:** Upload committed source and private
-  configuration into the new project; validate real Compose and build its image.
-- [x] **Step 11.2 · identity startup:** New PostgreSQL/server/worker are healthy;
-  local issuer/application/group/invitation readiness passes. Public TLS login
-  and bridge startup wait for the Nginx checkpoint.
-- [x] **Step 11.2:** Complete one-time setup and deploy via sync/Compose;
-  verify a routine redeploy preserves identity/database/private state.
-- [x] **Step 11.3:** Pass real public browser/CLI/SDK/restart checks and
-  record performance through the post-deploy observation window.
-- [x] **Step 11.4:** Retire the old bridge/hostname, update first-party defaults
-  and verify the new URL with no compatibility alias.
-- [x] **Step 11.5 · recovery/renewal checks:** Protected server and off-host
-  backups, database archive parse, redaction, fixture cleanup and renewal
-  configuration are verified. No full restore/native acceptance is claimed.
-- [x] **Step 11.5:** Verify protected recovery inputs and hand off Stage E.
-- [x] **Step 11:** Complete monitored deployment and public-domain verification.
-
-**Stage E — User acceptance and invited release**
-
-- [x] **Step 12 · acceptance preparation:** One single-use, 24-hour owner
-  enrollment invitation is stored privately; no email sent or user account
-  created before redemption. New bridge URL and local-server/mobile migration
-  instructions are handed off. This is not a public cohort release.
-- [ ] **Human test · step 12, terminal:** Use an invited local Authentik account to log in from a server configured only with the demo bridge URL; confirm it registers.
-- [ ] **Human test · step 12, desktop:** Start login from the directly connected desktop and confirm that the local server registers under the same account without a separate terminal login.
-- [ ] **Human test · step 12, physical iOS:** Before connecting to a server, log in to the demo bridge, return via callback, see only owned servers, connect without a pairing code, then log out and back in.
-- [ ] **Human test · step 12, physical Android:** Repeat the same global login, callback, owned-server connection and logout/relogin on Android.
-- [ ] **Owner approval · step 12, provider setup:** After local-account acceptance, approve both provider registrations, callbacks and activation; enter secrets through the private operator channel.
-- [ ] **Step 12 · social providers:** Configure Apple and Google together.
-- [ ] **Human test · step 12, social login on iOS:** On the signed build, confirm Apple and Google are both visible and complete a real login with each.
-- [ ] **Human test · step 12, social login on Android:** Complete the hosted social-login flow on the physical device and confirm access is still limited to authorized users.
-- [ ] **Owner approval · step 12, invited release:** Review isolation, revocation, recovery and support evidence; explicitly approve the named cohort before invitations are sent.
-
-**Cross-stage closeout**
-
-- [ ] **Stages A–E · verification:** Complete deterministic, local Authentik, native, compatibility, and
-  hosted verification.
-- [ ] **Stages A–E · final sign-off in step 12:** Complete all required human checkpoints and publish verified guidance.
-
-### Requirement verification
-
-- Manual deployment usability: record the owner's step 9.2 walkthrough from
-  undeployed resources and fresh deployment state, the guide revision, any
-  assistance required, resolved usability issues and explicit acceptance.
-  Owner acceptance/checking of 9.2 is recorded in the December 3 request;
-  do not infer completion of 9.3–9.6 from that acceptance.
-- Authentication discovery requirements: an unconfigured production mobile
-  build starts from its default bridge URL, reads the real public descriptor,
-  offers global login before server selection, and keeps additional bridges
-  independently addressable.
-- Apple/Google requirement: actual hosted Authentik login on the signed/test
-  iOS build visibly offers and completes both Apple and Google; Android
-  completes the applicable real-provider flow. This is verified after the
-  private invitation/local-user demo, not as its deployment prerequisite.
-- Terminal/desktop requirements: a server configured only with the bridge URL
-  logs in and registers; the production desktop UI triggers login through that
-  local server and the server reconnects authenticated without desktop storing
-  its refresh credential.
-- Ownership/discovery requirements: two real accounts register separate
-  servers; each production frontend lists only its own account's currently
-  connected servers over the normal HTTP product path and the explicit legacy
-  path.
-- Pairing requirements: with authenticated pairing disabled, selecting an
-  owned server connects without a code; with pairing required, the existing
-  six-digit production flow succeeds; wrong-account, account-token-only, and
-  stale-pairing cases fail at the actual bridge boundary.
-- Invitation/revocation requirements: an operator invitation grants access
-  through normal Authentik policy, removal/disablement blocks renewal and
-  access within the approved bound, and no challenge/allowance/rate-limit
-  service participates.
-- Compatibility requirements: local-open and static-server-token profiles run
-  without Authentik; unsafe configurations fail startup; direct/Bonjour and
-  existing bridge transport behaviors remain usable.
-- Security/deployment requirements: inspect real saved state, logs, proxy
-  headers, deployment output, backups, and public artifacts; credentials are
-  absent, HTTPS/WSS is effective, and restart/restore preserves only the
-  approved identity state.
-- CloudFormation requirement: a fresh documented secure EC2 build/up emits the
-  expected CloudFront/instance outputs, passes health/capability/static-token
-  registration/pairing/proxy E2E, exposes no secrets, and is removed using the
-  explicitly approved test-only cleanup. Fargate and all other supported deployment paths pass real integration/E2E, with per-method evidence.
-- Narrow deployment-script requirement: verify actual SSH sync and Docker
-  Compose redeployment, protected environment/data paths and unchanged project
-  identity. `bridge.remote-auth.e2e` exercises the deployed real Authentik/
-  browser/CLI/SDK registration-to-proxy path after one-time edge setup. No
-  DNS/SSM/ACME framework is required to prove the simple script; recording
-  command tests alone are not hosted authentication acceptance.
-- Resource constraint: before/after inspection shows unchanged instance type,
-  adequate active/persistent swap and disk, plus recorded RAM/swap/CPU/iowait,
-  OOM/restart and response-time observations across build/startup, acceptance
-  and the observation window. Diagnose actual failures without assuming a
-  physical-RAM upgrade or treating swap allocation alone as performance proof.
-- Legacy retirement/isolation requirement: the confirmed scoped retirement
-  follows replacement acceptance; the old hostname is not an alias, first-party
-  defaults reach the new bridge and manual saved-URL changes are documented.
-  Manual rollback inputs remain available and unrelated workloads/configuration
-  are preserved.
-- Remote demo requirement: the approved demo/auth hostnames provide valid
-  HTTPS/WSS, Authentik invitation/device login, account-filtered servers,
-  pairing-disabled connection, restart/recovery, and wrong-account rejection.
-
-### Additional implementation verification
-
-- Rotate Authentik signing keys with an overlap window and prove cached JWKS
-  refresh without accepting unknown or stale keys.
-- Exercise Authentik and network outage during login, refresh, registration,
-  and active proxy use; authenticated profiles fail closed while independent
-  local/static profiles remain available.
-- Verify multiple bridges sharing one issuer/client profile reuse the intended
-  mobile account session, while different profiles cannot mix credentials.
-- Verify saved connection migration does not leave orphaned account tokens or
-  silently reuse a pairing credential under another account/profile.
-- Verify account credentials are never placed in URL query parameters and are
-  stripped before backend forwarding.
-
-## Implementation Notes
+### Implementation and verification through the single-host EC2 extension
 
 - November 13, 2026: execution began after commit `743a0307` recorded the
   approved task restructuring. The maintained bridge-connectivity
@@ -1865,6 +1933,36 @@ are known. Each test stays open until the tester confirms its outcome.
   from the current deployment and testing specifications and updated BRG-026.
   This is a documentation change; no deployment or runtime defaults were altered.
 
+### Stage D request and approval history — December 3–4, 2026
+
+The owner explicitly accepts/checks step 9.2, keeps 9.3–9.6 unchecked, and
+requests Stage D next. Steps 10 and 11 and retirement of the existing bridge
+are authorized in scope. This changes ordering and the earlier legacy-bridge
+preservation constraint; it does not mark the remaining deployment matrix
+passed or authorize unrelated service changes.
+
+The owner subsequently narrows the plan: do not increase instance capacity;
+ensure enough swap, deploy and watch actual performance. The old hostname need
+not be retained. Keep the reusable script limited to syncing files and
+redeploying with Docker Compose, similar to the existing bridge workflow.
+One-time DNS/Nginx/TLS setup is acceptable; do not generalize host administration.
+
+Investigate and present the revised execution plan before implementation.
+Keep actual host access and deployment values in private operator configuration,
+not a server-named reusable deployment script. The owner subsequently clarified incremental execution: perform already approved
+safe/additive operations in small observed chunks. Ask immediately before
+potentially destructive actions: legacy deployment/domain removal and root
+Nginx configuration installation/replacement. Show the commands and important
+configuration inline; do not make a whole-batch review a prerequisite. General
+step-10/11 authorization is already supplied.
+
+- Stage D approval state before the exact-command checkpoints: steps 10 and 11 and legacy removal are
+  authorized in scope. The owner approved this narrowed plan; precise
+  destructive/high-impact command confirmation is still required by the
+  sensitive-server instructions as clarified by the owner: safe additions
+  proceed incrementally, while root Nginx changes and deployment/domain removal
+  get immediate inline command/configuration confirmation.
+
 ### Stage D planning update — December 3, 2026
 
 The owner explicitly instructed checking 9.2, leaving 9.3–9.6 unchecked,
@@ -2196,3 +2294,64 @@ preserved.
   automatic loading and that absent settings or a missing target stop the
   command before connecting, even with an inherited SSH target. No live
   redeploy was made for this configuration-loading change.
+
+### Stage E hosted phone acceptance and handoff — December 4, 2026
+
+- The owner explicitly confirmed the phone connection on the public deployment.
+  This covers the hosted phone connection. Desktop acceptance and other
+  device variants are tracked in the Stage E checklist.
+- The desktop acceptance instructions and Apple/Google registration details
+  were supplied during the handoff. Their procedures are part of step 12 in
+  the [Implementation order](#implementation-order).
+- The owner explicitly assigns account-disablement verification to automated
+  integration/E2E and defers it from the immediate work. Continue to distinguish
+  the existing ten-minute access-token lifetime from the unused enrollment
+  invitation expiry. The test invite used 24 hours. Invitation operator workflow
+  and a longer configurable lifetime belong in the admin CLI follow-up.
+
+### Stage C deployment matrix run — December 4, 2026
+
+- Prepared a private detached runner at `.crystal/bridge-matrix/run.py`. It
+  pins a Git checkout, records per-row status and logs, and checks ownership
+  before tearing down unique disposable AWS resources.
+- Validation of the temporary runner passed against actual local single-node
+  Compose (including restart/resume and static-token six-digit pairing), the
+  documented HAProxy cluster (including backend on node 1/client on node 2,
+  large-body proxy and resume), and Authentik Compose (real browser enrollment,
+  terminal login, pairing disabled/required and account isolation). Cluster
+  initially collided with a fixed local port; the fixture now publishes its
+  three listeners on temporary loopback ports and the rerun passed. Local
+  disposable containers, networks, database volumes and build tags were
+  verified removed before the AWS run.
+- On the owner's request, launched the detached runner with
+  `.venv/bin/python .crystal/bridge-matrix/run.py --background`.
+  Run `cl-oidc-e2e-4febece506` used commit `259f584c` in
+  `us-east-1`. The private run directory is
+  `.crystal/bridge-matrix/run-20261204-141255Z-c97a5e/`, with `status.json`,
+  `run.log`, and `exit-code`. The run finished with exit code `1` after two
+  AWS rows failed.
+
+| Step | Run result | Evidence or remaining work |
+|---|---|---|
+| 9.3 Combined EC2 | Failed before deployment | The orchestrator CodeBuild job failed in `prepare_cloud_runtime_build_context.py`. Diagnose the build failure and rerun the documented combined deployment and public E2E. |
+| 9.4 Secure Fargate, generated endpoint | Failed on stop/start | The initial deploy and authenticated proxy checks reached the restart hook. Origin recreation failed when CloudFormation could not find the Cloud Map namespace for `DiscoveryService`. Diagnose and rerun recovery on the generated endpoint. |
+| 9.4 Secure Fargate, custom domain | Passed | Authentik browser/terminal login, SDK proxy access and account isolation, and stop/start recovery on the disposable HTTPS/WSS hostname. |
+| 9.5 Public-task Fargate | Passed | All four applicable compatibility cases passed with disposable fixtures. The external-mode restart test was skipped. |
+| 9.6 Local single-node and cluster Compose | Passed | Single-node including static-token pairing and resume. Cluster included proxying across the two nodes. |
+| 9.6 Local Authentik Compose | Passed | Real enrollment and terminal/SDK login, account isolation, and both pairing policies. |
+| 9.6 Generic remote Docker | Prior Stage D evidence | Stage D verified actual SSH/Compose redeployment and public Authentik/SDK acceptance. The matrix runner did not redeploy the demo. Resolve the isolated-host acceptance row against its stated scope. |
+
+The disposable Authentik fixture passed. The runner verified AWS teardown,
+and independent CloudFormation history showed `DELETE_COMPLETE` for all 11
+stack records. The test DNS alias, source artifacts, repositories, and local
+Compose resources were handled by the runner's scoped cleanup. The failed
+rows remain open. The 9.3–9.6 completion marks are preserved from the owner's
+Stage D handoff. This table records the subsequent automated results.
+
+### Stage E server login and Desktop session-list report
+
+The owner reports that server-side bridge login stays active only briefly.
+The duration and cause have yet to be verified. Once the server is logged out,
+sign-in from the Desktop session list fails. The owner requests a notification
+with an actionable follow-up using the notification contract already available
+in the mobile app. The fix is tracked in step 12.
