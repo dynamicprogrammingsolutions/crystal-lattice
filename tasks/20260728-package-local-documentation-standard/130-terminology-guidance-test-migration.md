@@ -236,3 +236,44 @@ Status: Draft
 
 - The classification record maps every source seed/test to its
   disposition; nothing silently disappears.
+
+## Implementation Notes
+
+- November 5 (Phase 5 infra, `8cb0011b`): seven editorial scenarios
+  (tg11-tg17, category `editorial`, fixtures reused from tg01/tg02/tg03)
+  with target `editorial` blocks (detectors, needles, deliverable
+  globs; tg17 carries the formal-voice reference); deterministic
+  detector module (`editorial.py`: conversational markers,
+  adjective-as-name, example adoption, aside markers, bookkeeping
+  bare-label vs full-path, tone parse/normalize); stage catalog gains
+  `editorial-check` (record-only deterministic validator: reads the
+  producer records' `written_files` under the run label, writes
+  legacy-layout records carrying `run_label`) and
+  `editorial-tone-assessment` (glm-max judge over the tone scenario's
+  produced copy); producer records capture `written_files` for the
+  editorial category (task-file shape checks are category-scoped);
+  freeze exports wired; matrix/run/tests updated; suite 267 green.
+  Candidate bundle `editorial-b1` (`3ac00c13`): extends current,
+  overrides documentation (approved "Write for the reader of each
+  file" + "Destination wording" clauses, verbatim) and tasks-v7 (the
+  three self-containment/reference additions, verbatim); compiles
+  clean into AGENTS.md/TASKS-v7.md.
+- November 5 (red run round 1, label `b2-red-r1`, CURRENT bundle, gpt
+  low + glm max): 30 cases ran (7 failed = no-file producers, 22 ok,
+  1 skipped). ZERO deterministic leaks on every produced file set
+  (tg11 gpt+glm clean; tg12/tg13/tg14/tg15 glm clean; tg17 tone
+  judgments were empty — no copy produced). Root causes found: (a)
+  gpt at LOW effort converses without writing files (4 cells); (b)
+  tg16/tg17/tg15 prompts referenced product state absent from the
+  fixtures (no docs/filters.md, no saved-filters page, no merged
+  changelog work) so careful agents stopped to flag the mismatch
+  instead of writing. Escalation applied per the approved ladder
+  (`66493a08`): prompts grounded in fixture reality with destinations
+  as new files (tg16 label moved INTO a requested heading, tg17 given
+  an explicit copy destination file + an in-thread example of the
+  casual register), gpt cell raised low -> high (low is not a
+  producing effort; removed from AGENTS efforts again). Round 2
+  launched under label `b2-red-r2` (same stages/scenarios; log
+  /tmp/red_run_b2_r2.log). Next: evaluate round 2 — if leaks
+  reproduce, proceed to the combined run under `editorial-b1`; if
+  still clean, CP1 (leakage does not reproduce after the ladder).
