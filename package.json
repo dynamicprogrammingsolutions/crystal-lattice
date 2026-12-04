@@ -127,7 +127,7 @@
     "install:cli:archive": "python scripts/repo_run.py python application/python/scripts/install_current_archive.py",
     "build:cli:archive": "python scripts/repo_run.py python application/python/scripts/build_runtime_archive.py",
     "build:cli:optimized": "python scripts/repo_run.py python application/python/scripts/build_optimized_archive.py",
-    "deploy:bridge": "rsync -av --exclude '_build' --exclude 'deps' bridge-elixir/ ireland-s1.dynamicprogrammingsolutions.com:~/bridge-elixir/ && ssh ireland-s1.dynamicprogrammingsolutions.com 'cd ~/bridge-elixir && docker-compose -f docker-compose.single-node-v2.yml build && docker-compose -f docker-compose.single-node-v2.yml up -d'",
+    "deploy:bridge": "bash bridge-elixir/deploy/remote-docker/deploy.sh --local-config",
     "deploy:cloud": "bash .crystal/deploy-cloud-orchestrator-ireland.sh",
     "ssh:ireland": "ssh irelandsrv@ireland-s1.dynamicprogrammingsolutions.com",
     "release:cli": "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh --profile prod --push-tag --watch",

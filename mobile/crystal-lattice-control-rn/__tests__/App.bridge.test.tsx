@@ -38,6 +38,15 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+it('starts global login at the replacement bridge before choosing a server', async () => {
+  const login = jest.spyOn(MobileBridgeAuthManager.prototype, 'login').mockResolvedValue('token');
+  const screen = render(<App />);
+  fireEvent.press(await screen.findByTestId('connections-bridge-login', {}, { timeout: 5000 }));
+  await waitFor(() => expect(login).toHaveBeenCalledWith(
+    'https://bridgedemo.crystallattice.dev',
+  ));
+}, 10000);
+
 it('opens interactive login on the remembered bridge after every explicit logout', async () => {
   await AsyncStorage.setItem(sdk.SAVED_BRIDGES_STORAGE_KEY, JSON.stringify([{ url, lastUsedAt: 1 }]));
   const auth = MobileBridgeAuthManager.prototype;

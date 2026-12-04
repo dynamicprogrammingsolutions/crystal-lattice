@@ -69,11 +69,11 @@ allowances, quotas, billing, and push delivery are outside this task.
 - [x] **P1 — Single-host deployment:** The primary EC2 installation guide
   deploys Authentik, PostgreSQL and the bridge together on one instance with
   a selectable instance type. The
-  existing two-host deployment, its defaults and the owner's running setup
-  remain intact. The optional profile passes the real AWS authentication,
+  existing two-host deployment, its defaults and the owner's manual AWS setup
+  remain intact. The single-host profile passes the real AWS authentication,
   client/SDK, reboot/recovery and cleanup integration flow.
 - [ ] **P1** — Every supported bridge deployment method passes a real integration/E2E through its documented public entry point. Static validation alone is not acceptance. Remove only resources created exclusively for testing.
-- [ ] **P1** — After standalone EC2 automated acceptance and before combined
+- [x] **P1** — After standalone EC2 automated acceptance and before combined
   EC2 acceptance, the owner deploys from an undeployed state by following the
   maintained manual. Required prerequisites and authentication setup are
   explicit, and deployment usability issues are resolved and retested before
@@ -82,16 +82,26 @@ allowances, quotas, billing, and push delivery are outside this task.
   registered users and disabling access.
 - [ ] **P1** — Global mobile bridge login uses browser Authorization Code + PKCE and a native callback before server selection.
 
-- [ ] **P1** — The existing
-  `crystal-bridge.dynamicprogrammingsolutions.com` deployment remains
-  operational and unchanged while a separate demo bridge and Authentik
-  deployment are installed on the Ireland server with independent remote
-  directories, Compose project names, ports, secrets, volumes, backups, and
-  Nginx/TLS virtual hosts.
-- [ ] **P1** — The Ireland demo is published at the approved
-  `bridgedemo.crystallattice.dev` and `authdemo.crystallattice.dev` HTTPS/WSS hostnames, with DNS,
-  certificates, Nginx routing, health checks, OIDC discovery/JWKS, and bridge
-  authentication descriptor verified externally before login acceptance.
+- [x] **P1** — The remote-host demo uses independent directories, Compose
+  project identity, ports, secrets, volumes and backups. The previously deployed
+  bridge may be retired under the owner's explicit authorization, with its
+  configuration/state preserved for bounded rollback. Unrelated host services
+  are outside this deployment's mutation scope.
+- [x] **P1** — The demo is published at the approved
+  `bridgedemo.crystallattice.dev` and `authdemo.crystallattice.dev` HTTPS/WSS
+  hostnames, with DNS, certificates, Nginx routing, health checks, OIDC
+  discovery/JWKS and bridge authentication descriptor verified externally
+  before login acceptance.
+- [x] **P1** — The reusable bridge deployment command is limited to syncing
+  application files to a configured SSH target and building/redeploying the
+  configured service with Docker Compose. Target, paths, Compose project/files
+  and private environment references are parameters; replace the hardcoded
+  `deploy:bridge` npm command. DNS/Nginx/TLS and host administration can be
+  one-time setup, not a generalized deployment framework.
+- [x] **P1** — Deploy on the existing instance capacity without resizing it.
+  Ensure adequate active, persistent swap and observe performance during build,
+  startup and real login/proxy use. Retire the old hostname without an alias,
+  updating first-party defaults and documenting existing connection URL changes.
 - [ ] **P1** — Authentication is replaceable at code and protocol boundaries:
   bridge enforcement and clients consume normalized public authentication
   descriptors and verified subjects rather than Authentik administration APIs.
@@ -161,12 +171,36 @@ Task
 is superseded for this baseline: no additional community account/ownership/
 grant adapter is required by the selected milestone.
 
-## Revised deployment request — November 13, 2026
+## Current Stage D request — December 3, 2026
 
-The existing public bridge at
-`crystal-bridge.dynamicprogrammingsolutions.com` must remain in place and must
-not be reused, restarted, reconfigured, or have its Nginx site overwritten by
-the demo deployment.
+The owner explicitly accepts/checks step 9.2, keeps 9.3–9.6 unchecked, and
+requests Stage D next. Steps 10 and 11 and retirement of the existing bridge
+are authorized in scope. This changes ordering and the earlier legacy-bridge
+preservation constraint; it does not mark the remaining deployment matrix
+passed or authorize unrelated service changes.
+
+The owner subsequently narrows the plan: do not increase instance capacity;
+ensure enough swap, deploy and watch actual performance. The old hostname need
+not be retained. Keep the reusable script limited to syncing files and
+redeploying with Docker Compose, similar to the existing bridge workflow.
+One-time DNS/Nginx/TLS setup is acceptable; do not generalize host administration.
+
+Investigate and present the revised execution plan before implementation.
+Keep actual host access and deployment values in private operator configuration,
+not a server-named reusable deployment script. The owner subsequently clarified incremental execution: perform already approved
+safe/additive operations in small observed chunks. Ask immediately before
+potentially destructive actions: legacy deployment/domain removal and root
+Nginx configuration installation/replacement. Show the commands and important
+configuration inline; do not make a whole-batch review a prerequisite. General
+step-10/11 authorization is already supplied.
+
+## Revised deployment request — November 13, 2026 (historical)
+
+The earlier request required that the existing public bridge at
+`crystal-bridge.dynamicprogrammingsolutions.com` remain in place without
+being reused, restarted, reconfigured, or having its Nginx site overwritten by
+the demo deployment. This preservation constraint is superseded by the current
+explicit retirement authorization above; the prior request is retained as history.
 
 The following is the historical deployment request. The detailed, current
 order and inline approval points are in [Implementation order](#implementation-order):
@@ -222,6 +256,14 @@ Use the existing mobile provider browser/callback implementation for bridge Auth
 
 Status: Approved
 
+The overall plan and the narrowed Stage D revision are owner-approved; completed
+work/evidence below remain valid. This revision follows the owner's
+December 3 request; it does not reopen completed stages. Step-10/11 scope
+approval is recorded. The owner has resolved the capacity and hostname choices:
+use the current instance with swap/performance observation and retire the old
+hostname. The simplified revision and concrete remote change set retain the
+checkpoints shown in the implementation order.
+
 Implement one end-to-end authenticated path before adding optional profiles or
 hosted deployment polish. The decisive production flow is:
 
@@ -246,6 +288,106 @@ server.
 
 Do not implement challenge allowances, persistent server claims, commercial
 accounts, push delivery, E2EE, or usage metering as part of this task.
+
+### Stage D deployment design — narrowed revision
+
+Keep the reusable command close to the existing bridge process: sync the
+application source to the configured SSH target, then run Docker Compose to
+build/redeploy the bridge service. Replace the host-specific `deploy:bridge`
+npm one-liner with this small parameterized script. Keep the existing
+bridge-only deployment usable and select the authenticated deployment's
+Compose/project/private environment paths through configuration.
+
+Intended routine use:
+
+```bash
+npm run deploy:bridge
+```
+
+The npm entry point loads the ignored `.crystal/bridge-deploy.env` at the
+repository root. Each checkout must configure its own SSH target before
+connecting. The local settings identify the SSH target, source destination, Compose project,
+Compose file/override and private environment file paths. Use ordinary SSH
+configuration for access. The reusable script does not administer DNS, Nginx,
+certificates, swap or AWS resources and does not add a plan/status/credential/
+backup/rollback command suite. No release manager or required image-builder/
+registry abstraction is needed.
+
+Separate first-time preparation from ordinary redeployment:
+
+- **Files and data:** use a dedicated synced source directory. Keep the private
+  runtime environment, Authentik data, database volume and backups outside that
+  directory or explicitly protected from synchronization. Use stable Compose
+  project/data identities and loopback origin ports. Never run the old helper's
+  source-directory deletion against identity data. This requires a safe source/
+  state separation, not a versioned release-directory framework.
+- **Initial application setup:** prepare the private secrets and host-specific
+  Compose override once, using the existing pinned Authentik/bridge profile.
+  Start PostgreSQL and Authentik server/worker, wait for the real HTTPS issuer
+  discovery/blueprints, then bring up the bridge. Routine bridge redeployment
+  builds only its service and avoids unnecessary database/identity restarts.
+  Docker Compose build/up runs on the target as in the existing workflow;
+  watch build-time resource use and serialize builds.
+- **One-time edge setup:** keep concrete DNS changes and root Nginx/Certbot
+  commands in a private operator runbook/payload. Use the already verified SSM
+  root access for this host. Back up the affected site/configuration, provision
+  the two DNS/TLS hosts, run `nginx -t`, reload and retain a manual restoration
+  path. Reuse existing templates/documentation where useful; do not implement
+  a generic root runner, DNS-provider adapter or certificate-management API.
+  Set up certificate renewal/reload once with existing Certbot facilities.
+- **Proxy behavior:** preserve HTTPS scheme/Host, WebSocket upgrade and bridge/
+  application headers; disable buffering/caching and support large/streamed
+  requests. Keep Authentik proxy trust correct and avoid invitation/OAuth query
+  secrets in the new sites' ordinary logs.
+- **Swap and observation:** keep the instance type/RAM unchanged. Initial plan:
+  ensure at least 4 GiB total swap by adding a separate 2 GiB swapfile to the
+  existing 2 GiB, after rechecking current swap/disk state. Preserve the active
+  swapfile; do not disable it to resize it. Activate the additional file with
+  private permissions and persist it once in the backed-up host configuration.
+  Confirm free disk after swap, images and backups. Swap setup is an approved
+  one-time additive host operation, not part of the reusable script.
+  Swap is a resource strategy to observe, not a guarantee of responsiveness.
+- **Monitoring:** record baseline and observe build, identity startup, login,
+  refresh, normal and concurrent large-body proxy requests, scoped restart and
+  a post-deployment observation period. Track available RAM/swap, swap-in/out,
+  major faults, CPU/iowait, container memory/restarts, OOM counters and endpoint
+  response times. Compare unrelated service health to its baseline. If observed
+  performance is unacceptable, stop the rollout or use the prepared scoped
+  rollback and report measurements; do not resize or stop unrelated workloads.
+- **Rollback and retirement:** retain the old bridge image/configuration and
+  private state for manual scoped rollback until the replacement passes.
+  Retire the old bridge/container and hostname without adding an alias. Update
+  the mobile first-party default bridge URL to the new public bridge and tell
+  operators to update old saved/configured URLs. Existing servers must log in
+  to the new authenticated service; do not silently rewrite saved accounts or
+  treat anonymous pairings as authenticated ownership.
+
+Read-only planning findings on December 3:
+
+- The selected target is a shared x86_64 Ubuntu 24.04 host with roughly
+  1,931 MiB RAM. Available memory varied between 440 and 530 MiB; about
+  1.1 GiB of its 2 GiB swap was occupied. Root disk has approximately 11 GiB
+  free. The existing bridge uses only about 20 MiB resident container memory.
+  The dedicated 2 GiB single-host test is not shared-host performance evidence.
+  The owner selects swap and observed performance for this host rather than
+  increasing RAM; these measurements are a baseline, not a physical-RAM gate.
+- Docker and the Compose plugin work; the standalone `docker-compose`
+  executable does not exist. Nginx configuration validates; Certbot and its
+  renewal timer exist. Proposed separate loopback ports are unused. The
+  existing bridge is healthy, advertises HTTP/hybrid v1 and currently reports
+  two registered servers and no active sessions.
+- Both requested demo DNS records are absent in the operator's public zone.
+  The target has an associated Elastic IP. SSM is online and the read-only
+  root inspection succeeded. Keep actual IDs, names and command payloads
+  outside public deployment configuration.
+- Several unrelated running containers have restart policy `no`. A host
+  stop/start for resizing would interrupt all workloads and would not
+  automatically restore every previously running container. No resize or
+  whole-host stop/start is planned under the owner's current instruction.
+- The mobile global-login default in
+  `mobile/crystal-lattice-control-rn/src/bridgeAuth/mobileBridgeAuth.ts` still
+  targets the old public bridge. The owner selects hostname retirement, so
+  first-party defaults must change and old saved URLs need explicit updating.
 
 ### Implementation order
 
@@ -369,7 +511,9 @@ operator commands only after exercising the corresponding guide.
      Fargate, header forwarding and account-specific cache behavior. Prepare
      rollback/recovery and verify test resource ownership.
 
-**Stage C — Prove all deployment methods (current).** Local rows may run independently.
+**Stage C — Prove all deployment methods (partially complete).** Local rows may
+run independently. The owner accepts 9.2 and advances to Stage D while
+9.3–9.6 remain outstanding; do not execute or check them merely to start D.
 Current authorization: the owner authorized creating and running the automated
 hosted Authentik/bridge E2E against real AWS resources without further approval
 for this test. This covers its isolated test provisioning, controlled restarts
@@ -406,7 +550,7 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
       verify static-token pairing and hosted OIDC through the public
       endpoint, and exercise browser login, headers, account isolation and restart.
       The first static-token run described below is one part of this acceptance.
-   - **9.1a — Optional single-host Authentik/bridge acceptance (approved
+   - **9.1a — Single-host Authentik/bridge acceptance (approved
      extension).** Commit the existing accepted two-host work first. Add and
      document a separate single-host deployment entry point with configurable
      instance type. Run the existing public browser, CLI and SDK authentication
@@ -434,10 +578,10 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
       errors and recovery. Capture needed assistance and undocumented steps.
       Simplify scripts/configuration and the manual where this reveals
       friction, run affected automated checks, then have the owner repeat the
-      affected steps. Keep the checkpoint incomplete until the owner confirms
-      the deployment and guide are usable. Block the subsequent combined EC2
-      and Fargate live acceptance runs until this checkpoint passes. Local
-      preparation and Ireland tooling work may continue alongside it.
+      affected steps. The owner explicitly accepts this checkpoint in the
+      December 3 request and asks to advance to Stage D, leaving 9.3–9.6
+      unchecked. Prior detailed login evidence below remains unchanged;
+      acceptance is not evidence that the deferred matrix rows passed.
       The handoff manual must explain initial `akadmin` access, creating the
       first regular bridge user, invitation enrollment, enabling optional
       self-registration without automatically granting bridge access, group
@@ -451,8 +595,8 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
       with disposable data and no real credentials.
    6. **9.6 — Finish the matrix.** Complete local Compose, Authentik Compose
       and isolated generic remote Docker rows. Independent local checks and
-      deployment-tool preparation may run earlier. All rows must pass before
-      the Ireland production deployment.
+      deployment-tool preparation may run earlier. These rows remain required
+      for full task completion, but the owner now allows Stage D before them.
 
    | Deployment method | Required acceptance beyond the common registration → proxy check |
    |---|---|
@@ -470,49 +614,71 @@ does not waive a failed prerequisite. Do not remove shared or ambiguous assets.
    buckets left by `down.sh`. If not covered, present exact IDs and commands
    for confirmation. Keep public demo infrastructure out of that inventory.
 
-**Stage D — Isolated Ireland production demo.** Prepare local templates in
-parallel with steps 8–9. Do not deploy until all required matrix rows pass.
+**Stage D — Simple remote Compose deployment (complete).**
+The owner authorizes steps 10 and 11 and legacy-bridge retirement. Keep the
+instance capacity unchanged, ensure enough swap and observe actual performance.
+Steps 9.3–9.6 remain unchecked and are not Stage D prerequisites.
 
-10. **Ireland isolated demo deployment preparation**
-    - Add a parameterized remote deployment path for the committed
-      Authentik/bridge Compose profile. Use independent demo values such as
-      `/home/irelandsrv/crystal-bridge-demo`,
-      Compose project `crystalbridgedemo`, bridge bind port `4001`, Authentik
-      bind port `9001`, and separate private secrets/volumes/backups.
-    - Add a separate Nginx site template and root-owned apply script that stage,
-      back up, install, validate, reload, and restore on failure without
-      modifying the existing `crystal-bridge.dynamicprogrammingsolutions.com`
-      site.
-    - Prepare Route 53 changes for the approved demo/auth hostnames to the
-      existing Ireland public IP. Inspect current DNS/Nginx/cert/container/port
-      state read-only before presenting exact mutation commands.
-    - Use AWS Systems Manager `AWS-RunShellScript` against Ireland instance
-      `i-0d675c4913029c747` in `eu-west-1` for root Nginx/certificate
-      operations; do not rely on passwordless SSH sudo.
-    - **Inspection checkpoint:** confirm the actual instance, DNS, SSM, disk
-      and memory capacity, ports, projects/volumes, Nginx sites, certificates
-      and original bridge baseline read-only under explicit permission. Treat
-      historical IPs, instance IDs and example ports as inputs to verify.
-11. **Ireland deployment and production-domain verification**
-    - **Production change checkpoint:** present the two DNS records, demo-only
-      deployment, SSM root Nginx/certificate commands, validation, reload,
-      backups, bounded rollback and external verification as one change set.
-      Obtain explicit confirmation for the exact commands and effects.
-    - After the required exact-command confirmation, create only the two new
-      DNS records, deploy the isolated Compose project, and install/issue the
-      two Nginx/TLS hosts.
-    - Verify externally:
-      - `https://authdemo.crystallattice.dev/-/health/live/`;
-      - OIDC discovery, JWKS, device authorization, invitation flow, and
-        ten-minute token settings;
-      - `https://bridgedemo.crystallattice.dev/health`;
-      - bridge capabilities/authentication descriptor and WSS upgrade;
-      - account-authenticated server registration, owned-server discovery,
-        pairing-disabled proxying, cross-account isolation, restart, log
-        redaction, and backup/restore inputs.
-    - Confirm the existing production bridge still reports its prior health,
-      capabilities, DNS address, Nginx site, Compose project, and saved-pairing
-      behavior.
+10. **Deployment command and one-time setup preparation**
+    1. **10.1 — Read-only preflight (done).** SSH/SSM, DNS, Nginx/certificates,
+       projects/ports, disk/swap and legacy service baseline are recorded above.
+       Recheck volatile resource values before the actual change.
+    - **Plan checkpoint (complete):** the owner approved the narrowed plan. Decisions
+      on current capacity, swap observation, hostname retirement and script
+      scope are resolved; do not ask those choices again.
+    2. **10.2 — Small sync/Compose command.** Parameterize the source upload,
+       destination/project and Compose invocation; replace the hardcoded npm
+       command. Preserve private state outside the synced tree and build the
+       bridge before replacing it. Keep routine redeployment a single command.
+    3. **10.3 — One-time runbook.** Prepare private DNS/Nginx/TLS and swap
+       commands, private application configuration, database/data paths,
+       backups/manual rollback and certificate renewal. Reuse the existing
+       access/tooling. No generic host-administration framework is required.
+    4. **10.4 — Focused qualification.** Test sync exclusions/path/Compose
+       arguments and preservation of private state; validate actual Compose
+       rendering and Nginx configuration. Reuse real browser/CLI/SDK acceptance
+       for the deployed demo (`bridge.remote-auth.e2e` as the planned decisive
+       check). Do not require a separate infrastructure-provisioning/ACME
+       framework or a new ephemeral-host matrix as this step's prerequisite.
+       Recording checks do not substitute for the real deployment/login path.
+       Prepare the exact one-time/retirement commands for review.
+
+11. **One-time setup, monitored deployment and retirement**
+    - **Incremental execution:** proceed with the approved safe/additive
+      operations, checking the result and host performance before the next.
+      No whole-command-set review is required. Immediately before root Nginx
+      changes, show the actual commands/config snippets and obtain confirmation.
+      Later, immediately before old deployment/domain removal, show those
+      commands/effects and obtain the separate destructive-action confirmation.
+      No instance resize, whole-host restart or unrelated workload removal is
+      authorized.
+    1. **11.1 — Swap and baseline.** Recheck existing active/persistent swap
+       and disk. If still 2 GiB total, add the planned separate 2 GiB file,
+       verify activation/persistence and record the before/after state.
+       Capture host/service performance; start monitoring before the build.
+    2. **11.2 — One-time setup and application deployment.** Apply the approved
+       two DNS records and scoped Nginx/TLS setup, initialize private runtime
+       configuration/data, build with Compose and start the identity/bridge
+       services. Use the same small sync/redeploy command for a subsequent
+       bridge redeploy, proving the retained identity data survives.
+    3. **11.3 — Public acceptance with performance observation.** Validate
+       HTTPS health/discovery/JWKS/device endpoints, invitation policy and
+       token lifetime; actual browser/terminal login, SDK owner-only discovery,
+       wrong-account rejection, pairing-disabled proxying, large-body and
+       concurrent requests, refresh and scoped project restart. Watch host and
+       unrelated service health throughout and for approximately 30 minutes
+       after startup/acceptance; record results. Use disposable test accounts
+       and private artifacts, never a convenience reboot of the shared host.
+    4. **11.4 — Retire old bridge and hostname.** After replacement acceptance,
+       stop/remove only the confirmed legacy bridge resources and retire its
+       endpoint. Keep rollback inputs protected. Update first-party default
+       bridge configuration and document changing old saved/server URLs;
+       verify global login reaches the new bridge without selecting a server.
+       Do not create a compatibility alias.
+    5. **11.5 — Handoff.** Verify secret/log redaction, protected backups,
+       renewal and monitoring results, and unrelated service baselines. Provide
+       the new URL and an invited local-account path for Stage E; desktop and
+       physical-device acceptance remain explicit human checks in step 12.
 
 **Stage E — Accept the public-domain login, enable social sources, release.**
 
@@ -522,6 +688,11 @@ parallel with steps 8–9. Do not deploy until all required matrix rows pass.
     - **Product checkpoint (local account first):** hand off the production-domain terminal/server, desktop, and physical
       mobile PKCE callback walkthrough to the user.
     - Resolve any browser/callback UX defects before social-provider setup.
+    - Resume deferred 9.3–9.6 after the public-domain local-account handoff,
+      alongside provider-owner preparation where independent. Keep those rows
+      unchecked until their own real runs pass. They still belong in the final
+      evidence review before invited-release approval; advancing Stage D does
+      not waive them.
     - **Provider-owner checkpoint (after product acceptance):** configure Google and Apple
       together, verify the hosted chooser and callback registrations, and
       repeat iOS/Android login and revocation acceptance.
@@ -691,6 +862,11 @@ adapters for later TLS-capable EC2/Fargate rows; retain plain-WS public-task
 coverage as compatibility testing without real account credentials.
 
 #### Single-host Authentik/bridge extension design
+
+This completed extension's original approved design is retained below. The
+later documentation decision promotes its guide to the primary EC2 option;
+"opt-in"/"alternative" wording in this historical design is not current user
+guidance.
 
 Status: Approved by the owner's request to create and integration-test it.
 
@@ -967,6 +1143,28 @@ sanitized results and the ownership inventory.
   The new resource names, costs, restarts and data-deleting cleanup are
   specified above; the existing static-token approval does not cover them.
 
+- Resolved Stage D resource decision: do not resize the instance or plan a
+  whole-host stop/start. The owner chooses adequate swap plus monitored
+  deployment for this low-user-count service. Initial one-time proposal is
+  4 GiB total swap, adding 2 GiB separately if the baseline is unchanged;
+  preserve existing active swap and observe real performance before drawing
+  conclusions about capacity. Additional swap was authorized as safe additive
+  work and is executed incrementally, not gated on whole-batch review.
+- Resolved Stage D URL decision: retire the old hostname without an alias.
+  Change the mobile first-party default to the new bridge and document manual
+  saved/server-URL updates. Do not silently migrate account credentials or
+  preserve obsolete anonymous authorization.
+- Resolved Stage D tooling scope: generalize only file sync and Docker Compose
+  redeployment. One-time Nginx/DNS/TLS/swap setup and manual rollback in a
+  private runbook are acceptable. Drop the proposed generic root/DNS/TLS
+  framework and deployment command suite.
+- Current Stage D approval state: steps 10 and 11 and legacy removal are
+  authorized in scope. The owner approved this narrowed plan; precise
+  destructive/high-impact command confirmation is still required by the
+  sensitive-server instructions as clarified by the owner: safe additions
+  proceed incrementally, while root Nginx changes and deployment/domain removal
+  get immediate inline command/configuration confirmation.
+
 ### Documentation
 
 - Update the existing cross-package
@@ -1003,10 +1201,19 @@ sanitized results and the ownership inventory.
 - Update the Authentik deployment guide with the two-host reverse-proxy model,
   invitation/local-user first acceptance, deferred social-source activation,
   backup/restore, token lifetime, and external verification commands.
-- Keep concrete Ireland instance IDs, usernames, directories, secret files,
-  DNS zone identifiers, and SSM command payloads in gitignored local
-  deployment wrappers/runbooks. Public documentation describes the generic
-  multi-instance remote-Docker/Nginx method instead.
+- Keep concrete target identity, directories, secret files, DNS zone identifiers
+  and SSM payloads in private operator settings/runbooks. Update the existing
+  remote-Docker guide/README for the small sync/Compose command, private state
+  protection and one-time host prerequisites. Link existing Authentik/TLS/user
+  setup guidance instead of creating a general infrastructure tool. Document
+  hostname retirement, first-party defaults, swap/performance observation and
+  manual backup/rollback. Keep concrete one-time server values private and
+  retain CloudFormation as the primary new-server deployment path.
+- Update the existing bridge-connectivity deployment/testing/requirements
+  specification for the delivered remote-host profile and its actual evidence.
+  No separate competing authentication/deployment specification is needed.
+  Keep user-management CLI/portal work in task 177; this deployment must not
+  depend on it or presume CloudFormation outputs exist on a generic host.
 - Update frontend SDK documentation for auth providers, descriptor parsing,
   secure credential injection, pairing negotiation, and migration.
 - Update terminal/server documentation for bridge URL discovery, login,
@@ -1087,7 +1294,7 @@ are known. Each test stays open until the tester confirms its outcome.
 - [x] **Step 9.2 · manual preparation:** Draft the fresh-deployment walkthrough,
   saved OIDC configuration example and first-user/invitation/registration/
   approval guide. Hosted acceptance remains a prerequisite to the human test.
-- [ ] **Human test · step 9.2, standalone EC2 deployment from the manual:**
+- [x] **Human test · step 9.2, standalone EC2 deployment from the manual:**
   Owner starts undeployed with fresh deployment state, follows the documented
   authentication/deployment/connection/cleanup flow, and identifies setup friction.
 - [x] **Decision · step 9.2, proxy fix verification:** Owner chose a clean
@@ -1099,9 +1306,9 @@ are known. Each test stays open until the tester confirms its outcome.
 - [x] **Human test · step 9.2, manual login:** Owner confirmed the login test
   succeeded after the `Crystal Bridge users` policy-denial discussion.
   The account and client used were not specified.
-- [ ] **Step 9.2 · usability fixes and human acceptance:** Simplify the manual
-  and commands where needed, rerun affected checks and have the owner confirm
-  the corrected steps before subsequent combined EC2/Fargate live tests.
+- [x] **Step 9.2 · usability fixes and human acceptance:** Owner explicitly
+  accepts/checks 9.2 in the December 3 request. The revised guide and prior
+  checks are recorded below; 9.3–9.6 remain unchecked by explicit instruction.
 - [ ] **Step 9.3:** Complete combined EC2 automated acceptance.
 - [ ] **Step 9.4:** Complete secure Fargate automated acceptance.
 - [ ] **Step 9.5:** Complete public-task Fargate automated acceptance.
@@ -1109,18 +1316,63 @@ are known. Each test stays open until the tester confirms its outcome.
 - [ ] **Step 9:** Complete the full real deployment-method matrix, public smoke/E2E,
   status/restart inspection, and explicitly approved test-only cleanup.
 
-**Stage D — Ireland demo**
+**Stage D — Simple remote Compose deployment**
 
-- [ ] **Step 10:** Add parameterized isolated Ireland Authentik/bridge deployment and
-  root-safe DNS/Nginx/TLS/rollback tooling without touching the existing
-  bridge.
-- [ ] **Owner approval · step 10:** Authorize read-only Ireland inspection to verify the target and existing bridge baseline. This may be approved with step 9.
-- [ ] **Owner approval · step 11:** After inspection, confirm the exact demo-only DNS, TLS, deployment, SSM/Nginx, verification and bounded rollback commands. Execute only after the required deployment tests pass.
-- [ ] **Step 11:** Complete the separately approved Ireland deployment and external
-  production-domain verification.
+- [x] **Owner approval · steps 10/11:** Owner authorizes Stage D next while
+  leaving 9.3–9.6 pending; general step authorization need not be requested again.
+- [x] **Owner approval · step 11, retirement scope:** Owner authorizes removal
+  of the existing bridge; exact destructive commands remain a separate check.
+- [x] **Step 10.1 · inspection:** Complete read-only SSH/AWS/SSM, DNS, Nginx,
+  certificates, Docker/ports, capacity and old bridge baseline inspection.
+- [x] **Owner decision · step 10, resources:** Keep existing instance capacity;
+  ensure enough swap and monitor actual deployment/use. No RAM increase.
+- [x] **Owner decision · step 10, hostname:** Retire the old hostname; no alias.
+- [x] **Owner decision · step 10, script scope:** Generalize only file sync
+  and Docker Compose redeployment; one-time edge/host setup is acceptable.
+- [x] **Owner plan checkpoint · step 10:** Owner explicitly approved the
+  narrowed plan and instructed execution.
+- [x] **Step 10.2:** Implement the small parameterized sync/Compose command,
+  protect private state and replace hardcoded `deploy:bridge`.
+- [x] **Step 10.3:** Prepare the one-time private swap/DNS/Nginx/TLS/application
+  setup, renewal, backups and manual rollback commands.
+- [x] **Step 10.4:** Complete focused script/Compose/config checks and prepare
+  the real hosted acceptance path and exact operational change set.
+- [x] **Step 10:** Complete narrowed deployment preparation.
+- [x] **Owner execution policy · step 11:** Safe/additive operations are
+  authorized incrementally; no whole-batch review. Check results before moving on.
+- [x] **Owner Nginx checkpoint · step 11.2:** Owner confirmed the inline root
+  HTTP/TLS site installation/replacement and renewal setup. Original review: show actual root installation/
+  replacement commands and important snippets inline, then obtain confirmation.
+- [x] **Owner removal checkpoint · step 11.4:** Owner explicitly confirmed
+  the inline legacy stop/site-disable/renewal-retirement and exact DNS DELETE
+  commands after public acceptance and observation passed.
+- [x] **Step 11.1:** Verify/ensure active persistent swap and disk headroom;
+  capture performance baseline and begin monitoring without resizing.
+- [x] **Step 11.2 · additive DNS:** CREATE the two new A records only;
+  the change is INSYNC. Legacy DNS is unchanged.
+- [x] **Step 11.2 · source/config/build:** Upload committed source and private
+  configuration into the new project; validate real Compose and build its image.
+- [x] **Step 11.2 · identity startup:** New PostgreSQL/server/worker are healthy;
+  local issuer/application/group/invitation readiness passes. Public TLS login
+  and bridge startup wait for the Nginx checkpoint.
+- [x] **Step 11.2:** Complete one-time setup and deploy via sync/Compose;
+  verify a routine redeploy preserves identity/database/private state.
+- [x] **Step 11.3:** Pass real public browser/CLI/SDK/restart checks and
+  record performance through the post-deploy observation window.
+- [x] **Step 11.4:** Retire the old bridge/hostname, update first-party defaults
+  and verify the new URL with no compatibility alias.
+- [x] **Step 11.5 · recovery/renewal checks:** Protected server and off-host
+  backups, database archive parse, redaction, fixture cleanup and renewal
+  configuration are verified. No full restore/native acceptance is claimed.
+- [x] **Step 11.5:** Verify protected recovery inputs and hand off Stage E.
+- [x] **Step 11:** Complete monitored deployment and public-domain verification.
 
 **Stage E — User acceptance and invited release**
 
+- [x] **Step 12 · acceptance preparation:** One single-use, 24-hour owner
+  enrollment invitation is stored privately; no email sent or user account
+  created before redemption. New bridge URL and local-server/mobile migration
+  instructions are handed off. This is not a public cohort release.
 - [ ] **Human test · step 12, terminal:** Use an invited local Authentik account to log in from a server configured only with the demo bridge URL; confirm it registers.
 - [ ] **Human test · step 12, desktop:** Start login from the directly connected desktop and confirm that the local server registers under the same account without a separate terminal login.
 - [ ] **Human test · step 12, physical iOS:** Before connecting to a server, log in to the demo bridge, return via callback, see only owned servers, connect without a pairing code, then log out and back in.
@@ -1142,7 +1394,8 @@ are known. Each test stays open until the tester confirms its outcome.
 - Manual deployment usability: record the owner's step 9.2 walkthrough from
   undeployed resources and fresh deployment state, the guide revision, any
   assistance required, resolved usability issues and explicit acceptance.
-  Leave the requirement incomplete until the owner confirms the corrected flow.
+  Owner acceptance/checking of 9.2 is recorded in the December 3 request;
+  do not infer completion of 9.3–9.6 from that acceptance.
 - Authentication discovery requirements: an unconfigured production mobile
   build starts from its default bridge URL, reads the real public descriptor,
   offers global login before server selection, and keeps additional bridges
@@ -1178,10 +1431,23 @@ are known. Each test stays open until the tester confirms its outcome.
   expected CloudFront/instance outputs, passes health/capability/static-token
   registration/pairing/proxy E2E, exposes no secrets, and is removed using the
   explicitly approved test-only cleanup. Fargate and all other supported deployment paths pass real integration/E2E, with per-method evidence.
-- Ireland isolation requirement: pre/post evidence proves the existing bridge
-  DNS, public behavior, Nginx site, project, ports, and pairing state are
-  unchanged while the new demo hosts use separate resources.
-- Ireland demo requirement: the approved demo/auth hostnames provide valid
+- Narrow deployment-script requirement: verify actual SSH sync and Docker
+  Compose redeployment, protected environment/data paths and unchanged project
+  identity. `bridge.remote-auth.e2e` exercises the deployed real Authentik/
+  browser/CLI/SDK registration-to-proxy path after one-time edge setup. No
+  DNS/SSM/ACME framework is required to prove the simple script; recording
+  command tests alone are not hosted authentication acceptance.
+- Resource constraint: before/after inspection shows unchanged instance type,
+  adequate active/persistent swap and disk, plus recorded RAM/swap/CPU/iowait,
+  OOM/restart and response-time observations across build/startup, acceptance
+  and the observation window. Diagnose actual failures without assuming a
+  physical-RAM upgrade or treating swap allocation alone as performance proof.
+- Legacy retirement/isolation requirement: the confirmed scoped retirement
+  follows replacement acceptance; the old hostname is not an alias, first-party
+  defaults reach the new bridge and manual saved-URL changes are documented.
+  Manual rollback inputs remain available and unrelated workloads/configuration
+  are preserved.
+- Remote demo requirement: the approved demo/auth hostnames provide valid
   HTTPS/WSS, Authentik invitation/device login, account-filtered servers,
   pairing-disabled connection, restart/recovery, and wrong-account rejection.
 
@@ -1598,3 +1864,335 @@ are known. Each test stays open until the tester confirms its outcome.
   labelled separate-server alternative. Removed optional-profile wording
   from the current deployment and testing specifications and updated BRG-026.
   This is a documentation change; no deployment or runtime defaults were altered.
+
+### Stage D planning update — December 3, 2026
+
+The owner explicitly instructed checking 9.2, leaving 9.3–9.6 unchecked,
+starting Stage D, authorizing steps 10/11 and allowing legacy-bridge removal.
+The current plan returns to Draft only for this material Stage D revision;
+previously approved/completed work and notes remain recorded.
+
+Read-only inspection used the authorized SSH target and AWS identity plus
+an SSM `AWS-RunShellScript` payload containing only system/container/proxy
+metadata reads. It confirmed the capacity, live-service, DNS, Elastic IP and
+root-access facts recorded above. Public legacy health/capabilities passed
+normal curl and project-Python certificate validation. The system Python's
+stdlib CA lookup failed separately; no certificate validation was disabled.
+No DNS record, Nginx file, certificate, container, instance size or live
+application configuration was changed. The SSM inspection job itself is an
+administrative command record, not a deployment.
+
+The prior approved Stage D excerpt is preserved below for historical context;
+it is superseded by the generic design/order above, not an additional active
+sequence or a reinstated preservation/matrix gate:
+
+> **Stage D — Isolated Ireland production demo.** Prepare local templates in
+> parallel with steps 8–9. Do not deploy until all required matrix rows pass.
+>
+> 10. **Ireland isolated demo deployment preparation**
+>     - Add a parameterized remote deployment path for the committed
+>       Authentik/bridge Compose profile. Use independent demo values such as
+>       `/home/irelandsrv/crystal-bridge-demo`,
+>       Compose project `crystalbridgedemo`, bridge bind port `4001`, Authentik
+>       bind port `9001`, and separate private secrets/volumes/backups.
+>     - Add a separate Nginx site template and root-owned apply script that stage,
+>       back up, install, validate, reload, and restore on failure without
+>       modifying the existing `crystal-bridge.dynamicprogrammingsolutions.com`
+>       site.
+>     - Prepare Route 53 changes for the approved demo/auth hostnames to the
+>       existing Ireland public IP. Inspect current DNS/Nginx/cert/container/port
+>       state read-only before presenting exact mutation commands.
+>     - Use AWS Systems Manager `AWS-RunShellScript` against Ireland instance
+>       `i-0d675c4913029c747` in `eu-west-1` for root Nginx/certificate
+>       operations; do not rely on passwordless SSH sudo.
+>     - **Inspection checkpoint:** confirm the actual instance, DNS, SSM, disk
+>       and memory capacity, ports, projects/volumes, Nginx sites, certificates
+>       and original bridge baseline read-only under explicit permission. Treat
+>       historical IPs, instance IDs and example ports as inputs to verify.
+> 11. **Ireland deployment and production-domain verification**
+>     - **Production change checkpoint:** present the two DNS records, demo-only
+>       deployment, SSM root Nginx/certificate commands, validation, reload,
+>       backups, bounded rollback and external verification as one change set.
+>       Obtain explicit confirmation for the exact commands and effects.
+>     - After the required exact-command confirmation, create only the two new
+>       DNS records, deploy the isolated Compose project, and install/issue the
+>       two Nginx/TLS hosts.
+>     - Verify externally:
+>       - `https://authdemo.crystallattice.dev/-/health/live/`;
+>       - OIDC discovery, JWKS, device authorization, invitation flow, and
+>         ten-minute token settings;
+>       - `https://bridgedemo.crystallattice.dev/health`;
+>       - bridge capabilities/authentication descriptor and WSS upgrade;
+>       - account-authenticated server registration, owned-server discovery,
+>         pairing-disabled proxying, cross-account isolation, restart, log
+>         redaction, and backup/restore inputs.
+>     - Confirm the existing production bridge still reports its prior health,
+>       capabilities, DNS address, Nginx site, Compose project, and saved-pairing
+>       behavior.
+
+### Stage D scope correction — December 3, 2026
+
+The owner rejects the previous Draft's resize prerequisite, hostname alias
+and generalized host-administration design. Keep the existing instance, ensure
+enough swap, deploy and watch performance. Retire the old hostname. The only
+reusable deployment automation is source sync plus Docker Compose redeployment;
+Nginx/DNS/TLS and other host preparation may be one-time operations.
+
+The active design/order/checklist above now reflect that narrower request.
+The initial swap proposal is an additional separate 2 GiB file if the existing
+2 GiB baseline is unchanged, with persistence and disk checks; no swap or other
+remote state has been changed in this planning revision. The prior approved
+Stage D history and completed implementation evidence are retained. The plan
+remains Draft for review, with the supplied scope/resource/hostname decisions
+recorded as resolved rather than pending choices.
+
+- Stage D execution resumed after the owner explicitly approved the narrowed
+  plan. Scope/resource/hostname choices are resolved; concrete remote changes
+  still wait for the required exact-command confirmation.
+
+### Stage D preparation evidence and exact-command checkpoint
+
+After the owner approved the narrowed plan, implementation of 10.2–10.4
+completed locally. No production application, DNS, Nginx, certificate, swap
+or instance setting has been changed. Steps 11.1–11.5 remain unexecuted.
+
+- The public npm command now calls the generic remote-Docker deployer. Its
+  prepared-project mode syncs committed source into an owned source-only
+  directory, keeps private Compose files outside it, validates configuration,
+  builds before replacement and recreates only bridge with no dependency
+  restart. It rejects unknown arguments instead of deploying accidentally.
+- Six filesystem/script regressions use real temporary Git repositories and
+  rsync, a local SSH-command adapter, and recorded Docker/HTTP boundaries.
+  They prove stale-source removal/private-state retention, failed-build
+  behavior, ownership/private-path checks and unknown-argument rejection.
+  They are local script evidence, not actual SSH/hosted deployment E2E.
+- The mobile default now targets the new bridge. All 26 selected App bridge,
+  mobile auth and callback component tests pass, including fresh global login
+  before server selection. This does not claim signed-device acceptance.
+- Combined script/proxy/docs preparation checks: 28 passed (6 sync/Compose,
+  5 Authentik proxy and 17 docs preparation). ShellCheck, scoped strict SDK
+  TypeScript checking, Ruff and diff checks pass. The real local Compose
+  client renders the base and private override with four services, separate
+  loopback ports and writable identity mounts outside the synced source.
+- Candidate Nginx configuration passes target `nginx -t` using a seekable
+  memory file and the existing certificate paths solely for pre-issuance
+  syntax checking. The first stdin-only attempt parsed syntax but failed
+  because Nginx reread the exhausted stream; it was corrected. Neither check
+  installed/reloaded configuration or validated a not-yet-issued certificate.
+- `integration:bridge:remote-auth` is implemented/type-checked and reuses real
+  hosted admin/enrollment/PKCE, terminal login/persisted-credential CLI and
+  production SDK isolation/large-body checks. It runs a reviewed project-only
+  restart and refresh, then removes only its disposable Authentik fixtures.
+  The actual hosted run is not run pending deployment. An unsupported Vitest
+  `list` invocation accidentally reached its missing-config guard without
+  network calls and was stopped; use the documented `run` script, not `list`,
+  with this installed Vitest version. Do not count that attempt as acceptance.
+- User/developer docs and BRG-027 record prepared-mode preview status and
+  pending hosted evidence. No broad host-administration framework was added.
+
+Private, ignored review artifacts are under `.crystal/bridge-demo-deploy/`:
+`REVIEW.md`, target/runtime settings, private Compose override, DNS changes,
+root phase shell files and matching SSM payload JSON, setup/acceptance/backup/
+observation/retirement/rollback invocations. Secrets are generated once and
+kept mode 0600 under a 0700 directory; they are not in ordinary output or SSM
+payloads. Before proceeding, obtain exact-command confirmation of the reviewed
+batch as required by the sensitive-server instructions. General step-10/11
+and legacy-retirement permission must not be requested again.
+
+The batch retains current RAM/instance type, adds a separate 2 GiB swapfile
+if needed, creates only the two demo DNS/TLS sites, starts the independent
+project, exercises normal redeployment and real hosted acceptance, records
+approximately 30 minutes of post-deployment performance, and only then retires
+the old container/hostname. The stopped legacy container/image/source and
+certificate remain as bounded rollback inputs; no alias is created. Backups
+include private configuration/media and a parse-checked PostgreSQL dump;
+parse-checking does not prove a full database restore. Rollback retains all
+identity data and extra swap and never forces swapoff or resizes/reboots the
+shared host. Full Stage E native/social acceptance and 9.3–9.6 remain pending.
+
+### Incremental execution clarification — December 4, 2026
+
+The owner rejects reviewing/running the whole prepared command batch. Perform
+approved safe additions incrementally and observe each outcome. Additional
+confirmation is needed just before potentially destructive work: removing the
+legacy deployment/domain and installing/replacing Nginx configuration with
+root. Show the relevant commands and important snippets in the user-facing
+message, not only file links. This clarification supersedes earlier batch-review
+wording; scope and the narrowed plan remain approved.
+
+The private one-shot apply wrapper is disabled. Runtime preparation is split
+from Nginx setup so swap/backups/new directories can proceed without touching
+live edge configuration. Root Nginx and final removal remain separate pending
+checkpoints. Existing instance size, unrelated services and active swap are
+preserved.
+
+- December 4 incremental execution: fresh read-only baseline confirmed the
+  original instance size and healthy legacy bridge. The safe runtime-only
+  phase added a separate 2 GiB swapfile (approximately 4 GiB total, about
+  2.8 GiB initially free), persisted it without disabling original swap, and
+  created private backups/new project directories. Existing Nginx validation
+  passed and no edge configuration was installed/reloaded. Root disk had
+  approximately 8.6 GiB free afterward. Source/private configuration upload
+  and real remote Compose validation succeeded; bridge image build is running
+  with read-only performance observation. The legacy bridge remains running.
+
+- December 4 safe phase completed: the bridge image built successfully under
+  performance observation. Only the new demo A records were created and are
+  INSYNC; the legacy A record is untouched. The three new identity/database
+  containers started in the independent project. Initial migrations/bootstrap
+  temporarily reported unhealthy and one local readiness request timed out;
+  they subsequently became healthy without restart or configuration changes.
+  Local discovery and managed application/group/invitation API checks pass.
+  The application inventory check uses `superuser_full_list=true` because
+  ordinary app listing applies access policy even to the administrator.
+- No OOM kills occurred during preparation. Around 2 GiB swap remains free;
+  the old bridge stayed healthy (observed local response times about 4–20 ms).
+  Its Nginx configuration checksum remains unchanged and no new active Nginx
+  site has been installed. The new bridge image is ready, but public TLS login
+  and the full hosted E2E are not yet run. Preparation metrics are retained
+  privately; resume observation for public activation and acceptance.
+- Next checkpoint is only root Nginx installation/replacement, with commands
+  and important snippets shown inline as requested. Do not ask for removal
+  confirmation until the new deployment passes; do not resurrect the disabled
+  one-shot apply batch.
+
+- December 4: owner explicitly confirmed the Nginx-only HTTP bootstrap,
+  certificate/HTTPS activation and renewal-hook commands shown inline. This
+  does not authorize legacy deployment/domain removal; that checkpoint stays
+  pending until the new deployment and observation pass.
+
+### Public activation and hosted acceptance — December 4, 2026
+
+- The owner confirmed the inline Nginx-only commands. HTTP bootstrap validation
+  and reload passed; Certbot issued the two-name certificate, expiring March 4,
+  2027; final HTTPS validation/reload and scoped renewal-hook installation
+  passed. The old bridge's site checksum remains unchanged. Nginx reported a
+  nonfatal protocol-options warning on an existing cloud virtual host; public
+  routes and the existing bridge continued working. No unrelated site was
+  edited and no whole-host restart occurred.
+- Authentik public health, HTTPS issuer/discovery/endpoints and JWKS pass normal
+  certificate validation. The new bridge starts healthy, advertises OIDC with
+  pairing disabled and the intended public client. The actual documented
+  `npm run deploy:bridge` path completed real SSH/rsync/Compose redeployment
+  against it; identity state/private files persist outside the synced source.
+- Gated `integration:bridge:remote-auth` collected and passed its one actual
+  test in 207.122 seconds, exiting zero. It exercised real browser admin and
+  invitation enrollment, direct creation/registration approval, PKCE grants,
+  real terminal device login, saved-credential CLI registration, production
+  SDK owner-only discovery/proxying, 2 MiB upload/concurrent downloads, scoped
+  project restart and token refresh. This is hosted application acceptance,
+  not native OS callback/UI acceptance or automated infrastructure provisioning.
+- Independent API checks confirm cleanup of the three disposable users, one
+  invitation, one registration flow and its write stage. Known bootstrap and
+  current fixture credential values have zero exact matches in the new bridge/
+  identity Docker logs. New Nginx access logs contain zero credential-query
+  matches. No real user account, existing deployment or domain was removed.
+- The first backup command returned successfully but artifact inspection
+  exposed that Docker exec consumed the remaining Bash stdin: configuration
+  and the database dump existed, but the file archive was missing. The dump
+  now reads stdin from /dev/null. A second run completed the dump parse check,
+  configuration copy and identity-files archive; all four files are nonempty
+  and mode 0600 under the protected backup directory. Full database restore is
+  not claimed. The incomplete first snapshot is retained privately as such.
+- Existing Certbot renewal timer is active; the selected webroot renewal
+  configuration and conditional reload hook are verified. The legacy
+  certificate SAN contains only the legacy hostname, so disabling its renewal
+  later will not affect another hostname. Its key/certificate and stopped
+  container/image/source remain intended rollback inputs.
+- Post-acceptance performance observation is in progress. Do not mark 11.3
+  complete or retire the old deployment before the observation result and
+  separate inline destructive-operation confirmation. All 9.3–9.6 checkboxes
+  remain pending, as do the native/social/provider-owner checkpoints.
+
+### Observation complete; legacy retirement awaits confirmation
+
+- The first long-running local collector ended without its summary; its raw
+  samples were retained. Two shorter successful bounded runs completed the
+  evidence rather than counting the interrupted command as a passing check.
+  The combined dataset has 60 samples and 31.84 minutes of measured intervals
+  across 41.98 elapsed minutes, including a 608-second logging gap. The gap is
+  explicit; this is sampled operational observation, not continuous uptime or
+  aggregate-memory profiling. Cumulative OOM/restart/start-time checks also
+  cover the interval.
+- No health/probe failures or OOM kills were recorded. Minimum available RAM
+  was 243 MiB; minimum free swap 1,977 MiB. Maximum sampled public health times
+  were 1.526 s (Auth), 0.880 s (new bridge), 1.084 s (legacy). Every sample has
+  all four new services healthy, no OOM state, and unchanged restart/start
+  identity; unrelated running workloads retain their start identities.
+- EC2 remains running as t3a.small with the original Elastic IP. The legacy
+  site checksum and DNS A record remain unchanged, and it still reports two
+  active registrations. The new bridge is healthy with no remaining fixture
+  registrations. Public docs/specifications now record the real prepared-mode
+  deployment and automated hosted evidence rather than preview status.
+- Protected server backups are complete and mode-checked; an additional
+  private off-host copy of database, configuration and identity files is
+  format-checked locally. The first partial server snapshot is explicitly
+  flagged INCOMPLETE, not removed. Credentials were not printed or passed
+  through SSM payloads.
+- The legacy Nginx file's map variable has no references outside that file,
+  and the legacy certificate covers only its own hostname. Retirement can
+  target only its container, enabled-site symlink, renewal configuration and
+  exact DNS A record. Existing source/image/certificate and the stopped
+  container remain bounded rollback inputs; no alias is planned.
+- Ask the owner immediately before that destructive retirement, showing the
+  actual root commands and full DNS DELETE data inline. Do not execute it
+  under the earlier Nginx-only confirmation. After confirmation and verification,
+  finish 11.4/11.5 and hand off regular-user desktop/device acceptance in 12.
+  Steps 9.3–9.6 and all remaining native/social/release gates stay unchecked.
+
+- December 4: owner explicitly confirmed the inline legacy-only retirement
+  commands. Fresh preflight confirms new bridge/Auth health, unchanged exact
+  legacy DNS data and the guarded root payload before execution.
+
+### Stage D verified handoff — December 4, 2026
+
+- The owner explicitly confirmed the inline legacy-only destructive commands.
+  Fresh preflight matched the exact A record and guarded root payload. The
+  legacy container is stopped, its enabled Nginx site is removed and its
+  renewal configuration is backed up/disabled. Nginx validates and reloads;
+  the original source/image/certificate and stopped container remain available
+  for bounded rollback. No compatibility alias is configured.
+- The exact legacy A record DELETE reached INSYNC and Route 53 returns no
+  record for that hostname. The new bridge and identity HTTPS health and
+  authentication descriptor pass after retirement. All four new services are
+  healthy; the other 19 running containers preserve their start identities.
+  Kernel OOM count remains zero, instance type/RAM is unchanged, and roughly
+  2 GiB swap remains free. No unrelated service or domain was removed.
+- Steps 11.4/11.5/11 and Stage D are complete. Native terminal/desktop/device
+  human acceptance is next, then social-provider ownership/configuration and
+  invited-release gates. Steps 9.3–9.6 remain unchecked and required later.
+- One owner-only acceptance invitation is created for the managed enrollment
+  flow, single-use with explicit 24-hour expiry, and saved mode 0600 as
+  `.crystal/bridge-demo-deploy/owner-invitation.txt`. No URL/token appears in
+  this task or ordinary output and no email was sent. The owner chooses their
+  own regular credentials on redemption and receives `bridge-users` through
+  the managed flow. Do not treat this as approval to send cohort invitations.
+- Pinned API schema facts for later administration work: invitation `name` is
+  slug-validated; use `expires` for an explicit timestamp. The legacy `expiring`
+  field is absent from the creation schema. Preliminary schema/name validation
+  attempts were rejected before creation; the successful invitation uses only
+  supported fields. The user manual now gives a valid example name.
+- Handoff: open the private invitation in a private browser window. Configure
+  the local server with the new bridge WebSocket URL and update any old project
+  profile override. Desktop can initiate login through that local server.
+  On the current mobile build, add the new bridge explicitly, log into the
+  same regular account before selecting a server, and confirm owned-server
+  connection and logout/relogin. Current source defaults to the new hostname;
+  existing saved URLs are not rewritten automatically. Keep actual human
+  checkboxes incomplete until the owner reports acceptance.
+
+- December 4 owner feedback after the desktop/iOS acceptance handoff: "It works
+  well." Record this as positive human confirmation of the deployed login flow.
+  The message does not enumerate device-specific variants or logout/relogin,
+  so do not infer Android/social or every granular scenario from it. The owner
+  next asks how routine deployment works from the current repository; explain
+  the private target settings, committed-source boundary, SSH/Compose bridge-only
+  redeploy and separate one-time host/identity administration.
+
+- Routine deployment now loads `.crystal/bridge-deploy.env` from the checkout
+  automatically through `npm run deploy:bridge`. The generic settings example
+  and user guide describe setup. The current checkout has an ignored local
+  file for the deployed bridge. Local npm/SSH-adapter regression tests verify
+  automatic loading and that absent settings or a missing target stop the
+  command before connecting, even with an inherited SSH target. No live
+  redeploy was made for this configuration-loading change.

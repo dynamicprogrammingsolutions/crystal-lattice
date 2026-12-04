@@ -5,10 +5,22 @@ usage() {
   cat <<'USAGE'
 Deploy the Bridge service to a remote single-node Docker host.
 
+Use npm run deploy:bridge to load .crystal/bridge-deploy.env from the checkout.
+Direct invocations can also supply settings through the environment.
+
 Required environment:
   BRIDGE_REMOTE             SSH target, for example user@example-host
   BRIDGE_PUBLIC_URL         Public HTTP origin, for example https://bridge.example.com
-  BRIDGE_TOKEN_SECRET       Stable pairing-token signing secret
+  BRIDGE_TOKEN_SECRET       Stable pairing-token signing secret (legacy setup)
+
+For an already configured Compose project, set BRIDGE_REMOTE_ENV_FILE instead
+of BRIDGE_TOKEN_SECRET. This mode syncs committed source and redeploys only bridge:
+  BRIDGE_REMOTE_DIR         Absolute dedicated source-only destination
+  BRIDGE_COMPOSE_PROJECT    Existing Compose project identity
+  BRIDGE_REMOTE_ENV_FILE    Absolute private environment file outside source
+  BRIDGE_COMPOSE_FILE       Relative file (default: deploy/authentik/compose.yml)
+  BRIDGE_COMPOSE_OVERRIDE   Optional absolute private Compose override
+The remote host needs the Docker Compose plugin with up --wait support.
 
 Optional environment:
   BRIDGE_REMOTE_DIR                    Remote directory (default: bridge-elixir)
@@ -36,9 +48,40 @@ Example:
 USAGE
 }
 
+use_local_config=0
+if [[ "${1:-}" == "--local-config" ]]; then
+  use_local_config=1
+  shift
+fi
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   usage
   exit 0
+fi
+if [[ $# -gt 0 ]]; then
+  echo 'Unknown arguments. Use --help for deployment settings.' >&2
+  exit 2
+fi
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+if [[ "$use_local_config" == 1 ]]; then
+  config="$repo_root/.crystal/bridge-deploy.env"
+  if [[ ! -f "$config" ]]; then
+    echo 'Missing .crystal/bridge-deploy.env. Copy bridge-elixir/deploy/remote-docker/configured.env.example there and configure your SSH target and Compose paths.' >&2
+    exit 2
+  fi
+  unset BRIDGE_REMOTE
+  set -a
+  # shellcheck source=/dev/null
+  source "$config"
+  set +a
+  if [[ -z "${BRIDGE_REMOTE:-}" ]]; then
+    echo 'Set BRIDGE_REMOTE in .crystal/bridge-deploy.env before deploying.' >&2
+    exit 2
+  fi
+fi
+
+if [[ -n "${BRIDGE_REMOTE_ENV_FILE:-}" ]]; then
+  exec bash "$(dirname "${BASH_SOURCE[0]}")/sync-compose.sh"
 fi
 
 require_env() {
@@ -64,7 +107,6 @@ write_dotenv() {
   printf "%s='%s'\n" "$name" "$value"
 }
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 bridge_dir="${repo_root}/bridge-elixir"
 
 require_env BRIDGE_REMOTE
@@ -99,10 +141,10 @@ if [[ -z "$websocket_url" ]]; then
   websocket_url="${websocket_url/https:/wss:}"
 fi
 
-ssh_extra=()
+ssh_cmd=(ssh)
 if [[ -n "${SSH_OPTS:-}" ]]; then
   # shellcheck disable=SC2206
-  ssh_extra=(${SSH_OPTS})
+  ssh_cmd+=(${SSH_OPTS})
 fi
 
 rsync_extra=()
@@ -151,7 +193,7 @@ umask 077
 
 # The quoted remote path is intentionally expanded before ssh.
 # shellcheck disable=SC2029
-ssh "${ssh_extra[@]}" "$remote" \
+"${ssh_cmd[@]}" "$remote" \
   "set -eu; mkdir -p $(quote "${remote_dir}")/.deploy; chmod 700 $(quote "${remote_dir}")/.deploy"
 
 rsync_args=(-az)
@@ -216,7 +258,7 @@ fi
 
 # The assembled command contains only values quoted by quote().
 # shellcheck disable=SC2029
-ssh "${ssh_extra[@]}" "$remote" "$remote_command"
+"${ssh_cmd[@]}" "$remote" "$remote_command"
 
 curl -fsS "${public_url}/health" >/dev/null
 public_capabilities="$(curl -fsS "${public_url}/bridge/v1/capabilities")"

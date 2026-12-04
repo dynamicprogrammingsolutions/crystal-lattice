@@ -211,6 +211,17 @@ not imply autoscaling or independent failure domains for identity and relay.
 
 ## Operating guides
 
+The prepared-project mode in `deploy/remote-docker/deploy.sh` selects an
+existing private Compose environment/override outside a dedicated synced
+source directory. It uploads committed source and builds/redeploys only the
+bridge service with the Compose plugin, preserving the configured project,
+identity services and persistent data. It requires no general DNS, root-access,
+TLS or host-management framework; those are one-time operator prerequisites.
+Source ownership checks and build-before-replacement behavior have local
+script coverage. The documented npm command has also run through real SSH,
+rsync and Compose, followed by public Authentik browser/terminal/SDK acceptance
+and a project-only restart with persisted credentials.
+
 User setup and cleanup procedures are in the [single-host EC2 guide](../../../../bridge-elixir/docs/ec2-single-host.md),
 [two-host EC2 guide](../../../../bridge-elixir/docs/ec2-bridge-with-user-login.md)
 and [Authentik guide](../../../../bridge-elixir/docs/authentik-deployment.md).

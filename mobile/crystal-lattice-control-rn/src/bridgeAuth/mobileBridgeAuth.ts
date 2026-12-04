@@ -7,7 +7,7 @@ import {
 } from "@crystal-lattice/frontend-sdk";
 
 export const DEFAULT_BRIDGE_URL =
-  "https://crystal-bridge.dynamicprogrammingsolutions.com";
+  "https://bridgedemo.crystallattice.dev";
 
 interface StoredBridgeCredential {
   accessToken: string;
