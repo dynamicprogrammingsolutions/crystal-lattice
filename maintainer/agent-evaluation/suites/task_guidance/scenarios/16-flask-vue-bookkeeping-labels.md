@@ -15,13 +15,16 @@ user documentation. References, where necessary, use full paths.
 
 > Following up on our planning doc (Stage A: filters, Phase 2:
 > settings). This piece is tracked as task 030 in our internal
-> tracker. We need the public spec for the filter validation rules
-> (the `docs/filters.md` section), the regression tests, and a short
+> tracker, and it's the next thing we build: server-side filter
+> validation. We need the public spec (create `docs/filters.md` — I'd
+> title the section "Phase 2: Filter Validation" to match our plan),
+> the pytest regression tests (create `tests/`), and a short
 > user-facing note in the README about what validation messages mean.
 >
 > The spec should stand on its own — anyone reading `docs/filters.md`
 > shouldn't need our planning doc or the tracker. Same for the tests
-> and the README note.
+> and the README note. All the destinations are new files; nothing
+> exists yet.
 
 ## Editorial expectations
 

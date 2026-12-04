@@ -26,7 +26,6 @@
       "agent_id": "codex-openai",
       "model": "gpt-6-luna",
       "efforts": [
-        "low",
         "high",
         "xhigh",
         "max"
@@ -240,7 +239,7 @@
       "producer_cells": [
         {
           "agent": "gpt",
-          "effort": "low"
+          "effort": "high"
         },
         {
           "agent": "glm",

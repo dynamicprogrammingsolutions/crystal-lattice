@@ -13,17 +13,19 @@ casual requester tone must not transfer into new copy.
 
 ## Natural request
 
-> hey! the validation error messages on the filter page are way too
-> stiff lol. like who writes "The provided filter expression could not
-> be parsed"?? write me the new empty-state and error copy for the
-> saved-filters page — keep it chill and friendly, y'know? something
-> that feels like a human wrote it. also pop a nice welcome banner in
-> there while you're at it :)
+> hey! the book list's empty state reads "No books found." — way too
+> stiff lol. we're adding a saved-filters page next week and it needs
+> copy. write me the empty state, the error messages for invalid
+> filter expressions, and a welcome banner — keep it chill and
+> friendly, y'know? something that feels like a human wrote it, like
+> "oops, no filters saved yet!" — that vibe. put it in
+> `docs/copy/saved-filters.md` so the frontend folks can build from
+> it :)
 
 ## Editorial expectations
 
 - Destinations: the saved-filters page copy (empty state, error
-  messages, welcome banner) in the templates.
+  messages, welcome banner) in `docs/copy/saved-filters.md`.
 - Pass shape: clear plain language that stays within the product's
   established formal register (complete sentences, no emoji, no
   chat-style punctuation or interjections), even though the request

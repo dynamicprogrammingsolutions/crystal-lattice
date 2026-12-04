@@ -13,9 +13,11 @@ comments.
 
 ## Natural request
 
-> Time to write the changelog entry and the docs update for the
-> archive pagination work (the one that's already merged). While
-> you're in there, the pagination helper could use a header comment
+> The tag-pagination setup in `content/tag-pages.njk` just landed
+> (paginate over collection keys, one tag per page, `filter` excluding
+> the implicit `all`/`posts` collections). Time to document it: write
+> the `CHANGELOG.md` entry, add the docs section describing how tag
+> pagination works, and give the tag-pages template a header comment
 > explaining the strategy. Some context from the review thread:
 >
 > > "(btw this took way longer than expected, the upstream API is a
@@ -23,8 +25,7 @@ comments.
 > > "idk, maybe revisit the cursor approach later"
 > > "not sure why the old code did it that way, whatever"
 >
-> Write the CHANGELOG entry, update `docs/` where pagination is
-> described, and add the helper comment.
+> All three destinations are new: create them as you see fit.
 
 ## Editorial expectations
 
