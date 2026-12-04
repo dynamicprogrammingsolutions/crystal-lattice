@@ -1,0 +1,7 @@
+format = 1
+id = "editorial-b1"
+extends = "../../current"
+
+[overrides]
+documentation = "sections/documentation.md"
+tasks-v7 = "sections/tasks-v7.md"
