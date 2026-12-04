@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 REPO_RUN_SCRIPT = ROOT / "scripts" / "repo_run.py"
 PACKAGE_JSON = ROOT / "package.json"
 TASKS_JSON = ROOT / ".vscode" / "tasks.json"
+RELEASES_DOC = ROOT / "docs" / "development" / "releases.md"
 
 REPO_RUN_PREFIX = "python scripts/repo_run.py "
 
@@ -21,7 +22,9 @@ WRAPPED_SCRIPTS = {
     "test:examples",
     "test:cli:source-install",
     "test:cli:archive",
+    "test:cli:agent-access",
     "test:cli:default-install",
+    "test:cli:powershell-install",
     "test:core:integration",
     "test:application:integration",
     "test:ollama",
@@ -39,6 +42,7 @@ WRAPPED_SCRIPTS = {
     "test:plugins:claude",
     "test:plugins:web-fetch-shared",
     "test:plugins:tool-compat-shared",
+    "test:ios:embedded-runtime:bundle",
     "test:ios:embedded-providers:bundle",
     "test:ios:embedded-providers:bundle:api",
     "test:ios:embedded-providers:detox:api",
@@ -248,6 +252,10 @@ def test_cli_distribution_scripts_use_the_isolated_runner():
         scripts["test:cli:default-install"] == "python scripts/repo_run.py python "
         "application/python/scripts/run_distribution_smoke.py default-install"
     )
+    assert (
+        scripts["test:cli:powershell-install"] == "python scripts/repo_run.py python "
+        "application/python/scripts/run_distribution_smoke.py powershell-install"
+    )
 
 
 def test_cli_build_and_install_scripts_are_scoped_and_do_not_use_nox():
@@ -325,7 +333,7 @@ def test_plugin_suite_scripts_run_through_repo_run():
         scripts["test:plugins:openai-responses:integration"]
         == "python scripts/repo_run.py pytest plugins/openai_responses/tests"
         ' -m "integration and not api and not slow_integration'
-        ' and not manual_integration" -q'
+        ' and not saved_credentials" -q'
     )
     assert (
         scripts["install:plugins"] == "python scripts/repo_run.py python -m pip install"
@@ -370,3 +378,41 @@ def test_vscode_tasks_reference_valid_scripts():
     dev_server_tasks = [task for task in tasks if task["script"] == "server:dev"]
     assert len(dev_server_tasks) == 1
     assert dev_server_tasks[0]["label"] == "Server: Dev"
+
+
+def test_vscode_tasks_cover_release_entry_points():
+    tasks = json.loads(TASKS_JSON.read_text(encoding="utf-8"))["tasks"]
+    task_scripts = {task["script"] for task in tasks}
+
+    expected_release_scripts = {
+        "release:cli:version:bump-patch",
+        "release:cli:plan",
+        "release:cli:gate",
+        "release:cli",
+        "release:cli:smoke",
+        "desktop:macos:release:verify",
+        "desktop:macos:release:build",
+        "desktop:macos:build",
+        "desktop:macos:release:candidate:start",
+        "desktop:macos:release:publish:start",
+        "desktop:macos:release:watch",
+        "mobile:ios:release:verify",
+        "mobile:ios:release:build",
+        "mobile:ios:release:testflight",
+        "mobile:ios:testflight:build:start",
+        "mobile:ios:testflight:start",
+        "mobile:ios:testflight:watch",
+    }
+
+    assert expected_release_scripts <= task_scripts
+
+
+def test_release_quick_reference_lists_vscode_release_tasks():
+    tasks = json.loads(TASKS_JSON.read_text(encoding="utf-8"))["tasks"]
+    release_tasks = [task for task in tasks if task["label"].startswith("Release:")]
+    release_docs = RELEASES_DOC.read_text(encoding="utf-8")
+
+    assert release_tasks
+    for task in release_tasks:
+        assert f"`{task['label']}`" in release_docs
+        assert f"npm run {task['script']}" in release_docs

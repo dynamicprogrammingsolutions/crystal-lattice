@@ -128,6 +128,14 @@ export async function startBackendServer(options: {
   startupTimeoutMs?: number;
   sessionSaveDelayMs?: number;
   checkpointDelayMs?: number;
+  bridge?: {
+    url: string;
+    serverId: string;
+    displayName?: string;
+    httpTimeoutSeconds?: number;
+    accessToken?: string;
+    serverToken?: string;
+  };
   eventStoreOptions?: {
     maxEventsGlobal?: number;
     maxEventAgeSeconds?: number;
@@ -178,16 +186,28 @@ export async function startBackendServer(options: {
   if (options.enableTestControl) {
     args.push('--enable-test-control');
   }
+  if (options.bridge) {
+    args.push('--bridge-url', options.bridge.url);
+    args.push('--bridge-server-id', options.bridge.serverId);
+    if (options.bridge.displayName) {
+      args.push('--bridge-display-name', options.bridge.displayName);
+    }
+    if (typeof options.bridge.httpTimeoutSeconds === 'number') {
+      args.push('--bridge-http-timeout-seconds', String(options.bridge.httpTimeoutSeconds));
+    }
+    if (options.bridge.accessToken) {
+      args.push('--bridge-access-token', options.bridge.accessToken);
+    }
+    if (options.bridge.serverToken) {
+      args.push('--bridge-server-token', options.bridge.serverToken);
+    }
+  }
 
   const child = spawn(python, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd: options.cwd,
     env: {
       ...process.env,
-	      SERVER_HOST: '127.0.0.1',
-	      SERVER_PORT: String(port),
-	      PORT: String(port),
-	      BRIDGE_LOCAL_HTTP_BASE: baseUrl,
       ...(options.env || {}),
       REPO_ROOT: repoRoot,
       BUILTIN_PLUGINS: path.join(repoRoot, 'plugins'),
@@ -255,13 +275,15 @@ export async function startBackendServer(options: {
  * instead of the custom runner script.  This exercises the full CLI startup
  * path: profile resolution, startup summary, bridge registration, etc.
  *
- * The caller provides the bridge URL.  The CLI is launched with
- * --server --no-tty --enable-bridge --bridge-url <url>.
+ * Start with --server --no-tty --enable-bridge. The workspace configuration
+ * supplies the bridge URL unless the caller provides an explicit override.
  */
 export async function startBackendViaCLI(options: {
-  bridgeUrl: string;
+  bridgeUrl?: string;
+  workspace?: string;
   serverId?: string;
   displayName?: string;
+  config?: Record<string, unknown>;
   port?: number;
   startupTimeoutMs?: number;
 }): Promise<StartedServer> {
@@ -270,12 +292,14 @@ export async function startBackendViaCLI(options: {
   const baseUrl = `http://127.0.0.1:${port}`;
 
   // Create a temp workspace for the CLI.
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cl-cli-bridge-e2e-'));
-  const workspace = path.join(tmpRoot, 'workspace');
+  const workspace = options.workspace ?? fs.mkdtempSync(path.join(os.tmpdir(), 'cl-cli-bridge-e2e-'));
   fs.mkdirSync(workspace, { recursive: true });
   fs.mkdirSync(path.join(workspace, '.crystal'), { recursive: true });
   const sessionsRoot = path.join(workspace, '.crystal', 'sessions');
   const configPath = path.join(workspace, '.crystal', 'config.json');
+  if (options.config) {
+    fs.writeFileSync(configPath, JSON.stringify(options.config, null, 2), 'utf8');
+  }
 
   const repoVenvPython = path.join(repoRoot, '.venv', 'bin', 'python');
   const python = process.env.PYTHON || (fs.existsSync(repoVenvPython) ? repoVenvPython : 'python');
@@ -288,8 +312,10 @@ export async function startBackendViaCLI(options: {
     '--host', '127.0.0.1',
     '--port', String(port),
     '--enable-bridge',
-    '--bridge-url', options.bridgeUrl,
   ];
+  if (options.bridgeUrl) {
+    cliArgs.push('--bridge-url', options.bridgeUrl);
+  }
   if (options.serverId) {
     cliArgs.push('--bridge-server-id', options.serverId);
   }

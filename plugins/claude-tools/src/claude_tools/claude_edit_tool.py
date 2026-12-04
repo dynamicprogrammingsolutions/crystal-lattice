@@ -107,7 +107,6 @@ def _tool_result_block(
     content: str,
     *,
     is_error: bool = False,
-    cache_control: bool = True,
 ) -> Dict[str, Any]:
     block: Dict[str, Any] = {
         "type": "tool_result",
@@ -116,8 +115,6 @@ def _tool_result_block(
     }
     if is_error:
         block["is_error"] = True
-    if cache_control:
-        block["cache_control"] = {"type": "ephemeral"}
     return block
 
 
@@ -157,7 +154,6 @@ class ClaudeEditTool(ToolPlugin):
         message: str,
         success: bool,
         path: str,
-        cache_control: bool = True,
     ) -> Dict[str, Any]:
         return {
             "success": success,
@@ -166,7 +162,6 @@ class ClaudeEditTool(ToolPlugin):
                     tool_use_id,
                     message,
                     is_error=not success,
-                    cache_control=cache_control,
                 )
             ],
             "text": message,
@@ -179,14 +174,12 @@ class ClaudeEditTool(ToolPlugin):
         message: str,
         *,
         path: str,
-        cache_control: bool = True,
     ) -> Dict[str, Any]:
         return self._result(
             tool_use_id=tool_use_id,
             message=message,
             success=False,
             path=path,
-            cache_control=cache_control,
         )
 
     def execute_tool(

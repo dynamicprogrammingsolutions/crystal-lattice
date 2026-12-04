@@ -17,6 +17,10 @@
 @property(nonatomic, strong) NSPopover *applicationActionDialogPopover;
 @property(nonatomic, strong) NSPopover *closingApplicationActionDialogPopover;
 @property(nonatomic, strong) NSPopover *actionsPopover;
+@property(nonatomic, strong) NSPopover *closingActionsPopover;
+@property(nonatomic, copy) NSDictionary *pendingReactWindowParams;
+@property(nonatomic, copy) NSString *actionsPopoverMenuId;
+@property(nonatomic, assign) CGFloat actionsPopoverMaxHeight;
 @property(nonatomic, strong) NSPopover *messageLimitPopover;
 
 @property(nonatomic, assign) BOOL suppressApplicationActionDialogPopoverCancel;
@@ -704,7 +708,7 @@ RCT_EXPORT_METHOD(openAgentPicker : (NSDictionary *)params)
           [[RCTRootView alloc] initWithBridge:self.bridge moduleName:@"AgentPickerWindow" initialProperties:initialProps];
     }
 
-    NSRect frame = NSMakeRect(0, 0, 460, 380);
+    NSRect frame = NSMakeRect(0, 0, 900, 620);
     NSWindow *window = [[NSWindow alloc] initWithContentRect:frame
                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                                                      backing:NSBackingStoreBuffered
@@ -714,6 +718,7 @@ RCT_EXPORT_METHOD(openAgentPicker : (NSDictionary *)params)
       title = params[@"title"];
     }
     window.title = title ?: @"New Session";
+    window.minSize = NSMakeSize(720, 480);
     rootView.frame = frame;
     rootView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     window.contentView = rootView;
@@ -902,6 +907,18 @@ RCT_EXPORT_METHOD(openReactWindow : (NSDictionary *)params)
       return;
     }
 
+    if (self.closingActionsPopover != nil) {
+      self.pendingReactWindowParams = [params copy];
+      return;
+    }
+    if (self.actionsPopover != nil) {
+      self.pendingReactWindowParams = [params copy];
+      self.closingActionsPopover = self.actionsPopover;
+      self.actionsPopover = nil;
+      [self.closingActionsPopover performClose:nil];
+      return;
+    }
+
     NSString *windowKey = (NSString *)params[@"windowKey"];
     NSString *moduleName = (NSString *)params[@"moduleName"];
 
@@ -914,6 +931,15 @@ RCT_EXPORT_METHOD(openReactWindow : (NSDictionary *)params)
     NSDictionary *initialProps = @{};
     if ([params[@"initialProps"] isKindOfClass:[NSDictionary class]]) {
       initialProps = (NSDictionary *)params[@"initialProps"];
+    }
+    NSDictionary *captureEnvironment = [NSProcessInfo processInfo].environment;
+    NSString *captureAppearance = captureEnvironment[@"CLC_WEBSITE_VISUAL_THEME"];
+    BOOL captureWindow = [captureEnvironment[@"CLC_ENABLE_WEBSITE_VISUAL_HARNESS"] isEqualToString:@"1"]
+        && ([captureAppearance isEqualToString:@"light"] || [captureAppearance isEqualToString:@"dark"]);
+    if (captureWindow) {
+      NSMutableDictionary *captureProps = [initialProps mutableCopy];
+      captureProps[@"captureAppearance"] = captureAppearance;
+      initialProps = captureProps;
     }
 
     NSView *rootView = nil;
@@ -943,6 +969,11 @@ RCT_EXPORT_METHOD(openReactWindow : (NSDictionary *)params)
     if ([params[@"height"] respondsToSelector:@selector(doubleValue)]) {
       height = (CGFloat)[params[@"height"] doubleValue];
     }
+    if (captureWindow && [moduleName isEqualToString:@"ActionDisplayWindow"]
+        && [captureEnvironment[@"CLC_WEBSITE_VISUAL_REPORT_COMPACT"] isEqualToString:@"1"]) {
+      width = 360;
+      height = 850;
+    }
     NSRect frame = NSMakeRect(0, 0, width, height);
     NSWindow *window = [[NSWindow alloc] initWithContentRect:frame
                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
@@ -954,6 +985,10 @@ RCT_EXPORT_METHOD(openReactWindow : (NSDictionary *)params)
       title = (NSString *)params[@"title"];
     }
     window.title = title ?: moduleName;
+    if (captureWindow) {
+      window.appearance = [NSAppearance appearanceNamed:[captureAppearance isEqualToString:@"dark"]
+          ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    }
     window.accessibilityIdentifier = [NSString stringWithFormat:@"%@Window", windowKey];
     window.accessibilityLabel = windowKey;
     rootView.frame = frame;
@@ -1102,9 +1137,13 @@ RCT_EXPORT_METHOD(closeApplicationActionDialogWindow)
 RCT_EXPORT_METHOD(toggleActionsPopover : (NSDictionary *)params)
 {
   dispatch_async(dispatch_get_main_queue(), ^{
+    if (self.closingActionsPopover != nil) {
+      return;
+    }
     if (self.actionsPopover != nil && self.actionsPopover.isShown) {
-      [self.actionsPopover performClose:nil];
+      self.closingActionsPopover = self.actionsPopover;
       self.actionsPopover = nil;
+      [self.closingActionsPopover performClose:nil];
       return;
     }
 
@@ -1129,7 +1168,39 @@ RCT_EXPORT_METHOD(toggleActionsPopover : (NSDictionary *)params)
       height = (CGFloat)[params[@"height"] doubleValue];
     }
 
+    // Measure with the system font used by the React action rows. Leave room
+    // for their padding, optional icon, state value, and independent pin target.
+    NSArray *rows = params[@"rows"];
+    if ([rows isKindOfClass:[NSArray class]]) {
+      CGFloat fontSize = [params[@"fontSize"] doubleValue];
+      CGFloat stateFontSize = [params[@"stateFontSize"] doubleValue];
+      NSFont *font = [NSFont systemFontOfSize:fontSize > 0 ? fontSize : 15];
+      NSFont *stateFont = [NSFont systemFontOfSize:stateFontSize > 0 ? stateFontSize : 13];
+      for (NSDictionary *row in rows) {
+        NSString *label = row[@"label"];
+        NSString *stateLabel = row[@"stateLabel"];
+        CGFloat rowWidth = 24 + 44 + ([row[@"hasIcon"] boolValue] ? 42 : 0);
+        rowWidth += [label sizeWithAttributes:@{NSFontAttributeName: font}].width;
+        if ([stateLabel isKindOfClass:[NSString class]] && stateLabel.length > 0) {
+          rowWidth += 12 + [stateLabel sizeWithAttributes:@{NSFontAttributeName: stateFont}].width;
+        }
+        width = MAX(width, ceil(rowWidth) + 2);
+      }
+    }
+    NSRect visibleFrame = (sourceView.window.screen ?: NSScreen.mainScreen).visibleFrame;
+    CGFloat availableWidth = MIN(visibleFrame.size.width, sourceView.window.contentView.bounds.size.width);
+    width = MIN(width, MIN(480, MAX(1, availableWidth - 32)));
+    self.actionsPopoverMaxHeight = floor(visibleFrame.size.height * 0.8);
+    height = MIN(height, self.actionsPopoverMaxHeight);
+    self.actionsPopoverMenuId = params[@"menuId"];
+
     NSDictionary *initialProps = @{};
+    NSDictionary *environment = [NSProcessInfo processInfo].environment;
+    NSString *captureAppearance = environment[@"CLC_WEBSITE_VISUAL_THEME"];
+    if ([environment[@"CLC_ENABLE_WEBSITE_VISUAL_HARNESS"] isEqualToString:@"1"] &&
+        ([captureAppearance isEqualToString:@"light"] || [captureAppearance isEqualToString:@"dark"])) {
+      initialProps = @{@"captureAppearance": captureAppearance};
+    }
     NSView *rootView = nil;
     id appDelegate = NSApp.delegate;
     id rootViewFactory = nil;
@@ -1167,6 +1238,9 @@ RCT_EXPORT_METHOD(toggleActionsPopover : (NSDictionary *)params)
 
     self.actionsPopover = popover;
 
+    if (initialProps[@"captureAppearance"] != nil) {
+      popover.appearance = sourceView.window.effectiveAppearance;
+    }
     [popover showRelativeToRect:sourceView.bounds ofView:sourceView preferredEdge:NSRectEdgeMaxY];
   });
 }
@@ -1177,8 +1251,27 @@ RCT_EXPORT_METHOD(closeActionsPopover)
     if (self.actionsPopover == nil) {
       return;
     }
-    [self.actionsPopover performClose:nil];
+    self.closingActionsPopover = self.actionsPopover;
     self.actionsPopover = nil;
+    [self.closingActionsPopover performClose:nil];
+  });
+}
+
+RCT_EXPORT_METHOD(resizeActionsPopover : (NSDictionary *)params)
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    // A layout event from a dismissed menu must not resize its successor.
+    if (!self.actionsPopover.isShown ||
+        ![self.actionsPopoverMenuId isEqualToString:params[@"menuId"]]) {
+      return;
+    }
+    CGFloat height = [params[@"height"] doubleValue];
+    if (!isfinite(height) || height <= 0) {
+      return;
+    }
+    NSSize size = self.actionsPopover.contentSize;
+    size.height = MIN(ceil(height), self.actionsPopoverMaxHeight);
+    self.actionsPopover.contentSize = size;
   });
 }
 
@@ -1388,6 +1481,16 @@ RCT_EXPORT_METHOD(cancelAgentPicker)
 {
   NSPopover *popover = (NSPopover *)notification.object;
   NSLog(@"[DesktopWindowManager] popoverDidClose popover=%p appAction=%p closing=%p suppress=%d", popover, self.applicationActionDialogPopover, self.closingApplicationActionDialogPopover, self.suppressApplicationActionDialogPopoverCancel);
+  if (popover == self.closingActionsPopover) {
+    self.closingActionsPopover = nil;
+    NSDictionary *pendingReactWindowParams = self.pendingReactWindowParams;
+    self.pendingReactWindowParams = nil;
+    if (pendingReactWindowParams != nil) {
+      [self openReactWindow:pendingReactWindowParams];
+    }
+    return;
+  }
+
   if (popover == self.closingApplicationActionDialogPopover) {
     self.closingApplicationActionDialogPopover = nil;
     self.suppressApplicationActionDialogPopoverCancel = NO;

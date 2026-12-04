@@ -28,6 +28,7 @@ import {
 import type {
   ConnectionRecord,
   KeyValueStore,
+  SessionBrowserAuthNativeAdapter,
   SessionSummary,
 } from '@crystal-lattice/frontend-sdk';
 import { useSessionRequestStatuses } from '@crystal-lattice/frontend-sdk-react';
@@ -53,10 +54,10 @@ import {
   desktopWindowEvents,
   DesktopWindowManager,
 } from './windows/desktopWindowManager';
-import { dismissActiveActionDisplayWindowFromSystem } from './windows/actionDisplayWindowCoordinator';
 import { clearActiveSessionSettingsWindow } from './windows/sessionSettingsCoordinator';
 import { cancelAttachmentMetadataWindowFromSystem } from './windows/attachmentMetadataCoordinator';
 import { clearActiveSessionPluginsWindow } from './windows/sessionPluginsCoordinator';
+import { clearActiveAgentPickerWindow } from './windows/agentPickerCoordinator';
 import { clearActiveSessionSnapshotsWindow } from './windows/sessionSnapshotsCoordinator';
 import { useMessagesCache } from './cache/useMessagesCache';
 import { useSessionsCache } from './cache/useSessionsCache';
@@ -101,6 +102,8 @@ import {
   openSessionNoteWindow,
 } from './windows/sessionNoteCoordinator';
 import { DesktopHumanTimeTelemetryProvider } from './humanTimeTelemetry/DesktopHumanTimeTelemetryProvider';
+import { DesktopSessionBrowserAuthProvider } from './browserAuth/DesktopSessionBrowserAuthContext';
+import { createProductionSessionBrowserAuthNativeAdapter } from './browserAuth/macOSSessionBrowserAuthNativeAdapter';
 
 const EMPTY_CACHED_SESSIONS: SessionSummary[] = [];
 
@@ -129,6 +132,7 @@ export interface DesktopRootProps {
   initialRecentSessionsWindow?: RecentSessionsWindow;
   initialSessionDoubleClickAction?: SessionOpenMode;
   humanTimeNativeFixture?: DesktopHumanTimeNativeFixture;
+  browserAuthNativeAdapter?: SessionBrowserAuthNativeAdapter;
 }
 
 export interface DesktopHumanTimeNativeFixture {
@@ -136,6 +140,7 @@ export interface DesktopHumanTimeNativeFixture {
   connection: ConnectionRecord;
   sessions: SessionSummary[];
   sessionId: string;
+  openSessionIds?: string[];
 }
 
 export function DesktopRoot(props: DesktopRootProps): React.JSX.Element {
@@ -165,6 +170,7 @@ function DesktopRootInner({
   initialRecentSessionsWindow,
   initialSessionDoubleClickAction,
   humanTimeNativeFixture,
+  browserAuthNativeAdapter,
   storageStore,
 }: DesktopRootProps & { storageStore: KeyValueStore }): React.JSX.Element {
   const baseTheme = useTheme();
@@ -290,6 +296,12 @@ function DesktopRootInner({
     closeAllConnections,
     getBackend,
   } = useOpenConnections();
+  const productionBrowserAuthNativeAdapter = useMemo(
+    () => createProductionSessionBrowserAuthNativeAdapter(),
+    [],
+  );
+  const resolvedBrowserAuthNativeAdapter =
+    browserAuthNativeAdapter ?? productionBrowserAuthNativeAdapter;
 
   // Cache hooks are introduced in task 060 so tabs can remain viewable offline.
   // UI consumption is implemented in tasks 070/080.
@@ -338,20 +350,20 @@ function DesktopRootInner({
       targetSession.session_id,
     );
     return {
-      permanentTabs: [
-        {
-          tabId,
+      permanentTabs: (humanTimeNativeFixture.openSessionIds
+        ? humanTimeNativeFixture.sessions.filter(session => humanTimeNativeFixture.openSessionIds?.includes(session.session_id))
+        : [targetSession]).map(session => ({
+          tabId: buildTabId(humanTimeNativeFixture.connection.id, session.session_id),
           connectionId: humanTimeNativeFixture.connection.id,
-          sessionId: targetSession.session_id,
+          sessionId: session.session_id,
           title:
-            targetSession.presentation?.title ||
-            targetSession.preview ||
-            targetSession.session_id,
+            session.presentation?.title ||
+            session.preview ||
+            session.session_id,
           subtitle:
-            targetSession.presentation?.subtitle ??
+            session.presentation?.subtitle ??
             humanTimeNativeFixture.connection.name,
-        },
-      ],
+        })),
       previewTab: null,
       activeWorkspace: { kind: 'session' as const, tabId },
     };
@@ -795,6 +807,7 @@ function DesktopRootInner({
     const agentPickerSub = desktopWindowEvents.addListener(
       'agentPickerSelected',
       (payload: any) => {
+        clearActiveAgentPickerWindow();
         const pickedConnectionId = payload?.connectionId;
         const agentId = payload?.agentId;
         const mode = payload?.mode;
@@ -859,6 +872,13 @@ function DesktopRootInner({
       },
     );
 
+    const agentPickerCancelledSub = desktopWindowEvents.addListener(
+      'agentPickerCancelled',
+      () => {
+        clearActiveAgentPickerWindow();
+      },
+    );
+
     const sessionSettingsCancelledSub = desktopWindowEvents.addListener(
       'reactWindowCancelled',
       payload => {
@@ -877,9 +897,6 @@ function DesktopRootInner({
         }
         if (windowKey === 'serverSettings') {
           setActiveServerSettingsWindow(null);
-        }
-        if (windowKey === 'actionDisplay') {
-          dismissActiveActionDisplayWindowFromSystem();
         }
         if (windowKey === 'sessionNote') {
           clearSessionNoteWindowFromSystem();
@@ -901,6 +918,7 @@ function DesktopRootInner({
       timeTrackingPluginIdSub.remove();
       timeTrackingInactivitySub.remove();
       agentPickerSub.remove();
+      agentPickerCancelledSub.remove();
       sessionSettingsCancelledSub.remove();
     };
   }, [
@@ -1100,21 +1118,26 @@ function DesktopRootInner({
     >
       <ThemeProvider theme={theme}>
         <View style={styles.root}>
-          <DesktopHumanTimeTelemetryProvider
-            enabled={timeTrackingEnabled}
-            pluginId={timeTrackingPluginId}
-            inactivityMs={timeTrackingInactivitySeconds * 1_000}
-            connectionIds={telemetryConnectionIds}
-            connectedConnectionIds={connectedTelemetryConnectionIds}
-            activeSurfaceKey={telemetrySurfaceKey}
+          <DesktopSessionBrowserAuthProvider
+            connections={sortedConnectionRecords}
             getBackend={getBackend}
-            store={storageStore}
+            nativeAdapter={resolvedBrowserAuthNativeAdapter}
           >
-            <DesktopGlobalDisplayLayer
-              openConnectionsById={openConnectionsById}
-              connectionNameById={connectionNameById}
+            <DesktopHumanTimeTelemetryProvider
+              enabled={timeTrackingEnabled}
+              pluginId={timeTrackingPluginId}
+              inactivityMs={timeTrackingInactivitySeconds * 1_000}
+              connectionIds={telemetryConnectionIds}
+              connectedConnectionIds={connectedTelemetryConnectionIds}
+              activeSurfaceKey={telemetrySurfaceKey}
+              getBackend={getBackend}
+              store={storageStore}
             >
-              <DesktopShell
+              <DesktopGlobalDisplayLayer
+                openConnectionsById={openConnectionsById}
+                connectionNameById={connectionNameById}
+              >
+                <DesktopShell
                 activityRail={
                   <DesktopActivityRail
                     connectionsVisible={connectionsVisible}
@@ -1348,9 +1371,10 @@ function DesktopRootInner({
                     </View>
                   </View>
                 }
-              />
-            </DesktopGlobalDisplayLayer>
-          </DesktopHumanTimeTelemetryProvider>
+                />
+              </DesktopGlobalDisplayLayer>
+            </DesktopHumanTimeTelemetryProvider>
+          </DesktopSessionBrowserAuthProvider>
         </View>
       </ThemeProvider>
     </MarkdownDisplayPreferencesProvider>

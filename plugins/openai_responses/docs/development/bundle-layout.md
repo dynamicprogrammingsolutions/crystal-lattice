@@ -33,6 +33,7 @@ The bundle registers the following implementation classes:
 - `openai_responses_plugins.openai_responses_native_compaction_app.OpenAIResponsesNativeCompactionAppPlugin`
 - `openai_responses_plugins.openai_responses_native_compaction_extension.OpenAIResponsesNativeCompactionExtension`
 - `openai_responses_plugins.openai_responses_prompt_caching_extension.OpenAIResponsesPromptCachingExtension`
+- `openai_responses_plugins.openai_responses_request_debug_extension.OpenAIResponsesRequestDebugExtension`
 - `openai_responses_plugins.openai_responses_tools_extension.OpenAIResponsesToolsExtension`
 - `openai_responses_plugins.openai_responses_reasoning_extension.OpenAIResponsesReasoningExtension`
 - `openai_responses_plugins.openai_responses_usage_extension.OpenAIResponsesUsageExtension`
@@ -44,7 +45,8 @@ Native compaction is implemented by:
 
 - `openai_responses_native_compaction.py` for API and ChatGPT transports;
 - `openai_responses_native_compaction_extension.py` for session-history
-  selection, compaction application, and transcript rebuilding;
+  selection, automatic request shaping, manual compaction application, and
+  transcript rebuilding;
 - `openai_responses_native_compaction_app.py` and
   `openai_responses_native_compaction_process.py` for the background action,
   cancellation, notifications, and reconciled persistence.
@@ -59,6 +61,8 @@ Native compaction is meant for Responses-native context maintenance, not
 transcript summarization.
 
 - It can compact the full native history or a visible prefix.
+- It can ask an ordinary request to compact automatically at a configured
+  token threshold.
 - It uses the OpenAI Python SDK rather than application-layer summary logic.
 - It uses `compaction_model` when configured, otherwise it uses the normal
   request `model`.

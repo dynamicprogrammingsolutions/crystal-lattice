@@ -1,48 +1,496 @@
 {
-  "fetched_at": "2026-07-17T20:51:17+00:00",
+  "fetched_at": "2026-11-25T19:48:42+00:00",
   "models": {
     "codex-auto-review": {
+      "default_reasoning_level": "medium",
+      "default_verbosity": "low",
       "description": "Automatic approval review model for Codex.",
       "id": "codex-auto-review",
-      "name": "Codex Auto Review"
-    },
-    "gpt-5.2": {
-      "description": "Optimized for professional work and long-running agents.",
-      "id": "gpt-5.2",
-      "name": "GPT-5.2"
-    },
-    "gpt-5.4": {
-      "description": "Strong model for everyday coding.",
-      "id": "gpt-5.4",
-      "name": "GPT-5.4"
-    },
-    "gpt-5.4-mini": {
-      "description": "Small, fast, and cost-efficient model for simpler coding tasks.",
-      "id": "gpt-5.4-mini",
-      "name": "GPT-5.4-Mini"
+      "multi_agent_version": "v1",
+      "name": "Codex Auto Review",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        }
+      ],
+      "visibility": "hide"
     },
     "gpt-5.5": {
-      "description": "Frontier model for complex coding, research, and real-world work.",
+      "default_reasoning_level": "medium",
+      "default_verbosity": "low",
+      "description": "Legacy coding model.",
       "id": "gpt-5.5",
-      "name": "GPT-5.5"
+      "name": "GPT-5.5",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        }
+      ],
+      "visibility": "list"
     },
     "gpt-5.6-luna": {
-      "description": "Fast and affordable agentic coding model.",
+      "default_reasoning_level": "medium",
+      "default_verbosity": "low",
+      "description": "Legacy fast model for simpler tasks.",
       "id": "gpt-5.6-luna",
-      "name": "GPT-5.6-Luna"
+      "multi_agent_version": "v1",
+      "name": "GPT-5.6-Luna",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        }
+      ],
+      "visibility": "list"
     },
     "gpt-5.6-sol": {
-      "description": "Latest frontier agentic coding model.",
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Legacy model for coding and everyday work.",
       "id": "gpt-5.6-sol",
-      "name": "GPT-5.6-Sol"
+      "multi_agent_version": "v2",
+      "name": "GPT-5.6-Sol",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
     },
     "gpt-5.6-terra": {
-      "description": "Balanced agentic coding model for everyday work.",
+      "default_reasoning_level": "medium",
+      "default_verbosity": "low",
+      "description": "Legacy balanced model for agentic coding.",
       "id": "gpt-5.6-terra",
-      "name": "GPT-5.6-Terra"
+      "multi_agent_version": "v2",
+      "name": "GPT-5.6-Terra",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6-astra": {
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Previous generation model for complex coding and professional work.",
+      "id": "gpt-6-astra",
+      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_version": "v2",
+      "name": "GPT-6-Astra",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6-luna": {
+      "default_reasoning_level": "medium",
+      "default_verbosity": "low",
+      "description": "Fast and affordable model for easier tasks.",
+      "id": "gpt-6-luna",
+      "multi_agent_version": "v2",
+      "name": "GPT-6-Luna",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6-sol": {
+      "default_reasoning_level": "medium",
+      "default_verbosity": "low",
+      "description": "Legacy model for coding and everyday work.",
+      "id": "gpt-6-sol",
+      "multi_agent_version": "v2",
+      "name": "GPT-6-Sol",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6.1-sol": {
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Previous generation model for coding and everyday work.",
+      "id": "gpt-6.1-sol",
+      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_version": "v2",
+      "name": "GPT-6.1-Sol",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6.1-terra": {
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Efficient model that excels at visual understanding and computer use.",
+      "id": "gpt-6.1-terra",
+      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_version": "v2",
+      "name": "GPT-6.1 Terra",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6.2-astra": {
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Our most capable model for complex coding and professional work.",
+      "id": "gpt-6.2-astra",
+      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_version": "v2",
+      "name": "GPT-6.2-Astra",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6.2-sol": {
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Fast, go-to model for coding and everyday work.",
+      "id": "gpt-6.2-sol",
+      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_version": "v2",
+      "name": "GPT-6.2-Sol",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-daybreak-blue-latest": {
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Latest frontier agentic coding model for broad defensive cybersecurity work.",
+      "id": "gpt-daybreak-blue-latest",
+      "multi_agent_version": "v2",
+      "name": "Daybreak Blue",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "hide"
+    },
+    "gpt-daybreak-red-latest": {
+      "default_reasoning_level": "medium",
+      "default_verbosity": "high",
+      "description": "Cyber-permissive variant of our latest frontier agentic coding model for advanced, authorized cybersecurity research.",
+      "id": "gpt-daybreak-red-latest",
+      "multi_agent_version": "v2",
+      "name": "Daybreak Red",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        }
+      ],
+      "visibility": "hide"
     }
   },
   "source_base_url": "https://raw.githubusercontent.com/openai/codex",
-  "source_commit": "50b82133850d940627cf307d77e280619bfafe25",
-  "version": 1
+  "source_commit": "586bd4b891fab95ad3abf9ff57e38746c63d7499",
+  "version": 2
 }

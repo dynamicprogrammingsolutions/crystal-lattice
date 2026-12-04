@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import {
   DEFAULT_MARKDOWN_DISPLAY_PREFERENCES,
   MARKDOWN_BASE_FONT_SIZES,
@@ -15,7 +15,7 @@ import MessageBubble, {
 } from '../src/components/MessageBubble';
 import { AttachmentThumbnailStrip } from '../src/components/AttachmentThumbnailStrip';
 import SelectablePlainText from '../src/components/SelectablePlainText';
-import { ThemeProvider, lightTheme } from '../src/theme';
+import { darkTheme, ThemeProvider, lightTheme } from '../src/theme';
 
 
 jest.mock('../src/theme', () => {
@@ -91,6 +91,25 @@ test.each(MARKDOWN_BASE_FONT_SIZES)(
       fontSize: theme.typography.fontSize.message,
       lineHeight: theme.typography.lineHeight.message,
     });
+  },
+);
+
+test.each([
+  ['light', lightTheme],
+  ['dark', darkTheme],
+] as const)(
+  'uses the dedicated user-bubble foreground in the %s theme',
+  (_name, theme) => {
+    const styles = createMessageBubbleStyles(theme);
+    expect(StyleSheet.flatten(styles.userHeaderText).color).toBe(
+      theme.bubbleUserText,
+    );
+    expect(StyleSheet.flatten(styles.userContentText).color).toBe(
+      theme.bubbleUserText,
+    );
+    expect(StyleSheet.flatten(styles.userFooterText).color).toBe(
+      theme.bubbleUserText,
+    );
   },
 );
 
@@ -225,7 +244,7 @@ test('user markdown mode can render selectable enriched markdown prose', () => {
   expect(enrichedMarkdown.props.markdownStyle.paragraph).toEqual(
     expect.objectContaining({
       fontSize: lightTheme.typography.fontSize.message,
-      color: lightTheme.text,
+      color: lightTheme.bubbleUserText,
     }),
   );
 });
@@ -244,6 +263,9 @@ test('user raw mode renders selectable plain text', () => {
   const selectableText = renderer.root.findByType(SelectablePlainText);
 
   expect(selectableText.props.text).toBe('Raw user text');
+  expect(StyleSheet.flatten(selectableText.props.style).color).toBe(
+    lightTheme.bubbleUserText,
+  );
 });
 
 
@@ -260,6 +282,42 @@ test('assistant raw mode renders selectable plain text', () => {
   const selectableText = renderer.root.findByType(SelectablePlainText);
 
   expect(selectableText.props.text).toBe('Raw assistant text');
+});
+
+
+test('assistant renders Anthropic-normalized citations and consulted sources', () => {
+  const renderer = renderMessageBubble({
+    role: 'assistant',
+    content: 'A cited answer.',
+    metadata: {
+      url_citations: [
+        {
+          url: 'https://example.com/citation',
+          title: 'Citation title',
+          content: 'Cited text',
+          citation_type: 'web_search_result_location',
+        },
+      ],
+      web_search_sources: [
+        {
+          url: 'https://example.com/source',
+          title: 'Source title',
+          page_age: '1 day',
+        },
+      ],
+    },
+  });
+  const text = renderer.root
+    .findAllByType(Text)
+    .map((node) => node.props.children)
+    .filter((value) => typeof value === 'string');
+
+  expect(text).toContain('Citations');
+  expect(text).toContain('1. Citation title');
+  expect(text).toContain('https://example.com/citation');
+  expect(text).toContain('Cited text');
+  expect(text).toContain('Sources (1)');
+  expect(text).toContain('Consulted sources hidden (tap chevron to expand).');
 });
 
 

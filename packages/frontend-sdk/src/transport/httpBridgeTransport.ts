@@ -1,7 +1,11 @@
 import type { BridgeServer } from './bridgeTransport';
-import type { BridgeConnectionTransportOptions } from './bridgeConnectionTransport';
+import type {
+  BridgeAuthenticationDescriptor,
+  BridgeConnectionTransportOptions,
+} from './bridgeConnectionTransport';
 import type { HttpMethod, TransportTimeoutRule } from './transport';
 import { resolveTransportTimeoutMs } from './transport';
+import { normalizeBridgeAddress } from './bridgeAddress';
 
 function generateUuid(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
@@ -14,7 +18,15 @@ function generateUuid(): string {
 }
 
 export function deriveBridgeHttpBaseUrl(bridgeUrl: string): string {
-  const parsed = new URL(bridgeUrl);
+  // React Native's ambient URL declaration is intentionally minimal even
+  // though its runtime implementation exposes the standard mutable fields.
+  const parsed = new URL(normalizeBridgeAddress(bridgeUrl)) as unknown as {
+    protocol: string;
+    pathname: string;
+    search: string;
+    hash: string;
+    toString(): string;
+  };
   if (parsed.protocol === 'ws:') {
     parsed.protocol = 'http:';
   } else if (parsed.protocol === 'wss:') {
@@ -54,6 +66,22 @@ function isTextContentType(contentType: string): boolean {
   );
 }
 
+const LEGACY_AUTHENTICATION_DESCRIPTOR: BridgeAuthenticationDescriptor = {
+  version: 1,
+  authentication: { mode: 'local_open' },
+  pairing: { mode: 'required' },
+};
+
+export async function discoverBridgeAuthentication(options: {
+  bridgeUrl: string;
+  bridgeHttpBaseUrl?: string;
+  fetchImpl?: typeof fetch;
+  defaultRequestTimeoutMs?: number;
+}): Promise<BridgeAuthenticationDescriptor> {
+  const transport = new HttpBridgeTransport(options);
+  return await transport.discoverAuthentication();
+}
+
 export class HttpBridgeTransport {
   private readonly bridgeHttpBaseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -61,11 +89,13 @@ export class HttpBridgeTransport {
   private readonly defaultRequestTimeoutMs?: number;
   private readonly timeoutRules: TransportTimeoutRule[];
   private readonly timeoutMsByPathPrefix: BridgeConnectionTransportOptions['timeoutMsByPathPrefix'];
+  private readonly optionsAccessTokenProvider: BridgeConnectionTransportOptions['accessTokenProvider'];
   private readonly activeControllers = new Set<AbortController>();
 
   private serverId: string | null;
   private pairingToken: string | null;
   private pairingRequestToken: string | null = null;
+  private authenticationDescriptor: BridgeAuthenticationDescriptor | null = null;
   private forceValidateBeforeNextRequest = false;
 
   constructor(options: BridgeConnectionTransportOptions) {
@@ -79,10 +109,15 @@ export class HttpBridgeTransport {
     this.defaultRequestTimeoutMs = options.defaultRequestTimeoutMs;
     this.timeoutRules = options.timeoutRules ?? [];
     this.timeoutMsByPathPrefix = options.timeoutMsByPathPrefix ?? [];
+    this.optionsAccessTokenProvider = options.accessTokenProvider;
   }
 
   getPairingToken(): string | null {
     return this.pairingToken;
+  }
+
+  getAuthenticationDescriptor(): BridgeAuthenticationDescriptor | null {
+    return this.authenticationDescriptor;
   }
 
   getServerId(): string | null {
@@ -94,19 +129,49 @@ export class HttpBridgeTransport {
   }
 
   async connect(): Promise<void> {
-    await this.controlRequest<{ protocol_version?: number }>({
-      method: 'GET',
-      path: '/bridge/v1/capabilities',
-    }).then((data) => {
-      if (data?.protocol_version !== 1) {
-        throw new Error('Bridge does not support HTTP transport protocol v1');
-      }
-    });
+    await this.discoverAuthentication();
 
     if (this.pairingToken && this.serverId) {
       await this.resumePairing();
     }
     this.forceValidateBeforeNextRequest = false;
+  }
+
+  async discoverAuthentication(): Promise<BridgeAuthenticationDescriptor> {
+    let capability: {
+      protocol_version?: number;
+      authentication?: { version?: number; path?: string };
+    };
+    try {
+      capability = await this.controlRequest({
+        method: 'GET',
+        path: '/bridge/v1/capabilities',
+        includeAccessToken: false,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('HTTP 404 ') || message.includes('HTTP 405 ')) {
+        throw new Error('Bridge does not support HTTP transport protocol v1');
+      }
+      throw error;
+    }
+    if (capability?.protocol_version !== 1) {
+      throw new Error('Bridge does not support HTTP transport protocol v1');
+    }
+
+    const authentication = capability.authentication;
+    if (authentication?.version === 1 && authentication.path) {
+      this.authenticationDescriptor =
+        await this.controlRequest<BridgeAuthenticationDescriptor>({
+          method: 'GET',
+          path: authentication.path,
+          includeAccessToken: false,
+        });
+    } else {
+      this.authenticationDescriptor = LEGACY_AUTHENTICATION_DESCRIPTOR;
+    }
+
+    return this.authenticationDescriptor;
   }
 
   disconnect(): void {
@@ -126,6 +191,23 @@ export class HttpBridgeTransport {
       path: '/bridge/v1/servers',
     });
     return Array.isArray(data?.servers) ? data.servers : [];
+  }
+
+  async authorizeServer(serverId: string): Promise<void> {
+    const data = await this.controlRequest<{
+      server_id?: string;
+      pairing_token?: string;
+    }>({
+      method: 'POST',
+      path: '/bridge/v1/servers/authorize',
+      body: { server_id: serverId, client_id: this.clientId },
+    });
+    if (!data?.pairing_token || data.server_id !== serverId) {
+      throw new Error('Bridge server authorization response was incomplete');
+    }
+    this.serverId = serverId;
+    this.pairingToken = data.pairing_token;
+    this.pairingRequestToken = null;
   }
 
   async requestPairing(serverId: string): Promise<void> {
@@ -192,6 +274,10 @@ export class HttpBridgeTransport {
       ...(req.headers ?? {}),
       'X-Crystal-Bridge-Token': this.pairingToken,
     };
+    const accessToken = await this.resolveAccessToken();
+    if (accessToken) {
+      headers['X-Crystal-Bridge-Access-Token'] = accessToken;
+    }
     let body: any = undefined;
     if (req.body !== undefined) {
       headers['X-Crystal-Bridge-Body-Present'] = '1';
@@ -235,8 +321,15 @@ export class HttpBridgeTransport {
     path: string;
     token?: string;
     body?: any;
+    includeAccessToken?: boolean;
   }): Promise<T> {
     const headers: Record<string, string> = {};
+    if (options.includeAccessToken !== false) {
+      const accessToken = await this.resolveAccessToken();
+      if (accessToken) {
+        headers['X-Crystal-Bridge-Access-Token'] = accessToken;
+      }
+    }
     let body: string | undefined;
     if (options.token) {
       headers['X-Crystal-Bridge-Token'] = options.token;
@@ -257,6 +350,15 @@ export class HttpBridgeTransport {
       options.path,
     );
     return parsed.data;
+  }
+
+  private async resolveAccessToken(): Promise<string | null> {
+    const provider = this.optionsAccessTokenProvider;
+    if (!provider) {
+      return null;
+    }
+    const token = await provider();
+    return typeof token === 'string' && token ? token : null;
   }
 
   private async fetchWithTimeout(

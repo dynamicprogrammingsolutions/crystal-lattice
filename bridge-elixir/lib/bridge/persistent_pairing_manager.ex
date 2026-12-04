@@ -2,7 +2,17 @@ defmodule Bridge.PersistentPairingManager do
   use GenServer
 
   defmodule Pairing do
-    defstruct [:token, :server_id, :client_id, :created_at, :expires_at, :jti]
+    defstruct [
+      :token,
+      :server_id,
+      :client_id,
+      :created_at,
+      :expires_at,
+      :jti,
+      :profile_id,
+      :issuer,
+      :subject
+    ]
   end
 
   def start_link(_opts) do
@@ -15,9 +25,10 @@ defmodule Bridge.PersistentPairingManager do
   Tokens are stateless and signed. A token identifies a logical pairing
   with a server, while bridge `session_id` values remain ephemeral.
   """
-  @spec create_or_get_token(String.t(), String.t()) :: {:ok, String.t()}
-  def create_or_get_token(server_id, client_id) do
-    Bridge.PairingToken.issue(server_id, client_id)
+  @spec create_or_get_token(String.t(), String.t(), Bridge.Identity.t() | nil) ::
+          {:ok, String.t()}
+  def create_or_get_token(server_id, client_id, identity \\ nil) do
+    Bridge.PairingToken.issue(server_id, client_id, identity)
   end
 
   @doc """
@@ -34,7 +45,10 @@ defmodule Bridge.PersistentPairingManager do
            client_id: claims.client_id,
            created_at: claims.issued_at,
            expires_at: claims.expires_at,
-           jti: claims.jti
+           jti: claims.jti,
+           profile_id: claims.profile_id,
+           issuer: claims.issuer,
+           subject: claims.subject
          }}
 
       {:error, _reason} ->

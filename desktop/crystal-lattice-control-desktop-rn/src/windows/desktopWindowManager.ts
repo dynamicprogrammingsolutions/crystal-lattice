@@ -1,6 +1,9 @@
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 
-import type { ConnectionRecord } from '@crystal-lattice/frontend-sdk';
+import type {
+  AgentDescriptor,
+  ConnectionRecord,
+} from '@crystal-lattice/frontend-sdk';
 
 import type { MacOSSystemThemePayload } from '../theme/types';
 
@@ -13,6 +16,7 @@ export interface OpenAgentPickerParams {
   connectionId: string;
   connectionName?: string;
   agents: string[];
+  agentDescriptors?: AgentDescriptor[];
   mode?: 'createSession' | 'switchSessionAgent';
   sessionId?: string;
   title?: string;
@@ -22,6 +26,10 @@ export interface OpenAgentPickerParams {
 
 export interface ToggleActionsPopoverParams {
   anchorTag: number;
+  menuId?: string;
+  rows?: Array<{ label: string; stateLabel?: string; hasIcon: boolean }>;
+  fontSize?: number;
+  stateFontSize?: number;
   width?: number;
   height?: number;
 }
@@ -89,6 +97,7 @@ export interface DesktopWindowManagerModule {
   cancelAgentPicker(): void;
 
   toggleActionsPopover(params: ToggleActionsPopoverParams): void;
+  resizeActionsPopover(params: { menuId: string; height: number }): void;
   closeActionsPopover(): void;
 
   openMessageLimitPopover(params?: OpenMessageLimitPopoverParams): void;

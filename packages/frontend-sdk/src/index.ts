@@ -1,9 +1,29 @@
 export type { MessageRole, ApiMessage, IndexedMessage } from "./types/messages";
+export type { AgentDescriptor } from "./types/agents";
+export type { AgentPluginEntry } from "./types/agentPlugins";
+export { normalizeAgentPluginEntries } from "./types/agentPlugins";
+
+export { buildDisplayFollowupActionElement } from "./plugins/displayFollowupAction";
 
 export type {
   SessionSummary,
   SessionSummaryPresentation,
 } from "./types/sessions";
+
+export type {
+  JsonPrimitive,
+  JsonProjectionOptions,
+  JsonValue,
+  MessageDataQueryParams,
+  MessageDataQueryResult,
+  ProjectedApiMessage,
+  ProjectedIndexedMessage,
+  ProjectedMessageQueryDocument,
+  ProjectedSessionQueryDocument,
+  ProjectedSessionSummary,
+  SessionDataQueryParams,
+  SessionDataQueryResult,
+} from "./types/sessionDataQuery";
 
 export type { SessionPluginEntry } from "./types/sessionPlugins";
 
@@ -42,6 +62,7 @@ export type {
   ActionDisplayOpenUrlAction,
   ActionDisplayCopyTextAction,
   ActionDisplayRunActionAction,
+  ActionDisplayInvokeUiElementAction,
   ActionDisplayDismissAction,
   ActionDisplayDownloadAttachmentAssetAction,
   ActionDisplayFollowupAction,
@@ -99,13 +120,25 @@ export type {
 
 export { FetchTransport } from "./transport/fetchTransport";
 export { BridgeTransport } from "./transport/bridgeTransport";
-export { createBridgeConnectionTransport } from "./transport/bridgeConnectionTransport";
+export {
+  bridgeAuthenticationProfileId,
+  createBridgeConnectionTransport,
+} from "./transport/bridgeConnectionTransport";
+export {
+  normalizeBridgeAddress,
+  deriveBridgeWebSocketUrl,
+} from "./transport/bridgeAddress";
 export type {
   BridgeConnectionTransport,
   BridgeConnectionTransportOptions,
+  BridgeAccessTokenProvider,
+  BridgeAuthenticationDescriptor,
+  BridgeAuthenticationMode,
+  BridgePairingMode,
   BridgeTransportMode,
 } from "./transport/bridgeConnectionTransport";
 export {
+  discoverBridgeAuthentication,
   HttpBridgeTransport,
   deriveBridgeHttpBaseUrl,
 } from "./transport/httpBridgeTransport";
@@ -133,6 +166,7 @@ export type { AgentsControllerState } from "./agents/agentsController";
 export {
   AgentsController,
   invalidateAgentsCache,
+  normalizeAgentDescriptors,
   pickDefaultAgentId,
 } from "./agents/agentsController";
 
@@ -232,6 +266,42 @@ export {
 } from "./plugins/applicationActionsInvalidation";
 export type { ParsedActionDeepLink } from "./plugins/actionDeepLinks";
 export { parseActionDeepLink } from "./plugins/actionDeepLinks";
+export { createActionDeepLinkHandler } from "./plugins/actionDeepLinkRouting";
+export type {
+  ActionDeepLinkHandlerOptions,
+  ActionDeepLinkRoutingResult,
+} from "./plugins/actionDeepLinkRouting";
+export type {
+  SessionBrowserAuthActionBinding,
+  SessionBrowserAuthAttemptBinding,
+  SessionBrowserAuthCallbackBinding,
+  SessionBrowserAuthDiagnostic,
+  SessionBrowserAuthElement,
+  SessionBrowserAuthForeground,
+  SessionBrowserAuthLoopbackReceiver,
+  SessionBrowserAuthNormalizationOptions,
+  SessionBrowserAuthNormalizationResult,
+  SessionBrowserAuthPresentation,
+  SessionBrowserAuthStartBinding,
+} from "./plugins/sessionBrowserAuth";
+export {
+  normalizeSessionBrowserAuthElements,
+  resolveInvokedSessionBrowserAuthElement,
+} from "./plugins/sessionBrowserAuth";
+export type {
+  PreparedSessionBrowserAuthReceiver,
+  SessionBrowserAuthControllerOptions,
+  SessionBrowserAuthFlowSnapshot,
+  SessionBrowserAuthFlowStatus,
+  SessionBrowserAuthNativeAdapter,
+  SessionBrowserAuthNativeAvailability,
+  SessionBrowserAuthNativeEvent,
+  StartSessionBrowserAuthOptions,
+} from "./plugins/sessionBrowserAuthController";
+export {
+  SessionBrowserAuthController,
+  UnavailableSessionBrowserAuthNativeAdapter,
+} from "./plugins/sessionBrowserAuthController";
 export type {
   ActionDisplayHost,
   ActionDisplaySurface,
@@ -401,6 +471,7 @@ export { SessionApplicationUiSchemaController } from "./uiSchema/sessionApplicat
 
 export type {
   ChatRichUiPlacement,
+  SessionSettingsActionAnchor,
   ConfigCustomValue,
   ConfigDropdownPresentation,
   ConfigDropdownSuggestion,
@@ -423,6 +494,7 @@ export {
   createConfigDropdownSuggestionEngine,
   getDefaultPinnedConfigRichUiKeys,
   getSessionActionRichUiPlacements,
+  getSessionSettingsActionAnchor,
   isSessionActionPlacedAt,
   normalizeConfigDropdownPresentation,
   normalizeConfigRichUiElement,
@@ -465,6 +537,7 @@ export type {
 export { RestAgentBackend } from "./backend/restBackend";
 
 export type {
+  SavedBridgeUrl,
   ConnectionKind,
   BaseConnectionRecord,
   ManualConnectionRecord,
@@ -491,6 +564,11 @@ export {
   loadConnections,
   saveConnections,
 } from "./connections/store";
+export {
+  SAVED_BRIDGES_STORAGE_KEY,
+  loadSavedBridgeUrls,
+  saveSavedBridgeUrls,
+} from "./connections/savedBridges";
 export {
   SESSION_SCOPED_MESSAGES_CACHE_INDEX_KEY,
   SESSION_SCOPED_MESSAGES_CACHE_ENTRY_KEY_PREFIX,

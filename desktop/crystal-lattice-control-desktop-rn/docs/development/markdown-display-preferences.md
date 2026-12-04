@@ -19,6 +19,12 @@ on `text` makes every heading body-sized. Desktop-specific colors, spacing,
 error fallback, inline code, and syntax-highlighted fenced code remain owned
 by the desktop renderer.
 
+User-message prose and inline code use `bubbleUserText`, not
+`textOnPrimary`. The macOS theme builder derives the token from the accent
+composited over the effective window background, preserving dark-on-light and
+light-on-dark contrast even when the operator uses a custom accent. Plain user
+text plus bubble-owned header/footer copy use the same token.
+
 Message, chat, composer, attachment, and metadata styles use responsive theme
 tokens. Icons, spacing, and hit targets remain fixed. Desktop panel headers,
 connection/session rows, session tabs, and the chat header also consume
@@ -35,6 +41,34 @@ uses the `feature/native-line-height` branch of
 `ferenci84/react-native-syntax-highlighter`, whose lockfile entry pins the
 reviewable fork commit. Raw and otherwise non-markdown message bodies consume
 the semantic `message` font size and line height.
+
+Static plain message surfaces use React Native `Text selectable`, including
+the raw assistant renderer. React Native paragraph layout owns their complete
+height, so these surfaces do not need a nested input scroll view or a
+native-to-JavaScript auto-grow event. A production `ChatPane` XCUITest proves
+that the same wheel gesture moves the transcript over both an ordinary
+message and the tall raw assistant block.
+
+The chat header title, subtitle, and session ID, each message footer, and the
+session status footer use `Text selectable`. Human verification confirmed
+selection works; AppKit also exposes spelling and grammar menu items, which is
+accepted for these static fields. Clickable Sessions and home collection rows
+retain their separate human gate before any selection change.
+
+Expanded reasoning, tool results, and tool-call arguments use `Text
+selectable` inside their existing bounded `ScrollView`s. The text measures to
+its complete content height while the explicit parent remains the only inner
+vertical scroll boundary. Markdown fenced and indented code retain syntax
+highlighting but have no nested `ScrollView`.
+Long code wraps to the available message width and the block expands to its
+complete content height. Its syntax highlighter uses a selectable root
+`Text`, and wheel input over the block moves the transcript.
+
+`MacTextView` remains reserved for editable multiline controls that need the
+native macOS behavior used by the composer and message editor. Desktop
+plugin-provided multiline action fields also use it at a fixed height with
+normal Enter-to-insert-newline behavior. Single-line action fields continue to
+use React Native `TextInput`.
 
 Native verification launches `DesktopMarkdownGeometryHarness` through the
 application's harness initial property. The harness uses the production

@@ -2,6 +2,12 @@ import type { BridgeTransportMode } from '../transport/bridgeConnectionTransport
 
 export type ConnectionKind = 'manual' | 'discovery' | 'bridge' | 'cloud' | 'embedded';
 
+export interface SavedBridgeUrl {
+  url: string;
+  label?: string;
+  lastUsedAt: number;
+}
+
 export interface BaseConnectionRecord {
   id: string;
   kind: ConnectionKind;
@@ -28,6 +34,7 @@ export interface BridgeConnectionRecord extends BaseConnectionRecord {
   serverId: string;
   serverName: string;
   pairingToken: string | null;
+  authenticationProfileId?: string;
   transportMode?: BridgeTransportMode;
 }
 

@@ -102,7 +102,6 @@ def _tool_result_block(
         "type": "tool_result",
         "tool_use_id": tool_use_id,
         "content": content,
-        "cache_control": {"type": "ephemeral"},
     }
     if is_error:
         block["is_error"] = True
@@ -128,7 +127,8 @@ def _normalize_url(raw_url: Any) -> str | None:
 def _cache_get(url: str, prompt: str) -> Tuple[bool, str] | None:
     now = time.time()
     expired = [
-        key for key, (expires_at, _is_error, _content) in _result_cache.items()
+        key
+        for key, (expires_at, _is_error, _content) in _result_cache.items()
         if expires_at <= now
     ]
     for key in expired:
@@ -198,6 +198,60 @@ def _run_async(awaitable: Any) -> Any:
 class ClaudeWebFetchTool(ToolPlugin):
     name = "claude_web_fetch_tool"
     version = "0.1.0"
+    default_enabled = False
+
+    def get_config_schema(self) -> Dict[str, Any]:
+        return {
+            "web_fetch_enabled": {
+                "type": "boolean",
+                "default": True,
+                "description": (
+                    "Enable the client-executed Claude-compatible WebFetch tool."
+                ),
+            }
+        }
+
+    def get_ui_elements(
+        self,
+        config: Dict[str, Any],
+        tags: Optional[List[str]] = None,
+        models: Optional[List[Dict[str, Any]]] = None,
+    ) -> List[Dict[str, Any]]:
+        _ = config, tags, models
+        return [
+            {
+                "ui_type": "config",
+                "type": "checkbox",
+                "key": "web_fetch_enabled",
+                "label": "Enable client web fetch",
+                "icon": "download",
+                "description": (
+                    "Enable the local WebFetch tool. This is separate from "
+                    "Anthropic server web fetch."
+                ),
+                "rich_ui": {
+                    "kind": "toggle",
+                    "label": "Client web fetch",
+                    "show_label": False,
+                    "placements": ["composer"],
+                    "default_pinned": False,
+                    "options": [
+                        {
+                            "value": False,
+                            "label": "Off",
+                            "icon": "download",
+                            "tone": "primary",
+                        },
+                        {
+                            "value": True,
+                            "label": "On",
+                            "icon": "download",
+                            "tone": "success",
+                        },
+                    ],
+                },
+            }
+        ]
 
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -210,9 +264,7 @@ class ClaudeWebFetchTool(ToolPlugin):
             "max_content_chars": int(
                 config.get("web_fetch_max_content_chars", DEFAULT_MAX_CHARS)
             ),
-            "rate_limit_requests": int(
-                config.get("web_fetch_rate_limit_requests", 10)
-            ),
+            "rate_limit_requests": int(config.get("web_fetch_rate_limit_requests", 10)),
             "rate_limit_window": int(config.get("web_fetch_rate_limit_window", 60)),
             "summarization_agent_id": config.get("web_fetch_summarization_agent_id"),
             "summarization_model": config.get("web_fetch_summarization_model"),
@@ -307,7 +359,10 @@ class ClaudeWebFetchTool(ToolPlugin):
             user_agent=BROWSER_USER_AGENT,
         )
         if fetch_result.is_error:
-            if fetch_result.error_message and "timed out" in fetch_result.error_message.lower():
+            if (
+                fetch_result.error_message
+                and "timed out" in fetch_result.error_message.lower()
+            ):
                 return False, f"timeout of {timeout_ms}ms exceeded"
             return False, fetch_result.error_message or "Fetch failed"
 
@@ -337,7 +392,9 @@ class ClaudeWebFetchTool(ToolPlugin):
             fallback_agent_id=state.get("summarization_agent_id"),
             fallback_model=state.get("summarization_model"),
         )
-        result_text = summary.strip() if success and isinstance(summary, str) else content
+        result_text = (
+            summary.strip() if success and isinstance(summary, str) else content
+        )
         _cache_set(url, prompt.strip(), is_error=False, content=result_text)
         return True, result_text
 
@@ -367,7 +424,9 @@ class ClaudeWebFetchTool(ToolPlugin):
 
     def format_tool_result(self, result: Dict[str, Any], state: Dict[str, Any]) -> Any:
         content = result.get("anthropic_content")
-        if isinstance(content, list) and all(isinstance(item, dict) for item in content):
+        if isinstance(content, list) and all(
+            isinstance(item, dict) for item in content
+        ):
             return make_provider_native_tool_result(
                 format=FORMAT_ANTHROPIC_MESSAGES,
                 content=content,

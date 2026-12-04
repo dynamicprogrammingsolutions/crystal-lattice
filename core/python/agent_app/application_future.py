@@ -7,10 +7,12 @@ from dataclasses import dataclass
 import hashlib
 import json
 import inspect
+import math
 from pathlib import Path
 from typing import (
     Any,
     Callable,
+    Collection,
     Dict,
     Iterator,
     List,
@@ -26,12 +28,19 @@ from contextlib import contextmanager
 from datetime import datetime
 import os
 import threading
+from urllib.parse import parse_qs, urlparse
 
 from agent_core import AgentCore, Message, ModelDiscoveryCache, Session
 from agent_core.plugin.loader import validate_plugin_for_kind
 from .app_context import ApplicationContext
 
 from .app_plugins import ApplicationPluginWrapper
+from .command_ui import (
+    CommandCatalogError,
+    build_command_catalog,
+    legacy_command_element,
+)
+from .utils.ui_condition import evaluate_condition
 from .application_notifications import (
     ApplicationNotificationMutation,
     ApplicationNotificationStore,
@@ -49,6 +58,13 @@ from .config import (
     validate_resolved_config_variants,
 )
 from .events import EventStore, InMemoryEventStore
+from .history_projection import (
+    CompactHistory,
+    get_canonical_message,
+    project_session_history,
+)
+from .json_projection import project_json_document
+from .session_data_query import serialize_session_messages
 from .session_assets import FilesystemSessionAssetStore
 from .session_listing import SessionListFilterEvaluator, SessionListService
 from .session_request_status import SessionRequestStatusService
@@ -463,12 +479,25 @@ class AgentApplication:
             plugin_policy.setdefault(
                 "preinstalled_plugin_manifest", preinstalled_manifest
             )
+        pip_constraint = self._resolved_env.get("CRYSTAL_PIP_CONSTRAINT")
+        if isinstance(pip_constraint, str) and pip_constraint.strip():
+            pip_args = list(plugin_policy.get("pip_args") or [])
+            has_constraint = any(
+                argument in {"-c", "--constraint"}
+                or argument.startswith("--constraint=")
+                for argument in pip_args
+                if isinstance(argument, str)
+            )
+            if not has_constraint:
+                pip_args.extend(["--constraint", pip_constraint.strip()])
+                plugin_policy["pip_args"] = pip_args
 
         mgr = PluginManager(
             cache_dir=cache_path,
             policy=plugin_policy,
             sources=plugin_sources,
         )
+        self._plugin_manager = mgr
 
         providers_cfg = self._config.get("providers") or {}
         provider_plugin_specs: Dict[str, List[Any]] = {}
@@ -488,7 +517,17 @@ class AgentApplication:
                     self._config_errors,
                 )
 
-        agents = self._config.get("agents") or {}
+        configured_agents = self._config.get("agents") or {}
+        agents = (
+            {
+                agent_id: agent_cfg
+                for agent_id, agent_cfg in configured_agents.items()
+                if isinstance(agent_cfg, dict)
+                and self._config_entry_is_enabled(agent_cfg)
+            }
+            if isinstance(configured_agents, dict)
+            else {}
+        )
         agent_plugin_specs: Dict[str, List[Any]] = {}
         agent_disabled_plugins: Dict[str, List[str]] = {}
         if isinstance(agents, dict):
@@ -765,6 +804,7 @@ class AgentApplication:
             self._agent_plugin_runtimes[agent_id] = runtime
             self._agent_plugin_ids[agent_id] = runtime.default_enabled_ids
 
+        mgr.cleanup()
         self._raise_for_fatal_config_errors()
         if replay_server_settings_on_startup:
             self._replay_server_settings_on_startup()
@@ -772,6 +812,17 @@ class AgentApplication:
     # ------------------------------------------------------------------
     # Helper methods (kept in the same order as application.AgentApplication)
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _config_entry_is_enabled(config: Dict[str, Any]) -> bool:
+        raw = config.get("enabled", True)
+        if isinstance(raw, bool):
+            return raw
+        if isinstance(raw, str):
+            return raw.strip().lower() not in {"", "0", "false", "no", "off"}
+        if isinstance(raw, (int, float)):
+            return raw != 0
+        return bool(raw)
 
     @contextmanager
     def acquire_session_lock(self, session_id: str) -> Iterator[None]:
@@ -1710,6 +1761,136 @@ class AgentApplication:
         return dict(updates)
 
     @staticmethod
+    def _workspace_grants_from_config(
+        base_config: Dict[str, Any],
+    ) -> Dict[str, Dict[str, Any]]:
+        raw = base_config.get("workspace_grants")
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError:
+                raw = {}
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            str(grant_id): dict(record)
+            for grant_id, record in raw.items()
+            if isinstance(grant_id, str) and isinstance(record, dict)
+        }
+
+    @classmethod
+    def _resolve_workspace_selection(
+        cls,
+        base_config: Dict[str, Any],
+        session_id: str,
+        workspace_id: str,
+    ) -> Path:
+        workspace_root = Path(str(base_config["workspace_root"])).expanduser().resolve()
+        if workspace_id == "shared:root":
+            candidate = workspace_root
+        elif workspace_id.startswith("shared:"):
+            relative = Path(workspace_id.removeprefix("shared:"))
+            if relative.is_absolute() or ".sessions" in relative.parts:
+                raise ValueError("shared workspace selection is invalid")
+            candidate = (workspace_root / relative).resolve()
+            try:
+                candidate.relative_to(workspace_root)
+            except ValueError as exc:
+                raise ValueError(
+                    "shared workspace selection escapes workspace_root"
+                ) from exc
+        elif workspace_id.startswith("private:"):
+            parts = workspace_id.split(":", 2)
+            if len(parts) != 3 or parts[1] != session_id:
+                raise ValueError("private workspace belongs to another session")
+            relative = Path(parts[2])
+            private_root = (workspace_root / ".sessions" / session_id).resolve()
+            candidate = (private_root / relative).resolve()
+            try:
+                candidate.relative_to(private_root)
+            except ValueError as exc:
+                raise ValueError("private workspace selection is invalid") from exc
+        elif workspace_id.startswith("external:"):
+            grant_id = workspace_id.removeprefix("external:")
+            record = cls._workspace_grants_from_config(base_config).get(grant_id)
+            raw_path = record.get("path") if isinstance(record, dict) else None
+            if (
+                not isinstance(raw_path, str)
+                or not raw_path.strip()
+                or record.get("available") is not True
+            ):
+                raise ValueError("external workspace permission is unavailable")
+            candidate = Path(raw_path).expanduser().resolve()
+        else:
+            raise ValueError("workspace_id is not recognized")
+
+        if not candidate.is_dir():
+            raise ValueError("selected workspace must identify an existing directory")
+        return candidate
+
+    @classmethod
+    def _validate_workspace_session_updates(
+        cls,
+        base_config: Dict[str, Any],
+        session_id: str,
+        updates: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        raw_workspace_root = base_config.get("workspace_root")
+        if not isinstance(raw_workspace_root, str) or not raw_workspace_root.strip():
+            return updates
+
+        locked_keys = {"workspace_root", "allowed_paths", "workspace_grants"}
+        attempted_locked = sorted(locked_keys.intersection(updates))
+        if attempted_locked:
+            raise ValueError(
+                "session settings cannot override fixed workspace keys: "
+                + ", ".join(attempted_locked)
+            )
+
+        if "workspace_id" in updates:
+            raw_workspace_id = updates.get("workspace_id")
+            if not isinstance(raw_workspace_id, str) or not raw_workspace_id.strip():
+                raise ValueError("workspace_id must be a non-empty string")
+            working_directory = cls._resolve_workspace_selection(
+                base_config,
+                session_id,
+                raw_workspace_id.strip(),
+            )
+            return {
+                **updates,
+                "workspace_id": raw_workspace_id.strip(),
+                "working_directory": str(working_directory),
+            }
+
+        if "working_directory" not in updates:
+            return updates
+
+        raw_working_directory = updates.get("working_directory")
+        if (
+            not isinstance(raw_working_directory, str)
+            or not raw_working_directory.strip()
+        ):
+            raise ValueError("working_directory must be a non-empty string")
+
+        workspace_root = Path(raw_workspace_root).expanduser().resolve()
+        working_path = Path(raw_working_directory).expanduser()
+        if not working_path.is_absolute():
+            working_path = workspace_root / working_path
+        working_directory = working_path.resolve()
+
+        try:
+            working_directory.relative_to(workspace_root)
+        except ValueError as exc:
+            raise ValueError(
+                "working_directory must be contained by workspace_root"
+            ) from exc
+
+        if not working_directory.is_dir():
+            raise ValueError("working_directory must identify an existing directory")
+
+        return {**updates, "working_directory": str(working_directory)}
+
+    @staticmethod
     def _changed_setting_keys(
         old_settings: Dict[str, Any],
         new_settings: Dict[str, Any],
@@ -1841,6 +2022,11 @@ class AgentApplication:
                 raise KeyError(f"Session {session_id!r} not found")
 
             core, base_config, session = ctx
+            normalized_updates = self._validate_workspace_session_updates(
+                base_config,
+                session_id,
+                normalized_updates,
+            )
             metadata = session.metadata if isinstance(session.metadata, dict) else {}
             old_settings = dict(self._normalized_settings(metadata.get("overrides")))
             new_settings = {**old_settings, **normalized_updates}
@@ -2305,6 +2491,7 @@ class AgentApplication:
                 )
         self._runtime_store.close()
         self._async_runtime_host.close()
+        self._plugin_manager.close()
         if self._runtime_env_finalizer.alive:
             self._runtime_env_finalizer()
 
@@ -2563,16 +2750,19 @@ class AgentApplication:
         self,
         session_id: str,
         request_id: str,
+        *,
+        expire_session_notifications: bool = True,
     ) -> None:
-        try:
-            self._session_notifications.expire_request(session_id, request_id)
-        except Exception as exc:
-            self._logger.warning(
-                "session_request_notification_expiration_failed",
-                session_id=session_id,
-                request_id=request_id,
-                error=str(exc),
-            )
+        if expire_session_notifications:
+            try:
+                self._session_notifications.expire_request(session_id, request_id)
+            except Exception as exc:
+                self._logger.warning(
+                    "session_request_notification_expiration_failed",
+                    session_id=session_id,
+                    request_id=request_id,
+                    error=str(exc),
+                )
         try:
             mutations = self._require_application_notification_store().expire_request(
                 request_id,
@@ -2718,6 +2908,8 @@ class AgentApplication:
         *,
         stream: bool = True,
         on_checkpoint: Callable[[Session], None] | None = None,
+        on_event: Callable[[Dict[str, Any]], None] | None = None,
+        timeout: float | None = None,
     ) -> SessionRequestResult:
         """Run a coordinated request synchronously."""
 
@@ -2726,6 +2918,74 @@ class AgentApplication:
             overrides,
             stream=stream,
             on_checkpoint=on_checkpoint,
+            on_event=on_event,
+            timeout=timeout,
+        )
+
+    def run_session_request_with_message(
+        self,
+        session_id: str,
+        *,
+        role: str,
+        content: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        multipart_content: Optional[List[Dict[str, Any]]] = None,
+        overrides: Optional[Dict[str, Any]] = None,
+        stream: bool = True,
+        on_checkpoint: Callable[[Session], None] | None = None,
+        on_event: Callable[[Dict[str, Any]], None] | None = None,
+        timeout: float | None = None,
+    ) -> SessionRequestResult:
+        """Atomically append one message and run a coordinated request."""
+
+        return self._session_request_coordinator.run(
+            session_id,
+            overrides,
+            stream=stream,
+            on_checkpoint=on_checkpoint,
+            on_event=on_event,
+            message={
+                "role": role,
+                "content": content,
+                "metadata": metadata,
+                "multipart_content": multipart_content,
+            },
+            timeout=timeout,
+        )
+
+    def run_ephemeral_request_with_message(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        *,
+        role: str,
+        content: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        multipart_content: Optional[List[Dict[str, Any]]] = None,
+        overrides: Optional[Dict[str, Any]] = None,
+        stream: bool = True,
+        on_checkpoint: Callable[[Session], None] | None = None,
+        on_event: Callable[[Dict[str, Any]], None] | None = None,
+        timeout: float | None = None,
+    ) -> SessionRequestResult:
+        """Run one coordinated request without writing its session to storage."""
+
+        return self._session_request_coordinator.run_ephemeral(
+            core,
+            base_config,
+            session,
+            overrides,
+            stream=stream,
+            on_checkpoint=on_checkpoint,
+            on_event=on_event,
+            message={
+                "role": role,
+                "content": content,
+                "metadata": metadata,
+                "multipart_content": multipart_content,
+            },
+            timeout=timeout,
         )
 
     def get_active_session_request_id(self, session_id: str) -> str | None:
@@ -2756,6 +3016,207 @@ class AgentApplication:
 
         return sorted(self._agent_base_configs.keys())
 
+    def list_agent_descriptors(self) -> List[Dict[str, Any]]:
+        """Return ordered display metadata for configured agents.
+
+        Stable agent identifiers remain authoritative. Optional display
+        metadata is read from ``agents.<id>.display`` and falls back to the
+        identifier, an empty description, and configuration declaration order.
+        """
+
+        raw_agents = self._config.get("agents")
+        if not isinstance(raw_agents, dict):
+            return []
+
+        descriptors: List[tuple[float, int, Dict[str, Any]]] = []
+        for index, (agent_id, raw_config) in enumerate(raw_agents.items()):
+            if not isinstance(agent_id, str) or not agent_id:
+                continue
+            agent_config = raw_config if isinstance(raw_config, dict) else {}
+            raw_display = agent_config.get("display")
+            display = raw_display if isinstance(raw_display, dict) else {}
+
+            raw_title = display.get("title")
+            title = (
+                raw_title.strip()
+                if isinstance(raw_title, str) and raw_title.strip()
+                else agent_id
+            )
+            raw_description = display.get("description")
+            description = (
+                raw_description.strip()
+                if isinstance(raw_description, str) and raw_description.strip()
+                else ""
+            )
+            raw_order = display.get("order")
+            order = (
+                float(raw_order)
+                if isinstance(raw_order, (int, float))
+                and not isinstance(raw_order, bool)
+                and math.isfinite(float(raw_order))
+                else float(index)
+            )
+            descriptors.append(
+                (
+                    order,
+                    index,
+                    {
+                        "id": agent_id,
+                        "title": title,
+                        "description": description,
+                        "order": order,
+                    },
+                )
+            )
+
+        descriptors.sort(key=lambda item: (item[0], item[1], item[2]["id"]))
+        return [descriptor for _order, _index, descriptor in descriptors]
+
+    def list_agent_models(self, agent_id: str) -> List[Dict[str, Any]]:
+        """Discover models using a configured agent's effective plugin setup.
+
+        Preserves the provider/extension/feature discovery contract and shared
+        application cache without creating a session or sending an inference
+        request.
+        """
+        if not isinstance(agent_id, str) or not agent_id:
+            raise ValueError("agent_id must be a non-empty string")
+        if agent_id not in self._agent_base_configs:
+            raise KeyError(f"Unknown agent_id {agent_id!r}")
+        base_config = self._get_agent_base_config(agent_id)
+        plugin_runtime = self._get_agent_plugin_runtime(agent_id)
+        effective_config = resolve_request_config(base_config, None)
+        core = self._build_core_with_enabled_ids(
+            self._agent_plugin_ids.get(agent_id),
+            selected_provider_config=effective_config,
+            plugins_by_kind_and_id=plugin_runtime.plugins_by_kind_and_id,
+        )
+        return core.get_models(effective_config)
+
+    def invalidate_model_discovery_cache(self) -> None:
+        """Discard cached provider catalogs after external auth changes."""
+
+        self._model_cache.clear()
+
+    def describe_agent_run(self, agent_id: str) -> Dict[str, Any]:
+        """Return safe effective defaults and configurable fields for one agent."""
+
+        if not isinstance(agent_id, str) or not agent_id:
+            raise ValueError("agent_id must be a non-empty string")
+        if agent_id not in self._agent_base_configs:
+            raise KeyError(f"Unknown agent_id {agent_id!r}")
+
+        descriptor = next(
+            (
+                item
+                for item in self.list_agent_descriptors()
+                if item.get("id") == agent_id
+            ),
+            {
+                "id": agent_id,
+                "title": agent_id,
+                "description": "",
+                "order": 0,
+            },
+        )
+        raw_agents = self._config.get("agents")
+        raw_agent = raw_agents.get(agent_id) if isinstance(raw_agents, dict) else None
+        provider_route = (
+            raw_agent.get("provider")
+            if isinstance(raw_agent, dict)
+            and isinstance(raw_agent.get("provider"), str)
+            else None
+        )
+
+        base_config = self._get_agent_base_config(agent_id)
+        plugin_runtime = self._get_agent_plugin_runtime(agent_id)
+        effective_config = resolve_request_config(base_config, None)
+        core = self._build_core_with_enabled_ids(
+            self._agent_plugin_ids.get(agent_id),
+            selected_provider_config=effective_config,
+            plugins_by_kind_and_id=plugin_runtime.plugins_by_kind_and_id,
+        )
+        safe_setting_keys = (
+            "model",
+            "enable_reasoning",
+            "reasoning_effort",
+        )
+        effective_settings = {
+            key: effective_config[key]
+            for key in safe_setting_keys
+            if key in effective_config
+            and isinstance(
+                effective_config[key],
+                (str, int, float, bool, type(None)),
+            )
+        }
+        provider_plugin = effective_config.get("provider")
+        try:
+            config_schema = [
+                self._sanitize_public_config_schema_entry(item)
+                for item in core.get_config_schema()
+                if isinstance(item, Mapping)
+                and not self._is_sensitive_config_key(item.get("key"))
+            ]
+        except Exception:
+            config_schema = []
+
+        return {
+            **descriptor,
+            "provider_route": provider_route,
+            "provider_plugin": (
+                provider_plugin if isinstance(provider_plugin, str) else None
+            ),
+            "effective_settings": effective_settings,
+            "config_schema": config_schema,
+        }
+
+    @staticmethod
+    def _is_sensitive_config_key(value: Any) -> bool:
+        if not isinstance(value, str):
+            return False
+        normalized = value.lower().replace("-", "_")
+        return any(
+            part in normalized
+            for part in (
+                "api_key",
+                "authorization",
+                "credential",
+                "password",
+                "secret",
+                "token",
+            )
+        )
+
+    @classmethod
+    def _sanitize_public_config_schema_entry(
+        cls,
+        value: Mapping[str, Any],
+    ) -> Dict[str, Any]:
+        sanitized: Dict[str, Any] = {}
+        for key, item in value.items():
+            if cls._is_sensitive_config_key(key):
+                continue
+            if isinstance(item, Mapping):
+                sanitized[key] = cls._sanitize_public_config_schema_entry(item)
+            elif isinstance(item, list):
+                sanitized[key] = [
+                    (
+                        cls._sanitize_public_config_schema_entry(nested)
+                        if isinstance(nested, Mapping)
+                        else nested
+                    )
+                    for nested in item
+                ]
+            else:
+                sanitized[key] = item
+        return sanitized
+
+    def list_agent_run_descriptors(self) -> List[Dict[str, Any]]:
+        """Return safe effective run metadata for every enabled agent."""
+
+        return [self.describe_agent_run(agent_id) for agent_id in self.list_agents()]
+
     def get_agent_plugins(self, agent_id: str) -> Optional[List[str]]:
         """Return the default enabled plugin id list for an agent.
 
@@ -2784,13 +3245,81 @@ class AgentApplication:
         for kind in ("providers", "extensions", "features", "tools"):
             for plugin_class in runtime.plugin_classes.get(kind) or []:
                 plugin_id = self._plugin_id_for_class(plugin_class)
-                result.append(
-                    {
-                        "kind": kind,
-                        "id": plugin_id,
-                        "class_path": f"{plugin_class.__module__}.{plugin_class.__qualname__}",
-                    }
-                )
+                entry: Dict[str, Any] = {
+                    "kind": kind,
+                    "id": plugin_id,
+                    "class_path": f"{plugin_class.__module__}.{plugin_class.__qualname__}",
+                    "class_name": plugin_class.__name__,
+                }
+                name_attr = getattr(plugin_class, "name", None)
+                if isinstance(name_attr, str) and name_attr:
+                    entry["name"] = name_attr
+                result.append(entry)
+        return result
+
+    def list_agent_profile_plugins(self, agent_id: str) -> List[Dict[str, Any]]:
+        """Return the effective default plugin projection for ``agent_id``.
+
+        This read-only projection is suitable for public clients that need to
+        preview an agent before creating or switching a session. It exposes
+        plugin identity and state only; no configuration values are returned.
+        """
+
+        if not isinstance(agent_id, str) or not agent_id:
+            raise ValueError("agent_id must be a non-empty string")
+
+        runtime = self._get_agent_plugin_runtime(agent_id)
+        all_plugins = self.list_plugins_for_agent(agent_id)
+        default_ids = self.get_agent_plugins(agent_id)
+        enabled_ids = (
+            None
+            if default_ids is None
+            else {plugin_id for plugin_id in default_ids if isinstance(plugin_id, str)}
+        )
+        source = "implicit" if enabled_ids is None else "agent"
+
+        effective_config = resolve_request_config(
+            self._get_agent_base_config(agent_id),
+            None,
+        )
+        active_by_kind: Optional[Dict[str, List[str]]]
+        try:
+            core = self._build_core_with_enabled_ids(
+                default_ids,
+                selected_provider_config=effective_config,
+                plugins_by_kind_and_id=runtime.plugins_by_kind_and_id,
+            )
+            active_by_kind = core.get_plugins_for_config(effective_config)
+        except Exception:
+            # The catalog/default state remains useful even when an optional
+            # plugin cannot complete dependency resolution for a preview.
+            active_by_kind = None
+
+        result: List[Dict[str, Any]] = []
+        for entry in all_plugins:
+            plugin_id = entry.get("id")
+            kind = entry.get("kind")
+            if not isinstance(plugin_id, str) or not plugin_id:
+                continue
+            if not isinstance(kind, str) or not kind:
+                continue
+
+            enabled = enabled_ids is None or plugin_id in enabled_ids
+            active_ids = (
+                active_by_kind.get(kind) if isinstance(active_by_kind, dict) else None
+            )
+            active = enabled and (
+                not isinstance(active_ids, list) or plugin_id in active_ids
+            )
+
+            result.append(
+                {
+                    **entry,
+                    "enabled": enabled,
+                    "active": active,
+                    "source": source,
+                }
+            )
         return result
 
     def list_plugins(self) -> List[Dict[str, Any]]:
@@ -3025,9 +3554,9 @@ class AgentApplication:
     def get_application_commands(self) -> List[Dict[str, Any]]:
         """Return flattened command bindings from application plugins.
 
-        Each returned command dictionary includes a ``"plugin"`` field naming
-        the contributing plugin. Commands are frontend-facing bindings onto
-        existing application actions rather than a second executable surface.
+        This is the compatibility-only ``get_commands`` surface. New command
+        contributions use action-backed ``cli_command`` or ``slash_command``
+        UI elements. Legacy declarations are never promoted to slash commands.
         """
 
         commands: List[Dict[str, Any]] = []
@@ -3042,6 +3571,132 @@ class AgentApplication:
                     command["plugin"] = plugin_id
                     commands.append(command)
         return commands
+
+    def _validate_command_action_bindings(
+        self,
+        catalog: List[Dict[str, Any]],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        for element in catalog:
+            action_owner = (
+                element.get("action_owner")
+                if isinstance(element.get("action_owner"), str)
+                else None
+            )
+            try:
+                self.validate_action_binding(
+                    element["plugin"],
+                    element["action_id"],
+                    action_owner=action_owner,
+                    context=context,
+                )
+            except Exception as exc:
+                raise CommandCatalogError(
+                    "command element references unavailable action "
+                    f"{element['plugin']}.{element['action_id']}: {exc}"
+                ) from exc
+            foreground = element.get("foreground")
+            if isinstance(foreground, Mapping):
+                step_names = ["status", "cancel"]
+                if isinstance(foreground.get("continuation"), Mapping):
+                    step_names.append("continuation")
+                for step_name in step_names:
+                    step = foreground[step_name]
+                    step_plugin = step.get("plugin") or element["plugin"]
+                    step_action_id = step.get("action_id")
+                    step_owner = (
+                        step.get("action_owner")
+                        if isinstance(step.get("action_owner"), str)
+                        else action_owner
+                    )
+                    try:
+                        if not isinstance(step_plugin, str) or not isinstance(
+                            step_action_id,
+                            str,
+                        ):
+                            raise ValueError("plugin and action_id must be strings")
+                        self.validate_action_binding(
+                            step_plugin,
+                            step_action_id,
+                            action_owner=step_owner,
+                            context=context,
+                        )
+                    except Exception as exc:
+                        raise CommandCatalogError(
+                            f"command foreground {step_name} references unknown "
+                            f"action {step_plugin}.{step_action_id}"
+                        ) from exc
+        return catalog
+
+    def get_application_command_ui_elements(
+        self,
+        ui_type: str,
+        *,
+        reserved_paths: Sequence[Sequence[str]] = (),
+    ) -> List[Dict[str, Any]]:
+        """Return validated global command UI elements for one frontend.
+
+        ``cli_command`` includes compatibility adapters for legacy
+        ``get_commands`` declarations. ``slash_command`` is sourced only from
+        UI schema and therefore never receives a legacy command implicitly.
+        """
+
+        command_context = {"ui_context": ui_type}
+        elements = self.get_application_ui_schema(context=command_context)
+        command_elements: List[Dict[str, Any]] = [
+            element
+            for element in elements
+            if isinstance(element, dict)
+            and element.get("ui_type") == ui_type
+            and evaluate_condition(element.get("condition"), command_context)
+        ]
+        if ui_type == "cli_command":
+            for position, command in enumerate(self.get_application_commands()):
+                plugin = command.get("plugin")
+                if not isinstance(plugin, str) or not plugin:
+                    raise CommandCatalogError(
+                        "legacy command is missing its contributing plugin"
+                    )
+                command_elements.append(
+                    legacy_command_element(
+                        command,
+                        plugin=plugin,
+                        position=position,
+                    )
+                )
+        return self._validate_command_action_bindings(
+            build_command_catalog(
+                command_elements,
+                ui_type=ui_type,
+                reserved_paths=reserved_paths,
+            )
+        )
+
+    def get_session_command_ui_elements_for_session(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        ui_type: str,
+        *,
+        reserved_paths: Sequence[Sequence[str]] = (),
+    ) -> List[Dict[str, Any]]:
+        """Return applicable command UI elements for an active session."""
+
+        elements = self.get_session_application_ui_schema_for_session(
+            core,
+            base_config,
+            session,
+        )
+        return self._validate_command_action_bindings(
+            build_command_catalog(
+                [element for element in elements if element.get("ui_type") == ui_type],
+                ui_type=ui_type,
+                reserved_paths=reserved_paths,
+            ),
+            context={"session_id": session.session_id},
+        )
 
     # Internal helpers for action validation ---------------------------------
 
@@ -3264,6 +3919,59 @@ class AgentApplication:
             action_owner="application",
         )
         return candidate.plugin_id
+
+    def validate_action_binding(
+        self,
+        plugin_id: Optional[str],
+        action_id: str,
+        *,
+        action_owner: Optional[str] = None,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Resolve an action binding without validating inputs or executing it."""
+
+        candidate = self._resolve_action_candidate(
+            plugin_id,
+            action_id,
+            {},
+            action_owner=action_owner,
+            context=context,
+        )
+        if candidate.action_owner == "application":
+            definition = self._find_application_action_definition(
+                candidate.plugin_id,
+                candidate.action_id,
+            )
+            if definition is None:
+                raise self._ApplicationActionResolutionError(
+                    "unknown_action",
+                    (
+                        "Unknown application action "
+                        f"{candidate.plugin_id}.{candidate.action_id}"
+                    ),
+                    self._candidate_to_details(candidate),
+                )
+        else:
+            session_id = self._action_session_id({}, context)
+            if session_id is None or not any(
+                item.plugin_id == candidate.plugin_id
+                and item.action_id == candidate.action_id
+                and item.action_owner == candidate.action_owner
+                for item in self._session_action_candidates(
+                    session_id,
+                    candidate.action_id,
+                    action_owner=candidate.action_owner,
+                )
+            ):
+                raise self._ApplicationActionResolutionError(
+                    "unknown_action",
+                    (
+                        "Unknown session action "
+                        f"{candidate.plugin_id}.{candidate.action_id}"
+                    ),
+                    self._candidate_to_details(candidate),
+                )
+        return self._candidate_to_details(candidate)
 
     @staticmethod
     def _action_param_type_matches(value: Any, expected_type: str) -> bool:
@@ -3561,6 +4269,199 @@ class AgentApplication:
             result=result if isinstance(result, dict) else {},
         )
 
+    @staticmethod
+    def _callback_mapping_value(
+        source: str,
+        callback_context: Dict[str, Any],
+    ) -> Tuple[bool, Any]:
+        if not source.startswith("$callback."):
+            return False, None
+        current: Any = callback_context
+        for part in source[len("$callback.") :].split("."):
+            if not part or not isinstance(current, Mapping) or part not in current:
+                return False, None
+            current = current[part]
+        return True, current
+
+    def execute_session_action_callback(
+        self,
+        session_id: str,
+        callback_element_id: str,
+        redirect_url: str,
+        *,
+        plugin_id: Optional[str] = None,
+    ) -> ExecutedAction:
+        """Resolve and execute one applicable session callback UI element."""
+
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        if not isinstance(callback_element_id, str) or not callback_element_id:
+            raise ValueError("callback_element_id must be a non-empty string")
+        if not isinstance(redirect_url, str) or not redirect_url:
+            raise ValueError("redirect_url must be a non-empty string")
+        if plugin_id is not None and (not isinstance(plugin_id, str) or not plugin_id):
+            raise ValueError("plugin_id must be a non-empty string")
+
+        loaded = self.load_session(session_id)
+        if loaded is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        core, base_config, session = loaded
+        metadata = session.metadata if isinstance(session.metadata, dict) else {}
+        overrides = metadata.get("overrides")
+        if not isinstance(overrides, dict):
+            overrides = {}
+        effective_config = self.resolve_effective_config(
+            base_config,
+            session,
+            overrides,
+        )
+
+        elements = self.get_session_application_ui_schema_for_session(
+            core,
+            base_config,
+            session,
+        )
+        try:
+            core_elements = core.get_ui_schema(config=effective_config)
+        except Exception:
+            core_elements = []
+        elements.extend(
+            element for element in core_elements if isinstance(element, dict)
+        )
+
+        condition_context = {
+            **session.to_dict(),
+            "session": session.to_dict(),
+            "session_id": session_id,
+            "config": effective_config,
+        }
+        matches = [
+            element
+            for element in elements
+            if element.get("ui_type") == "session_action_callback"
+            and element.get("id") == callback_element_id
+            and (plugin_id is None or element.get("plugin") == plugin_id)
+            and evaluate_condition(element.get("condition"), condition_context)
+        ]
+        if not matches:
+            raise self._ApplicationActionResolutionError(
+                "unknown_callback",
+                "No applicable session action callback matches the requested element",
+                {
+                    "callback_element_id": callback_element_id,
+                    "plugin": plugin_id,
+                },
+            )
+        if len(matches) > 1:
+            raise self._ApplicationActionResolutionError(
+                "ambiguous_callback",
+                "More than one applicable session action callback matches the requested element",
+                {
+                    "callback_element_id": callback_element_id,
+                    "candidates": [
+                        {
+                            "plugin": element.get("plugin"),
+                            "callback_element_id": element.get("id"),
+                        }
+                        for element in matches
+                    ],
+                },
+            )
+
+        element = matches[0]
+        if element.get("disabled") is True:
+            raise self._ApplicationActionResolutionError(
+                "disabled_callback",
+                str(
+                    element.get("disabled_reason")
+                    or "The session action callback is disabled"
+                ),
+                {
+                    "plugin": element.get("plugin"),
+                    "callback_element_id": callback_element_id,
+                },
+            )
+
+        parsed = urlparse(redirect_url)
+        query_values = {
+            key: values[0] if len(values) == 1 else list(values)
+            for key, values in parse_qs(
+                parsed.query,
+                keep_blank_values=True,
+            ).items()
+        }
+        callback_context: Dict[str, Any] = {
+            "redirect_url": redirect_url,
+            "query": query_values,
+            "session_id": session_id,
+            "plugin_id": element.get("plugin"),
+            "element_id": callback_element_id,
+        }
+        fixed = element.get("fixed_params")
+        if fixed is not None and not isinstance(fixed, Mapping):
+            raise self._ApplicationActionResolutionError(
+                "invalid_callback",
+                "Session action callback fixed_params must be a mapping",
+            )
+        params = dict(fixed) if isinstance(fixed, Mapping) else {}
+        mappings = element.get("param_map")
+        if mappings is not None and (
+            not isinstance(mappings, Mapping)
+            or any(
+                not isinstance(name, str)
+                or not name
+                or not isinstance(source, str)
+                or not source.startswith("$callback.")
+                for name, source in mappings.items()
+            )
+        ):
+            raise self._ApplicationActionResolutionError(
+                "invalid_callback",
+                "Session action callback param_map contains an invalid mapping",
+            )
+        if isinstance(mappings, Mapping):
+            for name, source in mappings.items():
+                if not isinstance(name, str) or not isinstance(source, str):
+                    continue
+                found, value = self._callback_mapping_value(
+                    source,
+                    callback_context,
+                )
+                if found:
+                    params[name] = value
+
+        element_plugin = element.get("plugin")
+        action_id = element.get("action_id")
+        if not isinstance(element_plugin, str) or not element_plugin:
+            raise self._ApplicationActionResolutionError(
+                "invalid_callback",
+                "Session action callback is missing its plugin binding",
+            )
+        if not isinstance(action_id, str) or not action_id:
+            raise self._ApplicationActionResolutionError(
+                "invalid_callback",
+                "Session action callback is missing its action binding",
+            )
+
+        context = {
+            "session_id": session_id,
+            "session": session.to_dict(),
+            "base_config": base_config,
+            "config": effective_config,
+            "callback": callback_context,
+        }
+        return self.execute_action_with_metadata(
+            element_plugin,
+            action_id,
+            params,
+            action_owner=(
+                element.get("action_owner")
+                if isinstance(element.get("action_owner"), str)
+                else None
+            ),
+            context=context,
+        )
+
     def execute_action(
         self,
         plugin_id: Optional[str],
@@ -3654,6 +4555,30 @@ class AgentApplication:
             limit=limit,
         )
 
+    def list_session_summaries_document(
+        self,
+        *,
+        filter_values: Optional[Dict[str, object]] = None,
+        apply_filter_defaults: bool = False,
+        limit: Optional[int] = None,
+        include: Sequence[str] | None = None,
+        exclude: Sequence[str] | None = None,
+    ) -> Any:
+        """Return the shared session envelope with optional JSONPath projection."""
+
+        document = {
+            "sessions": self.list_session_summaries(
+                filter_values=filter_values,
+                apply_filter_defaults=apply_filter_defaults,
+                limit=limit,
+            )
+        }
+        return project_json_document(
+            document,
+            include=include,
+            exclude=exclude,
+        )
+
     def get_session_summary(self, session_id: str) -> Dict[str, Any]:
         """Return the shared unfiltered summary for one exact session id."""
 
@@ -3715,6 +4640,69 @@ class AgentApplication:
         if not isinstance(session_id, str) or not session_id:
             raise ValueError("session_id must be a non-empty string")
         return self._session_store.load(session_id)
+
+    def list_session_messages_document(
+        self,
+        session_id: str,
+        *,
+        start: int | None = None,
+        end: int | None = None,
+        include: Sequence[str] | None = None,
+        exclude: Sequence[str] | None = None,
+    ) -> Any:
+        """Return one canonical message-range envelope with optional projection."""
+
+        session = self.load_session_record(session_id)
+        if session is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        document = serialize_session_messages(
+            session,
+            start=start,
+            end=end,
+        )
+        return project_json_document(
+            document,
+            include=include,
+            exclude=exclude,
+        )
+
+    def get_compact_session_history(
+        self,
+        session_id: str,
+        *,
+        start: int | None = None,
+        end: int | None = None,
+        roles: Collection[str] | None = None,
+        max_messages: int = 100,
+        max_content_chars: int = 500,
+        max_total_content_chars: int = 20_000,
+    ) -> CompactHistory:
+        """Return a bounded deterministic projection of one stored session."""
+
+        session = self.load_session_record(session_id)
+        if session is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        return project_session_history(
+            session,
+            start=start,
+            end=end,
+            roles=roles,
+            max_messages=max_messages,
+            max_content_chars=max_content_chars,
+            max_total_content_chars=max_total_content_chars,
+        )
+
+    def get_session_message(
+        self,
+        session_id: str,
+        index: int,
+    ) -> Dict[str, Any]:
+        """Return one explicitly selected canonical message with its index."""
+
+        session = self.load_session_record(session_id)
+        if session is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        return get_canonical_message(session, index)
 
     def get_selected_session_snapshot(self, session_id: str) -> str | None:
         if not isinstance(session_id, str) or not session_id:
@@ -4178,6 +5166,7 @@ class AgentApplication:
         stream: bool = False,
         request_id: Optional[str] = None,
         baseline_file_state: SessionFileState | None = None,
+        persist_session: bool = True,
     ) -> Iterator[Dict[str, Any]]:
         """Core-first request API that yields events.
 
@@ -4189,13 +5178,15 @@ class AgentApplication:
         Key differences from the legacy API:
 
         - Checkpoint persistence is handled internally by the application
+          unless ``persist_session`` is false
         - The caller decides whether and how to expose public events externally
         - Tool loops are handled internally, with a configurable maximum
           depth (:class:`_ToolLoopConfig`).
         """
 
         rid = request_id or self._new_request_id()
-        self._require_live_session_writable(session.session_id)
+        if persist_session:
+            self._require_live_session_writable(session.session_id)
 
         request_context = {
             "session_id": session.session_id,
@@ -4203,33 +5194,36 @@ class AgentApplication:
             "stream": bool(stream),
             "overrides": dict(overrides or {}),
         }
-        try:
-            with self.acquire_session_lock(session.session_id):
-                session, request_reconcile_baseline = (
-                    self._reconcile_session_with_store(
-                        baseline_session=session,
-                        baseline_file_state=baseline_file_state,
-                        current_session=session,
-                        persist_on_success=False,
-                        conflict_prefix="Concurrent session modification detected before request start; ",
-                        backup_on_conflict=True,
-                        conflict_request_id=rid,
+        if persist_session:
+            try:
+                with self.acquire_session_lock(session.session_id):
+                    session, request_reconcile_baseline = (
+                        self._reconcile_session_with_store(
+                            baseline_session=session,
+                            baseline_file_state=baseline_file_state,
+                            current_session=session,
+                            persist_on_success=False,
+                            conflict_prefix="Concurrent session modification detected before request start; ",
+                            backup_on_conflict=True,
+                            conflict_request_id=rid,
+                        )
                     )
-                )
-        except SessionConflictError as exc:
-            yield {
-                "type": "error",
-                "session_id": session.session_id,
-                "request_id": rid,
-                "detail": exc.detail,
-            }
-            self._expire_request_notifications(session.session_id, rid)
-            yield {
-                "type": "request_completed",
-                "session_id": session.session_id,
-                "request_id": rid,
-            }
-            return
+            except SessionConflictError as exc:
+                yield {
+                    "type": "error",
+                    "session_id": session.session_id,
+                    "request_id": rid,
+                    "detail": exc.detail,
+                }
+                self._expire_request_notifications(session.session_id, rid)
+                yield {
+                    "type": "request_completed",
+                    "session_id": session.session_id,
+                    "request_id": rid,
+                }
+                return
+        else:
+            request_reconcile_baseline = None
         original_session = session
 
         core, base_config, session, _results = self.run_session_lifecycle(
@@ -4279,13 +5273,18 @@ class AgentApplication:
                 "request_id": rid,
                 "detail": f"Tool preparation failed: {detail}",
             }
-            self._expire_request_notifications(session.session_id, rid)
+            self._expire_request_notifications(
+                session.session_id,
+                rid,
+                expire_session_notifications=persist_session,
+            )
             yield {
                 "type": "request_completed",
                 "session_id": session.session_id,
                 "request_id": rid,
             }
-            self.record_checkpoint(session.session_id, None)
+            if persist_session:
+                self.record_checkpoint(session.session_id, None)
             return
 
         cancellation = self._register_request_cancellation(rid)
@@ -4314,6 +5313,8 @@ class AgentApplication:
         def _persist_checkpoint(current_session: Session) -> Session:
             nonlocal request_baseline_session
             nonlocal request_baseline_file_state
+            if not persist_session:
+                return current_session
             with self.acquire_session_lock(current_session.session_id):
                 baseline_session = request_baseline_session or current_session
                 baseline_file_state = request_baseline_file_state
@@ -4339,6 +5340,8 @@ class AgentApplication:
         def _sync_phase_session_for_request(current_session: Session) -> Session:
             nonlocal request_baseline_session
             nonlocal request_baseline_file_state
+            if not persist_session:
+                return current_session
             with self.acquire_session_lock(current_session.session_id):
                 if request_baseline_session is None:
                     return current_session
@@ -4489,9 +5492,14 @@ class AgentApplication:
                             self._expire_request_notifications(
                                 latest_session.session_id,
                                 rid,
+                                expire_session_notifications=persist_session,
                             )
                             yield event
-                            self.record_checkpoint(latest_session.session_id, None)
+                            if persist_session:
+                                self.record_checkpoint(
+                                    latest_session.session_id,
+                                    None,
+                                )
                             continue
 
                         yield event

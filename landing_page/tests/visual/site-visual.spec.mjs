@@ -17,10 +17,14 @@ const scenarios = [
     route: "/",
     viewport: { width: 1440, height: 1000 },
     sections: [
-      ["local-connectivity", "#computer-to-phone"],
+      ["hero", "#hero"],
+      ["highlights", "#product-highlights"],
+      ["getting-started", "#getting-started"],
       ["bridge", "#bridge"],
       ["provider-features", "#native-provider-features"],
       ["session-workbench", "#session-workbench"],
+      ["plugin-highlight", "#feature-plugins"],
+      ["transparency-highlight", "#feature-transparency"],
     ],
   },
   {
@@ -28,10 +32,14 @@ const scenarios = [
     route: "/",
     viewport: { width: 390, height: 844 },
     sections: [
-      ["local-connectivity", "#computer-to-phone"],
+      ["hero", "#hero"],
+      ["highlights", "#product-highlights"],
+      ["getting-started", "#getting-started"],
       ["bridge", "#bridge"],
       ["provider-features", "#native-provider-features"],
       ["session-workbench", "#session-workbench"],
+      ["plugin-highlight", "#feature-plugins"],
+      ["transparency-highlight", "#feature-transparency"],
     ],
   },
   {

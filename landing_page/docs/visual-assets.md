@@ -66,6 +66,142 @@ The maintained boundaries are:
 
 ## Reviewed Image Lifecycle
 
+### Session actions relationship candidate
+
+The `homepage-session-actions` catalog asset owns the first plugin
+configuration-to-menu composition. Its configuration is maintained in
+`visual_assets/session-actions-composition.json`; its native source config is
+`visual_assets/runtime/session-actions/config.json`.
+
+From `landing_page/`:
+
+```bash
+PYTHON=/path/to/configured/python yarn visual-assets capture homepage-session-actions
+yarn visual-assets inspect homepage-session-actions
+yarn visual-assets check homepage-session-actions
+```
+
+Capture runs the Desktop package's real-backend/native producer. Inspect
+renders the loaded JSON excerpt with Playwright, combines the native owner and
+popover screenshots at their measured positions, magnifies the relevant menu
+region, and uses ImageMagick to bake Desktop connections or portrait marker
+annotations for the three real action rows.
+The resulting light/dark wide (2400 × 1350) and compact (1200 × 1600)
+derivatives stay under `artifacts/visual-assets/homepage-session-actions/`.
+
+Desktop keeps code left/UI right with connectors. The portrait derivative
+stacks full-width code above a magnified native popup excerpt. Its three code
+declarations and actual action rows use matching translucent marker bands;
+the popup's real header, close control, and edges identify its origin.
+A crop break marks omitted unrelated menu entries. The accepted pre-icon
+hashes remain in the recipe as a comparison baseline. Correcting the actual
+Generate title glyph requires native recapture and new derivative hashes;
+the layout and relationship treatment remain the accepted baseline.
+
+The manifest records source hashes, actual package/action mappings,
+configuration row/name bounds, native crop geometry, desktop connector
+endpoints, portrait highlight correspondence, popup source segments and
+omission bounds,
+dimensions, and derivative hashes. Each derivative has a 240,000-byte limit.
+Check requires those sources and the recipe to remain current. Re-capture
+after changes to the plugin schema or the captured UI; rerun inspect after a
+composition change. Code soft-wrapping preserves valid JSON and whole plugin
+names. Captures use a fixed blue palette and contain only the seeded session.
+
+This asset is still a candidate. Aggregate inspect/check commands report it as
+not run unless its ID is selected explicitly. It has no source-promotion or
+publication callback yet; candidate checks are not visual approval. The
+existing reviewed image lifecycle remains in force for approved assets.
+Use the explicit homepage preview described in the
+[content-system guide](development/content-system.md#responsive-proof-sources-and-local-candidates)
+to review it in context; there is no separate review-gallery page.
+
+### Complete plugin and transparency candidates
+
+The active October 8 transparency set contains
+`homepage-compiled-instructions` and `homepage-usage-overview`. The latter is one
+focused native report, reading three days of claude/zai costs and ChatGPT
+since-reset estimates/percentage change from a maintained capture-only plugin's
+JSON fixture. Its approximately $550 weekly equivalence is illustrative.
+Money uses two decimal places only in that fixture.
+
+`homepage-vibe-workflow` processes selected fresh iOS `vibe` captures. The
+native capture checks System → User → initial reasoning in one viewport and
+retains actual screen-coordinate geometry. The recipe crops the real transcript
+and header, removing the status bar/composer without rewriting any UI text.
+Both themes produce 1200 × 1600 candidates through `inspect`/`check`, overlaid
+only by the explicit homepage preview. Use `CLC_WEBSITE_VISUAL_KINDS=vibe` with
+the mobile package's existing capture test to select this scene.
+
+`visual_assets/proof-batch-recipes.mjs` owns the current Message actions,
+compiled-instructions, and combined-usage recipes, along with the retained
+session-list and separate financial alternatives. Run the Desktop
+[batch producer](../../desktop/crystal-lattice-control-desktop-rn/docs/development/website-visual-capture.md)
+from its package. Capture Vibe from the mobile package separately, then from
+`landing_page/` process the selected homepage candidates:
+
+```bash
+yarn visual-assets inspect homepage-session-actions homepage-message-actions homepage-compiled-instructions homepage-usage-overview homepage-vibe-workflow
+yarn visual-assets check homepage-session-actions homepage-message-actions homepage-compiled-instructions homepage-usage-overview homepage-vibe-workflow
+```
+
+The session-list candidate is retained for later consideration; the user
+removed it from the plugin highlight. The current homepage preview selects
+Session actions, Message actions, the two transparency images, and Vibe.
+`homepage-cost-report` and `homepage-chatgpt-usage` retain their older recipes
+and sources for comparison. The current Desktop producer does not refresh
+those separate financial scenes; their previous captures are not current
+verification of the new batch.
+
+Each Desktop candidate has four WebP derivatives with the same dimensions and
+240,000-byte budget as the first image; Vibe has two portrait derivatives.
+Their manifests retain native sources,
+actual report responses, hashes, crops, and correspondence geometry. Source
+fingerprints include the capture test, native harness, real plugin sources,
+backend adapter, and effective config. Candidate inspect/check requires an
+explicit selection; it does not accept or promote the images.
+
+Message actions use three declarations and four genuine rows; both export
+rows share the export package's color. A visible interruption marks unrelated
+rows omitted from the portrait enlargement. Session-list connections end at
+the actual pin star and archive/status bar controls. The phone uses the same
+marker colors on the enlarged real row and preserves list/menu context.
+
+Reports are native window pixels, not reconstructed HTML or painted text.
+The compiled Desktop image uses unobscured `*-conversation.png` context. The later
+`*-window.png` already contains the open report and must not be combined with
+another report-window enlargement. Each Desktop image therefore has one
+report excerpt, with its native title/chrome and useful content enlarged.
+The combined financial image contains only its focused native report.
+Scene-specific crop heights remove blank window canvas; a visible break marks
+the Desktop crop. Both current phone images use genuine narrow native windows,
+showing complete paragraphs or all three days and the full usage summary.
+The combined report's display Markdown is produced by the authorized fixture
+plugin; no screenshot labels or values are repainted.
+
+The retained older cost metadata enlargement has a matching outline and
+connection to its genuine conversation row. Those cost and usage
+portraits magnify bounded crops from wider native reports to preserve unwrapped
+numbers and complete history lines. Visible breaks mark separated excerpts
+and cropped table columns. Cost phones emphasize totals and daily totals;
+Desktop retains project/provider columns and a separate crop of real input,
+cached, and completion metadata. The original report payloads and full windows
+remain available for verification.
+The cost table is still the actual application's scrolling viewport excerpt;
+the bounded display caps its body at 420 pixels. It does not show the entire
+seven-day table or full report. Capturing a later scrolled portion is a retained
+option, rather than drawing missing rows or changing production UI for a photo.
+
+Financial examples use **Sample data** captions. The current combined example
+uses the JSON's stipulated weekly equivalence, with the assumption visible
+above the image. It is not a provider invoice or a pricing statement.
+In the retained separate-report alternative, the cost store includes
+recorded OpenAI costs and estimated OpenRouter costs; the usage report's token
+and cost totals remain explicitly estimated. These are independently labelled
+sample reports, not evidence of an account invoice.
+
+### Reviewed image processing
+
 The image lifecycle under `scripts/visual-assets/lifecycle/image.mjs` processes
 light and dark reviewed image variants.
 
@@ -139,6 +275,35 @@ yarn visual-assets check <asset-id>
 
 Do not update a hash merely because generation changed. Review the source,
 crop, presentation, output dimensions, and website rendering first.
+
+### Product overview candidates
+
+The active homepage review uses five focused images across four static stories:
+
+```bash
+yarn review:product-overview
+```
+
+The script consumes:
+
+- a genuine active mobile Composer source saved before its menu opens;
+- a genuine Desktop Workspace source with sanitized session slugs, one open
+  conversation, pinning, durable status, and request state;
+- the maintained Desktop Agent picker source;
+- the reviewed `provider-reasoning` focus-callout asset; and
+- matching genuine Desktop/mobile views of one session.
+
+It writes ignored light/dark wide and compact WebP candidates under
+`artifacts/product-overview-preview/`. The Composer remains one continuous
+crop. Workspace keeps the list and selected conversation in one source.
+Configuration uses two complementary images instead of a multi-window
+collage. Cross-device composition may arrange the two genuine client sources
+on one canvas but may not repaint their contents.
+
+These files remain review candidates until the Overview Storyboard checkpoint
+accepts their copy, purpose, source, crop, and responsive presentation. The
+explicit page binding is `CRYSTAL_PRODUCT_OVERVIEW_PREVIEW=1`; normal builds
+and `public/` remain unchanged.
 
 ## Programmatic ImageMagick Builds
 
@@ -427,6 +592,41 @@ The landing package is responsible for:
 - derivative processing;
 - content binding;
 - browser presentation.
+
+## Homepage visual review gallery
+
+After the revised Desktop and mobile website captures exist, build the
+review-only homepage gallery:
+
+```bash
+npm run review:homepage-visuals
+```
+
+The command copies the required ignored captures into:
+
+```text
+landing_page/artifacts/homepage-visual-review/
+```
+
+and writes `index.html`. It groups light/dark candidates for the six homepage
+highlights and adds:
+
+- paired Codex/Claude views of the production two-pane agent selector;
+- two configuration→plugin→UI relationship boards with red connectors and
+  numbered text labels;
+- real compiled-system-message and Cost report action displays;
+- one Desktop/phone continuity board;
+- the GLM-5.3/Z.ai research workflow;
+- the plugin-driven session-workspace state.
+
+The JSON snippets, red connectors, labels, and device frames are illustrative
+website annotations. Images inside the boards are production captures. The
+gallery calls out synthetic cost records and Crystal Lattice compatibility
+profiles explicitly.
+
+This command does not promote sources, update public derivatives, change
+expected hashes, bind page media, or publish the website. Human review of the
+gallery is required before any of those actions.
 
 Changing only a crop or WebP quality does not require a new native capture.
 Changing visible application state does.

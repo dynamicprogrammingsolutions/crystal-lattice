@@ -35,7 +35,8 @@ A public edge must:
 - redirect or require HTTPS/WSS;
 - forward WebSocket upgrade headers;
 - forward query strings and all supported HTTP methods;
-- forward `Authorization`, `Content-Type`, `X-Crystal-Bridge-Token`, and
+- forward `Authorization`, `Content-Type`,
+  `X-Crystal-Bridge-Access-Token`, `X-Crystal-Bridge-Token`, and
   `X-Crystal-Bridge-Body-Present`;
 - disable caching for control, proxy, and transfer traffic;
 - use timeouts compatible with long request/response streaming.
@@ -53,6 +54,8 @@ All nodes in one logical bridge deployment must share:
 - `BRIDGE_TOKEN_SALT`;
 - `BRIDGE_HTTP_TRANSFER_TOKEN_SALT`;
 - compatible credential lifetimes and transfer limits.
+- the same effective authentication/pairing profile, OIDC issuer/client/
+  audience/algorithm settings, and descriptor.
 
 Changing a signing secret invalidates credentials issued under the old secret.
 Rotate with an explicit re-pairing plan.
@@ -78,6 +81,16 @@ Rotate with an explicit re-pairing plan.
 | `BRIDGE_MAX_PENDING_HTTP_REQUESTS` | `128` | Per-app legacy response-waiter bound. |
 | `BRIDGE_HTTP_COMPRESS_THRESHOLD_BYTES` | `1024` | Cowboy viewer gzip threshold. |
 | `BRIDGE_SERVER_ID_CONFLICT_POLICY` | `takeover` | `takeover` or `reject`. |
+| `BRIDGE_AUTH_MODE` | `local_open` | `local_open`, `static_server_token`, or `oidc`. |
+| `BRIDGE_PAIRING_MODE` | `required` | `required` or `disabled`; disabled requires OIDC. |
+| `BRIDGE_SERVER_TOKEN` | none | Required secret for `static_server_token` server registration. |
+| `BRIDGE_OIDC_ISSUER` | none | Exact issuer for OIDC discovery and token validation. |
+| `BRIDGE_OIDC_CLIENT_ID` | none | Public client identifier advertised to clients. |
+| `BRIDGE_OIDC_AUDIENCE` | none | Required access-token audience. |
+| `BRIDGE_OIDC_SCOPES` | `openid profile email offline_access` | Public scopes advertised to clients. |
+| `BRIDGE_OIDC_ALLOWED_ALGORITHMS` | `RS256` | Comma-separated asymmetric JWT algorithm allowlist. |
+| `BRIDGE_OIDC_CLOCK_SKEW_SECONDS` | `30` | Bounded time-claim verification skew. |
+| `BRIDGE_OIDC_ACCESS_TOKEN_TTL_SECONDS` | `600` | Configured/default hosted authorization bound. |
 
 The HTTP transfer supervisor enforces the active limit atomically when starting
 temporary coordinator children.
@@ -124,6 +137,62 @@ Production deployments must not use the development fallback token secret.
 WebSocket origin checks are permissive in the current mobile-oriented endpoint;
 deployments with a fixed browser origin should restrict allowed origins.
 
+Account tokens, static server tokens, OIDC provider secrets, Apple/Google
+credentials, refresh credentials, and tester records must not be written to
+proxy access logs, application logs, deployment output, or public config.
+`/bridge/v1/authentication` exposes only public OIDC client metadata.
+
+## Authentik-backed deployment
+
+The recommended first hosted topology is one Docker host and one Compose
+project containing Authentik services/persistence and the bridge behind an
+existing TLS edge on separate public hostnames.
+
+Repository-owned deployment configuration may declare:
+
+- the Authentik OAuth/OIDC provider and Crystal Bridge application;
+- authorization-code-with-PKCE and device authorization support;
+- invitation enrollment;
+- the required bridge-access group/policy;
+- Apple and Google source definitions without credentials;
+- bridge issuer/client/audience and pairing policy.
+
+Operator-owned secrets include Authentik/bootstrap/database credentials,
+provider client secrets, Apple keys, Google credentials, and bridge signing/
+static tokens. A human supplies them through the approved secret boundary.
+
+The initial hosted Authentik access-token lifetime defaults to ten minutes.
+Disabling a user or removing access membership prevents renewed access, while
+already-issued tokens remain valid no later than their expiry. Immediate
+introspection is not part of the first release.
+
+An existing external Authentik deployment may be used through the same public
+descriptor and OIDC verifier. No additional Crystal account/grant service is
+required.
+
+### Single-host EC2 deployment
+
+The recommended AWS installation uses the
+`bridge-elixir/deploy/aws-ec2-single-host/` entry point to place
+Authentik server/worker, PostgreSQL and the bridge on one EC2 instance with a
+selectable instance type. Separate generated HTTPS endpoints retain the public
+OIDC issuer and bridge descriptor contracts. The existing two-host entry points
+and defaults remain available independently.
+
+The runtime CloudFormation stack owns the host, private identity persistence,
+secrets, two CloudFront distributions and an SSM startup association. The
+association configures the generated public issuer after its hostname becomes
+available, then starts the prebuilt bridge image. This keeps identity bootstrap
+separate from EC2 creation without requiring a second runtime host. The helper
+waits for the public issuer discovery document as well as process health;
+worker blueprint creation can outlive initial web readiness.
+
+Both local proxy hops preserve HTTPS scheme and required headers. Bridge
+proxying preserves opaque bodies, WebSocket upgrades and long request timeouts.
+The two public origin ports use separate CloudFront-only security groups so
+the AWS-managed prefix list's rule weight fits each group. This topology does
+not imply autoscaling or independent failure domains for identity and relay.
+
 ## Recovery
 
 - A failed bridge node is removed from the Erlang cluster by normal cluster
@@ -135,10 +204,16 @@ deployments with a fixed browser origin should restrict allowed origins.
 - A reconnecting server registers the same stable ID and becomes discoverable.
 - A valid pairing credential survives bridge process/node changes because it
   is stateless and signed, provided the signing configuration is unchanged.
+- Authenticated access additionally requires a current account token and
+  matching subject, so a pairing credential alone does not restore access.
+- Authentik persistence backup/restore and signing-key rotation require an
+  overlap/acceptance procedure before hosted invitation release.
 
 ## Operating guides
 
-Command-oriented setup, Docker, TLS reverse-proxy, AWS, and cleanup procedures
-remain in `bridge-elixir/PRODUCTION_DEPLOYMENT.md`. The bridge package
-quickstart covers local first use. This specification defines required
+User setup and cleanup procedures are in the [single-host EC2 guide](../../../../bridge-elixir/docs/ec2-single-host.md),
+[two-host EC2 guide](../../../../bridge-elixir/docs/ec2-bridge-with-user-login.md)
+and [Authentik guide](../../../../bridge-elixir/docs/authentik-deployment.md).
+`bridge-elixir/PRODUCTION_DEPLOYMENT.md` covers advanced Docker/TLS setup. The
+bridge package quickstart covers local first use. This specification defines required
 behavior, not provider-specific deployment steps.

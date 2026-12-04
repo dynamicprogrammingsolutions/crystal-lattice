@@ -27,6 +27,18 @@ Parent Task: `tasks/20260821-modular-bridge-access-platform/000-main.md`
 
 Depends On: `tasks/20260821-modular-bridge-access-platform/020-configurable-bridge-access-and-pairing-profiles.md`
 
+## Revised downstream ownership — November 12, 2026
+
+This task retains its non-production challenge and replacement-provider proof.
+The arithmetic challenge is an allowance policy, not secure login.
+
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+owns the deployed invited-user authentication outcome without consuming this
+task's challenge or allowance provider. This task is not a prerequisite for
+175. A hosted release is not permission to treat the configured example
+subject as a real authenticated user or to enable the unsafe production
+override.
+
 ## Required reading
 
 - `core/python/agent_core/types.py` and public plugin/Protocol style for

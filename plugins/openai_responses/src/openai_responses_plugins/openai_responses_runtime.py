@@ -20,7 +20,6 @@ DEFAULT_TIMEOUT = 60.0
 class PreparedResponsesInput:
     input_items: list[Dict[str, Any]]
     instructions: Optional[str]
-    stripped_leading_message: Optional[Dict[str, Any]] = None
 
 
 def normalize_auth_mode(raw: Any) -> str:
@@ -87,10 +86,14 @@ def resolve_base_url(config: Dict[str, Any]) -> str:
 def chatgpt_default_headers(config: Dict[str, Any]) -> Dict[str, str]:
     if effective_auth_mode(config) != "chatgpt":
         return {}
+    headers: Dict[str, str] = {}
     account_id = config.get("chatgpt_account_id")
     if isinstance(account_id, str) and account_id.strip():
-        return {"ChatGPT-Account-Id": account_id.strip()}
-    return {}
+        headers["ChatGPT-Account-Id"] = account_id.strip()
+    originator = config.get("chatgpt_originator")
+    if isinstance(originator, str) and originator.strip():
+        headers["Originator"] = originator.strip()
+    return headers
 
 
 def authorization_header_value(config: Dict[str, Any], token: str) -> str:
@@ -119,6 +122,7 @@ def build_openai_sdk_client(
             timeout=timeout,
             default_headers=chatgpt_default_headers(config),
             max_retries=max_retries or 0,
+            verify=config.get("tls_ca_bundle") or True,
         )
     if OpenAI is None:
         raise RuntimeError(
@@ -194,63 +198,41 @@ def is_system_or_developer_message(item: Any) -> bool:
     return item.get("role") in {"system", "developer"}
 
 
-def leading_system_or_developer_message_text(
-    native_messages: list[Dict[str, Any]],
-) -> Optional[str]:
-    if not native_messages:
-        return None
-    first = native_messages[0]
-    if not is_system_or_developer_message(first):
-        return None
-
-    content = first.get("content")
-    if isinstance(content, str):
-        text = content.strip()
-        return text or None
-
-    if not isinstance(content, list):
-        return None
-
-    parts: list[str] = []
-    for part in content:
-        if not isinstance(part, dict):
-            continue
-        if part.get("type") not in {"input_text", "output_text", "text"}:
-            continue
-        text = part.get("text")
-        if isinstance(text, str) and text:
-            parts.append(text)
-
-    joined = "\n".join(parts).strip()
-    return joined or None
-
-
 def prepare_input_and_instructions_for_endpoint(
     native_messages: list[Dict[str, Any]],
     instructions: Optional[str],
     config: Dict[str, Any],
 ) -> PreparedResponsesInput:
+    """Return the request ``input`` items and top-level ``instructions``.
+
+    A leading system/developer message stays the first ``input`` item for
+    every auth mode, including ChatGPT. The Responses prompt cache covers
+    it there, whereas GPT-6.2 models bill the top-level ``instructions``
+    field at the uncached rate on every request. Only the explicit
+    ``strip_leading_system_or_developer_message`` option removes it, for
+    setups where ``instructions`` replace older persisted system messages.
+
+    The ChatGPT endpoint rejects ``system`` input messages, so in ChatGPT
+    mode a leading ``system`` item is sent with the ``developer`` role. The
+    rewrite applies to the outgoing copy only; stored native history keeps
+    the ``system`` item.
+    """
     if should_strip_leading_system_or_developer_message(config):
         return PreparedResponsesInput(
             input_items=strip_leading_system_or_developer_message(native_messages),
             instructions=instructions,
         )
 
-    if effective_auth_mode(config) != "chatgpt" or instructions is not None:
-        return PreparedResponsesInput(
-            input_items=native_messages,
-            instructions=instructions,
-        )
-
-    leading_text = leading_system_or_developer_message_text(native_messages)
-    if leading_text is None:
-        return PreparedResponsesInput(
-            input_items=native_messages,
-            instructions=instructions,
-        )
+    input_items = native_messages
+    if (
+        effective_auth_mode(config) == "chatgpt"
+        and native_messages
+        and is_system_or_developer_message(native_messages[0])
+        and native_messages[0].get("role") == "system"
+    ):
+        input_items = [dict(native_messages[0], role="developer"), *native_messages[1:]]
 
     return PreparedResponsesInput(
-        input_items=list(native_messages[1:]),
-        instructions=leading_text,
-        stripped_leading_message=dict(native_messages[0]),
+        input_items=input_items,
+        instructions=instructions,
     )

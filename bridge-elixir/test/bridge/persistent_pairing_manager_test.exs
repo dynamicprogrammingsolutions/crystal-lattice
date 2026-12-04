@@ -50,8 +50,50 @@ defmodule Bridge.PersistentPairingManagerTest do
     refute Map.has_key?(Map.from_struct(pairing), :last_session_id)
   end
 
+  test "authenticated tokens bind the OIDC profile and subject" do
+    identity = %Bridge.Identity{
+      profile: :oidc,
+      profile_id: "https://issuer.example/|public-client",
+      issuer: "https://issuer.example/",
+      subject: "account-1",
+      audience: "bridge-api",
+      claims: %{}
+    }
+
+    {:ok, token} =
+      Bridge.PersistentPairingManager.create_or_get_token(
+        "server-1",
+        "client-1",
+        identity
+      )
+
+    assert {:ok, pairing} = Bridge.PersistentPairingManager.get_by_token(token)
+    assert pairing.profile_id == identity.profile_id
+    assert pairing.issuer == identity.issuer
+    assert pairing.subject == identity.subject
+
+    assert Bridge.PairingToken.matches_identity?(
+             %{
+               profile_id: pairing.profile_id,
+               issuer: pairing.issuer,
+               subject: pairing.subject
+             },
+             identity
+           )
+
+    refute Bridge.PairingToken.matches_identity?(
+             %{
+               profile_id: pairing.profile_id,
+               issuer: pairing.issuer,
+               subject: pairing.subject
+             },
+             %{identity | subject: "account-2"}
+           )
+  end
+
   test "get_by_token rejects unknown or tampered tokens" do
-    assert {:error, :not_found} = Bridge.PersistentPairingManager.get_by_token("non-existent-token")
+    assert {:error, :not_found} =
+             Bridge.PersistentPairingManager.get_by_token("non-existent-token")
 
     {:ok, token} = Bridge.PersistentPairingManager.create_or_get_token(UUID.uuid4(), UUID.uuid4())
     tampered = String.replace_suffix(token, String.last(token), "x")

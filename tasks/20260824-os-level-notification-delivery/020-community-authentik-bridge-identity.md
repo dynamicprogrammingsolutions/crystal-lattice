@@ -52,6 +52,19 @@ login, stable server ownership, access grants, and notification routing.
 Parent Task:
 `tasks/20260824-os-level-notification-delivery/000-main.md`
 
+## Superseded scope — November 12, 2026
+
+Do not execute this task. Its initial Authentik deployment, client login,
+active account/server isolation, pairing policy, and invited-user release are
+**SUPERSEDED BY**
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`.
+
+The selected design validates Authentik OIDC tokens directly through
+provider-neutral bridge interfaces and does not deploy the additional
+community account/ownership/grant adapter proposed here. Durable product
+accounts, cross-provider identity linking, normalized hosted grants, and
+durable server claims remain separately owned by Tasks 080, 140, and 150.
+
 Depends On:
 
 - `tasks/20260821-modular-bridge-access-platform/030-replaceable-access-providers-and-demo-challenge-service.md`
@@ -62,6 +75,25 @@ Depends On:
 Coordinates With:
 
 - `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
+
+## Historical early-demo use — October 7, 2026
+
+This independently useful public identity/account/grant implementation is
+brought forward for
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`.
+The new task operates and accepts a bounded deployment; this task continues
+to own the reusable service and its deployment/recovery capability.
+
+No notification-delivery, purchase, commercial entitlement or private
+account-service task becomes a prerequisite. Identity and server IDs remain
+available to later notification routing through the preserved public contract.
+The deployment/service/source decisions below are retained as historical
+planning and are not active implementation direction.
+
+The scope/dependency revision approved on October 7, 2026 uses the basic
+040/080/140/150 contracts for the HTTPS/WSS demo. E2EE and production quota/
+metering are later integration work. Coordination with 170 above covers those
+later profiles and does not make it a community-service or demo prerequisite.
 
 ## Open requirement questions
 

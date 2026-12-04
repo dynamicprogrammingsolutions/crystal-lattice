@@ -55,10 +55,11 @@ plugins:
   - mkdocstrings:
       handlers:
         python:
-          # Add the core package path so imports resolve during builds
+          # Add package source roots used by package-local directives.
           paths:
             - ..
             - ../core/python
+            - ../plugins/reference-openai-compatible-provider/src
           options:
             docstring_style: google
             show_source: true
@@ -87,6 +88,10 @@ plugins:
           - development/specifications/bridge-connectivity/technical-spec.md: Bridge-connectivity technical contract.
           - development/specifications/bridge-connectivity/protocol.md: Bridge-connectivity wire protocol.
         Guides:
+          - packages/application-python/installation.md: Choose a Crystal Lattice CLI installation method.
+          - packages/application-python/installation-macos-linux.md: Install the CLI on macOS or Linux.
+          - packages/application-python/installation-windows.md: Install the CLI with native Windows PowerShell.
+          - packages/application-python/installation-manual.md: Download, extract, and run a release archive manually.
           - packages/core-python/quickstart.md: Core Python credential-free quickstart.
           - packages/core-python/core-sdk.md: Selected Core SDK workflows.
           - packages/core-python/types-and-protocols.md: Core type and plugin mental model.
@@ -122,16 +127,21 @@ plugins:
           - packages/*/*.md
           - packages/*/development/*.md
         Reference:
-          - reference/agent_core/core.md: AgentCore API reference.
-          - reference/agent_core/types.md: Core types and protocols reference.
-          - reference/agent_core/plugin/provider.md: Provider wrapper API reference.
-          - reference/providers/openai_provider.md: OpenAI-compatible provider reference.
+          - packages/core-python/reference/core.md: AgentCore API reference.
+          - packages/core-python/reference/types.md: Core types and protocols reference.
+          - packages/core-python/reference/plugin/provider.md: Provider wrapper API reference.
+          - built-in-plugins/reference-openai-compatible-provider/docs/reference/provider.md: OpenAI-compatible provider reference.
           - reference/tool-host-protocol.md: Tool host protocol reference.
           - reference/default-config.md: Generated default application configuration reference.
 
 nav:
   - Overview: index.md
   - Guides:
+    - Installation:
+      - Choose a method: packages/application-python/installation.md
+      - macOS and Linux: packages/application-python/installation-macos-linux.md
+      - Windows: packages/application-python/installation-windows.md
+      - Manual: packages/application-python/installation-manual.md
     - Application Configuration: packages/application-python/configuration.md
     - Plugin System Overview: plugin-development/overview.md
   - Packages:
@@ -147,6 +157,7 @@ nav:
         - Development: packages/core-python/development/index.md
       - Terminal and HTTP Application:
         - Terminal and HTTP Application: packages/application-python/index.md
+        - Quickstart: packages/application-python/quickstart.md
         - Development: packages/application-python/development/index.md
     - Frontend SDKs and components:
       - Frontend SDK:
@@ -166,7 +177,15 @@ nav:
         - Development: packages/crystal-lattice-control-desktop/development/index.md
     - Services and integrations:
       - Node Tool Host: packages/tool-host-node/index.md
-      - Bridge Service: packages/bridge-elixir/index.md
+      - Bridge Service:
+        - Overview: packages/bridge-elixir/index.md
+        - Connect and Try Locally: packages/bridge-elixir/quickstart.md
+        - Deploy on EC2: packages/bridge-elixir/ec2-single-host.md
+        - Separate-Server EC2: packages/bridge-elixir/ec2-bridge-with-user-login.md
+        - Authentik Setup: packages/bridge-elixir/authentik-deployment.md
+        - Manage Users: packages/bridge-elixir/authentik-users.md
+        - Protocol: packages/bridge-elixir/bridge-protocol.md
+        - Development: packages/bridge-elixir/development/index.md
       - Cloud Orchestrator: packages/cloud-orchestrator/index.md
   - Plugin Development:
     - Start Here: plugin-development/index.md
@@ -190,13 +209,14 @@ nav:
     - Built-In Plugins: built-in-plugins/index.md
   - Reference:
     - Default Configuration: reference/default-config.md
-    - AgentCore: reference/agent_core/core.md
-    - Types & Protocols: reference/agent_core/types.md
-    - Provider Wrapper: reference/agent_core/plugin/provider.md
-    - OpenAI-Compatible Provider: reference/providers/openai_provider.md
+    - AgentCore: packages/core-python/reference/core.md
+    - Types & Protocols: packages/core-python/reference/types.md
+    - Provider Wrapper: packages/core-python/reference/plugin/provider.md
+    - OpenAI-Compatible Provider: built-in-plugins/reference-openai-compatible-provider/docs/reference/provider.md
     - Tool Host Protocol: reference/tool-host-protocol.md
   - Development:
     - Start Here: development/index.md
+    - Release Quick Reference: development/releases.md
     - Standards:
       - Reusable Standards: development/standards/index.md
       - Documentation Structure: development/standards/documentation.md

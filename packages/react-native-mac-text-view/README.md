@@ -12,6 +12,7 @@ Reusable macOS-native multiline text view for React Native New Architecture cons
   - placeholder support
   - editable mode
   - auto-grow and content-height reporting
+  - configurable Enter-to-submit behavior
   - submit callback
 
 ## Example

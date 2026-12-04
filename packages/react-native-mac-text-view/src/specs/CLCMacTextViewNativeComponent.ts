@@ -28,6 +28,7 @@ export interface NativeProps extends ViewProps {
   initialText?: string;
   placeholder?: string;
   editable?: WithDefault<boolean, true>;
+  submitOnEnter?: WithDefault<boolean, true>;
   autoGrow?: WithDefault<boolean, false>;
   maxHeight?: WithDefault<Double, 0>;
   textColor?: ColorValue;

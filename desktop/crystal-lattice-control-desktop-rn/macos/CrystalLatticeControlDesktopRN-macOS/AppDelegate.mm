@@ -108,7 +108,17 @@ static BOOL LaunchArgumentPresent(NSString *argument)
   BOOL enableRichSessionUiHarness =
       EnvironmentFlagEnabled(@"CLC_ENABLE_RICH_SESSION_UI_HARNESS") ||
       LaunchArgumentPresent(@"--rich-session-ui-harness");
+  BOOL enableWebsiteVisualHarness =
+      EnvironmentFlagEnabled(@"CLC_ENABLE_WEBSITE_VISUAL_HARNESS") ||
+      LaunchArgumentPresent(@"--website-visual-harness");
+  BOOL enableBrowserAuthNativeHarness =
+      EnvironmentFlagEnabled(@"CLC_ENABLE_BROWSER_AUTH_NATIVE_HARNESS") ||
+      LaunchArgumentPresent(@"--browser-auth-native-harness");
+  BOOL enableBrowserAuthWindowHarness =
+      EnvironmentFlagEnabled(@"CLC_ENABLE_BROWSER_AUTH_WINDOW_HARNESS") ||
+      LaunchArgumentPresent(@"--browser-auth-window-harness");
   BOOL enableAnyTestHarness =
+      LaunchArgumentPresent(@"--chat-operations-native-test") ||
       enableScrollTestHarness ||
       enableTranscriptScrollPersistenceHarness ||
       enableTranscriptRangeNavigationHarness ||
@@ -118,11 +128,20 @@ static BOOL LaunchArgumentPresent(NSString *argument)
       enableConnectionsPanelHarness ||
       enableActionDisplayHarness ||
       enableDesktopWorkspaceHarness ||
-      enableRichSessionUiHarness;
+      enableRichSessionUiHarness ||
+      enableWebsiteVisualHarness ||
+      enableBrowserAuthNativeHarness ||
+      enableBrowserAuthWindowHarness;
   if (enableAnyTestHarness) {
     RCTDevLoadingViewSetEnabled(NO);
   }
-  if (enableActionDisplayHarness) {
+  if (enableBrowserAuthWindowHarness) {
+    self.moduleName = @"DesktopBrowserAuthWindowHarness";
+  } else if (enableBrowserAuthNativeHarness) {
+    self.moduleName = @"DesktopBrowserAuthNativeHarness";
+  } else if (enableWebsiteVisualHarness) {
+    self.moduleName = @"DesktopWebsiteVisualHarness";
+  } else if (enableActionDisplayHarness) {
     self.moduleName = @"DesktopActionDisplayHarness";
   } else if (enableRichSessionUiHarness) {
     self.moduleName = @"DesktopRichSessionUiHarness";
@@ -172,8 +191,19 @@ static BOOL LaunchArgumentPresent(NSString *argument)
     @"transcriptScrollListImplementation" : [NSProcessInfo processInfo].environment[@"CLC_TRANSCRIPT_SCROLL_LIST_IMPLEMENTATION"] ?: @"scrollView",
     @"progressiveScrollBackingList" : [NSProcessInfo processInfo].environment[@"CLC_PROGRESSIVE_SCROLL_BACKING_LIST"] ?: @"scrollView",
     @"initialRestoreReady" : @(!EnvironmentFlagEnabled(@"CLC_TRANSCRIPT_SCROLL_RESTORE_READY_FALSE")),
+    @"websiteVisualKind" : [NSProcessInfo processInfo].environment[@"CLC_WEBSITE_VISUAL_KIND"] ?: @"agent-codex",
+    @"websiteVisualBackendUrl" : enableWebsiteVisualHarness
+        ? ([NSProcessInfo processInfo].environment[@"CLC_WEBSITE_VISUAL_BACKEND_URL"] ?: @"") : @"",
+    @"websiteVisualSessionId" : enableWebsiteVisualHarness
+        ? ([NSProcessInfo processInfo].environment[@"CLC_WEBSITE_VISUAL_SESSION_ID"] ?: @"") : @"",
+    @"transcriptTextSurfaceScenario" :
+        [NSProcessInfo processInfo].environment[@"CLC_TRANSCRIPT_TEXT_SURFACE_SCENARIO"] ?: @"none",
   } mutableCopy];
-  if (LaunchArgumentPresent(@"--human-time-native-test")) {
+  if (LaunchArgumentPresent(@"--chat-operations-native-test")) {
+    initialProps[@"initialMarkdownBaseFontSize"] = @17;
+  }
+  if (LaunchArgumentPresent(@"--human-time-native-test") ||
+      LaunchArgumentPresent(@"--chat-operations-native-test")) {
     NSString *fixtureJson =
         [NSProcessInfo processInfo].environment[@"CLC_HUMAN_TIME_NATIVE_FIXTURE_JSON"];
     NSData *fixtureData = [fixtureJson dataUsingEncoding:NSUTF8StringEncoding];
@@ -190,6 +220,10 @@ static BOOL LaunchArgumentPresent(NSString *argument)
 
   [super applicationDidFinishLaunching:notification];
 
+  if (enableWebsiteVisualHarness && self.window == nil) {
+    self.window = [self createMainWindow];
+  }
+
   // Track the initial main window created by RCTAppDelegate so we can:
   // - release it when closed (so closing the window truly closes it)
   // - reopen / create windows when the Dock icon is clicked
@@ -198,11 +232,52 @@ static BOOL LaunchArgumentPresent(NSString *argument)
   [self trackMainWindowIfNeeded:(NSWindow *)self.window];
   if (enableAnyTestHarness) {
     NSWindow *window = (NSWindow *)self.window;
-    window.title = self.moduleName;
+    if (enableWebsiteVisualHarness) {
+      BOOL sessionActions = [initialProps[@"websiteVisualKind"] isEqualToString:@"session-actions"]
+          || [initialProps[@"websiteVisualKind"] isEqualToString:@"session-list"];
+      [window setContentSize:sessionActions ? NSMakeSize(1120, 760) : NSMakeSize(1280, 720)];
+      NSString *captureTheme = [NSProcessInfo processInfo].environment[@"CLC_WEBSITE_VISUAL_THEME"];
+      if ([captureTheme isEqualToString:@"light"] || [captureTheme isEqualToString:@"dark"]) {
+        window.appearance = [NSAppearance appearanceNamed:[captureTheme isEqualToString:@"dark"]
+            ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+      }
+      [window center];
+    }
+    if (LaunchArgumentPresent(@"--chat-operations-native-test")) {
+      [window setContentSize:NSMakeSize(900, 600)];
+      [window center];
+    }
+    window.title = enableWebsiteVisualHarness ? @"Crystal Lattice Desktop" : self.moduleName;
     window.accessibilityLabel = self.moduleName;
     window.accessibilityIdentifier = [NSString stringWithFormat:@"%@Window", self.moduleName];
     [(NSWindow *)self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    if (enableWebsiteVisualHarness) {
+      NSString *outputPath =
+          [NSProcessInfo processInfo].environment[@"CLC_WEBSITE_VISUAL_OUTPUT_PATH"];
+      if ([outputPath isKindOfClass:[NSString class]] && outputPath.length > 0) {
+        dispatch_after(
+            dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+              NSView *contentView = window.contentView;
+              if (contentView == nil) {
+                return;
+              }
+              NSRect bounds = contentView.bounds;
+              NSBitmapImageRep *representation =
+                  [contentView bitmapImageRepForCachingDisplayInRect:bounds];
+              if (representation == nil) {
+                return;
+              }
+              [contentView cacheDisplayInRect:bounds
+                             toBitmapImageRep:representation];
+              NSData *png = [representation
+                  representationUsingType:NSBitmapImageFileTypePNG
+                                properties:@{}];
+              [png writeToFile:outputPath atomically:YES];
+            });
+      }
+    }
   }
 
   [self installTabStripStyleMenuWithSelectedStyle:tabStripStyle];
@@ -422,6 +497,7 @@ static BOOL LaunchArgumentPresent(NSString *argument)
 - (NSURL *)bundleURL
 {
   if (EnvironmentFlagEnabled(@"CLC_ENABLE_SCROLL_TEST_HARNESS") ||
+      LaunchArgumentPresent(@"--chat-operations-native-test") ||
       EnvironmentFlagEnabled(@"CLC_ENABLE_TRANSCRIPT_SCROLL_PERSISTENCE_HARNESS") ||
       EnvironmentFlagEnabled(@"CLC_ENABLE_TRANSCRIPT_RANGE_NAVIGATION_HARNESS") ||
       EnvironmentFlagEnabled(@"CLC_ENABLE_SESSION_FILTERS_POPOVER_HARNESS") ||
@@ -431,6 +507,9 @@ static BOOL LaunchArgumentPresent(NSString *argument)
       EnvironmentFlagEnabled(@"CLC_ENABLE_ACTION_DISPLAY_HARNESS") ||
       EnvironmentFlagEnabled(@"CLC_ENABLE_DESKTOP_WORKSPACE_HARNESS") ||
       EnvironmentFlagEnabled(@"CLC_ENABLE_RICH_SESSION_UI_HARNESS") ||
+      EnvironmentFlagEnabled(@"CLC_ENABLE_WEBSITE_VISUAL_HARNESS") ||
+      EnvironmentFlagEnabled(@"CLC_ENABLE_BROWSER_AUTH_NATIVE_HARNESS") ||
+      EnvironmentFlagEnabled(@"CLC_ENABLE_BROWSER_AUTH_WINDOW_HARNESS") ||
       LaunchArgumentPresent(@"--scroll-test-harness") ||
       LaunchArgumentPresent(@"--transcript-scroll-persistence-harness") ||
       LaunchArgumentPresent(@"--transcript-range-navigation-harness") ||
@@ -440,7 +519,10 @@ static BOOL LaunchArgumentPresent(NSString *argument)
       LaunchArgumentPresent(@"--connections-panel-harness") ||
       LaunchArgumentPresent(@"--action-display-harness") ||
       LaunchArgumentPresent(@"--desktop-workspace-harness") ||
-      LaunchArgumentPresent(@"--rich-session-ui-harness")) {
+      LaunchArgumentPresent(@"--rich-session-ui-harness") ||
+      LaunchArgumentPresent(@"--website-visual-harness") ||
+      LaunchArgumentPresent(@"--browser-auth-native-harness") ||
+      LaunchArgumentPresent(@"--browser-auth-window-harness")) {
     return [[NSBundle mainBundle] URLForResource:@"main" withExtension:@"jsbundle"];
   }
 

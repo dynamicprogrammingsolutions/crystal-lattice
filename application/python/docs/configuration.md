@@ -50,12 +50,94 @@ overrides apply last.
   },
   "agents": {
     "default": {
+      "display": {
+        "title": "Default agent",
+        "description": "General-purpose model profile.",
+        "order": 10
+      },
       "provider": "openrouter",
       "model": "openai/gpt-5-mini"
     }
   }
 }
 ```
+
+## Agent display metadata
+
+An agent's stable object key remains its ID for requests, sessions, switching,
+and persisted metadata. An optional `display` object supplies client-facing
+presentation without entering the provider request configuration:
+
+```json
+{
+  "agents": {
+    "codex-openai": {
+      "display": {
+        "title": "Codex · OpenAI",
+        "description": "Codex-style tools with automatic OpenAI authentication.",
+        "order": 10
+      },
+      "provider": "openai",
+      "model": "gpt-5.4-mini"
+    }
+  }
+}
+```
+
+- `title` defaults to the stable agent ID.
+- `description` defaults to an empty string.
+- `order` is a finite number. Missing order falls back to configuration
+  declaration order.
+
+`GET /agents` retains its `agents: string[]` compatibility list and also
+returns `agent_descriptors`, ordered by display order:
+
+```json
+{
+  "agents": ["codex-openai"],
+  "agent_descriptors": [
+    {
+      "id": "codex-openai",
+      "title": "Codex · OpenAI",
+      "description": "Codex-style tools with automatic OpenAI authentication.",
+      "order": 10
+    }
+  ]
+}
+```
+
+Clients must submit `id`, not the display title, when creating or switching a
+session.
+
+### Agent default plugin preview
+
+`GET /agents/{agent_id}/plugins` returns the selected agent's effective
+default plugin projection without creating or saving a session:
+
+```json
+{
+  "plugins": [
+    {
+      "id": "apply_patch",
+      "kind": "tools",
+      "class_path": "codex_tools.apply_patch_tool.ApplyPatchTool",
+      "class_name": "ApplyPatchTool",
+      "name": "apply_patch",
+      "enabled": true,
+      "active": true,
+      "source": "implicit"
+    }
+  ]
+}
+```
+
+The endpoint is read-only. It exposes plugin identity, kind, class metadata,
+default-enabled state, effective active state, and whether enablement is
+implicit or agent-configured. It does not return provider settings,
+credentials, environment values, request options, system-message content, or
+other configuration values.
+
+Unknown agent IDs return HTTP 404.
 
 The command searches for configuration in:
 
@@ -86,6 +168,59 @@ process environment. A request to a credentialed API still requires the real
 key for that provider or tool. See
 [configuration placeholders](configuration-placeholders.md#env-files) for
 the complete lookup order and precedence.
+
+## Bridge runtime settings
+
+Bridge registration is explicitly enabled with `--enable-bridge` or
+`--bridge-url`. `application.bridge_url` supplies a reusable URL but does not
+enable registration by itself. URL precedence is:
+
+1. `--bridge-url`;
+2. `.crystal/profile.json`;
+3. `~/.crystal/projects.json`;
+4. `application.bridge_url`.
+
+Advanced bridge-client transport settings live under `application.bridge`:
+
+```json
+{
+  "application": {
+    "bridge_url": "wss://bridge.example/ws/websocket",
+    "bridge": {
+      "ws_max_size_bytes": 16777216,
+      "http_timeout_seconds": 120.0,
+      "http_chunk_size_bytes": 921600,
+      "http_chunk_threshold_bytes": 262144,
+      "http_max_body_bytes": 10485760,
+      "debug": false
+    }
+  }
+}
+```
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `ws_max_size_bytes` | positive integer or `null` | `16777216` (16 MiB) | Maximum WebSocket message accepted by the Python bridge client. `null` disables the WebSocket library's message-size limit. |
+| `http_timeout_seconds` | positive finite number | `120.0` | Timeout used by bridge HTTP download/upload operations. |
+| `http_chunk_size_bytes` | positive integer | `921600` (900 KiB) | Payload target for legacy chunked bridge responses, with protocol-envelope headroom applied by the adapter. |
+| `http_chunk_threshold_bytes` | positive integer | `262144` (256 KiB) | Response size above which the legacy adapter uses chunked response events. |
+| `http_max_body_bytes` | positive integer | `10485760` (10 MiB) | Maximum request body buffered by the Python legacy bridge adapter. |
+| `debug` | boolean | `false` | Enables bridge-client debug output. |
+
+Wrong JSON types, zero or negative sizes/timeouts, and non-finite timeouts stop
+server startup with a field-specific error. These settings are read when the
+process starts. Application reload does not reconnect the bridge or restart
+Bonjour, so changing them requires restarting Crystal Lattice.
+
+Bridge and Bonjour do not implicitly read specially named environment
+variables. Use the documented CLI/profile/application settings. Embedders that
+run `agent_terminal_app.server:app` directly configure
+`ServerIntegrationRuntimeConfig` before FastAPI startup.
+
+The ordinary [placeholder system](configuration-placeholders.md) remains
+available when a configuration author deliberately places a placeholder in
+one of these fields; that is explicit configuration, not an automatic bridge
+environment contract.
 
 ## Session-list loading
 

@@ -13,6 +13,7 @@ native protocol, including:
 - web/search server tools;
 - service tiers or speed controls;
 - provider-native compaction.
+- provider-native context editing.
 
 The extension owns:
 
@@ -42,6 +43,30 @@ config, UI, or enablement.
 
 This keeps the feature independently selectable even when the network code
 cannot be physically moved out of the provider.
+
+For native compaction and context editing, see
+[Provider-native context maintenance](native-context-maintenance.md).
+
+### Server-tool display boundary
+
+Provider-native server tools execute upstream and must remain distinct from
+client tools executed by the application.
+
+- Do not put server calls in executable `metadata.tool_calls`.
+- Preserve complete provider-native calls/results when later requests require
+  them.
+- Use bounded `metadata.server_tool_events` only for non-executable lifecycle
+  display summaries.
+- Keep arbitrary input, retrieved content, binary/base64 data, encrypted
+  continuation payloads, caller internals, and credentials out of public
+  metadata.
+- Record omitted-entry or truncated-field counts when a projection is bounded.
+- Reuse established citation/source metadata rather than creating a
+  provider-specific frontend protocol when the existing contract is adequate.
+
+The owning extension defines wire-specific extraction and capability gates.
+Frontends render the generic summary and link contracts without implementing
+the provider protocol.
 
 ## Direct request-option features
 

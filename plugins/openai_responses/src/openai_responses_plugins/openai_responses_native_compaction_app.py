@@ -60,7 +60,9 @@ class OpenAIResponsesNativeCompactionAppPlugin:
         config: Optional[Dict[str, Any]] = None,
         context: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
-        _ = state, config
+        _ = state
+        if isinstance(config, dict) and config.get("native_compaction_enabled") is False:
+            return []
         tags = context.get("tags") if isinstance(context, dict) else None
         if not isinstance(tags, list) or (
             "ext:openai_responses_native_compaction" not in tags
@@ -101,7 +103,7 @@ class OpenAIResponsesNativeCompactionAppPlugin:
             {
                 "ui_type": "message_action",
                 "id": "compact_native_history_through_message",
-                "label": "Compact native history up to here",
+                "label": "OpenAI compaction up to here",
                 "icon": "archive",
                 "order": 25,
                 "action_id": "compact_native_history",
@@ -113,7 +115,7 @@ class OpenAIResponsesNativeCompactionAppPlugin:
                 },
                 "dialog": {
                     "kind": "confirm",
-                    "title": "Compact native history up to here",
+                    "title": "OpenAI compaction up to here",
                     "message": (
                         "Compact provider-native history through this message "
                         "in the background?"

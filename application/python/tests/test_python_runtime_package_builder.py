@@ -12,6 +12,8 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import build_crystal_lattice_python_runtime_package as runtime_builder  # type: ignore[import-not-found]  # noqa: E402
+import build_crystal_lattice_binary as binary_builder  # type: ignore[import-not-found]  # noqa: E402
+from agent_terminal_app.runtime_layout import load_runtime_layout  # noqa: E402
 
 
 def test_python_runtime_package_stages_launcher_layout_and_bundle_script(
@@ -36,6 +38,7 @@ def test_python_runtime_package_stages_launcher_layout_and_bundle_script(
     layout = json.loads(layout_path.read_text(encoding="utf-8"))
 
     assert layout["layout"] == "python-runtime"
+    assert layout["bundle_paths"]["application_docs"] == "../docs"
     assert layout["bundle_paths"]["builtin_plugins"] == "../../../plugins"
     assert layout["bundle_paths"]["bundle_script"] == (
         "../../../scripts/build_crystal_lattice_binary.py"
@@ -56,6 +59,9 @@ def test_python_runtime_package_stages_launcher_layout_and_bundle_script(
     assert not (package_dir / "application" / "python" / "scripts").exists()
     assert (package_dir / "plugins" / "message-export-actions").is_dir()
     assert (package_dir / "preinstalled-plugins.json").is_file()
+    assert (
+        package_dir / "application" / "python" / "docs" / "headless-agent-runs.md"
+    ).is_file()
 
     output = subprocess.check_output(
         [str(launcher), "--runtime-layout-json"],
@@ -70,6 +76,35 @@ def test_python_runtime_package_stages_launcher_layout_and_bundle_script(
     )
     assert resolved["env_overrides"]["CRYSTAL_PREINSTALLED_PLUGIN_MANIFEST"] == str(
         package_dir / "preinstalled-plugins.json"
+    )
+
+    runtime_layout = load_runtime_layout(layout_path)
+    access = runtime_layout.application_env_overrides(
+        config_path=tmp_path / "config.json",
+        session_root=tmp_path / "sessions",
+    )
+    cli_argv = json.loads(access["CRYSTAL_LATTICE_CLI_ARGV_JSON"])
+    assert cli_argv[:3] == [
+        str(runtime_builder.package_python(package_dir)),
+        "-m",
+        "agent_terminal_app",
+    ]
+    assert cli_argv[-4:] == [
+        "--config",
+        str((tmp_path / "config.json").resolve()),
+        "--sessions-dir",
+        str((tmp_path / "sessions").resolve()),
+    ]
+    assert access["CRYSTAL_LATTICE_PYTHON"] == str(
+        runtime_builder.package_python(package_dir)
+    )
+    assert (
+        str(runtime_builder.package_python(package_dir))
+        in access["CRYSTAL_LATTICE_CLI_COMMAND"]
+    )
+    assert access["CRYSTAL_LATTICE_PYTHON_API_MODULE"] == "agent_terminal_app"
+    assert access["CRYSTAL_LATTICE_DOCS"] == str(
+        package_dir / "application" / "python" / "docs"
     )
 
 
@@ -235,6 +270,134 @@ def test_python_runtime_preinstalled_default_plugins_manifest_and_install(
     assert "plugins/non-default" not in manifest["plugin_paths"]
 
 
+def test_intel_macos_runtime_pins_last_supported_cryptography_wheel(
+    tmp_path: Path,
+) -> None:
+    package_dir = tmp_path / "package"
+
+    constraints = runtime_builder.write_runtime_pip_constraints(
+        package_dir,
+        platform_name="darwin",
+        arch="amd64",
+    )
+
+    assert constraints == package_dir / runtime_builder.PIP_CONSTRAINTS
+    assert constraints.read_text(encoding="utf-8") == "cryptography==48.0.1\n"
+    assert runtime_builder.package_pip_constraint_args(package_dir) == [
+        "--constraint",
+        str(constraints.resolve()),
+    ]
+
+
+def test_non_intel_runtime_does_not_write_crypto_constraint(tmp_path: Path) -> None:
+    package_dir = tmp_path / "package"
+
+    assert (
+        runtime_builder.write_runtime_pip_constraints(
+            package_dir,
+            platform_name="darwin",
+            arch="arm64",
+        )
+        is None
+    )
+    assert runtime_builder.package_pip_constraint_args(package_dir) == []
+
+
+def test_preinstalled_plugins_use_runtime_pip_constraint(
+    tmp_path: Path, monkeypatch
+) -> None:
+    package_dir = tmp_path / "package"
+    plugins = package_dir / "plugins"
+    selected = plugins / "selected"
+    selected.mkdir(parents=True)
+    (selected / "pyproject.toml").write_text(
+        "[build-system]\nrequires = []\n",
+        encoding="utf-8",
+    )
+    default_config = (
+        package_dir / "application" / "python" / "agent_terminal_app" / "default_config"
+    )
+    default_config.mkdir(parents=True)
+    (default_config / "config.json").write_text("{}", encoding="utf-8")
+    python = package_dir / "python" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+    constraints = package_dir / runtime_builder.PIP_CONSTRAINTS
+    constraints.write_text("cryptography==48.0.1\n", encoding="utf-8")
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr(
+        runtime_builder,
+        "discover_selected_bundled_plugin_names",
+        lambda _config, _plugins_root: {"selected"},
+    )
+    monkeypatch.setattr(
+        runtime_builder,
+        "resolve_local_project_names",
+        lambda _selected, _plugins_root: {"selected"},
+    )
+    monkeypatch.setattr(
+        runtime_builder.subprocess,
+        "run",
+        lambda command, **_kwargs: (
+            calls.append([str(value) for value in command])
+            or subprocess.CompletedProcess(command, 0)
+        ),
+    )
+
+    runtime_builder.install_preinstalled_default_plugins(package_dir)
+
+    assert calls == [
+        [
+            str(python),
+            "-m",
+            "pip",
+            "install",
+            "--upgrade",
+            "--constraint",
+            str(constraints.resolve()),
+            str(selected),
+        ]
+    ]
+
+
+def test_application_dependencies_use_runtime_pip_constraint(
+    tmp_path: Path, monkeypatch
+) -> None:
+    package_dir = tmp_path / "package"
+    python = package_dir / "python" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+    constraints = package_dir / runtime_builder.PIP_CONSTRAINTS
+    constraints.write_text("cryptography==48.0.1\n", encoding="utf-8")
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr(
+        runtime_builder.subprocess,
+        "run",
+        lambda command, **_kwargs: (
+            calls.append([str(value) for value in command])
+            or subprocess.CompletedProcess(command, 0)
+        ),
+    )
+
+    runtime_builder.install_app_dependencies(package_dir)
+
+    expected_prefix = [
+        str(python),
+        "-m",
+        "pip",
+        "install",
+        "--upgrade",
+        "--constraint",
+        str(constraints.resolve()),
+    ]
+    assert calls == [
+        [*expected_prefix, str(runtime_builder.CORE_DIR), str(runtime_builder.APP_DIR)],
+        [*expected_prefix, "pyinstaller>=6.0"],
+    ]
+
+
 def test_prepare_copied_python_runtime_removes_external_management_marker(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -343,12 +506,56 @@ def test_windows_launcher_uses_actual_packaged_python_path(tmp_path: Path) -> No
 
     layout = json.loads((manifest_dir / "runtime_layout.json").read_text())
     assert layout["bundle_paths"]["python_executable"] == "../../../python/python.exe"
+    assert layout["bundle_paths"]["application_docs"] == "../docs"
 
     launcher = (package_dir / "Scripts" / "crystal-lattice.cmd").read_text(
         encoding="utf-8"
     )
     assert "set CRYSTAL_PLUGIN_PYTHON=%ROOT%python\\python.exe" in launcher
     assert '"%ROOT%python\\python.exe" -m agent_terminal_app %*' in launcher
+
+
+def test_optimized_layout_stages_docs_without_advertising_python_api(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    asset_root = tmp_path / "assets"
+    monkeypatch.setattr(binary_builder, "ASSET_STAGE_DIR", asset_root)
+    monkeypatch.setattr(
+        binary_builder,
+        "stage_bundled_plugins",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        binary_builder,
+        "prepare_cloud_runtime_build_context",
+        lambda *_args, **_kwargs: None,
+    )
+
+    binary_builder.prepare_staged_assets(set(), set())
+
+    manifest = asset_root / "agent_terminal_app" / "runtime_layout.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    assert data["layout"] == "bundled"
+    assert data["bundle_paths"]["application_docs"] == "docs"
+    assert (
+        asset_root / "agent_terminal_app" / "docs" / "headless-agent-runs.md"
+    ).is_file()
+
+    layout = load_runtime_layout(manifest)
+    access = layout.application_env_overrides(
+        config_path=tmp_path / "config.json",
+        session_root=tmp_path / "sessions",
+    )
+    assert json.loads(access["CRYSTAL_LATTICE_CLI_ARGV_JSON"])[0] == str(
+        Path(sys.executable).resolve()
+    )
+    assert str(Path(sys.executable).resolve()) in access["CRYSTAL_LATTICE_CLI_COMMAND"]
+    assert "CRYSTAL_LATTICE_PYTHON" not in access
+    assert "CRYSTAL_LATTICE_PYTHON_API_MODULE" not in access
+    assert access["CRYSTAL_LATTICE_DOCS"] == str(
+        asset_root / "agent_terminal_app" / "docs"
+    )
 
 
 def test_windows_long_path_manifest_preserves_existing_manifest(tmp_path: Path) -> None:

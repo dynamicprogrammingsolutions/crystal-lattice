@@ -105,9 +105,10 @@ See `cloud-orchestrator/AGENTS.md` for orchestrator-specific test realism rules 
   - Do not place new plugins here without explicit user consent.
 
 **Documentation & scripts**
-- Root: `ARCHITECTURE.md` and cross-package documentation entry points.
-- Core package docs: `core/python/docs/index.md`; generated Core API reference:
-  `docs/reference/agent_core/`.
+- Current cross-package overview: `README.md#architecture-overview`;
+  `ARCHITECTURE.md` is a deferred legacy page.
+- Core package docs: `core/python/docs/index.md`; Core API reference directives:
+  `core/python/docs/reference/`.
 - Development documentation and conventions: `docs/development/index.md`.
 - Guidance-maintenance documentation and specifications:
   `maintainer/docs/`.
@@ -163,6 +164,8 @@ guidance, task guidance, publication rules, or their validation, read:
 - `maintainer/docs/development/specifications/crystal-lattice-guidance-integration/requirements.md`
 
 **Auxiliary directories**
+- `.crystal/`: ignored local runtime state; the default session root is
+  `./.crystal/sessions`.
 - `evaluations/`: shared evaluation framework and benchmark suites.
 - `tasks/`: task handoff files used for planning and delegated follow-up work.
 - `test/`: repository-level shared test support and cross-cutting tests.
@@ -206,7 +209,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
   - `core/python`: excludes `integration`
   - `application/python`: excludes `integration` and `docker`
   - `plugins/openrouter`: excludes `integration`
-  - `plugins/openai_responses`: excludes `integration` and `manual_integration`
+  - `plugins/openai_responses`: excludes `integration` and `saved_credentials`
   - `plugins/reference-openai-compatible-provider`: excludes `integration`
 - Fast default verification:
   - `pytest core/python/tests -q`
@@ -217,7 +220,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 - Integration verification:
   - Core non-API integration: `pytest core/python/tests -m 'integration and not api and not slow_integration' -q`
   - Application non-API integration: `pytest application/python/tests -m 'integration and not api and not slow_integration and not docker' -q`
-  - OpenAI Responses non-API integration: `pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not manual_integration' -q`
+  - OpenAI Responses non-API integration: `pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not saved_credentials' -q`
   - Local Ollama verification: `pytest core/python/tests -m 'ollama and not api' -q`
 - Hosted API verification:
   - Examples / SDK smoke tests: `pytest core/python/examples/tests -m 'integration and api and not slow_integration' -q`
@@ -303,6 +306,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 **Extensions & features**
 - Extensions (`ProviderExtensionPlugin`): hot-path streaming enrichments + finalize.
 - Features (`FeaturePlugin`): cold-path per-turn behavior, operate in `init` / `initialize_request` / `finalize`.
+- Both may implement `prepare_request`: shaping run after all `initialize_request` hooks, right before the send; with a provider request-only channel (`state["request"]["messages"]`) its output is sent but never persisted, otherwise it becomes history.
 - See `plugins/docs/provider-extensions.md`, `plugins/docs/feature-plugins.md`, and `plugins/docs/actions.md` for the current hook surface.
 
 **Application plugins** (`ApplicationPlugin`)
@@ -332,7 +336,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 - Use **integration tests** for multi-layer flows or provider-backed behavior; mark them with `integration`.
 - Add `api` for hosted real-provider tests that require credentials and may incur cost.
 - Add `slow_integration` for broad, high-latency, or expensive integration suites that should be run selectively.
-- Keep provider selectors such as `openrouter`, `openai`, `ollama`, `gemini`, `fireworks`, `zai`, plus `docker` and `manual_integration`, so specific integration slices stay easy to target.
+- Keep provider selectors such as `openrouter`, `openai`, `ollama`, `gemini`, `fireworks`, `zai`, plus `docker` and `saved_credentials`, so specific integration slices stay easy to target.
 - Treat `not integration` as the practical quick filter for local verification; some intentionally fast local Ollama coverage may still remain in that path if it is not marked `integration`.
 - Use **example / end-to-end tests** for high-level flows (`core/python/examples/tests`, `application/python/tests`).
 
@@ -366,34 +370,11 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 Treat applicable tests, type hints, and documentation updates as part of
 “done” for substantive changes.
 
-## Long-running work and waiting
+## Waiting
 
-- Start safe, authorized commands expected to take longer than 10 minutes in
-  the background, and keep a process ID, log, or other status mechanism.
-- Continue independent in-scope work while background commands run. Use
-  waiting intervals only when completion blocks the remaining work.
-- Monitor at intervals of up to 10 minutes. Limit waiting-only work to two
-  hours or 12 wait calls.
-- Read the current time at the start of commands whose behavior depends on it.
-
-For example, start a long-running command and continue other work:
-
-```bash
-nohup <command> > /tmp/<task-name>.log 2>&1 < /dev/null &
-pid=$!
-```
-
-Check it later:
-
-```bash
-date -u
-kill -0 "$pid" && tail -n 50 /tmp/<task-name>.log
-```
-
-For a scheduled wait, calculate from the current time read by that command:
-
-```bash
-now=$(date -u +%s)
-(( now < target_epoch )) &&
-  sleep $(( target_epoch - now < 600 ? target_epoch - now : 600 ))
-```
+- When a command or external operation is still running and the next useful action depends on it, wait with a tool call instead of using model time to reason or repeatedly check status.
+- When `exec_command` returns a running session, the next call should normally be `write_stdin` with an empty `chars` value and `yield_time_ms: 300000`. This waits up to five minutes and returns early if the command completes.
+- If the command is still running, immediately repeat the same wait. Do not choose a shorter interval or report unchanged checkpoints unless the user or an operational requirement needs a faster reaction.
+- These direct tool waits are exempt from the general guidance to avoid blocking calls longer than 60 seconds.
+- For a condition without a running tool session, wait and check in one command, for example: `date -u && sleep 600 && <status-command>`.
+- Limit waiting-only work to two hours or 12 wait calls.

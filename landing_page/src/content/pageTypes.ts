@@ -19,10 +19,59 @@ export type LinkAction = {
   target?: string;
 };
 
+export type InstallationLink = {
+  label: string;
+  href: string;
+  target?: string;
+};
+
+export type InstallationCommandMethod = {
+  id: string;
+  tabLabel: string;
+  panelLabel: string;
+  kind: "command";
+  prompt: string;
+  command: string;
+  support: string;
+  documentation: InstallationLink;
+};
+
+export type InstallationManualMethod = {
+  id: string;
+  tabLabel: string;
+  panelLabel: string;
+  kind: "manual";
+  description: string;
+  platforms: string[];
+  download: InstallationLink;
+  documentation: InstallationLink;
+};
+
+export type InstallationChooserContent = {
+  ariaLabel: string;
+  defaultMethod: string;
+  methods: Array<InstallationCommandMethod | InstallationManualMethod>;
+};
+
 export type CodeSnippet = {
   language?: string;
   value: string;
   status?: string;
+};
+
+export type FeatureMediaAsset = {
+  label?: string;
+  description?: string;
+  src?: string;
+  srcDark?: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+  placeholder?: string;
+  srcCompact?: string;
+  srcCompactDark?: string;
+  widthCompact?: number;
+  heightCompact?: number;
 };
 
 export type MediaPlaceholder = {
@@ -31,9 +80,15 @@ export type MediaPlaceholder = {
   src?: string;
   srcDark?: string;
   alt?: string;
+  secondarySrc?: string;
+  secondarySrcDark?: string;
+  secondaryAlt?: string;
+  secondaryWidth?: number;
+  secondaryHeight?: number;
   width?: number;
   height?: number;
   desktop?: string;
+  assets?: FeatureMediaAsset[];
 };
 
 export type HeroSection = SectionBase<"hero"> & {
@@ -41,11 +96,7 @@ export type HeroSection = SectionBase<"hero"> & {
   titleHtml: string;
   subtitle: string;
   actions?: LinkAction[];
-  install: {
-    prompt: string;
-    command: string;
-    altHtml?: string;
-  };
+  install?: InstallationChooserContent;
 };
 
 export type ProvidersSection = SectionBase<"providers"> & {
@@ -85,6 +136,10 @@ export type ActionGuideSection = SectionBase<"actionGuide"> & {
     steps?: Array<{
       label: string;
       text?: string;
+      link?: {
+        label: string;
+        href: string;
+      };
       code?: string;
     }>;
   };
@@ -104,12 +159,121 @@ export type FeatureMatrixSection = SectionBase<"featureMatrix"> & {
 
 export type FeatureShowcaseSection = SectionBase<"featureShowcase"> & {
   body?: string[];
+  layout?: "two-column" | "three-column";
+  presentation?: "cards" | "editorial";
+  reviewStatus?: string;
   items?: Array<{
+    id?: string;
+    layout?: "compact" | "full-width";
     title: string;
     description: string;
+    reviewStatus?: string;
     media?: MediaPlaceholder;
   }>;
   visual?: MediaPlaceholder;
+};
+
+export type ProductWalkthroughFrame = {
+  id: string;
+  title: string;
+  caption: string;
+  image: {
+    src: string;
+    srcDark?: string;
+    srcCompact?: string;
+    srcCompactDark?: string;
+    alt: string;
+    width: number;
+    height: number;
+    widthCompact?: number;
+    heightCompact?: number;
+  };
+};
+
+export type ProductWalkthroughChapter = {
+  id: string;
+  label: string;
+  title: string;
+  role: string;
+  distinction: string;
+  frames: ProductWalkthroughFrame[];
+};
+
+export type ProductWalkthroughSection = SectionBase<"productWalkthrough"> & {
+  intro: string;
+  chapters: ProductWalkthroughChapter[];
+};
+
+export type ProductOverviewImage = {
+  id: string;
+  title: string;
+  caption: string;
+  src: string;
+  srcDark?: string;
+  srcCompact?: string;
+  srcCompactDark?: string;
+  alt: string;
+  width: number;
+  height: number;
+  widthCompact?: number;
+  heightCompact?: number;
+};
+
+export type ProductOverviewStory = {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  detail: string;
+  images: ProductOverviewImage[];
+};
+
+export type ProductOverviewSection = SectionBase<"productOverview"> & {
+  intro: string;
+  stories: ProductOverviewStory[];
+};
+
+export type GettingStartedPlatform = {
+  id: string;
+  label: string;
+  status: "available" | "coming-soon";
+  detail?: string;
+};
+
+export type GettingStartedMethod = {
+  title: string;
+  description: string;
+  code?: string;
+};
+
+export type GettingStartedStep = {
+  id: string;
+  kind:
+    | "install"
+    | "command"
+    | "desktop-download"
+    | "desktop-connect"
+    | "mobile-download"
+    | "mobile-connect";
+  title: string;
+  description: string;
+  reviewStatus?: string;
+  install?: InstallationChooserContent;
+  code?: string;
+  platforms?: GettingStartedPlatform[];
+  methods?: GettingStartedMethod[];
+  media?: MediaPlaceholder;
+  waitlist?: {
+    label: string;
+    status: "disabled-prototype";
+    note?: string;
+  };
+};
+
+export type GettingStartedSection = SectionBase<"gettingStarted"> & {
+  intro?: string;
+  reviewStatus?: string;
+  steps?: GettingStartedStep[];
 };
 
 export type FeatureCodeShowcaseSection = SectionBase<"featureCodeShowcase"> & {
@@ -124,16 +288,16 @@ export type FeatureCodeShowcaseSection = SectionBase<"featureCodeShowcase"> & {
 
 export type ScreenshotGallerySection = SectionBase<"screenshotGallery"> & {
   body?: string[];
-  mediaAspect?: "standard" | "tall";
   gallery?: Array<{
     title: string;
     description: string;
-    src: string;
+    src?: string;
     srcDark?: string;
     alt?: string;
     width?: number;
     height?: number;
     status?: string;
+    placeholder?: string;
   }>;
 };
 
@@ -225,6 +389,9 @@ export type PageSection =
   | ActionGuideSection
   | FeatureMatrixSection
   | FeatureShowcaseSection
+  | ProductWalkthroughSection
+  | ProductOverviewSection
+  | GettingStartedSection
   | FeatureCodeShowcaseSection
   | ScreenshotGallerySection
   | PromptBlockSection

@@ -1,0 +1,233 @@
+version: 1
+metadata:
+  name: Crystal Bridge identity and invitation baseline
+entries:
+  - model: authentik_flows.flow
+    id: bridge-device-code-flow
+    identifiers:
+      slug: crystal-bridge-device-code
+    attrs:
+      name: Crystal Bridge Device Code
+      title: Complete Crystal Bridge Login
+      designation: stage_configuration
+      authentication: none
+
+  - model: authentik_brands.brand
+    identifiers:
+      default: true
+    attrs:
+      flow_device_code: !KeyOf bridge-device-code-flow
+
+  - model: authentik_core.group
+    id: bridge-users
+    identifiers:
+      name: bridge-users
+    attrs:
+      is_superuser: false
+
+  - model: authentik_policies_expression.expressionpolicy
+    id: bridge-users-policy
+    identifiers:
+      name: Crystal Bridge users
+    attrs:
+      execution_logging: true
+      expression: |
+        return ak_is_group_member(request.user, name="bridge-users")
+
+  - model: authentik_providers_oauth2.oauth2provider
+    id: crystal-bridge-provider
+    identifiers:
+      name: Crystal Bridge
+    attrs:
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      client_type: public
+      client_id: !Env [BRIDGE_OIDC_CLIENT_ID, crystal-bridge-public]
+      client_secret: ""
+      redirect_uris:
+        - matching_mode: strict
+          url: http://localhost:1455/auth/callback
+          redirect_uri_type: authorization
+        - matching_mode: strict
+          url: http://localhost:1457/auth/callback
+          redirect_uri_type: authorization
+        - matching_mode: strict
+          url: crystal-lattice://bridge-auth/callback
+          redirect_uri_type: authorization
+      grant_types:
+        - authorization_code
+        - refresh_token
+        - urn:ietf:params:oauth:grant-type:device_code
+      access_token_validity: minutes=10
+      refresh_token_validity: days=30
+      refresh_token_threshold: seconds=0
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+
+  - model: authentik_core.application
+    id: crystal-bridge-application
+    identifiers:
+      slug: crystal-bridge
+    attrs:
+      name: Crystal Bridge
+      provider: !KeyOf crystal-bridge-provider
+      policy_engine_mode: any
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf crystal-bridge-application
+      policy: !KeyOf bridge-users-policy
+      order: 0
+
+  - model: authentik_flows.flow
+    id: bridge-invitation-flow
+    identifiers:
+      slug: crystal-bridge-invitation-enrollment
+    attrs:
+      name: Crystal Bridge Invitation Enrollment
+      title: Join Crystal Bridge
+      designation: enrollment
+      authentication: require_unauthenticated
+
+  - model: authentik_stages_invitation.invitationstage
+    id: bridge-invitation-stage
+    identifiers:
+      name: crystal-bridge-invitation
+    attrs:
+      continue_flow_without_invitation: false
+
+  - model: authentik_stages_prompt.prompt
+    id: bridge-prompt-username
+    identifiers:
+      name: crystal-bridge-invitation-username
+    attrs:
+      field_key: username
+      label: Username
+      type: username
+      required: true
+      placeholder: Username
+      placeholder_expression: false
+      order: 0
+
+  - model: authentik_stages_prompt.prompt
+    id: bridge-prompt-password
+    identifiers:
+      name: crystal-bridge-invitation-password
+    attrs:
+      field_key: password
+      label: Password
+      type: password
+      required: true
+      placeholder: Password
+      placeholder_expression: false
+      order: 1
+
+  - model: authentik_stages_prompt.prompt
+    id: bridge-prompt-password-repeat
+    identifiers:
+      name: crystal-bridge-invitation-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: Password (repeat)
+      type: password
+      required: true
+      placeholder: Password (repeat)
+      placeholder_expression: false
+      order: 2
+
+  - model: authentik_stages_prompt.prompt
+    id: bridge-prompt-name
+    identifiers:
+      name: crystal-bridge-invitation-name
+    attrs:
+      field_key: name
+      label: Name
+      type: text
+      required: true
+      placeholder: Name
+      placeholder_expression: false
+      order: 0
+
+  - model: authentik_stages_prompt.prompt
+    id: bridge-prompt-email
+    identifiers:
+      name: crystal-bridge-invitation-email
+    attrs:
+      field_key: email
+      label: Email
+      type: email
+      required: true
+      placeholder: Email
+      placeholder_expression: false
+      order: 1
+
+  - model: authentik_stages_prompt.promptstage
+    id: bridge-prompt-credentials
+    identifiers:
+      name: crystal-bridge-invitation-credentials
+    attrs:
+      fields:
+        - !KeyOf bridge-prompt-username
+        - !KeyOf bridge-prompt-password
+        - !KeyOf bridge-prompt-password-repeat
+
+  - model: authentik_stages_prompt.promptstage
+    id: bridge-prompt-details
+    identifiers:
+      name: crystal-bridge-invitation-details
+    attrs:
+      fields:
+        - !KeyOf bridge-prompt-name
+        - !KeyOf bridge-prompt-email
+
+  - model: authentik_stages_user_write.userwritestage
+    id: bridge-user-write
+    identifiers:
+      name: crystal-bridge-invitation-user-write
+    attrs:
+      user_creation_mode: always_create
+      user_type: external
+      user_path_template: users/bridge
+      create_users_group: !KeyOf bridge-users
+
+  - model: authentik_stages_user_login.userloginstage
+    id: bridge-user-login
+    identifiers:
+      name: crystal-bridge-invitation-user-login
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf bridge-invitation-flow
+      stage: !KeyOf bridge-invitation-stage
+      order: 5
+    attrs:
+      evaluate_on_plan: true
+      re_evaluate_policies: true
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf bridge-invitation-flow
+      stage: !KeyOf bridge-prompt-credentials
+      order: 10
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf bridge-invitation-flow
+      stage: !KeyOf bridge-prompt-details
+      order: 15
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf bridge-invitation-flow
+      stage: !KeyOf bridge-user-write
+      order: 20
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf bridge-invitation-flow
+      stage: !KeyOf bridge-user-login
+      order: 100

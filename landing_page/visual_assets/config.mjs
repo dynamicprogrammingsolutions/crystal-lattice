@@ -17,6 +17,10 @@ import {
   validateImageCandidates,
 } from "../scripts/visual-assets/lifecycle/image.mjs";
 import { detoxCapture } from "../scripts/visual-assets/producers/detox.mjs";
+import { commandCapture } from "../scripts/visual-assets/producers/command.mjs";
+import { sessionActionsComposition } from "../scripts/visual-assets/session-actions-composition.mjs";
+import { proofBatchAssets } from "../scripts/visual-assets/proof-batch-composition.mjs";
+import { vibeComposition } from "../scripts/visual-assets/vibe-composition.mjs";
 import {
   runSessionFixtureCatalogCommand,
   sessionFixtureAssetCommands,
@@ -64,10 +68,58 @@ const mobileWebsiteCapture = detoxCapture({
       "mobile/crystal-lattice-control-rn/artifacts/website-visual/usage-light.png",
     usageDark:
       "mobile/crystal-lattice-control-rn/artifacts/website-visual/usage-dark.png",
+    costLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/cost-light.png",
+    costDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/cost-dark.png",
     heroLight:
       "mobile/crystal-lattice-control-rn/artifacts/website-visual/hero-light.png",
     heroDark:
       "mobile/crystal-lattice-control-rn/artifacts/website-visual/hero-dark.png",
+    composerOverviewLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/composer-overview-light.png",
+    composerOverviewDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/composer-overview-dark.png",
+    providerSettingsLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/provider-settings-light.png",
+    providerSettingsDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/provider-settings-dark.png",
+    pluginsLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/plugins-light.png",
+    pluginsDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/plugins-dark.png",
+    compiledLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/compiled-light.png",
+    compiledDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/compiled-dark.png",
+    vibeLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/vibe-light.png",
+    vibeDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/vibe-dark.png",
+    workspacesLight:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/workspaces-light.png",
+    workspacesDark:
+      "mobile/crystal-lattice-control-rn/artifacts/website-visual/workspaces-dark.png",
+  },
+});
+
+const desktopWebsiteCapture = commandCapture({
+  id: "desktop-website-visual",
+  projectDirectory: "desktop/crystal-lattice-control-desktop-rn",
+  command: ["npm", "run", "capture:website-visual:macos"],
+  outputs: {
+    agentCodexLight:
+      "desktop/crystal-lattice-control-desktop-rn/artifacts/website-visual/agent-codex-light.png",
+    agentCodexDark:
+      "desktop/crystal-lattice-control-desktop-rn/artifacts/website-visual/agent-codex-dark.png",
+    agentClaudeLight:
+      "desktop/crystal-lattice-control-desktop-rn/artifacts/website-visual/agent-claude-light.png",
+    agentClaudeDark:
+      "desktop/crystal-lattice-control-desktop-rn/artifacts/website-visual/agent-claude-dark.png",
+    crossDeviceLight:
+      "desktop/crystal-lattice-control-desktop-rn/artifacts/website-visual/cross-device-light.png",
+    crossDeviceDark:
+      "desktop/crystal-lattice-control-desktop-rn/artifacts/website-visual/cross-device-dark.png",
   },
 });
 
@@ -203,9 +255,11 @@ async function listCommand(context) {
 
 async function inspectCommand(context) {
   const results = await context.forEachSelected(
-    async (assetContext) => {
+    async (assetContext, selection) => {
       if (assetContext.hasCommand("inspect")) {
-        return assetContext.runCommand("inspect");
+        return assetContext.runCommand("inspect", {
+          explicitAsset: selection.assetIds.includes(assetContext.asset.id),
+        });
       }
 
       assetContext.requireLifecycles([
@@ -241,9 +295,11 @@ async function inspectCommand(context) {
 
 async function checkCommand(context) {
   const results = await context.forEachSelected(
-    async (assetContext) => {
+    async (assetContext, selection) => {
       if (assetContext.hasCommand("check")) {
-        return assetContext.runCommand("check");
+        return assetContext.runCommand("check", {
+          explicitAsset: selection.assetIds.includes(assetContext.asset.id),
+        });
       }
 
       assetContext.requireLifecycles([
@@ -423,6 +479,9 @@ export default defineVisualAssets({
   },
 
   assets: [
+    sessionActionsComposition,
+    ...proofBatchAssets,
+    vibeComposition,
     defineAsset({
       id: "mobile-workbench",
       metadata: {
@@ -816,13 +875,8 @@ export default defineVisualAssets({
           width: 1000,
           height: 2025,
         },
-        contentBindings: [
-          homeMedia({
-            sectionId: "session-workbench",
-            collection: "gallery",
-            title: "Chat actions",
-          }),
-        ],
+        // Retained source; the duplicate homepage workbench gallery was merged.
+        contentBindings: [],
         variants: {
           light: {
             source: capturedSource({
@@ -891,13 +945,8 @@ export default defineVisualAssets({
           width: 1000,
           height: 2025,
         },
-        contentBindings: [
-          homeMedia({
-            sectionId: "session-workbench",
-            collection: "gallery",
-            title: "Snapshots",
-          }),
-        ],
+        // Retained for future proof; snapshots remain in the workspace description.
+        contentBindings: [],
         variants: {
           light: {
             source: capturedSource({
@@ -967,13 +1016,8 @@ export default defineVisualAssets({
           width: 1000,
           height: 2025,
         },
-        contentBindings: [
-          homeMedia({
-            sectionId: "session-workbench",
-            collection: "gallery",
-            title: "Settings and plugins",
-          }),
-        ],
+        // Provider controls remain in native-provider-features.
+        contentBindings: [],
         variants: {
           light: {
             source: capturedSource({

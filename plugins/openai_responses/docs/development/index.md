@@ -5,9 +5,11 @@ This documentation covers implementation and maintenance of the
 
 ## Implementation guides
 
-- [Model discovery](model-discovery.md): API-key and ChatGPT model discovery
-  precedence, Codex snapshot, last-resort fallback, and the bare `gpt-5.6`
-  alias.
+- [Model update](model-update.md): the recurring runbook for refreshing the
+  checked-in model and pricing snapshots, importing dated Codex instruction
+  templates, updating configs, and the verification slices to run.
+- [Model discovery](model-discovery.md): API-key and ChatGPT picker sources,
+  shared Codex capabilities, and bundled fallback.
 - [Reasoning controls](reasoning-controls.md): `reasoning.effort`,
   `reasoning.mode` (Pro mode), and `reasoning.context` shaping, per-model
   effort sets, silent drops, metadata footers, and Pro mode billing.
@@ -34,7 +36,8 @@ Native compaction is implemented by:
 
 - `openai_responses_native_compaction.py` for API and ChatGPT transports;
 - `openai_responses_native_compaction_extension.py` for session-history
-  selection, compaction application, and transcript rebuilding;
+  selection, automatic ordinary-request compaction, manual compaction
+  application, and transcript rebuilding;
 - `openai_responses_native_compaction_app.py` and
   `openai_responses_native_compaction_process.py` for the background action,
   cancellation, notifications, and reconciled persistence.

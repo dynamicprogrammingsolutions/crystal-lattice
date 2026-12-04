@@ -23,7 +23,9 @@ def ensure_openai_api_key() -> str:
     load_dotenv(REPO_ROOT / ".env")
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
-        pytest.skip("OPENAI_API_KEY not set; skipping OpenAI apply_patch integration tests")
+        pytest.skip(
+            "OPENAI_API_KEY not set; skipping OpenAI apply_patch integration tests"
+        )
     return api_key
 
 
@@ -37,7 +39,9 @@ def _run_request(
     session: Session,
     base_config: Dict[str, Any],
 ) -> Session:
-    events = list(app.send_request(core, session, base_config, overrides=None, stream=False))
+    events = list(
+        app.send_request(core, session, base_config, overrides=None, stream=False)
+    )
     checkpoints = [ev for ev in events if ev.get("type") == "session_checkpoint"]
     assert checkpoints, "expected at least one session checkpoint"
     final_session = checkpoints[-1]["session"]
@@ -177,16 +181,27 @@ def test_agent_application_openai_responses_gpt5_mini_shell_intercepts_apply_pat
         config=base_config,
     )
 
+    # The request preflight requires the persisted session to match the one
+    # handed to send_request.
+    app.save_session(session)
     final_session = _run_request(app, core, session, base_config)
 
     updated = target.read_text(encoding="utf-8")
     assert updated.startswith("beta\n")
     assert "alpha" not in updated
-    inspected_calls = [DEFAULT_TOOL_INTEROP_REGISTRY.inspect_call(call) for call in _iter_tool_calls(final_session)]
+    inspected_calls = [
+        DEFAULT_TOOL_INTEROP_REGISTRY.inspect_call(call)
+        for call in _iter_tool_calls(final_session)
+    ]
     shell_calls = [call for call in inspected_calls if call.tool_name == "shell"]
     assert shell_calls, "expected the model to call the shell tool"
-    shell_payloads = [call.payload for call in shell_calls if isinstance(call.payload, dict)]
-    assert any("apply_patch" in "\n".join(payload.get("command", [])) for payload in shell_payloads)
+    shell_payloads = [
+        call.payload for call in shell_calls if isinstance(call.payload, dict)
+    ]
+    assert any(
+        "apply_patch" in "\n".join(payload.get("command", []))
+        for payload in shell_payloads
+    )
 
 
 @pytest.mark.integration
@@ -224,8 +239,14 @@ def test_agent_application_openai_responses_gpt54_mini_uses_apply_patch_tool(
         config=base_config,
     )
 
+    # The request preflight requires the persisted session to match the one
+    # handed to send_request.
+    app.save_session(session)
     final_session = _run_request(app, core, session, base_config)
 
     assert target.read_text(encoding="utf-8") == "beta\n"
-    inspected_calls = [DEFAULT_TOOL_INTEROP_REGISTRY.inspect_call(call) for call in _iter_tool_calls(final_session)]
+    inspected_calls = [
+        DEFAULT_TOOL_INTEROP_REGISTRY.inspect_call(call)
+        for call in _iter_tool_calls(final_session)
+    ]
     assert any(call.tool_name == "apply_patch" for call in inspected_calls)

@@ -52,6 +52,21 @@ READ_DESCRIPTION = (
     "- If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents."
 )
 
+READ_DESCRIPTION_WITHOUT_IMAGES = (
+    READ_DESCRIPTION.replace(
+        "- This tool allows Claude Code to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as Claude Code is a multimodal LLM.\n",
+        "",
+    )
+    .replace(
+        '- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), you MUST provide the pages parameter to read specific page ranges (e.g., pages: "1-5"). Reading a large PDF without the pages parameter will fail. Maximum 20 pages per request.\n',
+        "- This tool can inspect PDF file metadata. Visual PDF page rendering is unavailable for this agent.\n",
+    )
+    .replace(
+        "- You will regularly be asked to read screenshots. If the user provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n",
+        "",
+    )
+)
+
 READ_SCHEMA: Dict[str, Any] = {
     "name": "Read",
     "description": READ_DESCRIPTION,
@@ -155,7 +170,6 @@ def _tool_result_block(
     content: Any,
     *,
     is_error: bool = False,
-    cache_control: bool = True,
 ) -> Dict[str, Any]:
     block: Dict[str, Any] = {
         "type": "tool_result",
@@ -164,14 +178,10 @@ def _tool_result_block(
     }
     if is_error:
         block["is_error"] = True
-    if cache_control:
-        block["cache_control"] = {"type": "ephemeral"}
     return block
 
 
-def _image_block(
-    data: bytes, media_type: str, *, cache_control: bool = False
-) -> Dict[str, Any]:
+def _image_block(data: bytes, media_type: str) -> Dict[str, Any]:
     block: Dict[str, Any] = {
         "type": "image",
         "source": {
@@ -180,8 +190,6 @@ def _image_block(
             "data": base64.b64encode(data).decode("ascii"),
         },
     }
-    if cache_control:
-        block["cache_control"] = {"type": "ephemeral"}
     return block
 
 
@@ -258,11 +266,23 @@ class ClaudeReadTool(ToolPlugin):
     name = "claude_read_tool"
     version = "0.1.0"
 
+    def get_config_schema(self) -> Dict[str, Any]:
+        return {
+            "claude_read_images_enabled": {
+                "type": "boolean",
+                "default": False,
+                "description": (
+                    "Allow Read to return direct images and rendered PDF pages."
+                ),
+            }
+        }
+
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
         working_directory = str(config.get("working_directory") or os.getcwd())
         return {
             "config": config,
             "working_directory": working_directory,
+            "images_enabled": config.get("claude_read_images_enabled") is True,
             "allowed_roots": _allowed_roots(
                 config, working_directory=working_directory
             ),
@@ -272,7 +292,9 @@ class ClaudeReadTool(ToolPlugin):
         return claude_tool_interop_contribution()
 
     def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        return [READ_SCHEMA]
+        if state.get("images_enabled") is True:
+            return [READ_SCHEMA]
+        return [{**READ_SCHEMA, "description": READ_DESCRIPTION_WITHOUT_IMAGES}]
 
     def can_handle_tool_call(
         self,
@@ -349,7 +371,7 @@ class ClaudeReadTool(ToolPlugin):
             message = f"PDF file read: {path} ({size_text})"
             return self._result(
                 tool_use_id=tool_use_id,
-                content=[_tool_result_block(tool_use_id, message, cache_control=False)],
+                content=[_tool_result_block(tool_use_id, message)],
                 text=message,
                 path=str(path),
                 kind="pdf",
@@ -389,15 +411,11 @@ class ClaudeReadTool(ToolPlugin):
                 f"PDF pages extracted: {len(images)} page(s) from {path} ({size_text})"
             )
             content: List[Dict[str, Any]] = [
-                _tool_result_block(tool_use_id, message, cache_control=False)
+                _tool_result_block(tool_use_id, message)
             ]
             for index, image_path in enumerate(images):
                 content.append(
-                    _image_block(
-                        image_path.read_bytes(),
-                        "image/jpeg",
-                        cache_control=index == len(images) - 1,
-                    )
+                    _image_block(image_path.read_bytes(), "image/jpeg")
                 )
             return self._result(
                 tool_use_id=tool_use_id,
@@ -527,6 +545,12 @@ class ClaudeReadTool(ToolPlugin):
         pages = payload.get("pages")
         pages_value = pages if isinstance(pages, str) else None
         if path.suffix.lower() == ".pdf":
+            if pages_value and state.get("images_enabled") is not True:
+                return self._error(
+                    tool_use_id,
+                    "Visual PDF page rendering is disabled for this agent.",
+                    path=str(path),
+                )
             result = self._read_pdf(path, tool_use_id, pages_value)
             if result.get("success"):
                 record_read_path(path, context=context, state=state)
@@ -542,6 +566,12 @@ class ClaudeReadTool(ToolPlugin):
 
         data = path.read_bytes()
         if _detect_image_mime(data, path) is not None:
+            if state.get("images_enabled") is not True:
+                return self._error(
+                    tool_use_id,
+                    "Image reading is disabled for this agent.",
+                    path=str(path),
+                )
             result = self._read_image(path, tool_use_id)
             if result.get("success"):
                 record_read_path(path, context=context, state=state)

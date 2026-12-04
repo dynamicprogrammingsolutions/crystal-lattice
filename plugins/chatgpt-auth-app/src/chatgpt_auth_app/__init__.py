@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import os
+import secrets
+import ssl
 import tempfile
 import threading
 import uuid
-import base64
-import subprocess
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
+
+import certifi
+import requests
 
 from . import usage_journal
 
@@ -22,12 +29,56 @@ _DEFAULT_LOGIN_TIMEOUT_SECONDS = 900
 _DEFAULT_POLL_INTERVAL_SECONDS = 5
 _DEFAULT_ISSUER = "https://auth.openai.com"
 _DEFAULT_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
+_DEFAULT_BROWSER_SCOPE = "openid profile email offline_access"
+_DEFAULT_BROWSER_CALLBACK_PORTS = (1455, 1457)
+_BROWSER_CALLBACK_PATH = "/auth/callback"
+_CANCEL_JOIN_TIMEOUT_SECONDS = 1.0
 _DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 _DEFAULT_CHATGPT_CREDENTIALS_RELATIVE_PATH = "auth/chatgpt-auth.json"
 _DEFAULT_CHATGPT_RATE_LIMITS_RELATIVE_PATH = "auth/chatgpt-rate-limits.json"
 _NON_FATAL_TOKEN_ERRORS = {"authorization_pending", "slow_down"}
 _TERMINAL_TOKEN_ERRORS = {"access_denied", "expired_token", "invalid_grant"}
 _RATE_LIMIT_STALE_THRESHOLD_MINUTES = 15
+_AUTH_NOTIFICATION_KEY = "chatgpt-auth:authentication-required"
+
+
+def _base64url(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
+
+
+def _generate_pkce() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(64)
+    challenge = _base64url(hashlib.sha256(verifier.encode("ascii")).digest())
+    return verifier, challenge
+
+
+def _normalize_login_method(value: Any) -> str:
+    if not isinstance(value, str):
+        return "device-code"
+    normalized = value.strip().lower().replace("_", "-")
+    if normalized in {"browser", "device-code"}:
+        return normalized
+    raise ValueError("method must be browser or device-code")
+
+
+def _normalize_ui_browser_redirect_uri(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    allowed = {
+        f"http://localhost:{port}{_BROWSER_CALLBACK_PATH}"
+        for port in _DEFAULT_BROWSER_CALLBACK_PORTS
+    }
+    if not isinstance(value, str) or value not in allowed:
+        raise ValueError("redirect_uri must be an approved Codex localhost callback")
+    return value
+
+
+def _verified_ssl_context() -> ssl.SSLContext:
+    try:
+        import certifi
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 def _utcnow() -> datetime:
@@ -229,7 +280,7 @@ def _format_credit_balance(raw: Any) -> Optional[str]:
 
 
 class ChatGPTAuthAppPlugin:
-    """Application plugin implementing a minimal device-code login flow."""
+    """Application plugin implementing Codex browser and device-code login."""
 
     name = "chatgpt_auth"
     version = "0.1.0"
@@ -241,7 +292,7 @@ class ChatGPTAuthAppPlugin:
         return {
             "chatgpt_auth": {
                 "type": "object",
-                "description": "Device-code login settings for ChatGPT-style auth.",
+                "description": "Browser and device-code settings for ChatGPT-style auth.",
             }
         }
 
@@ -253,83 +304,250 @@ class ChatGPTAuthAppPlugin:
         models: Optional[List[Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
         _ = (state, models)
-        if not self._should_show_session_actions(config, tags):
-            return []
-        return [
+        browser_enabled = self._config(state).get("browser_login_enabled") is not False
+        command_elements = [
             {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_login_start",
-                "label": "Sign in with ChatGPT",
-                "icon": "log-in",
-                "order": 5,
+                "ui_type": "cli_command",
+                "id": "codex_login_cli",
+                "label": "Sign in to Codex",
+                "description": "Sign in to Codex with browser or device-code login.",
+                "path": ["auth", "login", "codex"],
+                "scope": "application",
                 "action_id": "login_start",
-                "dialog": {"kind": "none"},
-            },
+                "param_map": {"method": "$dialog.method"},
+                "dialog": self._method_dialog(
+                    default="browser" if browser_enabled else "device-code",
+                    include_browser=browser_enabled,
+                ),
+                "foreground": self._login_foreground_contract(),
+                "browser": {
+                    "auto_open_local": True,
+                    "when": {
+                        "result_path": "auth_status.method",
+                        "equals": "browser",
+                    },
+                },
+            }
+        ]
+        if not self._should_show_session_actions(config, tags):
+            return command_elements
+        session_elements: List[Dict[str, Any]] = [
+            *command_elements,
             {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_check_status",
-                "label": "Show ChatGPT login status",
-                "icon": "shield",
-                "order": 6,
-                "action_id": "check_status",
-                "dialog": {"kind": "none"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_show_account_status",
-                "label": "Show ChatGPT account status",
-                "icon": "gauge",
-                "order": 7,
-                "action_id": "show_account_status",
-                "param_map": {"session_id": "$session.session_id"},
-                "dialog": {"kind": "none"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_show_usage_report",
-                "label": "Show ChatGPT usage report",
-                "icon": "bar-chart",
-                "order": 8,
-                "action_id": "show_usage_report",
-                "param_map": {"session_id": "$session.session_id"},
-                "dialog": {"kind": "none"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_reset_usage_tracking",
-                "label": "Reset ChatGPT usage tracking",
-                "icon": "rotate-ccw",
-                "order": 9,
-                "action_id": "reset_usage_tracking",
-                "param_map": {"session_id": "$session.session_id"},
-                "dialog": {
-                    "kind": "confirm",
-                    "title": "Reset usage tracking",
-                    "message": (
-                        "Append a reset marker so usage totals start from now? "
-                        "Previous journal history stays inspectable."
-                    ),
+                "ui_type": "slash_command",
+                "id": "codex_login_slash",
+                "label": "Sign in to Codex",
+                "description": "Sign in to Codex with browser or device-code login.",
+                "path": ["login", "codex"],
+                "scope": "session",
+                "action_id": "login_start",
+                "param_map": {"method": "$dialog.method"},
+                "dialog": self._method_dialog(
+                    default="browser" if browser_enabled else "device-code",
+                    include_browser=browser_enabled,
+                ),
+                "foreground": self._login_foreground_contract(),
+                "browser": {
+                    "auto_open_local": True,
+                    "when": {
+                        "result_path": "auth_status.method",
+                        "equals": "browser",
+                    },
                 },
             },
             {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_cancel_login",
-                "label": "Cancel ChatGPT login",
-                "icon": "x-circle",
-                "order": 10,
-                "action_id": "cancel_login",
-                "dialog": {"kind": "none"},
-            },
-            {
-                "ui_type": "session_action",
-                "id": "chatgpt_auth_logout",
+                "ui_type": "slash_command",
+                "id": "codex_logout_slash",
                 "label": "Log out of ChatGPT",
-                "icon": "log-out",
-                "order": 11,
+                "description": "Delete saved ChatGPT credentials.",
+                "path": ["logout"],
+                "scope": "session",
                 "action_id": "logout",
                 "dialog": {"kind": "none"},
             },
         ]
+        if browser_enabled:
+            session_elements.append(self._session_browser_auth_element())
+        session_elements.extend(
+            [
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_login_start",
+                    "label": "Sign in with ChatGPT using device code",
+                    "icon": "key",
+                    "order": 5,
+                    "action_id": "login_start",
+                    "fixed_params": {"method": "device-code"},
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action_callback",
+                    "id": "chatgpt_browser_oauth_callback",
+                    "label": "Complete ChatGPT browser login",
+                    "action_id": "complete_browser_login",
+                    "param_map": {"redirect_url": "$callback.redirect_url"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_check_status",
+                    "label": "Show ChatGPT login status",
+                    "icon": "shield",
+                    "order": 6,
+                    "action_id": "check_status",
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_show_account_status",
+                    "label": "Show ChatGPT account status",
+                    "icon": "gauge",
+                    "order": 7,
+                    "action_id": "show_account_status",
+                    "param_map": {"session_id": "$session.session_id"},
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_show_usage_report",
+                    "label": "Show ChatGPT usage report",
+                    "icon": "bar-chart",
+                    "order": 8,
+                    "action_id": "show_usage_report",
+                    "param_map": {"session_id": "$session.session_id"},
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_reset_usage_tracking",
+                    "label": "Reset ChatGPT usage tracking",
+                    "icon": "rotate-ccw",
+                    "order": 9,
+                    "action_id": "reset_usage_tracking",
+                    "param_map": {"session_id": "$session.session_id"},
+                    "dialog": {
+                        "kind": "confirm",
+                        "title": "Reset usage tracking",
+                        "message": (
+                            "Append a reset marker so usage totals start from now? "
+                            "Previous journal history stays inspectable."
+                        ),
+                    },
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_cancel_login",
+                    "label": "Cancel ChatGPT login",
+                    "icon": "x-circle",
+                    "order": 10,
+                    "action_id": "cancel_login",
+                    "dialog": {"kind": "none"},
+                },
+                {
+                    "ui_type": "session_action",
+                    "id": "chatgpt_auth_logout",
+                    "label": "Log out of ChatGPT",
+                    "icon": "log-out",
+                    "order": 11,
+                    "action_id": "logout",
+                    "dialog": {"kind": "none"},
+                },
+            ]
+        )
+        return session_elements
+
+    def _session_browser_auth_element(self) -> Dict[str, Any]:
+        return {
+            "ui_type": "session_browser_auth",
+            "id": "chatgpt_auth_browser_login",
+            "label": "Sign in with ChatGPT in browser",
+            "icon": "log-in",
+            "order": 4,
+            "start": {
+                "action_id": "login_start",
+                "fixed_params": {"method": "browser"},
+                "result_condition": {
+                    "path": "auth_status.method",
+                    "eq": "browser",
+                },
+            },
+            "authorization_url_path": "auth_status.verification_url",
+            "foreground": self._login_foreground_contract(),
+            "callback": {
+                "plugin": self.name,
+                "element_id": "chatgpt_browser_oauth_callback",
+            },
+            "loopback_receiver": {
+                "owner": "ui",
+                "bind_host": "127.0.0.1",
+                "advertised_host": "localhost",
+                "ports": list(_DEFAULT_BROWSER_CALLBACK_PORTS),
+                "path": _BROWSER_CALLBACK_PATH,
+                "bind_before_start": True,
+                "redirect_uri_param": "redirect_uri",
+                "one_shot": True,
+            },
+            "presentation": {
+                "ios": {
+                    "kind": "as_web_authentication_session",
+                    "prefers_ephemeral": False,
+                },
+                "android": {
+                    "kind": "custom_tabs",
+                },
+                "macos": {
+                    "kind": "default_system_browser",
+                },
+            },
+        }
+
+    @staticmethod
+    def _method_dialog(
+        *,
+        default: str,
+        include_browser: bool,
+    ) -> Dict[str, Any]:
+        options = [{"value": "device-code", "label": "Device code"}]
+        if include_browser:
+            options.insert(
+                0,
+                {"value": "browser", "label": "Browser (same host)"},
+            )
+        return {
+            "kind": "form",
+            "title": "Choose Codex login method",
+            "inputs": [
+                {
+                    "name": "method",
+                    "type": "select",
+                    "label": "Login method",
+                    "default": default,
+                    "required": False,
+                    "options": options,
+                }
+            ],
+        }
+
+    @staticmethod
+    def _login_foreground_contract() -> Dict[str, Any]:
+        return {
+            "attempt_id_path": "auth_status.login_id",
+            "state_path": "auth_status.state",
+            "expires_at_path": "auth_status.expires_at",
+            "pending_states": ["pending"],
+            "success_states": ["authenticated"],
+            "failure_states": ["failed"],
+            "cancelled_states": ["canceled"],
+            "expired_states": ["expired"],
+            "poll_interval_seconds": 0.5,
+            "status": {
+                "action_id": "check_status",
+                "attempt_param": "login_id",
+            },
+            "cancel": {
+                "action_id": "cancel_login",
+                "attempt_param": "login_id",
+            },
+        }
 
     def init(self, app_config: Dict[str, Any]) -> Dict[str, Any]:
         application_cfg = app_config.get("application")
@@ -357,7 +575,7 @@ class ChatGPTAuthAppPlugin:
         else:
             rate_limits_file = credentials_file.with_name("chatgpt-rate-limits.json")
 
-        normalized_config = {
+        normalized_config: Dict[str, Any] = {
             "credentials_path": str(credentials_file),
             "rate_limits_path": str(rate_limits_file),
             "protocol": (
@@ -377,6 +595,7 @@ class ChatGPTAuthAppPlugin:
             "token_exchange_endpoint": auth_cfg.get("token_exchange_endpoint"),
             "verification_url": auth_cfg.get("verification_url"),
             "redirect_uri": auth_cfg.get("redirect_uri"),
+            "authorize_endpoint": auth_cfg.get("authorize_endpoint"),
             "client_id": auth_cfg.get("client_id") or _DEFAULT_CLIENT_ID,
             "client_secret": auth_cfg.get("client_secret"),
             "scope": auth_cfg.get("scope"),
@@ -414,6 +633,30 @@ class ChatGPTAuthAppPlugin:
                 auth_cfg.get("login_timeout_seconds"),
                 _DEFAULT_LOGIN_TIMEOUT_SECONDS,
             ),
+            "browser_callback_ports": (
+                [
+                    int(port)
+                    for port in auth_cfg.get("browser_callback_ports")
+                    if isinstance(port, int)
+                    and not isinstance(port, bool)
+                    and 0 <= port <= 65535
+                ]
+                if isinstance(auth_cfg.get("browser_callback_ports"), list)
+                else list(_DEFAULT_BROWSER_CALLBACK_PORTS)
+            ),
+            "browser_scope": (
+                auth_cfg.get("browser_scope").strip()
+                if isinstance(auth_cfg.get("browser_scope"), str)
+                and auth_cfg.get("browser_scope").strip()
+                else _DEFAULT_BROWSER_SCOPE
+            ),
+            "originator": (
+                auth_cfg.get("originator").strip()
+                if isinstance(auth_cfg.get("originator"), str)
+                and auth_cfg.get("originator").strip()
+                else "pi"
+            ),
+            "browser_login_enabled": auth_cfg.get("browser_login_enabled") is not False,
         }
         return {
             "config": normalized_config,
@@ -442,14 +685,34 @@ class ChatGPTAuthAppPlugin:
             {
                 "id": "login_start",
                 "label": "Sign in with ChatGPT",
-                "description": "Start a device-code login flow and return the verification URL.",
-                "inputs": {},
+                "description": "Start browser or device-code login.",
+                "inputs": {
+                    "method": {
+                        "type": "string",
+                        "required": False,
+                        "default": "device-code",
+                    },
+                    "redirect_uri": {
+                        "type": "string",
+                        "required": False,
+                    },
+                },
+            },
+            {
+                "id": "complete_browser_login",
+                "label": "Complete ChatGPT browser login",
+                "description": "Complete the active browser login callback.",
+                "inputs": {
+                    "redirect_url": {"type": "string", "required": True},
+                },
             },
             {
                 "id": "check_status",
                 "label": "Show ChatGPT login status",
                 "description": "Return the current login status.",
-                "inputs": {},
+                "inputs": {
+                    "login_id": {"type": "string", "required": False},
+                },
             },
             {
                 "id": "show_account_status",
@@ -501,13 +764,27 @@ class ChatGPTAuthAppPlugin:
                 "id": "cancel_login",
                 "label": "Cancel ChatGPT login",
                 "description": "Cancel the active background login poller.",
-                "inputs": {},
+                "inputs": {
+                    "login_id": {"type": "string", "required": False},
+                },
             },
             {
                 "id": "logout",
                 "label": "Log out of ChatGPT",
                 "description": "Delete saved ChatGPT credentials.",
                 "inputs": {},
+            },
+            {
+                "id": "sync_auth_notification",
+                "label": "Synchronize ChatGPT authentication notification",
+                "description": "Internal request-lifecycle authentication notification synchronization.",
+                "inputs": {},
+                "trigger": [
+                    "request_prepare",
+                    "request_error",
+                    "request_complete",
+                ],
+                "internal": True,
             },
         ]
 
@@ -519,17 +796,60 @@ class ChatGPTAuthAppPlugin:
         context: Optional[Dict[str, Any]],
         state: Dict[str, Any],
     ) -> Dict[str, Any]:
-        _ = (params, context)
+        if action_id == "sync_auth_notification":
+            return self._sync_request_auth_notification(app, state, context)
         if action_id == "login_start":
-            return self._start_login(app, state)
-        if action_id == "check_status":
-            auth_status = self._current_status(state)
-            return {
-                "display": self._status_display_payload(
-                    auth_status, action="check_status"
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                self._start_login(
+                    app,
+                    state,
+                    method=_normalize_login_method(params.get("method")),
+                    redirect_uri=_normalize_ui_browser_redirect_uri(
+                        params.get("redirect_uri")
+                    ),
                 ),
-                "auth_status": auth_status,
-            }
+                source_action="login_start",
+            )
+        if action_id == "complete_browser_login":
+            auth_status = self._complete_browser_redirect(
+                app,
+                state,
+                str(params.get("redirect_url") or ""),
+            )
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                self._auth_action_result(
+                    auth_status,
+                    action="check_status",
+                    context=context,
+                ),
+                source_action="complete_browser_login",
+            )
+        if action_id == "check_status":
+            auth_status = self._current_status(
+                state,
+                login_id=(
+                    params.get("login_id")
+                    if isinstance(params.get("login_id"), str)
+                    else None
+                ),
+            )
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                self._auth_action_result(
+                    auth_status,
+                    action="check_status",
+                    context=context,
+                ),
+                source_action="check_status",
+            )
         if action_id == "show_account_status":
             return self._show_account_status(app, state, params)
         if action_id == "show_usage_report":
@@ -537,20 +857,61 @@ class ChatGPTAuthAppPlugin:
         if action_id == "reset_usage_tracking":
             return self._reset_usage_tracking(app, state, params)
         if action_id == "cancel_login":
-            auth_status = self._cancel_login(app, state)
-            return {
-                "display": self._status_display_payload(
-                    auth_status, action="cancel_login"
+            auth_status = self._cancel_login(
+                app,
+                state,
+                login_id=(
+                    params.get("login_id")
+                    if isinstance(params.get("login_id"), str)
+                    else None
                 ),
-                "auth_status": auth_status,
-            }
+            )
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                {
+                    "display": self._status_display_payload(
+                        auth_status, action="cancel_login"
+                    ),
+                    "auth_status": auth_status,
+                },
+                source_action="cancel_login",
+            )
         if action_id == "logout":
             auth_status = self._logout(app, state)
-            return {
-                "display": self._status_display_payload(auth_status, action="logout"),
-                "auth_status": auth_status,
-            }
+            return self._sync_action_auth_notification(
+                app,
+                state,
+                context,
+                self._auth_action_result(
+                    auth_status,
+                    action="logout",
+                    context=context,
+                ),
+                source_action="logout",
+            )
         raise KeyError(f"Unknown action_id {action_id!r}")
+
+    def _auth_action_result(
+        self,
+        auth_status: Dict[str, Any],
+        *,
+        action: str,
+        context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        result = {
+            "display": self._status_display_payload(auth_status, action=action),
+            "auth_status": auth_status,
+        }
+        session_id = context.get("session_id") if isinstance(context, dict) else None
+        if (
+            auth_status.get("state") in {"authenticated", "logged_out"}
+            and isinstance(session_id, str)
+            and session_id
+        ):
+            result["ui_effects"] = {"reload_session_ids": [session_id]}
+        return result
 
     def _config(self, state: Dict[str, Any]) -> Dict[str, Any]:
         raw = state.get("config")
@@ -570,6 +931,285 @@ class ChatGPTAuthAppPlugin:
                 "chatgpt_credentials_path": str(self._credentials_path(state)),
             }
         )
+
+    @staticmethod
+    def _context_session_id(context: Optional[Dict[str, Any]]) -> Optional[str]:
+        session_id = (context or {}).get("session_id")
+        return session_id if isinstance(session_id, str) and session_id else None
+
+    def _session_uses_app_credentials(
+        self,
+        state: Dict[str, Any],
+        config: Dict[str, Any],
+    ) -> bool:
+        raw = config.get("chatgpt_credentials_path")
+        session_path = (
+            Path(raw).expanduser()
+            if isinstance(raw, str) and raw.strip()
+            else self._credentials_path(state)
+        )
+        return session_path.absolute() == self._credentials_path(state).absolute()
+
+    def _authentication_required(
+        self,
+        state: Dict[str, Any],
+        config: Dict[str, Any],
+    ) -> bool:
+        if not self._should_show_session_actions(
+            config, [f"provider:{config.get('provider')}"]
+        ):
+            return False
+        if not self._session_uses_app_credentials(state, config):
+            return False
+        path = self._credentials_path(state)
+        credentials = _read_json(path)
+        valid = isinstance(credentials, dict) and self._credentials_are_valid(
+            credentials
+        )
+        mode = _normalize_auth_mode(config.get("auth_mode"))
+        if mode == "chatgpt":
+            return not valid
+        if mode != "auto" or valid:
+            return False
+        if path.exists():
+            return True
+        api_key = config.get("api_key") or os.environ.get("OPENAI_API_KEY")
+        return not isinstance(api_key, str) or not api_key.strip()
+
+    def _notification_payload(
+        self,
+        state: Dict[str, Any],
+        *,
+        session_id: str,
+        auth_status: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        status = auth_status if isinstance(auth_status, dict) else {}
+        status_state = str(status.get("state") or "logged_out")
+        pending = status_state == "pending"
+        body = (
+            "ChatGPT sign-in is in progress. Complete it in the selected login surface."
+            if pending
+            else "This session needs ChatGPT authentication before it can continue."
+        )
+        actions: List[Dict[str, Any]] = []
+        if pending:
+            login_id = status.get("login_id")
+            fixed_params = (
+                {"login_id": login_id} if isinstance(login_id, str) and login_id else {}
+            )
+            actions.extend(
+                [
+                    {
+                        "kind": "run_action",
+                        "id": "chatgpt-auth-check-status",
+                        "label": "Check status",
+                        "plugin": self.name,
+                        "action_id": "check_status",
+                        "fixed_params": fixed_params,
+                        "preserve_display": True,
+                    },
+                    {
+                        "kind": "run_action",
+                        "id": "chatgpt-auth-cancel",
+                        "label": "Cancel login",
+                        "plugin": self.name,
+                        "action_id": "cancel_login",
+                        "fixed_params": fixed_params,
+                        "preserve_display": True,
+                    },
+                ]
+            )
+        else:
+            if self._config(state).get("browser_login_enabled") is not False:
+                actions.append(
+                    {
+                        "kind": "invoke_ui_element",
+                        "id": "chatgpt-auth-browser-login",
+                        "label": "Sign in in browser",
+                        "plugin": self.name,
+                        "element_id": "chatgpt_auth_browser_login",
+                        "ui_type": "session_browser_auth",
+                    }
+                )
+            actions.append(
+                {
+                    "kind": "run_action",
+                    "id": "chatgpt-auth-device-code-login",
+                    "label": "Use device code",
+                    "plugin": self.name,
+                    "action_id": "login_start",
+                    "fixed_params": {"method": "device-code"},
+                    "preserve_display": True,
+                }
+            )
+        actions.append(
+            {
+                "kind": "run_action",
+                "id": "chatgpt-auth-logout",
+                "label": "Log out",
+                "plugin": self.name,
+                "action_id": "logout",
+                "preserve_display": True,
+            }
+        )
+        return {
+            "key": _AUTH_NOTIFICATION_KEY,
+            "severity": "warning" if not pending else "info",
+            "title": "ChatGPT authentication required",
+            "body": body,
+            "source": {"plugin": self.name, "subsystem": "authentication"},
+            "display": {
+                "format": "text",
+                "title": "ChatGPT authentication required",
+                "body": body,
+                "variant": "warning" if not pending else "info",
+                "presentation": "inline",
+                "dismissible": True,
+                "actions": actions,
+            },
+            "ui_effects": {"reload_session_ids": [session_id]},
+            "model_visibility": "hidden",
+        }
+
+    @staticmethod
+    def _active_notification(app: Any, session_id: str) -> Optional[Dict[str, Any]]:
+        try:
+            notifications = app.list_session_notifications(session_id)
+        except Exception:
+            return None
+        return next(
+            (
+                item
+                for item in notifications
+                if isinstance(item, dict)
+                and item.get("key") == _AUTH_NOTIFICATION_KEY
+                and item.get("status") == "pending"
+            ),
+            None,
+        )
+
+    def _resolve_session_auth_notification(
+        self,
+        app: Any,
+        session_id: str,
+        *,
+        action_id: str,
+    ) -> bool:
+        current = self._active_notification(app, session_id)
+        if current is None:
+            return False
+        try:
+            app.resolve_session_notification(
+                session_id,
+                current["id"],
+                {"action_id": action_id},
+            )
+        except Exception:
+            return False
+        return True
+
+    def _resolve_all_auth_notifications(self, app: Any, *, action_id: str) -> List[str]:
+        try:
+            summaries = app.list_session_summaries()
+        except Exception:
+            return []
+        resolved: List[str] = []
+        for summary in summaries:
+            session_id = (
+                summary.get("session_id") if isinstance(summary, dict) else None
+            )
+            if not isinstance(session_id, str) or not session_id:
+                continue
+            if self._resolve_session_auth_notification(
+                app, session_id, action_id=action_id
+            ):
+                resolved.append(session_id)
+        return resolved
+
+    def _sync_request_auth_notification(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        session_id = self._context_session_id(context)
+        if session_id is None:
+            return {"notification_status": "not_applicable"}
+        lifecycle = (context or {}).get("lifecycle")
+        config = (context or {}).get("config")
+        config = config if isinstance(config, dict) else {}
+        if lifecycle == "request_complete":
+            resolved = self._resolve_session_auth_notification(
+                app, session_id, action_id="request_complete"
+            )
+            return {"notification_status": "resolved" if resolved else "unchanged"}
+        if lifecycle not in {"request_prepare", "request_error"} or not (
+            self._authentication_required(state, config)
+        ):
+            return {"notification_status": "unchanged"}
+        try:
+            stored = app.create_session_notification(
+                session_id,
+                self._notification_payload(state, session_id=session_id),
+            )
+        except Exception:
+            return {"notification_status": "unavailable"}
+        return {
+            "notification_status": "published",
+            "notification_id": stored.get("id"),
+        }
+
+    def _sync_action_auth_notification(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        context: Optional[Dict[str, Any]],
+        result: Dict[str, Any],
+        *,
+        source_action: str,
+    ) -> Dict[str, Any]:
+        auth_status = result.get("auth_status")
+        if not isinstance(auth_status, dict):
+            return result
+        status_state = str(auth_status.get("state") or "")
+        session_id = self._context_session_id(context)
+        affected: List[str] = []
+        if status_state == "authenticated":
+            affected = self._resolve_all_auth_notifications(
+                app, action_id="login_completed"
+            )
+        elif status_state == "logged_out" and source_action == "logout":
+            affected = self._resolve_all_auth_notifications(app, action_id="logout")
+        elif session_id is not None:
+            try:
+                app.create_session_notification(
+                    session_id,
+                    self._notification_payload(
+                        state,
+                        session_id=session_id,
+                        auth_status=auth_status,
+                    ),
+                )
+                affected = [session_id]
+            except Exception:
+                affected = []
+        if not affected:
+            return result
+        existing_effects = result.get("ui_effects")
+        effects = dict(existing_effects) if isinstance(existing_effects, dict) else {}
+        reload_ids = effects.get("reload_session_ids")
+        merged_ids = list(reload_ids) if isinstance(reload_ids, list) else []
+        for affected_id in affected:
+            if affected_id not in merged_ids:
+                merged_ids.append(affected_id)
+        return {
+            **result,
+            "ui_effects": {
+                **effects,
+                "reload_session_ids": merged_ids,
+                "reload_application_actions": True,
+            },
+        }
 
     def _session_config(self, app: Any, session_id: str) -> Dict[str, Any]:
         ctx = app.load_session(session_id)
@@ -706,14 +1346,18 @@ class ChatGPTAuthAppPlugin:
         request_headers.setdefault("Accept", "application/json")
         request = Request(url, data=body, headers=request_headers, method="POST")
         try:
-            with urlopen(request, timeout=timeout) as response:
+            with urlopen(
+                request,
+                timeout=timeout,
+                context=_verified_ssl_context(),
+            ) as response:
                 status = int(getattr(response, "status", 200) or 200)
                 raw_text = response.read().decode("utf-8")
         except HTTPError as exc:
             status = exc.code
             raw_text = exc.read().decode("utf-8")
-            if self._should_retry_with_curl(status, raw_text):
-                return self._request_payload_with_curl(
+            if self._should_retry_with_requests(status, raw_text):
+                return self._request_payload_with_requests(
                     url=url,
                     body=body,
                     headers=request_headers,
@@ -722,20 +1366,20 @@ class ChatGPTAuthAppPlugin:
         except URLError as exc:
             raise RuntimeError(f"HTTP request failed: {exc}") from exc
 
-        parsed: Dict[str, Any]
+        return status, self._parse_response_payload(raw_text)
+
+    def _parse_response_payload(self, raw_text: str) -> Dict[str, Any]:
         try:
             payload_obj = json.loads(raw_text)
         except Exception:
             parsed_qs = parse_qs(raw_text, keep_blank_values=True)
-            parsed = {
+            return {
                 key: values[0] if len(values) == 1 else values
                 for key, values in parsed_qs.items()
             }
-        else:
-            parsed = payload_obj if isinstance(payload_obj, dict) else {}
-        return status, parsed
+        return payload_obj if isinstance(payload_obj, dict) else {}
 
-    def _should_retry_with_curl(self, status: int, raw_text: str) -> bool:
+    def _should_retry_with_requests(self, status: int, raw_text: str) -> bool:
         if status != 530:
             return False
         try:
@@ -749,7 +1393,7 @@ class ChatGPTAuthAppPlugin:
             return error.get("type") == "cf_route_error"
         return False
 
-    def _request_payload_with_curl(
+    def _request_payload_with_requests(
         self,
         *,
         url: str,
@@ -757,56 +1401,17 @@ class ChatGPTAuthAppPlugin:
         headers: Dict[str, str],
         timeout: float,
     ) -> tuple[int, Dict[str, Any]]:
-        command = [
-            "curl",
-            "-sS",
-            "-X",
-            "POST",
-            url,
-            "--max-time",
-            str(int(timeout) if timeout >= 1 else 1),
-            "--write-out",
-            "\n__STATUS__:%{http_code}",
-            "--data-binary",
-            "@-",
-        ]
-        for key, value in headers.items():
-            command.extend(["-H", f"{key}: {value}"])
         try:
-            completed = subprocess.run(
-                command,
-                input=body,
-                capture_output=True,
-                check=False,
+            response = requests.post(
+                url,
+                data=body,
+                headers=headers,
+                timeout=timeout,
+                verify=certifi.where(),
             )
-        except Exception as exc:
-            raise RuntimeError(f"curl fallback failed: {exc}") from exc
-
-        output = completed.stdout.decode("utf-8", errors="replace")
-        marker = "\n__STATUS__:"
-        if marker not in output:
-            stderr = completed.stderr.decode("utf-8", errors="replace")
-            raise RuntimeError(
-                f"curl fallback returned unexpected output: {stderr or output}"
-            )
-        raw_text, _, status_text = output.rpartition(marker)
-        try:
-            status = int(status_text.strip())
-        except ValueError as exc:
-            raise RuntimeError(
-                "curl fallback did not return a valid HTTP status"
-            ) from exc
-        try:
-            parsed = json.loads(raw_text)
-        except Exception:
-            parsed_qs = parse_qs(raw_text, keep_blank_values=True)
-            parsed = {
-                key: values[0] if len(values) == 1 else values
-                for key, values in parsed_qs.items()
-            }
-        if not isinstance(parsed, dict):
-            parsed = {}
-        return status, parsed
+        except requests.RequestException as exc:
+            raise RuntimeError(f"HTTP request fallback failed: {exc}") from exc
+        return int(response.status_code), self._parse_response_payload(response.text)
 
     def _start_device_code(self, state: Dict[str, Any]) -> Dict[str, Any]:
         cfg = self._config(state)
@@ -914,6 +1519,7 @@ class ChatGPTAuthAppPlugin:
         )
         return {
             "login_id": str(uuid.uuid4()),
+            "method": "device-code",
             "state": "pending",
             "device_code": device_code,
             "device_auth_id": device_auth_id,
@@ -928,13 +1534,40 @@ class ChatGPTAuthAppPlugin:
             "plan_type": None,
         }
 
-    def _start_login(self, app: Any, state: Dict[str, Any]) -> Dict[str, Any]:
+    def _start_login(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        *,
+        method: str,
+        redirect_uri: Optional[str],
+    ) -> Dict[str, Any]:
+        if method != "browser" and redirect_uri is not None:
+            raise ValueError("redirect_uri is supported only for browser login")
         with self._lock:
             current_attempt = state.get("active_attempt")
             if (
                 isinstance(current_attempt, dict)
                 and current_attempt.get("state") == "pending"
             ):
+                requested_listener_owner = (
+                    "ui"
+                    if method == "browser" and redirect_uri is not None
+                    else "plugin"
+                )
+                if (
+                    current_attempt.get("method") != method
+                    or (
+                        method == "browser"
+                        and current_attempt.get("listener_owner")
+                        != requested_listener_owner
+                    )
+                    or (
+                        redirect_uri is not None
+                        and current_attempt.get("redirect_uri") != redirect_uri
+                    )
+                ):
+                    raise ValueError("Another ChatGPT login attempt is already active")
                 auth_status = self._attempt_status(current_attempt)
                 return {
                     "display": self._status_display_payload(
@@ -942,6 +1575,13 @@ class ChatGPTAuthAppPlugin:
                     ),
                     "auth_status": auth_status,
                 }
+
+            if method == "browser":
+                return self._start_browser_login(
+                    app,
+                    state,
+                    redirect_uri=redirect_uri,
+                )
 
             device_code_response = self._start_device_code(state)
             attempt = self._normalized_attempt(device_code_response, state)
@@ -961,6 +1601,425 @@ class ChatGPTAuthAppPlugin:
                 ),
                 "auth_status": auth_status,
             }
+
+    def _start_browser_login(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        *,
+        redirect_uri: Optional[str],
+    ) -> Dict[str, Any]:
+        cfg = self._config(state)
+        if cfg.get("browser_login_enabled") is False:
+            raise ValueError("Codex browser login is disabled in this runtime")
+        issuer = str(cfg.get("issuer") or _DEFAULT_ISSUER).rstrip("/")
+        authorize_endpoint = (
+            cfg.get("authorize_endpoint") or f"{issuer}/oauth/authorize"
+        )
+        client_id = cfg.get("client_id")
+        if not isinstance(client_id, str) or not client_id:
+            raise ValueError(
+                "[chatgpt_auth] application.chatgpt_auth.client_id is required"
+            )
+
+        verifier, challenge = _generate_pkce()
+        started_at = _utcnow()
+        timeout_seconds = _coerce_positive_int(
+            cfg.get("login_timeout_seconds"),
+            _DEFAULT_LOGIN_TIMEOUT_SECONDS,
+        )
+        attempt: Dict[str, Any] = {
+            "login_id": str(uuid.uuid4()),
+            "method": "browser",
+            "state": "pending",
+            "oauth_state": secrets.token_urlsafe(32),
+            "code_verifier": verifier,
+            "code_challenge": challenge,
+            "callback_claimed": False,
+            "started_at": _isoformat_utc(started_at),
+            "expires_at": _isoformat_utc(
+                started_at + timedelta(seconds=timeout_seconds)
+            ),
+            "cancel_event": threading.Event(),
+            "error": None,
+            "plan_type": None,
+            "listener_owner": "ui" if redirect_uri is not None else "plugin",
+        }
+        server: Optional[ThreadingHTTPServer] = None
+        if redirect_uri is None:
+            server = self._bind_browser_callback_server(app, state, attempt)
+            actual_port = int(server.server_address[1])
+            redirect_uri = f"http://localhost:{actual_port}{_BROWSER_CALLBACK_PATH}"
+        attempt["redirect_uri"] = redirect_uri
+        authorization_url = "{}?{}".format(
+            str(authorize_endpoint),
+            urlencode(
+                {
+                    "response_type": "code",
+                    "client_id": client_id,
+                    "redirect_uri": redirect_uri,
+                    "scope": str(cfg.get("browser_scope") or _DEFAULT_BROWSER_SCOPE),
+                    "code_challenge": challenge,
+                    "code_challenge_method": "S256",
+                    "state": attempt["oauth_state"],
+                    "id_token_add_organizations": "true",
+                    "codex_cli_simplified_flow": "true",
+                    "originator": str(cfg.get("originator") or "pi"),
+                }
+            ),
+        )
+        attempt["verification_url"] = authorization_url
+        state["active_attempt"] = attempt
+        state["last_status"] = self._attempt_status(attempt)
+
+        if server is not None:
+            attempt["listener"] = server
+            listener_thread = threading.Thread(
+                target=server.serve_forever,
+                kwargs={"poll_interval": 0.1},
+                daemon=True,
+            )
+            attempt["listener_thread"] = listener_thread
+            listener_thread.start()
+        worker = threading.Thread(
+            target=self._monitor_browser_attempt,
+            args=(app, state, attempt),
+            daemon=True,
+        )
+        attempt["worker"] = worker
+        worker.start()
+        auth_status = self._attempt_status(attempt)
+        return {
+            "display": self._status_display_payload(
+                auth_status,
+                action="login_start",
+            ),
+            "auth_status": auth_status,
+        }
+
+    def _bind_browser_callback_server(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        attempt: Dict[str, Any],
+    ) -> ThreadingHTTPServer:
+        plugin = self
+
+        class CallbackServer(ThreadingHTTPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+
+        class CallbackHandler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                parsed = urlparse(self.path)
+                if parsed.path != _BROWSER_CALLBACK_PATH:
+                    self._respond(404, False)
+                    return
+                expected_port = int(getattr(self.server, "server_port", 0))
+                host = str(self.headers.get("Host") or "").lower()
+                if host not in {
+                    f"localhost:{expected_port}",
+                    f"127.0.0.1:{expected_port}",
+                }:
+                    self._respond(400, False)
+                    return
+                query = parse_qs(parsed.query, keep_blank_values=True)
+                if len(query.get("state") or []) != 1 or any(
+                    name in query and len(query[name]) != 1
+                    for name in ("code", "error")
+                ):
+                    self._respond(400, False)
+                    return
+                try:
+                    status = plugin._complete_browser_callback(
+                        app,
+                        state,
+                        attempt,
+                        code=(query.get("code") or [None])[0],
+                        callback_state=(query.get("state") or [None])[0],
+                        provider_error=(query.get("error") or [None])[0],
+                    )
+                except ValueError:
+                    self._respond(400, False)
+                    return
+                self._respond(
+                    200 if status.get("state") == "authenticated" else 400,
+                    status.get("state") == "authenticated",
+                )
+
+            def do_POST(self) -> None:  # noqa: N802
+                self._respond(405, False)
+
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
+                _ = (format, args)
+
+            def _respond(self, status: int, success: bool) -> None:
+                body = (
+                    b"Authentication completed. You can close this window."
+                    if success
+                    else b"Authentication could not be completed."
+                )
+                self.send_response(status)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Security-Policy", "default-src 'none'")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        ports = self._config(state).get("browser_callback_ports")
+        candidates = (
+            ports
+            if isinstance(ports, list) and ports
+            else list(_DEFAULT_BROWSER_CALLBACK_PORTS)
+        )
+        for raw_port in candidates:
+            if not isinstance(raw_port, int) or isinstance(raw_port, bool):
+                continue
+            try:
+                return CallbackServer(("127.0.0.1", raw_port), CallbackHandler)
+            except OSError:
+                continue
+        raise RuntimeError(
+            "Codex browser login could not bind an accepted localhost callback port"
+        )
+
+    def _monitor_browser_attempt(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        attempt: Dict[str, Any],
+    ) -> None:
+        expires_at = _parse_iso8601(attempt.get("expires_at"))
+        remaining = (
+            max(0.0, (expires_at - _utcnow()).total_seconds())
+            if expires_at is not None
+            else float(_DEFAULT_LOGIN_TIMEOUT_SECONDS)
+        )
+        cancel_event = attempt.get("cancel_event")
+        if not isinstance(cancel_event, threading.Event):
+            return
+        if cancel_event.wait(timeout=remaining):
+            return
+        status = self._update_current_attempt(
+            state,
+            attempt,
+            attempt_state="expired",
+            error="browser_login_expired",
+        )
+        self._close_browser_listener(attempt)
+        if status is not None:
+            self._publish_auth_event(app, status)
+
+    def _complete_browser_redirect(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        redirect_url: str,
+    ) -> Dict[str, Any]:
+        parsed = urlparse(redirect_url)
+        with self._lock:
+            attempt = state.get("active_attempt")
+            if not isinstance(attempt, dict) or attempt.get("method") != "browser":
+                raise ValueError("No active browser login matches this callback")
+            expected = urlparse(str(attempt.get("redirect_uri") or ""))
+            if (
+                parsed.scheme != expected.scheme
+                or parsed.hostname != expected.hostname
+                or parsed.port != expected.port
+                or parsed.path != expected.path
+            ):
+                raise ValueError("Browser login callback target mismatch")
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        if len(query.get("state") or []) != 1 or any(
+            name in query and len(query[name]) != 1 for name in ("code", "error")
+        ):
+            raise ValueError("Browser login callback is malformed")
+        return self._complete_browser_callback(
+            app,
+            state,
+            attempt,
+            code=(query.get("code") or [None])[0],
+            callback_state=(query.get("state") or [None])[0],
+            provider_error=(query.get("error") or [None])[0],
+        )
+
+    def _complete_browser_callback(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        attempt: Dict[str, Any],
+        *,
+        code: Any,
+        callback_state: Any,
+        provider_error: Any,
+    ) -> Dict[str, Any]:
+        with self._lock:
+            if state.get("active_attempt") is not attempt:
+                raise ValueError("Browser login callback is stale")
+            if attempt.get("method") != "browser" or attempt.get("state") != "pending":
+                raise ValueError("Browser login callback is no longer pending")
+            expires_at = _parse_iso8601(attempt.get("expires_at"))
+            if expires_at is not None and _utcnow() >= expires_at:
+                raise ValueError("Browser login callback has expired")
+            expected_state = attempt.get("oauth_state")
+            if (
+                not isinstance(callback_state, str)
+                or not isinstance(expected_state, str)
+                or not hmac.compare_digest(callback_state, expected_state)
+            ):
+                raise ValueError("Browser login callback state mismatch")
+            if attempt.get("callback_claimed") is True:
+                raise ValueError("Browser login callback was already consumed")
+            attempt["callback_claimed"] = True
+
+        if (
+            isinstance(provider_error, str)
+            and provider_error
+            and isinstance(code, str)
+            and code
+        ):
+            with self._lock:
+                attempt["callback_claimed"] = False
+            raise ValueError("Browser login callback has conflicting results")
+        if isinstance(provider_error, str) and provider_error:
+            status = self._update_current_attempt(
+                state,
+                attempt,
+                attempt_state="failed",
+                error="browser_authorization_denied",
+            )
+            self._close_browser_listener(attempt)
+            if status is None:
+                raise ValueError("Browser login callback is stale")
+            self._publish_auth_event(app, status)
+            return status
+        if not isinstance(code, str) or not code:
+            with self._lock:
+                attempt["callback_claimed"] = False
+            raise ValueError("Browser login callback is missing its code")
+
+        cfg = self._config(state)
+        issuer = str(cfg.get("issuer") or _DEFAULT_ISSUER).rstrip("/")
+        client_id = cfg.get("client_id")
+        if not isinstance(client_id, str) or not client_id:
+            raise ValueError("Browser login client is unavailable")
+        try:
+            exchanged = self._exchange_authorization_code(
+                str(cfg.get("token_exchange_endpoint") or f"{issuer}/oauth/token"),
+                authorization_code=code,
+                code_verifier=str(attempt.get("code_verifier") or ""),
+                client_id=client_id,
+                redirect_uri=str(attempt.get("redirect_uri") or ""),
+                timeout=_coerce_positive_float(
+                    cfg.get("http_timeout_seconds"),
+                    _DEFAULT_HTTP_TIMEOUT_SECONDS,
+                ),
+            )
+            if not isinstance(exchanged.get("access_token"), str) or not exchanged.get(
+                "access_token"
+            ):
+                raise RuntimeError("token response missing access token")
+            if not isinstance(exchanged.get("refresh_token"), str) or not exchanged.get(
+                "refresh_token"
+            ):
+                raise RuntimeError("token response missing refresh token")
+            credentials = self._normalized_credentials(
+                exchanged,
+                login_id=attempt.get("login_id"),
+            )
+            if not isinstance(
+                credentials.get("account_id"), str
+            ) or not credentials.get("account_id"):
+                raise RuntimeError("token response missing account metadata")
+            credentials["provider"] = "chatgpt_codex_browser"
+            credentials["issuer"] = issuer
+            credentials["client_id"] = client_id
+            credentials["credentials_path"] = str(self._credentials_path(state))
+            status = self._update_current_attempt(
+                state,
+                attempt,
+                attempt_state="authenticated",
+                credentials=credentials,
+            )
+        except Exception:
+            status = self._update_current_attempt(
+                state,
+                attempt,
+                attempt_state="failed",
+                error="authorization_code_exchange_failed",
+            )
+
+        self._close_browser_listener(attempt)
+        if status is None:
+            raise ValueError("Browser login callback is stale")
+        self._publish_auth_event(app, status)
+        return status
+
+    def _close_browser_listener(self, attempt: Dict[str, Any]) -> None:
+        with self._lock:
+            if attempt.get("listener_closed") is True:
+                return
+            attempt["listener_closed"] = True
+            listener = attempt.get("listener")
+            listener_thread = attempt.get("listener_thread")
+            cancel_event = attempt.get("cancel_event")
+        if isinstance(cancel_event, threading.Event):
+            cancel_event.set()
+        if isinstance(listener, ThreadingHTTPServer):
+            try:
+                listener.shutdown()
+            except Exception:
+                pass
+            try:
+                listener.server_close()
+            except Exception:
+                pass
+        if (
+            isinstance(listener_thread, threading.Thread)
+            and listener_thread is not threading.current_thread()
+            and listener_thread.is_alive()
+        ):
+            listener_thread.join(timeout=_CANCEL_JOIN_TIMEOUT_SECONDS)
+
+    def _update_current_attempt(
+        self,
+        state: Dict[str, Any],
+        attempt: Dict[str, Any],
+        *,
+        attempt_state: str,
+        error: Optional[str] = None,
+        credentials: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Commit one worker result only when ``attempt`` still owns state."""
+
+        with self._lock:
+            if state.get("active_attempt") is not attempt:
+                return None
+            if attempt_state == "authenticated" and (
+                attempt.get("state") != "pending"
+                or (
+                    isinstance(attempt.get("cancel_event"), threading.Event)
+                    and attempt["cancel_event"].is_set()
+                )
+            ):
+                return None
+            if attempt_state == "canceled" and attempt.get("state") != "pending":
+                return None
+            if credentials is not None:
+                _write_json_atomic(self._credentials_path(state), credentials)
+            attempt["state"] = attempt_state
+            attempt["error"] = error
+            if credentials is not None:
+                attempt["account_email"] = credentials.get("account_email")
+                attempt["plan_type"] = credentials.get("plan_type")
+                status = self._credentials_status(credentials)
+                status["method"] = attempt.get("method")
+            else:
+                status = self._attempt_status(attempt)
+            state["last_status"] = status
+            return dict(status)
 
     def _poll_for_completion(
         self, app: Any, state: Dict[str, Any], attempt: Dict[str, Any]
@@ -993,19 +2052,25 @@ class ChatGPTAuthAppPlugin:
 
         while True:
             if cancel_event.wait(timeout=poll_interval):
-                with self._lock:
-                    attempt["state"] = "canceled"
-                    state["last_status"] = self._attempt_status(attempt)
-                self._publish_auth_event(app, state["last_status"])
+                status = self._update_current_attempt(
+                    state,
+                    attempt,
+                    attempt_state="canceled",
+                )
+                if status is not None:
+                    self._publish_auth_event(app, status)
                 return
 
             expires_at = _parse_iso8601(attempt.get("expires_at"))
             if expires_at is not None and _utcnow() >= expires_at:
-                with self._lock:
-                    attempt["state"] = "failed"
-                    attempt["error"] = "device_code_expired"
-                    state["last_status"] = self._attempt_status(attempt)
-                self._publish_auth_event(app, state["last_status"])
+                status = self._update_current_attempt(
+                    state,
+                    attempt,
+                    attempt_state="expired",
+                    error="device_code_expired",
+                )
+                if status is not None:
+                    self._publish_auth_event(app, status)
                 return
 
             if protocol == "codex_deviceauth":
@@ -1037,11 +2102,14 @@ class ChatGPTAuthAppPlugin:
                     ),
                 )
             except Exception as exc:
-                with self._lock:
-                    attempt["state"] = "failed"
-                    attempt["error"] = str(exc)
-                    state["last_status"] = self._attempt_status(attempt)
-                self._publish_auth_event(app, state["last_status"])
+                status = self._update_current_attempt(
+                    state,
+                    attempt,
+                    attempt_state="failed",
+                    error=str(exc),
+                )
+                if status is not None:
+                    self._publish_auth_event(app, status)
                 return
 
             error_code = (
@@ -1079,11 +2147,14 @@ class ChatGPTAuthAppPlugin:
                         ),
                     )
                 except Exception as exc:
-                    with self._lock:
-                        attempt["state"] = "failed"
-                        attempt["error"] = str(exc)
-                        state["last_status"] = self._attempt_status(attempt)
-                    self._publish_auth_event(app, state["last_status"])
+                    status = self._update_current_attempt(
+                        state,
+                        attempt,
+                        attempt_state="failed",
+                        error=str(exc),
+                    )
+                    if status is not None:
+                        self._publish_auth_event(app, status)
                     return
                 credentials = self._normalized_credentials(exchanged, login_id=login_id)
                 credentials["id_token"] = exchanged.get("id_token")
@@ -1097,14 +2168,14 @@ class ChatGPTAuthAppPlugin:
                 credentials["issuer"] = issuer
                 credentials["client_id"] = client_id
                 credentials["credentials_path"] = str(self._credentials_path(state))
-                credentials_path = self._credentials_path(state)
-                _write_json_atomic(credentials_path, credentials)
-                with self._lock:
-                    attempt["state"] = "authenticated"
-                    attempt["account_email"] = credentials.get("account_email")
-                    attempt["plan_type"] = credentials.get("plan_type")
-                    state["last_status"] = self._credentials_status(credentials)
-                self._publish_auth_event(app, state["last_status"])
+                status = self._update_current_attempt(
+                    state,
+                    attempt,
+                    attempt_state="authenticated",
+                    credentials=credentials,
+                )
+                if status is not None:
+                    self._publish_auth_event(app, status)
                 return
 
             if status_code < 400 and isinstance(
@@ -1116,14 +2187,14 @@ class ChatGPTAuthAppPlugin:
                 credentials["issuer"] = issuer
                 credentials["client_id"] = client_id
                 credentials["credentials_path"] = str(self._credentials_path(state))
-                credentials_path = self._credentials_path(state)
-                _write_json_atomic(credentials_path, credentials)
-                with self._lock:
-                    attempt["state"] = "authenticated"
-                    attempt["account_email"] = credentials.get("account_email")
-                    attempt["plan_type"] = credentials.get("plan_type")
-                    state["last_status"] = self._credentials_status(credentials)
-                self._publish_auth_event(app, state["last_status"])
+                status = self._update_current_attempt(
+                    state,
+                    attempt,
+                    attempt_state="authenticated",
+                    credentials=credentials,
+                )
+                if status is not None:
+                    self._publish_auth_event(app, status)
                 return
 
             error_detail = (
@@ -1132,14 +2203,17 @@ class ChatGPTAuthAppPlugin:
                 else error_code
             )
             if error_code in _TERMINAL_TOKEN_ERRORS or status_code >= 400:
-                with self._lock:
-                    attempt["state"] = "failed"
-                    attempt["error"] = (
+                status = self._update_current_attempt(
+                    state,
+                    attempt,
+                    attempt_state="failed",
+                    error=(
                         error_detail
                         or f"token polling failed with status {status_code}"
-                    )
-                    state["last_status"] = self._attempt_status(attempt)
-                self._publish_auth_event(app, state["last_status"])
+                    ),
+                )
+                if status is not None:
+                    self._publish_auth_event(app, status)
                 return
 
     def _exchange_authorization_code(
@@ -1201,6 +2275,7 @@ class ChatGPTAuthAppPlugin:
             )
         id_token = token_response.get("id_token")
         claims = _jwt_claims(id_token)
+        access_claims = _jwt_claims(token_response.get("access_token"))
         return {
             "provider": "chatgpt_device_code",
             "login_id": str(login_id) if login_id is not None else None,
@@ -1213,12 +2288,16 @@ class ChatGPTAuthAppPlugin:
             "expires_at": expires_at,
             "account_email": token_response.get("account_email")
             or token_response.get("email")
-            or claims.get("email"),
+            or claims.get("email")
+            or access_claims.get("email"),
             "account_id": token_response.get("account_id")
             or claims.get("chatgpt_account_id")
-            or claims.get("sub"),
+            or access_claims.get("chatgpt_account_id")
+            or claims.get("sub")
+            or access_claims.get("sub"),
             "plan_type": token_response.get("plan_type")
-            or claims.get("chatgpt_plan_type"),
+            or claims.get("chatgpt_plan_type")
+            or access_claims.get("chatgpt_plan_type"),
         }
 
     def _credentials_status(self, credentials: Dict[str, Any]) -> Dict[str, Any]:
@@ -1230,8 +2309,11 @@ class ChatGPTAuthAppPlugin:
         return {
             "state": state,
             "login_id": credentials.get("login_id"),
-            "account_email": credentials.get("account_email"),
-            "account_id": credentials.get("account_id"),
+            "method": (
+                "browser"
+                if credentials.get("provider") == "chatgpt_codex_browser"
+                else "device-code"
+            ),
             "plan_type": credentials.get("plan_type"),
             "credentials_path": (
                 str(credentials.get("credentials_path"))
@@ -1256,18 +2338,30 @@ class ChatGPTAuthAppPlugin:
         return {
             "state": attempt.get("state") or "pending",
             "login_id": attempt.get("login_id"),
+            "method": attempt.get("method") or "device-code",
             "verification_url": attempt.get("verification_url"),
             "user_code": attempt.get("user_code"),
             "started_at": attempt.get("started_at"),
             "expires_at": attempt.get("expires_at"),
-            "account_email": attempt.get("account_email"),
             "plan_type": attempt.get("plan_type"),
             "error": attempt.get("error"),
         }
 
-    def _current_status(self, state: Dict[str, Any]) -> Dict[str, Any]:
+    def _current_status(
+        self,
+        state: Dict[str, Any],
+        *,
+        login_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         with self._lock:
             active_attempt = state.get("active_attempt")
+            if login_id is not None:
+                if (
+                    not isinstance(active_attempt, dict)
+                    or active_attempt.get("login_id") != login_id
+                ):
+                    raise ValueError(f"login attempt {login_id!r} is no longer active")
+                return self._attempt_status(active_attempt)
             if (
                 isinstance(active_attempt, dict)
                 and active_attempt.get("state") == "pending"
@@ -1782,9 +2876,21 @@ class ChatGPTAuthAppPlugin:
             "reset_appended": appended,
         }
 
-    def _cancel_login(self, app: Any, state: Dict[str, Any]) -> Dict[str, Any]:
+    def _cancel_login(
+        self,
+        app: Any,
+        state: Dict[str, Any],
+        *,
+        login_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        worker: Optional[threading.Thread] = None
         with self._lock:
             active_attempt = state.get("active_attempt")
+            if login_id is not None and (
+                not isinstance(active_attempt, dict)
+                or active_attempt.get("login_id") != login_id
+            ):
+                raise ValueError(f"login attempt {login_id!r} is no longer active")
             if (
                 not isinstance(active_attempt, dict)
                 or active_attempt.get("state") != "pending"
@@ -1794,11 +2900,35 @@ class ChatGPTAuthAppPlugin:
             cancel_event = active_attempt.get("cancel_event")
             if isinstance(cancel_event, threading.Event):
                 cancel_event.set()
+            candidate_worker = active_attempt.get("worker")
+            if isinstance(candidate_worker, threading.Thread):
+                worker = candidate_worker
             active_attempt["state"] = "canceled"
             status = self._attempt_status(active_attempt)
             state["last_status"] = status
+        if (
+            worker is not None
+            and worker is not threading.current_thread()
+            and worker.is_alive()
+        ):
+            worker.join(timeout=_CANCEL_JOIN_TIMEOUT_SECONDS)
+        if isinstance(active_attempt, dict):
+            self._close_browser_listener(active_attempt)
         self._publish_auth_event(app, status)
         return status
+
+    def close(self, state: Dict[str, Any]) -> None:
+        with self._lock:
+            active_attempt = state.get("active_attempt")
+            if not isinstance(active_attempt, dict):
+                return
+            cancel_event = active_attempt.get("cancel_event")
+            if isinstance(cancel_event, threading.Event):
+                cancel_event.set()
+            if active_attempt.get("state") == "pending":
+                active_attempt["state"] = "canceled"
+                state["last_status"] = self._attempt_status(active_attempt)
+        self._close_browser_listener(active_attempt)
 
     def _logout(self, app: Any, state: Dict[str, Any]) -> Dict[str, Any]:
         status = self._cancel_login(app, state)
@@ -1822,6 +2952,17 @@ class ChatGPTAuthAppPlugin:
         return status
 
     def _publish_auth_event(self, app: Any, auth_status: Dict[str, Any]) -> None:
+        if auth_status.get("state") in {"authenticated", "logged_out"}:
+            invalidate_models = getattr(
+                app,
+                "invalidate_model_discovery_cache",
+                None,
+            )
+            if callable(invalidate_models):
+                try:
+                    invalidate_models()
+                except Exception:
+                    pass
         publish = getattr(app, "publish_event", None)
         if not callable(publish):
             return
@@ -1855,10 +2996,16 @@ class ChatGPTAuthAppPlugin:
 
         if state == "pending":
             variant = "info"
+            method = auth_status.get("method")
             verification_url = auth_status.get("verification_url")
             user_code = auth_status.get("user_code")
             if isinstance(verification_url, str) and verification_url:
-                lines.append(f"1. Open [ChatGPT device login]({verification_url})")
+                link_label = (
+                    "ChatGPT browser login"
+                    if method == "browser"
+                    else "ChatGPT device login"
+                )
+                lines.append(f"1. Open [{link_label}]({verification_url})")
                 actions.append(
                     {
                         "kind": "open_url",
@@ -1868,7 +3015,7 @@ class ChatGPTAuthAppPlugin:
                     }
                 )
             else:
-                lines.append("1. Open the ChatGPT device login page in your browser.")
+                lines.append("1. Open the ChatGPT login page in your browser.")
             if isinstance(user_code, str) and user_code:
                 lines.append(f"2. Enter code `{user_code}`")
                 actions.append(
@@ -1881,9 +3028,16 @@ class ChatGPTAuthAppPlugin:
                     }
                 )
             lines.append("")
-            lines.append(
-                "When you are done, return here and run **Show ChatGPT login status**."
-            )
+            if method == "browser":
+                lines.append(
+                    "Complete sign-in in the browser on this host. "
+                    "The localhost callback will finish automatically."
+                )
+            else:
+                lines.append(
+                    "When you are done, return here and run "
+                    "**Show ChatGPT login status**."
+                )
             expires_at = auth_status.get("expires_at")
             if isinstance(expires_at, str) and expires_at:
                 lines.append("")
@@ -1905,13 +3059,7 @@ class ChatGPTAuthAppPlugin:
         elif state == "authenticated":
             variant = "success"
             lines.append("ChatGPT login is active.")
-            account_email = auth_status.get("account_email")
-            account_id = auth_status.get("account_id")
             plan_type = auth_status.get("plan_type")
-            if isinstance(account_email, str) and account_email:
-                lines.append(f"Account: `{account_email}`")
-            if isinstance(account_id, str) and account_id:
-                lines.append(f"Account ID: `{account_id}`")
             if isinstance(plan_type, str) and plan_type:
                 lines.append(f"Plan: `{plan_type}`")
         elif state == "canceled":
@@ -1933,7 +3081,7 @@ class ChatGPTAuthAppPlugin:
         else:
             lines.append(f"Current ChatGPT auth state: `{state}`")
 
-        payload = {
+        payload: Dict[str, Any] = {
             "format": "markdown",
             "title": title,
             "body": "\n".join(lines),

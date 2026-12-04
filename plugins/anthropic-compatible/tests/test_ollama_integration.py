@@ -14,10 +14,14 @@ from agent_core import AgentCore, Session
 from plugins.request_options_feature import RequestOptionsFeature
 
 from anthropic_plugins import (
+    AnthropicCompactionExtension,
+    AnthropicContextEditingExtension,
     AnthropicProvider,
     AnthropicReasoningExtension,
     AnthropicToolsExtension,
     AnthropicUsageExtension,
+    AnthropicWebFetchExtension,
+    AnthropicWebSearchExtension,
 )
 
 
@@ -62,6 +66,43 @@ def test_ollama_model_discovery_includes_configured_model() -> None:
     }
 
 
+@pytest.mark.integration
+@pytest.mark.ollama
+def test_ollama_omits_unsupported_optional_anthropic_extensions() -> None:
+    config = _config(
+        request_options={"thinking": {"type": "disabled"}},
+        max_tokens=32,
+    )
+    _require_ollama(config)
+    provider = AnthropicProvider()
+    models = provider.get_models(config)
+    tags = provider.get_tags(config, models)
+    core = _core()
+    ui_keys = {
+        element["key"]
+        for element in core.get_ui_schema(config=config)
+        if isinstance(element.get("key"), str)
+    }
+
+    assert "supports_anthropic_compaction" not in tags
+    assert "supports_anthropic_context_editing" not in tags
+    assert "supports_anthropic_server_web_search" not in tags
+    assert "supports_anthropic_server_web_fetch" not in tags
+    assert "enable_anthropic_compaction" not in ui_keys
+    assert "anthropic_thinking_retention" not in ui_keys
+    assert "enable_anthropic_server_web_search" not in ui_keys
+    assert "enable_anthropic_server_web_fetch" not in ui_keys
+
+    session = core.add_message(
+        core.create_session(),
+        "user",
+        "Reply with exactly: no server tools",
+        config=config,
+    )
+    _session, finals = core.send_request(session, config)
+    assert finals[-1]["content"].strip()
+
+
 def _core(*, tool: type | None = None) -> AgentCore:
     core = AgentCore()
     core.register_feature(RequestOptionsFeature)
@@ -70,7 +111,11 @@ def _core(*, tool: type | None = None) -> AgentCore:
         extensions=[
             AnthropicToolsExtension,
             AnthropicReasoningExtension,
+            AnthropicContextEditingExtension,
+            AnthropicCompactionExtension,
             AnthropicUsageExtension,
+            AnthropicWebSearchExtension,
+            AnthropicWebFetchExtension,
         ],
     )
     if tool is not None:

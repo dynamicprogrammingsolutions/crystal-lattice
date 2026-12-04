@@ -152,11 +152,11 @@ def pytest_marker(mode: str) -> str:
     if mode == "api":
         return (
             "provider_integration and integration and api "
-            "and not slow_integration and not manual_integration"
+            "and not slow_integration and not saved_credentials"
         )
     return (
         "provider_integration and integration and not api "
-        "and not slow_integration and not manual_integration"
+        "and not slow_integration and not saved_credentials"
     )
 
 

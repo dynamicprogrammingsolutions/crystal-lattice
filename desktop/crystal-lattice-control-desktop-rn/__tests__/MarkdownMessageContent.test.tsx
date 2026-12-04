@@ -1,18 +1,20 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { StyleSheet, Text } from 'react-native';
-import SyntaxHighlighter from 'react-native-syntax-highlighter';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import {
   DEFAULT_MARKDOWN_DISPLAY_PREFERENCES,
   DISPLAY_TYPOGRAPHY_PRESETS,
   MARKDOWN_BASE_FONT_SIZES,
   MarkdownDisplayPreferencesProvider,
+  ThemeProvider,
   deriveMarkdownTypography,
 } from '@crystal-lattice/frontend-rn-components';
 
 import MarkdownMessageContent, {
   createDesktopMarkdownTypographyStyles,
 } from '../src/chat/MarkdownMessageContent';
+import SyntaxHighlighter from '../src/chat/NativeSyntaxHighlighter';
+import { buildDesktopTheme } from '../src/theme/buildDesktopTheme';
 
 describe('desktop markdown typography adapter', () => {
   it('uses the shared mobile-equivalent default', () => {
@@ -118,6 +120,14 @@ describe('desktop markdown typography adapter', () => {
     expect(highlighter.props.fontFamily).toBe('Menlo');
     expect(highlighter.props.fontSize).toBe(defaultPreset.fontSize.code);
     expect(highlighter.props.lineHeight).toBe(defaultPreset.lineHeight.code);
+    const selectableCode = highlighter.props.CodeTag({
+      children: 'const value = 1;',
+    });
+    expect(selectableCode.props.selectable).toBe(true);
+    const codeBlock = renderer!.root.findByProps({
+      testID: 'desktop-markdown-code-block',
+    });
+    expect(codeBlock.findAllByType(ScrollView)).toHaveLength(0);
 
     const tokenStyles = renderer!.root
       .findAllByType(Text)
@@ -131,6 +141,45 @@ describe('desktop markdown typography adapter', () => {
           height: defaultPreset.lineHeight.code,
         }),
       ]),
+    );
+  });
+
+  it('uses bubbleUserText for user markdown and inline code', () => {
+    const theme = {
+      ...buildDesktopTheme(null),
+      text: '#111111',
+      bubbleUserText: '#234567',
+    };
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <ThemeProvider theme={theme}>
+          <MarkdownDisplayPreferencesProvider
+            value={DEFAULT_MARKDOWN_DISPLAY_PREFERENCES}
+          >
+            <MarkdownMessageContent
+              text={'User **message** with `inline code`.'}
+              variant="user"
+            />
+          </MarkdownDisplayPreferencesProvider>
+        </ThemeProvider>,
+      );
+    });
+
+    const messageText = renderer!.root
+      .findAllByType(Text)
+      .find(node => node.props.children === 'User ');
+    expect(messageText).toBeDefined();
+    expect(StyleSheet.flatten(messageText!.props.style).color).toBe(
+      theme.bubbleUserText,
+    );
+
+    const inlineCode = renderer!.root
+      .findAllByType(Text)
+      .find(node => node.props.children === 'inline code');
+    expect(inlineCode).toBeDefined();
+    expect(StyleSheet.flatten(inlineCode!.props.style).color).toBe(
+      theme.bubbleUserText,
     );
   });
 });

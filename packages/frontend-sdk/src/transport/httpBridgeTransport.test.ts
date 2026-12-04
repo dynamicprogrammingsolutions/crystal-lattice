@@ -16,6 +16,16 @@ function jsonResponse(data: any, status = 200): Response {
 }
 
 describe('HttpBridgeTransport', () => {
+  it.each([404, 405])('explains HTTP capability incompatibility on HTTP %s without fallback', async (status) => {
+    const wsFactory = vi.fn(() => { throw new Error('Unexpected socket'); });
+    const transport = createBridgeConnectionTransport({
+      bridgeUrl: 'wss://old.test/ws/websocket',
+      fetchImpl: vi.fn(async () => jsonResponse({ error: 'not_found' }, status)),
+      wsFactory,
+    });
+    await expect(transport.connect()).rejects.toThrow('does not support HTTP transport protocol v1');
+    expect(wsFactory).not.toHaveBeenCalled();
+  });
   it('derives an HTTP origin from supported bridge URLs', () => {
     expect(deriveBridgeHttpBaseUrl('ws://bridge.test:4000/ws/websocket')).toBe(
       'http://bridge.test:4000',
@@ -88,6 +98,103 @@ describe('HttpBridgeTransport', () => {
       'pairing-token',
     );
     expect(calls.filter((call) => call.url.endsWith('/bridge/v1/pairings/resume'))).toHaveLength(1);
+  });
+
+  it('discovers OIDC policy, sends account tokens, and authorizes without pairing code', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const value = String(url);
+      calls.push({ url: value, init: init ?? {} });
+      if (value.endsWith('/bridge/v1/capabilities')) {
+        return jsonResponse({
+          protocol_version: 1,
+          authentication: {
+            version: 1,
+            path: '/bridge/v1/authentication',
+          },
+        });
+      }
+      if (value.endsWith('/bridge/v1/authentication')) {
+        return jsonResponse({
+          version: 1,
+          authentication: {
+            mode: 'oidc',
+            provider: 'oidc',
+            issuer: 'https://auth.test/application/o/bridge/',
+            client_id: 'public-client',
+            audience: 'bridge-api',
+            scopes: ['openid', 'profile'],
+            flows: {
+              authorization_code_pkce: true,
+              device_authorization: true,
+            },
+          },
+          pairing: { mode: 'disabled' },
+        });
+      }
+      if (value.endsWith('/bridge/v1/servers')) {
+        return jsonResponse({
+          servers: [
+            {
+              server_id: 'server-1',
+              display_name: 'Server',
+              computer_name: 'host',
+            },
+          ],
+        });
+      }
+      if (value.endsWith('/bridge/v1/servers/authorize')) {
+        return jsonResponse({
+          server_id: 'server-1',
+          pairing_token: 'account-bound-token',
+        });
+      }
+      if (value.endsWith('/bridge/v1/proxy/api/hello')) {
+        return jsonResponse({ message: 'hello' });
+      }
+      throw new Error(`Unexpected URL ${value}`);
+    });
+
+    const accessTokenProvider = vi.fn(async () => 'oidc-access-token');
+    const transport = new HttpBridgeTransport({
+      bridgeUrl: 'https://bridge.test',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      accessTokenProvider,
+    });
+
+    await transport.connect();
+    expect(transport.getAuthenticationDescriptor()?.pairing.mode).toBe('disabled');
+    expect(await transport.listServers()).toHaveLength(1);
+    await transport.authorizeServer('server-1');
+    await transport.request({ method: 'GET', path: '/api/hello' });
+
+    const publicCalls = calls.filter(
+      (call) =>
+        call.url.endsWith('/bridge/v1/capabilities') ||
+        call.url.endsWith('/bridge/v1/authentication'),
+    );
+    for (const call of publicCalls) {
+      expect(
+        (call.init.headers as Record<string, string> | undefined)?.[
+          'X-Crystal-Bridge-Access-Token'
+        ],
+      ).toBeUndefined();
+    }
+
+    const protectedCalls = calls.filter(
+      (call) =>
+        call.url.endsWith('/bridge/v1/servers') ||
+        call.url.endsWith('/bridge/v1/servers/authorize') ||
+        call.url.endsWith('/bridge/v1/proxy/api/hello'),
+    );
+    for (const call of protectedCalls) {
+      expect(
+        (call.init.headers as Record<string, string>)[
+          'X-Crystal-Bridge-Access-Token'
+        ],
+      ).toBe('oidc-access-token');
+    }
+    expect(transport.getPairingToken()).toBe('account-bound-token');
   });
 
   it('sends and receives binary bodies without JSON or base64 conversion', async () => {
@@ -172,7 +279,6 @@ describe('HttpBridgeTransport', () => {
     });
     const transport = createBridgeConnectionTransport({
       bridgeUrl: 'wss://bridge.test/ws/websocket',
-      mode: 'http',
       serverId: 'server-1',
       pairingToken: 'pairing-token',
       fetchImpl: fetchImpl as unknown as typeof fetch,
@@ -234,10 +340,12 @@ describe('HybridBridgeTransport', () => {
       connect: async () => {},
       disconnect: () => {},
       prepareForResume: () => {},
+      getAuthenticationDescriptor: () => null,
       getPairingToken: () => 'pairing-token',
       getServerId: () => 'server-1',
       isPaired: () => true,
       listServers: async () => [],
+      authorizeServer: async () => {},
       requestPairing: async () => {},
       submitPairingCode: async () => {},
       request: async <T = any>(request: { method: any; path: string }) => {
@@ -263,13 +371,19 @@ describe('HybridBridgeTransport', () => {
     expect(httpPaths).toEqual(['/events', '/events/archive', '/sessions']);
   });
 
-  it('uses an explicit mode factory and defaults to legacy WebSocket', () => {
+  it('defaults to HTTP and retains explicit legacy constructors', () => {
     expect(
       createBridgeConnectionTransport({
         bridgeUrl: 'ws://bridge.test/ws/websocket',
         wsFactory: () => {
           throw new Error('not connected in this test');
         },
+      }),
+    ).toBeInstanceOf(HttpBridgeTransport);
+    expect(
+      createBridgeConnectionTransport({
+        bridgeUrl: 'ws://bridge.test/ws/websocket',
+        mode: 'websocket',
       }),
     ).toBeInstanceOf(BridgeTransport);
     expect(
@@ -302,10 +416,12 @@ describe('HybridBridgeTransport', () => {
       connect: async () => {},
       disconnect: () => {},
       prepareForResume: () => {},
+      getAuthenticationDescriptor: () => null,
       getPairingToken: () => 'pairing-token',
       getServerId: () => 'server-1',
       isPaired: () => true,
       listServers: async () => [],
+      authorizeServer: async () => {},
       requestPairing: async () => {},
       submitPairingCode: async () => {},
       request: async <T = any>() => {

@@ -1079,6 +1079,7 @@ def build_agent_config(resolved_config: JsonMapping, agent_id: str) -> Dict[str,
         raise KeyError(f"Unknown agent_id {agent_id!r}")
 
     agent_cfg = dict(agents[agent_id])
+    agent_cfg.pop("display", None)
     provider_name = agent_cfg.get("provider")
     if not isinstance(provider_name, str) or not provider_name:
         raise ValueError(
@@ -1125,6 +1126,7 @@ def build_agent_config(resolved_config: JsonMapping, agent_id: str) -> Dict[str,
     # be forwarded into the runtime provider/tool config.
     merged.pop("plugins", None)
     merged.pop("disabled_plugins", None)
+    merged.pop("enabled", None)
     merged.pop(_MIXIN_REFS_KEY, None)
     merged.pop(_MIXIN_MERGE_KEY, None)
     merged.pop(MERGE_KEY, None)

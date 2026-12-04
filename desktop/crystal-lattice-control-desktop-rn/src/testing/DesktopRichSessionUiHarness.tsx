@@ -1,16 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Button, StyleSheet, Text, View } from 'react-native';
 
 import { ThemeProvider } from '@crystal-lattice/frontend-rn-components';
 import type {
   AgentBackend,
   ExecuteActionResponse,
+  SessionBrowserAuthNativeAdapter,
   SessionSummary,
 } from '@crystal-lattice/frontend-sdk';
 import { ApplicationPluginsProvider } from '@crystal-lattice/frontend-sdk-react';
 
 import { ChatPane } from '../chat/ChatPane';
 import { useDesktopTheme } from '../theme/useDesktopTheme';
+import MessageActionsBar from '../chat/MessageActionsBar';
+import menuLabelActions from '../../../../test/fixture/action-menu-labels.json';
+import { DesktopSessionBrowserAuthProvider } from '../browserAuth/DesktopSessionBrowserAuthContext';
 
 const SESSION_ID = 'desktop-rich-session-ui';
 
@@ -32,18 +36,65 @@ function actionResponse(actionId: string): ExecuteActionResponse {
   };
 }
 
+function browserAuthNotificationMetadata(): Record<string, unknown> {
+  return {
+    notifications: {
+      items: [
+        {
+          id: 'browser-auth-notification',
+          key: 'auth:required',
+          kind: 'notification',
+          status: 'pending',
+          revision: 1,
+          severity: 'warning',
+          title: 'Authentication required',
+          body: 'Sign in to continue.',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          source: { plugin: 'auth' },
+          display: {
+            format: 'text',
+            title: 'Authentication required',
+            body: 'Sign in to continue.',
+            presentation: 'inline',
+            actions: [
+              {
+                kind: 'invoke_ui_element',
+                id: 'continue-browser-login',
+                label: 'Continue browser sign-in',
+                plugin: 'auth',
+                element_id: 'browser-login',
+                ui_type: 'session_browser_auth',
+              },
+            ],
+          },
+          model_visibility: 'hidden',
+        },
+      ],
+    },
+  };
+}
+
 function createHarnessBackend(options: {
   onModelChange: (value: string) => void;
   onAction: (value: string) => void;
   onSummaryChange: (summary: SessionSummary) => void;
   activeRequestId: string | null;
+  browserAuthEnabled: boolean;
+  browserAuthNotification: boolean;
 }): AgentBackend {
   let overrides: Record<string, unknown> = {};
   let summary: SessionSummary = {
     session_id: SESSION_ID,
     modified: 1,
     preview: 'Desktop rich UI harness',
-    metadata: { enabled: false, status: 'todo' },
+    metadata: {
+      enabled: false,
+      status: 'todo',
+      ...(options.browserAuthNotification
+        ? browserAuthNotificationMetadata()
+        : {}),
+    },
   };
 
   return {
@@ -227,6 +278,82 @@ function createHarnessBackend(options: {
           ],
         },
       },
+      ...(options.browserAuthEnabled
+        ? [
+            {
+              ui_type: 'session_browser_auth',
+              plugin: 'auth',
+              id: 'browser-login',
+              label: 'Sign in in browser',
+              icon: 'log-in',
+              order: 4,
+              start: {
+                action_id: 'start',
+                fixed_params: { method: 'browser' },
+                result_condition: {
+                  path: 'auth_status.method',
+                  eq: 'browser',
+                },
+              },
+              authorization_url_path: 'auth_status.verification_url',
+              foreground: {
+                attempt_id_path: 'auth_status.login_id',
+                state_path: 'auth_status.state',
+                expires_at_path: 'auth_status.expires_at',
+                pending_states: ['pending'],
+                success_states: ['authenticated'],
+                failure_states: ['failed'],
+                cancelled_states: ['canceled'],
+                expired_states: ['expired'],
+                poll_interval_seconds: 60,
+                status: {
+                  action_id: 'status',
+                  attempt_param: 'login_id',
+                },
+                cancel: {
+                  action_id: 'cancel',
+                  attempt_param: 'login_id',
+                },
+              },
+              callback: {
+                plugin: 'auth',
+                element_id: 'browser-callback',
+              },
+              loopback_receiver: {
+                owner: 'ui',
+                bind_host: '127.0.0.1',
+                advertised_host: 'localhost',
+                ports: [1455, 1457],
+                path: '/auth/callback',
+                bind_before_start: true,
+                redirect_uri_param: 'redirect_uri',
+                one_shot: true,
+              },
+              presentation: {
+                ios: {
+                  kind: 'as_web_authentication_session',
+                  prefers_ephemeral: false,
+                },
+                android: {
+                  kind: 'custom_tabs',
+                },
+                macos: {
+                  kind: 'default_system_browser',
+                },
+              },
+            },
+            {
+              ui_type: 'session_action_callback',
+              plugin: 'auth',
+              id: 'browser-callback',
+              label: 'Complete browser login',
+              action_id: 'complete',
+              param_map: {
+                redirect_url: '$callback.redirect_url',
+              },
+            },
+          ]
+        : []),
     ],
     listApplicationActions: async () => [
       {
@@ -241,6 +368,14 @@ function createHarnessBackend(options: {
         label: 'Set status',
         inputs: { status: { type: 'string', required: true } },
       },
+      ...(options.browserAuthEnabled
+        ? [
+            { plugin: 'auth', id: 'start', inputs: {} },
+            { plugin: 'auth', id: 'status', inputs: {} },
+            { plugin: 'auth', id: 'cancel', inputs: {} },
+            { plugin: 'auth', id: 'complete', inputs: {} },
+          ]
+        : []),
     ],
     listApplicationUiSchema: async () => [],
     executeAction: async (params: {
@@ -270,6 +405,81 @@ function createHarnessBackend(options: {
         options.onAction(`set_status:${status}`);
       }
       return actionResponse(params.actionId);
+    },
+    executeSessionAction: async (params: {
+      actionId: string;
+      inputs: Record<string, unknown>;
+    }) => {
+      if (params.actionId === 'toggle_feature') {
+        const enabled = summary.metadata?.enabled !== true;
+        summary = {
+          ...summary,
+          modified: summary.modified + 1,
+          metadata: { ...summary.metadata, enabled },
+        };
+        options.onSummaryChange(summary);
+        options.onAction(`toggle_feature:${String(enabled)}`);
+        return actionResponse(params.actionId);
+      }
+      if (params.actionId === 'set_status') {
+        const status =
+          typeof params.inputs.status === 'string'
+            ? params.inputs.status
+            : 'missing';
+        summary = {
+          ...summary,
+          modified: summary.modified + 1,
+          metadata: { ...summary.metadata, status },
+        };
+        options.onSummaryChange(summary);
+        options.onAction(`set_status:${status}`);
+        return actionResponse(params.actionId);
+      }
+      const state = params.actionId === 'cancel' ? 'canceled' : 'pending';
+      options.onAction(
+        `${params.actionId}:${
+          typeof params.inputs.redirect_uri === 'string'
+            ? params.inputs.redirect_uri
+            : 'attempt'
+        }`,
+      );
+      return {
+        status: 'ok',
+        plugin: 'auth',
+        action_id: params.actionId,
+        result: {
+          auth_status: {
+            method: 'browser',
+            login_id: 'login-1',
+            state,
+            expires_at: new Date(Date.now() + 60_000).toISOString(),
+            verification_url:
+              'https://auth.example/authorize?state=authorization-secret',
+          },
+        },
+      };
+    },
+    executeSessionActionCallback: async (params: {
+      redirectUrl: string;
+    }) => {
+      options.onAction(
+        params.redirectUrl.includes('code=')
+          ? 'callback:received'
+          : 'callback:missing',
+      );
+      return {
+        status: 'ok',
+        plugin: 'auth',
+        action_id: 'complete',
+        result: {
+          auth_status: {
+            method: 'browser',
+            login_id: 'login-1',
+            state: 'authenticated',
+            expires_at: new Date(Date.now() + 60_000).toISOString(),
+          },
+        },
+      };
     },
     getSessionOverrides: async () => overrides,
     patchSessionOverrides: async (
@@ -307,19 +517,30 @@ function createHarnessBackend(options: {
 export function DesktopRichSessionUiHarness(props: {
   activeRequestId?: string | null;
   composeText?: string;
+  browserAuthNativeAdapter?: SessionBrowserAuthNativeAdapter;
+  browserAuthBackendAvailable?: boolean;
+  browserAuthNotification?: boolean;
 }): React.JSX.Element {
   const theme = useDesktopTheme();
   const activeRequestId = props.activeRequestId ?? null;
   const composeText = props.composeText ?? '';
   const [model, setModel] = useState('claude-a');
   const [lastAction, setLastAction] = useState('none');
+  const [messagePins, setMessagePins] = useState<string[]>([]);
+  const [longMenu, setLongMenu] = useState(false);
   const [watched, setWatched] = useState(false);
   const [noteEditCount, setNoteEditCount] = useState(0);
   const [summary, setSummary] = useState<SessionSummary>({
     session_id: SESSION_ID,
     modified: 1,
     preview: 'Desktop rich UI harness',
-    metadata: { enabled: false, status: 'todo' },
+    metadata: {
+      enabled: false,
+      status: 'todo',
+      ...(props.browserAuthNotification
+        ? browserAuthNotificationMetadata()
+        : {}),
+    },
   });
   const backend = useMemo(
     () =>
@@ -328,22 +549,44 @@ export function DesktopRichSessionUiHarness(props: {
         onAction: setLastAction,
         onSummaryChange: setSummary,
         activeRequestId,
+        browserAuthEnabled: props.browserAuthNativeAdapter != null,
+        browserAuthNotification: props.browserAuthNotification === true,
       }),
-    [activeRequestId],
+    [
+      activeRequestId,
+      props.browserAuthNativeAdapter,
+      props.browserAuthNotification,
+    ],
   );
 
   return (
     <ThemeProvider theme={theme}>
-      <ApplicationPluginsProvider
-        backend={backend}
-        connectionId="desktop-rich-session-ui"
+      <DesktopSessionBrowserAuthProvider
+        connections={[
+          {
+            id: 'desktop-rich-session-ui',
+            kind: 'manual',
+            name: 'Rich UI harness',
+            host: '127.0.0.1',
+            port: 8080,
+            lastUsedAt: 1,
+          },
+        ]}
+        getBackend={() =>
+          props.browserAuthBackendAvailable === false ? null : backend
+        }
+        nativeAdapter={props.browserAuthNativeAdapter}
       >
-        <View
-          style={styles.root}
-          testID="desktop-rich-session-ui-harness-ready"
-          accessibilityLabel="Desktop rich session UI harness"
+        <ApplicationPluginsProvider
+          backend={backend}
+          connectionId="desktop-rich-session-ui"
         >
-          <View style={styles.statusRow}>
+          <View
+            style={styles.root}
+            testID="desktop-rich-session-ui-harness-ready"
+            accessibilityLabel="Desktop rich session UI harness"
+          >
+            <View style={styles.statusRow}>
             <Text
               testID="desktop-rich-session-ui-model"
               accessibilityLabel={`Desktop rich model ${model}`}
@@ -362,6 +605,12 @@ export function DesktopRichSessionUiHarness(props: {
             >
               {lastAction}
             </Text>
+            <View
+              accessible
+              testID="desktop-rich-session-ui-action-marker"
+              accessibilityLabel={`Desktop rich action ${lastAction}`}
+              style={styles.accessibilityMarker}
+            />
             <Text testID="desktop-rich-session-ui-watchlist-state">
               {watched ? 'watched' : 'not-watched'}
             </Text>
@@ -376,14 +625,31 @@ export function DesktopRichSessionUiHarness(props: {
             <Text testID="desktop-rich-session-ui-note-state">
               {noteEditCount}
             </Text>
+            <Button
+              title="Long action menu"
+              testID="message-menu-long-list"
+              onPress={() => setLongMenu(true)}
+            />
             <View
               accessible
               testID="desktop-rich-session-ui-note-marker"
               accessibilityLabel={`Desktop local note edits ${noteEditCount}`}
               style={styles.accessibilityMarker}
             />
-          </View>
-          <ChatPane
+            </View>
+            <MessageActionsBar
+            pinned={messagePins}
+            onChangePinned={setMessagePins}
+            onAction={setLastAction}
+            extraActions={longMenu ? [
+              ...menuLabelActions,
+              ...Array.from({ length: 18 }, (_, index) => ({
+                ...menuLabelActions[1],
+                key: `long-${index}`,
+              })),
+            ] : menuLabelActions}
+            />
+            <ChatPane
             isVisible
             isActive
             connectionId="desktop-rich-session-ui"
@@ -409,9 +675,10 @@ export function DesktopRichSessionUiHarness(props: {
             onToggleSessionWatchlist={() => setWatched(current => !current)}
             onEditSessionNote={() => setNoteEditCount(current => current + 1)}
             onUpdateCache={() => {}}
-          />
-        </View>
-      </ApplicationPluginsProvider>
+            />
+          </View>
+        </ApplicationPluginsProvider>
+      </DesktopSessionBrowserAuthProvider>
     </ThemeProvider>
   );
 }

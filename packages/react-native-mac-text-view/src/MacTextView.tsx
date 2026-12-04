@@ -33,6 +33,7 @@ export interface MacTextViewProps extends Omit<ViewProps, 'onLayout'> {
   initialText?: string;
   placeholder?: string;
   editable?: boolean;
+  submitOnEnter?: boolean;
   textColor?: string;
   placeholderTextColor?: string;
   fontSize?: number;
@@ -120,6 +121,7 @@ export const MacTextView = forwardRef<MacTextViewHandle, MacTextViewProps>(funct
       autoCorrect: false,
       spellCheck: false,
       style: [style as any, autoHeightStyle as any],
+      blurOnSubmit: props.submitOnEnter !== false,
     };
 
     return <TextInput {...fallbackProps} />;

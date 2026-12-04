@@ -19,6 +19,18 @@ OpenAI or ChatGPT backend
   V1 replacement output or V2 encrypted compaction item
 ```
 
+The provider extension also owns automatic ordinary-request shaping:
+
+```text
+enable_openai_automatic_compaction
+  -> context_management[0].type = compaction
+  -> context_management[0].compact_threshold = configured threshold
+```
+
+This path does not use the application process or the separate compaction
+transport. It runs in the ordinary Responses request and relies on normal
+provider streaming, persistence, and cancellation.
+
 The application process injects a cancellable async transport into the
 provider-extension action. The synchronous compatibility action builds a
 synchronous transport directly. Both transports implement the same logical
@@ -42,6 +54,32 @@ The transport reads this effective mode:
 There is no independent protocol-version configuration because protocol
 support follows the selected upstream authentication surface.
 
+## Automatic request lifecycle
+
+The extension runs before the generic request-options feature. When automatic
+compaction is enabled, it writes one `context_management` compaction entry to
+the ordinary request payload. The default extension threshold is `200000` and
+configured values must be positive.
+
+The package requires OpenAI Python SDK 2.46 or newer so
+`context_management` is an ordinary typed Responses request argument rather
+than an unvalidated body escape hatch.
+
+The request-options feature runs later, so an explicit
+`request_options.context_management` value replaces the generated list.
+
+Both API and ChatGPT ordinary requests can carry the field. The shipped
+provider configuration explicitly disables automatic compaction and exposes
+the enable toggle and token threshold in session settings. Model variants
+only select reasoning retention; enabling compaction is a separate user
+choice. Unsupported explicit configurations are allowed to reach the provider
+and return the normal provider error.
+
+Automatically returned compaction items pass through the same provider output
+reducer, native-history persistence, visible placeholder projection, and
+follow-up input sanitization already used for manually produced compaction
+items.
+
 ## Input boundary
 
 The action accepts an optional visible `end_index`. Omission means full visible
@@ -60,6 +98,9 @@ settings, service tier, prompt-cache settings, and other request state.
 
 Internal metadata and response-only fields are removed from compact input.
 Opaque compaction items retain only their accepted wire fields.
+Web-search call items preserve `id`, `status`, and `action`: these are accepted
+input fields, and the OpenAI Responses schema requires them when replaying
+search results. Ordinary follow-up requests preserve the same fields.
 
 ## API/V1 protocol
 
@@ -144,8 +185,9 @@ The single returned compaction item follows retained messages. The request's
 `compaction_trigger` is never included. Output-item IDs and encrypted content
 are preserved through output sanitization.
 
-The extension then restores a separately retained leading system/developer
-message when needed and appends the untouched native suffix.
+The extension then restores the stored leading system/developer message
+(replacing an echoed one, or re-inserting it when the backend dropped it) and
+appends the untouched native suffix.
 
 ## Visible transcript
 
@@ -202,6 +244,9 @@ failures. Error text is bounded before display.
 
 Acceptance coverage includes:
 
+- automatic request shaping, raw override precedence, native item
+  persistence, and follow-up replay;
+- focused public API and saved-login ChatGPT automatic compaction;
 - API/V1 calls remain on the SDK compact resource;
 - ChatGPT/V2 uses streamed Responses with the trigger and beta header;
 - compatible request options are carried to V2;
@@ -214,3 +259,7 @@ Acceptance coverage includes:
 
 Low-level parsing and helper tests may exist without corresponding requirement
 IDs when they do not define an additional user-visible contract.
+
+Saved-login ChatGPT native-compaction tests default to `gpt-6-luna`. The
+`OPENAI_RESPONSES_CHATGPT_MODEL` environment variable selects another model for
+an explicitly configured investigation.

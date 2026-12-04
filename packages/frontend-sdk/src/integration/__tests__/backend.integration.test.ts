@@ -34,6 +34,19 @@ describe('backend integration (real FastAPI server + plugins + SDK)', () => {
     agents: {
       default: {
         provider: 'test_provider',
+        display: {
+          title: 'Default agent',
+          description: 'Primary deterministic profile.',
+          order: 20,
+        },
+      },
+      alternate: {
+        provider: 'test_provider',
+        display: {
+          title: 'Alternative agent',
+          description: 'Secondary deterministic profile.',
+          order: 10,
+        },
       },
     },
   };
@@ -125,6 +138,74 @@ describe('backend integration (real FastAPI server + plugins + SDK)', () => {
   function getContents(messages: IndexedMessage[]): string[] {
     return messages.map((m) => `${m.index}:${m.message.role}:${m.message.content}`);
   }
+
+  it(
+    'preserves agent ids and exposes ordered descriptors through real HTTP',
+    async () => {
+      await ensureServer();
+      const backend = new RestAgentBackend({
+        transport: new FetchTransport({ baseUrl }),
+      });
+
+      await expect(backend.listAgents()).resolves.toEqual([
+        'alternate',
+        'default',
+      ]);
+      await expect(backend.listAgentDescriptors()).resolves.toEqual([
+        {
+          id: 'alternate',
+          title: 'Alternative agent',
+          description: 'Secondary deterministic profile.',
+          order: 10,
+        },
+        {
+          id: 'default',
+          title: 'Default agent',
+          description: 'Primary deterministic profile.',
+          order: 20,
+        },
+      ]);
+    },
+    30000,
+  );
+
+  it(
+    'exposes safe effective agent defaults through real HTTP',
+    async () => {
+      await ensureServer();
+      const backend = new RestAgentBackend({
+        transport: new FetchTransport({ baseUrl }),
+      });
+
+      const plugins = await backend.listAgentPlugins('default');
+      const provider = plugins.find(plugin => plugin.kind === 'providers');
+      const systemMessage = plugins.find(
+        plugin => plugin.id === 'system_message',
+      );
+
+      expect(provider).toMatchObject({
+        id: 'deterministic_stream',
+        kind: 'providers',
+        enabled: true,
+        active: true,
+        source: 'implicit',
+      });
+      expect(systemMessage).toMatchObject({
+        kind: 'features',
+        enabled: true,
+        active: true,
+        source: 'implicit',
+      });
+      expect(
+        plugins.every(
+          plugin =>
+            !Object.prototype.hasOwnProperty.call(plugin, 'config') &&
+            !Object.prototype.hasOwnProperty.call(plugin, 'api_key'),
+        ),
+      ).toBe(true);
+    },
+    30000,
+  );
 
   function countMessagesByRole(messages: IndexedMessage[], role: string): number {
     return messages.filter((m) => m.message.role === role).length;
@@ -273,6 +354,62 @@ describe('backend integration (real FastAPI server + plugins + SDK)', () => {
       },
     });
   }
+
+  it('Q: production REST adapter retrieves projected sessions and messages without changing complete loads', async () => {
+    await ensureServer();
+    const backend = new RestAgentBackend({
+      transport: new FetchTransport({ baseUrl }),
+    });
+    const sessionId = await createSession(backend);
+    await backend.appendMessage(sessionId, {
+      role: 'user',
+      content: 'Crystal Lattice projected query',
+      metadata: { private: 'omit-me' },
+    });
+
+    const projectedSessions = await backend.querySessions({
+      include: ['$.sessions[*].session_id'],
+    });
+    expect(projectedSessions).toEqual({
+      sessions: [{ session_id: sessionId }],
+    });
+
+    const projectedMessages = await backend.queryMessages(sessionId, {
+      include: [
+        '$.messages[*].index',
+        '$.messages[*].message.role',
+        '$.messages[*].message.content',
+      ],
+    });
+    expect(projectedMessages).toEqual({
+      messages: [
+        {
+          index: 0,
+          message: {
+            role: 'system',
+            content: 'You are a helpful system template.',
+          },
+        },
+        {
+          index: 1,
+          message: {
+            role: 'user',
+            content: 'Crystal Lattice projected query',
+          },
+        },
+      ],
+    });
+
+    const complete = await backend.listMessages(sessionId);
+    expect(complete.messages[1]).toMatchObject({
+      index: 1,
+      message: {
+        role: 'user',
+        content: 'Crystal Lattice projected query',
+        metadata: { private: 'omit-me' },
+      },
+    });
+  }, 30000);
 
   it('A: system_message_feature first append triggers one auto reload and recovers', async () => {
     const { controller, tracking, sessionId } = await bootstrapController({

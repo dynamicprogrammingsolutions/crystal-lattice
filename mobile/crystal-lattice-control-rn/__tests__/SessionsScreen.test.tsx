@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import {
   buildActionDialogInitialValues,
@@ -298,6 +298,14 @@ beforeEach(() => {
     controller: agentsController as any,
     state: {
       agents: ['default'],
+      descriptors: [
+        {
+          id: 'default',
+          title: 'default',
+          description: '',
+          order: 0,
+        },
+      ],
       loading: false,
       error: null,
     },
@@ -357,6 +365,26 @@ test('hosts screen-independent application actions in the Sessions header', () =
       'mock-sessions-action-application_config-reload_application',
     ).props.children,
   ).toBe('Reload application');
+});
+
+test('handles a New session request on first mount and acknowledges it once', async () => {
+  const onHandled = jest.fn();
+  renderWithMobileProviders(
+    <SessionsScreen
+      backend={{ kind: 'test' } as any}
+      connectionId="fresh-connection"
+      cachedSessions={[]}
+      lastLoadedAt={null}
+      isActive
+      onUpdateCache={jest.fn()}
+      onSelectSession={jest.fn()}
+      newSessionRequestToken={7}
+      onNewSessionRequestHandled={onHandled}
+    />,
+  );
+  await waitFor(() => expect(screen.getByTestId('new-session-agent-default')).toBeTruthy());
+  expect(onHandled).toHaveBeenCalledTimes(1);
+  expect(onHandled).toHaveBeenCalledWith(7);
 });
 
 test('falls back to the Sessions title when a connection name is unavailable', () => {
@@ -614,6 +642,15 @@ test('uses plugin search and all non-main filter controls with Reset and Show al
       type: 'text',
       match: 'equals',
     },
+    {
+      ui_type: 'session_list_filter',
+      id: 'modified_after',
+      label: 'Modified after',
+      data: 'modified',
+      type: 'datetime',
+      match: 'on_or_after',
+      default: null,
+    },
   ]);
   mockUseApplicationPlugins.mockReturnValue(applicationPluginsResult(schema));
 
@@ -662,6 +699,19 @@ test('uses plugin search and all non-main filter controls with Reset and Show al
   expect(screen.getByTestId('session-row-beta-session')).toBeTruthy();
   expect(screen.getByTestId('session-row-gamma-session')).toBeTruthy();
   expect(screen.queryByTestId('session-filters-active-count')).toBeNull();
+
+  fireEvent.changeText(
+    screen.getByTestId('session-filter-modified_after-datetime'),
+    '1970-01-01T00:00:02.500Z',
+  );
+  fireEvent(
+    screen.getByTestId('session-filter-modified_after-datetime'),
+    'submitEditing',
+  );
+  expect(screen.getByTestId('session-row-alpha-session')).toBeTruthy();
+  expect(screen.queryByTestId('session-row-beta-session')).toBeNull();
+  expect(screen.queryByTestId('session-row-gamma-session')).toBeNull();
+  fireEvent.press(screen.getByTestId('session-filters-show-all'));
 
   fireEvent.changeText(
     screen.getByTestId('session-filter-note-text'),

@@ -6,6 +6,7 @@ import pytest
 
 from agent_core import AgentCore, Message, Session
 from feature_system_message.system_message_feature import SystemMessageFeature
+from plugins.request_options_feature import RequestOptionsFeature
 
 from openai_responses_plugins.openai_responses_native_compaction_extension import (
     OpenAIResponsesNativeCompactionExtension,
@@ -134,6 +135,148 @@ def _build_core() -> AgentCore:
     return core
 
 
+def test_automatic_compaction_schema_and_ui() -> None:
+    extension = OpenAIResponsesNativeCompactionExtension()
+
+    schema = extension.get_config_schema()
+    ui = {
+        item["key"]: item
+        for item in extension.get_ui_elements(
+            {
+                "enable_openai_automatic_compaction": True,
+                "openai_compaction_trigger_tokens": 240000,
+            }
+        )
+        if isinstance(item.get("key"), str)
+    }
+
+    assert schema["enable_openai_automatic_compaction"]["default"] is False
+    assert schema["openai_compaction_trigger_tokens"]["default"] == 200000
+    assert ui["enable_openai_automatic_compaction"]["type"] == "checkbox"
+    assert ui["enable_openai_automatic_compaction"]["default"] is True
+    assert ui["openai_compaction_trigger_tokens"]["type"] == "number"
+    assert ui["openai_compaction_trigger_tokens"]["default"] == 240000
+
+
+def test_automatic_compaction_request_shaping_and_raw_override() -> None:
+    extension = OpenAIResponsesNativeCompactionExtension()
+    config = {
+        **_config(),
+        "enable_openai_automatic_compaction": True,
+        "openai_compaction_trigger_tokens": 210000,
+        "request_options": {
+            "context_management": [{"type": "compaction", "compact_threshold": 250000}]
+        },
+    }
+    state = {
+        "config": config,
+        "request": {"payload": {"model": "gpt-5.4"}},
+    }
+
+    native, state = extension.initialize_request([], state)
+    assert native == []
+    assert state["request"]["payload"]["context_management"] == [
+        {"type": "compaction", "compact_threshold": 210000}
+    ]
+
+    native, state = RequestOptionsFeature().initialize_request(native, state)
+    assert native == []
+    assert state["request"]["payload"]["context_management"] == [
+        {"type": "compaction", "compact_threshold": 250000}
+    ]
+
+
+def test_disabled_automatic_compaction_leaves_request_unchanged() -> None:
+    extension = OpenAIResponsesNativeCompactionExtension()
+    state = {
+        "config": _config(),
+        "request": {"payload": {"model": "gpt-5-mini"}},
+    }
+
+    native, next_state = extension.initialize_request([], state)
+
+    assert native == []
+    assert next_state is state
+    assert "context_management" not in next_state["request"]["payload"]
+
+
+def test_automatic_compaction_item_persists_and_replays_on_followup() -> None:
+    _ScriptedCompactionProvider.scripted_client = _ScriptedClient(
+        create_payloads=[
+            {
+                "id": "resp_auto_1",
+                "output": [
+                    {
+                        "id": "comp_auto_1",
+                        "type": "compaction",
+                        "encrypted_content": "opaque-auto",
+                    },
+                    {
+                        "type": "message",
+                        "role": "assistant",
+                        "content": [
+                            {"type": "output_text", "text": "First automatic answer"}
+                        ],
+                    },
+                ],
+            },
+            {
+                "id": "resp_auto_2",
+                "output": [
+                    {
+                        "type": "message",
+                        "role": "assistant",
+                        "content": [
+                            {"type": "output_text", "text": "Second automatic answer"}
+                        ],
+                    }
+                ],
+            },
+        ],
+        compact_payload={"id": "unused", "output": []},
+    )
+    core = _build_core()
+    config = {
+        **_config(),
+        "model": "gpt-5.4",
+        "enable_openai_automatic_compaction": True,
+        "openai_compaction_trigger_tokens": 200000,
+    }
+
+    session = core.create_session()
+    session = core.add_message(session, "user", "first turn", config=config)
+    session, first_finals = core.send_request(session, config)
+    assert first_finals[-1]["content"] == "First automatic answer"
+
+    stored_native = (session.metadata or {}).get("native_messages")
+    assert isinstance(stored_native, list)
+    assert any(
+        isinstance(item, dict)
+        and item.get("type") == "compaction"
+        and item.get("encrypted_content") == "opaque-auto"
+        for item in stored_native
+    )
+
+    session = core.add_message(session, "user", "second turn", config=config)
+    session, second_finals = core.send_request(session, config)
+    assert second_finals[-1]["content"] == "Second automatic answer"
+
+    create_calls = _ScriptedCompactionProvider.scripted_client.responses.create_calls
+    assert len(create_calls) == 2
+    assert create_calls[0]["context_management"] == [
+        {"type": "compaction", "compact_threshold": 200000}
+    ]
+    assert create_calls[1]["context_management"] == [
+        {"type": "compaction", "compact_threshold": 200000}
+    ]
+    assert any(
+        isinstance(item, dict)
+        and item.get("type") == "compaction"
+        and item.get("encrypted_content") == "opaque-auto"
+        for item in create_calls[1]["input"]
+    )
+
+
 def _patch_extension_client(
     monkeypatch: pytest.MonkeyPatch,
     captured: Dict[str, Any] | None = None,
@@ -155,6 +298,66 @@ def _patch_extension_client(
         "_build_client",
         _fake_build_client,
     )
+
+
+@pytest.mark.parametrize("auth_mode", ["api", "chatgpt"])
+@pytest.mark.parametrize("status", ["completed", "failed"])
+def test_compaction_preserves_web_search_input_fields(
+    monkeypatch: pytest.MonkeyPatch,
+    auth_mode: str,
+    status: str,
+) -> None:
+    client = _ScriptedClient(
+        create_payloads=[],
+        compact_payload={
+            "output": [{"type": "compaction", "encrypted_content": "opaque"}],
+        },
+    )
+    _ScriptedCompactionProvider.scripted_client = client
+    _patch_extension_client(monkeypatch)
+    native_search = {
+        "type": "web_search_call",
+        "id": "ws_1",
+        "status": status,
+        "action": {"type": "search", "query": "OpenAI Responses API"},
+        "_metadata": {"response_id": "resp_1"},
+    }
+    extension = OpenAIResponsesNativeCompactionExtension()
+    extension.execute_action(
+        "compact_native_history_sync",
+        session=Session(
+            session_id="session-search",
+            messages=[
+                Message(
+                    role="assistant",
+                    content="Search result",
+                    metadata={"native_indices": [0]},
+                )
+            ],
+        ),
+        native_messages=[native_search],
+        params={},
+        context=None,
+        state={
+            "config": {**_config(), "auth_mode": auth_mode},
+            "request": {"instructions": "You are a precise assistant."},
+        },
+    )
+
+    calls = (
+        client.responses.create_calls
+        if auth_mode == "chatgpt"
+        else client.responses.compact_calls
+    )
+    assert calls[0]["input"][0] == {
+        "type": "web_search_call",
+        "id": "ws_1",
+        "status": status,
+        "action": {"type": "search", "query": "OpenAI Responses API"},
+    }
+    assert native_search["_metadata"] == {"response_id": "resp_1"}
+    assert native_search["id"] == "ws_1"
+    assert native_search["status"] == status
 
 
 def test_compaction_action_uses_sdk_and_sanitizes_input(
@@ -385,6 +588,8 @@ def test_compaction_toggle_ui_label_depends_on_config() -> None:
 
     assert collapsed_toggle["label"] == "Collapse compacted messages"
     assert expand_toggle["label"] == "Expand compacted messages"
+    assert collapsed_toggle["icon"] == "minimize-2"
+    assert expand_toggle["icon"] == "maximize-2"
     assert collapsed_toggle["condition"] == {
         "path": "metadata.openai_responses_compaction",
         "exists": True,
@@ -1361,7 +1566,7 @@ def test_core_session_action_message_injection_compaction_uses_rendered_system_m
     }
 
 
-def test_chatgpt_message_injection_compaction_sends_rendered_system_as_instructions_and_preserves_history(
+def test_chatgpt_message_injection_compaction_keeps_rendered_system_in_input_and_preserves_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _ScriptedCompactionProvider.scripted_client = _ScriptedClient(
@@ -1452,8 +1657,20 @@ def test_chatgpt_message_injection_compaction_sends_rendered_system_as_instructi
     assert result["message"] == "Compacted the full visible history."
     calls = _ScriptedCompactionProvider.scripted_client.responses.create_calls
     assert len(calls) == 1
-    assert calls[0]["instructions"] == "You are helping AI Agent Platform."
-    assert calls[0]["input"][:-1] == [
+    # The rendered system prompt is the first input item, not top-level
+    # instructions, so the prompt cache covers it on GPT-6.2 models.
+    assert calls[0].get("instructions") is None
+    assert calls[0]["input"][0] == {
+        "type": "message",
+        "role": "developer",
+        "content": [
+            {
+                "type": "input_text",
+                "text": "You are helping AI Agent Platform.",
+            }
+        ],
+    }
+    assert calls[0]["input"][1:-1] == [
         {
             "type": "message",
             "role": "user",

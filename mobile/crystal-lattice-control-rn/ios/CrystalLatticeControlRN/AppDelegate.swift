@@ -33,7 +33,29 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
           arguments[index + 1] == "largest"
       } ?? false
     let moduleName: String
-    if arguments.contains(where: {
+    var initialProperties: [String: Any] = [:]
+    for name in [
+      "clcChatOperationsBaseUrl",
+      "clcChatOperationsSessions",
+      "clcDisplayPreset",
+      "clcTranscriptAnchorStrategy",
+      "clcBrowserAuthAuthorizeUrl",
+      "clcBrowserAuthScenario",
+      "clcBrowserAuthPorts",
+      "clcBrowserAuthPath",
+    ] {
+      if let index = arguments.firstIndex(where: { $0 == "-\(name)" || $0 == name }),
+         arguments.indices.contains(index + 1) {
+        initialProperties[name] = arguments[index + 1]
+      }
+    }
+    if initialProperties["clcChatOperationsBaseUrl"] != nil {
+      moduleName = "MobileChatOperationsHarness"
+    } else if arguments.contains(where: {
+      $0 == "-clcBrowserAuthHarness" || $0 == "clcBrowserAuthHarness"
+    }) {
+      moduleName = "MobileBrowserAuthNativeHarness"
+    } else if arguments.contains(where: {
       $0 == "-clcSessionListHarness" || $0 == "clcSessionListHarness"
     }) {
       moduleName = useLargestDisplayPreset
@@ -73,6 +95,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }) {
       moduleName = "MobileConnectionsSettingsHarness"
     } else if arguments.contains(where: {
+      $0 == "-clcActionFormsHarness" || $0 == "clcActionFormsHarness"
+    }) {
+      moduleName = "MobileActionFormsHarness"
+    } else if arguments.contains(where: {
       $0 == "-clcHomeHarness" || $0 == "clcHomeHarness"
     }) {
       moduleName = "MobileHomeHarness"
@@ -99,9 +125,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       moduleName = "CrystalLatticeControlRN"
     }
 
+    for key in ["clcEmbeddedMatrixAgent", "clcEmbeddedMatrixAuthMode"] {
+      if let index = arguments.firstIndex(where: {
+        $0 == "-\(key)" || $0 == key
+      }), arguments.indices.contains(index + 1) {
+        initialProperties[key] = arguments[index + 1]
+      }
+    }
     factory.startReactNative(
       withModuleName: moduleName,
       in: window,
+      initialProperties: initialProperties,
       launchOptions: launchOptions
     )
 

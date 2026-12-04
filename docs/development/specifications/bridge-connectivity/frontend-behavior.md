@@ -11,8 +11,36 @@ Frontend bridge implementations satisfy one structural connection interface:
 - discovery, pairing request, and code submission;
 - the normal `Transport.request()` contract.
 
-The factory accepts `websocket`, `http`, or `hybrid`. Omission selects
-`websocket`.
+The factory accepts `websocket`, `http`, or `hybrid`. Omission selects `http`.
+HTTP is the product default. Explicit WebSocket and hybrid constructors remain
+available for development diagnostics, with their established behavior intact.
+
+## Authentication discovery and account sessions
+
+Before authenticated discovery, a frontend reads the bridge's public
+authentication descriptor. The descriptor determines:
+
+- authentication profile and normalized profile identity;
+- public OIDC issuer, client ID, audience, scopes, and supported flows;
+- pairing required/disabled;
+- whether login is required before discovery.
+
+Mobile owns bridge-account sessions globally rather than inside one server
+connection. It seeds one default bridge URL, permits additional bridge URLs,
+and can log in before selecting a server. Account state is keyed by the
+normalized authentication profile, allowing explicit reuse only when bridges
+publish the same issuer/client profile.
+
+The first mobile action is one global `Log in` action opening the
+Authentik-hosted provider chooser. The hosted chooser offers Apple and Google.
+Refresh credentials use platform secure storage; access tokens stay in memory
+when practical and are injected into transports through an auth-session
+provider.
+
+Desktop bridge login is initiated through a directly connected local server.
+The server owns refresh and supplies only in-memory short-lived access to the
+desktop. Terminal/server login is owned by the server bridge-auth application
+plugin.
 
 ## WebSocket mode
 
@@ -35,10 +63,13 @@ heartbeat-healthy socket.
 
 HTTP mode:
 
+- accepts bare domains, defaulting to HTTPS without implicit plaintext retry;
 - derives `http` from `ws` and `https` from `wss`;
 - removes a trailing `/ws` or `/ws/websocket` path;
 - accepts an explicit HTTP base when public origins differ;
 - checks capability version 1 during connect;
+- reads the public authentication descriptor and requires a valid auth session
+  before protected discovery/control use;
 - validates a saved pairing credential when one is present;
 - uses HTTP for discovery, pairing, resume, events, and every proxied request;
 - never opens a frontend WebSocket.
@@ -54,7 +85,8 @@ other frontend transports.
 Hybrid owns one HTTP transport and lazily creates one unchanged legacy
 WebSocket transport from the same server ID and pairing credential.
 
-HTTP owns discovery, pairing, resume validation, and normal requests. The
+HTTP owns authentication discovery, server discovery, pairing, resume
+validation, and normal requests. The
 legacy transport is used only when:
 
 ```text
@@ -82,14 +114,27 @@ transport family.
 
 A saved bridge connection contains:
 
-- bridge WebSocket URL;
+- configured bridge URL, including existing WebSocket-shaped URLs;
 - server ID and display name;
 - pairing credential, or `null` when repair is required;
+- public authentication-profile identity and a secure account-credential
+  reference when authentication is enabled;
 - optional transport mode.
 
-The mode remains optional for backward compatibility. A record without it is
-always interpreted as `websocket`; existing records are not migrated to HTTP
-or hybrid implicitly.
+Refresh/access credentials are not serialized into the ordinary connection
+record. Pairing/connection credentials remain in the existing shape until host
+secure-storage migration is delivered, but cannot be reused under another
+account/profile.
+
+The mode remains readable for storage/downgrade compatibility. Mobile uses
+HTTP for every saved record unless an app-wide development override is active,
+including records with historical WebSocket/hybrid modes. Server identity,
+pairing credentials, URLs, and cache ownership are retained. New mobile records
+persist HTTP even during a diagnostic override.
+
+Saved bridge endpoints are independent entries with a URL, optional label, and
+last-use timestamp. They contain no pairing credential or transport preference.
+Removing an endpoint does not delete paired server connections.
 
 Changing modes retains the same server ID and pairing credential. A mode
 change affects a newly constructed transport and does not retry an in-flight
@@ -97,17 +142,41 @@ request.
 
 ## Mobile lifecycle
 
-The mobile connection wizard labels HTTP and hybrid as experimental and keeps
-WebSocket selected by default. Successful pairing persists the explicit
-selection.
+The Home connection modal shows the configured default bridge and saved bridge
+endpoints first and offers Add New Bridge. Selecting an endpoint reads its
+public descriptor. If login is required and no current account session exists,
+the wizard offers global login before protected server discovery. Successful
+descriptor discovery saves the endpoint before login/pairing, including an
+empty server list. Failed descriptor discovery does not save it. Normal setup
+contains no transport selector.
+The address placeholder uses the bare-domain form. Explicit HTTP(S)/WS(S)
+addresses remain supported; legacy diagnostics derive the corresponding
+WebSocket endpoint when needed. Existing configured WebSocket endpoints
+remain intact. Setup uses a keyboard-adjusted viewport on both mobile
+platforms so the input and actions remain reachable.
+
+Home → Development Settings opens a general settings window whose Bridge
+section offers the HTTP product default and explicit legacy WebSocket/hybrid
+diagnostics. The override is separately persisted and app-wide. Changing or
+resetting it affects later transport construction, preserves other settings,
+and leaves an open transport and its requests untouched. Bridge construction
+waits for preference hydration.
 
 Reopening a saved bridge record:
 
-1. reconstructs its selected mode, defaulting an absent value to WebSocket;
-2. validates/resumes with the saved server ID and pairing credential;
-3. enters a repair flow if the credential is invalid, the server is absent, or
+1. constructs HTTP unless an explicit development override is active;
+2. resolves the current bridge authentication profile/account session;
+3. validates/resumes with the saved server ID and pairing credential;
+4. enters a repair flow if the credential is invalid, the server is absent, or
    the expected server mismatches;
-4. clears an invalid or mismatched credential before re-pairing.
+5. clears an invalid or mismatched credential before automatic authorization
+   or re-pairing.
+
+When authenticated pairing is disabled, selecting an owned server performs
+automatic authorization and skips pairing-code UI. When pairing is required,
+the established six-digit UI remains. A saved record whose authentication
+profile or account changes cannot silently reuse the previous connection
+credential.
 
 On foreground recovery, the host calls `prepareForResume()` and reconnects
 through the structural bridge interface rather than checking for one concrete
@@ -115,6 +184,6 @@ transport class.
 
 ## Rollout rule
 
-The mode factory and persisted field are opt-in controls. The application-wide
-default remains WebSocket. Permanent default migration is outside the current
-baseline and requires the rollout evidence in `BRG-014`.
+Existing legacy implementations remain development controls and never provide
+automatic fallback. Authenticated mobile/desktop behavior remains target-only
+until BRG-018 through BRG-025 receive implementation and human evidence.

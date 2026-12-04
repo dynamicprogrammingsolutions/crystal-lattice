@@ -14,6 +14,14 @@ import type {
   SessionNotification,
 } from '../types/notifications';
 import type { SessionRequestStatusSnapshot } from '../types/sessionRequestStatus';
+import type { AgentDescriptor } from '../types/agents';
+import type { AgentPluginEntry } from '../types/agentPlugins';
+import type {
+  MessageDataQueryParams,
+  MessageDataQueryResult,
+  SessionDataQueryParams,
+  SessionDataQueryResult,
+} from '../types/sessionDataQuery';
 
 export interface ListMessagesResult {
   messages: IndexedMessage[];
@@ -62,6 +70,8 @@ export interface AgentBackend {
 
   // --- Agents ---
   listAgents(): Promise<string[]>;
+  listAgentDescriptors?(): Promise<AgentDescriptor[]>;
+  listAgentPlugins?(agentId: string): Promise<AgentPluginEntry[]>;
   getSessionAgent(sessionId: string): Promise<string>;
   switchSessionAgent(
     sessionId: string,
@@ -76,6 +86,9 @@ export interface AgentBackend {
     idempotencyKey?: string;
   }): Promise<{ session: { session_id: string; [key: string]: any } }>;
   listSessions(params?: { limit?: number }): Promise<SessionSummary[]>;
+  querySessions?(
+    params?: SessionDataQueryParams,
+  ): Promise<SessionDataQueryResult>;
   getSessionSummary(sessionId: string): Promise<SessionSummary>;
   getSessionRequestStatuses?(
     sessionIds: readonly string[],
@@ -125,6 +138,10 @@ export interface AgentBackend {
     sessionId: string,
     params?: { start?: number; end?: number },
   ): Promise<ListMessagesResult>;
+  queryMessages?(
+    sessionId: string,
+    params?: MessageDataQueryParams,
+  ): Promise<MessageDataQueryResult>;
 
   appendMessage(
     sessionId: string,
@@ -261,6 +278,12 @@ export interface AgentBackend {
     actionOwner?: string;
     inputs: Record<string, any>;
     idempotencyKey?: string;
+  }): Promise<ExecuteActionResponse>;
+  executeSessionActionCallback?(params: {
+    sessionId: string;
+    pluginId?: string;
+    callbackElementId: string;
+    redirectUrl: string;
   }): Promise<ExecuteActionResponse>;
 
   // --- Application-level config (optional; used by terminal today) ---

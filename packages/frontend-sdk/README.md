@@ -39,8 +39,8 @@ Common categories:
 ## Bridge transport modes
 
 `createBridgeConnectionTransport()` supports WebSocket, HTTP, and hybrid
-operation. WebSocket is the compatibility default; HTTP and hybrid are
-explicit choices and never fall back automatically.
+operation. HTTP is the product default; explicit WebSocket and hybrid modes
+remain available for development diagnostics and never provide automatic fallback.
 
 See [Bridge transports](docs/bridge-transports.md) for pairing, mode routing,
 binary behavior, persistence, lifecycle, and rollback.
@@ -49,6 +49,17 @@ binary behavior, persistence, lifecycle, and rollback.
 
 The optional backend and saved-connection status query contracts are described
 in [Session request status](docs/session-request-status.md).
+
+## Agent descriptors
+
+Stable agent IDs and optional ordered title/description metadata are described
+in [Agent descriptors](docs/agent-descriptors.md).
+
+## Session and message projection
+
+The REST backend can retrieve plugin-filtered session summaries and projected
+canonical message ranges without changing the complete list methods. See
+[Session and message data queries](docs/session-data-query.md).
 
 ## License
 

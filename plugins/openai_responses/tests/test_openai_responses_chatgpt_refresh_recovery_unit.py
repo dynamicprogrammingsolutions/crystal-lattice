@@ -237,3 +237,8 @@ def test_stream_api_surfaces_clear_error_when_chatgpt_refresh_fails_permanently(
 
     with pytest.raises(RuntimeError, match="Saved ChatGPT login expired or was revoked"):
         list(provider.stream_api(_native_messages(), _chatgpt_state(credentials_path)))
+
+    invalidated = json.loads(credentials_path.read_text(encoding="utf-8"))
+    assert invalidated["invalid_reason"] == "permanent_refresh_failure"
+    assert "access_token" not in invalidated
+    assert "refresh_token" not in invalidated

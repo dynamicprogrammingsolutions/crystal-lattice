@@ -39,6 +39,17 @@ Depends On:
   coordinator
 - Python `BridgeClient` registration and reconnect behavior
 
+## Revised downstream ownership — November 12, 2026
+
+The challenge/trial and provider-replacement work stays here. Its existing
+cross-subject and real-client evidence remains required for this independent
+demo-provider slice.
+
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+owns the hosted invited-user authentication release but no longer consumes
+demo challenges, allowance tiers, or this task's limit enforcement. This task
+does not gate 175. E2EE and production quota/metering remain later work.
+
 ## Supporting details
 
 Minimum reusable enforcement boundaries:

@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from anthropic_plugins.requests_transport import RequestsAnthropicClient
+import pytest
+
+from anthropic_plugins.requests_transport import (
+    RequestsAnthropicClient,
+    RequestsTransportError,
+)
 
 
 class _Response:
@@ -76,6 +84,7 @@ def test_requests_transport_models_and_message_payloads() -> None:
         messages=[{"role": "user", "content": "hello"}],
         stream=False,
     )
+    assert isinstance(response, dict)
     assert response["id"] == "msg_1"
     assert session.requests[0]["url"] == "https://api.test/v1/models"
     assert session.requests[0]["params"] == {"limit": 25}
@@ -112,6 +121,185 @@ def test_requests_transport_stream_parses_anthropic_sse() -> None:
         {"type": "message_start", "message": {"content": []}},
         {"type": "message_stop"},
     ]
+
+
+def test_requests_transport_stream_flushes_trailing_event_at_eof() -> None:
+    response = _Response(
+        {},
+        lines=[
+            "event: message_start",
+            'data: {"message":{"content":[]}}',
+            "",
+            "event: message_stop",
+            "data: {}",
+        ],
+    )
+    client = RequestsAnthropicClient(
+        api_key="secret",
+        base_url="https://api.test",
+        timeout=30,
+        session=_Session([response]),
+    )
+
+    stream = client.messages.create(
+        model="claude-test",
+        max_tokens=100,
+        messages=[],
+        stream=True,
+    )
+
+    assert list(stream) == [
+        {"type": "message_start", "message": {"content": []}},
+        {"type": "message_stop"},
+    ]
+
+
+def test_requests_transport_stream_rejects_eof_before_message_stop() -> None:
+    response = _Response(
+        {},
+        lines=[
+            "event: message_start",
+            'data: {"message":{"content":[]}}',
+            "",
+            "event: content_block_start",
+            'data: {"index":0,"content_block":{"type":"text","text":""}}',
+        ],
+    )
+    client = RequestsAnthropicClient(
+        api_key="secret",
+        base_url="https://api.test",
+        timeout=30,
+        session=_Session([response]),
+    )
+
+    stream = client.messages.create(
+        model="claude-test",
+        max_tokens=100,
+        messages=[],
+        stream=True,
+    )
+
+    with pytest.raises(
+        RequestsTransportError,
+        match="Anthropic stream ended before message_stop",
+    ):
+        list(stream)
+
+
+def test_requests_transport_uses_mutually_exclusive_oauth_bearer() -> None:
+    session = _Session([_Response({"data": []})])
+    client = RequestsAnthropicClient(
+        auth_token="oauth-token",
+        base_url="https://api.test",
+        timeout=30,
+        default_headers={
+            "user-agent": "claude-cli/2.1.251",
+            "x-app": "cli",
+        },
+        session=session,
+    )
+
+    client.models.list()
+
+    headers = session.requests[0]["headers"]
+    assert headers["Authorization"] == "Bearer oauth-token"
+    assert "x-api-key" not in headers
+    assert headers["user-agent"] == "claude-cli/2.1.251"
+    assert headers["x-app"] == "cli"
+
+
+def test_requests_transport_rejects_ambiguous_or_missing_auth() -> None:
+    with pytest.raises(ValueError, match="exactly one"):
+        RequestsAnthropicClient(
+            api_key="api",
+            auth_token="oauth",
+            base_url="https://api.test",
+            timeout=30,
+        )
+    with pytest.raises(ValueError, match="exactly one"):
+        RequestsAnthropicClient(
+            base_url="https://api.test",
+            timeout=30,
+        )
+
+
+class _OAuthHTTPHandler(BaseHTTPRequestHandler):
+    requests: list[dict[str, Any]] = []
+
+    def do_GET(self) -> None:  # noqa: N802
+        type(self).requests.append(
+            {"method": "GET", "path": self.path, "headers": dict(self.headers)}
+        )
+        self._respond({"data": [{"id": "claude-local"}]})
+
+    def do_POST(self) -> None:  # noqa: N802
+        length = int(self.headers.get("Content-Length") or "0")
+        payload = json.loads(self.rfile.read(length).decode())
+        type(self).requests.append(
+            {
+                "method": "POST",
+                "path": self.path,
+                "headers": dict(self.headers),
+                "payload": payload,
+            }
+        )
+        self._respond(
+            {
+                "id": "msg_local",
+                "content": [{"type": "text", "text": "local"}],
+                "usage": {},
+            }
+        )
+
+    def _respond(self, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
+        _ = (format, args)
+
+
+def test_oauth_requests_transport_crosses_local_http_boundary() -> None:
+    _OAuthHTTPHandler.requests = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _OAuthHTTPHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    client = RequestsAnthropicClient(
+        auth_token="oauth-local-token",
+        base_url=f"http://127.0.0.1:{server.server_port}",
+        timeout=5,
+        default_headers={
+            "user-agent": "claude-cli/2.1.251",
+            "x-app": "cli",
+        },
+    )
+    try:
+        assert client.models.list() == [{"id": "claude-local"}]
+        response = client.messages.create(
+            model="claude-local",
+            max_tokens=8,
+            messages=[{"role": "user", "content": "hello"}],
+            betas=["claude-code-20250219", "oauth-2025-04-20"],
+            stream=False,
+        )
+        assert isinstance(response, dict)
+    finally:
+        client.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+    assert response["id"] == "msg_local"
+    for request in _OAuthHTTPHandler.requests:
+        assert request["headers"]["Authorization"] == "Bearer oauth-local-token"
+        assert "x-api-key" not in request["headers"]
+    assert _OAuthHTTPHandler.requests[1]["headers"]["anthropic-beta"] == (
+        "claude-code-20250219,oauth-2025-04-20"
+    )
 
 
 def test_provider_requests_transport_imports_without_anthropic_sdk() -> None:

@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Feather';
 
-import type { ApiMessage, UiSchemaElement } from '@crystal-lattice/frontend-sdk';
+import type {
+  ApiMessage,
+  UiSchemaElement,
+} from '@crystal-lattice/frontend-sdk';
 import {
   extractByPath,
   formatValueForElement,
@@ -18,26 +21,29 @@ import {
   selectDisplayContent,
   selectSingleLineContent,
 } from '@crystal-lattice/frontend-sdk';
-import { MacTextView } from '@crystal-lattice/react-native-mac-text-view';
 import { useTheme, type Theme } from '@crystal-lattice/frontend-rn-components';
 
-import { AttachmentThumbnailStrip, type AttachmentLike } from './AttachmentThumbnailStrip';
+import {
+  AttachmentThumbnailStrip,
+  type AttachmentLike,
+} from './AttachmentThumbnailStrip';
 
-import type { MessageActionKey, MessageActionDefinition } from './messageActions';
+import type {
+  MessageActionKey,
+  MessageActionDefinition,
+} from './messageActions';
 import { PinnedMessageActionsBar } from './PinnedMessageActionsBar';
 import MarkdownMessageContent from './MarkdownMessageContent';
 
 export interface DesktopMessageBubbleProps {
   index: number;
   message: ApiMessage;
-  onAction?: (action: MessageActionKey, index: number, message: ApiMessage) => void;
+  onAction?: (
+    action: MessageActionKey,
+    index: number,
+    message: ApiMessage,
+  ) => void;
   allowedActions?: MessageActionKey[];
-  isEditing?: boolean;
-  editingInitialText?: string;
-  editingText?: string;
-  onChangeEditingText?: (text: string) => void;
-  onSubmitEdit?: (index: number, message: ApiMessage, newText: string) => void;
-  onCancelEdit?: () => void;
   renderMode?: 'markdown' | 'raw';
   footerElements?: UiSchemaElement[];
   pluginActionDefs?: MessageActionDefinition[];
@@ -50,14 +56,36 @@ function toSingleLinePreview(text: string, maxLen = 160): string {
   return `${normalized.slice(0, Math.max(0, maxLen - 1))}…`;
 }
 
+type WebLinkEntry = {
+  url?: string;
+  title?: string;
+  content?: string;
+  snippet?: string;
+};
+
+function selectWebLinkEntries(value: unknown): WebLinkEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is WebLinkEntry => {
+    if (!entry || typeof entry !== 'object') return false;
+    return (
+      typeof (entry as WebLinkEntry).url === 'string' ||
+      typeof (entry as WebLinkEntry).title === 'string'
+    );
+  });
+}
+
 const EMPTY_TOOL_CALLS: any[] = [];
 
-function buildMessageAttachments(message: ApiMessage, prefix: string): AttachmentLike[] {
+function buildMessageAttachments(
+  message: ApiMessage,
+  prefix: string,
+): AttachmentLike[] {
   const parts = Array.isArray((message as any).multipartContent)
-    ? (((message as any).multipartContent as any[]) ?? [])
+    ? ((message as any).multipartContent as any[]) ?? []
     : [];
   const metadata = (message as any).metadata;
-  const display = metadata && typeof metadata === 'object' ? (metadata as any).display : null;
+  const display =
+    metadata && typeof metadata === 'object' ? (metadata as any).display : null;
   const allParts =
     display && typeof display === 'object' && display.type === 'image'
       ? [
@@ -75,7 +103,10 @@ function buildMessageAttachments(message: ApiMessage, prefix: string): Attachmen
       if (!part || typeof part !== 'object') {
         return null;
       }
-      const type = typeof (part as any).type === 'string' ? (part as any).type : 'attachment';
+      const type =
+        typeof (part as any).type === 'string'
+          ? (part as any).type
+          : 'attachment';
       const attachment: AttachmentLike = {
         id: `${prefix}:${idx}:${type}`,
         type,
@@ -94,11 +125,7 @@ const MessageAttachmentsStrip: React.FC<{
   message: ApiMessage;
   idPrefix: string;
   onPress?: (attachment: AttachmentLike) => void;
-}> = ({
-  message,
-  idPrefix,
-  onPress,
-}) => {
+}> = ({ message, idPrefix, onPress }) => {
   const attachments = useMemo(
     () => buildMessageAttachments(message, idPrefix),
     [idPrefix, message],
@@ -108,7 +135,9 @@ const MessageAttachmentsStrip: React.FC<{
     return null;
   }
 
-  return <AttachmentThumbnailStrip attachments={attachments} onPress={onPress} />;
+  return (
+    <AttachmentThumbnailStrip attachments={attachments} onPress={onPress} />
+  );
 };
 
 const UserMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
@@ -116,12 +145,6 @@ const UserMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
   message,
   onAction,
   allowedActions,
-  isEditing,
-  editingInitialText,
-  editingText,
-  onChangeEditingText,
-  onSubmitEdit,
-  onCancelEdit,
   footerElements,
   pluginActionDefs,
 }) => {
@@ -132,69 +155,39 @@ const UserMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
   const footerParts = useMemo(() => {
     const elements = footerElements || [];
     const parts: string[] = [];
-    elements.forEach((el) => {
+    elements.forEach(el => {
       if (!el || el.ui_type !== 'message_footer') return;
       const rawValue = extractByPath(message, el.data);
       const valueForTemplate = formatValueForElement(el, rawValue);
-      if (valueForTemplate === null || valueForTemplate === undefined || valueForTemplate === '') return;
+      if (
+        valueForTemplate === null ||
+        valueForTemplate === undefined ||
+        valueForTemplate === ''
+      )
+        return;
       const text = renderTemplate(el.template ?? '{{data}}', valueForTemplate);
       if (text) parts.push(text);
     });
     return parts;
   }, [footerElements, message]);
 
-  if (isEditing && onChangeEditingText && onSubmitEdit && onCancelEdit) {
-    return (
-      <View style={styles.row}>
-        <View style={[styles.bubble, styles.userBubble]}>
-          <Text style={styles.headerText}>{`[${index}] User`}</Text>
-          <MacTextView
-            style={[styles.editInput, styles.editInputOnBlue]}
-            initialText={editingInitialText ?? editingText ?? ''}
-            autoGrow
-            minHeight={60}
-            maxHeight={140}
-            addToHeight={8}
-            onChangeText={onChangeEditingText}
-            onSubmit={(text) => onSubmitEdit(index, message, text)}
-          />
-          <View style={styles.editButtonsRow}>
-            <TouchableOpacity
-              style={[styles.editButton, styles.editButtonSecondary]}
-              onPress={onCancelEdit}
-            >
-              <Text style={styles.editButtonTextSecondary}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.editButton, styles.editButtonPrimary]}
-              onPress={() => onSubmitEdit(index, message, editingText ?? '')}
-            >
-              <Text style={styles.editButtonTextPrimary}>Save</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
   return (
     <View style={styles.row}>
       <View style={[styles.bubble, styles.userBubble]}>
         <View style={styles.headerRow}>
-          <Text style={styles.headerText}>{`[${index}] User`}</Text>
-	          {onAction ? (
-	            <PinnedMessageActionsBar
-	              role={role}
-	              onAction={(action) => onAction(action, index, message)}
-	              availableActions={allowedActions}
-	              extraActions={pluginActionDefs}
-	            />
-	          ) : null}
+          <Text style={[styles.headerText, styles.userHeaderText]}>
+            {`[${index}] User`}
+          </Text>
+          {onAction ? (
+            <PinnedMessageActionsBar
+              role={role}
+              onAction={action => onAction(action, index, message)}
+              availableActions={allowedActions}
+              extraActions={pluginActionDefs}
+            />
+          ) : null}
         </View>
-        <MessageAttachmentsStrip
-          message={message}
-          idPrefix={`user:${index}`}
-        />
+        <MessageAttachmentsStrip message={message} idPrefix={`user:${index}`} />
         {content ? (
           <Text style={[styles.contentText, styles.userContentText]} selectable>
             {content}
@@ -202,7 +195,9 @@ const UserMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
         ) : null}
         {footerParts.length > 0 && (
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>{footerParts.join('   ')}</Text>
+            <Text style={[styles.footerText, styles.userFooterText]} selectable>
+              {footerParts.join('   ')}
+            </Text>
           </View>
         )}
       </View>
@@ -215,82 +210,47 @@ const SystemMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
   message,
   onAction,
   allowedActions,
-  isEditing,
-  editingInitialText,
-  editingText,
-  onChangeEditingText,
-  onSubmitEdit,
-  onCancelEdit,
   footerElements,
   pluginActionDefs,
 }) => {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const [editHeight, setEditHeight] = useState(60);
   const content = selectDisplayContent(message);
   const role = 'system';
   const footerParts = useMemo(() => {
     const elements = footerElements || [];
     const parts: string[] = [];
-    elements.forEach((el) => {
+    elements.forEach(el => {
       if (!el || el.ui_type !== 'message_footer') return;
       const rawValue = extractByPath(message, el.data);
       const valueForTemplate = formatValueForElement(el, rawValue);
-      if (valueForTemplate === null || valueForTemplate === undefined || valueForTemplate === '') return;
+      if (
+        valueForTemplate === null ||
+        valueForTemplate === undefined ||
+        valueForTemplate === ''
+      )
+        return;
       const text = renderTemplate(el.template ?? '{{data}}', valueForTemplate);
       if (text) parts.push(text);
     });
     return parts;
   }, [footerElements, message]);
 
-  if (isEditing && onChangeEditingText && onSubmitEdit && onCancelEdit) {
-    return (
-      <View style={styles.row}>
-        <View style={[styles.bubble, styles.otherBubble, styles.toolSystemBubble]}>
-          <Text style={styles.headerText}>{`[${index}] System`}</Text>
-          <MacTextView
-            style={[styles.editInput, { height: editHeight }]}
-            initialText={editingInitialText ?? editingText ?? ''}
-            autoGrow
-            minHeight={60}
-            maxHeight={140}
-            addToHeight={16}
-            onHeightChange={setEditHeight}
-            onChangeText={onChangeEditingText}
-            onSubmit={(text) => onSubmitEdit(index, message, text)}
-          />
-          <View style={styles.editButtonsRow}>
-            <TouchableOpacity
-              style={[styles.editButton, styles.editButtonSecondary]}
-              onPress={onCancelEdit}
-            >
-              <Text style={styles.editButtonTextSecondary}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.editButton, styles.editButtonPrimary]}
-              onPress={() => onSubmitEdit(index, message, editingText ?? '')}
-            >
-              <Text style={styles.editButtonTextPrimary}>Save</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
   return (
     <View style={styles.row}>
-      <View style={[styles.bubble, styles.otherBubble, styles.toolSystemBubble]}>
+      <View
+        style={[styles.bubble, styles.otherBubble, styles.toolSystemBubble]}
+      >
         <View style={styles.headerRow}>
           <Text style={styles.headerText}>{`[${index}] System`}</Text>
-	          {onAction ? (
-	            <PinnedMessageActionsBar
-	              role={role}
-	              onAction={(action) => onAction(action, index, message)}
-	              availableActions={allowedActions}
-	              extraActions={pluginActionDefs}
-	            />
-	          ) : null}
+          {onAction ? (
+            <PinnedMessageActionsBar
+              role={role}
+              onAction={action => onAction(action, index, message)}
+              availableActions={allowedActions}
+              extraActions={pluginActionDefs}
+            />
+          ) : null}
         </View>
         <MessageAttachmentsStrip
           message={message}
@@ -303,7 +263,9 @@ const SystemMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
         ) : null}
         {footerParts.length > 0 && (
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>{footerParts.join('   ')}</Text>
+            <Text style={styles.footerText} selectable>
+              {footerParts.join('   ')}
+            </Text>
           </View>
         )}
       </View>
@@ -333,11 +295,16 @@ const ToolMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
   const footerParts = useMemo(() => {
     const elements = footerElements || [];
     const parts: string[] = [];
-    elements.forEach((el) => {
+    elements.forEach(el => {
       if (!el || el.ui_type !== 'message_footer') return;
       const rawValue = extractByPath(message, el.data);
       const valueForTemplate = formatValueForElement(el, rawValue);
-      if (valueForTemplate === null || valueForTemplate === undefined || valueForTemplate === '') return;
+      if (
+        valueForTemplate === null ||
+        valueForTemplate === undefined ||
+        valueForTemplate === ''
+      )
+        return;
       const text = renderTemplate(el.template ?? '{{data}}', valueForTemplate);
       if (text) parts.push(text);
     });
@@ -346,57 +313,72 @@ const ToolMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
 
   return (
     <View style={styles.row}>
-      <View style={[styles.bubble, styles.otherBubble, styles.toolSystemBubble]}>
+      <View
+        style={[styles.bubble, styles.otherBubble, styles.toolSystemBubble]}
+      >
         <View style={styles.headerRow}>
           <Text style={styles.headerText}>
             {`[${index}] Tool`}
             {toolName && ` (${toolName})`}
           </Text>
           <View style={styles.headerIconsRow}>
-	            {onAction ? (
-	              <PinnedMessageActionsBar
-	                role={role}
-	                onAction={(action) => onAction(action, index, message)}
-	                availableActions={allowedActions}
-	                extraActions={pluginActionDefs}
-	              />
-	            ) : null}
+            {onAction ? (
+              <PinnedMessageActionsBar
+                role={role}
+                onAction={action => onAction(action, index, message)}
+                availableActions={allowedActions}
+                extraActions={pluginActionDefs}
+              />
+            ) : null}
           </View>
         </View>
 
-        <MessageAttachmentsStrip
-          message={message}
-          idPrefix={`tool:${index}`}
-        />
+        <MessageAttachmentsStrip message={message} idPrefix={`tool:${index}`} />
 
         {hasContent && (
           <View>
-		    <TouchableOpacity
-		      style={styles.disclosureRow}
-		      activeOpacity={0.85}
-		      onPress={() => setExpanded((prev) => !prev)}
-		    >
-		      <Text
-		        style={[styles.collapsedHintText, styles.disclosureText]}
-		        selectable
-		        numberOfLines={1}
-		      >
-		        {singleLine || 'Tool result hidden (tap to expand).'}
-		      </Text>
-		      <View style={[styles.collapseIconButton, styles.disclosureChevronButton]}>
-		        <Icon
-		          name={expanded ? 'chevron-up' : 'chevron-down'}
-		          size={14}
-		          color={theme.textSecondary}
-		        />
-		      </View>
-		    </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.disclosureRow}
+              activeOpacity={0.85}
+              testID={`tool-result-disclosure-${index}`}
+              onPress={() => setExpanded(prev => !prev)}
+            >
+              <Text
+                style={[styles.collapsedHintText, styles.disclosureText]}
+                selectable
+                numberOfLines={1}
+              >
+                {singleLine || 'Tool result hidden (tap to expand).'}
+              </Text>
+              <View
+                style={[
+                  styles.collapseIconButton,
+                  styles.disclosureChevronButton,
+                ]}
+              >
+                <Icon
+                  name={expanded ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={theme.textSecondary}
+                />
+              </View>
+            </TouchableOpacity>
             {expanded && (
               <View style={styles.collapsibleContainerTool}>
-                <ScrollView style={styles.collapsibleScroll} nestedScrollEnabled>
-                  <Text style={styles.contentText} selectable>
-                    {content}
-                  </Text>
+                <ScrollView
+                  style={styles.collapsibleScroll}
+                  nestedScrollEnabled
+                  testID={`tool-result-scroll-${index}`}
+                >
+                  <View
+                    accessible
+                    accessibilityLabel={`tool-result-${index}`}
+                    testID={`tool-result-${index}`}
+                  >
+                    <Text style={styles.contentText} selectable>
+                      {content}
+                    </Text>
+                  </View>
                 </ScrollView>
               </View>
             )}
@@ -411,7 +393,9 @@ const ToolMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
 
         {footerParts.length > 0 && (
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>{footerParts.join('   ')}</Text>
+            <Text style={styles.footerText} selectable>
+              {footerParts.join('   ')}
+            </Text>
           </View>
         )}
       </View>
@@ -424,21 +408,15 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
   message,
   onAction,
   allowedActions,
-  isEditing,
-  editingInitialText,
-  editingText,
-  onChangeEditingText,
-  onSubmitEdit,
-  onCancelEdit,
   renderMode,
   footerElements,
   pluginActionDefs,
 }) => {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const [editHeight, setEditHeight] = useState(60);
   const [reasoningExpanded, setReasoningExpanded] = useState(false);
   const [toolCallsExpanded, setToolCallsExpanded] = useState(false);
+  const [webSourcesExpanded, setWebSourcesExpanded] = useState(false);
   const content = selectDisplayContent(message);
   const reasoning =
     typeof (message.metadata as any)?.reasoning === 'string'
@@ -448,6 +426,14 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
     if (!reasoning) return '';
     return toSingleLinePreview(reasoning);
   }, [reasoning]);
+  const citations = useMemo(
+    () => selectWebLinkEntries((message.metadata as any)?.url_citations),
+    [message.metadata],
+  );
+  const webSearchSources = useMemo(
+    () => selectWebLinkEntries((message.metadata as any)?.web_search_sources),
+    [message.metadata],
+  );
   const toolCalls = Array.isArray((message.metadata as any)?.tool_calls)
     ? (message.metadata as any).tool_calls
     : EMPTY_TOOL_CALLS;
@@ -457,67 +443,49 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
       if (typeof tc === 'object' && tc !== null) {
         const func = (tc as any).function || {};
         const name =
-          typeof func === 'object' && func !== null && typeof func.name === 'string'
+          typeof func === 'object' &&
+          func !== null &&
+          typeof func.name === 'string'
             ? func.name
             : typeof (tc as any).type === 'string'
-              ? (tc as any).type
-              : 'tool';
+            ? (tc as any).type
+            : 'tool';
         names.push(name);
       }
     }
     return names;
   }, [toolCalls]);
-  const distinctToolCallNames = useMemo(() => Array.from(new Set(toolCallNames)), [toolCallNames]);
+  const distinctToolCallNames = useMemo(
+    () => Array.from(new Set(toolCallNames)),
+    [toolCallNames],
+  );
   const role = 'assistant';
   const footerParts = useMemo(() => {
     const elements = footerElements || [];
     const parts: string[] = [];
-    elements.forEach((el) => {
+    elements.forEach(el => {
       if (!el || el.ui_type !== 'message_footer') return;
       const rawValue = extractByPath(message, el.data);
       const valueForTemplate = formatValueForElement(el, rawValue);
-      if (valueForTemplate === null || valueForTemplate === undefined || valueForTemplate === '') return;
+      if (
+        valueForTemplate === null ||
+        valueForTemplate === undefined ||
+        valueForTemplate === ''
+      )
+        return;
       const text = renderTemplate(el.template ?? '{{data}}', valueForTemplate);
       if (text) parts.push(text);
     });
     return parts;
   }, [footerElements, message]);
 
-  if (isEditing && onChangeEditingText && onSubmitEdit && onCancelEdit) {
-    return (
-      <View style={styles.row}>
-        <View style={[styles.bubble, styles.otherBubble]}>
-          <View style={styles.headerRow}>
-            <Text style={styles.headerText}>{`[${index}] Assistant`}</Text>
-          </View>
-          <MacTextView
-            style={[styles.editInput, { height: editHeight }]}
-            initialText={editingInitialText ?? editingText ?? ''}
-            autoGrow
-            minHeight={60}
-            maxHeight={140}
-            onHeightChange={setEditHeight}
-            onChangeText={onChangeEditingText}
-            onSubmit={(text) => onSubmitEdit(index, message, text)}
-          />
-          <View style={styles.editButtonsRow}>
-            <TouchableOpacity
-              style={[styles.editButton, styles.editButtonSecondary]}
-              onPress={onCancelEdit}
-            >
-              <Text style={styles.editButtonTextSecondary}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.editButton, styles.editButtonPrimary]}
-              onPress={() => onSubmitEdit(index, message, editingText ?? '')}
-            >
-              <Text style={styles.editButtonTextPrimary}>Save</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    );
-  }
+  const openWebLink = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      console.warn('Failed to open web link', error);
+    }
+  };
 
   return (
     <View style={styles.row}>
@@ -525,14 +493,14 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
         <View style={styles.headerRow}>
           <Text style={styles.headerText}>{`[${index}] Assistant`}</Text>
           <View style={styles.headerIconsRow}>
-	            {onAction ? (
-	              <PinnedMessageActionsBar
-	                role={role}
-	                onAction={(action) => onAction(action, index, message)}
-	                availableActions={allowedActions}
-	                extraActions={pluginActionDefs}
-	              />
-	            ) : null}
+            {onAction ? (
+              <PinnedMessageActionsBar
+                role={role}
+                onAction={action => onAction(action, index, message)}
+                availableActions={allowedActions}
+                extraActions={pluginActionDefs}
+              />
+            ) : null}
           </View>
         </View>
 
@@ -545,16 +513,24 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
           <TouchableOpacity
             style={styles.disclosureRow}
             activeOpacity={0.85}
-            onPress={() => setReasoningExpanded((prev) => !prev)}
+            testID={`assistant-reasoning-disclosure-${index}`}
+            onPress={() => setReasoningExpanded(prev => !prev)}
           >
             <Text
               style={[styles.collapsedHintText, styles.disclosureText]}
               selectable
               numberOfLines={1}
             >
-              {reasoningSingleLine ? `Reasoning: ${reasoningSingleLine}` : 'Reasoning'}
+              {reasoningSingleLine
+                ? `Reasoning: ${reasoningSingleLine}`
+                : 'Reasoning'}
             </Text>
-            <View style={[styles.collapseIconButton, styles.disclosureChevronButton]}>
+            <View
+              style={[
+                styles.collapseIconButton,
+                styles.disclosureChevronButton,
+              ]}
+            >
               <Icon
                 name={reasoningExpanded ? 'chevron-up' : 'chevron-down'}
                 size={14}
@@ -566,8 +542,16 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
 
         {reasoning && reasoningExpanded && (
           <View style={styles.collapsibleContainerReasoning}>
-            <ScrollView style={styles.collapsibleScroll} nestedScrollEnabled>
-              <View>
+            <ScrollView
+              style={styles.collapsibleScroll}
+              nestedScrollEnabled
+              testID={`assistant-reasoning-scroll-${index}`}
+            >
+              <View
+                accessible
+                accessibilityLabel={`assistant-reasoning-${index}`}
+                testID={`assistant-reasoning-${index}`}
+              >
                 <Text style={styles.reasoningText} selectable>
                   {reasoning}
                 </Text>
@@ -578,32 +562,128 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
 
         {content ? (
           renderMode === 'raw' ? (
-            <TextInput
-              style={[styles.contentText, styles.rawReadonlyInput]}
-              value={content}
-              editable={false}
-              multiline
-            />
+            <View
+              accessible
+              accessibilityLabel={`assistant-raw-message-${index}`}
+              testID={`assistant-raw-message-${index}`}
+            >
+              <Text
+                style={[styles.contentText, styles.rawReadonlyText]}
+                selectable
+              >
+                {content}
+              </Text>
+            </View>
           ) : (
             <MarkdownMessageContent text={content} variant="assistant" />
           )
         ) : null}
 
+        {citations.length > 0 && (
+          <View style={styles.linkSection}>
+            <Text style={styles.linkSectionLabel}>Citations</Text>
+            {citations.map((entry, citationIndex) => {
+              const label =
+                entry.title ||
+                entry.url ||
+                `Citation ${citationIndex + 1}`;
+              return (
+                <TouchableOpacity
+                  key={`${entry.url || label}-${citationIndex}`}
+                  style={styles.linkItem}
+                  onPress={() => entry.url && openWebLink(entry.url)}
+                  disabled={!entry.url}
+                  testID={`assistant-citation-${index}-${citationIndex}`}
+                >
+                  <Text style={styles.linkItemTitle}>{`${
+                    citationIndex + 1
+                  }. ${label}`}</Text>
+                  {entry.url ? (
+                    <Text style={styles.linkItemUrl}>{entry.url}</Text>
+                  ) : null}
+                  {entry.content ? (
+                    <Text style={styles.linkItemSnippet}>{entry.content}</Text>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {webSearchSources.length > 0 && (
+          <View style={styles.linkSection}>
+            <View style={styles.linkSectionToggle}>
+              <Text
+                style={styles.linkSectionLabel}
+              >{`Sources (${webSearchSources.length})`}</Text>
+              <TouchableOpacity
+                style={styles.collapseIconButton}
+                onPress={() => setWebSourcesExpanded(prev => !prev)}
+                testID={`assistant-web-sources-disclosure-${index}`}
+              >
+                <Icon
+                  name={webSourcesExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={theme.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {webSourcesExpanded ? (
+              webSearchSources.map((entry, sourceIndex) => {
+                const label =
+                  entry.title || entry.url || `Source ${sourceIndex + 1}`;
+                const snippet = entry.snippet || entry.content;
+                return (
+                  <TouchableOpacity
+                    key={`${entry.url || label}-${sourceIndex}`}
+                    style={styles.linkItem}
+                    onPress={() => entry.url && openWebLink(entry.url)}
+                    disabled={!entry.url}
+                    testID={`assistant-web-source-${index}-${sourceIndex}`}
+                  >
+                    <Text style={styles.linkItemTitle}>{`${
+                      sourceIndex + 1
+                    }. ${label}`}</Text>
+                    {entry.url ? (
+                      <Text style={styles.linkItemUrl}>{entry.url}</Text>
+                    ) : null}
+                    {snippet ? (
+                      <Text style={styles.linkItemSnippet}>{snippet}</Text>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })
+            ) : (
+              <Text style={styles.collapsedHintText}>
+                Consulted sources hidden (tap chevron to expand).
+              </Text>
+            )}
+          </View>
+        )}
+
         {toolCallNames.length > 0 && (
           <TouchableOpacity
             style={styles.disclosureRow}
             activeOpacity={0.85}
-            onPress={() => setToolCallsExpanded((prev) => !prev)}
+            testID={`assistant-tool-calls-disclosure-${index}`}
+            onPress={() => setToolCallsExpanded(prev => !prev)}
           >
             <Text
               style={[styles.collapsedHintText, styles.disclosureText]}
               selectable
               numberOfLines={1}
             >
-              {toolCallNames.length} tool call{toolCallNames.length !== 1 ? 's' : ''}:{' '}
+              {toolCallNames.length} tool call
+              {toolCallNames.length !== 1 ? 's' : ''}:{' '}
               {distinctToolCallNames.join(', ')}
             </Text>
-            <View style={[styles.collapseIconButton, styles.disclosureChevronButton]}>
+            <View
+              style={[
+                styles.collapseIconButton,
+                styles.disclosureChevronButton,
+              ]}
+            >
               <Icon
                 name={toolCallsExpanded ? 'chevron-up' : 'chevron-down'}
                 size={14}
@@ -615,21 +695,31 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
 
         {toolCallNames.length > 0 && toolCallsExpanded && (
           <View style={styles.collapsibleContainerTool}>
-            <ScrollView style={styles.collapsibleScroll} nestedScrollEnabled>
+            <ScrollView
+              style={styles.collapsibleScroll}
+              nestedScrollEnabled
+              testID={`assistant-tool-calls-scroll-${index}`}
+            >
               {toolCalls.map((tc: any, idx: number) => {
                 const func = tc.function || {};
                 const toolName =
-                  typeof func === 'object' && func !== null && typeof func.name === 'string'
+                  typeof func === 'object' &&
+                  func !== null &&
+                  typeof func.name === 'string'
                     ? func.name
                     : typeof tc.type === 'string'
-                      ? tc.type
-                      : 'tool';
+                    ? tc.type
+                    : 'tool';
                 const callId = tc.id || tc.tool_call_id;
 
-                const toolCallPreviews = Array.isArray((message.metadata as any)?.tool_call_previews)
+                const toolCallPreviews = Array.isArray(
+                  (message.metadata as any)?.tool_call_previews,
+                )
                   ? (message.metadata as any).tool_call_previews
                   : [];
-                const previewObj = toolCallPreviews.find((p: any) => p && p.id === callId);
+                const previewObj = toolCallPreviews.find(
+                  (p: any) => p && p.id === callId,
+                );
                 const preview = previewObj?.preview || '';
 
                 const displayText =
@@ -639,13 +729,17 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
                       ? func.arguments
                       : JSON.stringify(func.arguments, null, 2)
                     : typeof tc.arguments === 'string'
-                      ? tc.arguments
-                      : JSON.stringify(tc.arguments || {}, null, 2));
+                    ? tc.arguments
+                    : JSON.stringify(tc.arguments || {}, null, 2));
 
                 return (
                   <View key={callId || idx} style={styles.toolCallItem}>
                     <Text style={styles.toolCallName}>{toolName}</Text>
-                    <Text style={styles.toolCallArgs} selectable>
+                    <Text
+                      style={styles.toolCallArgs}
+                      selectable
+                      testID={`assistant-tool-call-${index}-${idx}`}
+                    >
                       {displayText}
                     </Text>
                   </View>
@@ -657,7 +751,9 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
 
         {footerParts.length > 0 && (
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>{footerParts.join('   ')}</Text>
+            <Text style={styles.footerText} selectable>
+              {footerParts.join('   ')}
+            </Text>
           </View>
         )}
       </View>
@@ -670,12 +766,6 @@ export const DesktopMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
   message,
   onAction,
   allowedActions,
-  isEditing,
-  editingInitialText,
-  editingText,
-  onChangeEditingText,
-  onSubmitEdit,
-  onCancelEdit,
   renderMode,
   footerElements,
   pluginActionDefs,
@@ -691,12 +781,6 @@ export const DesktopMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
         message={message}
         allowedActions={allowedActions}
         onAction={onAction}
-        isEditing={isEditing}
-        editingInitialText={editingInitialText}
-        editingText={editingText}
-        onChangeEditingText={onChangeEditingText}
-        onSubmitEdit={onSubmitEdit}
-        onCancelEdit={onCancelEdit}
         renderMode={renderMode}
         footerElements={footerElements}
         pluginActionDefs={pluginActionDefs}
@@ -710,12 +794,6 @@ export const DesktopMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
         message={message}
         allowedActions={allowedActions}
         onAction={onAction}
-        isEditing={isEditing}
-        editingInitialText={editingInitialText}
-        editingText={editingText}
-        onChangeEditingText={onChangeEditingText}
-        onSubmitEdit={onSubmitEdit}
-        onCancelEdit={onCancelEdit}
         renderMode={renderMode}
         footerElements={footerElements}
         pluginActionDefs={pluginActionDefs}
@@ -742,12 +820,6 @@ export const DesktopMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
         message={message}
         allowedActions={allowedActions}
         onAction={onAction}
-        isEditing={isEditing}
-        editingInitialText={editingInitialText}
-        editingText={editingText}
-        onChangeEditingText={onChangeEditingText}
-        onSubmitEdit={onSubmitEdit}
-        onCancelEdit={onCancelEdit}
         renderMode={renderMode}
         footerElements={footerElements}
         pluginActionDefs={pluginActionDefs}
@@ -805,6 +877,9 @@ const createStyles = (theme: Theme) =>
       lineHeight: theme.typography.lineHeight.small,
       color: theme.textSecondary,
     },
+    userHeaderText: {
+      color: theme.bubbleUserText,
+    },
     systemText: {
       fontSize: theme.typography.fontSize.message,
       lineHeight: theme.typography.lineHeight.message,
@@ -844,7 +919,7 @@ const createStyles = (theme: Theme) =>
       fontFamily: Platform.OS === 'macos' ? 'Menlo' : 'Courier',
     },
     userContentText: {
-      color: theme.text,
+      color: theme.bubbleUserText,
     },
     collapseIconButton: {
       paddingHorizontal: 4,
@@ -896,6 +971,56 @@ const createStyles = (theme: Theme) =>
       color: theme.textSecondary,
       fontFamily: Platform.OS === 'macos' ? 'Menlo' : 'Courier',
     },
+    userFooterText: {
+      color: theme.bubbleUserText,
+    },
+    linkSection: {
+      marginTop: 8,
+      paddingTop: 6,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    linkSectionToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 2,
+      paddingVertical: 2,
+    },
+    linkSectionLabel: {
+      fontSize: theme.typography.fontSize.tiny,
+      lineHeight: theme.typography.lineHeight.tiny,
+      color: theme.textSecondary,
+      fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    linkItem: {
+      marginTop: 6,
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+      borderRadius: 6,
+      backgroundColor: theme.bubbleToolBg,
+    },
+    linkItemTitle: {
+      fontSize: theme.typography.fontSize.secondary,
+      lineHeight: theme.typography.lineHeight.secondary,
+      color: theme.text,
+      fontWeight: '600',
+    },
+    linkItemUrl: {
+      marginTop: 2,
+      fontSize: theme.typography.fontSize.tiny,
+      lineHeight: theme.typography.lineHeight.tiny,
+      color: theme.primary,
+      textDecorationLine: 'underline',
+    },
+    linkItemSnippet: {
+      marginTop: 4,
+      fontSize: theme.typography.fontSize.tiny,
+      lineHeight: theme.typography.lineHeight.tiny,
+      color: theme.textSecondary,
+    },
     editInput: {
       marginTop: 4,
       minHeight: 60,
@@ -943,10 +1068,8 @@ const createStyles = (theme: Theme) =>
       lineHeight: theme.typography.lineHeight.normal,
       fontWeight: '600',
     },
-    rawReadonlyInput: {
+    rawReadonlyText: {
       marginTop: 2,
-      padding: 0,
-      color: theme.text,
     },
   });
 

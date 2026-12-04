@@ -29,7 +29,6 @@ using namespace facebook::react;
 @end
 
 @interface CLCMacBackingTextView : NSTextView
-
 @end
 
 @implementation CLCMacBackingTextView
@@ -66,6 +65,7 @@ using namespace facebook::react;
 @property(nonatomic, copy) NSString *initialText;
 @property(nonatomic, copy) NSString *placeholder;
 @property(nonatomic, assign, getter=isEditable) BOOL editable;
+@property(nonatomic, assign) BOOL submitOnEnter;
 @property(nonatomic, assign) BOOL autoGrow;
 @property(nonatomic, assign) CGFloat maxHeight;
 @property(nonatomic, strong) NSColor *textColor;
@@ -177,6 +177,7 @@ using namespace facebook::react;
   self.initialText = @"";
   self.placeholder = @"";
   self.editable = YES;
+  self.submitOnEnter = YES;
   self.autoGrow = NO;
   self.maxHeight = 0;
   self.textColor = [NSColor labelColor];
@@ -469,7 +470,6 @@ using namespace facebook::react;
       _textView.frame = frame;
     }
   }
-
   if (fabs(height - _lastContentHeight) < 0.5) {
     return;
   }
@@ -542,7 +542,7 @@ using namespace facebook::react;
       commandSelector == @selector(insertNewlineIgnoringFieldEditor:)) {
     NSEvent *event = [NSApp currentEvent];
     BOOL shift = (event.modifierFlags & NSEventModifierFlagShift) != 0;
-    if (!shift) {
+    if (self.submitOnEnter && !shift) {
       if (self.onSubmitText) {
         self.onSubmitText(_textView.string ?: @"");
       }
@@ -622,6 +622,7 @@ using namespace facebook::react;
   _macTextViewContentView.initialText = RCTNSStringFromString(newProps.initialText);
   _macTextViewContentView.placeholder = RCTNSStringFromString(newProps.placeholder);
   _macTextViewContentView.editable = newProps.editable;
+  _macTextViewContentView.submitOnEnter = newProps.submitOnEnter;
   _macTextViewContentView.autoGrow = newProps.autoGrow;
   _macTextViewContentView.maxHeight = newProps.maxHeight;
   _macTextViewContentView.textColor = RCTUIColorFromSharedColor(newProps.textColor);

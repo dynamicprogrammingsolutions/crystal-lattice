@@ -18,8 +18,8 @@ replaceable hosted contracts.
 - [ ] **P1** — Manage-subscription, logout, and account-deletion UX is
   platform-correct.
 - [ ] **P1** — Direct and self-hosted connections remain available without a
-  subscription, while hosted access requires current login, entitlement,
-  policy, and E2EE.
+  subscription, while commercial hosted access requires current login,
+  entitlement, policy, and E2EE.
 
 ### Non-functional requirements
 
@@ -32,7 +32,26 @@ Depends On:
 
 - `tasks/20260821-modular-bridge-access-platform/080-authentik-client-identity-and-account-linking-contracts.md`
 - `tasks/20260821-modular-bridge-access-platform/140-hosted-access-grant-enforcement.md`
+- `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
 - Production store/control-plane contracts supplied through the public API
+
+## Revised ownership clarification — November 12, 2026
+
+The requirement checklist remains intact. Bridge-specific global mobile login,
+Apple/Google hosted acceptance, secure bridge credentials, and bridge-account
+switch/logout are owned by
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+and should be credited here only after evidence exists. Canonical account
+linking and provider-independent account semantics remain owned by 080.
+
+This task owns purchase, restore, subscription management, paywall and
+associated account-deletion presentation. It stays pending; scope approval is
+not delivery. The invited-user release does not wait for this purchase
+implementation. Public commercial trial presentation remains gated by 230.
+
+Commercial E2EE and production-metering acceptance remains gated by 170 after
+base grant enforcement in 140. The invited-user release uses HTTPS/WSS and
+direct authenticated account isolation without a challenge/allowance policy.
 
 ## Required reading
 
@@ -45,10 +64,11 @@ Depends On:
 
 Status: Draft
 
-Add account and subscription screens/services behind public interfaces, then
-connect native StoreKit/Play Billing purchase results to server-side
-verification. Keep hosted paywall behavior separate from free direct and
-self-hosted connection choices.
+Reuse bridge-specific global login from 175 and canonical account/linking
+contracts from 080. Add subscription screens/services behind public interfaces
+and connect native StoreKit/Play Billing results to server verification. Keep
+commercial paywall behavior separate from the invited-user authenticated
+release and direct/self-hosted choices.
 
 ### Implementation decisions and open questions
 
@@ -65,8 +85,9 @@ self-hosted connection choices.
 
 ### Task checklist
 
-- [ ] Add account/session service and screens.
-- [ ] Add Apple/Google login/linking UX.
+- [ ] Verify and credit global bridge login and Apple/Google hosted UX from
+  175.
+- [ ] Verify and credit canonical account/linking behavior from 080.
 - [ ] Add StoreKit and Play Billing clients.
 - [ ] Add purchase association, verification, restore, and refresh.
 - [ ] Add subscription/paywall/status/management UI.

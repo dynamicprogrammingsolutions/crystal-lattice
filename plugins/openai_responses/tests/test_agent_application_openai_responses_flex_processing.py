@@ -97,7 +97,7 @@ def test_openai_flex_processing_ui_schema_surfaces_session_settings(
         if el.get("plugin") == "openai_responses_fast_mode"
     ]
     fast_keys = {el.get("key") for el in fast_elements if el.get("ui_type") == "config"}
-    assert fast_keys == {"enable_fast_mode"}
+    assert fast_keys == {"fast_mode_tier"}
 
 
 def test_openai_flex_processing_defaults_stream_recovery_to_early_only() -> None:
@@ -114,11 +114,15 @@ def test_openai_flex_processing_defaults_stream_recovery_to_early_only() -> None
     assert request["stream_recovery_retries"] == 3
 
 
-def test_openai_fast_mode_injects_priority_for_both_auth_modes() -> None:
+def test_openai_fast_mode_injects_auth_mode_dependent_tier_for_both_auth_modes() -> (
+    None
+):
+    """The official API gets the current ``fast`` name; the ChatGPT backend
+    only accepts the legacy ``priority`` name."""
     ext = OpenAIResponsesFastModeExtension()
 
     chatgpt_config = {
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
         "auth_mode": "auto",
         "_openai_responses_effective_auth_mode": "chatgpt",
     }
@@ -133,7 +137,7 @@ def test_openai_fast_mode_injects_priority_for_both_auth_modes() -> None:
     assert chatgpt_updated["request"]["payload"]["service_tier"] == "priority"
 
     api_config = {
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
         "auth_mode": "api",
         "_openai_responses_effective_auth_mode": "api",
     }
@@ -145,4 +149,4 @@ def test_openai_fast_mode_injects_priority_for_both_auth_modes() -> None:
         },
     )
     _native, api_updated = ext.initialize_request([], api_state)
-    assert api_updated["request"]["payload"]["service_tier"] == "priority"
+    assert api_updated["request"]["payload"]["service_tier"] == "fast"

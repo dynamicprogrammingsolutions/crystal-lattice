@@ -1,3 +1,5 @@
+import type { ActionDialog } from '../sessions/sessionListContracts';
+
 export interface ActionInputParam {
   type?: string;
   required?: boolean;
@@ -27,6 +29,11 @@ export interface ActionUiElement {
   fixed_params?: Record<string, any>;
   param_map?: Record<string, string>;
   dialog?: any;
+  client_input?: {
+    kind: string;
+    input_name: string;
+    [k: string]: any;
+  };
   metadata?: Record<string, any>;
   [k: string]: any;
 }
@@ -80,7 +87,17 @@ export interface ActionDisplayRunActionAction {
   action_owner?: string;
   fixed_params?: Record<string, unknown>;
   param_map?: Record<string, string>;
+  dialog?: ActionDialog;
   preserve_display?: boolean;
+}
+
+export interface ActionDisplayInvokeUiElementAction {
+  kind: 'invoke_ui_element';
+  id: string;
+  label: string;
+  plugin: string;
+  element_id: string;
+  ui_type: string;
 }
 
 export interface ActionDisplayDismissAction {
@@ -106,6 +123,7 @@ export type ActionDisplayFollowupAction =
   | ActionDisplayOpenUrlAction
   | ActionDisplayCopyTextAction
   | ActionDisplayRunActionAction
+  | ActionDisplayInvokeUiElementAction
   | ActionDisplayDismissAction
   | ActionDisplayDownloadAttachmentAssetAction;
 

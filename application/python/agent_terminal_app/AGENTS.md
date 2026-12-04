@@ -77,10 +77,10 @@ to the core engine, not changing core algorithms.
     reasoning/tool traces, etc.).
   - Any changes should preserve readability in a plain terminal.
 
-- `sessions/`
-  - On-disk session files used by this app. Tests may create temporary files
-    here; do not commit new static session files unless a test explicitly
-    needs them.
+- Session files use the active session root. The default is
+  `./.crystal/sessions`; `--sessions-dir` may override it. Tests may create
+  temporary session files; do not commit them unless a test explicitly needs
+  them.
 
 ---
 
@@ -123,9 +123,12 @@ mobile integration unless explicitly updating the mobile app at the same time.
 
 ### 3.3. Bonjour & bridge options
 
-- Bonjour and bridge features are configured **only via CLI flags** to
-  `python -m agent_terminal_app` (which map to environment variables). Do not
-  introduce other ad-hoc configuration mechanisms in this package.
+- Bonjour and bridge activation is configured through CLI flags to
+  `python -m agent_terminal_app`; advanced bridge transport settings may come
+  from the documented `application.bridge` configuration object. The CLI
+  passes explicit process-local runtime configuration to the server. Do not
+  use ambient environment variables to activate or configure these internally
+  hosted integrations.
 - The effective contract for mobile clients is:
   - Bonjour service type: `_http._tcp.local.` with `path=/` and a human
     readable service name.
@@ -185,8 +188,8 @@ When extending or changing behavior that affects the mobile app:
     needed).
 
 - Document new mobile-related endpoints and flows in
-  `application/python/README.md` or a dedicated doc file alongside
-  `server_endpoints_parity.md`.
+  `application/python/README.md` or a focused page under
+  `application/python/docs/`.
 
 If in doubt about where to put something, prefer:
 

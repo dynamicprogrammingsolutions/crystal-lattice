@@ -29,22 +29,27 @@ support SLA or a fixed compatibility window at this stage.
 
 ### 1. Install The Terminal/Server App
 
-On macOS, Linux, or Git Bash on Windows, install the bundled CLI:
+On macOS or Linux:
 
 ```bash
 curl -fsSL https://download.crystallattice.dev/crystal-lattice-cli/install.sh | bash
 ```
 
-The installer places `crystal-lattice` in an existing suitable writable
-directory already on your `PATH`, preferring an existing installation,
-`~/.local/bin`, or `~/bin`. If no suitable directory is available, it stops
-with instructions for setting `BIN_DIR` instead of installing an undiscoverable
-command.
+On Windows x64 or ARM64, run from PowerShell:
+
+```powershell
+irm https://download.crystallattice.dev/crystal-lattice-cli/install.ps1 | iex
+```
+
+Both installers include Python and verify that `crystal-lattice` is available
+by name. No provider credentials are required for startup.
 
 The Python packages are not currently published to PyPI. For development from
 a source checkout, use the editable-install instructions later in this README.
 
-More installation details are in [application/python/README.md](application/python/README.md).
+For PATH behavior, review-first installation, manual archives, updates, and
+removal, see the
+[installation guide](application/python/docs/installation.md).
 
 ### 2. Start The Server And Terminal
 
@@ -214,6 +219,8 @@ smoke-test flows.
 
 ### Bridge
 
+For an invited-user deployment, set the OIDC issuer, audience, client ID and pairing policy before running `up.sh`. Without access settings the bridge accepts unrestricted server registration. See the [bridge access examples](bridge-elixir/deploy/aws-ec2/README.md#choose-who-may-connect).
+
 Deploy only the external bridge:
 
 ```bash
@@ -377,7 +384,6 @@ pyright
 
 Contributor references:
 
-- [ARCHITECTURE.md](ARCHITECTURE.md)
 - [Application and terminal feature development](application/python/docs/development/terminal-and-http-features.md)
 - [Core Python documentation](core/python/docs/index.md)
 - [Core SDK guide](core/python/docs/core-sdk.md)
@@ -539,7 +545,7 @@ Key docs:
 - [Application events](core/python/docs/events.md)
 - [plugins/docs/index.md](plugins/docs/index.md)
 - [plugins/docs/overview.md](plugins/docs/overview.md) - general plugin-system overview
-- [docs/reference/agent_core](docs/reference/agent_core)
+- [Generated AgentCore reference](https://docs.crystallattice.dev/packages/core-python/reference/core/)
 - [application/python/README.md](application/python/README.md)
 - [mobile/crystal-lattice-control-rn/README.md](mobile/crystal-lattice-control-rn/README.md)
 - [bridge-elixir/README.md](bridge-elixir/README.md)
@@ -551,8 +557,8 @@ python docs_site/scripts/prepare_mkdocs_site.py
 (cd docs_site && mkdocs build)
 ```
 
-See [docs_site/README.md](docs_site/README.md) for the full build, generated
-reference snapshot, and deployment workflow.
+See [docs_site/README.md](docs_site/README.md) for reference-source ownership,
+the full build, and the deployment workflow.
 
 When changing examples:
 
@@ -578,7 +584,7 @@ python scripts/generate_examples_md.py
 ## Status And Version
 
 - Core package: `agent-core` 0.3.0
-- Terminal CLI package: `crystal-lattice-cli` 0.1.4 (`crystal-lattice` command)
+- Terminal CLI package: `crystal-lattice-cli` 0.2.4 (`crystal-lattice` command)
 
 See `core/python/pyproject.toml`, `application/python/pyproject.toml`, and the
 source files for the most up-to-date behavior.

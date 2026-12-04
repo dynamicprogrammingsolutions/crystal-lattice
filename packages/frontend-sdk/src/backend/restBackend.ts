@@ -7,6 +7,11 @@ import type {
 } from '../types/plugins';
 import type { IndexedMessage } from '../types/messages';
 import type { SessionSummary } from '../types/sessions';
+import type { AgentDescriptor } from '../types/agents';
+import {
+  normalizeAgentPluginEntries,
+  type AgentPluginEntry,
+} from '../types/agentPlugins';
 import type { ConfigSchemaEntry, UiSchemaElement } from '../types/uiSchema';
 import type { SessionPluginEntry } from '../types/sessionPlugins';
 import type { ApplicationNotification } from '../types/applicationNotifications';
@@ -18,6 +23,12 @@ import {
   normalizeSessionRequestStatusSnapshot,
   type SessionRequestStatusSnapshot,
 } from '../types/sessionRequestStatus';
+import type {
+  MessageDataQueryParams,
+  MessageDataQueryResult,
+  SessionDataQueryParams,
+  SessionDataQueryResult,
+} from '../types/sessionDataQuery';
 import type {
   AgentBackend,
   BackendCapabilities,
@@ -31,14 +42,52 @@ import { emitServerSettingsInvalidated } from '../serverSettings/serverSettingsI
 const HEAVY_REQUEST_TIMEOUT_MS = 120_000;
 
 function buildQuery(
-  params: Record<string, string | number | boolean | undefined>,
+  params: Record<
+    string,
+    | string
+    | number
+    | boolean
+    | readonly (string | number | boolean)[]
+    | undefined
+  >,
 ): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined) continue;
-    parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+    const values = Array.isArray(value) ? value : [value];
+    for (const item of values) {
+      parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(item))}`);
+    }
   }
   return parts.length > 0 ? `?${parts.join('&')}` : '';
+}
+
+function csvFilterValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return 'any';
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => {
+        const rendered = String(item);
+        return /[",\r\n]/.test(rendered)
+          ? `"${rendered.replace(/"/g, '""')}"`
+          : rendered;
+      })
+      .join(',');
+  }
+  return String(value);
+}
+
+function filterAssignments(
+  filters: Readonly<Record<string, unknown>> | undefined,
+): string[] | undefined {
+  if (!filters) {
+    return undefined;
+  }
+  return Object.entries(filters).map(
+    ([filterId, value]) => `${filterId}=${csvFilterValue(value)}`,
+  );
 }
 
 export class RestAgentBackend implements AgentBackend {
@@ -125,6 +174,51 @@ export class RestAgentBackend implements AgentBackend {
     return agents.filter((a) => typeof a === 'string');
   }
 
+  async listAgentDescriptors(): Promise<AgentDescriptor[]> {
+    const resp = await this.transport.request<{
+      agents?: unknown;
+      agent_descriptors?: unknown;
+    }>({
+      method: 'GET',
+      path: '/agents',
+    });
+    const raw = Array.isArray(resp.data?.agent_descriptors)
+      ? resp.data.agent_descriptors
+      : [];
+    return raw.flatMap((value) => {
+      if (!value || typeof value !== 'object') return [];
+      const candidate = value as Record<string, unknown>;
+      const id = typeof candidate.id === 'string' ? candidate.id.trim() : '';
+      if (!id) return [];
+      const title =
+        typeof candidate.title === 'string' && candidate.title.trim()
+          ? candidate.title.trim()
+          : id;
+      const description =
+        typeof candidate.description === 'string'
+          ? candidate.description.trim()
+          : '';
+      const order =
+        typeof candidate.order === 'number' && Number.isFinite(candidate.order)
+          ? candidate.order
+          : 0;
+      return [{ id, title, description, order }];
+    });
+  }
+
+  async listAgentPlugins(agentId: string): Promise<AgentPluginEntry[]> {
+    const path = `/agents/${encodeURIComponent(agentId)}/plugins`;
+    const resp = await this.transport.request<{
+      plugins?: unknown;
+    }>({
+      method: 'GET',
+      path,
+    });
+    return normalizeAgentPluginEntries(
+      Array.isArray(resp.data?.plugins) ? resp.data.plugins : [],
+    );
+  }
+
   async createSession(params: {
     agentId?: string;
     systemMessage?: string;
@@ -156,6 +250,23 @@ export class RestAgentBackend implements AgentBackend {
     });
     const sessions = Array.isArray(resp.data?.sessions) ? resp.data.sessions : [];
     return sessions;
+  }
+
+  async querySessions(
+    params: SessionDataQueryParams = {},
+  ): Promise<SessionDataQueryResult> {
+    const query = buildQuery({
+      limit: params.limit,
+      apply_filter_defaults: params.applyFilterDefaults,
+      filter: filterAssignments(params.filters),
+      include: params.include,
+      exclude: params.exclude,
+    });
+    const resp = await this.transport.request<SessionDataQueryResult>({
+      method: 'GET',
+      path: `/sessions${query}`,
+    });
+    return resp.data;
   }
 
   async getSessionSummary(sessionId: string): Promise<SessionSummary> {
@@ -207,6 +318,24 @@ export class RestAgentBackend implements AgentBackend {
       readonly: resp.data?.readonly === true,
       snapshotId: typeof resp.data?.snapshot_id === 'string' ? resp.data.snapshot_id : null,
     };
+  }
+
+  async queryMessages(
+    sessionId: string,
+    params: MessageDataQueryParams = {},
+  ): Promise<MessageDataQueryResult> {
+    const query = buildQuery({
+      start: params.start,
+      end: params.end,
+      include: params.include,
+      exclude: params.exclude,
+    });
+    const path = `/sessions/${encodeURIComponent(sessionId)}/messages${query}`;
+    const resp = await this.transport.request<MessageDataQueryResult>({
+      method: 'GET',
+      path,
+    });
+    return resp.data;
   }
 
   async listSessionSnapshots(sessionId: string): Promise<SessionSnapshotSummary[]> {
@@ -836,5 +965,28 @@ export class RestAgentBackend implements AgentBackend {
       `/sessions/${encodeURIComponent(params.sessionId)}/actions`,
       params,
     );
+  }
+
+  async executeSessionActionCallback(params: {
+    sessionId: string;
+    pluginId?: string;
+    callbackElementId: string;
+    redirectUrl: string;
+  }): Promise<ExecuteActionResponse> {
+    const payload: Record<string, any> = {
+      redirect_url: params.redirectUrl,
+    };
+    if (typeof params.pluginId === 'string' && params.pluginId) {
+      payload.plugin = params.pluginId;
+    }
+    const response = await this.transport.request<ExecuteActionResponse>({
+      method: 'POST',
+      path:
+        `/sessions/${encodeURIComponent(params.sessionId)}` +
+        `/action-callbacks/${encodeURIComponent(params.callbackElementId)}`,
+      body: payload,
+      timeoutMs: HEAVY_REQUEST_TIMEOUT_MS,
+    });
+    return this.handleExecuteActionResponse(response.data);
   }
 }

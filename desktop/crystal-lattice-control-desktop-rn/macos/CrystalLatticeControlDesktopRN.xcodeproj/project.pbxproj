@@ -23,7 +23,10 @@
 		8D1000510000000000000001 /* ConnectionsPanelUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1000520000000000000001 /* ConnectionsPanelUITests.swift */; };
 		8D1000610000000000000001 /* ActionDisplayWindowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1000620000000000000001 /* ActionDisplayWindowUITests.swift */; };
 		8D1000710000000000000001 /* HumanTimeTelemetryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1000720000000000000001 /* HumanTimeTelemetryUITests.swift */; };
+		8D1000810000000000000001 /* ChatOperationsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1000820000000000000001 /* ChatOperationsUITests.swift */; };
+		8D1000910000000000000001 /* BrowserAuthNativeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1000920000000000000001 /* BrowserAuthNativeUITests.swift */; };
 		9A6C6A4F88C14999A6E50C11 /* DesktopWindowManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = 9A6C6A4E88C14999A6E50C11 /* DesktopWindowManager.mm */; };
+		A4B5C6D7E8F9012345678901 /* CrystalLatticeDesktopBrowserAuth.mm in Sources */ = {isa = PBXBuildFile; fileRef = A4B5C6D7E8F9012345678902 /* CrystalLatticeDesktopBrowserAuth.mm */; };
 		B1C2D3E4F5A60718293A4B6C /* MacCheckboxManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B5C /* MacCheckboxManager.mm */; };
 		B1C2D3E4F5A60718293A4B6D /* MacSelectManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B5D /* MacSelectManager.mm */; };
 		B1C2D3E4F5A60718293A4B6F /* MacScrollViewMetrics.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B5F /* MacScrollViewMetrics.mm */; };
@@ -42,7 +45,7 @@
 
 /* Begin PBXFileReference section */
 		13B07F961A680F5B00A75B9A /* CrystalLatticeControlDesktopRN.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CrystalLatticeControlDesktopRN.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		514201492437B4B30078DB4F /* CrystalLatticeControlDesktopRN.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CrystalLatticeControlDesktopRN.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		514201492437B4B30078DB4F /* Crystal Lattice Desktop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Crystal Lattice Desktop.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5142014B2437B4B30078DB4F /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
 		5142014C2437B4B30078DB4F /* AppDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AppDelegate.mm; sourceTree = "<group>"; };
 		514201512437B4B40078DB4F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -60,8 +63,11 @@
 		8D1000520000000000000001 /* ConnectionsPanelUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsPanelUITests.swift; sourceTree = "<group>"; };
 		8D1000620000000000000001 /* ActionDisplayWindowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionDisplayWindowUITests.swift; sourceTree = "<group>"; };
 		8D1000720000000000000001 /* HumanTimeTelemetryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HumanTimeTelemetryUITests.swift; sourceTree = "<group>"; };
+		8D1000820000000000000001 /* ChatOperationsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatOperationsUITests.swift; sourceTree = "<group>"; };
+		8D1000920000000000000001 /* BrowserAuthNativeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserAuthNativeUITests.swift; sourceTree = "<group>"; };
 		9A6C6A4D88C14999A6E50C11 /* DesktopWindowManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DesktopWindowManager.h; sourceTree = "<group>"; };
 		9A6C6A4E88C14999A6E50C11 /* DesktopWindowManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = DesktopWindowManager.mm; sourceTree = "<group>"; };
+		A4B5C6D7E8F9012345678902 /* CrystalLatticeDesktopBrowserAuth.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CrystalLatticeDesktopBrowserAuth.mm; sourceTree = "<group>"; };
 		AB85723B3B404E1E97A72B48 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
 		B1C2D3E4F5A60718293A4B5C /* MacCheckboxManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MacCheckboxManager.mm; sourceTree = "<group>"; };
 		B1C2D3E4F5A60718293A4B5D /* MacSelectManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MacSelectManager.mm; sourceTree = "<group>"; };
@@ -115,6 +121,7 @@
 				5142014C2437B4B30078DB4F /* AppDelegate.mm */,
 				9A6C6A4D88C14999A6E50C11 /* DesktopWindowManager.h */,
 				9A6C6A4E88C14999A6E50C11 /* DesktopWindowManager.mm */,
+				A4B5C6D7E8F9012345678902 /* CrystalLatticeDesktopBrowserAuth.mm */,
 				B1C2D3E4F5A60718293A4B60 /* MacAttachmentPicker.mm */,
 				B1C2D3E4F5A60718293A4B5C /* MacCheckboxManager.mm */,
 				B1C2D3E4F5A60718293A4B5D /* MacSelectManager.mm */,
@@ -156,7 +163,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07F961A680F5B00A75B9A /* CrystalLatticeControlDesktopRN.app */,
-				514201492437B4B30078DB4F /* CrystalLatticeControlDesktopRN.app */,
+				514201492437B4B30078DB4F /* Crystal Lattice Desktop.app */,
 				8D1000030000000000000001 /* CrystalLatticeControlDesktopRN-macOSUITests.xctest */,
 			);
 			name = Products;
@@ -173,6 +180,8 @@
 				8D1000520000000000000001 /* ConnectionsPanelUITests.swift */,
 				8D1000620000000000000001 /* ActionDisplayWindowUITests.swift */,
 				8D1000720000000000000001 /* HumanTimeTelemetryUITests.swift */,
+				8D1000820000000000000001 /* ChatOperationsUITests.swift */,
+				8D1000920000000000000001 /* BrowserAuthNativeUITests.swift */,
 			);
 			path = "CrystalLatticeControlDesktopRN-macOSUITests";
 			sourceTree = "<group>";
@@ -225,7 +234,7 @@
 			);
 			name = "CrystalLatticeControlDesktopRN-macOS";
 			productName = CrystalLatticeControlDesktopRN;
-			productReference = 514201492437B4B30078DB4F /* CrystalLatticeControlDesktopRN.app */;
+			productReference = 514201492437B4B30078DB4F /* Crystal Lattice Desktop.app */;
 			productType = "com.apple.product-type.application";
 		};
 		8D10000A0000000000000001 /* CrystalLatticeControlDesktopRN-macOSUITests */ = {
@@ -332,7 +341,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "export NODE_BINARY=\"/Users/ferenci84/.nvm/versions/node/v20.19.5/bin/node\"\n../node_modules/react-native-macos/scripts/react-native-xcode.sh\n";
+			shellScript = "ENV_PATH=\"$SRCROOT/.xcode.env\"\nif [ -f \"$ENV_PATH\" ]; then\n  . \"$ENV_PATH\"\nfi\nif [ -f \"$ENV_PATH.local\" ]; then\n  . \"$ENV_PATH.local\"\nfi\nif [ -z \"${NODE_BINARY:-}\" ]; then\n  NODE_BINARY=\"$(command -v node || true)\"\nfi\nif [ -z \"${NODE_BINARY}\" ]; then\n  echo \"error: Node.js was not found. Install the version in the repository .nvmrc or set NODE_BINARY in macos/.xcode.env.local.\" >&2\n  exit 1\nfi\nexport NODE_BINARY\n../node_modules/react-native-macos/scripts/react-native-xcode.sh\n";
 		};
 		038EBB609777869271167CC2 /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -418,7 +427,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "export NODE_BINARY=\"/Users/ferenci84/.nvm/versions/node/v20.19.5/bin/node\"\n../node_modules/react-native-macos/scripts/react-native-xcode.sh\n";
+			shellScript = "ENV_PATH=\"$SRCROOT/.xcode.env\"\nif [ -f \"$ENV_PATH\" ]; then\n  . \"$ENV_PATH\"\nfi\nif [ -f \"$ENV_PATH.local\" ]; then\n  . \"$ENV_PATH.local\"\nfi\nif [ -z \"${NODE_BINARY:-}\" ]; then\n  NODE_BINARY=\"$(command -v node || true)\"\nfi\nif [ -z \"${NODE_BINARY}\" ]; then\n  echo \"error: Node.js was not found. Install the version in the repository .nvmrc or set NODE_BINARY in macos/.xcode.env.local.\" >&2\n  exit 1\nfi\nexport NODE_BINARY\n../node_modules/react-native-macos/scripts/react-native-xcode.sh\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -437,6 +446,7 @@
 				514201582437B4B40078DB4F /* main.m in Sources */,
 				5142014D2437B4B30078DB4F /* AppDelegate.mm in Sources */,
 				9A6C6A4F88C14999A6E50C11 /* DesktopWindowManager.mm in Sources */,
+				A4B5C6D7E8F9012345678901 /* CrystalLatticeDesktopBrowserAuth.mm in Sources */,
 				B1C2D3E4F5A60718293A4B6C /* MacCheckboxManager.mm in Sources */,
 				B1C2D3E4F5A60718293A4B70 /* MacAttachmentPicker.mm in Sources */,
 				B1C2D3E4F5A60718293A4B6D /* MacSelectManager.mm in Sources */,
@@ -456,6 +466,8 @@
 				8D1000510000000000000001 /* ConnectionsPanelUITests.swift in Sources */,
 				8D1000610000000000000001 /* ActionDisplayWindowUITests.swift in Sources */,
 				8D1000710000000000000001 /* HumanTimeTelemetryUITests.swift in Sources */,
+				8D1000810000000000000001 /* ChatOperationsUITests.swift in Sources */,
+				8D1000910000000000000001 /* BrowserAuthNativeUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -539,17 +551,20 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "CrystalLatticeControlDesktopRN-macos/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.4;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.9.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.$(PRODUCT_NAME:rfc1034identifier)";
-				PRODUCT_NAME = CrystalLatticeControlDesktopRN;
+				CLC_APP_BUNDLE_IDENTIFIER = com.dynamicprogrammingsolutions.crystallatticecontrol.macos;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLC_APP_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "Crystal Lattice Desktop";
 				SDKROOT = macosx;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Debug;
 		};
@@ -559,23 +574,27 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_IDENTITY = "Developer ID Application";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 73Q43R2PD4;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "CrystalLatticeControlDesktopRN-macos/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.4;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.9.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.$(PRODUCT_NAME:rfc1034identifier)";
-				PRODUCT_NAME = CrystalLatticeControlDesktopRN;
+				CLC_APP_BUNDLE_IDENTIFIER = com.dynamicprogrammingsolutions.crystallatticecontrol.macos;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLC_APP_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "Crystal Lattice Desktop";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
+				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
 		};
@@ -706,7 +725,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "CrystalLatticeControlDesktopRN-macOSUITests";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.4;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.CrystalLatticeControlDesktopRN-macOSUITests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
@@ -728,7 +747,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "CrystalLatticeControlDesktopRN-macOSUITests";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 12.4;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.CrystalLatticeControlDesktopRN-macOSUITests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;

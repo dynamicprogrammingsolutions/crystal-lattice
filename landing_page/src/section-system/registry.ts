@@ -7,6 +7,9 @@ import { ctaSection } from "../sections/cta";
 import { actionGuideSection } from "../sections/actionGuide";
 import { featureMatrixSection } from "../sections/featureMatrix";
 import { featureShowcaseSection } from "../sections/featureShowcase";
+import { productWalkthroughSection } from "../sections/productWalkthrough";
+import { productOverviewSection } from "../sections/productOverview";
+import { gettingStartedSection } from "../sections/gettingStarted";
 import { featureCodeShowcaseSection } from "../sections/featureCodeShowcase";
 import { screenshotGallerySection } from "../sections/screenshotGallery";
 import { promptBlockSection } from "../sections/promptBlock";
@@ -25,6 +28,9 @@ export const sectionDefinitions: SectionDefinition[] = [
   actionGuideSection,
   featureMatrixSection,
   featureShowcaseSection,
+  productWalkthroughSection,
+  productOverviewSection,
+  gettingStartedSection,
   featureCodeShowcaseSection,
   screenshotGallerySection,
   promptBlockSection,

@@ -28,6 +28,7 @@ export interface PanelModalFrameProps {
   statusTone?: PanelModalStatusTone;
   showSpinner?: boolean;
   scroll?: boolean;
+  keyboardAvoiding?: boolean;
   scrollTestID?: string;
   contentStyle?: StyleProp<ViewStyle>;
   bodyStyle?: StyleProp<ViewStyle>;
@@ -47,6 +48,7 @@ const PanelModalFrame: React.FC<PanelModalFrameProps> = ({
   statusTone = "idle",
   showSpinner = false,
   scroll = false,
+  keyboardAvoiding = false,
   scrollTestID,
   contentStyle,
   bodyStyle,
@@ -62,6 +64,7 @@ const PanelModalFrame: React.FC<PanelModalFrameProps> = ({
       onRequestClose={onRequestClose}
       overlayChildren={overlayChildren}
       contentStyle={contentStyle}
+      keyboardAvoiding={keyboardAvoiding}
     >
       <View style={styles.headerRow}>
         <Text testID={titleTestID} style={styles.titleText}>

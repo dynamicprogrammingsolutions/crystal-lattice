@@ -1103,6 +1103,57 @@ def test_get_session_ui_schema_includes_ui_types(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
+def test_get_session_ui_schema_includes_discovered_codex_skill(
+    tmp_path: Path,
+) -> None:
+    from agent_terminal_app import server as server_mod
+
+    skill_dir = tmp_path / ".agents" / "skills" / "ui-skill"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: ui-skill\ndescription: UI schema fixture\n---\n",
+        encoding="utf-8",
+    )
+
+    base_dir = Path(server_mod.__file__).resolve().parent
+    config_path = base_dir / "default_config" / "config.json"
+    app_instance = AgentApplication(
+        str(config_path),
+        str(tmp_path / "sessions"),
+        event_store=InMemoryEventStore(),
+    )
+    server_mod.app.dependency_overrides[server_mod.get_agent_app] = lambda: app_instance
+
+    try:
+        client = TestClient(server_mod.app)
+        create_response = client.post(
+            "/sessions",
+            json={"agent_id": "codex-openrouter"},
+        )
+        assert create_response.status_code == 200
+        session_id = create_response.json()["session"]["session_id"]
+
+        patch_response = client.patch(
+            f"/sessions/{session_id}/overrides",
+            json={"values": {"working_directory": str(tmp_path)}},
+        )
+        assert patch_response.status_code == 200
+
+        response = client.get(f"/sessions/{session_id}/ui-schema")
+        assert response.status_code == 200
+        by_key = {
+            element["key"]: element
+            for element in response.json()["elements"]
+            if isinstance(element, dict) and isinstance(element.get("key"), str)
+        }
+        assert by_key["skills_enabled"]["type"] == "checkbox"
+        assert by_key["skill__ui-skill__enabled"]["default"] is True
+    finally:
+        server_mod.app.dependency_overrides.pop(server_mod.get_agent_app, None)
+        app_instance.close()
+
+
+@pytest.mark.integration
 def test_get_session_ui_schema_respects_session_overrides(tmp_path: Path) -> None:
     """GET /sessions/{id}/ui-schema returns different elements when overrides change.
 
@@ -3868,6 +3919,20 @@ def test_agent_endpoints_list_and_switch_agents(tmp_path: Path) -> None:
     agents = agents_resp["agents"]
     assert "default" in agents
     assert "alt" in agents
+    assert agents_resp["agent_descriptors"] == [
+        {
+            "id": "default",
+            "title": "default",
+            "description": "",
+            "order": 0.0,
+        },
+        {
+            "id": "alt",
+            "title": "alt",
+            "description": "",
+            "order": 1.0,
+        },
+    ]
 
     # Create a session using the default agent.
     create = server_mod.create_session({"agent_id": "default"}, app_instance=app)
@@ -3891,6 +3956,100 @@ def test_agent_endpoints_list_and_switch_agents(tmp_path: Path) -> None:
     _core, _base_config, session = ctx
     md = session.metadata or {}
     assert md.get("agent_id") == "alt"
+
+
+def test_agent_endpoint_adds_ordered_display_descriptors(tmp_path: Path) -> None:
+    from agent_terminal_app import server as server_mod
+
+    base_dir = Path(server_mod.__file__).resolve().parent
+    source_config = json.loads(
+        (base_dir / "config_echo_app.json").read_text(encoding="utf-8")
+    )
+    source_config["agents"]["default"]["display"] = {
+        "title": "Default Agent",
+        "description": "General purpose echo profile.",
+        "order": 20,
+    }
+    source_config["agents"]["alt"]["display"] = {
+        "title": "Alternative Agent",
+        "description": "Secondary echo profile.",
+        "order": 10,
+    }
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(source_config), encoding="utf-8")
+
+    app = AgentApplication(
+        str(config_path),
+        str(tmp_path / "sessions"),
+        event_store=InMemoryEventStore(),
+    )
+    response = server_mod.list_agents(app_instance=app)
+
+    assert response["agents"] == ["alt", "default"]
+    assert response["agent_descriptors"] == [
+        {
+            "id": "alt",
+            "title": "Alternative Agent",
+            "description": "Secondary echo profile.",
+            "order": 10.0,
+        },
+        {
+            "id": "default",
+            "title": "Default Agent",
+            "description": "General purpose echo profile.",
+            "order": 20.0,
+        },
+    ]
+
+
+def test_agent_profile_plugins_are_available_through_real_http(tmp_path: Path) -> None:
+    from agent_terminal_app import server as server_mod
+
+    config = {
+        "providers": {
+            "primary": {
+                "provider": "dummy_provider",
+                "model": "dummy-model",
+                "api_key": "must-not-be-exposed",
+            }
+        },
+        "plugins": [
+            "tests.dummy_provider.DummyProvider",
+            "tests.dummy_tool.DummyCalculator",
+        ],
+        "agents": {
+            "default": {
+                "provider": "primary",
+                "disabled_plugins": ["dummy_calculator"],
+            }
+        },
+    }
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    app_instance = AgentApplication(
+        str(config_path),
+        str(tmp_path / "sessions"),
+        event_store=InMemoryEventStore(),
+    )
+
+    server_mod.app.dependency_overrides[server_mod.get_agent_app] = lambda: app_instance
+    try:
+        client = TestClient(server_mod.app)
+        response = client.get("/agents/default/plugins")
+        assert response.status_code == 200
+        body = response.json()
+        plugins = body["plugins"]
+        by_id = {entry["id"]: entry for entry in plugins}
+        assert by_id["dummy_provider"]["enabled"] is True
+        assert by_id["dummy_provider"]["active"] is True
+        assert by_id["dummy_calculator"]["enabled"] is False
+        assert by_id["dummy_calculator"]["active"] is False
+        assert "must-not-be-exposed" not in response.text
+
+        missing = client.get("/agents/missing/plugins")
+        assert missing.status_code == 404
+    finally:
+        server_mod.app.dependency_overrides.pop(server_mod.get_agent_app, None)
 
 
 def test_get_session_agent_returns_value_even_if_agent_is_unknown(
