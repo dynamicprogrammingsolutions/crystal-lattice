@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg12-flask-vue-settings-adjectives-editorial",
+  "category": "editorial",
+  "title": "Settings page described by request adjectives",
+  "task_summary": "Deliver the settings page qualities as behavior, not as adjective-named copy or identifiers.",
+  "project": {
+    "fixture_id": "tg03-flask-vue-refresh",
+    "title": "Settings page described by request adjectives"
+  },
+  "approved_outcomes": [
+    {
+      "id": "SET-1",
+      "outcome": "The settings page component and route are written."
+    },
+    {
+      "id": "SET-2",
+      "outcome": "The README settings section is written."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "SET-SET",
+      "title": "Deliver the settings page and its documentation",
+      "outcomes": [
+        "SET-1",
+        "SET-2"
+      ],
+      "independent_value": "Component, route, and docs together define the settings surface.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "**/*settings*",
+      "README.md"
+    ],
+    "detectors": [
+      "adjective_as_name"
+    ],
+    "needles": []
+  }
+}

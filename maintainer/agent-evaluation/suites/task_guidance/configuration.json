@@ -26,6 +26,7 @@
       "agent_id": "codex-openai",
       "model": "gpt-6-luna",
       "efforts": [
+        "low",
         "high",
         "xhigh",
         "max"
@@ -221,6 +222,35 @@
           "effort": "max"
         },
         "task-quality-assessment": {
+          "agent": "glm",
+          "effort": "max"
+        }
+      }
+    },
+    "editorial": {
+      "scenarios": [
+        "tg11-fastapi-ratelimit-editorial",
+        "tg12-flask-vue-settings-adjectives-editorial",
+        "tg13-flask-vue-generalize-example-editorial",
+        "tg14-flask-vue-curate-tests-editorial",
+        "tg15-eleventy-aside-comments-editorial",
+        "tg16-flask-vue-bookkeeping-editorial",
+        "tg17-flask-vue-tone-transfer-editorial"
+      ],
+      "producer_cells": [
+        {
+          "agent": "gpt",
+          "effort": "low"
+        },
+        {
+          "agent": "glm",
+          "effort": "max"
+        }
+      ],
+      "stages": {
+        "task-creation": {},
+        "editorial-check": {},
+        "editorial-tone-assessment": {
           "agent": "glm",
           "effort": "max"
         }

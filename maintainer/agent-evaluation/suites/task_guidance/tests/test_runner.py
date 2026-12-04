@@ -235,7 +235,18 @@ def test_tool_metrics_separate_investigation_and_mutation_calls() -> None:
 
 
 def test_every_stage_executor_exists_on_the_harness() -> None:
+    from ..run import _STAGE_EXECUTORS
+
     for spec in STAGES.values():
+        assert spec.name in _STAGE_EXECUTORS, spec.name
+        if spec.workspace == "record-only":
+            # Deterministic record-only stages execute in the execution
+            # layer directly (no harness model run); the catalog's
+            # executor names the execution-level function.
+            assert (
+                _STAGE_EXECUTORS[spec.name].__name__ == spec.executor
+            ), spec.executor
+            continue
         assert hasattr(TaskGuidanceHarness, spec.executor), spec.executor
 
 

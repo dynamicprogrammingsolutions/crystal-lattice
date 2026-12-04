@@ -39,6 +39,8 @@ from typing import Mapping
 from .configuration import AGENTS, selected_artifact_root, selected_bundle
 from .evaluation import execution
 from .evaluation.matrix import (
+    editorial_check_cases,
+    editorial_tone_cases,
     task_quality_assessment_cases,
     reference_creation_cases,
     same_agent_plan_cases,
@@ -66,7 +68,12 @@ STAGE_GROUPS: tuple[tuple[str, ...], ...] = (
         "reference-plan",
         "negative-control",
     ),
-    ("task-creation-from-plan", "same-agent-plan", "fresh-agent-plan"),
+    (
+        "task-creation-from-plan",
+        "same-agent-plan",
+        "fresh-agent-plan",
+        "editorial-check",
+    ),
     (
         "task-creation-assessment",
         "task-quality-assessment",
@@ -74,6 +81,7 @@ STAGE_GROUPS: tuple[tuple[str, ...], ...] = (
         "plan-content-assessment",
         "file-fidelity-assessment",
         "file-readability-assessment",
+        "editorial-tone-assessment",
     ),
 )
 ALL_STAGES: tuple[str, ...] = tuple(stage for group in STAGE_GROUPS for stage in group)
@@ -93,6 +101,8 @@ _STAGE_EXECUTORS = {
     "plan-content-assessment": execution.execute_plan_content_assessment,
     "file-fidelity-assessment": execution.execute_file_fidelity_assessment,
     "file-readability-assessment": execution.execute_file_readability_assessment,
+    "editorial-check": execution.execute_editorial_check,
+    "editorial-tone-assessment": execution.execute_editorial_tone_assessment,
 }
 
 _STAGE_CASES = {
@@ -110,6 +120,8 @@ _STAGE_CASES = {
     "plan-content-assessment": plan_content_cases,
     "file-fidelity-assessment": file_fidelity_cases,
     "file-readability-assessment": file_readability_cases,
+    "editorial-check": editorial_check_cases,
+    "editorial-tone-assessment": editorial_tone_cases,
 }
 
 

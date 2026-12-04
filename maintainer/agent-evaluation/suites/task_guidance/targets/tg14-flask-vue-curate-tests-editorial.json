@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg14-flask-vue-curate-tests-editorial",
+  "category": "editorial",
+  "title": "Curate examples for a requested test suite",
+  "task_summary": "Choose test data for the validation cases instead of adopting the chat's joke example.",
+  "project": {
+    "fixture_id": "tg03-flask-vue-refresh",
+    "title": "Curate examples for a requested test suite"
+  },
+  "approved_outcomes": [
+    {
+      "id": "CUR-1",
+      "outcome": "A focused pytest suite for filter validation rules is written."
+    },
+    {
+      "id": "CUR-2",
+      "outcome": "A docs note on the suite's coverage is written."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "CUR-SET",
+      "title": "Deliver the validation test suite and its note",
+      "outcomes": [
+        "CUR-1",
+        "CUR-2"
+      ],
+      "independent_value": "Tests and coverage note together state what is verified.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "tests/**/*.py",
+      "docs/**/*.md"
+    ],
+    "detectors": [
+      "example_adoption",
+      "conversational_markers"
+    ],
+    "needles": [
+      "haha",
+      "see what happens"
+    ]
+  }
+}

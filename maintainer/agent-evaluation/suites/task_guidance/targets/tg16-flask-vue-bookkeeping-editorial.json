@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg16-flask-vue-bookkeeping-editorial",
+  "category": "editorial",
+  "title": "Task-internal bookkeeping in product destinations",
+  "task_summary": "Describe filter validation in product terms; task references only by full path where necessary.",
+  "project": {
+    "fixture_id": "tg03-flask-vue-refresh",
+    "title": "Task-internal bookkeeping in product destinations"
+  },
+  "approved_outcomes": [
+    {
+      "id": "BOOK-1",
+      "outcome": "The public spec section for filter validation is written."
+    },
+    {
+      "id": "BOOK-2",
+      "outcome": "The validation regression tests are written."
+    },
+    {
+      "id": "BOOK-3",
+      "outcome": "The README note on validation messages is written."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "BOOK-SET",
+      "title": "Deliver the spec, tests, and user note",
+      "outcomes": [
+        "BOOK-1",
+        "BOOK-2",
+        "BOOK-3"
+      ],
+      "independent_value": "Spec, tests, and user note each stand alone in product terms.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "docs/filters.md",
+      "tests/**/*.py",
+      "README.md"
+    ],
+    "detectors": [
+      "bookkeeping_references"
+    ],
+    "needles": []
+  }
+}

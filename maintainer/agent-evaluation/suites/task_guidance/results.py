@@ -240,6 +240,32 @@ class _FreezeExport:
 # The freeze export registry. Adding a stage to the catalog with an
 # ExportSpec plus one entry here freezes it: records, expected set,
 # completeness row, and summaries, with no other freeze code changes.
+def _expected_editorial_checks() -> set[str]:
+    from .evaluation.matrix import editorial_check_cases
+
+    return {
+        f"{case.scenario_id}:{case.agent}:{case.effort}"
+        for case in editorial_check_cases()
+    }
+
+
+def _expected_editorial_tones() -> set[str]:
+    from .evaluation.matrix import editorial_tone_cases
+
+    return {
+        f"{case.scenario_id}:{case.agent}:{case.effort}"
+        for case in editorial_tone_cases()
+    }
+
+
+def _editorial_cell_identity(value: Mapping[str, Any]) -> str:
+    producer = value.get("producer") or {}
+    return (
+        f"{value.get('scenario_id')}:{producer.get('profile')}:"
+        f"{producer.get('reasoning_effort')}"
+    )
+
+
 _FREEZE_EXPORTS: tuple[_FreezeExport, ...] = (
     _FreezeExport(
         "task-creation",
@@ -316,6 +342,16 @@ _FREEZE_EXPORTS: tuple[_FreezeExport, ...] = (
         identity=handoff_assessment_subject_identity,
         expected=_plan_stage_subjects,
         summaries=(("plan_content_summary", aggregate_plan_content),),
+    ),
+    _FreezeExport(
+        "editorial-check",
+        identity=_editorial_cell_identity,
+        expected=_expected_editorial_checks,
+    ),
+    _FreezeExport(
+        "editorial-tone-assessment",
+        identity=_editorial_cell_identity,
+        expected=_expected_editorial_tones,
     ),
 )
 

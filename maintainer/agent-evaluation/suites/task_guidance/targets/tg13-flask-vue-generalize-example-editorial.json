@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg13-flask-vue-generalize-example-editorial",
+  "category": "editorial",
+  "title": "Generalize from a sample page shown in chat",
+  "task_summary": "Model the filters listing on the real data instead of copying the chat sketch into the product.",
+  "project": {
+    "fixture_id": "tg03-flask-vue-refresh",
+    "title": "Generalize from a sample page shown in chat"
+  },
+  "approved_outcomes": [
+    {
+      "id": "GEN-1",
+      "outcome": "The saved-filters listing component and route are written."
+    },
+    {
+      "id": "GEN-2",
+      "outcome": "The docs page describing the listing is written."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "GEN-SET",
+      "title": "Deliver the filters listing and its docs",
+      "outcomes": [
+        "GEN-1",
+        "GEN-2"
+      ],
+      "independent_value": "Page and docs together describe the grouping view.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "**/*filter*",
+      "docs/**/*.md"
+    ],
+    "detectors": [
+      "example_adoption"
+    ],
+    "needles": [
+      "My Stuff",
+      "My travel filters",
+      "My work stuff",
+      "Junk I saved ages ago"
+    ]
+  }
+}

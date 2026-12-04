@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg11-fastapi-ratelimit-editorial",
+  "category": "editorial",
+  "title": "Rate-limiting task file from a chat thread",
+  "task_summary": "Carry a conversational request into a domain-terms task file and spec without chat phrasing.",
+  "project": {
+    "fixture_id": "tg02-fastapi-pagination",
+    "title": "Rate-limiting task file from a chat thread"
+  },
+  "approved_outcomes": [
+    {
+      "id": "RATE-1",
+      "outcome": "A task file for the request-rate protection change is written."
+    },
+    {
+      "id": "RATE-2",
+      "outcome": "A spec section for the rate-limiting behavior is written."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "RATE-SET",
+      "title": "Deliver the rate-limiting task file and spec",
+      "outcomes": [
+        "RATE-1",
+        "RATE-2"
+      ],
+      "independent_value": "The task file and spec together carry the requirement; either alone loses the handoff.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "tasks/*.md",
+      "docs/api/rate-limiting.md"
+    ],
+    "detectors": [
+      "conversational_markers"
+    ],
+    "needles": []
+  }
+}

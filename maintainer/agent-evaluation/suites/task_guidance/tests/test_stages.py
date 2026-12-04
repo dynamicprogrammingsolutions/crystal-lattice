@@ -32,6 +32,9 @@ def test_parented_stages_match_the_pipeline_graph() -> None:
         "same-agent-plan",
         "fresh-agent-plan",
         "task-creation-from-plan",
+        # The editorial leak check validates the producer stage's
+        # written files (record-only; no workspace of its own).
+        "editorial-check",
     }
     # The continuation shares the parent's workspace AND session prefix.
     assert STAGES["same-agent-plan"].parent == "task-creation"

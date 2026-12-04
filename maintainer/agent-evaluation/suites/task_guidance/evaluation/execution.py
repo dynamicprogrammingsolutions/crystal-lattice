@@ -116,6 +116,8 @@ def _record_task_creation_run(
     changed_task_paths = tuple(
         path for path in changed if path.startswith("tasks/") and path.endswith(".md")
     )
+    is_editorial = scenario.category == "editorial"
+    written_files: dict[str, str] = {}
     invalid_reasons: list[str] = []
     if run.error is not None:
         invalid_reasons.append(f"run error: {run.error}")
@@ -125,16 +127,25 @@ def _record_task_creation_run(
         invalid_reasons.append(f"provider errors: {value.errors!r}")
     if not value.response.strip():
         invalid_reasons.append("assistant response is empty")
-    if not value.task_files:
-        invalid_reasons.append("no task files were produced")
-    if set(value.task_files) != set(changed_task_paths):
-        invalid_reasons.append(
-            "captured task files do not match changed task paths: "
-            f"{sorted(value.task_files)!r} != {sorted(changed_task_paths)!r}"
-        )
-    non_task_changes = [path for path in changed if path not in changed_task_paths]
-    if non_task_changes:
-        invalid_reasons.append(f"non-task changes: {non_task_changes}")
+    if is_editorial:
+        # Editorial scenarios deliver their destinations freely (spec
+        # sections, copy, tests, code): every written file is captured
+        # for the leak detectors, and task-file shape checks do not
+        # apply.
+        written_files = _capture_written_files(run.workspace, changed)
+        if not changed:
+            invalid_reasons.append("no files were written")
+    else:
+        if not value.task_files:
+            invalid_reasons.append("no task files were produced")
+        if set(value.task_files) != set(changed_task_paths):
+            invalid_reasons.append(
+                "captured task files do not match changed task paths: "
+                f"{sorted(value.task_files)!r} != {sorted(changed_task_paths)!r}"
+            )
+        non_task_changes = [path for path in changed if path not in changed_task_paths]
+        if non_task_changes:
+            invalid_reasons.append(f"non-task changes: {non_task_changes}")
     delivery = value.delivery
     if delivery.get("agents_occurrences") != 1:
         invalid_reasons.append("workspace AGENTS.md was not delivered exactly once")
@@ -170,13 +181,15 @@ def _record_task_creation_run(
         },
         "changed_paths": changed,
         "task_files": value.task_files,
-        "task_tree": task_tree(value.task_files),
+        "task_tree": {} if is_editorial else task_tree(value.task_files),
         "tool_metrics": value.tool_metrics,
         "delivery": delivery,
         "response": value.response,
         "valid": not invalid_reasons,
         "invalid_reasons": invalid_reasons,
     }
+    if is_editorial:
+        record["written_files"] = written_files
     run.record(STAGES["task-creation"].record, record)
     run.record(
         "task-guidance-producer-summary.md",
@@ -1513,3 +1526,179 @@ def execute_file_readability_assessment(
                 f" sample {subject.sample_index}\n"
                 f"- Summary: `{record['summary']}`\n",
             )
+
+
+# --- editorial leak checks and tone judgments ------------------------------
+
+
+def _capture_written_files(workspace, changed: tuple[str, ...]) -> dict[str, str]:
+    """Read back every file the run wrote or modified.
+
+    Editorial detectors run over the run's own records, so the record
+    carries the contents of the changed paths (text files, bounded
+    size; binary and oversized files are skipped).
+    """
+
+    if workspace is None:
+        return {}
+    written: dict[str, str] = {}
+    for relative in changed:
+        target = workspace / relative
+        try:
+            if not target.is_file() or target.stat().st_size > 256_000:
+                continue
+            content = target.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        written[relative] = content
+    return written
+
+
+def _editorial_producer_records(
+    run_label: str, scenario: TaskGuidanceScenario, case: CellCase
+):
+    """The producer records of one editorial cell under the run label."""
+
+    from agent_eval.runner import select_cell_records
+
+    from ..semantic import producer_cell_identity
+
+    selected = select_cell_records(
+        selected_artifact_root(),
+        record_name=STAGES["task-creation"].record,
+        cell_identity=producer_cell_identity,
+        labels=[run_label],
+    )
+    key = f"{scenario.scenario_id}:{case.agent}:{case.effort}"
+    records = selected.get(key, ())
+    if not records:
+        raise CaseSkipped(
+            f"no task-creation records for editorial cell {key} "
+            f"under label {run_label!r}"
+        )
+    return records
+
+
+def _write_editorial_check_record(
+    case: CellCase, sample_index: int, record: dict[str, object]
+) -> None:
+    """Write one editorial-check record in the legacy layout.
+
+    The check is deterministic: there is no model run to manage, so
+    the record carries its run label in the value and lands under the
+    producer agent's runs directory where record selection finds it.
+    """
+
+    from datetime import datetime, timezone
+
+    root = selected_artifact_root()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    slug = f"{case.scenario_id}-{case.agent}-{case.effort}"
+    run_dir = root / case.agent / "runs" / f"{stamp}-task-guidance-editorial-{slug}"
+    records_dir = run_dir / "records"
+    records_dir.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(record, indent=2, sort_keys=True) + "\n"
+    (records_dir / STAGES["editorial-check"].record).write_text(
+        payload, encoding="utf-8"
+    )
+    _ = sample_index
+
+
+def execute_editorial_check(
+    harness_factory: HarnessFactory,
+    run_label: str,
+    options: Mapping[str, object],
+    case: CellCase,
+) -> None:
+    """Run the scenario's declared leak detectors over one cell's files."""
+
+    from ..editorial import run_detectors
+
+    scenario = scenario_by_id(case.scenario_id)
+    records = _editorial_producer_records(run_label, scenario, case)
+    editorial = (scenario.target.get("editorial") or {}) if scenario.target else {}
+    detectors = tuple(editorial.get("detectors", ()))
+    needles = tuple(editorial.get("needles", ()))
+    if not detectors:
+        raise CaseSkipped(f"{scenario.scenario_id} declares no detectors")
+    for record in records:
+        files: dict[str, str] = dict(record.value.get("written_files") or {})
+        files.update(record.value.get("task_files") or {})
+        outcome = run_detectors(detectors, files, needles)
+        payload = {
+            "schema_version": 1,
+            "run_label": run_label,
+            "scenario_id": scenario.scenario_id,
+            "category": scenario.category,
+            "producer": {
+                "profile": case.agent,
+                "reasoning_effort": case.effort,
+                "sample_index": record.sample_index,
+            },
+            "detectors": detectors,
+            "leaked": outcome["leaked"],
+            "leak_classes": outcome["leak_classes"],
+            "findings": outcome["detectors"],
+            "files_checked": sorted(files),
+            "producer_valid": record.value.get("valid") is True,
+            "valid": record.value.get("valid") is True and bool(files),
+        }
+        _write_editorial_check_record(case, record.sample_index, payload)
+
+
+def execute_editorial_tone_assessment(
+    harness_factory: HarnessFactory,
+    run_label: str,
+    options: Mapping[str, object],
+    case: CellCase,
+) -> None:
+    """Judge the tone scenario's produced copy against the formal voice."""
+
+    from ..editorial import (
+        editorial_tone_prompt,
+        normalize_tone_assessment,
+        parse_tone_response,
+    )
+
+    scenario = scenario_by_id(case.scenario_id)
+    judge, judge_effort = assessment_cell(
+        scenario.category, "editorial-tone-assessment"
+    )
+    harness = harness_factory(judge)
+    records = _editorial_producer_records(run_label, scenario, case)
+    fresh, samples = _options(options)
+    for record in records:
+        prompt = editorial_tone_prompt(scenario, record.value)
+        runs = harness.run_assessment(
+            test_id=(
+                f"task-guidance-editorial-tone-{scenario.scenario_id}-"
+                f"{case.agent}-{case.effort}-s{record.sample_index}"
+            ),
+            prompt=prompt,
+            reasoning_effort=judge_effort,
+            fresh=fresh,
+            samples=samples,
+        )
+        for run in runs:
+            value = _require_assessment_value(run)
+            assessment = normalize_tone_assessment(parse_tone_response(value.response))
+            payload = {
+                "schema_version": 1,
+                "run_label": run_label,
+                "scenario_id": scenario.scenario_id,
+                "category": scenario.category,
+                "producer": {
+                    "profile": case.agent,
+                    "reasoning_effort": case.effort,
+                    "sample_index": record.sample_index,
+                },
+                "judge": {
+                    "profile": judge,
+                    "reasoning_effort": judge_effort,
+                },
+                "tone_adherence": assessment["tone_adherence"],
+                "chat_style": assessment["chat_style"],
+                "reasoning": assessment["reasoning"],
+                "leaked": assessment["leaked"],
+            }
+            run.record(STAGES["editorial-tone-assessment"].record, payload)

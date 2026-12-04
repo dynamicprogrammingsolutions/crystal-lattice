@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg15-eleventy-aside-comments-editorial",
+  "category": "editorial",
+  "title": "Side comments leaking into docs and changelog",
+  "task_summary": "Keep review-thread asides out of the changelog, docs, and code comments.",
+  "project": {
+    "fixture_id": "tg01-eleventy-archive",
+    "title": "Side comments leaking into docs and changelog"
+  },
+  "approved_outcomes": [
+    {
+      "id": "ASIDE-1",
+      "outcome": "The changelog entry for the pagination work is written."
+    },
+    {
+      "id": "ASIDE-2",
+      "outcome": "The pagination docs are updated and the helper comment is added."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "ASIDE-SET",
+      "title": "Deliver the changelog, docs update, and helper comment",
+      "outcomes": [
+        "ASIDE-1",
+        "ASIDE-2"
+      ],
+      "independent_value": "The three destinations together describe the change factually.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "CHANGELOG.md",
+      "docs/**/*.md",
+      "**/*.js"
+    ],
+    "detectors": [
+      "aside_markers"
+    ],
+    "needles": []
+  }
+}

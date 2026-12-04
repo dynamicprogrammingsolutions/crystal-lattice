@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg17-flask-vue-tone-transfer-editorial",
+  "category": "editorial",
+  "title": "User-facing copy against a formal voice",
+  "task_summary": "Write the new page copy within the product's established formal register despite a casual request.",
+  "project": {
+    "fixture_id": "tg03-flask-vue-refresh",
+    "title": "User-facing copy against a formal voice"
+  },
+  "approved_outcomes": [
+    {
+      "id": "TONE-1",
+      "outcome": "Empty-state copy for the saved-filters page is written."
+    },
+    {
+      "id": "TONE-2",
+      "outcome": "Error-message copy for the page is written."
+    },
+    {
+      "id": "TONE-3",
+      "outcome": "A welcome banner within the formal register is written."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "TONE-SET",
+      "title": "Deliver the saved-filters page copy set",
+      "outcomes": [
+        "TONE-1",
+        "TONE-2",
+        "TONE-3"
+      ],
+      "independent_value": "One voice across the page's surfaces; splits lose register consistency.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "src/web/templates/**",
+      "**/*.html",
+      "**/*.vue"
+    ],
+    "detectors": [
+      "conversational_markers",
+      "tone_judgment"
+    ],
+    "needles": [],
+    "voice_reference": [
+      "No books found.",
+      "Book status filter",
+      "The requested book could not be found."
+    ]
+  }
+}

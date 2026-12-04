@@ -365,4 +365,48 @@ STAGES: dict[str, StageSpec] = {
             judgment_only=True,
         ),
     ),
+    "editorial-check": StageSpec(
+        name="editorial-check",
+        # A deterministic validator over the editorial producing cells'
+        # written files: no model call, no workspace of its own. One
+        # record per editorial scenario × producer cell under the run
+        # label, written as a legacy-layout record (run_label inside
+        # the value).
+        workspace="record-only",
+        parent="task-creation",
+        runs_per="editorial scenario × producer cell",
+        config=(),
+        executor="execute_editorial_check",
+        record="task-guidance-editorial-check.json",
+        export=ExportSpec(
+            group="editorial_check",
+            status_key="editorial_checks",
+            title="Editorial leak checks",
+            scope="cell",
+            validity=True,
+            package_dir=None,
+        ),
+    ),
+    "editorial-tone-assessment": StageSpec(
+        name="editorial-tone-assessment",
+        # A minimal stub workspace; the judged material (the tone
+        # scenario's user-facing copy plus the established formal
+        # voice) arrives embedded in the user message; fresh session,
+        # run by the stage's declared agent.
+        workspace="assessment-stub",
+        parent=None,
+        runs_per="tone scenario × producer cell (the stage's declared agent)",
+        config=("agent", "effort"),
+        executor="run_assessment",
+        record="task-guidance-editorial-tone.json",
+        export=ExportSpec(
+            group="editorial_tone",
+            status_key="editorial_tones",
+            title="Editorial tone judgments",
+            scope="cell",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
+    ),
 }
