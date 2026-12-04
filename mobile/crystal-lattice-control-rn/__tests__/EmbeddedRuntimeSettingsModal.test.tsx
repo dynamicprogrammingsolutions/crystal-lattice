@@ -31,7 +31,7 @@ const mockBrowserAuthNativeAdapter = {
   ),
 };
 
-jest.mock("../src/browserAuth/iosSessionBrowserAuthNativeAdapter", () => ({
+jest.mock("../src/browserAuth/sessionBrowserAuthNativeAdapter", () => ({
   createProductionSessionBrowserAuthNativeAdapter: () =>
     mockBrowserAuthNativeAdapter,
 }));

@@ -764,8 +764,9 @@ the capability-probe turn.
   harness with secret-free opaque-flow-id app return and no service.
 - [x] Run the Android emulator lifecycle/security matrix and combined
   production-UI/real-plugin flow.
-- [ ] Rerun the decisive verification after reconciling with current
-  `develop`, then merge Android into `develop`.
+- [x] Rerun the decisive verification after reconciling with current
+  `develop`.
+- [ ] Merge Android into `develop`.
 - [ ] Complete Android physical-device acceptance. Keep this follow-up
   unchecked without blocking merge or implementation completion; open the
   service/background gate only after qualifying primary failure.
@@ -911,6 +912,16 @@ the capability-probe turn.
 
 ## Implementation Notes
 
+- 2026-12-02: Integrated verification passed on merge commit `682a702a`.
+  Reconciliation exposed two stale imports in the embedded-runtime settings
+  screen and its test mock; both now reference the platform-neutral browser
+  auth adapter. Verification then passed 434 frontend SDK tests, 393 mobile
+  Jest tests, both direct real-backend Codex/Anthropic login integrations,
+  mobile TypeScript, Android app/test APK builds, and all 16 cold headless
+  API 35 emulator cases. Regenerating stale local Android autolinking metadata
+  restored the already-declared Keychain native dependency and required no
+  additional source change. Final merge into `develop` and Android
+  physical-device acceptance remain unchecked.
 - 2026-12-02: The focused Android implementation was committed as
   `40462a22` (`Add Android browser login`), excluding the already-merged
   provider-notification work that shared this worktree. Current `develop` was

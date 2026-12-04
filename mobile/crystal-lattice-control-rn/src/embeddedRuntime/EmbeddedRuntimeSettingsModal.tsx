@@ -31,7 +31,7 @@ import { useMobileApplicationActionDialogFieldRenderers } from "../components/ap
 
 import ProviderAuthenticationSettings from "./ProviderAuthenticationSettings";
 import PanelModalFrame from "../components/PanelModalFrame";
-import { createProductionSessionBrowserAuthNativeAdapter } from "../browserAuth/iosSessionBrowserAuthNativeAdapter";
+import { createProductionSessionBrowserAuthNativeAdapter } from "../browserAuth/sessionBrowserAuthNativeAdapter";
 import { useTheme, type Theme } from "../theme";
 import {
   configureEmbeddedPythonRuntime,
