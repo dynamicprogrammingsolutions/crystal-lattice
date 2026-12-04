@@ -473,6 +473,15 @@ docs TGEVAL-023+; final report.
   from-plan cells present, gpt default; new cells legitimately absent
   until the combined run); committed b1v4 package still passes
   `result_package check` under the new matrix.
+- Phase 5 (editorial line, task 130) November 5: infra landed
+  (`8cb0011b` scenarios/detectors/check+tone stages, `3ac00c13`
+  candidate bundle editorial-b1). Red run round 1 (b2-red-r1, current
+  bundle): no deterministic leaks; producers failed for realism
+  reasons (gpt-low does not write files; three prompts referenced
+  absent product state). Escalation applied (`66493a08`: grounded
+  prompts, gpt high). Round 2 (b2-red-r2) executing in background;
+  evaluation and the combined-run decision follow in the next
+  session. See task 130 Implementation Notes for the full record.
 
 ## Implementation Notes
 
