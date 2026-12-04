@@ -1311,11 +1311,17 @@ def compiled_delivery_evidence(
                 ),
             }
         )
-    expected_tool = (
-        {"name": "shell", "command_type": "array"}
-        if agent_name == "gpt"
-        else {"name": "Bash", "command_type": "string"}
-    )
+    if agent_name == "gpt":
+        # The Codex tool family after the develop merge: the shell tool
+        # became the exec_command/write_stdin session pair (apply_patch
+        # and view_image complete the set).
+        expected_tools = (
+            {"name": "exec_command", "command_type": None},
+            {"name": "write_stdin", "command_type": None},
+        )
+    else:
+        expected_tools = ({"name": "Bash", "command_type": "string"},)
+    tools_list = tools
     return {
         "runner": "default-system-message",
         "model_family": "codex" if agent_name == "gpt" else "claude",
@@ -1328,7 +1334,7 @@ def compiled_delivery_evidence(
         "tasks_occurrences": body.count(tasks.read_text(encoding="utf-8").strip()),
         "active_tools": active.get("tools", []),
         "tool_interfaces": tools,
-        "tool_family_matches": expected_tool in tools,
+        "tool_family_matches": all(tool in tools_list for tool in expected_tools),
         "suite_wrapper_absent": "<repository-guidance" not in body,
     }
 
