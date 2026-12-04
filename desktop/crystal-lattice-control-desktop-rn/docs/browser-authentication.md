@@ -9,7 +9,13 @@ the ordinary **Session actions** menu. On macOS, selecting that action:
 3. opens the authorization URL in the default system browser;
 4. receives one callback and forwards its complete URL to the exact
    originating connection, session, plugin, and callback element;
-5. shows a fixed pending, completed, failed, canceled, or expired status.
+5. shows a fixed pending, completed, failed, canceled, or expired status in a
+   small non-modal macOS window.
+
+The status window is hosted by the desktop native window manager. It does not
+use React Native `Modal`, does not block the main application window, and
+remains available when focus moves to the system browser. Closing an active
+status window cancels the matching login and closes its localhost receiver.
 
 This UI-owned path works with a backend on the local Mac or a remote host
 because the browser and callback receiver run on the Mac. No public callback

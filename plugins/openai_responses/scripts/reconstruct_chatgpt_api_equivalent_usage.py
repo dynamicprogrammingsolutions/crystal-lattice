@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Reconstruct API-equivalent usage cost per request from the ChatGPT usage journal.
+
+Reads ``request_usage`` records from the append-only ChatGPT usage journal,
+applies the cached-token gap correction and the cache-write model, prices every
+request with the checked-in OpenAI pricing snapshot, tracks plan-limit percent
+levels, and writes:
+
+* ``requests_all.csv`` — one row per request for the whole journal (with
+  whole-journal drop attribution);
+* ``<period>.requests.csv`` — the same rows sliced per requested period, with
+  the percent-drop attribution recomputed for the period.
+
+Every parameter is a CLI option; nothing about a particular journal, period,
+or pricing choice is hard-coded. Use ``report_chatgpt_usage_per_percent.py``
+to turn a per-period CSV into per-1% reports.
+
+Examples:
+
+    python scripts/reconstruct_chatgpt_api_equivalent_usage.py \
+        --out-dir out/usage --period "sep_oct=2026-09-24=2026-10-24" \
+        --period "last24h=end-24h=end"
+
+    python scripts/reconstruct_chatgpt_api_equivalent_usage.py \
+        --journal ~/.crystal/auth/chatgpt-usage-journal.ndjson \
+        --time-zone Europe/Budapest --cache-gap-minutes 10 \
+        --cache-write-model non_cached_input --cache-write-min-tokens 1024 \
+        --period "p1=start=2026-09-24T14:18:44" --out-dir out/usage
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import re
+import sys
+from pathlib import Path
+from typing import List, Sequence, Tuple
+
+_SRC = Path(__file__).resolve().parents[1] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+from openai_responses_plugins import chatgpt_usage_cost as cost  # noqa: E402
+from openai_responses_plugins.chatgpt_usage_journal import (  # noqa: E402
+    resolve_usage_journal_path,
+)
+
+DEFAULT_PRICING_SNAPSHOT = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "openai_responses_plugins"
+    / "data"
+    / "openai_model_pricing.json"
+)
+
+
+def parse_period_args(values: Sequence[str]) -> List[Tuple[str, str, str]]:
+    """Parse ``name=from=to`` period arguments (exits with a usage error when malformed)."""
+    periods: List[Tuple[str, str, str]] = []
+    for value in values:
+        parts = value.split("=")
+        if len(parts) != 3 or not all(part.strip() for part in parts):
+            raise SystemExit(
+                f"--period expects name=from=to (got {value!r}); boundaries accept "
+                "start/end/now, end-24h, ISO dates or datetimes"
+            )
+        periods.append((parts[0].strip(), parts[1].strip(), parts[2].strip()))
+    return periods
+
+
+def slugify(name: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_")
+    return slug or "period"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Reconstruct per-request API-equivalent cost from the ChatGPT usage journal."
+    )
+    parser.add_argument(
+        "--journal",
+        default=None,
+        help="Path to the usage journal NDJSON (default: the resolved default journal path).",
+    )
+    parser.add_argument(
+        "--pricing-snapshot",
+        default=str(DEFAULT_PRICING_SNAPSHOT),
+        help="Path to the OpenAI pricing snapshot JSON.",
+    )
+    parser.add_argument(
+        "--out-dir",
+        required=True,
+        help="Directory for requests_all.csv and <period>.requests.csv.",
+    )
+    parser.add_argument(
+        "--period",
+        action="append",
+        default=[],
+        metavar="NAME=FROM=TO",
+        help="Period to slice (repeatable). Boundaries: start, end, now, end-24h, "
+        "ISO date (midnight in --time-zone) or ISO datetime.",
+    )
+    parser.add_argument(
+        "--time-zone", default="local", help="local, utc, or an IANA zone name."
+    )
+    parser.add_argument(
+        "--service-tier",
+        default="standard",
+        help="Pricing tier to apply to every request (default: standard).",
+    )
+    parser.add_argument(
+        "--cache-gap-minutes",
+        type=float,
+        default=10.0,
+        help="Zero the estimated cached tokens of records without a backend-"
+        "reported cached-token counter when the previous request of the same "
+        "session is older than this many minutes (default: 10).",
+    )
+    parser.add_argument(
+        "--cache-write-model",
+        choices=list(cost.CACHE_WRITE_MODELS),
+        default="non_cached_input",
+        help="Model non-cached input tokens as billable cache writes (default) or keep "
+        "only the reported cache-write counter.",
+    )
+    parser.add_argument(
+        "--cache-write-min-tokens",
+        type=int,
+        default=1024,
+        help="Minimum input tokens for the cache-write model to apply (default: 1024).",
+    )
+    parser.add_argument(
+        "--window-reset-threshold",
+        type=float,
+        default=10.0,
+        help="A percent drop of at least this many points starts a new plan window (default: 10).",
+    )
+    parser.add_argument(
+        "--requests-csv-name",
+        default="requests_all.csv",
+        help="File name for the whole-journal per-request CSV (default: requests_all.csv).",
+    )
+    parser.add_argument(
+        "--quiet", action="store_true", help="Suppress per-period summary lines."
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    periods = parse_period_args(args.period)
+    tz = cost.resolve_time_zone(args.time_zone)
+    journal_path = (
+        Path(args.journal) if args.journal else Path(resolve_usage_journal_path({}))
+    )
+    if not journal_path.exists():
+        print(f"journal not found: {journal_path}", file=sys.stderr)
+        return 2
+
+    snapshot = cost.load_snapshot(args.pricing_snapshot)
+    records = cost.load_request_usage_records(journal_path)
+    if not records:
+        print(f"no request_usage records in {journal_path}", file=sys.stderr)
+        return 2
+    rows = cost.build_request_rows(
+        records,
+        snapshot,
+        tz=tz,
+        cache_gap_minutes=args.cache_gap_minutes,
+        cache_write_model=args.cache_write_model,
+        cache_write_min_tokens=args.cache_write_min_tokens,
+        service_tier=args.service_tier,
+        window_reset_threshold=args.window_reset_threshold,
+    )
+    journal_start = rows[0]["timestamp"]
+    journal_end = rows[-1]["timestamp"] + dt.timedelta(seconds=1)
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Whole-journal attribution first so the all-requests CSV carries event ids.
+    cost.attribute_percent_drops(rows)
+    cost.write_csv(out_dir / args.requests_csv_name, cost.REQUEST_CSV_COLUMNS, rows)
+    if not args.quiet:
+        print(
+            f"{len(rows)} requests -> {out_dir / args.requests_csv_name} "
+            f"({cost.format_utc(journal_start)} .. {cost.format_utc(rows[-1]['timestamp'])})"
+        )
+
+    for name, raw_start, raw_end in periods:
+        start = cost.parse_boundary(
+            raw_start, tz, journal_start=journal_start, journal_end=journal_end
+        )
+        end = cost.parse_boundary(
+            raw_end, tz, journal_start=journal_start, journal_end=journal_end
+        )
+        if end <= start:
+            raise SystemExit(
+                f"period {name!r}: end boundary must be after start boundary"
+            )
+        slice_rows = cost.slice_rows(rows, start, end)
+        events, unassigned = cost.attribute_percent_drops(slice_rows)
+        events = cost.finalize_events(events, slice_rows)
+        summary = cost.summarize_period(
+            name, slice_rows, events, unassigned, start, end, tz
+        )
+        cost.write_csv(
+            out_dir / f"{slugify(name)}.requests.csv",
+            cost.REQUEST_CSV_COLUMNS,
+            slice_rows,
+        )
+        if not args.quiet:
+            print(
+                f"  {name}: {len(slice_rows)} requests, {summary['points_counted']:.0f} points counted, "
+                f"${summary['cost_assigned']:.2f} assigned, ${summary['cost_per_point']:.3f}/1% "
+                f"-> {out_dir / f'{slugify(name)}.requests.csv'}"
+            )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

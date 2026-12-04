@@ -166,8 +166,7 @@ def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
     assert "When a file-oriented tool requires an absolute path" in compiled
     assert (
         "Task files are standalone handoffs for agents without the current "
-        "conversation."
-        in compiled
+        "conversation." in compiled
     )
     assert "# Contextual Instructions (AGENTS.md)" in compiled
     assert "Workspace agent instructions." in compiled
@@ -229,14 +228,21 @@ def test_default_config_claude_agent_uses_claude_tools(
 
         assert base_config["provider"] == expected["provider"]
         assert base_config["model"] == expected["model"]
-        assert base_config["gemini_api_key"] == "test-gemini-key"
-        assert base_config["tavily_api_key"] == "test-tavily-key"
-        assert base_config["web_search_enabled"] is True
-        assert base_config["web_search_provider"] == "gemini_api"
+        assert base_config["claude_read_images_enabled"] is True
         assert base_config["mcp_enabled"] is False
         assert base_config["mcp_reuse_runtime"] is True
         assert base_config["mcp_fail_on_startup_error"] is False
         assert "filesystem" in base_config["mcp_servers"]
+        if agent_id == "claude-openrouter":
+            assert base_config["gemini_api_key"] == "test-gemini-key"
+            assert base_config["tavily_api_key"] == "test-tavily-key"
+            assert base_config["web_search_enabled"] is True
+            assert base_config["web_search_provider"] == "gemini_api"
+        else:
+            assert "gemini_api_key" not in base_config
+            assert "tavily_api_key" not in base_config
+            assert "web_search_enabled" not in base_config
+            assert "web_search_provider" not in base_config
 
         plugin_ids = {
             entry["id"]
@@ -254,6 +260,26 @@ def test_default_config_claude_agent_uses_claude_tools(
         assert "claude_web_search_tool" in plugin_ids
         assert "claude_mcp_tool" in plugin_ids
         assert "shell" not in plugin_ids
+
+        enabled_ids = app.get_agent_plugins(agent_id)
+        if agent_id == "claude-openrouter":
+            assert enabled_ids is None or (
+                "claude_web_fetch_tool" in enabled_ids
+                and "claude_web_search_tool" in enabled_ids
+            )
+        else:
+            assert enabled_ids is not None
+            assert "claude_web_fetch_tool" not in enabled_ids
+            assert "claude_web_search_tool" not in enabled_ids
+
+    for agent_id in ("glm-ollama", "deepseek-ollama", "zai"):
+        _core, base_config, _session = app.create_session(agent_id)
+        assert base_config.get("claude_read_images_enabled") is not True
+        enabled_ids = app.get_agent_plugins(agent_id)
+        assert enabled_ids is None or (
+            "claude_web_fetch_tool" in enabled_ids
+            and "claude_web_search_tool" in enabled_ids
+        )
 
     config = json.loads(config_path.read_text(encoding="utf-8"))
     assert "claude" not in config["agents"]

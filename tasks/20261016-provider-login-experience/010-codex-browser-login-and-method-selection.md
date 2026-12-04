@@ -911,6 +911,14 @@ the capability-probe turn.
 
 ## Implementation Notes
 
+- 2026-12-02: The focused Android implementation was committed as
+  `40462a22` (`Add Android browser login`), excluding the already-merged
+  provider-notification work that shared this worktree. Current `develop` was
+  then merged into the Android branch. Conflict resolution preserved the
+  current bridge-auth package and mobile composition while adding the Android
+  browser-auth package and platform-neutral adapter. The decisive integrated
+  test rerun remains assigned to the original implementation agent; final
+  merge into `develop` and physical-device acceptance remain unchecked.
 - 2026-12-02: Review accepted the Android implementation and emulator evidence
   for integration. The user authorized a focused Android commit and
   reconciliation with current `develop`; the original implementation agent

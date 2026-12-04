@@ -81,6 +81,11 @@ PROFILE_AGENTS = {
     for profile_id, definition in _PROFILE_DEFINITIONS.items()
 }
 
+PROFILE_AUTH_MODES = {
+    "openai": {"api", "chatgpt"},
+    "anthropic": {"api", "oauth"},
+}
+
 
 def _normalized_profile(
     profile_id: str,
@@ -91,22 +96,20 @@ def _normalized_profile(
     return {
         "enabled": bool(source.get("enabled", defaults["enabled"])),
         "base_url": str(
-            source.get("base_url")
-            or source.get("proxy_url")
-            or defaults["base_url"]
+            source.get("base_url") or source.get("proxy_url") or defaults["base_url"]
         ).strip(),
         "model": str(source.get("model") or defaults["model"]).strip(),
         "auth_mode": (
-            lambda mode: mode if mode in {"api", "chatgpt"} else "api"
-        )(str(
-            source.get("auth_mode")
-            or defaults.get("auth_mode")
-            or "api"
-        ).strip().lower()),
+            lambda mode: (
+                mode if mode in PROFILE_AUTH_MODES.get(profile_id, {"api"}) else "api"
+            )
+        )(
+            str(source.get("auth_mode") or defaults.get("auth_mode") or "api")
+            .strip()
+            .lower()
+        ),
         "tls_ca_bundle": str(
-            source.get("tls_ca_bundle")
-            or defaults.get("tls_ca_bundle")
-            or ""
+            source.get("tls_ca_bundle") or defaults.get("tls_ca_bundle") or ""
         ).strip(),
         "api_key": str(source.get("api_key") or "").strip(),
     }
@@ -164,7 +167,7 @@ def _profile_is_ready(profile: dict[str, Any]) -> bool:
         for key in ("base_url", "model")
     ):
         return False
-    if profile.get("auth_mode") in {"auto", "chatgpt"}:
+    if profile.get("auth_mode") in {"auto", "chatgpt", "oauth"}:
         return True
     return isinstance(profile.get("api_key"), str) and bool(profile["api_key"])
 
@@ -178,10 +181,7 @@ def _runtime_provider_mode(configuration: dict[str, Any]) -> str:
         for profile_id in PROFILE_ORDER
         if isinstance(profiles.get(profile_id), dict)
         and _profile_is_ready(profiles[profile_id])
-        and (
-            profile_id != "reviewer"
-            or configuration.get("reviewer_visible") is True
-        )
+        and (profile_id != "reviewer" or configuration.get("reviewer_visible") is True)
     ]
     if configured == ["compatible"]:
         return "openai-compatible"
@@ -205,10 +205,9 @@ def _embedded_config_environment(
     if workspace_root is None:
         raise ValueError("workspace_root is required for configured providers")
     auth_root = workspace_root.parent / "config" / "auth"
-    reviewer_enabled = (
-        configuration.get("reviewer_visible") is True
-        and _profile_is_ready(profiles["reviewer"])
-    )
+    reviewer_enabled = configuration.get(
+        "reviewer_visible"
+    ) is True and _profile_is_ready(profiles["reviewer"])
     enabled = {
         profile_id: _profile_is_ready(profiles[profile_id])
         and (profile_id != "reviewer" or reviewer_enabled)
@@ -237,9 +236,9 @@ def _embedded_config_environment(
         "EMBEDDED_ANTHROPIC_API_KEY": profiles["anthropic"]["api_key"],
         "EMBEDDED_ANTHROPIC_BASE_URL": profiles["anthropic"]["base_url"],
         "EMBEDDED_ANTHROPIC_MODEL": profiles["anthropic"]["model"],
-        "EMBEDDED_CHATGPT_CREDENTIALS_PATH": str(
-            auth_root / "chatgpt-auth.json"
-        ),
+        "EMBEDDED_ANTHROPIC_AUTH_MODE": profiles["anthropic"]["auth_mode"],
+        "EMBEDDED_ANTHROPIC_CREDENTIALS_PATH": str(auth_root / "anthropic-oauth.json"),
+        "EMBEDDED_CHATGPT_CREDENTIALS_PATH": str(auth_root / "chatgpt-auth.json"),
         "EMBEDDED_CHATGPT_RATE_LIMITS_PATH": str(
             auth_root / "chatgpt-rate-limits.json"
         ),
@@ -269,11 +268,7 @@ def _config_payload(
     )
     resolved, mixin_errors = resolve_config_mixins(resolved)
     all_errors = [*errors, *include_errors, *mixin_errors]
-    fatal = [
-        error
-        for error in all_errors
-        if error.get("severity") != "warning"
-    ]
+    fatal = [error for error in all_errors if error.get("severity") != "warning"]
     if fatal:
         raise ValueError(f"Embedded config resolution failed: {fatal}")
     return resolved
@@ -544,10 +539,9 @@ def _requires_streaming_request(
     effective_config = runtime.application.resolve_effective_config(
         base_config, session, overrides
     )
-    return (
-        effective_config.get("provider") == "openai_responses"
-        and effective_config.get("auth_mode") in {"chatgpt", "auto"}
-    )
+    return effective_config.get(
+        "provider"
+    ) == "openai_responses" and effective_config.get("auth_mode") in {"chatgpt", "auto"}
 
 
 def _update_session_metadata(
@@ -837,11 +831,11 @@ def _handle_session_request(
                     "cursor_event_id": application.get_session_cursor_event_id(
                         session_id
                     ),
-                    "active_request_id": application.get_active_session_request_id(
-                        session_id
-                    )
-                    if snapshot_id is None
-                    else None,
+                    "active_request_id": (
+                        application.get_active_session_request_id(session_id)
+                        if snapshot_id is None
+                        else None
+                    ),
                     "readonly": snapshot_id is not None,
                     "snapshot_id": snapshot_id,
                 },
@@ -855,9 +849,7 @@ def _handle_session_request(
                 message_count = len(session.messages)
                 if message_count == 0:
                     raise ValueError("no messages to delete")
-                modes = [
-                    key for key in ("indices", "range", "last") if key in body
-                ]
+                modes = [key for key in ("indices", "range", "last") if key in body]
                 if len(modes) != 1:
                     raise ValueError(
                         "Exactly one of 'indices', 'range', or 'last' must be provided"
@@ -1040,9 +1032,7 @@ def _handle_session_request(
                     raise ValueError("enabled must be a list of plugin ids")
                 metadata["plugins"] = list(
                     dict.fromkeys(
-                        value
-                        for value in enabled
-                        if isinstance(value, str) and value
+                        value for value in enabled if isinstance(value, str) and value
                     )
                 )
             else:
@@ -1149,9 +1139,7 @@ def _handle_session_request(
                 {
                     "snapshots": [
                         _snapshot_payload(snapshot)
-                        for snapshot in application.list_session_snapshots(
-                            session_id
-                        )
+                        for snapshot in application.list_session_snapshots(session_id)
                     ]
                 },
             )
@@ -1174,11 +1162,7 @@ def _handle_session_request(
         if method == "GET":
             return _response(
                 200,
-                {
-                    "snapshot_id": application.get_selected_session_snapshot(
-                        session_id
-                    )
-                },
+                {"snapshot_id": application.get_selected_session_snapshot(session_id)},
             )
         if method == "DELETE":
             with application.acquire_session_lock(session_id):
@@ -1317,9 +1301,7 @@ def _handle_request(
             200,
             {
                 "message": "Embedded Python runtime is ready",
-                "provider_mode": _runtime_provider_mode(
-                    runtime.runtime_configuration
-                ),
+                "provider_mode": _runtime_provider_mode(runtime.runtime_configuration),
                 "workspace_output": (
                     output_path.read_text(encoding="utf-8")
                     if output_path.is_file()
@@ -1341,9 +1323,7 @@ def _handle_request(
         return _response(
             200,
             {
-                "provider_mode": _runtime_provider_mode(
-                    runtime.runtime_configuration
-                ),
+                "provider_mode": _runtime_provider_mode(runtime.runtime_configuration),
                 "default_agent": runtime.runtime_configuration["default_agent"],
                 "providers": {
                     profile_id: {
@@ -1362,6 +1342,55 @@ def _handle_request(
 
     if path_parts == ["embedded", "runtime", "provider-imports"] and method == "GET":
         return _response(200, {"providers": _provider_import_smoke()})
+
+    if path_parts == ["embedded", "runtime", "provider-auth-ui"] and method == "GET":
+        profile_id = str((query.get("profile_id") or [""])[-1])
+        auth_contracts = {
+            "openai": {
+                "plugin": "chatgpt_auth",
+                "provider": "openai_responses",
+                "auth_mode": "chatgpt",
+            },
+            "anthropic": {
+                "plugin": "anthropic_auth",
+                "provider": "anthropic",
+                "auth_mode": "oauth",
+            },
+        }
+        contract = auth_contracts.get(profile_id)
+        if contract is None:
+            return _response(404, {"detail": "Provider has no login UI"})
+        provider_name = contract["provider"]
+        plugin_id = contract["plugin"]
+        elements = [
+            element
+            for element in application.get_application_ui_schema(
+                config={
+                    "provider": provider_name,
+                    "auth_mode": contract["auth_mode"],
+                },
+                tags=[f"provider:{provider_name}"],
+                context={
+                    "ui_context": "embedded_provider_settings",
+                    "profile_id": profile_id,
+                },
+            )
+            if isinstance(element, dict) and element.get("plugin") == plugin_id
+        ]
+        actions = [
+            action
+            for action in application.get_application_actions()
+            if isinstance(action, dict) and action.get("plugin") == plugin_id
+        ]
+        return _response(
+            200,
+            {
+                "profile_id": profile_id,
+                "plugin": plugin_id,
+                "elements": elements,
+                "actions": actions,
+            },
+        )
 
     if path_parts == ["embedded", "runtime", "web-fetch-smoke"] and method == "GET":
         from embedded_claude_tools import ClaudeLikeWebFetchTool
@@ -1397,8 +1426,7 @@ def _handle_request(
 
     if path_parts == ["embedded", "runtime", "validate"] and method == "POST":
         requested_profile_id = str(
-            body.get("profile_id")
-            or _default_profile_id(runtime.runtime_configuration)
+            body.get("profile_id") or _default_profile_id(runtime.runtime_configuration)
         )
         profiles = runtime.runtime_configuration["providers"]
         profile = profiles.get(requested_profile_id)
@@ -1423,14 +1451,28 @@ def _handle_request(
                 OpenAIResponsesProvider,
             )
 
+            auth_mode = (
+                profile["auth_mode"] if requested_profile_id == "openai" else "api"
+            )
+            if auth_mode == "chatgpt":
+                from openai_responses_plugins.chatgpt_credentials import (
+                    credentials_are_valid,
+                    load_credentials,
+                )
+
+                credentials_path = runtime.config_environment[
+                    "EMBEDDED_CHATGPT_CREDENTIALS_PATH"
+                ]
+                if not credentials_are_valid(load_credentials(Path(credentials_path))):
+                    return _response(
+                        401,
+                        {"detail": "Sign in to ChatGPT before testing this provider."},
+                    )
+                provider_config["chatgpt_credentials_path"] = credentials_path
             provider_config.update(
                 {
                     "provider_transport": "requests",
-                    "auth_mode": (
-                        profile.get("auth_mode")
-                        if requested_profile_id == "openai"
-                        else "api"
-                    ),
+                    "auth_mode": auth_mode,
                 }
             )
             provider = OpenAIResponsesProvider()
@@ -1441,7 +1483,15 @@ def _handle_request(
         elif requested_profile_id == "anthropic":
             from anthropic_plugins.provider import AnthropicProvider
 
-            provider_config["provider_transport"] = "requests"
+            provider_config.update(
+                {
+                    "provider_transport": "requests",
+                    "auth_mode": profile.get("auth_mode") or "api",
+                    "anthropic_oauth_credentials_path": runtime.config_environment[
+                        "EMBEDDED_ANTHROPIC_CREDENTIALS_PATH"
+                    ],
+                }
+            )
             provider = AnthropicProvider()
         else:
             return _response(404, {"detail": "Unknown provider profile"})
@@ -1493,9 +1543,7 @@ def _handle_request(
                     if output_path.is_file()
                     else ""
                 ),
-                "provider_mode": _runtime_provider_mode(
-                    runtime.runtime_configuration
-                ),
+                "provider_mode": _runtime_provider_mode(runtime.runtime_configuration),
             },
         )
 

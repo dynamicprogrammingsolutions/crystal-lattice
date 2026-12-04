@@ -34,8 +34,10 @@ these categories:
 - provider enabled/readiness state;
 - editable provider URLs and model ids;
 - OpenAI API versus ChatGPT mode;
+- Anthropic API versus subscription-login mode;
 - API keys loaded from Keychain;
 - ChatGPT credential and rate-limit paths;
+- Anthropic OAuth credential path;
 - the bundled Reviewer CA path;
 - cost-tracking storage.
 
@@ -70,7 +72,8 @@ The embedded runtime includes these ordinary default-config capabilities:
 | System message | Included |
 | Request options | Included |
 | Timestamp and duration | Included |
-| ChatGPT authentication | Included |
+| ChatGPT authentication | Included; browser primary, device code alternative |
+| Anthropic subscription authentication | Included; native browser flow |
 | Session actions, title, search, status, pinning, archive, ordering, metadata, and attachments | Included |
 | Summarize range | Included |
 | Rebuild native history | Included |
@@ -94,11 +97,15 @@ receives an empty list and remains API-only. Local provider settings chooses
 the direct OpenAI default. Session Settings can override it independently,
 and resetting the override restores the current provider default.
 
-The OpenAI card always exposes its API-key field and plugin-driven ChatGPT
-account actions independently of the default. Account actions do not change
-that default. Global Settings writes only Reviewer exposure, while the
-provider form writes provider values; neither rewrites the legacy
-default-agent preference.
+Anthropic persists `api` or `oauth` as its provider default and keeps its
+plugin-owned OAuth credential file separate from the Keychain-backed API key.
+The OpenAI and Anthropic cards always expose their API-key field and
+plugin-driven account actions independently of the default. Browser login is
+driven by each plugin's `session_browser_auth` UI element through the native
+iOS adapter; only OpenAI contributes the separate device-code alternative.
+Account actions do not change the selected default. Global Settings writes
+only Reviewer exposure, while the provider form writes provider values;
+neither rewrites the legacy default-agent preference.
 
 Flex and Fast service-tier controls are hidden when the embedded OpenAI
 profile uses ChatGPT authentication. They are also hidden for Reviewer so its

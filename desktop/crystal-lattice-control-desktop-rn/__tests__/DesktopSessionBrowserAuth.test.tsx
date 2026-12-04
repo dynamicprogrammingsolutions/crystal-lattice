@@ -1,4 +1,35 @@
 import React from 'react';
+
+const mockDesktopWindowListeners = new Map<
+  string,
+  Set<(...args: any[]) => void>
+>();
+
+jest.mock('../src/windows/desktopWindowManager', () => ({
+  DesktopWindowManager: {
+    openReactWindow: jest.fn(),
+    closeReactWindow: jest.fn(),
+    closeActionsPopover: jest.fn(),
+  },
+  desktopWindowEvents: {
+    addListener: (event: string, listener: (...args: any[]) => void) => {
+      const listeners =
+        mockDesktopWindowListeners.get(event) ??
+        new Set<(...args: any[]) => void>();
+      listeners.add(listener);
+      mockDesktopWindowListeners.set(event, listeners);
+      return {
+        remove: () => listeners.delete(listener),
+      };
+    },
+    emit: (event: string, payload: any) => {
+      for (const listener of mockDesktopWindowListeners.get(event) ?? []) {
+        listener(payload);
+      }
+    },
+  },
+}));
+
 import {
   act,
   fireEvent,
@@ -13,6 +44,12 @@ import type {
 } from '@crystal-lattice/frontend-sdk';
 
 import { DesktopRichSessionUiHarness } from '../src/testing/DesktopRichSessionUiHarness';
+import { BrowserAuthStatusWindow } from '../src/windows/BrowserAuthStatusWindow';
+import { clearActiveBrowserAuthStatusWindow } from '../src/windows/browserAuthStatusWindowCoordinator';
+import {
+  desktopWindowEvents,
+  DesktopWindowManager,
+} from '../src/windows/desktopWindowManager';
 
 class FakeDesktopBrowserAuthAdapter implements SessionBrowserAuthNativeAdapter {
   listener: ((event: SessionBrowserAuthNativeEvent) => void) | null = null;
@@ -59,11 +96,28 @@ class FakeDesktopBrowserAuthAdapter implements SessionBrowserAuthNativeAdapter {
   }
 }
 
+function renderBrowserAuthHarness(
+  props: React.ComponentProps<typeof DesktopRichSessionUiHarness>,
+) {
+  return render(
+    <>
+      <DesktopRichSessionUiHarness {...props} />
+      <BrowserAuthStatusWindow />
+    </>,
+  );
+}
+
+afterEach(() => {
+  clearActiveBrowserAuthStatusWindow();
+  mockDesktopWindowListeners.clear();
+  jest.clearAllMocks();
+});
+
 test('desktop discovers browser auth in Session actions and completes opaquely', async () => {
   const native = new FakeDesktopBrowserAuthAdapter();
-  const rendered = render(
-    <DesktopRichSessionUiHarness browserAuthNativeAdapter={native} />,
-  );
+  const rendered = renderBrowserAuthHarness({
+    browserAuthNativeAdapter: native,
+  });
 
   const action = await screen.findByTestId(
     'action-menu-item-session_browser_auth:browser-login',
@@ -71,6 +125,16 @@ test('desktop discovers browser auth in Session actions and completes opaquely',
   expect(action.props.accessibilityState?.disabled).toBe(false);
   fireEvent.press(action);
 
+  await waitFor(() =>
+    expect(DesktopWindowManager?.openReactWindow).toHaveBeenCalledWith({
+      windowKey: 'browserAuthStatus',
+      moduleName: 'BrowserAuthStatusWindow',
+      title: 'Sign in in browser',
+      width: 460,
+      height: 240,
+    }),
+  );
+  expect(DesktopWindowManager?.closeActionsPopover).not.toHaveBeenCalled();
   await waitFor(() =>
     expect(native.calls.slice(0, 2)).toEqual(['prepare', 'present']),
   );
@@ -102,7 +166,10 @@ test('desktop discovers browser auth in Session actions and completes opaquely',
   expect(screen.queryByText('state-secret')).toBeNull();
   expect(screen.queryByText('authorization-secret')).toBeNull();
 
-  fireEvent.press(screen.getByTestId('desktop-session-browser-auth-close'));
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('desktop-session-browser-auth-close'));
+    await Promise.resolve();
+  });
   await waitFor(() =>
     expect(
       screen.queryByTestId('desktop-session-browser-auth-close'),
@@ -111,9 +178,28 @@ test('desktop discovers browser auth in Session actions and completes opaquely',
   rendered.unmount();
 });
 
+test('desktop invokes a notification UI-element follow-up through bind-before-start', async () => {
+  const native = new FakeDesktopBrowserAuthAdapter();
+  render(
+    <DesktopRichSessionUiHarness
+      browserAuthNativeAdapter={native}
+      browserAuthNotification
+    />,
+  );
+
+  fireEvent.press(await screen.findByText('Continue browser sign-in'));
+
+  await waitFor(() =>
+    expect(native.calls.slice(0, 2)).toEqual(['prepare', 'present']),
+  );
+  expect(
+    screen.getByTestId('desktop-rich-session-ui-last-action').props.children,
+  ).toBe('start:http://localhost:1455/auth/callback');
+});
+
 test('desktop cancellation closes the receiver before canceling the attempt', async () => {
   const native = new FakeDesktopBrowserAuthAdapter();
-  render(<DesktopRichSessionUiHarness browserAuthNativeAdapter={native} />);
+  renderBrowserAuthHarness({ browserAuthNativeAdapter: native });
   fireEvent.press(
     await screen.findByTestId(
       'action-menu-item-session_browser_auth:browser-login',
@@ -136,12 +222,10 @@ test('desktop cancellation closes the receiver before canceling the attempt', as
 
 test('desktop connection loss closes locally and cancels only after that connection recovers', async () => {
   const native = new FakeDesktopBrowserAuthAdapter();
-  const rendered = render(
-    <DesktopRichSessionUiHarness
-      browserAuthNativeAdapter={native}
-      browserAuthBackendAvailable
-    />,
-  );
+  const rendered = renderBrowserAuthHarness({
+    browserAuthNativeAdapter: native,
+    browserAuthBackendAvailable: true,
+  });
   fireEvent.press(
     await screen.findByTestId(
       'action-menu-item-session_browser_auth:browser-login',
@@ -150,35 +234,73 @@ test('desktop connection loss closes locally and cancels only after that connect
   await screen.findByTestId('desktop-session-browser-auth-cancel');
 
   rendered.rerender(
-    <DesktopRichSessionUiHarness
-      browserAuthNativeAdapter={native}
-      browserAuthBackendAvailable={false}
-    />,
+    <>
+      <DesktopRichSessionUiHarness
+        browserAuthNativeAdapter={native}
+        browserAuthBackendAvailable={false}
+      />
+      <BrowserAuthStatusWindow />
+    </>,
   );
   await waitFor(() => expect(native.calls).toContain('close'));
-  expect(
-    screen.getByTestId('desktop-session-browser-auth-status-message').props
-      .children,
-  ).toBe(
-    'Cancellation is pending. Reconnect to the same server before this login expires.',
+  await waitFor(() =>
+    expect(
+      screen.getByTestId('desktop-session-browser-auth-status-message').props
+        .children,
+    ).toBe(
+      'Cancellation is pending. Reconnect to the same server before this login expires.',
+    ),
   );
   expect(
     screen.getByTestId('desktop-rich-session-ui-last-action').props.children,
   ).toBe('start:http://localhost:1455/auth/callback');
 
   rendered.rerender(
-    <DesktopRichSessionUiHarness
-      browserAuthNativeAdapter={native}
-      browserAuthBackendAvailable
-    />,
+    <>
+      <DesktopRichSessionUiHarness
+        browserAuthNativeAdapter={native}
+        browserAuthBackendAvailable
+      />
+      <BrowserAuthStatusWindow />
+    </>,
   );
   await waitFor(() =>
     expect(
       screen.getByTestId('desktop-rich-session-ui-last-action').props.children,
     ).toBe('cancel:attempt'),
   );
+  await waitFor(() =>
+    expect(
+      screen.getByTestId('desktop-session-browser-auth-status-message').props
+        .children,
+    ).toBe('Browser login canceled.'),
+  );
+});
+
+test('closing the native status window cancels the active login without reopening a React modal', async () => {
+  const native = new FakeDesktopBrowserAuthAdapter();
+  renderBrowserAuthHarness({ browserAuthNativeAdapter: native });
+  fireEvent.press(
+    await screen.findByTestId(
+      'action-menu-item-session_browser_auth:browser-login',
+    ),
+  );
+  await screen.findByTestId('desktop-session-browser-auth-cancel');
+
+  act(() => {
+    desktopWindowEvents?.emit('reactWindowCancelled', {
+      windowKey: 'browserAuthStatus',
+    });
+  });
+
+  await waitFor(() =>
+    expect(
+      screen.getByTestId('desktop-rich-session-ui-last-action').props.children,
+    ).toBe('cancel:attempt'),
+  );
+  expect(native.calls).toContain('close');
   expect(
-    screen.getByTestId('desktop-session-browser-auth-status-message').props
-      .children,
-  ).toBe('Browser login canceled.');
+    screen.queryByTestId('desktop-session-browser-auth-status'),
+  ).toBeNull();
+  expect(DesktopWindowManager?.openReactWindow).toHaveBeenCalledTimes(1);
 });

@@ -72,7 +72,7 @@ describe("OpenAI authentication through production session settings and HTTP", (
       const schema = await backend.getSessionUiSchema(sessionId);
       expect(schema.some((element) => element.key === "enable_flex_processing"))
         .toBe(override === "api");
-      expect(schema.some((element) => element.key === "enable_fast_mode"))
+      expect(schema.some((element) => element.key === "fast_mode_tier"))
         .toBe(override === "api");
       fireEvent.press(await screen.findByTestId("session-setting-reset-auth_mode"));
       await waitFor(async () => {

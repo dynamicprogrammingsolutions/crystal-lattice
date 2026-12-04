@@ -3,7 +3,9 @@ import http from "node:http";
 import {
   buildApplicationActionsByKey,
   normalizeSessionBrowserAuthElements,
+  resolveInvokedSessionBrowserAuthElement,
   SessionBrowserAuthController,
+  type ActionDisplayInvokeUiElementAction,
   type SessionBrowserAuthNativeAdapter,
   type SessionBrowserAuthNativeEvent,
 } from "@crystal-lattice/frontend-sdk";
@@ -168,6 +170,18 @@ async function waitFor(
   throw new Error("condition not reached");
 }
 
+async function waitForAsync(
+  condition: () => Promise<boolean>,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("condition not reached");
+}
+
 describe("mobile browser auth through the production backend adapter", () => {
   let started: StartedMobileComponentBackend | null = null;
   let oauth: Awaited<ReturnType<typeof startOAuthFixture>> | null = null;
@@ -227,10 +241,45 @@ describe("mobile browser auth through the production backend adapter", () => {
     });
     const backend = started.backend;
     const sessionId = await createMobileComponentSession(backend);
-    const [actions, elements] = await Promise.all([
-      backend.listApplicationActions(),
-      backend.getSessionApplicationUiSchema(sessionId),
-    ]);
+    const actions = await backend.listApplicationActions();
+    expect(
+      actions.find(
+        (action) =>
+          action.plugin === "chatgpt_auth" &&
+          action.id === "sync_auth_notification",
+      )?.trigger,
+    ).toEqual(["request_prepare", "request_error", "request_complete"]);
+    await backend.appendMessage(sessionId, {
+      role: "user",
+      content: "Trigger the authentication-required lifecycle.",
+    });
+    await backend.patchSessionOverrides(sessionId, {
+      auth_mode: "chatgpt",
+    });
+    await backend.send(sessionId);
+    let notifications = await backend.listSessionNotifications!(sessionId);
+    try {
+      await waitForAsync(async () => {
+        notifications = await backend.listSessionNotifications!(sessionId);
+        return notifications.length === 1;
+      }, 30_000);
+    } catch {
+      const events = await backend.listEvents({ sessionId });
+      throw new Error(
+        `auth notification not published: ${JSON.stringify(events.events)}`,
+      );
+    }
+    const invokeAction = notifications[0].display.actions?.find(
+      (action): action is ActionDisplayInvokeUiElementAction =>
+        action.kind === "invoke_ui_element",
+    );
+    expect(invokeAction).toMatchObject({
+      plugin: "chatgpt_auth",
+      element_id: "chatgpt_auth_browser_login",
+      ui_type: "session_browser_auth",
+    });
+
+    const elements = await backend.getSessionApplicationUiSchema(sessionId);
     const normalized = normalizeSessionBrowserAuthElements({
       elements,
       actionsByKey: buildApplicationActionsByKey(actions),
@@ -241,6 +290,11 @@ describe("mobile browser auth through the production backend adapter", () => {
     });
     expect(normalized.diagnostics).toEqual([]);
     expect(normalized.elements).toHaveLength(1);
+    const invokedElement = resolveInvokedSessionBrowserAuthElement(
+      invokeAction!,
+      normalized.elements,
+    );
+    expect(invokedElement).not.toBeNull();
 
     const native = new FixtureNativeAdapter();
     const controller = new SessionBrowserAuthController({
@@ -252,7 +306,7 @@ describe("mobile browser auth through the production backend adapter", () => {
     await controller.start({
       connectionId: "direct-fixture",
       sessionId,
-      element: normalized.elements[0],
+      element: invokedElement!,
     });
     expect(controller.getSnapshot().status).toBe("pending");
     expect(native.authorizationUrl).toBeTruthy();
@@ -278,6 +332,10 @@ describe("mobile browser auth through the production backend adapter", () => {
     expect(serialized).not.toContain("fixture-code");
     expect(serialized).not.toContain(state);
     expect(serialized).not.toContain("access-fixture");
+    await waitForAsync(async () => {
+      notifications = await backend.listSessionNotifications!(sessionId);
+      return notifications.length === 0;
+    });
     controller.close();
   }, 120_000);
 

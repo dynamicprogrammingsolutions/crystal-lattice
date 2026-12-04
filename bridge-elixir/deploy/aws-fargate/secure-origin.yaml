@@ -2,6 +2,33 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: Crystal Lattice bridge secure Fargate origin with ALB.
 
 Parameters:
+  BridgeOriginPrefixListId:
+    Type: String
+    AllowedPattern: pl-[0-9a-f]+
+  BridgeAuthMode:
+    Type: String
+    Default: 'local_open'
+    AllowedValues: [local_open, static_server_token, oidc]
+  BridgePairingMode:
+    Type: String
+    Default: 'required'
+    AllowedValues: [required, disabled]
+  BridgeServerTokenSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|arn:[a-z0-9-]+:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+'
+  BridgeOidcIssuer:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?'
+  BridgeOidcClientId:
+    Type: String
+    Default: ''
+    AllowedPattern: '[A-Za-z0-9._:/~+=@-]*'
+  BridgeOidcAudience:
+    Type: String
+    Default: ''
+    AllowedPattern: '[A-Za-z0-9._:/~+=@-]*'
   StackName:
     Type: String
   ImageUri:
@@ -37,9 +64,37 @@ Parameters:
     AllowedValues: [X86_64, ARM64]
 
 Conditions:
+  StaticAccess: !Equals [!Ref BridgeAuthMode, static_server_token]
   UseAutoscaling: !Equals [!Ref EnableAutoscaling, 'true']
 
+Rules:
+  PairingPolicy:
+    Assertions:
+      - Assert: !Or [!Equals [!Ref BridgeAuthMode, oidc], !Equals [!Ref BridgePairingMode, required]]
+        AssertDescription: Disabling pairing requires OIDC.
+  StaticToken:
+    RuleCondition: !Equals [!Ref BridgeAuthMode, static_server_token]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref BridgeServerTokenSecretArn, '']]
+        AssertDescription: Supply the server registration secret ARN.
+  OidcSettings:
+    RuleCondition: !Equals [!Ref BridgeAuthMode, oidc]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref BridgeOidcIssuer, '']]
+          - !Not [!Equals [!Ref BridgeOidcClientId, '']]
+          - !Not [!Equals [!Ref BridgeOidcAudience, '']]
+        AssertDescription: Supply issuer, public client and audience.
+
 Resources:
+  CookieStorage:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Ref Cookie
+  BridgeTokenSecretStorage:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Ref BridgeTokenSecret
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
@@ -106,7 +161,7 @@ Resources:
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
-          CidrIp: 0.0.0.0/0
+          SourcePrefixListId: !Ref BridgeOriginPrefixListId
       SecurityGroupEgress:
         - IpProtocol: -1
           CidrIp: 0.0.0.0/0
@@ -188,6 +243,18 @@ Resources:
       ManagedPolicyArns:
         - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
 
+      Policies:
+        - PolicyName: ReadBridgeSecrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref CookieStorage
+                  - !Ref BridgeTokenSecretStorage
+                  - !If [StaticAccess, !Ref BridgeServerTokenSecretArn, !Ref 'AWS::NoValue']
+
   TaskDefinition:
     Type: AWS::ECS::TaskDefinition
     Properties:
@@ -207,15 +274,31 @@ Resources:
           PortMappings:
             - ContainerPort: 4000
               Protocol: tcp
+          Secrets:
+            - Name: COOKIE
+              ValueFrom: !Ref CookieStorage
+            - Name: BRIDGE_TOKEN_SECRET
+              ValueFrom: !Ref BridgeTokenSecretStorage
+            - !If
+              - StaticAccess
+              - Name: BRIDGE_SERVER_TOKEN
+                ValueFrom: !Ref BridgeServerTokenSecretArn
+              - !Ref AWS::NoValue
           Environment:
+            - Name: BRIDGE_AUTH_MODE
+              Value: !Ref BridgeAuthMode
+            - Name: BRIDGE_PAIRING_MODE
+              Value: !Ref BridgePairingMode
+            - Name: BRIDGE_OIDC_ISSUER
+              Value: !Ref BridgeOidcIssuer
+            - Name: BRIDGE_OIDC_CLIENT_ID
+              Value: !Ref BridgeOidcClientId
+            - Name: BRIDGE_OIDC_AUDIENCE
+              Value: !Ref BridgeOidcAudience
             - Name: MIX_ENV
               Value: prod
             - Name: PORT
               Value: '4000'
-            - Name: BRIDGE_TOKEN_SECRET
-              Value: !Ref BridgeTokenSecret
-            - Name: COOKIE
-              Value: !Ref Cookie
             - Name: BRIDGE_CLUSTER_STRATEGY
               Value: dns_poll
             - Name: BRIDGE_CLUSTER_DNS_NAME

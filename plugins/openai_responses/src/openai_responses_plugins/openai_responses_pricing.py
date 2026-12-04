@@ -84,7 +84,10 @@ def normalize_service_tier(service_tier: str | None) -> str:
     # snapshot merges use the current name.
     if value == "priority":
         return "fast"
-    return value
+    # Multi-word page labels (for example the ultrafast tier's separate
+    # "ultrafast list" / "ultrafast promotion" rows) become snake-case
+    # service-tier keys instead of raw labels containing spaces.
+    return re.sub(r"\s+", "_", value)
 
 
 def normalize_pricing_table_model_name(model: str) -> str:
@@ -186,6 +189,17 @@ def _pricing_block(
         tier_pricing = _pricing_block_from_mapping(service_tiers.get(normalized_tier))
         if tier_pricing is not None:
             return tier_pricing
+
+        if normalized_tier == "ultrafast":
+            # Some models publish only the split ``ultrafast_list`` /
+            # ``ultrafast_promotion`` rows. Estimate with the list price
+            # (the conservative choice); the promotion price is never
+            # applied implicitly.
+            list_pricing = _pricing_block_from_mapping(
+                service_tiers.get("ultrafast_list")
+            )
+            if list_pricing is not None:
+                return list_pricing
 
         if normalized_tier in {"default", "auto", "standard"}:
             standard_pricing = _pricing_block_from_mapping(

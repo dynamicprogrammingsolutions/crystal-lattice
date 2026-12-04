@@ -89,6 +89,9 @@ const {
 const {
   DesktopBrowserAuthNativeHarness,
 } = require('./src/testing/DesktopBrowserAuthNativeHarness');
+const {
+  DesktopBrowserAuthWindowHarness,
+} = require('./src/testing/DesktopBrowserAuthWindowHarness');
 const { ConnectionEditorWindow } = require('./src/windows/ConnectionEditorWindow');
 const { AgentPickerWindow } = require('./src/windows/AgentPickerWindow');
 const { ActionsPopoverView } = require('./src/windows/ActionsPopoverView');
@@ -103,6 +106,9 @@ const { NotificationTestingWindow } = require('./src/windows/NotificationTesting
 const { AttachmentMetadataWindow } = require('./src/windows/AttachmentMetadataWindow');
 const { ServerSettingsWindow } = require('./src/windows/ServerSettingsWindow');
 const { ActionDisplayWindow } = require('./src/windows/ActionDisplayWindow');
+const {
+  BrowserAuthStatusWindow,
+} = require('./src/windows/BrowserAuthStatusWindow');
 const { GlobalSettingsWindow } = require('./src/windows/GlobalSettingsWindow');
 const { SessionNoteWindow } = require('./src/windows/SessionNoteWindow');
 const { name: appName } = require('./app.json');
@@ -120,6 +126,7 @@ AppRegistry.registerComponent('DesktopWorkspaceHarness', () => DesktopWorkspaceH
 AppRegistry.registerComponent('DesktopRichSessionUiHarness', () => DesktopRichSessionUiHarness);
 AppRegistry.registerComponent('DesktopWebsiteVisualHarness', () => DesktopWebsiteVisualHarness);
 AppRegistry.registerComponent('DesktopBrowserAuthNativeHarness', () => DesktopBrowserAuthNativeHarness);
+AppRegistry.registerComponent('DesktopBrowserAuthWindowHarness', () => DesktopBrowserAuthWindowHarness);
 AppRegistry.registerComponent('ConnectionEditorWindow', () => ConnectionEditorWindow);
 AppRegistry.registerComponent('AgentPickerWindow', () => AgentPickerWindow);
 AppRegistry.registerComponent('ActionsPopoverView', () => ActionsPopoverView);
@@ -132,5 +139,6 @@ AppRegistry.registerComponent('NotificationTestingWindow', () => NotificationTes
 AppRegistry.registerComponent('AttachmentMetadataWindow', () => AttachmentMetadataWindow);
 AppRegistry.registerComponent('ServerSettingsWindow', () => ServerSettingsWindow);
 AppRegistry.registerComponent('ActionDisplayWindow', () => ActionDisplayWindow);
+AppRegistry.registerComponent('BrowserAuthStatusWindow', () => BrowserAuthStatusWindow);
 AppRegistry.registerComponent('GlobalSettingsWindow', () => GlobalSettingsWindow);
 AppRegistry.registerComponent('SessionNoteWindow', () => SessionNoteWindow);

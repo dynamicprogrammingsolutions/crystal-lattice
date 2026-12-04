@@ -185,8 +185,9 @@ The single returned compaction item follows retained messages. The request's
 `compaction_trigger` is never included. Output-item IDs and encrypted content
 are preserved through output sanitization.
 
-The extension then restores a separately retained leading system/developer
-message when needed and appends the untouched native suffix.
+The extension then restores the stored leading system/developer message
+(replacing an echoed one, or re-inserting it when the backend dropped it) and
+appends the untouched native suffix.
 
 ## Visible transcript
 

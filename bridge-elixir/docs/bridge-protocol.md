@@ -4,6 +4,20 @@ The bridge supports one registered-server control channel and two frontend
 transport families. This page describes the current operator and integrator
 contract.
 
+## Transport modes
+
+Registered servers always keep a Phoenix WebSocket connection for
+registration and request control. Frontends use one of three modes:
+
+| Mode | Frontend traffic |
+|---|---|
+| HTTP (product default) | Discovery, authorization, proxy requests and events over HTTP |
+| WebSocket | Discovery, pairing, events and proxy requests through the legacy channel |
+| Hybrid | HTTP except for exact `GET /events` requests, which use the legacy channel |
+
+WebSocket and hybrid modes remain explicit frontend choices. HTTP failures
+never trigger automatic fallback or request replay.
+
 ## Roles and endpoints
 
 | Role | Endpoint |
@@ -16,6 +30,30 @@ contract.
 Phoenix messages use `topic`, `event`, `payload`, and `ref`. Clients must join
 their channel with `phx_join` before sending bridge events. The legacy
 frontend transport also uses Phoenix heartbeats.
+
+## Authentication
+
+`GET /bridge/v1/authentication` is public and publishes the effective access
+mode, public OIDC client settings and pairing policy.
+
+| Access mode | Server registration | Frontend access |
+|---|---|---|
+| `local_open` | No registration credential | Code pairing required |
+| `static_server_token` | Shared server token | Code pairing required |
+| `oidc` | Verified account access token | Same-account discovery; code pairing optional |
+
+The [quickstart](quickstart.md#choose-an-access-mode) describes when to use
+each profile. Deployment environment variables are listed in the
+[Docker reference](../PRODUCTION_DEPLOYMENT.md#authentication-and-pairing-profiles).
+
+HTTP clients send account access tokens in
+`X-Crystal-Bridge-Access-Token`. Pairing and pairing-disabled connection
+credentials use `X-Crystal-Bridge-Token`. Application `Authorization`
+remains available to the local backend.
+
+With pairing disabled, an authenticated frontend authorizes an owned server
+through `POST /bridge/v1/servers/authorize` and obtains its connection
+credential without requesting a code.
 
 ## Registration and discovery
 
@@ -37,7 +75,8 @@ GET /bridge/v1/servers
 ```
 
 Both expose only public server metadata. Registration ownership, node, PID, and
-connection timestamps remain internal.
+connection timestamps remain internal. In OIDC mode, both lists contain only
+servers owned by the authenticated account.
 
 ## Pairing
 
@@ -75,7 +114,7 @@ The server replies with `http_response` or the corresponding chunked response
 events.
 
 The legacy path is text-oriented. It remains supported unchanged and is the
-frontend compatibility default.
+explicit WebSocket compatibility mode.
 
 ## HTTP proxy
 

@@ -46,6 +46,17 @@ a commercial control plane.
 Parent Task:
 `tasks/20260824-os-level-notification-delivery/000-main.md`
 
+## Superseded scope — November 12, 2026
+
+Do not execute this task. Account/device routing for remote push is
+**SUPERSEDED BY**
+`tasks/20260821-modular-bridge-access-platform/176-account-routed-push-notification-delivery.md`,
+which consumes the authenticated account/server identity delivered by Task
+175 and owns routing, persistence, provider delivery, and tap restoration as
+one vertical slice.
+
+The local-network notification outcome in sibling Task 010 remains independent.
+
 Depends On:
 
 - `tasks/20260824-os-level-notification-delivery/010-local-network-os-notifications.md`

@@ -1,13 +1,16 @@
 {
   "plugin_cache_dir": "${env:CONFIG_DIR}/.plugin_cache/plugins",
   "mixins": {
-    "provider_defaults": {
+    "provider_defaults_without_effort": {
       "timeout": 300,
       "allowed_paths": [".", ".."],
       "max_file_size": 5242880,
       "max_output_chars": 10000,
       "working_directory": ".",
-      "enable_reasoning": true,
+      "enable_reasoning": true
+    },
+    "provider_defaults": {
+      "mixin_refs": ["provider_defaults_without_effort"],
       "reasoning_effort": "medium"
     },
     "crystal_lattice_access": {
@@ -125,20 +128,32 @@
       "system_message_enabled": true,
       "codex_developer_messages": [
         {
+          "model_regex": "^(openai/)?gpt-6\\.2-sol$",
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.2-sol/instructions_default.20261117.md}"
+        },
+        {
+          "model_regex": "^(openai/)?gpt-6\\.2-astra$",
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.2-astra/instructions_default.20261117.md}"
+        },
+        {
+          "model_regex": "^(openai/)?gpt-6\\.1-terra$",
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.1-terra/instructions_default.20261117.md}"
+        },
+        {
           "model_regex": "^(openai/)?gpt-6\\.1-sol$",
-          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.1-sol/instructions_default.20260929.md}"
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.1-sol/instructions_default.20261117.md}"
         },
         {
           "model_regex": "^(openai/)?gpt-6-sol$",
-          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6-sol/instructions_default.20260922.md}"
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6-sol/instructions_default.20261117.md}"
         },
         {
           "model_regex": "^(openai/)?gpt-6-luna$",
-          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6-luna/instructions_default.20260922.md}"
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6-luna/instructions_default.20261117.md}"
         },
         {
           "model_regex": "^(openai/)?gpt-6-astra$",
-          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6-astra/instructions_default.20260923.md}"
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6-astra/instructions_default.20261117.md}"
         },
         {
           "model_regex": "^(openai/)?gpt-5\\.6-sol$",
@@ -679,7 +694,7 @@
       "aspect_ratio": "1:1"
     },
     "openai": {
-      "mixin_refs": ["provider_defaults", "openai_responses_model_variants"],
+      "mixin_refs": ["provider_defaults_without_effort", "openai_responses_model_variants"],
       "provider": "openai_responses",
       "api_key": "${env:OPENAI_API_KEY}",
       "base_url": "https://api.openai.com/v1",
@@ -687,7 +702,6 @@
       "chatgpt_originator": "crystal_lattice_control",
       "allowed_paths": [".", "..", "${env:CONFIG_DIR}"],
       "enable_flex_processing": true,
-      "enable_fast_mode": false,
       "reasoning_summary": "detailed",
       "enable_openai_automatic_compaction": false,
       "openai_compaction_trigger_tokens": 200000,
@@ -750,6 +764,7 @@
     "path:${env:BUILTIN_PLUGINS}/feature-file-context",
     "path:${env:BUILTIN_PLUGINS}/feature-web-context",
     "path:${env:BUILTIN_PLUGINS}/chatgpt-auth-app",
+    "path:${env:BUILTIN_PLUGINS}/bridge-auth-app",
     "path:${env:BUILTIN_PLUGINS}/application-config-app",
     "path:${env:BUILTIN_PLUGINS}/session-actions-app",
     "path:${env:BUILTIN_PLUGINS}/summarize-range-app",
@@ -771,7 +786,9 @@
     "path:${env:BUILTIN_PLUGINS}/cloud-agent-app"
   ],
   "application": {
+    "bridge_auth": {},
     "bridge": {
+      "server_token": null,
       "ws_max_size_bytes": 16777216,
       "http_timeout_seconds": 120.0,
       "http_chunk_size_bytes": 921600,
@@ -986,7 +1003,7 @@
       },
       "mixin_refs": ["codex_developer_message", "codex_mcp_defaults", "crystal_lattice_access"],
       "provider": "openai",
-      "model": "gpt-5.4-mini",
+      "model": "gpt-6.2-sol",
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/codex-tools"
       ],
@@ -1126,6 +1143,11 @@
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/claude-tools"
       ],
+      "enabled_plugins": [
+        "claude_web_fetch_tool",
+        "claude_web_search_tool"
+      ],
+      "claude_read_images_enabled": true,
       "reasoning_max_tokens": 16000,
       "request_options": {
         "provider": {
@@ -1156,10 +1178,7 @@
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/claude-tools"
       ],
-      "gemini_api_key": "${env:GEMINI_API_KEY}",
-      "tavily_api_key": "${env:TAVILY_API_KEY}",
-      "web_search_enabled": true,
-      "web_search_provider": "gemini_api"
+      "claude_read_images_enabled": true
     },
     "glm": {
       "display": {
@@ -1207,6 +1226,10 @@
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/claude-tools"
       ],
+      "enabled_plugins": [
+        "claude_web_fetch_tool",
+        "claude_web_search_tool"
+      ],
       "request_options": {
         "reasoning_effort": "max"
       },
@@ -1229,6 +1252,10 @@
       "model": "deepseek-v4-pro:cloud",
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/claude-tools"
+      ],
+      "enabled_plugins": [
+        "claude_web_fetch_tool",
+        "claude_web_search_tool"
       ],
       "request_options": {
         "reasoning_effort": "max"
@@ -1298,6 +1325,10 @@
       "model": "glm-5.3-flash",
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/claude-tools"
+      ],
+      "enabled_plugins": [
+        "claude_web_fetch_tool",
+        "claude_web_search_tool"
       ],
       "request_options": {
         "reasoning_effort": "max",

@@ -7,6 +7,28 @@ only fully validated `session_browser_auth` elements that explicitly declare
 `presentation.macos.kind == "default_system_browser"` and only exposes them
 when the native adapter is available.
 
+The controller publishes its current snapshot through
+`browserAuthStatusWindowCoordinator` to `BrowserAuthStatusWindow`, which is
+hosted by `DesktopWindowManager.openReactWindow`. Browser-auth status must not
+use React Native `Modal`: macOS transient-window animations can conflict with
+the Session actions popover closing and crash AppKit before the provider start
+action is sent. The native status window is non-modal, leaves the main
+application usable, and routes its system close event to cancellation or
+terminal dismissal.
+
+When browser auth starts from the native Session actions popover,
+`DesktopWindowManager` retains the closing `NSPopover` until
+`popoverDidClose`, then opens the status window. It must not release the
+popover or create the new window while AppKit's popover transform animation is
+still active. The desktop provider also reports backend availability to the
+controller only when availability changes, rather than once per auth-status
+render.
+
+Session notification follow-ups with `kind: "invoke_ui_element"` resolve an
+exact current plugin/element/type match and call this same controller. A
+stale, inapplicable, wrong-type, or unavailable reference cannot invoke the
+provider start action directly.
+
 The controller records the originating connection, session, plugin, element,
 and provider attempt. Every status, cancellation, and callback operation uses
 that identity. Closing the connection closes the native receiver immediately
@@ -38,7 +60,11 @@ Maintainer entry points:
 
 - `src/browserAuth/DesktopSessionBrowserAuthContext.tsx`
 - `src/browserAuth/macOSSessionBrowserAuthNativeAdapter.ts`
+- `src/windows/BrowserAuthStatusWindow.tsx`
+- `src/windows/browserAuthStatusWindowCoordinator.ts`
+- `src/testing/DesktopBrowserAuthWindowHarness.tsx`
 - `src/chat/ChatPane.tsx`
+- `macos/CrystalLatticeControlDesktopRN-macOS/DesktopWindowManager.mm`
 - `macos/CrystalLatticeControlDesktopRN-macOS/CrystalLatticeDesktopBrowserAuth.mm`
 
 Focused verification:
@@ -55,4 +81,6 @@ The focused command builds into `build/browser-auth-derived-data` with the
 dedicated
 `com.dynamicprogrammingsolutions.crystallatticecontrol.macos.browserauthuitests`
 bundle identifier. The installed or locally running Release application may
-remain open while this harness runs.
+remain open while this harness runs. The native suite covers both the one-shot
+localhost receiver and the production actions-popover-to-status-window
+transition.

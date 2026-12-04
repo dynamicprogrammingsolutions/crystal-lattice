@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View } from "react-native";
 import Icon from "react-native-vector-icons/Feather";
 import { useTheme } from "../theme";
 import type {
+  BridgePairingMode,
   BridgeServer,
   SavedBridgeUrl,
 } from "@crystal-lattice/frontend-sdk";
@@ -15,9 +16,11 @@ import {
 
 interface BridgeConnectionStepProps {
   url: string;
+  defaultBridgeUrl?: string;
   savedBridges: readonly SavedBridgeUrl[];
   servers: readonly BridgeServer[];
   connected: boolean;
+  pairingMode?: BridgePairingMode;
   selectedServer: BridgeServer | null;
   code: string;
   loading: boolean;
@@ -43,6 +46,23 @@ export default function BridgeConnectionStep(props: BridgeConnectionStepProps) {
       {!props.connected ? (
         <>
           <Text style={styles.sectionTitle}>Saved Bridges</Text>
+          {props.defaultBridgeUrl ? (
+            <TouchableOpacity
+              testID="default-bridge-open"
+              accessibilityRole="button"
+              accessibilityLabel="Connect to default bridge"
+              style={[styles.serviceItem, styles.savedBridgeRow]}
+              onPress={() => props.onSelectSaved(props.defaultBridgeUrl!)}
+              disabled={props.loading}
+            >
+              <View style={styles.savedBridgeMain}>
+                <Text style={styles.serviceName}>Default Bridge</Text>
+                <Text style={styles.serviceDetails}>
+                  {props.defaultBridgeUrl}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ) : null}
           {props.storageError ? <Text style={styles.infoText}>{props.storageError}</Text> : null}
           {props.savedBridges.length === 0 ? (
             <Text style={styles.infoText}>No saved bridges yet.</Text>
@@ -116,7 +136,9 @@ export default function BridgeConnectionStep(props: BridgeConnectionStepProps) {
               key={server.server_id}
               testID={`bridge-server-${server.server_id}`}
               accessibilityRole="button"
-              accessibilityLabel={`Pair with ${server.display_name}`}
+              accessibilityLabel={`${
+                props.pairingMode === "disabled" ? "Connect to" : "Pair with"
+              } ${server.display_name}`}
               style={styles.serviceItem}
               onPress={() => props.onPair(server)}
               disabled={props.loading}

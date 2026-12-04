@@ -6,6 +6,7 @@ import os
 import queue
 from threading import Lock, Thread
 from typing import Any, Iterator
+from urllib.parse import urlparse
 
 from agent_core.types import ProviderPlugin, ProviderRequestCancelled
 from agent_core.utils import get_logger
@@ -74,6 +75,21 @@ _BETA_MESSAGE_KEYS = {
     "speed",
 }
 _RESERVED_REQUEST_OPTION_KEYS = {"messages", "stream", "system"}
+
+
+def _is_official_anthropic_base_url(value: Any) -> bool:
+    raw = value if isinstance(value, str) and value else "https://api.anthropic.com"
+    parsed = urlparse(raw)
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname == "api.anthropic.com"
+        and parsed.port in {None, 443}
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.path.rstrip("/") in {"", "/v1"}
+        and not parsed.params
+        and not parsed.query
+    )
 
 
 def _effective_api_key(config: dict[str, Any]) -> str:
@@ -166,6 +182,87 @@ def _merge_consecutive_messages(
     return merged
 
 
+_CACHE_CONTROL_BLOCK_LIMIT = 4
+
+
+def _is_marked_block(value: Any) -> bool:
+    return isinstance(value, dict) and "cache_control" in value
+
+
+def _block_cache_control_markings(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return blocks with cache_control in prefix order (tools, system, messages)."""
+    marked: list[dict[str, Any]] = []
+    tools = payload.get("tools")
+    if isinstance(tools, list):
+        marked.extend(block for block in tools if _is_marked_block(block))
+    system = payload.get("system")
+    if isinstance(system, list):
+        marked.extend(block for block in system if _is_marked_block(block))
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        for message in messages:
+            content = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(content, list):
+                continue
+            marked.extend(block for block in content if _is_marked_block(block))
+    return marked
+
+
+def _without_block_cache_control(block: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in block.items() if key != "cache_control"}
+
+
+def _enforce_cache_control_budget(payload: dict[str, Any]) -> dict[str, Any]:
+    """Keep block-level cache_control breakpoints within Anthropic's limit.
+
+    Anthropic allows at most four cache_control blocks per request, and a
+    top-level automatic ``cache_control`` consumes one of those slots, so
+    block-level breakpoints retained in native history (for example
+    ``tool_result`` blocks stamped by tool plugins) must be trimmed before the
+    request is sent. With automatic caching enabled every block-level
+    breakpoint is redundant (the automatic breakpoint covers the prefix
+    through the last cacheable block), so they are all removed. Without it,
+    only the last four breakpoints are kept in prefix order. Input objects are
+    never mutated.
+    """
+    marked = _block_cache_control_markings(payload)
+    if not marked:
+        return payload
+    keep = (
+        set()
+        if isinstance(payload.get("cache_control"), dict)
+        else {id(block) for block in marked[-_CACHE_CONTROL_BLOCK_LIMIT:]}
+    )
+
+    def _clean(block: Any) -> Any:
+        if _is_marked_block(block) and id(block) not in keep:
+            return _without_block_cache_control(block)
+        return block
+
+    cleaned = dict(payload)
+    tools = payload.get("tools")
+    if isinstance(tools, list):
+        cleaned["tools"] = [_clean(block) for block in tools]
+    system = payload.get("system")
+    if isinstance(system, list):
+        cleaned["system"] = [_clean(block) for block in system]
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        rebuilt: list[Any] = []
+        for message in messages:
+            if isinstance(message, dict) and isinstance(message.get("content"), list):
+                rebuilt.append(
+                    {
+                        **message,
+                        "content": [_clean(block) for block in message["content"]],
+                    }
+                )
+            else:
+                rebuilt.append(message)
+        cleaned["messages"] = rebuilt
+    return cleaned
+
+
 class AnthropicProvider(ProviderPlugin):
     name = "anthropic"
     version = "0.1.0"
@@ -255,8 +352,29 @@ class AnthropicProvider(ProviderPlugin):
                 "default_pinned": True,
             },
         }
+        auth_mode_options = [{"value": "api", "label": "API key"}]
+        if _is_official_anthropic_base_url(config.get("base_url")):
+            auth_mode_options.extend(
+                [
+                    {"value": "oauth", "label": "Anthropic account"},
+                    {"value": "auto", "label": "Auto"},
+                ]
+            )
+        auth_mode_ui = {
+            "ui_type": "config",
+            "type": "select",
+            "key": "auth_mode",
+            "label": "Anthropic auth mode",
+            "description": (
+                "Choose API-key authentication, Anthropic account login, "
+                "or automatic credential selection."
+            ),
+            "options": auth_mode_options,
+            "default": "api",
+        }
         return [
             model_ui,
+            auth_mode_ui,
             {"type": "text", "key": "base_url", "label": "Base URL"},
         ]
 
@@ -528,7 +646,7 @@ class AnthropicProvider(ProviderPlugin):
             else:
                 payload.pop("system", None)
         payload.pop("stream", None)
-        return payload
+        return _enforce_cache_control_budget(payload)
 
     def _explicit_beta_header(
         self,

@@ -61,6 +61,8 @@ interface ConnectedRootProps {
     record: ConnectionRecord
   ) => void | boolean | Promise<void | boolean>;
   onNewConnectionRequested: () => void;
+  onBridgeLoginRequested?: () => void;
+  onBridgeLogoutRequested?: () => void;
   renderConnectionWizard: () => React.ReactNode;
   onCloseConnectionWizard: () => void;
   onDeleteConnectionRecord: (record: ConnectionRecord) => void;
@@ -114,6 +116,8 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
   connectionsLoading,
   onSelectConnectionRecord,
   onNewConnectionRequested,
+  onBridgeLoginRequested,
+  onBridgeLogoutRequested,
   renderConnectionWizard,
   onCloseConnectionWizard,
   onDeleteConnectionRecord,
@@ -391,6 +395,8 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
                           void handleNewConnectionSession(record);
                         }}
                         onNewConnection={onNewConnectionRequested}
+                        onBridgeLogin={onBridgeLoginRequested}
+                        onBridgeLogout={onBridgeLogoutRequested}
                         onOpenServerSettings={() =>
                           setServerSettingsVisible(true)
                         }

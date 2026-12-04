@@ -124,7 +124,7 @@ def _dynamic_slash_commands(app: TerminalApplication) -> List[Dict[str, Any]]:
         return []
 
 
-def _command_argument_names(element: Dict[str, Any]) -> List[str]:
+def _command_argument_fields(element: Dict[str, Any]) -> List[Dict[str, Any]]:
     dialog = element.get("dialog")
     inputs = (
         dialog.get("inputs")
@@ -132,12 +132,58 @@ def _command_argument_names(element: Dict[str, Any]) -> List[str]:
         else []
     )
     return [
-        field["name"]
+        field
         for field in (inputs if isinstance(inputs, list) else [])
         if isinstance(field, dict)
         and isinstance(field.get("name"), str)
         and field["name"]
         and field.get("type") not in {"secret", "password"}
+    ]
+
+
+def _command_argument_names(element: Dict[str, Any]) -> List[str]:
+    return [field["name"] for field in _command_argument_fields(element)]
+
+
+def _command_argument_completion_candidates(
+    element: Dict[str, Any],
+    prefix: str,
+    *,
+    used_names: set[str],
+) -> List[Tuple[str, str]]:
+    fields = {field["name"]: field for field in _command_argument_fields(element)}
+    if "=" not in prefix:
+        return [
+            (f"{name}=", str(field.get("label") or "plugin command argument"))
+            for name, field in fields.items()
+            if name not in used_names and f"{name}=".startswith(prefix)
+        ]
+
+    name, _, value_prefix = prefix.partition("=")
+    field = fields.get(name)
+    if field is None:
+        return []
+    field_type = str(field.get("type") or "text")
+    values: List[Tuple[str, str]] = []
+    if field_type in {"select", "dropdown"}:
+        for option in (
+            field.get("options") if isinstance(field.get("options"), list) else []
+        ):
+            if isinstance(option, dict):
+                value = option.get("value")
+                label = option.get("label")
+            else:
+                value = option
+                label = option
+            if isinstance(value, (str, int, float, bool)):
+                text = str(value).lower() if isinstance(value, bool) else str(value)
+                values.append((text, str(label or text)))
+    elif field_type in {"boolean", "checkbox"}:
+        values = [("true", "True"), ("false", "False")]
+    return [
+        (f"{name}={value}", str(field.get("label") or label))
+        for value, label in values
+        if value.startswith(value_prefix)
     ]
 
 
@@ -191,9 +237,7 @@ class SlashCommandCompleter(Completer):
                                 name,
                                 start_position=-len(prefix),
                                 display=f"/{name}",
-                                display_meta=str(
-                                    element.get("description") or ""
-                                ),
+                                display_meta=str(element.get("description") or ""),
                             )
                 return
 
@@ -244,14 +288,30 @@ class SlashCommandCompleter(Completer):
                     )
                 except Exception:
                     element, remaining = None, []
-                if element is not None and len(remaining) <= 1:
-                    argument_prefix = remaining[0] if remaining else ""
-                    candidates = [
-                        f"{name}=" for name in _command_argument_names(element)
-                    ]
-                    if isinstance(element.get("browser"), dict):
-                        candidates.append("--no-open")
-                    for candidate in candidates:
+                if element is not None:
+                    if body.endswith(" "):
+                        argument_prefix = ""
+                        completed_arguments = remaining
+                    else:
+                        argument_prefix = remaining[-1] if remaining else ""
+                        completed_arguments = remaining[:-1]
+                    used_names = {
+                        token.partition("=")[0]
+                        for token in completed_arguments
+                        if "=" in token
+                    }
+                    candidates = _command_argument_completion_candidates(
+                        element,
+                        argument_prefix,
+                        used_names=used_names,
+                    )
+                    if (
+                        isinstance(element.get("browser"), dict)
+                        and "--no-open".startswith(argument_prefix)
+                        and "--no-open" not in completed_arguments
+                    ):
+                        candidates.append(("--no-open", "browser option"))
+                    for candidate, description in candidates:
                         if (
                             candidate.startswith(argument_prefix)
                             and candidate not in seen
@@ -261,7 +321,7 @@ class SlashCommandCompleter(Completer):
                                 candidate,
                                 start_position=-len(argument_prefix),
                                 display=candidate,
-                                display_meta="plugin command argument",
+                                display_meta=description,
                             )
                 return
             if cmd.completer is None:
@@ -527,9 +587,7 @@ def _coerce_action_value(raw: Any, field: Dict[str, Any]) -> Any:
         try:
             return float(str(raw))
         except ValueError as exc:
-            raise TerminalUserError(
-                f"{field.get('name')}: expected a number"
-            ) from exc
+            raise TerminalUserError(f"{field.get('name')}: expected a number") from exc
     if field_type in {"boolean", "checkbox"}:
         if isinstance(raw, bool):
             return raw
@@ -538,9 +596,7 @@ def _coerce_action_value(raw: Any, field: Dict[str, Any]) -> Any:
             return True
         if normalized in {"false", "no", "n", "0", "off"}:
             return False
-        raise TerminalUserError(
-            f"{field.get('name')}: expected true/false or yes/no"
-        )
+        raise TerminalUserError(f"{field.get('name')}: expected true/false or yes/no")
     if field_type in {"select", "dropdown"}:
         options = field.get("options")
         allowed: List[Any] = []
@@ -634,9 +690,7 @@ async def _collect_action_form(
     }
     unknown = sorted(set(inline_values or {}) - known_names)
     if unknown:
-        raise TerminalUserError(
-            "unknown inline form fields: " + ", ".join(unknown)
-        )
+        raise TerminalUserError("unknown inline form fields: " + ", ".join(unknown))
 
     values: Dict[str, Any] = {}
     for field in fields:
@@ -656,9 +710,11 @@ async def _collect_action_form(
         option_suffix = ""
         if field_type in {"select", "dropdown"} and isinstance(options, list):
             labels = [
-                str(option.get("label") or option.get("value"))
-                if isinstance(option, dict)
-                else str(option)
+                (
+                    str(option.get("label") or option.get("value"))
+                    if isinstance(option, dict)
+                    else str(option)
+                )
                 for option in options
             ]
             option_suffix = f" ({', '.join(labels)})"
@@ -1246,9 +1302,7 @@ def _write_action_inventory(
                 f"/action --message {message_index} --plugin {plugin} {element_id}"
             )
         else:
-            command = (
-                f"/action --scope {scope} --plugin {plugin} {element_id}"
-            )
+            command = f"/action --scope {scope} --plugin {plugin} {element_id}"
         suffix = ""
         if disabled:
             suffix = " [disabled"

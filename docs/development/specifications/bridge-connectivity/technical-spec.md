@@ -23,6 +23,8 @@ The Elixir application supervises:
 - cluster formation;
 - the server registry;
 - pairing, persistent-pairing compatibility, and session managers;
+- effective access policy and OIDC discovery/JWKS cache when authentication is
+  enabled;
 - the Phoenix endpoint.
 
 The HTTP router runs before `Plug.Parsers` so proxy and transfer routes can read
@@ -51,12 +53,37 @@ configuration; application reload does not restart network integrations.
 
 ## State and authority
 
+### Effective authentication policy
+
+One normalized policy is validated before the endpoint starts. It contains:
+
+- profile: `local_open`, `static_server_token`, or `oidc`;
+- pairing mode: `required` or `disabled`;
+- public descriptor fields;
+- static server-token presence without exposing its value; or
+- OIDC issuer, client ID, audience, scope, supported flows, allowed algorithms,
+  clock skew, and access-token lifetime expectations.
+
+Unknown profiles, missing required values, open/static plus disabled pairing,
+empty production secrets, and unsupported algorithm configuration fail
+startup.
+
+`Bridge.Identity` is the provider-neutral verification boundary. Its OIDC
+implementation returns normalized issuer/subject/audience/expiry identity
+without exposing Authentik-specific administration objects to channels,
+registry, pairing, or proxy code.
+
+OIDC discovery and JWKS are cached under supervision. Unknown `kid` triggers
+one bounded refresh before rejection. Refresh outage does not permit an unknown
+key; cached known keys remain usable within their configured cache lifetime.
+
 ### Active server records
 
 Each bridge node maintains an ETS view of active servers. A local registration
 adds:
 
 - stable `server_id`;
+- normalized authentication profile/issuer/subject when authenticated;
 - display name, computer name, and optional location;
 - owning channel PID and node;
 - connection timestamp.
@@ -91,6 +118,7 @@ A durable pairing credential is a stateless HMAC-signed payload containing:
 
 - format version and credential type;
 - server ID and optional client ID;
+- normalized authentication profile identity and subject when authenticated;
 - issued-at and expiration timestamps;
 - unique credential ID.
 
@@ -104,9 +132,18 @@ A successful legacy pairing or resume creates a fresh UUID session in the
 client, owning nodes, creation time, and last activity. Legacy requests update
 activity; an inactivity cleanup removes expired sessions.
 
-HTTP mode does not create a frontend bridge session. It verifies the pairing
-credential and current server registration for each connection/resume or
-proxy operation.
+HTTP mode does not create a frontend bridge session. It verifies current
+account authorization, the pairing/connection credential, matching
+profile/subject/server ownership, and current registration for each
+connection/resume or proxy operation.
+
+### Pairing-disabled authorization
+
+The automatic authorization path uses the same registry and signed credential
+boundary as six-digit pairing. It does not create `PairingManager` state.
+Legacy WebSocket mode creates the normal ephemeral session after subject/server
+authorization; HTTP mode returns the signed credential and validates it on
+resume/proxy.
 
 ## Legacy WebSocket request path
 
@@ -142,8 +179,11 @@ reassembling. It remains a text-oriented compatibility protocol.
 The HTTP frontend:
 
 1. checks `/bridge/v1/capabilities`;
-2. discovers through `/bridge/v1/servers`;
-3. pairs through request and confirmation routes, or validates a saved
+2. reads `/bridge/v1/authentication`;
+3. resolves a valid account session when required;
+4. discovers owned servers through `/bridge/v1/servers`;
+5. authorizes through automatic server authorization when pairing is disabled,
+   pairs through request/confirmation when required, or validates a saved
    credential through the resume route.
 
 The SDK never opens a frontend WebSocket in HTTP mode.
@@ -152,7 +192,9 @@ The SDK never opens a frontend WebSocket in HTTP mode.
 
 For each authenticated proxy request:
 
-1. `HttpRouter` verifies the pairing credential and resolves the active server.
+1. `HttpRouter` verifies current account authorization when required, verifies
+   the pairing/connection credential, checks matching subject/server
+   ownership, and resolves the active server.
 2. It creates a request ID, direction-scoped transfer credentials, and a
    temporary `HttpTransfer` coordinator.
 3. It sends `http_request_v2` metadata to the server WebSocket.
@@ -214,13 +256,15 @@ used by the HTTP router's `429` response.
 
 ## Header and encoding boundaries
 
-The frontend bridge token is consumed by the bridge and never forwarded. A
-caller's `Authorization` header remains an application header.
+The frontend account token and bridge pairing/connection token are consumed by
+the bridge and never forwarded. A caller's `Authorization` header remains an
+application header.
 
 The bridge removes request hop-by-hop headers, host, bridge control headers,
-content length, and transfer encoding before sending metadata to the Python
-server. The Python adapter additionally removes `Accept-Encoding` and requests
-`identity` from the local application so viewer compression is applied once.
+including `X-Crystal-Bridge-Access-Token`, content length, and transfer
+encoding before sending metadata to the Python server. The Python adapter
+additionally removes `Accept-Encoding` and requests `identity` from the local
+application so viewer compression is applied once.
 
 Local response `content-length`, `content-encoding`, transfer encoding, and
 hop-by-hop headers are removed before the bridge starts its streamed frontend
@@ -228,9 +272,11 @@ response.
 
 ## Connection recovery
 
-The Python server reconnects its control WebSocket after transient closure,
-rejoins, and registers the same configured `server_id`. Takeover makes one
-connection the active target.
+The Python server obtains/refreshed a current access token, reconnects its
+control WebSocket after transient closure, rejoins, and registers the same
+configured `server_id`. Takeover makes one connection the active target.
+Authenticated sockets close or reauthenticate no later than account-token
+expiry.
 
 The legacy frontend monitors Phoenix heartbeats. It can validate a suspect
 socket, reconnect, and create a fresh ephemeral session from the pairing
@@ -253,3 +299,5 @@ The frontend does not replay a failed request through another transport.
 - One secure hosted edge owns real TLS/HTTP2 and edge configuration evidence.
 - Native tests own mobile mode selection and rollback, not protocol payload
   duplication.
+- Authentication tests follow `testing-strategy.md`; two-subject production
+  adapter E2E is decisive for account isolation.

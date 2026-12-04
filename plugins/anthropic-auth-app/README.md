@@ -23,11 +23,11 @@ The current package provides:
 - preflight refresh, one provider-owned pre-output 401 refresh/retry, and
   OAuth bearer/identity/beta/system/tool shaping.
 
-The production iOS app can consume the browser-auth declaration through its
-existing localhost receiver and `ASWebAuthenticationSession` adapter. Android
-and remote-backend macOS browser presentation do not yet have production
-native adapters. Hosted Anthropic acceptance remains pending. API-key,
-compatible-endpoint, Ollama, and OpenRouter behavior remain separate.
+The production iOS app consumes the browser-auth declaration through its
+localhost receiver and `ASWebAuthenticationSession` adapter. The macOS app
+uses the default system browser and its native localhost receiver. Android
+browser login remains unavailable until its Custom Tabs adapter is delivered.
+API-key, compatible-endpoint, Ollama, and OpenRouter behavior remain separate.
 
 ## Installation and tests
 
@@ -91,10 +91,13 @@ In a direct Anthropic session configured with `auth_mode: oauth` or `auto`:
 ```text
 /login anthropic method=browser
 /login anthropic method=manual
+/logout
 ```
 
 The manual callback value is collected through a secret foreground prompt
 after the command starts. It is never accepted as a command argument.
+`/logout` is session-scoped and invokes the same provider-owned logout action
+as the graphical session action.
 
 ## Frontend browser login
 
@@ -108,6 +111,16 @@ The backend validates the exact redirect, OAuth state, attempt ownership, and
 one-shot callback before exchanging and persisting credentials. It does not
 bind its own listener when the UI supplies the approved redirect. The frontend
 does not receive tokens, the PKCE verifier, or exchange behavior.
+
+When an applicable direct OAuth request cannot proceed because its credential
+is missing, malformed, expired, revoked, or permanently unrefreshable, the
+plugin publishes one stable notification in that session. Its browser action
+references the current `session_browser_auth` element, so receiver
+bind-before-start remains mandatory. Repeated failures update the same active
+occurrence; successful login, refresh, or an authenticated request resolves
+it silently. Dismissal does not cancel login or mutate credentials. API-key,
+compatible-endpoint, and OpenRouter sessions do not receive this direct OAuth
+notification.
 
 The production iOS adapter uses `ASWebAuthenticationSession`. The production
 macOS adapter opens the authorization URL in the default system browser and

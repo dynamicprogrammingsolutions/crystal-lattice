@@ -73,6 +73,7 @@ def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
 def test_client_fetch_enablement_schema_and_ui_are_explicit(tmp_path: Path) -> None:
     tool, state = _wrapper(tmp_path)
 
+    assert tool.default_enabled is False
     assert tool.get_config_schema()["web_fetch_enabled"] == {
         "type": "boolean",
         "default": True,

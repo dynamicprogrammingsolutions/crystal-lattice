@@ -133,6 +133,8 @@ export async function startBackendServer(options: {
     serverId: string;
     displayName?: string;
     httpTimeoutSeconds?: number;
+    accessToken?: string;
+    serverToken?: string;
   };
   eventStoreOptions?: {
     maxEventsGlobal?: number;
@@ -192,6 +194,12 @@ export async function startBackendServer(options: {
     }
     if (typeof options.bridge.httpTimeoutSeconds === 'number') {
       args.push('--bridge-http-timeout-seconds', String(options.bridge.httpTimeoutSeconds));
+    }
+    if (options.bridge.accessToken) {
+      args.push('--bridge-access-token', options.bridge.accessToken);
+    }
+    if (options.bridge.serverToken) {
+      args.push('--bridge-server-token', options.bridge.serverToken);
     }
   }
 
@@ -267,11 +275,12 @@ export async function startBackendServer(options: {
  * instead of the custom runner script.  This exercises the full CLI startup
  * path: profile resolution, startup summary, bridge registration, etc.
  *
- * The caller provides the bridge URL.  The CLI is launched with
- * --server --no-tty --enable-bridge --bridge-url <url>.
+ * Start with --server --no-tty --enable-bridge. The workspace configuration
+ * supplies the bridge URL unless the caller provides an explicit override.
  */
 export async function startBackendViaCLI(options: {
-  bridgeUrl: string;
+  bridgeUrl?: string;
+  workspace?: string;
   serverId?: string;
   displayName?: string;
   config?: Record<string, unknown>;
@@ -283,8 +292,7 @@ export async function startBackendViaCLI(options: {
   const baseUrl = `http://127.0.0.1:${port}`;
 
   // Create a temp workspace for the CLI.
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cl-cli-bridge-e2e-'));
-  const workspace = path.join(tmpRoot, 'workspace');
+  const workspace = options.workspace ?? fs.mkdtempSync(path.join(os.tmpdir(), 'cl-cli-bridge-e2e-'));
   fs.mkdirSync(workspace, { recursive: true });
   fs.mkdirSync(path.join(workspace, '.crystal'), { recursive: true });
   const sessionsRoot = path.join(workspace, '.crystal', 'sessions');
@@ -304,8 +312,10 @@ export async function startBackendViaCLI(options: {
     '--host', '127.0.0.1',
     '--port', String(port),
     '--enable-bridge',
-    '--bridge-url', options.bridgeUrl,
   ];
+  if (options.bridgeUrl) {
+    cliArgs.push('--bridge-url', options.bridgeUrl);
+  }
   if (options.serverId) {
     cliArgs.push('--bridge-server-id', options.serverId);
   }

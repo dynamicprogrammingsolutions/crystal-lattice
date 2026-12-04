@@ -19,44 +19,24 @@ RUNTIME_MODULE = (
     / "crystal_lattice_mobile_runtime.py"
 )
 CORE_PYTHON = Path(__file__).resolve().parents[3] / "core" / "python"
-APPLICATION_PYTHON = (
-    Path(__file__).resolve().parents[3] / "application" / "python"
-)
+APPLICATION_PYTHON = Path(__file__).resolve().parents[3] / "application" / "python"
 EMBEDDED_TOOLS_SHARED = (
-    Path(__file__).resolve().parents[3]
-    / "plugins"
-    / "embedded-tools-shared"
-    / "src"
+    Path(__file__).resolve().parents[3] / "plugins" / "embedded-tools-shared" / "src"
 )
 EMBEDDED_CLAUDE_TOOLS = (
-    Path(__file__).resolve().parents[3]
-    / "plugins"
-    / "embedded-claude-tools"
-    / "src"
+    Path(__file__).resolve().parents[3] / "plugins" / "embedded-claude-tools" / "src"
 )
 EMBEDDED_CODEX_TOOLS = (
-    Path(__file__).resolve().parents[3]
-    / "plugins"
-    / "embedded-codex-tools"
-    / "src"
+    Path(__file__).resolve().parents[3] / "plugins" / "embedded-codex-tools" / "src"
 )
 OPENAI_RESPONSES_PLUGIN = (
-    Path(__file__).resolve().parents[3]
-    / "plugins"
-    / "openai_responses"
-    / "src"
+    Path(__file__).resolve().parents[3] / "plugins" / "openai_responses" / "src"
 )
 ANTHROPIC_PLUGIN = (
-    Path(__file__).resolve().parents[3]
-    / "plugins"
-    / "anthropic-compatible"
-    / "src"
+    Path(__file__).resolve().parents[3] / "plugins" / "anthropic-compatible" / "src"
 )
 OPENROUTER_PLUGIN = (
-    Path(__file__).resolve().parents[3]
-    / "plugins"
-    / "openrouter"
-    / "src"
+    Path(__file__).resolve().parents[3] / "plugins" / "openrouter" / "src"
 )
 REFERENCE_PROVIDER_PLUGIN = (
     Path(__file__).resolve().parents[3]
@@ -219,8 +199,7 @@ def test_embedded_transport_routes_session_action_callbacks_opaquely(
     )
     session_id = created["session"]["session_id"]
     callback_url = (
-        "http://localhost:1455/auth/callback"
-        "?code=callback-secret&state=state-secret"
+        "http://localhost:1455/auth/callback" "?code=callback-secret&state=state-secret"
     )
     captured: dict[str, object] = {}
 
@@ -257,10 +236,7 @@ def test_embedded_transport_routes_session_action_callbacks_opaquely(
         module,
         tmp_path,
         "POST",
-        (
-            f"/sessions/{session_id}/action-callbacks/"
-            "chatgpt_browser_oauth_callback"
-        ),
+        (f"/sessions/{session_id}/action-callbacks/" "chatgpt_browser_oauth_callback"),
         {
             "plugin": "chatgpt_auth",
             "redirect_url": callback_url,
@@ -295,9 +271,9 @@ def test_embedded_send_routes_preserve_local_smoke_requests(
 ) -> None:
     module = load_runtime_module()
     try:
-        session_id = call(
-            module, tmp_path, "POST", "/sessions", {"agent_id": "local"}
-        )["session"]["session_id"]
+        session_id = call(module, tmp_path, "POST", "/sessions", {"agent_id": "local"})[
+            "session"
+        ]["session_id"]
         application = module._get_runtime(str(tmp_path)).application
         method_name = (
             "start_session_request_with_message"
@@ -346,9 +322,9 @@ def test_embedded_send_routes_preserve_local_smoke_requests(
         else:
             raise AssertionError("Embedded local smoke request did not complete")
         assert not any(event.get("type") == "request_failed" for event in events)
-        messages = call(
-            module, tmp_path, "GET", f"/sessions/{session_id}/messages"
-        )["messages"]
+        messages = call(module, tmp_path, "GET", f"/sessions/{session_id}/messages")[
+            "messages"
+        ]
         assert messages[-1]["message"]["content"] == "Embedded runtime smoke response"
     finally:
         module.shutdown_runtime()
@@ -417,9 +393,7 @@ def test_embedded_openai_request_streams_only_for_effective_chatgpt_mode(
         )["session"]["session_id"]
         application = module._get_runtime(str(tmp_path), configuration).application
         if stored_mode is not None:
-            application.patch_session_settings(
-                session_id, {"auth_mode": stored_mode}
-            )
+            application.patch_session_settings(session_id, {"auth_mode": stored_mode})
         if route == "send":
             call(
                 module,
@@ -562,9 +536,7 @@ def test_fixed_runtime_config_loads_separate_tool_families(
     ):
         instance = tool()
         schema = instance.get_tool_schemas(instance.init(config))[0]
-        codex_names.append(
-            schema.get("name") or schema.get("function", {}).get("name")
-        )
+        codex_names.append(schema.get("name") or schema.get("function", {}).get("name"))
 
     assert claude_names == ["Read", "Write", "Edit", "Glob", "Grep", "WebFetch"]
     assert codex_names == ["sed", "rg", "find", "curl", "apply_patch"]
@@ -608,13 +580,14 @@ def test_fixed_runtime_config_loads_separate_tool_families(
         "reference_openai_compatible"
     )
     assert runtime_config["providers"]["reviewer"]["provider"] == "openai_responses"
-    assert runtime_config["providers"]["reviewer"]["provider_transport"] == (
-        "requests"
-    )
+    assert runtime_config["providers"]["reviewer"]["provider_transport"] == ("requests")
     assert runtime_config["providers"]["reviewer"]["auth_mode_options"] == []
     assert runtime_config["providers"]["openai"]["provider"] == "openai_responses"
     assert runtime_config["providers"]["openai"]["provider_transport"] == "requests"
-    assert runtime_config["providers"]["openai"]["auth_mode_options"] == ["api", "chatgpt"]
+    assert runtime_config["providers"]["openai"]["auth_mode_options"] == [
+        "api",
+        "chatgpt",
+    ]
     assert runtime_config["providers"]["openrouter"]["provider"] == "openrouter"
     assert runtime_config["providers"]["anthropic"]["provider"] == "anthropic"
     assert runtime_config["providers"]["anthropic"]["provider_transport"] == (
@@ -632,8 +605,7 @@ def test_fixed_runtime_config_loads_separate_tool_families(
         )
     assert (
         "openai_responses_plugins.openai_responses_chatgpt_auth_feature."
-        "OpenAIResponsesChatGPTAuthFeature"
-        in runtime_config["plugins"]
+        "OpenAIResponsesChatGPTAuthFeature" in runtime_config["plugins"]
     )
 
     from anthropic_plugins.provider import AnthropicProvider
@@ -659,9 +631,7 @@ def test_fixed_runtime_config_loads_separate_tool_families(
         raw_config = runtime.config_path.read_text(encoding="utf-8")
         assert "${env:EMBEDDED_OPENAI_API_KEY}" in raw_config
         assert "openai-key" not in raw_config
-        assert runtime.config_environment["EMBEDDED_OPENAI_API_KEY"] == (
-            "openai-key"
-        )
+        assert runtime.config_environment["EMBEDDED_OPENAI_API_KEY"] == ("openai-key")
         assert runtime.application.list_agents() == [
             "anthropic-claude",
             "compatible-claude",
@@ -676,18 +646,14 @@ def test_fixed_runtime_config_loads_separate_tool_families(
         assert loaded is not None
         core, base_config, _session = loaded
         ui_elements = core.get_ui_schema(base_config)
-        assert any(
-            element.get("key") == "auth_mode" for element in ui_elements
-        )
+        assert any(element.get("key") == "auth_mode" for element in ui_elements)
         ui_keys = {
-            element.get("key")
-            for element in ui_elements
-            if isinstance(element, dict)
+            element.get("key") for element in ui_elements if isinstance(element, dict)
         }
         assert {
             "enable_web_search",
             "enable_flex_processing",
-            "enable_fast_mode",
+            "fast_mode_tier",
         }.issubset(ui_keys)
         assert any(
             element.get("ui_type") == "composer_attachment"
@@ -715,6 +681,7 @@ def test_fixed_runtime_config_loads_separate_tool_families(
             plugin["id"] for plugin in runtime.application.list_application_plugins()
         } == {
             "embedded_workspace_app",
+            "anthropic_auth",
             "chatgpt_auth",
             "generate_title",
             "session_actions",
@@ -731,9 +698,7 @@ def test_fixed_runtime_config_loads_separate_tool_families(
             "session_asset_attachments",
             "cost_tracking_app",
         }
-        plugin_ids = {
-            plugin["id"] for plugin in runtime.application.list_plugins()
-        }
+        plugin_ids = {plugin["id"] for plugin in runtime.application.list_plugins()}
         assert {
             "system_message",
             "request_options",
@@ -743,20 +708,16 @@ def test_fixed_runtime_config_loads_separate_tool_families(
         }.issubset(plugin_ids)
 
         reviewer_session = runtime.create_session(agent_id="reviewer-codex")
-        reviewer_loaded = runtime.application.load_session(
-            reviewer_session.session_id
-        )
+        reviewer_loaded = runtime.application.load_session(reviewer_session.session_id)
         assert reviewer_loaded is not None
         reviewer_core, reviewer_config, _reviewer_session = reviewer_loaded
         reviewer_ui = reviewer_core.get_ui_schema(reviewer_config)
         reviewer_keys = {
-            element.get("key")
-            for element in reviewer_ui
-            if isinstance(element, dict)
+            element.get("key") for element in reviewer_ui if isinstance(element, dict)
         }
         assert "enable_web_search" in reviewer_keys
         assert "enable_flex_processing" not in reviewer_keys
-        assert "enable_fast_mode" not in reviewer_keys
+        assert "fast_mode_tier" not in reviewer_keys
         openrouter_session = runtime.create_session(agent_id="openrouter-claude")
         openrouter_loaded = runtime.application.load_session(
             openrouter_session.session_id
@@ -765,8 +726,7 @@ def test_fixed_runtime_config_loads_separate_tool_families(
         openrouter_core, openrouter_config, _openrouter_session = openrouter_loaded
         openrouter_ui = openrouter_core.get_ui_schema(openrouter_config)
         assert any(
-            element.get("key") == "enable_web_search"
-            for element in openrouter_ui
+            element.get("key") == "enable_web_search" for element in openrouter_ui
         )
         assert any(
             element.get("ui_type") == "composer_attachment"
@@ -861,9 +821,7 @@ def test_sessions_select_independent_contained_working_directories(
                 base_config,
                 stored,
             )
-            assert effective["working_directory"] == str(
-                expected_directory.resolve()
-            )
+            assert effective["working_directory"] == str(expected_directory.resolve())
             result = core.execute_tool_calls(
                 [
                     {
@@ -961,10 +919,7 @@ def test_reviewer_agent_requires_global_visibility(
     hidden = module.MobileRuntime(str(tmp_path / "hidden"), configuration)
     try:
         assert "reviewer-codex" not in hidden.application.list_agents()
-        assert (
-            hidden.config_environment["EMBEDDED_REVIEWER_ENABLED"]
-            == "false"
-        )
+        assert hidden.config_environment["EMBEDDED_REVIEWER_ENABLED"] == "false"
     finally:
         hidden.application.close()
 
@@ -972,10 +927,7 @@ def test_reviewer_agent_requires_global_visibility(
     visible = module.MobileRuntime(str(tmp_path / "visible"), configuration)
     try:
         assert "reviewer-codex" in visible.application.list_agents()
-        assert (
-            visible.config_environment["EMBEDDED_REVIEWER_ENABLED"]
-            == "true"
-        )
+        assert visible.config_environment["EMBEDDED_REVIEWER_ENABLED"] == "true"
         resolved = module._config_payload(
             configuration,
             tmp_path / "visible" / "workspace",
@@ -983,7 +935,7 @@ def test_reviewer_agent_requires_global_visibility(
         assert resolved["providers"]["reviewer"]["base_url"] == (
             "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1"
         )
-        assert resolved["providers"]["reviewer"]["model"] == "gpt-5.6-luna"
+        assert resolved["providers"]["reviewer"]["model"] == "gpt-6.2-sol"
     finally:
         visible.application.close()
 
@@ -1024,7 +976,7 @@ def test_chatgpt_profile_and_reviewer_ca_use_maintained_config(
     assert runtime_config["providers"]["reviewer"]["base_url"] == (
         "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1"
     )
-    assert runtime_config["providers"]["reviewer"]["model"] == "gpt-5.6-luna"
+    assert runtime_config["providers"]["reviewer"]["model"] == "gpt-6.2-sol"
     assert runtime_config["agents"]["reviewer-codex"]["enabled"] == "true"
     assert runtime_config["providers"]["openai"]["auth_mode"] == "chatgpt"
     assert "openai-codex" in runtime_config["agents"]
@@ -1044,6 +996,138 @@ def test_chatgpt_profile_and_reviewer_ca_use_maintained_config(
         }
     )
     assert normalized_auto["providers"]["openai"]["auth_mode"] == "api"
+
+
+def test_testing_chatgpt_mode_requires_saved_login_even_with_model_catalog(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = load_runtime_module()
+    from openai_responses_plugins.openai_responses_provider import (
+        OpenAIResponsesProvider,
+    )
+
+    model_id = "chatgpt-catalog-model"
+    monkeypatch.setattr(
+        OpenAIResponsesProvider, "get_models", lambda *_: [{"id": model_id}]
+    )
+    command = json.dumps(
+        {
+            "method": "POST",
+            "path": "/embedded/runtime/validate",
+            "body": {"profile_id": "openai"},
+            "runtimeConfiguration": {
+                "providers": {
+                    "openai": {
+                        "enabled": True,
+                        "auth_mode": "chatgpt",
+                        "api_key": "separate-api-key",
+                        "model": model_id,
+                    }
+                }
+            },
+        }
+    )
+    try:
+        missing = json.loads(module.execute_json(command, str(tmp_path)))
+        assert missing["status"] == 401
+        assert "Sign in to ChatGPT" in missing["data"]["detail"]
+
+        credentials_path = tmp_path / "config" / "auth" / "chatgpt-auth.json"
+        credentials_path.parent.mkdir(parents=True, exist_ok=True)
+        credentials_path.write_text(
+            json.dumps(
+                {
+                    "access_token": "fixture-access-token",
+                    "expires_at": "2099-01-01T00:00:00Z",
+                }
+            ),
+            encoding="utf-8",
+        )
+        validated = json.loads(module.execute_json(command, str(tmp_path)))
+        assert validated["status"] == 200
+        assert validated["data"]["model"] == model_id
+    finally:
+        module.shutdown_runtime()
+
+
+def test_embedded_provider_auth_ui_exposes_browser_primary_and_alternatives(
+    tmp_path: Path,
+) -> None:
+    module = load_runtime_module()
+
+    openai = call(
+        module,
+        tmp_path,
+        "GET",
+        "/embedded/runtime/provider-auth-ui?profile_id=openai",
+    )
+    openai_ids = {element["id"] for element in openai["elements"]}
+    assert openai["plugin"] == "chatgpt_auth"
+    assert "chatgpt_auth_browser_login" in openai_ids
+    device = next(
+        element
+        for element in openai["elements"]
+        if element.get("id") == "chatgpt_auth_login_start"
+    )
+    assert device["fixed_params"] == {"method": "device-code"}
+
+    anthropic = call(
+        module,
+        tmp_path,
+        "GET",
+        "/embedded/runtime/provider-auth-ui?profile_id=anthropic",
+    )
+    anthropic_ids = {element["id"] for element in anthropic["elements"]}
+    assert anthropic["plugin"] == "anthropic_auth"
+    assert "anthropic_browser_login" in anthropic_ids
+    assert "anthropic_oauth_callback" in anthropic_ids
+    assert not any(
+        element.get("fixed_params", {}).get("method") == "device-code"
+        for element in anthropic["elements"]
+    )
+
+
+def test_anthropic_profile_supports_api_and_oauth_defaults(tmp_path: Path) -> None:
+    module = load_runtime_module()
+    runtime_config = module._config_payload(
+        {
+            "version": 3,
+            "default_agent": "anthropic-claude",
+            "providers": {
+                "anthropic": {
+                    "enabled": True,
+                    "api_key": "",
+                    "base_url": "https://api.anthropic.com",
+                    "model": "claude-haiku-4-5-20251001",
+                    "auth_mode": "oauth",
+                }
+            },
+        },
+        tmp_path / "runtime" / "workspace",
+    )
+
+    assert runtime_config["providers"]["anthropic"]["auth_mode"] == "oauth"
+    assert runtime_config["providers"]["anthropic"][
+        "anthropic_oauth_credentials_path"
+    ].endswith("/config/auth/anthropic-oauth.json")
+    assert runtime_config["application"]["anthropic_auth"]["credentials_path"].endswith(
+        "/config/auth/anthropic-oauth.json"
+    )
+    assert runtime_config["agents"]["anthropic-claude"]["enabled"] == "true"
+
+    normalized_invalid = module._normalized_runtime_configuration(
+        {
+            "providers": {
+                "anthropic": {
+                    "enabled": True,
+                    "base_url": "https://api.anthropic.com",
+                    "model": "claude-haiku-4-5-20251001",
+                    "auth_mode": "chatgpt",
+                }
+            }
+        }
+    )
+    assert normalized_invalid["providers"]["anthropic"]["auth_mode"] == "api"
 
 
 def test_chatgpt_saved_default_and_session_override_are_independent(
@@ -1093,28 +1177,27 @@ def test_chatgpt_saved_default_and_session_override_are_independent(
             session.session_id,
             {"auth_mode": "api"},
         )
-        session_settings = runtime.application.get_session_settings(
-            session.session_id
-        )
+        session_settings = runtime.application.get_session_settings(session.session_id)
         assert session_settings["auth_mode"] == "api"
         assert session_settings["prompt_cache_key"].startswith("opcache_")
         chatgpt_ui = core.get_ui_schema(base_config)
         chatgpt_ui_keys = {
-            element.get("key")
-            for element in chatgpt_ui
-            if isinstance(element, dict)
+            element.get("key") for element in chatgpt_ui if isinstance(element, dict)
         }
         assert "enable_web_search" in chatgpt_ui_keys
         assert "enable_flex_processing" not in chatgpt_ui_keys
-        assert "enable_fast_mode" not in chatgpt_ui_keys
+        assert "fast_mode_tier" not in chatgpt_ui_keys
         loaded = runtime.application.load_session(session.session_id)
         assert loaded is not None
         _core, base_config, stored_session = loaded
         assert base_config["auth_mode"] == "chatgpt"
-        assert runtime.application.resolve_effective_config(
-            base_config,
-            stored_session,
-        )["auth_mode"] == "api"
+        assert (
+            runtime.application.resolve_effective_config(
+                base_config,
+                stored_session,
+            )["auth_mode"]
+            == "api"
+        )
 
         runtime.application.delete_session_setting(
             session.session_id,
@@ -1128,10 +1211,13 @@ def test_chatgpt_saved_default_and_session_override_are_independent(
         )
         assert set(remaining_settings) == {"prompt_cache_key"}
         assert remaining_settings["prompt_cache_key"].startswith("opcache_")
-        assert runtime.application.resolve_effective_config(
-            base_config,
-            stored_session,
-        )["auth_mode"] == "chatgpt"
+        assert (
+            runtime.application.resolve_effective_config(
+                base_config,
+                stored_session,
+            )["auth_mode"]
+            == "chatgpt"
+        )
         assert runtime.runtime_configuration["providers"]["openai"]["auth_mode"] == (
             "chatgpt"
         )
@@ -1205,12 +1291,11 @@ def test_local_session_remains_usable_after_provider_enable(
         assert updated.messages[-1].content == "continue after provider enable"
         reloaded = configured_runtime.application.load_session(session_id)
         assert reloaded is not None
-        assert reloaded[2].messages[-1].content == (
-            "continue after provider enable"
+        assert reloaded[2].messages[-1].content == ("continue after provider enable")
+        assert (
+            configured_runtime.create_session(agent_id="local").metadata["agent_id"]
+            == "local"
         )
-        assert configured_runtime.create_session(agent_id="local").metadata[
-            "agent_id"
-        ] == "local"
     finally:
         configured_runtime.application.close()
 
@@ -1245,10 +1330,7 @@ def test_application_plugins_actions_snapshots_and_settings_routes(
             },
         )
         assert chatgpt_status["status"] == "ok"
-        assert (
-            chatgpt_status["result"]["display"]["title"]
-            == "ChatGPT Login Status"
-        )
+        assert chatgpt_status["result"]["display"]["title"] == "ChatGPT Login Status"
 
         application_ui = call(
             module,
@@ -1333,9 +1415,7 @@ def test_application_plugins_actions_snapshots_and_settings_routes(
             "GET",
             f"/sessions/{session_id}/overrides",
         )["overrides"]
-        assert private_overrides["workspace_id"].startswith(
-            f"private:{session_id}:"
-        )
+        assert private_overrides["workspace_id"].startswith(f"private:{session_id}:")
         assert Path(private_overrides["working_directory"]).is_dir()
 
         shared_result = call(
@@ -1381,13 +1461,10 @@ def test_application_plugins_actions_snapshots_and_settings_routes(
             if element.get("plugin") == "embedded_workspace_app"
             and element.get("key") == "workspace_id"
         )
-        other_values = {
-            option["value"] for option in other_workspace["options"]
-        }
+        other_values = {option["value"] for option in other_workspace["options"]}
         assert "shared:shared-matrix" in other_values
         assert not any(
-            value.startswith(f"private:{session_id}:")
-            for value in other_values
+            value.startswith(f"private:{session_id}:") for value in other_values
         )
 
         title_result = call(
@@ -1439,7 +1516,7 @@ def test_application_plugins_actions_snapshots_and_settings_routes(
                 "action_id": "set_session_status",
                 "inputs": {
                     "session_id": session_id,
-                        "status": "in_progress",
+                    "status": "in_progress",
                 },
             },
         )
@@ -1553,9 +1630,9 @@ def test_application_plugins_actions_snapshots_and_settings_routes(
             },
         )
         assert deleted_copy["status"] == "ok"
-        assert copied_ids[0] in deleted_copy["result"]["mutations"][
-            "deleted_session_ids"
-        ]
+        assert (
+            copied_ids[0] in deleted_copy["result"]["mutations"]["deleted_session_ids"]
+        )
 
         plugins = call(
             module,
@@ -1589,24 +1666,23 @@ def test_application_plugins_actions_snapshots_and_settings_routes(
             tmp_path,
             "PATCH",
             "/server/settings",
-            {
-                "values": {
-                    "session_status_show_in_session_list_footer": False
-                }
-            },
+            {"values": {"session_status_show_in_session_list_footer": False}},
         )
         assert (
-            patched_settings["settings"][
-                "session_status_show_in_session_list_footer"
-            ]
+            patched_settings["settings"]["session_status_show_in_session_list_footer"]
             is False
         )
-        assert call(
-            module,
-            tmp_path,
-            "GET",
-            "/server/settings",
-        )["settings"]["session_status_show_in_session_list_footer"] is False
+        assert (
+            call(
+                module,
+                tmp_path,
+                "GET",
+                "/server/settings",
+            )[
+                "settings"
+            ]["session_status_show_in_session_list_footer"]
+            is False
+        )
         assert call(
             module,
             tmp_path,
@@ -1647,8 +1723,9 @@ def test_application_plugins_actions_snapshots_and_settings_routes(
             },
         )
         assert downloaded["status"] == "ok"
-        assert base64.b64decode(
-            downloaded["result"]["data_base64"]
-        ) == b"embedded attachment"
+        assert (
+            base64.b64decode(downloaded["result"]["data_base64"])
+            == b"embedded attachment"
+        )
     finally:
         module.shutdown_runtime()

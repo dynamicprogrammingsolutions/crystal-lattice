@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -53,6 +54,24 @@ function toSingleLinePreview(text: string, maxLen = 160): string {
   if (!normalized) return '';
   if (normalized.length <= maxLen) return normalized;
   return `${normalized.slice(0, Math.max(0, maxLen - 1))}…`;
+}
+
+type WebLinkEntry = {
+  url?: string;
+  title?: string;
+  content?: string;
+  snippet?: string;
+};
+
+function selectWebLinkEntries(value: unknown): WebLinkEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is WebLinkEntry => {
+    if (!entry || typeof entry !== 'object') return false;
+    return (
+      typeof (entry as WebLinkEntry).url === 'string' ||
+      typeof (entry as WebLinkEntry).title === 'string'
+    );
+  });
 }
 
 const EMPTY_TOOL_CALLS: any[] = [];
@@ -397,6 +416,7 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [reasoningExpanded, setReasoningExpanded] = useState(false);
   const [toolCallsExpanded, setToolCallsExpanded] = useState(false);
+  const [webSourcesExpanded, setWebSourcesExpanded] = useState(false);
   const content = selectDisplayContent(message);
   const reasoning =
     typeof (message.metadata as any)?.reasoning === 'string'
@@ -406,6 +426,14 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
     if (!reasoning) return '';
     return toSingleLinePreview(reasoning);
   }, [reasoning]);
+  const citations = useMemo(
+    () => selectWebLinkEntries((message.metadata as any)?.url_citations),
+    [message.metadata],
+  );
+  const webSearchSources = useMemo(
+    () => selectWebLinkEntries((message.metadata as any)?.web_search_sources),
+    [message.metadata],
+  );
   const toolCalls = Array.isArray((message.metadata as any)?.tool_calls)
     ? (message.metadata as any).tool_calls
     : EMPTY_TOOL_CALLS;
@@ -450,6 +478,14 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
     });
     return parts;
   }, [footerElements, message]);
+
+  const openWebLink = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      console.warn('Failed to open web link', error);
+    }
+  };
 
   return (
     <View style={styles.row}>
@@ -542,6 +578,89 @@ const AssistantMessageBubble: React.FC<DesktopMessageBubbleProps> = ({
             <MarkdownMessageContent text={content} variant="assistant" />
           )
         ) : null}
+
+        {citations.length > 0 && (
+          <View style={styles.linkSection}>
+            <Text style={styles.linkSectionLabel}>Citations</Text>
+            {citations.map((entry, citationIndex) => {
+              const label =
+                entry.title ||
+                entry.url ||
+                `Citation ${citationIndex + 1}`;
+              return (
+                <TouchableOpacity
+                  key={`${entry.url || label}-${citationIndex}`}
+                  style={styles.linkItem}
+                  onPress={() => entry.url && openWebLink(entry.url)}
+                  disabled={!entry.url}
+                  testID={`assistant-citation-${index}-${citationIndex}`}
+                >
+                  <Text style={styles.linkItemTitle}>{`${
+                    citationIndex + 1
+                  }. ${label}`}</Text>
+                  {entry.url ? (
+                    <Text style={styles.linkItemUrl}>{entry.url}</Text>
+                  ) : null}
+                  {entry.content ? (
+                    <Text style={styles.linkItemSnippet}>{entry.content}</Text>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {webSearchSources.length > 0 && (
+          <View style={styles.linkSection}>
+            <View style={styles.linkSectionToggle}>
+              <Text
+                style={styles.linkSectionLabel}
+              >{`Sources (${webSearchSources.length})`}</Text>
+              <TouchableOpacity
+                style={styles.collapseIconButton}
+                onPress={() => setWebSourcesExpanded(prev => !prev)}
+                testID={`assistant-web-sources-disclosure-${index}`}
+              >
+                <Icon
+                  name={webSourcesExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={theme.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {webSourcesExpanded ? (
+              webSearchSources.map((entry, sourceIndex) => {
+                const label =
+                  entry.title || entry.url || `Source ${sourceIndex + 1}`;
+                const snippet = entry.snippet || entry.content;
+                return (
+                  <TouchableOpacity
+                    key={`${entry.url || label}-${sourceIndex}`}
+                    style={styles.linkItem}
+                    onPress={() => entry.url && openWebLink(entry.url)}
+                    disabled={!entry.url}
+                    testID={`assistant-web-source-${index}-${sourceIndex}`}
+                  >
+                    <Text style={styles.linkItemTitle}>{`${
+                      sourceIndex + 1
+                    }. ${label}`}</Text>
+                    {entry.url ? (
+                      <Text style={styles.linkItemUrl}>{entry.url}</Text>
+                    ) : null}
+                    {snippet ? (
+                      <Text style={styles.linkItemSnippet}>{snippet}</Text>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })
+            ) : (
+              <Text style={styles.collapsedHintText}>
+                Consulted sources hidden (tap chevron to expand).
+              </Text>
+            )}
+          </View>
+        )}
 
         {toolCallNames.length > 0 && (
           <TouchableOpacity
@@ -854,6 +973,53 @@ const createStyles = (theme: Theme) =>
     },
     userFooterText: {
       color: theme.bubbleUserText,
+    },
+    linkSection: {
+      marginTop: 8,
+      paddingTop: 6,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    linkSectionToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 2,
+      paddingVertical: 2,
+    },
+    linkSectionLabel: {
+      fontSize: theme.typography.fontSize.tiny,
+      lineHeight: theme.typography.lineHeight.tiny,
+      color: theme.textSecondary,
+      fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    linkItem: {
+      marginTop: 6,
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+      borderRadius: 6,
+      backgroundColor: theme.bubbleToolBg,
+    },
+    linkItemTitle: {
+      fontSize: theme.typography.fontSize.secondary,
+      lineHeight: theme.typography.lineHeight.secondary,
+      color: theme.text,
+      fontWeight: '600',
+    },
+    linkItemUrl: {
+      marginTop: 2,
+      fontSize: theme.typography.fontSize.tiny,
+      lineHeight: theme.typography.lineHeight.tiny,
+      color: theme.primary,
+      textDecorationLine: 'underline',
+    },
+    linkItemSnippet: {
+      marginTop: 4,
+      fontSize: theme.typography.fontSize.tiny,
+      lineHeight: theme.typography.lineHeight.tiny,
+      color: theme.textSecondary,
     },
     editInput: {
       marginTop: 4,

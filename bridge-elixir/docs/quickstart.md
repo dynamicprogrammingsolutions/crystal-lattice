@@ -1,114 +1,132 @@
 # Bridge service quickstart
 
-## Prerequisites
+Use an existing bridge to connect your server and apps, or run the local
+example below. For hosted account login, follow the
+[EC2 bridge installation guide](ec2-single-host.md) or
+[Authentik deployment guide](authentik-deployment.md).
 
-- Elixir 1.14 or later with a compatible Erlang/OTP release
-- Docker when running the provided multi-node environment
-- Python 3 for the bridge-owned Docker integration tests
+## Connect to an existing bridge
 
-## Run one bridge node
+You need the bridge URL from its operator, an
+[installed Crystal Lattice CLI](../../application/python/docs/installation.md),
+and Crystal Lattice Control on desktop or mobile.
 
-From `bridge-elixir`:
+For a bridge with account login:
 
-```bash
-mix deps.get
-mix run --no-halt
-```
+1. Set `application.bridge_url` in your
+   [server configuration](../../application/python/docs/configuration.md)
+   to the bridge URL, such as `wss://bridge.example.com/ws/websocket`.
+   If `.crystal/profile.json` already has `bridge_url`, update that value too;
+   the project profile takes precedence.
+2. Log in using `crystal-lattice auth login bridge`.
+3. Run `crystal-lattice --server --console --enable-bridge` and keep it open.
+4. On mobile, add the same bridge and use the global Bridge Login action.
+   Login is available before connecting to a server. Desktop can also start
+   login through a directly connected local server.
+5. Select your registered server. If the bridge requires code pairing, enter
+   the code printed by the server; otherwise it connects without a code.
 
-The default endpoints are:
+Use the same account on the server and app. Only that account's connected
+servers appear.
 
-```text
-Health:           http://127.0.0.1:4000/health
-Server WebSocket: ws://127.0.0.1:4000/ws/websocket?type=server
-App WebSocket:    ws://127.0.0.1:4000/ws/websocket?type=app
-HTTP bridge API:  http://127.0.0.1:4000/bridge/v1
-```
-
-Check health:
-
-```bash
-curl http://127.0.0.1:4000/health
-```
-
-## Register the Crystal Lattice server
-
-From an installed terminal application:
+For a bridge using only code pairing, start the server with its URL:
 
 ```bash
 crystal-lattice --server --console --enable-bridge \
-  --bridge-url ws://127.0.0.1:4000/ws/websocket
+  --bridge-url wss://bridge.example.com/ws/websocket
 ```
 
-The terminal application opens the server control WebSocket, registers a
-stable server identity, and forwards bridge requests to its local HTTP
-listener. Keep the command running.
+If the operator requires a static registration token, configure it privately
+as `application.bridge.server_token` before starting the server.
+In Control, choose **Home → New connection → Bridge**, add the bridge URL,
+select the server and enter the six-digit code printed by its terminal.
 
-Use `--bridge-server-id` or the normal project profile to retain the same
-server identity across restarts. Use `--bridge-http-base` only when the public
-HTTP origin cannot be derived from the WebSocket URL.
+## Choose an access mode
 
-## Pair a frontend
+| Mode | Use it for | How users connect |
+|---|---|---|
+| `local_open` | Local development | Any server may register; apps must pair with a code |
+| `static_server_token` | Code pairing without user accounts | The server needs an operator-issued token; apps pair with a code |
+| `oidc` | Accounts and invitations through Authentik or another OIDC provider | Servers and apps log in; code pairing can be required or disabled |
 
-In Crystal Lattice Control:
+The local single-node and cluster examples below use `local_open`. For
+account login, use the Authentik profile or authenticated AWS deployment
+settings. See the [access-profile configuration](../PRODUCTION_DEPLOYMENT.md#authentication-and-pairing-profiles).
+Changing shell variables alone does not add authentication settings to a
+Compose file that does not pass them to its services.
 
-1. Open Home → New connection.
-2. Choose Bridge.
-3. Select a saved bridge or choose Add New Bridge and enter
-   `ws://<reachable-host>:4000/ws/websocket`.
-4. The app connects through HTTP and saves the endpoint after discovery.
-5. Select the registered server.
-6. Enter the six-digit code printed by the server process.
+## Run one bridge with Docker
 
-The saved pairing credential can be used after reconnect or bridge restart as
-long as it remains valid, the bridge deployment retains the same signing
-secret, and the server returns with the same `server_id`.
-
-For a physical device, use an address reachable from that device rather than
-`127.0.0.1`.
-
-Home → Development Settings exposes explicit legacy WebSocket/hybrid
-diagnostics. Changes apply to the next bridge open, preserve the saved
-authorization, and never replay an in-flight request.
-
-## Run the two-node bridge
+You need Docker with Compose v2 and curl. From the repository root:
 
 ```bash
-make docker-up
-curl http://127.0.0.1:4000/health
+BRIDGE_BIND_HOST=127.0.0.1 docker compose \
+  -f bridge-elixir/docker-compose.single-node.yml up --build -d --wait
+curl --fail http://127.0.0.1:4000/health
 ```
 
-The provided environment starts two bridge nodes behind round-robin HAProxy.
-Stop it with:
+The response should include `"status":"healthy"`. The bridge URL for apps
+and servers on this computer is `ws://127.0.0.1:4000/ws/websocket`.
+Follow the code-pairing instructions above with that URL.
+
+Stop the terminal/server with Ctrl+C, then remove the bridge with:
 
 ```bash
-make docker-down
+docker compose -f bridge-elixir/docker-compose.single-node.yml down
 ```
 
-The frontend continues to use one public WebSocket URL. HTTP pairing and body
-transfer do not require affinity to one bridge node.
+For native Elixir development, see [Development](development/index.md).
 
-## Run tests
+## Use a physical device
+
+A phone cannot reach your computer through `127.0.0.1`. For the local
+code-pairing example, use an app build that permits local HTTP and expose
+the bridge on your trusted local network. For a regular mobile installation,
+use an HTTPS bridge deployment.
 
 ```bash
-mix test
-./run-integration-tests.sh
+BRIDGE_BIND_HOST=0.0.0.0 docker compose \
+  -f bridge-elixir/docker-compose.single-node.yml up -d --wait
 ```
 
-The first command runs the Elixir suite. The second uses the two-node
-Docker/HAProxy environment to cover legacy registration/discovery/pairing and
-cross-node HTTP pairing plus raw body transfer.
+Use your computer's reachable LAN address in the phone's bridge URL, for
+example `ws://192.168.1.10:4000/ws/websocket`. Keep the phone on the same
+network and allow the port through your computer's firewall.
+Account login requires an HTTPS issuer trusted by both the app and server;
+the [hosted deployment](ec2-single-host.md) provides public
+HTTPS endpoints.
 
-For the full SDK-to-Python E2E:
+## Keep a stable server identity
+
+Use `--bridge-server-id` or the normal project profile to keep the same
+server identity across restarts. A saved pairing credential can reconnect
+while it remains valid and the bridge retains its signing secret. In account
+mode, the app must also have valid login credentials for the same account.
+
+Use `--bridge-http-base` only when the public HTTP origin cannot be derived
+from the WebSocket URL.
+
+## Run a local two-node cluster
+
+From the repository root:
 
 ```bash
-npm --workspace @crystal-lattice/frontend-sdk run integration:bridge
+docker compose -f bridge-elixir/docker-compose.yml up --build -d --wait
+curl --fail http://127.0.0.1:4000/health
 ```
 
-See [Testing](development/testing.md) for test ownership and optional hosted
-commands.
+This starts two bridge nodes behind HAProxy. The app uses the same public
+bridge URL, `ws://127.0.0.1:4000/ws/websocket`.
+Stop the cluster with:
 
-## Production
+```bash
+docker compose -f bridge-elixir/docker-compose.yml down
+```
 
-Do not expose a plain HTTP bridge directly to the internet. Use the
-[production deployment guide](../PRODUCTION_DEPLOYMENT.md) for TLS termination,
-cluster configuration, shared secrets, edge forwarding, and cleanup.
+The supplied cluster is for local development. Hosted deployment requires
+HTTPS/WSS and deployment-specific secrets; see
+[Docker and TLS deployment](../PRODUCTION_DEPLOYMENT.md).
+
+For transport diagnostics and test commands, see the
+[protocol reference](bridge-protocol.md#transport-modes) and
+[testing guide](development/testing.md).

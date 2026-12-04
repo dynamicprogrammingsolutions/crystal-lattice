@@ -411,10 +411,24 @@ def _build_browser_app(tmp_path: Path, *, issuer: str) -> AgentApplication:
 
 def test_login_start_polls_in_background_and_persists_credentials(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     server, state = _start_fake_server(succeed_after_polls=1)
     try:
         app = _build_app(tmp_path, port=server.server_address[1])
+        model_cache_invalidations = 0
+        original_invalidate = app.invalidate_model_discovery_cache
+
+        def invalidate_model_discovery_cache() -> None:
+            nonlocal model_cache_invalidations
+            model_cache_invalidations += 1
+            original_invalidate()
+
+        monkeypatch.setattr(
+            app,
+            "invalidate_model_discovery_cache",
+            invalidate_model_discovery_cache,
+        )
 
         result = app.execute_application_action("chatgpt_auth", "login_start", {})
         auth_status = result["auth_status"]
@@ -449,6 +463,7 @@ def test_login_start_polls_in_background_and_persists_credentials(
         saved = json.loads(credentials_path.read_text(encoding="utf-8"))
         assert saved["access_token"] == "chatgpt-access-token"
         assert saved["account_email"] == "user@example.com"
+        assert model_cache_invalidations == 1
 
         ui_elements = app.get_application_ui_schema(
             config={"provider": "openai_responses", "auth_mode": "auto"},
@@ -517,6 +532,50 @@ def test_cancel_login_stops_pending_flow_and_keeps_credentials_absent(
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_logout_invalidates_models_and_requests_session_ui_reload(
+    tmp_path: Path,
+) -> None:
+    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
+    credentials_path.parent.mkdir(parents=True)
+    credentials_path.write_text(
+        json.dumps(
+            {
+                "access_token": "saved-token",
+                "expires_at": "2999-01-01T00:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
+    plugin = ChatGPTAuthAppPlugin()
+    state = plugin.init(
+        {"application": {"chatgpt_auth": {"credentials_path": str(credentials_path)}}}
+    )
+
+    class _App:
+        def __init__(self) -> None:
+            self.model_cache_invalidations = 0
+
+        def invalidate_model_discovery_cache(self) -> None:
+            self.model_cache_invalidations += 1
+
+        def publish_event(self, event: Dict[str, Any]) -> None:
+            _ = event
+
+    app = _App()
+    result = plugin.execute_action(
+        app,
+        "logout",
+        {},
+        {"session_id": "session-1"},
+        state,
+    )
+
+    assert result["auth_status"]["state"] == "logged_out"
+    assert result["ui_effects"] == {"reload_session_ids": ["session-1"]}
+    assert app.model_cache_invalidations == 1
+    assert not credentials_path.exists()
 
 
 def test_codex_default_endpoints_and_exchange_flow_work_from_issuer_only(
@@ -716,6 +775,9 @@ def test_browser_login_accepts_ui_owned_allowlisted_redirect_without_listener(
 
         assert executed.action_id == "complete_browser_login"
         assert completed["state"] == "authenticated"
+        assert executed.result["ui_effects"] == {
+            "reload_session_ids": [session.session_id]
+        }
         assert state["exchange_requests"][-1]["redirect_uri"] == redirect_uri
         saved = json.loads(
             (tmp_path / "auth" / "chatgpt-auth.json").read_text(encoding="utf-8")
@@ -964,6 +1026,269 @@ def test_browser_auth_and_callback_elements_stay_out_of_action_inventory(
         assert "chatgpt_browser_oauth_callback" not in element_ids
     finally:
         app.close()
+
+
+def test_request_lifecycle_publishes_and_resolves_stable_auth_notification(
+    tmp_path: Path,
+) -> None:
+    app = _build_openai_responses_app(tmp_path, auth_mode="chatgpt")
+    core, base_config, session = app.create_session("default")
+    app.save_session(session)
+    try:
+        core, base_config, session, first_results = app.run_session_lifecycle(
+            "request_prepare",
+            session,
+            core=core,
+            base_config=base_config,
+        )
+        core, base_config, session, second_results = app.run_session_lifecycle(
+            "request_error",
+            session,
+            core=core,
+            base_config=base_config,
+            context={"error": {"message": "different safe error"}},
+        )
+        first = next(
+            item["result"]
+            for item in first_results
+            if item["action_id"] == "sync_auth_notification"
+        )
+        second = next(
+            item["result"]
+            for item in second_results
+            if item["action_id"] == "sync_auth_notification"
+        )
+
+        assert first["notification_status"] == "published"
+        assert second["notification_id"] == first["notification_id"]
+        notifications = app.list_session_notifications(session.session_id)
+        assert len(notifications) == 1
+        notification = notifications[0]
+        assert notification["revision"] == 2
+        assert notification["key"] == "chatgpt-auth:authentication-required"
+        assert notification["display"]["actions"] == [
+            {
+                "kind": "invoke_ui_element",
+                "id": "chatgpt-auth-browser-login",
+                "label": "Sign in in browser",
+                "plugin": "chatgpt_auth",
+                "element_id": "chatgpt_auth_browser_login",
+                "ui_type": "session_browser_auth",
+            },
+            {
+                "kind": "run_action",
+                "id": "chatgpt-auth-device-code-login",
+                "label": "Use device code",
+                "plugin": "chatgpt_auth",
+                "action_id": "login_start",
+                "fixed_params": {"method": "device-code"},
+                "preserve_display": True,
+            },
+            {
+                "kind": "run_action",
+                "id": "chatgpt-auth-logout",
+                "label": "Log out",
+                "plugin": "chatgpt_auth",
+                "action_id": "logout",
+                "preserve_display": True,
+            },
+        ]
+        assert "token" not in json.dumps(notification).lower()
+
+        checked = app.execute_application_action(
+            "chatgpt_auth",
+            "check_status",
+            {},
+            context={"session_id": session.session_id},
+        )
+        assert checked["auth_status"]["state"] == "logged_out"
+        assert len(app.list_session_notifications(session.session_id)) == 1
+
+        _core, _base_config, _session, completed_results = app.run_session_lifecycle(
+            "request_complete",
+            session,
+            core=core,
+            base_config=base_config,
+        )
+        completed = next(
+            item["result"]
+            for item in completed_results
+            if item["action_id"] == "sync_auth_notification"
+        )
+        assert completed["notification_status"] == "resolved"
+        assert app.list_session_notifications(session.session_id) == []
+    finally:
+        app.close()
+
+
+def test_request_lifecycle_does_not_prompt_for_openai_api_key_auto_mode(
+    tmp_path: Path,
+) -> None:
+    app = _build_openai_responses_app(
+        tmp_path,
+        auth_mode="auto",
+        provider_extras={"api_key": "fixture-api-key"},
+    )
+    _core, base_config, session = app.create_session("default")
+    app.save_session(session)
+    try:
+        result = app.execute_application_action(
+            "chatgpt_auth",
+            "sync_auth_notification",
+            {},
+            context={
+                "lifecycle": "request_error",
+                "session_id": session.session_id,
+                "config": base_config,
+            },
+        )
+        assert result["notification_status"] == "unchanged"
+        assert app.list_session_notifications(session.session_id) == []
+    finally:
+        app.close()
+
+
+def test_application_scoped_auth_success_resolves_all_session_projections(
+    tmp_path: Path,
+) -> None:
+    app = _build_openai_responses_app(tmp_path, auth_mode="chatgpt")
+    sessions = []
+    try:
+        for _ in range(2):
+            core, base_config, session = app.create_session("default")
+            app.save_session(session)
+            core, base_config, session, _results = app.run_session_lifecycle(
+                "request_prepare",
+                session,
+                core=core,
+                base_config=base_config,
+            )
+            sessions.append((core, base_config, session))
+            assert len(app.list_session_notifications(session.session_id)) == 1
+
+        credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
+        credentials_path.parent.mkdir(parents=True, exist_ok=True)
+        credentials_path.write_text(
+            json.dumps(
+                {
+                    "access_token": "fixture-access",
+                    "refresh_token": "fixture-refresh",
+                    "token_type": "Bearer",
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = app.execute_application_action(
+            "chatgpt_auth",
+            "check_status",
+            {},
+            context={"ui_context": "cli_command"},
+        )
+
+        assert result["auth_status"]["state"] == "authenticated"
+        assert set(result["ui_effects"]["reload_session_ids"]) == {
+            session.session_id for _core, _base_config, session in sessions
+        }
+        for _core, _base_config, session in sessions:
+            assert app.list_session_notifications(session.session_id) == []
+
+        app.execute_application_action(
+            "chatgpt_auth",
+            "logout",
+            {},
+            context={"ui_context": "cli_command"},
+        )
+        assert all(
+            app.list_session_notifications(session.session_id) == []
+            for _core, _base_config, session in sessions
+        )
+
+        core, base_config, session = sessions[0]
+        app.run_session_lifecycle(
+            "request_prepare",
+            session,
+            core=core,
+            base_config=base_config,
+        )
+        assert len(app.list_session_notifications(session.session_id)) == 1
+    finally:
+        app.close()
+
+
+@pytest.mark.parametrize(
+    "credential_text",
+    [
+        None,
+        "{not-json",
+        json.dumps(
+            {
+                "access_token": "expired-access",
+                "refresh_token": "expired-refresh",
+                "expires_at": "2020-01-01T00:00:00Z",
+            }
+        ),
+        json.dumps(
+            {
+                "provider": "chatgpt",
+                "credential_type": "oauth",
+                "invalid_reason": "permanent_refresh_failure",
+            }
+        ),
+    ],
+    ids=["missing", "malformed", "expired", "revoked"],
+)
+def test_auth_required_state_classifies_unusable_chatgpt_credentials(
+    tmp_path: Path,
+    credential_text: str | None,
+) -> None:
+    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
+    if credential_text is not None:
+        credentials_path.parent.mkdir(parents=True)
+        credentials_path.write_text(credential_text, encoding="utf-8")
+    plugin = ChatGPTAuthAppPlugin()
+    state = plugin.init(
+        {
+            "application": {
+                "chatgpt_auth": {
+                    "credentials_path": str(credentials_path),
+                }
+            }
+        }
+    )
+
+    assert plugin._authentication_required(
+        state,
+        {
+            "provider": "openai_responses",
+            "auth_mode": "chatgpt",
+            "chatgpt_credentials_path": str(credentials_path),
+        },
+    )
+
+
+def test_auto_mode_environment_api_key_does_not_require_chatgpt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "environment-api-key")
+    plugin = ChatGPTAuthAppPlugin()
+    state = plugin.init(
+        {
+            "application": {
+                "chatgpt_auth": {
+                    "credentials_path": str(tmp_path / "missing.json"),
+                }
+            }
+        }
+    )
+
+    assert not plugin._authentication_required(
+        state,
+        {
+            "provider": "openai_responses",
+            "auth_mode": "auto",
+        },
+    )
 
 
 def test_show_account_status_reads_saved_rate_limits(tmp_path: Path) -> None:
@@ -1435,7 +1760,7 @@ def test_usage_report_actions_gated_to_chatgpt_sessions(tmp_path: Path) -> None:
     assert not _journal_path(tmp_path).exists()
 
 
-def test_codex_command_elements_bind_method_selection_without_logout() -> None:
+def test_codex_command_elements_bind_login_method_and_logout() -> None:
     plugin = ChatGPTAuthAppPlugin()
     state = plugin.init({})
 
@@ -1452,16 +1777,29 @@ def test_codex_command_elements_bind_method_selection_without_logout() -> None:
         [],
     )
     command_paths = {
-        element["ui_type"]: element["path"]
+        (element["ui_type"], element["id"]): (
+            element["path"],
+            element["action_id"],
+        )
         for element in session_elements
         if element["ui_type"] in {"cli_command", "slash_command"}
     }
     assert command_paths == {
-        "cli_command": ["auth", "login", "codex"],
-        "slash_command": ["login", "codex"],
+        ("cli_command", "codex_login_cli"): (
+            ["auth", "login", "codex"],
+            "login_start",
+        ),
+        ("slash_command", "codex_login_slash"): (
+            ["login", "codex"],
+            "login_start",
+        ),
+        ("slash_command", "codex_logout_slash"): (["logout"], "logout"),
     }
     for element in session_elements:
-        if element.get("ui_type") not in {"cli_command", "slash_command"}:
+        if element.get("action_id") != "login_start" or element.get("ui_type") not in {
+            "cli_command",
+            "slash_command",
+        }:
             continue
         dialog = element.get("dialog")
         assert dialog["kind"] == "form"
@@ -1472,7 +1810,12 @@ def test_codex_command_elements_bind_method_selection_without_logout() -> None:
             "result_path": "auth_status.method",
             "equals": "browser",
         }
-        assert "logout" not in element["path"]
+    logout = next(
+        element
+        for element in session_elements
+        if element.get("id") == "codex_logout_slash"
+    )
+    assert logout["dialog"] == {"kind": "none"}
 
     callback = next(
         element
@@ -1562,6 +1905,7 @@ def test_browser_method_can_be_disabled_for_mobile_runtime() -> None:
         element
         for element in elements
         if element.get("ui_type") in {"cli_command", "slash_command"}
+        and element.get("action_id") == "login_start"
     ]
     assert command_elements
     for element in command_elements:

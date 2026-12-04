@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { selectSessionScopedActionElements } from "./actionSources";
 import { buildApplicationActionsByKey } from "./applicationActions";
-import { normalizeSessionBrowserAuthElements } from "./sessionBrowserAuth";
+import {
+  normalizeSessionBrowserAuthElements,
+  resolveInvokedSessionBrowserAuthElement,
+} from "./sessionBrowserAuth";
 
 const actionsByKey = buildApplicationActionsByKey([
   { plugin: "auth", id: "start" },
@@ -88,6 +91,43 @@ function callbackElement(overrides: Record<string, unknown> = {}) {
 }
 
 describe("session_browser_auth", () => {
+  it("resolves only one exact invoke_ui_element target", () => {
+    const normalized = normalizeSessionBrowserAuthElements({
+      actionsByKey,
+      elements: [browserElement(), callbackElement()],
+    }).elements;
+    const action = {
+      kind: "invoke_ui_element" as const,
+      id: "login",
+      label: "Sign in",
+      plugin: "auth",
+      element_id: "browser-login",
+      ui_type: "session_browser_auth",
+    };
+
+    expect(resolveInvokedSessionBrowserAuthElement(action, normalized)?.id).toBe(
+      "browser-login",
+    );
+    expect(
+      resolveInvokedSessionBrowserAuthElement(
+        { ...action, plugin: "other" },
+        normalized,
+      ),
+    ).toBeNull();
+    expect(
+      resolveInvokedSessionBrowserAuthElement(
+        { ...action, ui_type: "session_action" },
+        normalized,
+      ),
+    ).toBeNull();
+    expect(
+      resolveInvokedSessionBrowserAuthElement(action, [
+        ...normalized,
+        normalized[0],
+      ]),
+    ).toBeNull();
+  });
+
   it("discovers an ordered element only after every action and callback binding validates", () => {
     const result = normalizeSessionBrowserAuthElements({
       actionsByKey,

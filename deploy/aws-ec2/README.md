@@ -35,7 +35,6 @@ The command prints:
 ```text
 BridgeWebSocketUrl=wss://<bridge-cloudfront-domain>/ws/websocket
 CloudOrchestratorUrl=https://<orchestrator-cloudfront-domain>
-ControlToken=<cloud-orchestrator-control-token>
 ```
 
 ## Down
@@ -59,4 +58,5 @@ aws --region us-east-1 cloudformation validate-template --template-body file://d
 ALLOW_AWS_DEPLOY=1 deploy/aws-ec2/tests/smoke_secure.sh
 ```
 
-Run `build.sh` first with the same stack name and region before running the smoke test.
+The smoke command runs both builders first. Use a fresh stack prefix. Supply `CLOUD_ORCHESTRATOR_CONTROL_TOKEN` privately to choose the orchestrator credential. Local stack state has owner-only permissions.
+Choose the bridge access settings before `up.sh`. The combined stack supports static-token pairing and OIDC through its CloudFront bridge endpoint. See the [bridge access settings, costs and verification](../../bridge-elixir/deploy/aws-ec2/README.md#choose-who-may-connect).

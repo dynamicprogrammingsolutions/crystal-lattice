@@ -45,10 +45,12 @@ To disable both integrations for subsequent startup, call
 The client:
 
 1. connects to `<bridge-url>?type=server`;
-2. joins `server:<server_id>`;
-3. registers display/computer/location metadata;
-4. receives pairing notices and request events;
-5. reconnects after transient WebSocket loss until stopped.
+2. obtains a current account access token from the process-local bridge-auth
+   provider, or the configured static server token;
+3. joins `server:<server_id>` with that credential;
+4. registers display/computer/location metadata;
+5. receives pairing notices and request events;
+6. reconnects after transient WebSocket loss or token expiry until stopped.
 
 FastAPI shutdown stops the bridge client before tearing down the local HTTP
 application. Stop, disconnect, and supersession cancel in-flight request tasks.
@@ -85,6 +87,16 @@ chunk size/threshold, adapter body-limit, and debug settings. The parser
 validates these values and supplies the resulting values to `BridgeConfig`.
 The defaults are shared with `BridgeConfig` so an omitted application object
 and the maintained default config have the same behavior.
+
+`application.bridge.server_token` supplies the login-disabled static
+registration credential. In OIDC mode, the first-party `bridge-auth-app`
+discovers provider settings from `application.bridge_url`, performs device
+authorization through `crystal-lattice auth login bridge`, stores refresh
+credentials privately, and registers a process-local access-token provider.
+Desktop application actions invoke the same plugin, so desktop-initiated login
+authenticates the local server without copying its refresh token.
+When the bridge closes the server's Phoenix channel at token expiry, the
+adapter reconnects and obtains a fresh access token before registering again.
 
 FastAPI startup does not inspect ambient `BRIDGE_*`, `BONJOUR_*`,
 `ENABLE_BONJOUR`, `SERVER_HOST`, `SERVER_PORT`, or `PORT` values. This is an
@@ -154,6 +166,7 @@ The adapter does not forward:
 
 - host, content length, transfer encoding, or hop-by-hop request headers;
 - bridge transfer bearer credentials;
+- bridge account/static server credentials;
 - local response content length/content encoding or hop-by-hop response
   headers.
 

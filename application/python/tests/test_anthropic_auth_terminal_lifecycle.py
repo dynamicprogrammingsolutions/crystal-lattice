@@ -184,6 +184,19 @@ async def test_production_slash_dispatch_uses_secret_manual_continuation(
                 {},
             )
             assert status["auth_status"]["state"] == "authenticated"
+            await terminal._handle_slash_command(
+                frontend,
+                "/logout",
+                output.append,
+                {},
+            )
+            status = app.execute_application_action(
+                "anthropic_auth",
+                "check_status",
+                {},
+            )
+            assert status["auth_status"]["state"] == "logged_out", "\n".join(output)
+            assert not (tmp_path / "auth.json").exists()
         finally:
             frontend.close()
 

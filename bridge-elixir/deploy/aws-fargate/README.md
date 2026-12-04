@@ -2,6 +2,12 @@
 
 This directory contains AWS CLI driven deployment helpers for the Crystal Lattice bridge.
 
+Image builds use the Dockerfile, entrypoint, Mix files, config and library
+sources from **the checked-out Git commit**. Commit image changes before
+building. Local credentials, `.env`, deployment state and backups are not
+part of the build context. The standalone source-boundary check runs without
+AWS credentials: `bash deploy/tests/image-context.sh` from `bridge-elixir`.
+
 ## Prerequisites
 
 - AWS CLI configured locally.
@@ -155,3 +161,4 @@ deploy/aws-fargate/tests/smoke_custom_domain.sh
 ```
 
 Use `KEEP_ON_FAILURE=1` to leave resources behind for debugging.
+For user login, use `--profile secure` and configure the [bridge access settings](../aws-ec2/README.md#choose-who-may-connect) before `up.sh`. `start.sh` restores the saved profile after `stop.sh`. The `public-task` profile permits only `local_open` with pairing over plaintext. Use disposable test data there. Supply the AWS region `us-east-1` for the custom-domain stack that creates a CloudFront ACM viewer certificate.

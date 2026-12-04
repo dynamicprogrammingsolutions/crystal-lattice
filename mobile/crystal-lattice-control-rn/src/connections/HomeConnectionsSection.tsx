@@ -25,17 +25,10 @@ interface HomeConnectionsSectionProps extends ConnectionActionsProps {
   loading?: boolean;
   onConnectionCardPress: (record: ConnectionRecord) => void;
   onNewConnection: () => void;
+  onBridgeLogin?: () => void;
+  onBridgeLogout?: () => void;
   onCollapse?: () => void;
 }
-
-const HEADER_ACTIONS: ActionDefinition[] = [
-  {
-    key: "newConnection",
-    label: "New connection",
-    iconName: "plus",
-    testID: "connections-new-connection",
-  },
-];
 
 export default function HomeConnectionsSection(
   props: HomeConnectionsSectionProps
@@ -51,6 +44,37 @@ export default function HomeConnectionsSection(
   );
   const visible = expanded ? sorted : sorted.slice(0, 3);
   const actions = useConnectionActions(props);
+  const headerActions = useMemo<ActionDefinition[]>(
+    () => [
+      {
+        key: "newConnection",
+        label: "New connection",
+        iconName: "plus",
+        testID: "connections-new-connection",
+      },
+      ...(props.onBridgeLogin
+        ? [
+            {
+              key: "bridgeLogin",
+              label: "Bridge login",
+              iconName: "log-in",
+              testID: "connections-bridge-login",
+            },
+          ]
+        : []),
+      ...(props.onBridgeLogout
+        ? [
+            {
+              key: "bridgeLogout",
+              label: "Bridge logout",
+              iconName: "log-out",
+              testID: "connections-bridge-logout",
+            },
+          ]
+        : []),
+    ],
+    [props.onBridgeLogin, props.onBridgeLogout]
+  );
   const toggleLabel = expanded
     ? "Show fewer"
     : `Show all ${sorted.length} connections`;
@@ -62,8 +86,8 @@ export default function HomeConnectionsSection(
         </Text>
         <ActionsMenuBar
           title="Connections actions"
-          baseActions={HEADER_ACTIONS}
-          pinned={["newConnection"]}
+          baseActions={headerActions}
+          pinned={["newConnection", "bridgeLogin", "bridgeLogout"]}
           onChangePinned={() => {}}
           showMenuButton={false}
           menuButtonTestID="connections-actions-menu"
@@ -78,6 +102,8 @@ export default function HomeConnectionsSection(
           }
           onAction={(key) => {
             if (key === "newConnection") props.onNewConnection();
+            if (key === "bridgeLogin") props.onBridgeLogin?.();
+            if (key === "bridgeLogout") props.onBridgeLogout?.();
           }}
         />
       </View>

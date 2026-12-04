@@ -43,12 +43,26 @@ def test_get_ui_elements_shows_select_for_supported_models() -> None:
 
     elements = ext.get_ui_elements(
         config={},
-        tags=["openai_responses", "supports_verbosity", "ext:openai_responses_verbosity"],
+        tags=[
+            "openai_responses",
+            "supports_verbosity",
+            "ext:openai_responses_verbosity",
+        ],
         models=[{"id": "gpt-5-mini"}],
     )
 
     assert len(elements) == 1
     assert elements[0]["key"] == "verbosity"
+    assert elements[0]["icon"] == "align-left"
+    assert elements[0]["rich_ui"] == {
+        "kind": "dropdown",
+        "label": "Verbosity",
+        "show_label": False,
+        "show_icon": True,
+        "options": elements[0]["options"],
+        "placements": ["composer"],
+        "default_pinned": True,
+    }
     assert [option["value"] for option in elements[0]["options"]] == [
         "low",
         "medium",
@@ -89,7 +103,21 @@ def test_initialize_request_is_noop_without_valid_extension_state() -> None:
     assert new_state == state
 
 
-def test_initialize_request_injects_verbosity_and_preserves_existing_text_format() -> None:
+def test_explicit_verbosity_keeps_request_options_text_format() -> None:
+    ext = OpenAIResponsesVerbosityExtension()
+    raw_text = {"format": {"type": "json_schema", "name": "answer"}}
+    config = {"verbosity": "high", "request_options": {"text": raw_text}}
+    state = ext.init(config, {"config": config, "request": {"payload": {}}})
+    _, new_state = ext.initialize_request([], state)
+    assert new_state["config"]["request_options"]["text"] == {
+        **raw_text,
+        "verbosity": "high",
+    }
+
+
+def test_initialize_request_injects_verbosity_and_preserves_existing_text_format() -> (
+    None
+):
     ext = OpenAIResponsesVerbosityExtension()
     state = {
         "request": {

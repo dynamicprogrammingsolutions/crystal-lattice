@@ -3093,6 +3093,11 @@ class AgentApplication:
         )
         return core.get_models(effective_config)
 
+    def invalidate_model_discovery_cache(self) -> None:
+        """Discard cached provider catalogs after external auth changes."""
+
+        self._model_cache.clear()
+
     def describe_agent_run(self, agent_id: str) -> Dict[str, Any]:
         """Return safe effective defaults and configurable fields for one agent."""
 

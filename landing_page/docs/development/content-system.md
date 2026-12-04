@@ -12,6 +12,27 @@ Current page content is authored under:
 src/content/pages/
 ```
 
+Variant-owned homepage content is authored under:
+
+```text
+sites/production/content/pages/home.yaml
+sites/staging/content/pages/home.yaml
+```
+
+The page loader checks the active variant first and falls back to
+`src/content/pages/` for shared pages. Production is the default variant.
+
+The production homepage source is the exact `d3fe28a6` historical baseline.
+`sites/production/content/sections/getting-started.yaml` is inserted after its
+hero at load time. Keeping the addition separate lets validation compare the
+baseline file byte-for-byte with Git history while reviewing the added section
+independently.
+
+`sites/production/content/home-adjustments.yaml` records the one approved
+historical deviation: remove the now-redundant hero installation chooser and
+retarget the hero primary action to `#getting-started`. The historical
+**Computer to phone** section and all other baseline content remain unchanged.
+
 Accepted public release metadata used by shared website controls is authored
 under:
 
@@ -175,59 +196,41 @@ leave placeholders despite valid captures. Browser checks require the selected
 candidate images to load. Missing/stale candidates keep their authored
 placeholder.
 
-The H2 UI-walkthrough selection page uses another explicit local-only build:
+The active clear-product-overview candidate uses an explicit local-only build:
 
 ```bash
-CRYSTAL_WALKTHROUGH_CANDIDATE_PREVIEW=1 yarn build
-CRYSTAL_WALKTHROUGH_CANDIDATE_PREVIEW=1 yarn preview --host 0.0.0.0 --port 4182
+yarn review:product-overview
+CRYSTAL_PRODUCT_OVERVIEW_PREVIEW=1 yarn build
+CRYSTAL_PRODUCT_OVERVIEW_PREVIEW=1 yarn preview --host 0.0.0.0 --port 4184
 ```
 
-This mode inserts the five candidate chapters after the hero, removes the
-model-family and session-workspace compact duplicates, and places candidate
-System-message, cross-device, and connection proof in their proposed
-Transparency, Work from anywhere, and Getting Started destinations. It copies
-only ignored candidate files into the ignored preview output. Normal authored
-content, reviewed public sources, and `public/` remain unchanged.
+This mode inserts the `productOverview` section after a plain-language hero.
+Four stories explain one agent session, persistent workspace organization,
+per-session configuration, and cross-device continuity. All stories remain in
+ordinary document order at every width; the section has no tabs, carousel,
+autoplay, swipe requirement, or hidden primary content.
 
-The source map and candidate-only copy contract live in
-`scripts/visual-assets/walkthrough-candidate-preview.mjs`. Missing candidate
-files fail the explicit preview build instead of silently rendering a stale or
-planning placeholder. Responsive Playwright review is gated by the same
-environment variable and writes screenshots under
-`artifacts/walkthrough-candidate-review/`.
+Each story owns direct visitor copy and one or two images. Every image has one
+interface-oriented title, one source set with optional compact variants,
+useful alt text, and a short caption describing the relationship to notice.
+The configuration story is the only current two-image comparison because the
+Agent picker and provider-contributed controls establish different necessary
+relationships.
 
-The selected H3 implementation uses the dedicated `productWalkthrough`
-section and a separate final-preview flag:
+The preview removes the unfinished six-highlight block. It reuses the
+configured-agent and provider-controls evidence inside the overview and places
+the Vibe workflow after Getting Started so its secondary role can be judged in
+context. Connection setup remains in Getting Started rather than becoming a
+fifth overview story.
 
-```bash
-node scripts/visual-assets/walkthrough-final-composition.mjs
-CRYSTAL_WALKTHROUGH_FINAL_PREVIEW=1 yarn build
-CRYSTAL_WALKTHROUGH_FINAL_PREVIEW=1 yarn preview --host 0.0.0.0 --port 4184
-```
-
-`productWalkthrough` owns a concise introduction and five labeled chapters:
-Compose, Messages, Session actions, Session settings, and Workspace. Each
-chapter separates the ordinary UI role from the Crystal Lattice distinction,
-uses one wide/compact light/dark image set, and supplies a visitor-facing
-caption and alt text. The component exposes a labeled tab list, keyboard
-navigation, previous/next buttons, horizontal swipe over the visual, no
-autoplay, a reduced-motion-safe presentation, and sequential panels when
-JavaScript is unavailable.
-
-Compact chapter media uses the dimensions declared by each content asset
-rather than a shared aspect ratio. Every current compact composition remains
-between 1.37:1 and 1.57:1, so the whole image can fit at full available width
-in 375 × 667 and 320 × 568 phone viewports. Chapter navigation uses the same
-circular image-edge arrow convention as feature media; named tabs remain the
-explicit pagination, and the previous bottom control footer is not retained.
-
-The final preview removes the superseded model-family and session-workspace
-compact highlights but leaves later feature and Getting Started changes to
-their owning checkpoint. H2 and H3 flags are mutually exclusive. The final
-source map lives in
-`scripts/visual-assets/walkthrough-final-preview.mjs`; missing composed sources
-fail the explicit build. Responsive browser evidence is written under
-`artifacts/walkthrough-final-review/`.
+The candidate source/copy contract lives in
+`scripts/visual-assets/product-overview-preview.mjs`; composition lives in
+`scripts/visual-assets/product-overview-composition.mjs`. Missing candidates
+fail the explicit build. Browser review is gated by
+`CRYSTAL_PRODUCT_OVERVIEW_PREVIEW=1` and writes screenshots under
+`artifacts/product-overview-review/`. Normal authored content, reviewed public
+sources, and `public/` remain unchanged until human approval and explicit
+source promotion.
 
 ## Current Section Types
 
@@ -241,7 +244,7 @@ include:
 - ordered getting-started workflows;
 - action guides;
 - feature/code showcases;
-- labeled product walkthroughs;
+- static screenshot-led product overviews;
 - screenshot galleries;
 - prompt and code examples;
 - mobile hero, feature, connection, and download sections;
@@ -324,9 +327,15 @@ that belongs in content.
 From `landing_page/`:
 
 ```bash
-yarn build
-yarn preview
+yarn build:production
+yarn build:staging
+yarn preview:production
+yarn preview:staging
 ```
+
+The builds write to `dist/production/` and `dist/staging/`. Staging includes a
+visible preview marker, no-index/no-follow metadata, no production analytics,
+and a disallowing `robots.txt`; production remains indexable.
 
 The package README documents public URL variables and the combined
 landing/documentation-site smoke path.

@@ -29,15 +29,18 @@ export function MobileBrowserAuthNativeHarness({
   clcBrowserAuthPath,
 }: MobileBrowserAuthNativeHarnessProps): React.JSX.Element {
   const [status, setStatus] = useState("starting");
+  const [started, setStarted] = useState(false);
   const flowIdRef = useRef<string | null>(null);
   const cancelRef = useRef<() => void>(() => {});
+  const waitingForStart =
+    clcBrowserAuthScenario === "present_on_tap" && !started;
   const callbackPath = clcBrowserAuthPath || "/auth/callback";
   const ports = useMemo(
     () =>
       (clcBrowserAuthPorts || "1455,1457")
         .split(",")
         .map((value) => Number(value.trim())),
-    [clcBrowserAuthPorts],
+    [clcBrowserAuthPorts]
   );
   const receiver = useMemo(
     () => ({
@@ -50,10 +53,13 @@ export function MobileBrowserAuthNativeHarness({
       redirect_uri_param: "redirect_uri",
       one_shot: true as const,
     }),
-    [callbackPath, ports],
+    [callbackPath, ports]
   );
 
   useEffect(() => {
+    if (waitingForStart) {
+      return;
+    }
     const adapter = createProductionSessionBrowserAuthNativeAdapter();
     cancelRef.current = () => {
       if (flowIdRef.current) {
@@ -134,6 +140,7 @@ export function MobileBrowserAuthNativeHarness({
     clcBrowserAuthAuthorizeUrl,
     clcBrowserAuthScenario,
     receiver,
+    waitingForStart,
   ]);
 
   return (
@@ -141,6 +148,15 @@ export function MobileBrowserAuthNativeHarness({
       <SafeAreaProvider>
         <View style={styles.root} testID="browser-auth-native-harness-ready">
           <Text style={styles.title}>Browser-auth native harness</Text>
+          {waitingForStart ? (
+            <Pressable
+              testID="browser-auth-native-harness-start"
+              accessibilityRole="button"
+              onPress={() => setStarted(true)}
+            >
+              <Text>Start browser sign-in</Text>
+            </Pressable>
+          ) : null}
           <Text testID="browser-auth-native-harness-status">{status}</Text>
           <Pressable
             testID="browser-auth-native-harness-cancel"

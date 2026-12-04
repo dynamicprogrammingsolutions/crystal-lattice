@@ -83,7 +83,6 @@ def _tool_result_block(
         "type": "tool_result",
         "tool_use_id": tool_use_id,
         "content": content,
-        "cache_control": {"type": "ephemeral"},
     }
     if is_error is not None:
         block["is_error"] = is_error

@@ -224,6 +224,7 @@ def test_manual_login_commit_refresh_and_logout(tmp_path: Path) -> None:
         }
         assert lifecycle.logout()["state"] == "logged_out"
         assert CredentialStore(tmp_path / "auth.json").read() is None
+        assert lifecycle.check_status()["state"] == "logged_out"
         lifecycle.close()
 
 
@@ -610,6 +611,7 @@ def test_public_agent_application_actions_complete_manual_lifecycle(
                 "cancel_login",
                 "refresh",
                 "logout",
+                "sync_auth_notification",
             }
             started = app.execute_application_action(
                 "anthropic_auth",

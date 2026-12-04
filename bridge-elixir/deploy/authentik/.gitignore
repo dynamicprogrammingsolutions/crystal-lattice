@@ -1,0 +1,5 @@
+.env
+authentik-data/
+certs/
+custom-templates/
+backups/

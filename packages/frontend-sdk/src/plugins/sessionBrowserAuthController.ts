@@ -95,6 +95,7 @@ interface ActiveBrowserAuthFlow {
   expiresAt: string | null;
   expiresAtMs: number | null;
   pendingCallbackUrl: string | null;
+  callbackWorkInFlight: boolean;
   pendingCancel: boolean;
   cancelSent: boolean;
   cancelNeedsReconcile: boolean;
@@ -288,6 +289,7 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
       expiresAt: null,
       expiresAtMs: null,
       pendingCallbackUrl: null,
+      callbackWorkInFlight: false,
       pendingCancel: false,
       cancelSent: false,
       cancelNeedsReconcile: false,
@@ -499,7 +501,7 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
       return;
     }
     if (flow.pendingCallbackUrl) {
-      void this.reconcileThenForward(flow);
+      void this.resumePendingCallback(flow);
       return;
     }
     if (this.getSnapshot().status === 'awaiting_reconnect') {
@@ -552,34 +554,58 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
     }
     if (
       terminalStatus(this.getSnapshot().status) ||
-      flow.pendingCallbackUrl !== null
+      flow.pendingCallbackUrl !== null ||
+      flow.callbackWorkInFlight
     ) {
       return;
     }
 
-    this.clearPollTimer();
-    let callback: { redirectUrl: string } | null = null;
+    flow.callbackWorkInFlight = true;
     try {
-      callback = await this.nativeAdapter.consumeCallback(event.flowId);
-    } catch {
-      await this.failFlow(flow, 'callback_consume_failed', true);
-      return;
+      this.clearPollTimer();
+      let callback: { redirectUrl: string } | null = null;
+      try {
+        callback = await this.nativeAdapter.consumeCallback(event.flowId);
+      } catch {
+        await this.failFlow(flow, 'callback_consume_failed', true);
+        return;
+      }
+      await this.safeCloseNative(event.flowId);
+      if (
+        !this.isCurrent(flow) ||
+        !callback ||
+        typeof callback.redirectUrl !== 'string' ||
+        !callback.redirectUrl
+      ) {
+        if (this.isCurrent(flow)) {
+          await this.failFlow(flow, 'callback_unavailable', true);
+        }
+        return;
+      }
+      flow.pendingCallbackUrl = callback.redirectUrl;
+      this.updateFlowSnapshot(flow, 'forwarding');
+      await this.forwardPendingCallback(flow);
+    } finally {
+      flow.callbackWorkInFlight = false;
     }
-    await this.safeCloseNative(event.flowId);
+  }
+
+  private async resumePendingCallback(
+    flow: ActiveBrowserAuthFlow
+  ): Promise<void> {
     if (
       !this.isCurrent(flow) ||
-      !callback ||
-      typeof callback.redirectUrl !== 'string' ||
-      !callback.redirectUrl
+      !flow.pendingCallbackUrl ||
+      flow.callbackWorkInFlight
     ) {
-      if (this.isCurrent(flow)) {
-        await this.failFlow(flow, 'callback_unavailable', true);
-      }
       return;
     }
-    flow.pendingCallbackUrl = callback.redirectUrl;
-    this.updateFlowSnapshot(flow, 'forwarding');
-    await this.forwardPendingCallback(flow);
+    flow.callbackWorkInFlight = true;
+    try {
+      await this.reconcileThenForward(flow);
+    } finally {
+      flow.callbackWorkInFlight = false;
+    }
   }
 
   private async forwardPendingCallback(

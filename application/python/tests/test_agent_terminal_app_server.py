@@ -1103,6 +1103,57 @@ def test_get_session_ui_schema_includes_ui_types(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
+def test_get_session_ui_schema_includes_discovered_codex_skill(
+    tmp_path: Path,
+) -> None:
+    from agent_terminal_app import server as server_mod
+
+    skill_dir = tmp_path / ".agents" / "skills" / "ui-skill"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: ui-skill\ndescription: UI schema fixture\n---\n",
+        encoding="utf-8",
+    )
+
+    base_dir = Path(server_mod.__file__).resolve().parent
+    config_path = base_dir / "default_config" / "config.json"
+    app_instance = AgentApplication(
+        str(config_path),
+        str(tmp_path / "sessions"),
+        event_store=InMemoryEventStore(),
+    )
+    server_mod.app.dependency_overrides[server_mod.get_agent_app] = lambda: app_instance
+
+    try:
+        client = TestClient(server_mod.app)
+        create_response = client.post(
+            "/sessions",
+            json={"agent_id": "codex-openrouter"},
+        )
+        assert create_response.status_code == 200
+        session_id = create_response.json()["session"]["session_id"]
+
+        patch_response = client.patch(
+            f"/sessions/{session_id}/overrides",
+            json={"values": {"working_directory": str(tmp_path)}},
+        )
+        assert patch_response.status_code == 200
+
+        response = client.get(f"/sessions/{session_id}/ui-schema")
+        assert response.status_code == 200
+        by_key = {
+            element["key"]: element
+            for element in response.json()["elements"]
+            if isinstance(element, dict) and isinstance(element.get("key"), str)
+        }
+        assert by_key["skills_enabled"]["type"] == "checkbox"
+        assert by_key["skill__ui-skill__enabled"]["default"] is True
+    finally:
+        server_mod.app.dependency_overrides.pop(server_mod.get_agent_app, None)
+        app_instance.close()
+
+
+@pytest.mark.integration
 def test_get_session_ui_schema_respects_session_overrides(tmp_path: Path) -> None:
     """GET /sessions/{id}/ui-schema returns different elements when overrides change.
 

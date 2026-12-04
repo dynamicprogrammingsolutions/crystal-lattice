@@ -994,3 +994,23 @@ decisions.
 - The optional requests transport still needs separate hosted diagnosis before
   it is described as a hosted-accepted OAuth transport. The supported
   production-default SDK path passed.
+
+## Post-completion follow-up
+
+- December 2, 2026: The user approved exposing Anthropic authentication mode
+  through the generic provider configuration UI. Official Anthropic endpoints
+  now declare API key, Anthropic account, and Auto choices; compatible
+  endpoints expose API key only. Because terminal `/set`, mobile, and desktop
+  already consume provider-contributed config elements, no frontend-specific
+  UI implementation was added.
+- Applicable direct Anthropic OAuth sessions now contribute `/logout`, bound
+  to the existing provider-owned logout action. The existing
+  `/login anthropic` command remains unchanged.
+- Logout verification exposed and fixed stale completed-attempt status:
+  logout now clears retained attempt records after deleting credentials, so a
+  subsequent status check reports `logged_out` rather than the previous
+  authenticated attempt.
+- Deterministic verification passed the complete Anthropic auth local suite,
+  focused provider UI tests, real terminal slash dispatch, generic command
+  completion tests, Ruff, Black, and diff checks. No hosted API or OAuth
+  request was performed for this follow-up.

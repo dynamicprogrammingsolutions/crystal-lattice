@@ -20,6 +20,30 @@ app-wide preference is hydrated before construction, separately persisted,
 and changes only future transports. Reset preserves other settings.
 There is no automatic fallback or in-flight replay.
 
+## Global bridge account login
+
+Mobile seeds a non-persisted default bridge choice and permits saved additional
+bridge endpoints. Home's Connections actions include **Bridge login**, which
+can run before any server connection.
+
+The app reads the bridge's public authentication descriptor. For OIDC bridges,
+global login opens the issuer in the system browser with Authorization Code +
+PKCE (S256). On iOS, the system authentication session receives
+`crystal-lattice://bridge-auth/callback`. This lets the user switch apps
+without depending on a localhost listener. Android receives the same URI
+through its application handler. State and verifier live only in
+memory; after process death start login again. The hosted page can use an
+invited local account without Apple or Google configured. Access/refresh tokens are keyed by issuer and public client
+ID; refresh credentials are stored with `react-native-keychain` in iOS
+Keychain/Android Keystore-backed storage rather than AsyncStorage.
+Bridge Logout clears the app's saved credential. On iOS each interactive
+bridge login uses a private browser session to show the account form again.
+Android asks the issuer to reauthenticate when it opens the system browser.
+
+Bridge transports receive only an async short-lived access-token provider.
+Account tokens remain separate from saved pairing/connection credentials and
+application `Authorization`.
+
 Bridge input prefers a bare-domain placeholder. The shared address helper
 validates it with HTTPS as the omitted-scheme default, while explicit
 HTTP(S)/WS(S) values remain supported. History retains the trimmed entered
@@ -32,8 +56,9 @@ behavior and contains a flex viewport; modal percentages and the wizard
 scroll area are bounded by the remaining space. Native checks type into the
 real field with the software keyboard and compare modal/viewport bounds.
 
-Successful pairing stores a `BridgeConnectionRecord` with bridge URL, server
-ID/name, pairing token, and product `transportMode: 'http'`, even with a
+Successful authorization stores a `BridgeConnectionRecord` with bridge URL,
+public authentication profile ID, server ID/name, account-bound
+pairing/connection token, and product `transportMode: 'http'`, even with a
 diagnostic override. Historical modes remain readable but do not select the
 production transport. The effective mode is the development override or HTTP;
 saved identity, URL, token, and cache ownership remain intact.
@@ -44,10 +69,14 @@ discovery does not write it. Its serialized writes wait for hydration and
 preserve labels when refreshing timestamps. Removing an endpoint leaves paired
 connections intact.
 
-Reopening a saved record supplies its server ID and pairing token to the mode
-factory. Invalid token or server mismatch clears the stale token and opens the
-repair flow. A temporarily absent server keeps the record available for
-re-pairing when it returns.
+Reopening a saved record resolves the bridge account session and supplies its
+server ID and pairing/connection token to the mode factory. Invalid token,
+account mismatch, or server mismatch clears or repairs stale authorization. A
+temporarily absent server keeps the record available for later repair.
+
+When pairing is disabled, server selection invokes automatic account-bound
+authorization and never opens pairing-code UI. When pairing is required, the
+existing six-digit flow remains unchanged.
 
 Foreground recovery uses the structural `BridgeConnectionTransport` lifecycle:
 
@@ -96,5 +125,6 @@ Maintainer entry points:
 - `App.tsx`
 - `src/connectionInfo.ts`
 - `src/bridgeConnection.ts`
+- `src/bridgeAuth/mobileBridgeAuth.ts`
 - bridge connection and transport-mode component tests
 - focused bridge transport Detox scenarios

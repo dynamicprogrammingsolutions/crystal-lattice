@@ -304,6 +304,11 @@ Register the request-options feature whenever these fields are used. The
 provider reserves `messages`, `system`, and `stream`; unknown compatible
 request fields are forwarded through the SDK body escape hatch.
 
+The generic configuration UI exposes **Anthropic auth mode** for official
+Anthropic endpoints with API key, Anthropic account, and Auto choices.
+Compatible endpoints expose only API-key mode. The same declaration makes
+`auth_mode` available through terminal `/set`.
+
 ## Native context management
 
 `AnthropicCompactionExtension` owns automatic token-triggered compaction.
@@ -344,6 +349,14 @@ The extension defaults to:
 `prompt_cache_ttl` accepts `5m` or `1h`. The extension adds top-level automatic
 `cache_control` for the request only. It does not add cache markers to retained
 native history. Explicit raw `request_options.cache_control` wins.
+
+The provider also enforces Anthropic's cache-control budget on every outgoing
+request: at most four blocks may carry `cache_control`, and a top-level
+automatic `cache_control` occupies one of those slots. Block-level breakpoints
+that accumulated in retained native history (for example `tool_result` blocks
+stamped by tool plugins) are trimmed before sending: all of them when automatic
+caching is active, otherwise only the last four in prefix order (tools, system,
+then messages). Retained native history itself is never modified.
 
 ## Usage extension
 

@@ -110,7 +110,10 @@ The iOS app includes a preconfigured **Local agent** connection. Open
 **Home → Local provider settings** to configure OpenAI, OpenAI-compatible,
 OpenRouter, or Anthropic, then enable the provider and select its agent when
 creating a session. OpenAI supports an API-key or ChatGPT default; both
-credentials can be managed at any time, and sessions can override the method.
+credentials can be managed at any time, browser login is primary, and device
+code remains available as an alternative. Anthropic similarly supports API
+key or subscription login through the native browser flow. Sessions can
+override the method where the provider exposes that setting.
 
 Reviewer access is initially hidden. Enable **Show reviewer sample provider**
 in Global Settings, then enter the supplied key in Local provider settings.

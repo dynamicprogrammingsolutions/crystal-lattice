@@ -490,6 +490,9 @@ a command frontend by returning an applicable action-backed UI element:
 the same action but have different token paths, aliases, applicability, and
 scope. A terminal slash path omits the leading `/`; for example
 `["login", "codex"]` is entered as `/login codex`.
+Interactive terminal completion derives non-sensitive `name=` arguments from
+the command dialog. Select/dropdown and Boolean fields also complete their
+declared values; secret and password fields are never offered.
 
 Command fields:
 

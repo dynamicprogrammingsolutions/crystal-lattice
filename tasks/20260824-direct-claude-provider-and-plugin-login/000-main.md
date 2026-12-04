@@ -66,7 +66,7 @@ terminal while preserving the existing OpenRouter Claude option.
 ## Subtasks
 
 - [x] `tasks/20260824-direct-claude-provider-and-plugin-login/010-direct-claude-provider-runtime.md`
-- [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/011-anthropic-server-web-tools.md`
+- [x] `tasks/20260824-direct-claude-provider-and-plugin-login/011-anthropic-server-web-tools.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/012-anthropic-fast-mode-and-service-tiers.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/013-anthropic-native-compaction-and-context-editing.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/014-anthropic-files-pdfs-and-citations.md`
@@ -203,7 +203,7 @@ or materially different security boundaries.
 - [x] Resolve the baseline credential mode and provider/package naming.
 - [x] Define the package-owned and portable specification structures.
 - [x] Execute and verify direct provider runtime subtask 010.
-- [ ] Execute native server web-tools subtask 011 for the subscription/search
+- [x] Execute native server web-tools subtask 011 for the subscription/search
   milestone.
 - [ ] Execute optional provider-feature subtasks 012 through 018 separately
   from the subscription/search milestone.

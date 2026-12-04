@@ -60,6 +60,15 @@ final class BrowserAuthNativeUITests: XCTestCase {
     return String(data: response, encoding: .utf8)
   }
 
+  private func element(
+    _ root: XCUIElement,
+    _ identifier: String
+  ) -> XCUIElement {
+    return root.descendants(matching: .any)
+      .matching(identifier: identifier)
+      .firstMatch
+  }
+
   func testOneShotLocalhostReceiverConsumesWithoutReflectingSecrets() throws {
     let app = XCUIApplication()
     app.launchEnvironment["CLC_ENABLE_BROWSER_AUTH_NATIVE_HARNESS"] = "1"
@@ -107,5 +116,56 @@ final class BrowserAuthNativeUITests: XCTestCase {
     XCTAssertFalse(app.debugDescription.contains(stateCanary))
 
     XCTAssertNil(sendCallback(port: port, target: callbackTarget))
+  }
+
+  func testBrowserAuthStatusWindowWaitsForActionsPopoverToClose() throws {
+    let app = XCUIApplication()
+    app.launchEnvironment["CLC_ENABLE_BROWSER_AUTH_WINDOW_HARNESS"] = "1"
+    app.launchArguments.append("--browser-auth-window-harness")
+    app.launch()
+    app.activate()
+
+    let harnessWindow = app.windows["DesktopBrowserAuthWindowHarnessWindow"]
+    XCTAssertTrue(
+      harnessWindow.waitForExistence(timeout: 30),
+      app.debugDescription
+    )
+
+    let actionsButton = element(app, "session-actions-menu")
+    XCTAssertTrue(
+      actionsButton.waitForExistence(timeout: 15),
+      app.debugDescription
+    )
+    actionsButton.click()
+
+    let actionsPopover = harnessWindow.popovers.firstMatch
+    XCTAssertTrue(
+      actionsPopover.waitForExistence(timeout: 15),
+      app.debugDescription
+    )
+    let browserLogin = element(
+      actionsPopover,
+      "actions-menu-action-session_browser_auth:browser-login"
+    )
+    XCTAssertTrue(
+      browserLogin.waitForExistence(timeout: 15),
+      app.debugDescription
+    )
+    browserLogin.click()
+
+    let statusWindow = app.windows["browserAuthStatusWindow"]
+    XCTAssertTrue(
+      statusWindow.waitForExistence(timeout: 15),
+      app.debugDescription
+    )
+    XCTAssertFalse(actionsPopover.exists)
+    XCTAssertEqual(app.state, .runningForeground)
+    XCTAssertTrue(
+      element(
+        statusWindow,
+        "desktop-session-browser-auth-cancel"
+      ).waitForExistence(timeout: 10),
+      app.debugDescription
+    )
   }
 }

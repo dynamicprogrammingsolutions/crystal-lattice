@@ -120,6 +120,27 @@ class FeatureWrapper(FeaturePlugin):
             context=context,
         )
 
+    def prepare_request(
+        self,
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Delegate the request-only ``prepare_request`` hook when implemented."""
+        hook = getattr(self.plugin, "prepare_request", None)
+        if not callable(hook):
+            return native_messages, state
+        out = hook(native_messages, state, context=context)
+        if (
+            isinstance(out, tuple)
+            and len(out) == 2
+            and isinstance(out[0], list)
+            and isinstance(out[1], dict)
+        ):
+            return out
+        return native_messages, state
+
     def prepare_tools(
         self,
         config: Dict[str, Any],

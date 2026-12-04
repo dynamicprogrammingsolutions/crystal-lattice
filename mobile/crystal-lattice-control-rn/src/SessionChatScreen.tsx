@@ -68,6 +68,7 @@ import {
   planTranscriptRangeControlAction,
   resolveConfigRichUiMenuStateLabel,
   resolveConfigRichToggleOption,
+  resolveInvokedSessionBrowserAuthElement,
   resolveSessionListRichActionState,
   selectConfigRichUiControls,
   type ConfigRichDropdownUi,
@@ -2749,6 +2750,25 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
         }
         return;
       }
+      if (action.kind === "invoke_ui_element") {
+        const element = resolveInvokedSessionBrowserAuthElement(
+          action,
+          visibleBrowserAuth
+        );
+        if (!element || !connectionId) {
+          Alert.alert(
+            "Action unavailable",
+            "This browser login action is not available for the current session."
+          );
+          return;
+        }
+        await browserAuth.start({
+          connectionId,
+          sessionId,
+          element,
+        });
+        return;
+      }
       if (action.kind === "run_action") {
         displayFollowupDialog.openForAction(
           action,
@@ -2758,7 +2778,14 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
         );
       }
     },
-    [backend, displayFollowupDialog.openForAction]
+    [
+      backend,
+      browserAuth,
+      connectionId,
+      displayFollowupDialog.openForAction,
+      sessionId,
+      visibleBrowserAuth,
+    ]
   );
 
   const recoverChatAfterResume = useCallback(

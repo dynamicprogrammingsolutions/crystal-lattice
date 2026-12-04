@@ -104,7 +104,6 @@ def _tool_result_block(
         "type": "tool_result",
         "tool_use_id": tool_use_id,
         "content": content,
-        "cache_control": {"type": "ephemeral"},
     }
     if is_error:
         block["is_error"] = True
@@ -170,6 +169,7 @@ def _run_async(awaitable: Any) -> Any:
 class ClaudeWebSearchTool(ToolPlugin):
     name = "claude_web_search_tool"
     version = "0.1.0"
+    default_enabled = False
 
     def get_config_schema(self) -> Dict[str, Any]:
         return {

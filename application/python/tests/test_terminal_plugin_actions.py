@@ -532,10 +532,34 @@ async def test_dynamic_slash_help_and_completion_use_current_catalog(
             CompleteEvent(),
         )
     )
+    select_name = list(
+        completer.get_completions(
+            Document("/fixture record ch"),
+            CompleteEvent(),
+        )
+    )
+    select_values = list(
+        completer.get_completions(
+            Document("/fixture record choice="),
+            CompleteEvent(),
+        )
+    )
+    next_argument = list(
+        completer.get_completions(
+            Document("/fixture record text=value ch"),
+            CompleteEvent(),
+        )
+    )
     assert [item.text for item in first] == ["fixture"]
     assert [item.text for item in second] == ["record"]
     assert [item.text for item in alias] == ["record"]
     assert [item.text for item in argument] == ["text="]
+    assert [item.text for item in select_name] == ["choice="]
+    assert [item.text for item in select_values] == [
+        "choice=alpha",
+        "choice=beta",
+    ]
+    assert [item.text for item in next_argument] == ["choice="]
     assert sensitive_argument == []
 
 
@@ -936,6 +960,40 @@ def test_invalid_followup_binding_is_not_registered(tmp_path: Path) -> None:
     )
 
     assert any("unavailable" in line for line in output)
+    assert not any("/action --ref" in line for line in output)
+
+
+def test_ui_element_followup_is_not_registered_or_invoked_by_terminal(
+    tmp_path: Path,
+) -> None:
+    frontend, _app = _terminal(tmp_path)
+    output: list[str] = []
+
+    terminal._render_action_result(
+        frontend,
+        {
+            "display": {
+                "title": "Authentication required",
+                "actions": [
+                    {
+                        "kind": "invoke_ui_element",
+                        "id": "browser-login",
+                        "label": "Sign in in browser",
+                        "plugin": "terminal_action_fixture",
+                        "element_id": "browser-login",
+                        "ui_type": "session_browser_auth",
+                    }
+                ],
+            }
+        },
+        output.append,
+        context=frontend.action_context(),
+    )
+
+    assert any(
+        "unavailable in the terminal" in line and "provider login command" in line
+        for line in output
+    )
     assert not any("/action --ref" in line for line in output)
 
 

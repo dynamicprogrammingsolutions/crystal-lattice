@@ -15,6 +15,14 @@ all start/status/cancel application-action bindings, and the referenced
 applicable `session_action_callback`. Ordinary session-action selectors do not
 include this UI type.
 
+Notification and direct displays may reference an applicable declaration with
+`kind: "invoke_ui_element"`, `plugin`, `element_id`, and `ui_type`.
+`resolveInvokedSessionBrowserAuthElement(...)` accepts only one exact
+`session_browser_auth` match from the already normalized current-session
+elements. Hosts pass that element to the same controller used by ordinary
+session action rows; they do not derive or invoke `start.action_id` from the
+follow-up.
+
 `SessionBrowserAuthController` owns at most one in-memory flow. It:
 
 1. asks an injected native adapter to bind the declared receiver;
@@ -38,6 +46,13 @@ After an uncertain callback transport result, reconnect first queries status.
 It retries the callback only if the attempt is still pending. Another
 connection is never substituted, and the controller requests no navigation or
 focus changes.
+
+Callback consumption, forwarding, and reconnect reconciliation are serialized
+per flow. Duplicate native callback-ready events and repeated connection
+availability notifications are coalesced while callback work is in flight.
+This is required because a provider callback is one-shot: concurrent forwarding
+could let one request claim the callback while another observes the still
+pending attempt and incorrectly cancels it.
 
 Cancellation closes local resources immediately. If the named backend is
 unavailable, one attempt-scoped cancel remains in memory and is sent once when

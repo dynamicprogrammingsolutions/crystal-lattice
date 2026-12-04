@@ -291,6 +291,11 @@ class AttemptRegistry:
             self._active_id = None
             return self._status(attempt)
 
+    def clear(self) -> None:
+        with self._lock:
+            self._active_id = None
+            self._attempts.clear()
+
     def complete(self, login_id: str) -> AttemptStatus:
         return self._transition(login_id, _AttemptState.AUTHENTICATED)
 

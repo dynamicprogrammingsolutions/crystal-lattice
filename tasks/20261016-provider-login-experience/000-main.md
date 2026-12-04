@@ -9,7 +9,7 @@ prerequisite.
 
 - [ ] Codex supports browser login alongside the existing device-code flow
   without changing the saved credential format consumed by OpenAI Responses.
-- [ ] Anthropic subscription OAuth adopts the same provider-neutral action,
+- [x] Anthropic subscription OAuth adopts the same provider-neutral action,
   callback, and owning-surface notification UX after its authentication plugin
   is implemented.
 - [ ] A contributed terminal login command drives one complete interactive
@@ -17,7 +17,7 @@ prerequisite.
   cancellation, or expiry.
 - [ ] Mobile and desktop invoke provider-owned actions and contain no OAuth
   token exchange, PKCE, or credential persistence logic.
-- [ ] Authentication-required conditions can create stable, actionable
+- [x] Authentication-required conditions can create stable, actionable
   notifications in their owning connection or session without depending on
   application-global attention.
 - [ ] Browser callbacks target only their named connection and login attempt;
@@ -30,6 +30,12 @@ prerequisite.
 - [ ] Credentials, authorization codes, refresh tokens, PKCE verifiers, and
   callback secrets remain backend/plugin-owned and absent from ordinary
   displays, notifications, command completion, logs, and diagnostics.
+- [x] iOS Local provider settings supports browser-first ChatGPT and Anthropic
+  login, preserves API-key and ChatGPT device-code alternatives, and remains
+  usable with the keyboard open.
+- [x] Direct Anthropic can use provider-native web tools without competing
+  `claude-tools` defaults; client web tools and visual reads are explicit
+  per-agent opt-ins.
 
 ## Open requirement questions
 
@@ -49,9 +55,20 @@ prerequisite.
 ## Subtasks
 
 - [ ] `tasks/20261016-provider-login-experience/010-codex-browser-login-and-method-selection.md`
+  - Terminal, backend, frontend, and production iOS delivery is merged and
+    verified. Skipped manual acceptance remains explicitly unchecked. The
+    subtask remains open for the important Android implementation; generic
+    bridge transport coverage is sufficient without a provider-specific
+    browser-auth bridge run.
 - [x] `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`
-- [ ] `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
+- [x] `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
 - [ ] `tasks/20261016-provider-login-experience/030-provider-auth-global-attention.md`
+- [x] `tasks/20261016-provider-login-experience/040-local-provider-authentication.md`
+  - Owns the Local provider settings login, credential selection, and keyboard
+    requirements. Physical-device acceptance was confirmed on December 1,
+    2026.
+- [x] `tasks/20261016-provider-login-experience/050-claude-tool-capability-defaults.md`
+  - Owns the Claude tool opt-ins and direct Anthropic native-web verification.
 
 ## Supporting details
 
@@ -87,6 +104,10 @@ acceptance task.
 Treat global attention as a separate final subtask. Core login, callback,
 credential, command, and owning-notification requirements must be independently
 complete before attention work begins.
+
+The iOS Local provider settings and Claude tool capability follow-ups are
+independent of each other and do not require global attention or Android
+delivery. Each owns its verification before the refreshed release review.
 
 ### Implementation decisions and open questions
 

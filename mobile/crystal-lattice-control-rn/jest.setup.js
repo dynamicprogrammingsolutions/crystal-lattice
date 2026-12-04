@@ -69,6 +69,19 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
+jest.mock('react-native-keychain', () => ({
+  __esModule: true,
+  ACCESSIBLE: {
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'AfterFirstUnlockThisDeviceOnly',
+  },
+  getGenericPassword: jest.fn(async () => false),
+  setGenericPassword: jest.fn(async () => ({
+    service: 'mock-service',
+    storage: 'mock',
+  })),
+  resetGenericPassword: jest.fn(async () => true),
+}));
+
 jest.mock('@react-native-clipboard/clipboard', () => {
   return {
     __esModule: true,

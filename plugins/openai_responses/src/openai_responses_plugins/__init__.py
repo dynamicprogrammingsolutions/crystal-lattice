@@ -39,6 +39,10 @@ _EXPORTS = {
         "openai_responses_prompt_caching_extension",
         "OpenAIResponsesPromptCachingExtension",
     ),
+    "OpenAIResponsesRequestDebugExtension": (
+        "openai_responses_request_debug_extension",
+        "OpenAIResponsesRequestDebugExtension",
+    ),
     "OpenAIResponsesToolsExtension": (
         "openai_responses_tools_extension",
         "OpenAIResponsesToolsExtension",

@@ -29,7 +29,7 @@
         "toolFamily": "codex-like",
         "enabledByDefault": false,
         "baseUrl": "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
-        "model": "gpt-5.6-luna",
+        "model": "gpt-6.2-sol",
         "usesBundledReviewerCA": true
       },
       "openai": {
@@ -38,7 +38,7 @@
         "toolFamily": "codex-like",
         "enabledByDefault": false,
         "baseUrl": "https://api.openai.com/v1",
-        "model": "gpt-5.6-luna",
+        "model": "gpt-6.2-sol",
         "authMode": "api"
       },
       "openrouter": {
@@ -55,7 +55,8 @@
         "toolFamily": "claude-like",
         "enabledByDefault": false,
         "baseUrl": "https://api.anthropic.com",
-        "model": "claude-haiku-4-5-20251001"
+        "model": "claude-haiku-4-5-20251001",
+        "authMode": "api"
       }
     }
   },
@@ -91,11 +92,10 @@
       "provider_transport": "requests",
       "api_key": "${env:EMBEDDED_REVIEWER_API_KEY}",
       "base_url": "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
-      "model": "gpt-5.6-luna",
+      "model": "gpt-6.2-sol",
       "tls_ca_bundle": "${env:EMBEDDED_REVIEWER_CA_BUNDLE}",
       "auth_mode": "api",
       "auth_mode_options": [],
-      "reasoning_effort": "low",
       "reasoning_summary": "concise",
       "image_attachment_mode": "inline",
       "show_flex_processing_ui": false,
@@ -113,7 +113,6 @@
       "auth_mode_options": ["api", "chatgpt"],
       "chatgpt_credentials_path": "${env:EMBEDDED_CHATGPT_CREDENTIALS_PATH}",
       "chatgpt_rate_limits_path": "${env:EMBEDDED_CHATGPT_RATE_LIMITS_PATH}",
-      "reasoning_effort": "low",
       "reasoning_summary": "concise",
       "image_attachment_mode": "inline",
       "timeout": 180
@@ -131,6 +130,8 @@
       "api_key": "${env:EMBEDDED_ANTHROPIC_API_KEY}",
       "base_url": "${env:EMBEDDED_ANTHROPIC_BASE_URL}",
       "model": "${env:EMBEDDED_ANTHROPIC_MODEL}",
+      "auth_mode": "${env:EMBEDDED_ANTHROPIC_AUTH_MODE}",
+      "anthropic_oauth_credentials_path": "${env:EMBEDDED_ANTHROPIC_CREDENTIALS_PATH}",
       "max_tokens": 4096,
       "timeout": 180
     }
@@ -162,6 +163,7 @@
     "anthropic_plugins.tools_extension.AnthropicToolsExtension",
     "anthropic_plugins.reasoning_extension.AnthropicReasoningExtension",
     "anthropic_plugins.usage_extension.AnthropicUsageExtension",
+    "anthropic_auth_app.AnthropicOAuthFeature",
     "feature_system_message.system_message_feature.SystemMessageFeature",
     "feature_request_options.RequestOptionsFeature",
     "timestamp_extension.timestamp_extension.TimestampExtension",
@@ -170,6 +172,7 @@
     "embedded_workspace_settings.workspace_settings_feature.EmbeddedWorkspaceSettingsFeature",
     "embedded_workspace_settings.workspace_app_plugin.EmbeddedWorkspaceAppPlugin",
     "chatgpt_auth_app.ChatGPTAuthAppPlugin",
+    "anthropic_auth_app.AnthropicAuthAppPlugin",
     "generate_title_app.GenerateTitleAppPlugin",
     "session_actions_app.SessionActionsAppPlugin",
     "summarize_range_app.SummarizeRangeAppPlugin",
@@ -283,7 +286,10 @@
     "chatgpt_auth": {
       "credentials_path": "${env:EMBEDDED_CHATGPT_CREDENTIALS_PATH}",
       "rate_limits_path": "${env:EMBEDDED_CHATGPT_RATE_LIMITS_PATH}",
-      "browser_login_enabled": false
+      "browser_login_enabled": true
+    },
+    "anthropic_auth": {
+      "credentials_path": "${env:EMBEDDED_ANTHROPIC_CREDENTIALS_PATH}"
     },
     "cost_tracking": {
       "db_path": "${env:EMBEDDED_COST_TRACKING_DB_PATH}"

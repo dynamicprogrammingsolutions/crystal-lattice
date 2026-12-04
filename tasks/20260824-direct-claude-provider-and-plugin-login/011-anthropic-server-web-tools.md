@@ -475,13 +475,13 @@ show bounded links; and an enabled local Ollama test confirms clean omission.
 - [x] Add the real descriptor-loaded `AgentApplication`/HTTP fixture and
   renderer coverage.
 - [x] Add and run the enabled Ollama omission test.
-- [ ] Run selective hosted Anthropic search, fetch, and post-reload follow-up
+- [x] Run selective hosted Anthropic search, fetch, and post-reload follow-up
   tests with API-key auth.
 - [x] Run focused regressions, formatting, lint, type checking, docs
   preparation, and site build.
 - [x] Publish current package/client-tool documentation and reconcile
   requirement evidence.
-- [ ] Record completion evidence and leave saved-OAuth cross-entrypoint
+- [x] Record completion evidence and leave saved-OAuth cross-entrypoint
   acceptance to subtask 030.
 
 ### Requirement verification
@@ -626,3 +626,35 @@ Blocked or incomplete verification:
   the user withheld approval for external API-key tests. ASWT-007 and final
   task completion remain open.
 - Saved-OAuth cross-entrypoint acceptance remains owned by subtask 030.
+
+### 2026-11-12 hosted API-key acceptance
+
+- The selective hosted server-search test passed against the official
+  Anthropic API. It verified streamed server-tool activity, source and citation
+  projection, reported search usage, provider-native search-result retention,
+  session serialization/reload, and a successful real-provider follow-up.
+- The selective hosted server-fetch test passed against the official
+  Anthropic API. It verified fetched-page citations, reported fetch usage,
+  provider-native fetch-result retention, and exclusion of continuation bodies
+  from public metadata.
+- Both tests used the repository-root `ANTHROPIC_API_KEY`; no credential value
+  was printed or copied. Saved-OAuth cross-entrypoint acceptance remains owned
+  by subtask 030.
+
+## Completion Notes
+
+- Outcome: Anthropic server web search and fetch are implemented, documented,
+  and accepted with API-key authentication against the official hosted API.
+- Decisive hosted evidence:
+  - `test_hosted_basic_server_search_streams_citations_and_reuses_history`:
+    1 passed in 9.30 seconds.
+  - `test_hosted_basic_server_fetch_returns_citations_and_usage`: 1 passed in
+    3.96 seconds.
+- Requirement evidence: hosted search, hosted fetch, citations/sources, usage,
+  native persistence, and post-reload continuation are complete. Deterministic
+  and local evidence recorded above continues to cover configuration,
+  boundedness, compatible-endpoint omission, and explicit client/server tool
+  selection.
+- Deferred ownership: saved Anthropic OAuth cross-entrypoint search and
+  continuation acceptance remains in
+  `tasks/20260824-direct-claude-provider-and-plugin-login/030-claude-client-and-terminal-integration.md`.

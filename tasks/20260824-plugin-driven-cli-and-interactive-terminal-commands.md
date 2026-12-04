@@ -790,3 +790,20 @@ Verification status:
   mobile/desktop command frontends, notification-center behavior, and logout
   command adoption remain outside this task as approved. No commit was
   created.
+
+## Post-completion follow-up
+
+- December 2, 2026: The user approved a focused provider-auth command
+  follow-up without adding a second login namespace. Existing `/login codex`
+  and `/login anthropic` commands remain canonical, while applicable auth
+  plugins now contribute one provider-inferred `/logout` command backed by
+  their existing logout actions.
+- Dynamic contributed-command completion now continues beyond argument names:
+  select/dropdown and Boolean form fields complete declared values, used
+  fields are not proposed again, and later arguments can be completed after
+  earlier `name=value` tokens. This covers `method=browser`,
+  `method=device-code`, and `method=manual` without exposing secret/password
+  fields.
+- Focused terminal command and real Anthropic slash-dispatch tests passed.
+  No mobile or desktop component change was required because both additions
+  use existing contributed UI-element and action contracts.
