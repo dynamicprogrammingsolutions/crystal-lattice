@@ -579,6 +579,10 @@ Configuration is a flat dict shared across the provider and enabled extensions.
 - `base_url`: optional, defaults to `https://api.openai.com/v1`
 - `api_base_url`: optional explicit base URL for API-key mode
 - `chatgpt_base_url`: optional, defaults to `https://chatgpt.com/backend-api/codex`
+- `model`: the model id sent in the request. Required when the provider is
+  initialized; an agent whose runs always pass `model` as a request-scoped
+  override (headless SDK/CLI `overrides`) may omit it, because the session a
+  run creates is built with the run's overrides
 - `chatgpt_credentials_path`: optional path to saved ChatGPT credentials
 - `chatgpt_account_id`: optional explicit ChatGPT account id override
 - `chatgpt_originator`: optional `Originator` header value for ChatGPT-authenticated requests; missing or blank values omit the header

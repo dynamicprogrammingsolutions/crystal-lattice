@@ -229,7 +229,9 @@ result = runtime.run(
 
 Use `runtime.describe_agent(...)` to discover the selected agent's flattened
 config schema. Overrides apply only to that request and do not mutate the
-source config or a persisted session's stored settings.
+source config or a persisted session's stored settings. They also configure
+the session a run creates for `agent_id`, so a setting only the request
+supplies — `model`, when every run names it — needs no agent default.
 
 ## Progress
 
