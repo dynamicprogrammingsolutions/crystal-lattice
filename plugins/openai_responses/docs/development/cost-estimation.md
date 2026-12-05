@@ -120,14 +120,55 @@ of the cached tokens. That estimate is kept separate from the raw provider
 usage payload in `usage_estimated_cached_tokens` and is displayed only when
 `show_estimated_cached_tokens` is enabled.
 
-The ChatGPT backend always reports `cache_write_tokens: 0`, so the footer's
-`cache write:` field (backend-reported writes) never appears for it. When
-`show_estimated_cached_tokens` is enabled, ChatGPT-backed messages instead carry
-`usage_cache_write_tokens_modeled` (`cache write≈` in the footer): the
+The ChatGPT backend always reports `cache_write_tokens: 0`, so its footer
+`cache write:` field shows the request's new tokens instead of a backend
+write charge.
+ChatGPT-backed messages instead carry `usage_cache_write_tokens_modeled`: the
 non-cached input of a request with at least 1,024 input tokens, which is the
-cache write an API-key request of the same shape would be billed for. The turn
-cumulative includes it. It is a reporting aid only and does not change the
-per-message cost.
+write an API-key request of the same shape would be billed for. The turn
+cumulative and the journal's `cache_write_tokens` include it. It is a
+reporting aid only and does not change the per-message cost.
+
+### Cache accounting: write, waste, efficiency
+
+The displayed **cache write** is the backend-reported `cache_write_tokens`
+when the backend reports a write charge (API-key mode), otherwise the tokens
+the request **added** (`new_tokens`). Every formula uses `new_tokens`. For
+request *k* of a session with input `I_k`, backend cached `C_k` and previous
+input `I_{k-1}`:
+
+| term | formula | footer / status bar | metadata | journal |
+|---|---|---|---|---|
+| cached | `C_k` | `cached:` | `usage_cached_tokens_formatted` | `cached_tokens` |
+| uncached | `I_k - C_k` | `uncached:` | `usage_uncached_tokens` | `uncached_tokens` |
+| new tokens | `I_k - I_{k-1}` | — | `usage_new_tokens` | `new_tokens` |
+| cache write (displayed) | backend write when reported (> 0), else new tokens | `cache write:` | `usage_cache_write_effective` (+ `_source`: `backend` / `new_tokens`) | — |
+| cacheable | `I_{k-1}` | — | `usage_cacheable_tokens` | `cacheable_tokens` |
+| waste | `I_{k-1} - C_k` | session: `waste:` | `usage_waste_tokens` | `waste_tokens` |
+| efficiency | new tokens / uncached | session: `cache eff:` | `usage_cache_efficiency` | `cache_efficiency` |
+| backend write | backend `cache_write_tokens` | — | `usage_cache_write_tokens_formatted` | `cache_write_tokens` |
+
+`uncached = new tokens + waste`. A baseline reset — the first request of a
+session, a model switch, or an input shrink after compaction or a history
+edit — counts the whole uncached input as new tokens with no waste and no
+cacheable count; the next request starts from the new baseline. Time gaps
+never reset: an expired cache entry is still waste. The shared math lives in
+`cache_accounting.py` (`cache_accounting`, `annotate_sequence`, `summarize`).
+
+Session totals come from the cost-tracking store (`cache_session_write_tokens`
+= the backend write of rows that report one plus the new tokens of the other
+rows, `cache_session_waste_tokens`, `cache_session_efficiency` = Σnew / Σuncached;
+status bar `cache write:`, `waste:`, `cache eff:`). Over a group of requests
+the efficiency is `Σnew / Σuncached` and its inverse the amplification — how
+many times each new token was processed. The **waste cost** is the waste
+priced at the input instead of the cached rate (`Σwaste × (input − cached
+price)`): what the misses cost on top of a working cache.
+
+`scripts/reconstruct_chatgpt_api_equivalent_usage.py` derives the terms for
+every journal row (also for records written before the fields existed) and
+writes `cache_sessions.csv`, `cache_models.csv` and `cache_days.csv`;
+`scripts/cache_stats.py` does the same from the request debug log and renders
+markdown tables plus the OpenAI evidence report.
 
 ### Estimator logic (fallback)
 

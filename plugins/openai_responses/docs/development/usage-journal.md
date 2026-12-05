@@ -75,6 +75,11 @@ streaming and non-streaming paths):
   "output_tokens": 50,
   "reasoning_tokens": 5,
   "estimated_cached_tokens": 800,
+  "uncached_tokens": 200,
+  "new_tokens": 200,
+  "cacheable_tokens": 800,
+  "waste_tokens": 0,
+  "cache_efficiency": 1.0,
   "estimated_cost": 0.001234,
   "usage": { "...": "projected raw usage payload" },
   "rate_limits": { "captured_at": "2026-09-19T10:00:00Z", "snapshots": [ "..." ] }
@@ -85,7 +90,17 @@ streaming and non-streaming paths):
 counter (`usage.input_tokens_details.cached_tokens`) whenever the response
 carried one, otherwise the turn-aware fallback estimate for ChatGPT mode (see
 [Cost estimation](cost-estimation.md)); `estimated_cached_tokens` is written
-only when that fallback estimate was used. `rate_limits` carries the snapshot observed on the same
+only when that fallback estimate was used. The prompt-cache accounting
+fields compare the request with the previous request of the same session:
+`uncached_tokens` is `input_tokens - cached_tokens`, `new_tokens` the tokens
+the request added (the displayed "cache write" when the backend reports no
+write charge), `cacheable_tokens` the previous input,
+`waste_tokens` the previously sent tokens that were re-sent uncached and
+`cache_efficiency` the ratio `new_tokens / uncached_tokens` (see
+[Cost estimation](cost-estimation.md#cache-accounting-write-waste-efficiency)).
+`cacheable_tokens` is omitted when the baseline was reset (first request of a
+session, model switch, input shrink); records written before the fields
+existed carry none of them. `rate_limits` carries the snapshot observed on the same
 response — taken from shared provider state when available, otherwise from
 the latest persisted rate-limits file — so each request's plan-limit state
 (left percentage, next reset time) can be reconstructed.

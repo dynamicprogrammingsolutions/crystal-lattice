@@ -176,6 +176,49 @@ def test_totals_since_last_reset(tmp_path: Path) -> None:
     assert totals2["reset_at"] is None
 
 
+def test_request_usage_records_carry_cache_accounting(tmp_path: Path) -> None:
+    path = resolve_usage_journal_path(_config(tmp_path))
+    assert append_request_usage(
+        path,
+        input_tokens=103_000,
+        cached_tokens=3_712,
+        output_tokens=20,
+        uncached_tokens=99_288,
+        new_tokens=3_000,
+        cacheable_tokens=100_000,
+        waste_tokens=96_288,
+        cache_efficiency=3_000 / 99_288,
+        model="gpt-5",
+    )
+    # Older callers omit the terms; the record then carries none of them.
+    assert append_request_usage(
+        path, input_tokens=500, cached_tokens=0, output_tokens=1, model="gpt-5"
+    )
+
+    records = [
+        record
+        for record in iter_journal_records(path)
+        if record["type"] == "request_usage"
+    ]
+    assert records[0]["uncached_tokens"] == 99_288
+    assert records[0]["new_tokens"] == 3_000
+    assert records[0]["cacheable_tokens"] == 100_000
+    assert records[0]["waste_tokens"] == 96_288
+    assert records[0]["cache_efficiency"] == 3_000 / 99_288
+    assert not {
+        "uncached_tokens",
+        "new_tokens",
+        "cacheable_tokens",
+        "waste_tokens",
+        "cache_efficiency",
+    } & set(records[1])
+
+    totals = totals_since_last_reset(path)
+    assert totals["uncached_tokens"] == 99_288
+    assert totals["new_tokens"] == 3_000
+    assert totals["waste_tokens"] == 96_288
+
+
 def test_totals_since_reset_with_date_range(tmp_path: Path) -> None:
     path = resolve_usage_journal_path(_config(tmp_path))
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)

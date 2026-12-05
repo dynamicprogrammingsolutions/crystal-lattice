@@ -1,0 +1,154 @@
+"""Unit tests for the shared prompt-cache accounting terms."""
+
+import random
+
+from openai_responses_plugins import cache_accounting
+from openai_responses_plugins.cache_accounting import (
+    CACHE_EFFICIENCY,
+    CACHEABLE_TOKENS,
+    NEW_TOKENS,
+    UNCACHED_TOKENS,
+    WASTE_TOKENS,
+)
+
+
+def _sequence(inputs, cached, model="m", session_id="s"):
+    return [
+        {
+            "session_id": session_id,
+            "model": model,
+            "input_tokens": i,
+            "cached_tokens": c,
+        }
+        for i, c in zip(inputs, cached)
+    ]
+
+
+def test_optimal_sequence_has_no_waste():
+    # a, ab, abc, abcd, abcde: every request reuses the whole previous input.
+    rows = cache_accounting.annotate_sequence(
+        _sequence([100, 200, 300, 400, 500], [0, 100, 200, 300, 400])
+    )
+    assert [r[NEW_TOKENS] for r in rows] == [100, 100, 100, 100, 100]
+    assert [r[WASTE_TOKENS] for r in rows] == [0, 0, 0, 0, 0]
+    assert [r[CACHE_EFFICIENCY] for r in rows] == [1.0, 1.0, 1.0, 1.0, 1.0]
+    total = cache_accounting.summarize(rows)[0]
+    assert total["cache_efficiency"] == 1.0
+    assert total["amplification"] == 1.0
+    assert total[CACHEABLE_TOKENS] == 100 + 200 + 300 + 400
+    assert total[CACHEABLE_TOKENS] is not None
+
+
+def test_cold_shard_pattern_counts_reprocessed_prefix_as_waste():
+    # -, -, a, ab, -: requests 1 and 3 share a shard, 2 and 4 another, 5 a third.
+    rows = cache_accounting.annotate_sequence(
+        _sequence([100, 200, 300, 400, 500], [0, 0, 100, 200, 0])
+    )
+    assert [r[NEW_TOKENS] for r in rows] == [100, 100, 100, 100, 100]
+    assert [r[WASTE_TOKENS] for r in rows] == [0, 100, 100, 100, 400]
+    assert [r[CACHEABLE_TOKENS] for r in rows] == [None, 100, 200, 300, 400]
+    assert [r[UNCACHED_TOKENS] for r in rows] == [100, 200, 200, 200, 500]
+    total = cache_accounting.summarize(rows)[0]
+    assert total["cache_efficiency"] == 500 / 1200
+
+
+def test_new_tokens_processed_five_times_is_twenty_percent():
+    # A shared 100k prefix is cached everywhere; one request adds 100 tokens
+    # that are then re-processed by four further requests.
+    rows = cache_accounting.annotate_sequence(_sequence([100100] * 5, [100000] * 5))
+    assert [r[NEW_TOKENS] for r in rows] == [100, 0, 0, 0, 0]
+    assert [r[WASTE_TOKENS] for r in rows] == [0, 100, 100, 100, 100]
+    total = cache_accounting.summarize(rows)[0]
+    assert total[NEW_TOKENS] == 100
+    assert total[UNCACHED_TOKENS] == 500
+    assert total["cache_efficiency"] == 0.2
+    assert total["amplification"] == 5.0
+
+
+def test_first_request_counts_uncached_input_as_cache_write():
+    terms = cache_accounting.cache_accounting(
+        input_tokens=1000, cached_tokens=372, previous_input_tokens=None
+    )
+    assert terms == {
+        UNCACHED_TOKENS: 628,
+        NEW_TOKENS: 628,
+        CACHEABLE_TOKENS: None,
+        WASTE_TOKENS: 0,
+        CACHE_EFFICIENCY: 1.0,
+    }
+
+
+def test_model_switch_resets_the_baseline():
+    entries = _sequence([1000, 1200, 1400], [0, 1000, 0])
+    entries[2]["model"] = "other"
+    rows = cache_accounting.annotate_sequence(entries)
+    assert rows[1][WASTE_TOKENS] == 0
+    assert rows[2][NEW_TOKENS] == 1400
+    assert rows[2][WASTE_TOKENS] == 0
+    assert rows[2][CACHEABLE_TOKENS] is None
+
+
+def test_input_shrink_resets_the_baseline():
+    # Compaction: 400k -> 130k -> 131k. The compacted prompt is new to the cache.
+    rows = cache_accounting.annotate_sequence(
+        _sequence([400000, 130000, 131000], [300000, 3712, 3712])
+    )
+    assert rows[1][NEW_TOKENS] == 130000 - 3712
+    assert rows[1][WASTE_TOKENS] == 0
+    assert rows[2][CACHEABLE_TOKENS] == 130000
+    assert rows[2][WASTE_TOKENS] == 130000 - 3712
+    assert rows[2][NEW_TOKENS] == 1000
+
+
+def test_interleaved_sessions_keep_their_own_baseline():
+    a = _sequence([100, 200], [0, 100], session_id="a")
+    b = _sequence([50, 60], [0, 50], session_id="b")
+    rows = cache_accounting.annotate_sequence([a[0], b[0], a[1], b[1]])
+    assert [r[NEW_TOKENS] for r in rows] == [100, 50, 100, 10]
+    assert [r[WASTE_TOKENS] for r in rows] == [0, 0, 0, 0]
+
+
+def test_missing_counts_yield_no_terms():
+    terms = cache_accounting.cache_accounting(
+        input_tokens=None, cached_tokens=0, previous_input_tokens=100
+    )
+    assert all(value is None for value in terms.values())
+
+
+def test_identity_uncached_equals_write_plus_waste():
+    rng = random.Random(7)
+    entries = []
+    previous = 0
+    for _ in range(200):
+        # Sometimes compaction shrinks the input, otherwise it grows.
+        current = (
+            rng.randint(1000, 5000)
+            if rng.random() < 0.1
+            else previous + rng.randint(1, 900)
+        )
+        cached = rng.randint(0, current) if previous else 0
+        entries.extend(_sequence([current], [cached]))
+        previous = current
+    rows = cache_accounting.annotate_sequence(entries)
+    for row in rows:
+        assert row[UNCACHED_TOKENS] == row[NEW_TOKENS] + row[WASTE_TOKENS]
+        assert 0.0 <= row[CACHE_EFFICIENCY] <= 1.0
+    total = cache_accounting.summarize(rows)[0]
+    assert total[UNCACHED_TOKENS] == total[NEW_TOKENS] + total[WASTE_TOKENS]
+
+
+def test_summarize_groups_by_field_and_callable():
+    entries = _sequence([100, 200], [0, 100], model="m1") + _sequence(
+        [300], [0], model="m2"
+    )
+    rows = cache_accounting.annotate_sequence(entries)
+    by_model = cache_accounting.summarize(rows, "model")
+    assert [row["key"] for row in by_model] == ["m1", "m2"]
+    assert by_model[0]["requests"] == 2
+    assert by_model[0]["cached_fraction"] == 100 / 300
+    assert by_model[1]["waste_tokens"] == 0
+    by_initial = cache_accounting.summarize(rows, lambda row: row["model"][0])
+    assert len(by_initial) == 1 and by_initial[0]["requests"] == 3
+    everything = cache_accounting.summarize(rows)
+    assert everything[0]["key"] == "all"
+    assert everything[0]["input_tokens"] == 600

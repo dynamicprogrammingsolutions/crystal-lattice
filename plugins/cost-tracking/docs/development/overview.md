@@ -30,11 +30,13 @@ Tables:
   `working_directory`, `model`, `response_id` (unique — re-finalize/rebuild
   paths cannot duplicate rows), token counts (`input_tokens`,
   `cached_tokens`, `cache_write_tokens`, `output_tokens`,
-  `reasoning_tokens`), `estimated_cost`, `actual_cost`, and per-item cost
+  `reasoning_tokens`), the prompt-cache accounting columns
+  (`uncached_tokens`, `new_tokens`, `waste_tokens`; NULL when the provider
+  does not report them), `estimated_cost`, `actual_cost`, and per-item cost
   columns (`input_cost`, `cached_cost`, `cache_write_cost`, `output_cost`)
   filled from the provider's `usage_cost_breakdown` when available.
-  Databases created before the per-item columns existed are migrated in
-  place on first open.
+  Databases created before the per-item or accounting columns existed are
+  migrated in place on first open.
 - `cost_resets` — reset markers (`time`, `bucket`).
 
 Cost columns: `actual_cost` holds a cost reported by the provider (for
@@ -119,6 +121,23 @@ controls display):
 - per item (`input`, `cached`, `cache_write`, `output`):
   `cost_session_<item>_cost(_formatted)` and
   `cost_session_<item>_cost_avg(_formatted)`
+
+### Session prompt-cache accounting
+
+Providers that report the prompt-cache accounting terms
+(`usage_uncached_tokens`, `usage_new_tokens`, `usage_waste_tokens` in the
+item's internal metadata; `openai_responses` does — see its
+[cache accounting](../../openai_responses/docs/development/cost-estimation.md#cache-accounting-write-waste-efficiency))
+get three additional status bar elements after the cost items, rendered only
+when the session has recorded data: `cache write:` (the backend-reported
+write of rows that carry one, otherwise their new tokens), `waste:`
+(previously sent tokens re-sent uncached) and `cache eff:` (new tokens /
+uncached). The raw and formatted values are always stored:
+`cache_session_uncached_tokens(_formatted)`,
+`cache_session_write_tokens(_formatted)`,
+`cache_session_waste_tokens(_formatted)`, `cache_session_efficiency(_formatted)`.
+Rows without the terms do not count as zero waste; sessions with no
+accounted rows carry none of the fields.
 
 Per-item costs come from the provider's `usage_cost_breakdown` metadata:
 `openai_responses` computes them from the pricing snapshot or the manual

@@ -431,7 +431,43 @@ accepts (five small requests on one model line) and `run`/`report` measure the
 variants against each other; see the script's `--help` for the cost. Re-run
 the probe before relying on the explicit controls in ChatGPT mode.
 
-### Request debug log
+#### Cache accounting: write, waste, efficiency
+
+Every response is accounted against the previous request of the same session
+(input `I_k`, backend cached `C_k`, previous input `I_{k-1}`):
+
+| term | formula | meaning |
+|---|---|---|
+| cached | `C_k` | tokens served from the prompt cache |
+| uncached | `I_k - C_k` | tokens processed at the full input price |
+| new tokens | `I_k - I_{k-1}` | the tokens the request added; what a cache must write |
+| cache write (displayed) | backend `cache_write_tokens` when reported, else new tokens | the footer / status bar field |
+| cacheable | `I_{k-1}` | the maximum cacheable prefix |
+| waste | `I_{k-1} - C_k` | previously sent tokens re-sent uncached |
+| efficiency | new tokens / uncached | share of uncached processing that was genuinely new |
+
+The formulas always use the computed new tokens (`new_tokens`); only the
+displayed "cache write" falls back to them when the backend reports no write
+charge. `uncached = new tokens + waste`. The first request of a session, a
+model switch and an input shrink (compaction, history edits) reset the
+baseline: the uncached input counts as new tokens, nothing is waste, and
+cacheable is unknown. Time gaps never reset — an expired entry is still
+waste. The cost-tracking plugin's status bar shows the session totals
+`cache write:`, `waste:` and `cache eff:` (store-backed, only for providers
+that report the terms). The usage journal records `uncached_tokens`,
+`new_tokens`, `cacheable_tokens`, `waste_tokens` and `cache_efficiency` per
+request.
+
+`scripts/reconstruct_chatgpt_api_equivalent_usage.py` computes the same terms
+for every journal row (including records written before the fields existed)
+and writes `cache_sessions.csv`, `cache_models.csv` and `cache_days.csv` with
+the waste priced at the input instead of the cached price.
+`scripts/cache_stats.py` does the same from the request debug log and writes
+`cache_requests.csv`, the three tables, `cache_stats.md` and — with
+`--report openai` — `openai_prompt_cache_report.md`, an evidence report with
+the prefix-stability facts from the log:
+
+    python scripts/cache_stats.py --out-dir out/cache --since 2026-12-01 --report openai
 
 ### Request debug log
 
@@ -689,22 +725,26 @@ otherwise. The same applies to reasoning effort.
 - `show_usage`: set to `false` to hide usage footer/status UI elements
 - `usage_message_footer_fields`: optional list that filters message-footer
   fields while preserving plugin-defined order. Supported values are `input`,
-  `cached`, `cache_write`, `estimated_cached`, `completion`, `auth`, `tier`,
-  `mode`, `cost`, `turn_cost`, `turn_reasoning`, `turn_input`, `turn_cached`,
-  and `turn_output`. Omitting the key preserves the complete existing footer;
-  an empty list hides message-level usage while allowing the status total.
+  `cached`, `uncached`, `cache_write`, `estimated_cached`, `completion`,
+  `auth`, `tier`, `mode`, `cost`, `turn_cost`, `turn_reasoning`, `turn_input`,
+  `turn_cached`, and `turn_output` (`estimated_cache_write` is accepted as
+  the former name of `uncached`, `new_tokens` as a former name of
+  `cache_write`). Omitting the key preserves the
+  complete existing footer; an empty list hides message-level usage while
+  allowing the status total.
 - `show_usage_status_total`: set to `false` to hide cumulative cost from the
   chat status bar while retaining selected message-footer usage
 - `show_estimated_cached_tokens`: set to `true` to show the estimated cached-token
-  footer for ChatGPT-backed responses that did not report cached tokens, and the
-  modeled `cache write≈` footer for ChatGPT-backed responses (the backend never
-  reports cache writes; the non-cached input of a request with at least 1,024
-  input tokens is the API-equivalent cache write)
+  footer for ChatGPT-backed responses that did not report cached tokens
 - `show_openai_auth_mode`: set to `true` to show the effective auth mode (`API` or `ChatGPT`) in usage footers
 
 The message footer shows `cached:` from the backend-reported counter in both
-auth modes, `cache write:` when the backend reports cache writes (API-key
-requests), and `cache write≈` for the modeled figure in ChatGPT mode.
+auth modes, `uncached:` (input minus cached) and one `cache write:` field: the
+backend-reported write charge when the backend reports one (API-key requests),
+otherwise the tokens the request added (`usage_cache_write_effective`). In
+ChatGPT mode the API-equivalent write charge is modeled as the uncached input
+of requests with at least 1,024 input tokens (metadata
+`usage_cache_write_tokens_modeled`).
 ChatGPT-backed Responses usage prices the backend-reported `cached_tokens`
 counter. Responses without that counter fall back to a turn-aware estimate of
 the cached tokens. The usage extension also surfaces `usage_reasoning_mode` metadata

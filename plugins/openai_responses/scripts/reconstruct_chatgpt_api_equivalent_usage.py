@@ -9,7 +9,10 @@ levels, and writes:
 * ``requests_all.csv`` — one row per request for the whole journal (with
   whole-journal drop attribution);
 * ``<period>.requests.csv`` — the same rows sliced per requested period, with
-  the percent-drop attribution recomputed for the period.
+  the percent-drop attribution recomputed for the period;
+* ``cache_sessions.csv`` / ``cache_models.csv`` / ``cache_days.csv`` — the
+  prompt-cache accounting (cache write, waste, efficiency, priced waste) per
+  session, model and local day over the whole journal.
 
 Every parameter is a CLI option; nothing about a particular journal, period,
 or pricing choice is hard-coded. Use ``report_chatgpt_usage_per_percent.py``
@@ -35,7 +38,7 @@ import datetime as dt
 import re
 import sys
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
@@ -147,6 +150,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _cache_summary(table: Sequence[Dict[str, Any]]) -> str:
+    """Render the per-model prompt-cache accounting table as text."""
+
+    lines = [
+        "prompt-cache accounting per model "
+        "(cache write = new tokens, waste = re-sent uncached, "
+        "eff = write / uncached, waste cost = waste at input instead of cached price):",
+        f"  {'model':16} {'reqs':>6} {'input':>12} {'cached':>12} {'write':>10} "
+        f"{'waste':>12} {'eff':>6} {'waste cost':>11}",
+    ]
+    for row in table:
+        efficiency = row.get("cache_efficiency")
+        lines.append(
+            f"  {str(row['key']):16} {row['requests']:6d} {row['input_tokens']:12,d} "
+            f"{row['cached_tokens']:12,d} {row['new_tokens']:10,d} "
+            f"{row['waste_tokens']:12,d} "
+            f"{(efficiency if efficiency is not None else 0) * 100:5.0f}% "
+            f"${row.get('waste_cost') or 0.0:10.2f}"
+        )
+    return "\n".join(lines)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     periods = parse_period_args(args.period)
@@ -187,6 +212,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{len(rows)} requests -> {out_dir / args.requests_csv_name} "
             f"({cost.format_utc(journal_start)} .. {cost.format_utc(rows[-1]['timestamp'])})"
         )
+
+    # Prompt-cache accounting per session / model / day over the whole journal.
+    tables = cost.cache_tables(rows, tz, cached_field="cached_tokens_corrected")
+    file_names = {
+        "by_session": "cache_sessions.csv",
+        "by_model": "cache_models.csv",
+        "by_day": "cache_days.csv",
+    }
+    for name, table in tables.items():
+        cost.write_csv(out_dir / file_names[name], cost.CACHE_TABLE_COLUMNS, table)
+    if not args.quiet:
+        print(_cache_summary(tables["by_model"]))
 
     for name, raw_start, raw_end in periods:
         start = cost.parse_boundary(

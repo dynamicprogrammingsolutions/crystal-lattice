@@ -50,6 +50,12 @@ _COST_ITEM_COLUMNS = (
 
 COST_BREAKDOWN_KEYS = ("input", "cached", "cache_write", "output")
 
+# Prompt-cache accounting columns (see openai_responses ``cache_accounting``):
+# ``uncached_tokens`` is input minus cached, ``new_tokens`` (cache write) the
+# tokens the request added, ``waste_tokens`` the previously sent tokens that
+# were re-sent uncached.
+CACHE_ACCOUNTING_COLUMNS = ("uncached_tokens", "new_tokens", "waste_tokens")
+
 _SCHEMA_STATEMENTS = (
     """
     CREATE TABLE IF NOT EXISTS cost_requests (
@@ -65,6 +71,9 @@ _SCHEMA_STATEMENTS = (
         cache_write_tokens INTEGER,
         output_tokens INTEGER,
         reasoning_tokens INTEGER,
+        uncached_tokens INTEGER,
+        new_tokens INTEGER,
+        waste_tokens INTEGER,
         estimated_cost REAL,
         actual_cost REAL,
         input_cost REAL,
@@ -145,6 +154,10 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     for column in _COST_ITEM_COLUMNS:
         if column not in existing:
             conn.execute(f"ALTER TABLE cost_requests ADD COLUMN {column} REAL")
+    # Migrate databases created before the prompt-cache accounting columns.
+    for column in CACHE_ACCOUNTING_COLUMNS:
+        if column not in existing:
+            conn.execute(f"ALTER TABLE cost_requests ADD COLUMN {column} INTEGER")
 
 
 def _coerce_int(value: Any) -> Optional[int]:
@@ -172,6 +185,9 @@ def record_request_usage(
     cache_write_tokens: Optional[int] = None,
     output_tokens: Optional[int] = None,
     reasoning_tokens: Optional[int] = None,
+    uncached_tokens: Optional[int] = None,
+    new_tokens: Optional[int] = None,
+    waste_tokens: Optional[int] = None,
     estimated_cost: Optional[float] = None,
     actual_cost: Optional[float] = None,
     cost_breakdown: Optional[Dict[str, Any]] = None,
@@ -181,7 +197,9 @@ def record_request_usage(
 
     ``cost_breakdown`` optionally carries per-item costs (keys from
     ``COST_BREAKDOWN_KEYS``: ``input``, ``cached``, ``cache_write``,
-    ``output``); missing or invalid items are stored as NULL.
+    ``output``); missing or invalid items are stored as NULL. The
+    ``uncached_tokens`` / ``new_tokens`` / ``waste_tokens`` columns carry the
+    prompt-cache accounting terms when the provider reports them.
 
     Returns ``False`` when the response id was already recorded so
     re-finalize and rebuild paths never duplicate rows.
@@ -211,6 +229,9 @@ def record_request_usage(
         "cache_write_tokens": _coerce_int(cache_write_tokens),
         "output_tokens": _coerce_int(output_tokens),
         "reasoning_tokens": _coerce_int(reasoning_tokens),
+        "uncached_tokens": _coerce_int(uncached_tokens),
+        "new_tokens": _coerce_int(new_tokens),
+        "waste_tokens": _coerce_int(waste_tokens),
         "estimated_cost": _coerce_float(estimated_cost),
         "actual_cost": _coerce_float(actual_cost),
         **item_costs,
@@ -246,7 +267,13 @@ def session_totals(
     Cost prefers the actual cost reported by the provider and falls back to
     the estimated cost. Per-item cost sums (``input_cost``, ``cached_cost``,
     ``cache_write_cost``, ``output_cost``) only aggregate rows that recorded
-    a breakdown; they are 0.0 when no item data exists.
+    a breakdown; they are 0.0 when no item data exists. The prompt-cache
+    accounting sums (``uncached_tokens``, ``new_tokens``, ``waste_tokens``)
+    only aggregate rows that recorded the terms; ``accounted_requests`` counts
+    those rows so callers can tell "no waste" from "no data". ``write_tokens``
+    is the displayed cache write: the backend-reported ``cache_write_tokens``
+    of a row when it is positive (the ChatGPT backend reports 0), otherwise
+    the row's ``new_tokens``.
     """
 
     conn = _connect(db_path)
@@ -259,7 +286,21 @@ def session_totals(
                    COALESCE(SUM(input_cost), 0.0),
                    COALESCE(SUM(cached_cost), 0.0),
                    COALESCE(SUM(cache_write_cost), 0.0),
-                   COALESCE(SUM(output_cost), 0.0)
+                   COALESCE(SUM(output_cost), 0.0),
+                   COALESCE(SUM(uncached_tokens), 0),
+                   COALESCE(SUM(new_tokens), 0),
+                   COALESCE(SUM(waste_tokens), 0),
+                   COALESCE(SUM(uncached_tokens IS NOT NULL), 0),
+                   COALESCE(
+                       SUM(
+                           CASE
+                           WHEN COALESCE(cache_write_tokens, 0) > 0
+                           THEN cache_write_tokens
+                           ELSE COALESCE(new_tokens, 0)
+                           END
+                       ),
+                       0
+                   )
             FROM cost_requests
             WHERE working_directory = ? AND session_id = ?
             """,
@@ -272,6 +313,11 @@ def session_totals(
             "cached_cost": float(row[3]) if row else 0.0,
             "cache_write_cost": float(row[4]) if row else 0.0,
             "output_cost": float(row[5]) if row else 0.0,
+            "uncached_tokens": int(row[6]) if row else 0,
+            "new_tokens": int(row[7]) if row else 0,
+            "waste_tokens": int(row[8]) if row else 0,
+            "accounted_requests": int(row[9]) if row else 0,
+            "write_tokens": int(row[10]) if row else 0,
         }
     finally:
         conn.close()

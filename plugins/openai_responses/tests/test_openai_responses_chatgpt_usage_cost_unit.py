@@ -268,6 +268,58 @@ def test_small_requests_stay_ordinary_input_and_sessions_are_independent() -> No
     assert rows[1]["cached_tokens_corrected"] == 50_000
 
 
+def test_request_rows_carry_cache_accounting_and_tables() -> None:
+    rows = _rows(
+        [
+            _record(0, input_tokens=100_000, reported_cached=0),
+            _record(1, input_tokens=103_000, reported_cached=3_712),
+            _record(2, input_tokens=106_000, reported_cached=3_712),
+            _record(0.5, session="s2", input_tokens=50_000, reported_cached=0),
+        ]
+    )
+    by_id = {row["response_id"]: row for row in rows}
+
+    first = by_id["resp_0"]
+    assert first["uncached_tokens"] == 100_000
+    assert first["new_tokens"] == 100_000
+    assert first["waste_tokens"] == 0
+    assert first["cacheable_tokens"] is None
+    assert first["cache_efficiency"] == 1.0
+
+    second = by_id["resp_1"]
+    assert second["uncached_tokens"] == 103_000 - 3_712
+    assert second["new_tokens"] == 3_000
+    assert second["cacheable_tokens"] == 100_000
+    assert second["waste_tokens"] == 100_000 - 3_712
+    assert second["cache_efficiency"] == 3_000 / (103_000 - 3_712)
+    # The interleaved session never serves as a baseline.
+    assert by_id["resp_0.5"]["cacheable_tokens"] is None
+
+    tables = cost.cache_tables(rows, TZ, cached_field="cached_tokens_corrected")
+    session = {entry["key"]: entry for entry in tables["by_session"]}["s1"]
+    assert session["requests"] == 3
+    assert session["input_tokens"] == 309_000
+    assert session["cached_tokens"] == 7_424
+    assert session["new_tokens"] == 106_000
+    assert session["waste_tokens"] == (100_000 - 3_712) + (103_000 - 3_712)
+    assert session["cache_efficiency"] == 106_000 / (309_000 - 7_424)
+    # Waste priced at input (4.0) instead of cached (0.4) per 1M tokens.
+    assert session["waste_cost"] == pytest.approx(session["waste_tokens"] * 3.6 / 1e6)
+    assert [entry["key"] for entry in tables["by_model"]] == ["m1"]
+    assert [entry["key"] for entry in tables["by_day"]] == ["2026-10-01"]
+
+    for field in cost.ACCOUNTING_FIELDS:
+        assert field in cost.REQUEST_CSV_COLUMNS
+    assert cost.waste_cost(
+        {
+            "waste_tokens": 1_000_000,
+            "price_input_per_1m": 4.0,
+            "price_cached_per_1m": 0.4,
+        }
+    ) == pytest.approx(3.6)
+    assert cost.waste_cost({"waste_tokens": None, "price_input_per_1m": 4.0}) == 0.0
+
+
 def test_cache_write_model_none_keeps_reported_counter_only() -> None:
     rows = _rows([_record(0, input_tokens=100_000)], cache_write_model="none")
     assert (

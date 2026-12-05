@@ -55,6 +55,12 @@ import statistics
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
+from .cache_accounting import (
+    ACCOUNTING_FIELDS,
+    WASTE_TOKENS,
+    annotate_sequence,
+    summarize,
+)
 from .openai_responses_pricing import (
     load_pricing_snapshot,
     normalize_service_tier,
@@ -96,6 +102,7 @@ REQUEST_CSV_COLUMNS: Tuple[str, ...] = (
     "cache_gap_rule_applied",
     "cached_tokens_corrected",
     "cache_write_tokens_modeled",
+    *ACCOUNTING_FIELDS,
     "ordinary_input_tokens",
     "price_input_per_1m",
     "price_cached_per_1m",
@@ -627,7 +634,10 @@ def build_request_rows(
                 "estimated_cost_journal": record.get("estimated_cost"),
             }
         )
-    return rows
+    # Prompt-cache accounting (uncached / cache write / cacheable / waste /
+    # efficiency) against the previous request of the same session, using the
+    # corrected cached count that also drives the cost model.
+    return annotate_sequence(rows, cached_field="cached_tokens_corrected")
 
 
 def _fmt_number(value: Optional[float]) -> str:
@@ -941,6 +951,77 @@ def per_day_table(
     return table
 
 
+CACHE_TABLE_COLUMNS: Tuple[str, ...] = (
+    "key",
+    "requests",
+    "input_tokens",
+    "cached_tokens",
+    "cached_fraction",
+    "uncached_tokens",
+    "new_tokens",
+    "cacheable_tokens",
+    "waste_tokens",
+    "cache_efficiency",
+    "amplification",
+    "waste_cost",
+)
+
+
+def waste_cost(row: Dict[str, Any]) -> float:
+    """Price the waste of one request at input price instead of cached price.
+
+    This is the cost punishment of the misses on top of a working cache: the
+    previously sent tokens that were re-sent uncached, times the difference
+    between the input and the cached price.
+    """
+
+    waste = row.get(WASTE_TOKENS)
+    price_input = _number(row.get("price_input_per_1m"))
+    price_cached = _number(row.get("price_cached_per_1m"))
+    if not isinstance(waste, (int, float)) or price_input is None:
+        return 0.0
+    delta = max(0.0, price_input - (price_cached or 0.0))
+    return float(waste) * delta / 1e6
+
+
+def cache_tables(
+    rows: Sequence[Dict[str, Any]],
+    tz: dt.tzinfo,
+    *,
+    cached_field: str = "cached_tokens",
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Session, model and local-day prompt-cache accounting tables.
+
+    Every table sums the per-request terms (``cache_accounting``): cache write
+    is the sum of new tokens, waste the sum of previously sent tokens that
+    were re-sent uncached, efficiency cache write over uncached. ``waste_cost``
+    adds the priced waste (``waste_cost`` of each row). ``cached_field`` is
+    the row field that carries the cached count.
+    """
+
+    def day_key(row: Dict[str, Any]) -> str:
+        return row["timestamp"].astimezone(tz).date().isoformat()
+
+    specs: Dict[str, Any] = {
+        "by_session": "session_id",
+        "by_model": "model",
+        "by_day": day_key,
+    }
+    tables: Dict[str, List[Dict[str, Any]]] = {}
+    for name, key in specs.items():
+        table = summarize(rows, key, cached_field=cached_field)
+        by_key = {entry["key"]: entry for entry in table}
+        for entry in table:
+            entry["waste_cost"] = 0.0
+        for row in rows:
+            label = key(row) if callable(key) else row.get(key)
+            entry = by_key.get(label)
+            if entry is not None:
+                entry["waste_cost"] += waste_cost(row)
+        tables[name] = table
+    return tables
+
+
 def model_point_table(
     events: Sequence[Dict[str, Any]], purity: float = 0.8
 ) -> List[Dict[str, Any]]:
@@ -1005,11 +1086,16 @@ _INT_COLUMNS = (
     "cache_write_tokens_reported",
     "cached_tokens_corrected",
     "cache_write_tokens_modeled",
+    "uncached_tokens",
+    "new_tokens",
+    "cacheable_tokens",
+    "waste_tokens",
     "ordinary_input_tokens",
     "event_points",
 )
 _FLOAT_COLUMNS = (
     "cache_gap_minutes",
+    "cache_efficiency",
     "price_input_per_1m",
     "price_cached_per_1m",
     "price_cache_write_per_1m",
