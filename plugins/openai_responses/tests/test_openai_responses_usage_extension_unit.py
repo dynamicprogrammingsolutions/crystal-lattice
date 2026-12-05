@@ -1390,7 +1390,7 @@ def test_usage_metadata_reports_cache_accounting_against_previous_request(
     assert md["usage_uncached_tokens_formatted"] == "99,288"
     assert md["usage_new_tokens"] == 3_000
     assert md["usage_new_tokens_formatted"] == "3,000"
-    assert md["usage_cacheable_tokens"] == 100_000
+    assert "usage_cacheable_tokens" not in md
     assert md["usage_waste_tokens"] == 100_000 - 3_712
     assert md["usage_cache_efficiency"] == 3_000 / 99_288
     assert md["usage_cache_efficiency_formatted"] == "3%"
@@ -1411,7 +1411,7 @@ def test_usage_metadata_reports_cache_accounting_against_previous_request(
     assert len(records) == 1 and records[0]["type"] == "request_usage"
     assert records[0]["uncached_tokens"] == 99_288
     assert records[0]["new_tokens"] == 3_000
-    assert records[0]["cacheable_tokens"] == 100_000
+    assert "cacheable_tokens" not in records[0]
     assert records[0]["waste_tokens"] == 96_288
     assert records[0]["cache_efficiency"] == 3_000 / 99_288
 
@@ -1503,7 +1503,6 @@ def test_usage_metadata_applies_the_cache_ttl_rule(tmp_path) -> None:
     # The 100k prefix was last sent 45 minutes ago: new input, not waste.
     assert md["usage_new_tokens"] == 103_000 - 3_712
     assert md["usage_waste_tokens"] == 0
-    assert "usage_cacheable_tokens" not in md
     assert md["usage_cache_efficiency"] == 1.0
 
 
@@ -1539,7 +1538,6 @@ def test_usage_metadata_first_request_counts_uncached_as_cache_write() -> None:
     md = finals[0].get("_metadata") or {}
     assert md["usage_uncached_tokens"] == 8_000 - 3_712
     assert md["usage_new_tokens"] == 8_000 - 3_712
-    assert "usage_cacheable_tokens" not in md
     assert md["usage_waste_tokens"] == 0
     assert md["usage_cache_efficiency"] == 1.0
 

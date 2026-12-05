@@ -640,8 +640,8 @@ def build_request_rows(
                 "estimated_cost_journal": record.get("estimated_cost"),
             }
         )
-    # Prompt-cache accounting (uncached / cache write / cacheable / waste /
-    # efficiency) against the previous request of the same session, using the
+    # Prompt-cache accounting (uncached / cache write / waste / efficiency)
+    # against the previous request of the same session, using the
     # corrected cached count that also drives the cost model. A request more
     # than ``cache_ttl_minutes`` after the previous one counts as new input.
     return annotate_sequence(
@@ -971,7 +971,6 @@ CACHE_TABLE_COLUMNS: Tuple[str, ...] = (
     "cached_fraction",
     "uncached_tokens",
     "new_tokens",
-    "cacheable_tokens",
     "waste_tokens",
     "cache_efficiency",
     "amplification",
@@ -1100,7 +1099,6 @@ _INT_COLUMNS = (
     "cache_write_tokens_modeled",
     "uncached_tokens",
     "new_tokens",
-    "cacheable_tokens",
     "waste_tokens",
     "ordinary_input_tokens",
     "event_points",

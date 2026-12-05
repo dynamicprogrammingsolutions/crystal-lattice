@@ -5,7 +5,6 @@ import random
 from openai_responses_plugins import cache_accounting
 from openai_responses_plugins.cache_accounting import (
     CACHE_EFFICIENCY,
-    CACHEABLE_TOKENS,
     NEW_TOKENS,
     UNCACHED_TOKENS,
     WASTE_TOKENS,
@@ -35,8 +34,6 @@ def test_optimal_sequence_has_no_waste():
     total = cache_accounting.summarize(rows)[0]
     assert total["cache_efficiency"] == 1.0
     assert total["amplification"] == 1.0
-    assert total[CACHEABLE_TOKENS] == 100 + 200 + 300 + 400
-    assert total[CACHEABLE_TOKENS] is not None
 
 
 def test_cold_shard_pattern_counts_reprocessed_prefix_as_waste():
@@ -46,7 +43,6 @@ def test_cold_shard_pattern_counts_reprocessed_prefix_as_waste():
     )
     assert [r[NEW_TOKENS] for r in rows] == [100, 100, 100, 100, 100]
     assert [r[WASTE_TOKENS] for r in rows] == [0, 100, 100, 100, 400]
-    assert [r[CACHEABLE_TOKENS] for r in rows] == [None, 100, 200, 300, 400]
     assert [r[UNCACHED_TOKENS] for r in rows] == [100, 200, 200, 200, 500]
     total = cache_accounting.summarize(rows)[0]
     assert total["cache_efficiency"] == 500 / 1200
@@ -72,9 +68,38 @@ def test_first_request_counts_uncached_input_as_cache_write():
     assert terms == {
         UNCACHED_TOKENS: 628,
         NEW_TOKENS: 628,
-        CACHEABLE_TOKENS: None,
         WASTE_TOKENS: 0,
         CACHE_EFFICIENCY: 1.0,
+    }
+
+
+def test_reset_with_cached_tokens_counts_only_the_rest_as_new():
+    # 100k request after a pause, baseline 0, backend still serves 50k:
+    # new input is 50k (not 100k) and waste is exactly 0; the next request
+    # continues from the 100k baseline.
+    terms = cache_accounting.cache_accounting(
+        input_tokens=100_000,
+        cached_tokens=50_000,
+        previous_input_tokens=200_000,
+        gap_seconds=45 * 60,
+    )
+    assert terms == {
+        UNCACHED_TOKENS: 50_000,
+        NEW_TOKENS: 50_000,
+        WASTE_TOKENS: 0,
+        CACHE_EFFICIENCY: 1.0,
+    }
+    terms = cache_accounting.cache_accounting(
+        input_tokens=103_000,
+        cached_tokens=60_000,
+        previous_input_tokens=100_000,
+        gap_seconds=60,
+    )
+    assert terms == {
+        UNCACHED_TOKENS: 43_000,
+        NEW_TOKENS: 3_000,
+        WASTE_TOKENS: 40_000,
+        CACHE_EFFICIENCY: 3_000 / 43_000,
     }
 
 
@@ -85,7 +110,6 @@ def test_model_switch_resets_the_baseline():
     assert rows[1][WASTE_TOKENS] == 0
     assert rows[2][NEW_TOKENS] == 1400
     assert rows[2][WASTE_TOKENS] == 0
-    assert rows[2][CACHEABLE_TOKENS] is None
 
 
 def test_input_shrink_resets_the_baseline():
@@ -95,7 +119,6 @@ def test_input_shrink_resets_the_baseline():
     )
     assert rows[1][NEW_TOKENS] == 130000 - 3712
     assert rows[1][WASTE_TOKENS] == 0
-    assert rows[2][CACHEABLE_TOKENS] == 130000
     assert rows[2][WASTE_TOKENS] == 130000 - 3712
     assert rows[2][NEW_TOKENS] == 1000
 
@@ -123,7 +146,6 @@ def test_gap_longer_than_the_ttl_resets_the_baseline():
     )
     assert terms[NEW_TOKENS] == 103_000 - 3_712
     assert terms[WASTE_TOKENS] == 0
-    assert terms[CACHEABLE_TOKENS] is None
     assert terms[CACHE_EFFICIENCY] == 1.0
 
     # Exactly at the TTL, inside it, and with the rule disabled: no reset.
@@ -187,7 +209,6 @@ def test_annotate_sequence_measures_gaps_from_the_timestamp_field():
     # baseline applies again.
     assert rows[2][WASTE_TOKENS] == 0
     assert rows[2][NEW_TOKENS] == 106_000 - 3_712
-    assert rows[3][CACHEABLE_TOKENS] == 106_000
     assert rows[3][WASTE_TOKENS] == 106_000 - 3_712
 
     # Without a timestamp field the gap is unknown and nothing resets on time.
@@ -208,6 +229,20 @@ def test_missing_counts_yield_no_terms():
     assert all(value is None for value in terms.values())
 
 
+def test_fully_cached_input_leaves_efficiency_undefined():
+    # Not expected in practice (the backend would have to serve every input
+    # token); the accounting must not divide by zero.
+    terms = cache_accounting.cache_accounting(
+        input_tokens=1_000, cached_tokens=1_000, previous_input_tokens=500
+    )
+    assert terms == {
+        UNCACHED_TOKENS: 0,
+        NEW_TOKENS: 0,
+        WASTE_TOKENS: 0,
+        CACHE_EFFICIENCY: None,
+    }
+
+
 def test_identity_uncached_equals_write_plus_waste():
     rng = random.Random(7)
     entries = []
@@ -224,7 +259,10 @@ def test_identity_uncached_equals_write_plus_waste():
         previous = current
     rows = cache_accounting.annotate_sequence(entries)
     for row in rows:
+        # input - cached = new + waste, nothing negative, efficiency in [0, 1].
         assert row[UNCACHED_TOKENS] == row[NEW_TOKENS] + row[WASTE_TOKENS]
+        assert row[NEW_TOKENS] >= 0
+        assert row[WASTE_TOKENS] >= 0
         assert 0.0 <= row[CACHE_EFFICIENCY] <= 1.0
     total = cache_accounting.summarize(rows)[0]
     assert total[UNCACHED_TOKENS] == total[NEW_TOKENS] + total[WASTE_TOKENS]

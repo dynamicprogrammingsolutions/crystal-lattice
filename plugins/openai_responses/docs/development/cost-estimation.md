@@ -129,50 +129,49 @@ write an API-key request of the same shape would be billed for. The turn
 cumulative and the journal's `cache_write_tokens` include it. It is a
 reporting aid only and does not change the per-message cost.
 
-### Cache accounting: write, waste, efficiency
+### Cache accounting: new input, waste, efficiency
 
 The displayed **cache write** is the backend-reported `cache_write_tokens`
 when the backend reports a write charge (API-key mode), otherwise the tokens
-the request **added** (`new_tokens`). Every formula uses `new_tokens`. For
-request *k* of a session with input `I_k`, backend cached `C_k` and previous
-input `I_{k-1}`:
+the request **added** (`new_tokens`). Six values per request — three raw and
+three derived — for request *k* of a session with input `I_k`, backend cached
+`C_k` and previous input `I_{k-1}`:
 
-| term | formula | footer / status bar | metadata | journal |
+| value | formula | footer / status bar | metadata | journal |
 |---|---|---|---|---|
+| input | `I_k` | `input:` | `usage_prompt_tokens_formatted` | `input_tokens` |
 | cached | `C_k` | `cached:` | `usage_cached_tokens_formatted` | `cached_tokens` |
-| uncached | `I_k - C_k` | `uncached:` | `usage_uncached_tokens` | `uncached_tokens` |
-| new tokens | `I_k - I_{k-1}` | — | `usage_new_tokens` | `new_tokens` |
-| cache write (displayed) | backend write when reported (> 0), else new tokens | `cache write:` | `usage_cache_write_effective` (+ `_source`: `backend` / `new_tokens`) | — |
-| cacheable | `I_{k-1}` | — | `usage_cacheable_tokens` | `cacheable_tokens` |
-| waste | `I_{k-1} - C_k` | session: `waste:` | `usage_waste_tokens` | `waste_tokens` |
-| efficiency | new tokens / uncached | session: `cache eff:` | `usage_cache_efficiency` | `cache_efficiency` |
-| backend write | backend `cache_write_tokens` | — | `usage_cache_write_tokens_formatted` | `cache_write_tokens` |
+| new | `I_k − max(baseline, C_k)` | `cache write:` (when no backend write) | `usage_new_tokens` | `new_tokens` |
+| uncached | `I_k − C_k` | `uncached:` | `usage_uncached_tokens` | `uncached_tokens` |
+| waste | `I_k − new − C_k` | session: `waste:` | `usage_waste_tokens` | `waste_tokens` |
+| efficiency | `new / uncached` | session: `cache eff:` | `usage_cache_efficiency` | `cache_efficiency` |
 
-`uncached = new tokens + waste`. A baseline reset — the first request of a
-session, a model switch, an input shrink after compaction or a history edit,
-or a gap longer than the cache TTL — counts the whole uncached input as new
-tokens with no waste and no cacheable count; the next request starts from
-the new baseline. The estimated cache write assumes the implicit cache's
-30-minute TTL (`cache_accounting.DEFAULT_TTL_MINUTES`): input last sent more
-than 30 minutes earlier is new input again, not waste. The usage extension
-stamps `usage_timestamp` (UTC) on every response and measures the gap from
-the previous item's stamp — items without a stamp never reset on time. The
-reconstruction (`--cache-ttl-minutes`) and the debug-log stats
-(`--ttl-minutes`) default to 30 as well. The shared math lives in
-`cache_accounting.py` (`cache_accounting`, `annotate_sequence`, `summarize`).
+The baseline is `I_{k-1}`, or 0 for the first request of a session, after a
+model switch, after an input shrink after compaction or a history edit, and
+when more than the cache TTL passed since the previous request. The TTL is
+the implicit cache's 30 minutes (`cache_accounting.DEFAULT_TTL_MINUTES`):
+input last sent more than 30 minutes earlier is new input again, not waste.
+The usage extension stamps `usage_timestamp` (UTC) on every response and
+measures the gap from the previous item's stamp — items without a stamp never
+reset on time. The reconstruction (`--cache-ttl-minutes`) and the debug-log
+stats (`--ttl-minutes`) default to 30 as well. `uncached = new + waste`
+always holds; waste is never negative because `new` is at most
+`I_k − C_k`. The shared math lives in `cache_accounting.py`
+(`cache_accounting`, `annotate_sequence`, `summarize`).
 
-Session totals come from the cost-tracking store (`cache_session_write_tokens`
-= the backend write of rows that report one plus the new tokens of the other
-rows, `cache_session_waste_tokens`, `cache_session_efficiency` = Σnew / Σuncached;
-status bar `cache write:`, `waste:`, `cache eff:`). Over a group of requests
-the efficiency is `Σnew / Σuncached` and its inverse the amplification — how
-many times each new token was processed. The **waste cost** is the waste
-priced at the input instead of the cached rate (`Σwaste × (input − cached
-price)`): what the misses cost on top of a working cache.
+The footer's `cache write:` reads `usage_cache_write_effective` (+ `_source`:
+`backend` or `new_tokens`); the backend's own charge stays in
+`usage_cache_write_tokens_formatted` and the journal's `cache_write_tokens`
+(the modeled API-equivalent write in ChatGPT mode). Session totals come from
+the cost-tracking store (`cache_session_write_tokens` = the backend write of
+rows that report one plus the new tokens of the other rows,
+`cache_session_waste_tokens`, `cache_session_efficiency` = Σnew / Σuncached;
+status bar `cache write:`, `waste:`, `cache eff:`).
 
 `scripts/reconstruct_chatgpt_api_equivalent_usage.py` derives the terms for
 every journal row (also for records written before the fields existed) and
-writes `cache_sessions.csv`, `cache_models.csv` and `cache_days.csv`;
+writes `cache_sessions.csv`, `cache_models.csv` and `cache_days.csv` (with
+the waste priced at the input instead of the cached rate);
 `scripts/cache_stats.py` does the same from the request debug log and renders
 markdown tables plus the OpenAI evidence report.
 

@@ -145,13 +145,6 @@ def test_accounting_reproduces_the_reference_patterns(tmp_path: Path) -> None:
         100,
         400,
     ]
-    assert [by_id[f"s1-{i}"]["cacheable_tokens"] for i in range(1, 6)] == [
-        None,
-        100,
-        None,
-        300,
-        400,
-    ]
     # 100 new tokens processed five times -> 20 % efficiency.
     assert [by_id[f"s2-{i}"]["new_tokens"] for i in range(1, 6)] == [100, 0, 0, 0, 0]
     assert [by_id[f"s2-{i}"]["waste_tokens"] for i in range(2, 6)] == [100] * 4
@@ -190,18 +183,31 @@ def test_main_writes_tables_and_reports(tmp_path: Path) -> None:
     assert models[0]["requests"] == "10"
     stats = (out_dir / "cache_stats.md").read_text(encoding="utf-8")
     assert "| all | 10 |" in stats
-    assert (
-        "| s2 | 5 | 500,500 | 500,000 | 100% | 500 | 100 | 400 | 20% | 5.0x |" in stats
-    )
+    assert "| s2 | 5 | 500,500 | 500,000 | 100 | 500 | 400 | 20% |" in stats
+    assert "| all | 10 | 502,000 | 500,300 | 700 | 1,700 | 1,000 | 41% |" in stats
+    # Only the six values (three raw, three derived) appear in the tables.
+    assert "amplification" not in stats
+    assert "waste cost" not in stats
+    assert "cached %" not in stats
+    assert "## Details" in stats
     # Prefix evidence: two first requests, everything else append-only and stable.
     assert "append_only 8" in stats
     assert "unchanged tools, instructions and parameters: 8" in stats
     report = (out_dir / "openai_prompt_cache_report.md").read_text(encoding="utf-8")
     assert report.startswith("# Prompt cache misses")
     assert (
-        "Across 10 requests (502,000 input tokens, 500,300 served from the prompt cache)"
-        in report
+        "Across 10 requests with 502,000 input tokens, the backend served 500,300 "
+        "tokens from the prompt cache. The requests added 700 tokens of new input, "
+        "yet 1,700 tokens were processed without the cache; 1,000 of those" in report
     )
+    # The simplified example explains 100 % efficiency and the TTL rule; the
+    # exact definitions follow under Details; there is no per-session table.
+    assert "nothing is processed twice and the efficiency is 100 %" in report
+    assert "efficiency drops to 106k / 206k ≈ 52 %" in report
+    assert "more than 30 minutes after the previous one" in report
+    assert "## Details" in report
+    assert "`waste = input − new − cached`" in report
+    assert "## Per session" not in report
     assert "## Ask" in report
 
 
@@ -230,10 +236,8 @@ def test_reporting_window_keeps_the_session_baseline(tmp_path: Path) -> None:
     assert [row["debug_id"] for row in requests] == ["s1-3", "s1-4", "s1-5"]
     # The day-2 request comes a day after its baseline (beyond the TTL): its
     # whole uncached input is new input again, the next one re-compares.
-    assert requests[0]["cacheable_tokens"] == ""
     assert requests[0]["waste_tokens"] == "0"
     assert requests[0]["new_tokens"] == "200"
-    assert requests[1]["cacheable_tokens"] == "300"
     assert requests[1]["waste_tokens"] == "100"
 
 
@@ -265,8 +269,6 @@ def test_ttl_rule_counts_input_after_a_long_pause_as_cache_write(
         106_000 - 3_712,
     ]
     assert rows[2]["new_tokens"] == 106_000 - 3_712
-    assert rows[2]["cacheable_tokens"] is None
-    assert rows[3]["cacheable_tokens"] == 106_000
 
     rows = module.account(entries, ttl_minutes=None)
     assert rows[2]["waste_tokens"] == 103_000 - 3_712
@@ -280,7 +282,7 @@ def test_ttl_rule_counts_input_after_a_long_pause_as_cache_write(
     )
     stats = (out_dir / "cache_stats.md").read_text(encoding="utf-8")
     assert "cache TTL assumed for the estimated cache write: 30 minutes" in stats
-    assert "| all | 4 | 418,000 | 11,136 | 3% | 406,864 | 208,288 | 198,576 |" in stats
+    assert "| all | 4 | 418,000 | 11,136 | 208,288 | 406,864 | 198,576 | 51% |" in stats
 
 
 def test_records_without_backend_usage_are_skipped(tmp_path: Path) -> None:

@@ -274,7 +274,6 @@ def append_request_usage(
     estimated_cost: Optional[float] = None,
     uncached_tokens: Optional[int] = None,
     new_tokens: Optional[int] = None,
-    cacheable_tokens: Optional[int] = None,
     waste_tokens: Optional[int] = None,
     cache_efficiency: Optional[float] = None,
     model: Any = None,
@@ -310,7 +309,6 @@ def append_request_usage(
         # Prompt-cache accounting terms (see ``cache_accounting``).
         ("uncached_tokens", uncached_tokens),
         ("new_tokens", new_tokens),
-        ("cacheable_tokens", cacheable_tokens),
         ("waste_tokens", waste_tokens),
     ):
         if isinstance(value, int) and not isinstance(value, bool):

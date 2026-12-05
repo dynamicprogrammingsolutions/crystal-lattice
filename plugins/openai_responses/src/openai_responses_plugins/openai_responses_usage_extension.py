@@ -14,7 +14,6 @@ from agent_core.types import ProviderExtensionPlugin
 
 from .cache_accounting import (
     CACHE_EFFICIENCY,
-    CACHEABLE_TOKENS,
     NEW_TOKENS,
     UNCACHED_TOKENS,
     WASTE_TOKENS,
@@ -88,7 +87,6 @@ _PUBLIC_USAGE_METADATA_KEYS = (
     "usage_uncached_tokens_formatted",
     "usage_new_tokens",
     "usage_new_tokens_formatted",
-    "usage_cacheable_tokens",
     "usage_waste_tokens",
     "usage_cache_efficiency",
     "usage_cache_efficiency_formatted",
@@ -1131,7 +1129,7 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
             modeled_cache_write = max(0, input_tokens - effective_cached)
 
         # Prompt-cache accounting against the previous request of the same
-        # session: uncached, cache write (new tokens), cacheable, waste and
+        # session: uncached (derived), cache write (new tokens), waste and
         # efficiency. The latest earlier item that carries usage is the
         # baseline; see ``cache_accounting`` for the reset rules.
         previous_input_tokens: Optional[int] = None
@@ -1356,9 +1354,6 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
             extra_md["usage_cache_write_effective_source"] = (
                 effective_cache_write_source
             )
-        cacheable_tokens = accounting[CACHEABLE_TOKENS]
-        if isinstance(cacheable_tokens, int):
-            extra_md["usage_cacheable_tokens"] = cacheable_tokens
         waste_tokens = accounting[WASTE_TOKENS]
         if isinstance(waste_tokens, int):
             extra_md["usage_waste_tokens"] = waste_tokens
@@ -1518,7 +1513,6 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                 reasoning_mode=reasoning_mode,
                 uncached_tokens=terms.get(UNCACHED_TOKENS),
                 new_tokens=terms.get(NEW_TOKENS),
-                cacheable_tokens=terms.get(CACHEABLE_TOKENS),
                 waste_tokens=terms.get(WASTE_TOKENS),
                 cache_efficiency=terms.get(CACHE_EFFICIENCY),
                 usage=project_usage_for_persistence(usage),

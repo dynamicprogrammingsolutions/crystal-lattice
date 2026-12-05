@@ -5,32 +5,34 @@ message footer and the session totals, produce detailed statistics from the
 request debug log and usage journal (per session and per model), and prepare
 an evidence report for OpenAI about the ChatGPT endpoint's cache behaviour.
 
-## Definitions (agreed 2026-12-04)
+## Definitions (agreed 2026-12-04, revised the same day)
 
-For request *k* of a session: input `I_k` (backend `input_tokens`), cached
-`C_k` (backend `cached_tokens`), previous request input `I_{k−1}`.
+Six values per request — three raw and three derived — for request *k* of a
+session with input `I_k`, backend cached `C_k` and previous input `I_{k−1}`:
 
-| term | formula | meaning |
+| value | formula | meaning |
 |---|---|---|
+| input | `I_k` | the request's input tokens |
 | cached | `C_k` | tokens served from the prompt cache |
-| uncached | `I_k − C_k` | tokens processed at the full input price |
-| new tokens | `N_k = I_k − I_{k−1}` | the tokens this request added; what a cache must write |
-| cache write (displayed) | backend `cache_write_tokens` when reported (> 0), else new tokens | the footer / status bar field; every formula uses new tokens |
-| cacheable | `I_{k−1}` | the maximum cacheable prefix |
-| waste | `I_{k−1} − C_k` (≥ 0) | tokens re-sent uncached although already sent before |
-| efficiency | `N_k / (I_k − C_k)`; `1.0` when waste is 0 | share of uncached processing that was genuinely new |
+| new | `I_k − max(baseline, C_k)` | the input the request added; what a cache must write |
+| uncached | `I_k − C_k` | tokens processed at the full input price (stored derived field) |
+| waste | `I_k − new − C_k` | input the session had already sent, processed again; never negative |
+| efficiency | `new / uncached` | share of uncached processing that was genuinely new |
 
-Identity: `uncached = new tokens + waste`. A baseline reset (first request
-of a session, compaction, model switch, input shrink) counts the uncached
-input as new tokens with no waste and unknown cacheable.
+Baseline = `I_{k−1}`, or 0 for the first request of a session, a model
+switch, an input shrink (compaction, history edits) and a gap longer than the
+30-minute cache TTL (input last sent earlier is new input again).
 
-Correction (2026-12-04, after the first implementation): the displayed
-"cache write" is the backend-reported `cache_write_tokens` when the backend
-reports one, otherwise our calculation; the computed value is persisted as
-`new_tokens` and every formula (waste, efficiency, session totals) uses it.
+Displayed "cache write": the backend `cache_write_tokens` when the backend
+reports a write charge (> 0; the ChatGPT backend reports 0), otherwise
+`new` (`new_tokens` in metadata and journal; every formula uses `new`).
 
-Session totals: `Σ` of each term, `efficiency = Σnew / Σuncached`,
-`amplification = 1 / efficiency`, `waste cost = Σwaste × (input − cached price)`.
+Corrections applied during implementation: (1) "cache write" is one displayed
+field fed by the backend figure or `new`; (2) 30-minute TTL rule; (3)
+`cacheable` removed and the derivation reordered to `baseline → new → waste →
+efficiency` with `uncached` as a derived stored value only; (4) the reports
+show only the six values (no cached %, amplification or priced waste) and
+explain 100 % efficiency with a simplified example in familiar terms.
 
 ## Requirements checklist
 
@@ -200,21 +202,27 @@ Status: Approved (2026-12-04) — executed.
 
 ## Post-completion follow-up
 
-- 30-minute TTL rule for the estimated cache write (approved 2026-12-04,
-  implemented): `cache_accounting.cache_accounting(gap_seconds=,
-  ttl_minutes=30)` and `annotate_sequence(timestamp_field=, ttl_minutes=)`
-  reset the baseline when the gap exceeds the TTL (`None` disables; unknown
-  timestamps never reset). Wired through `build_request_rows(cache_ttl_minutes=)`
-  / `--cache-ttl-minutes`, `cache_stats.py --ttl-minutes`, and the usage
-  extension (new `usage_timestamp` stamp, gap from the previous item's
-  stamp). Effect on the recorded data: Dec 4 debug log waste 72.7M → 70.1M,
-  cache write 3.8M → 6.4M, efficiency 5 % → 8 % (amplification 20× → 12×);
-  whole debug log 129.1M → 124.7M waste, 6 % → 9 %; journal gpt-5.6-sol
-  2.72B → 2.58B waste. Tests: TTL at/over the limit, disabled, datetime /
-  ISO / epoch / unusable timestamps, interleaved sessions, CLI default.
-- Report layout (requested after the commit, implemented): per-session data
-  removed from the OpenAI report; the example lists the first
-  `--example-rows` (default 20) requests of the session with the most waste
-  (time, gap, input, cached, cache write, waste); the term list was replaced
-  by a "How to read the tables" paragraph that also states the TTL rule;
+- Report layout (requested after the first commit): the OpenAI report carries
+  no per-session data; the example lists the first `--example-rows` (default
+  20) requests of the session with the most waste (`time, gap, input, cached,
+  new`); a "How to read the tables" paragraph, a 100 %-efficiency example in
+  familiar terms (input / new input / cached tokens) and a "Details" block
+  with the exact formulas; tables show only the six values.
   `cache_requests.csv` carries `timestamp_utc` / `timestamp_local`.
+- 30-minute TTL rule (approved and implemented): baseline 0 when more than
+  `ttl_minutes` (default 30) passed since the previous request;
+  `cache_accounting(gap_seconds=, ttl_minutes=)`,
+  `annotate_sequence(timestamp_field=, ttl_minutes=)`, wired through
+  `build_request_rows(cache_ttl_minutes=)` / `--cache-ttl-minutes`,
+  `cache_stats.py --ttl-minutes`, and the usage extension (new
+  `usage_timestamp` stamp; items without a stamp never reset on time).
+  Effect on Dec 4 data: waste 72.7M → 70.1M, new 3.8M → 6.4M, efficiency
+  5 % → 8 %.
+- Derivation order (approved and implemented): `new = input − max(baseline,
+  cached)`, `waste = input − new − cached`, `uncached = input − cached`
+  (stored derived value), `efficiency = new / uncached`; `cacheable_tokens`
+  removed from metadata, journal, CSVs and docs; waste is never negative
+  (the reset-with-cached case yields new = uncached, waste = 0).
+- Commits so far: `dda46951` (accounting and reports), `f1f44df0` (TTL rule
+  and report layout); the six-value/derivation-order change is in the
+  working tree at the time of writing.

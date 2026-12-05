@@ -159,23 +159,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _cache_summary(table: Sequence[Dict[str, Any]]) -> str:
-    """Render the per-model prompt-cache accounting table as text."""
+    """Render the per-model prompt-cache accounting table as text.
+
+    Six values per row: input, cached and new (raw); uncached, waste and
+    efficiency (derived). The CSV files carry the priced waste as well.
+    """
 
     lines = [
         "prompt-cache accounting per model "
-        "(cache write = new tokens, waste = re-sent uncached, "
-        "eff = write / uncached, waste cost = waste at input instead of cached price):",
-        f"  {'model':16} {'reqs':>6} {'input':>12} {'cached':>12} {'write':>10} "
-        f"{'waste':>12} {'eff':>6} {'waste cost':>11}",
+        "(new = input the request added, uncached = input - cached, "
+        "waste = input - new - cached, eff = new / uncached):",
+        f"  {'model':16} {'reqs':>6} {'input':>14} {'cached':>14} {'new':>10} "
+        f"{'uncached':>14} {'waste':>14} {'eff':>5}",
     ]
     for row in table:
         efficiency = row.get("cache_efficiency")
         lines.append(
-            f"  {str(row['key']):16} {row['requests']:6d} {row['input_tokens']:12,d} "
-            f"{row['cached_tokens']:12,d} {row['new_tokens']:10,d} "
-            f"{row['waste_tokens']:12,d} "
-            f"{(efficiency if efficiency is not None else 0) * 100:5.0f}% "
-            f"${row.get('waste_cost') or 0.0:10.2f}"
+            f"  {str(row['key']):16} {row['requests']:6d} {row['input_tokens']:14,d} "
+            f"{row['cached_tokens']:14,d} {row['new_tokens']:10,d} "
+            f"{row['uncached_tokens']:14,d} {row['waste_tokens']:14,d} "
+            f"{(efficiency if efficiency is not None else 0) * 100:4.0f}%"
         )
     return "\n".join(lines)
 

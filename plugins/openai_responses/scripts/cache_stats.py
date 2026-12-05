@@ -28,7 +28,7 @@ import argparse
 import datetime as dt
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
@@ -186,9 +186,19 @@ def filter_window(
     ]
 
 
-# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------
 # Rendering
-# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------
+
+TABLE_HEADER = (
+    "requests",
+    "input",
+    "cached",
+    "new",
+    "uncached",
+    "waste",
+    "efficiency",
+)
 
 
 def _int(value: Any) -> str:
@@ -201,10 +211,6 @@ def _percent(value: Any) -> str:
     return "-"
 
 
-def _money(value: Any) -> str:
-    return f"${value:,.2f}" if isinstance(value, (int, float)) else "-"
-
-
 def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for row in rows:
@@ -212,41 +218,21 @@ def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     return "\n".join(lines)
 
 
-def accounting_table(table: Sequence[Dict[str, Any]], *, key_label: str) -> str:
-    header = (
-        key_label,
-        "requests",
-        "input",
-        "cached",
-        "cached %",
-        "uncached",
-        "cache write",
-        "waste",
-        "eff",
-        "ampl.",
-        "waste cost",
+def _values(entry: Dict[str, Any]) -> Tuple[str, ...]:
+    return (
+        str(entry["requests"]),
+        _int(entry["input_tokens"]),
+        _int(entry["cached_tokens"]),
+        _int(entry["new_tokens"]),
+        _int(entry["uncached_tokens"]),
+        _int(entry["waste_tokens"]),
+        _percent(entry.get("cache_efficiency")),
     )
-    rows = [
-        (
-            str(entry["key"]),
-            str(entry["requests"]),
-            _int(entry["input_tokens"]),
-            _int(entry["cached_tokens"]),
-            _percent(entry.get("cached_fraction")),
-            _int(entry["uncached_tokens"]),
-            _int(entry["new_tokens"]),
-            _int(entry["waste_tokens"]),
-            _percent(entry.get("cache_efficiency")),
-            (
-                f"{entry['amplification']:.1f}x"
-                if isinstance(entry.get("amplification"), (int, float))
-                else "-"
-            ),
-            _money(entry.get("waste_cost")),
-        )
-        for entry in table
-    ]
-    return _table(header, rows)
+
+
+def accounting_table(table: Sequence[Dict[str, Any]], *, key_label: str) -> str:
+    rows = [(str(entry["key"]),) + _values(entry) for entry in table]
+    return _table((key_label, *TABLE_HEADER), rows)
 
 
 def prefix_evidence(entries: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
@@ -271,24 +257,76 @@ def prefix_evidence(entries: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+HOW_TO_READ = (
+    "Each request is compared with the previous request of the same session. "
+    "**Input** is the request's input tokens and **cached** the tokens the "
+    "backend served from the prompt cache. **New** is the input the request "
+    "added — everything beyond the previous request's input, or beyond the "
+    "cached tokens when the previous input is no longer the baseline — and it "
+    "is what a working cache has to process once. **Uncached** is input minus "
+    "cached: the tokens processed at the full input price. **Waste** is "
+    "uncached minus new: input the same session had already sent earlier, "
+    "processed again because the cached prefix was not found. **Efficiency** "
+    "is new over uncached; 100 % means nothing was processed twice."
+)
+
+
+def efficiency_example(ttl_minutes: Optional[float]) -> str:
+    ttl = f"{ttl_minutes:g} minutes" if ttl_minutes is not None else "the cache TTL"
+    return (
+        "Example: a session whose three requests have 100k, 103k and 106k input "
+        "tokens adds 100k + 3k + 3k of new input. When every prefix is served "
+        "from the cache, the cached tokens are 0, 100k and 103k, the uncached "
+        "tokens are 100k + 3k + 3k, nothing is processed twice and the "
+        "efficiency is 100 %. If the second request is served without its "
+        "prefix (0 cached tokens instead of 100k), those 100k input tokens are "
+        "processed a second time and the efficiency drops to 106k / 206k ≈ 52 %. "
+        "The recorded sessions sit far below that: a few thousand new tokens per "
+        "request against 200k–400k input tokens processed again."
+        " The first request of a session counts all of its uncached input as "
+        f"new, and so does a request more than {ttl} after the previous one: by "
+        "then the cache entry is presumed expired and the earlier input is new "
+        "input again."
+    )
+
+
+def details_block(ttl_minutes: Optional[float]) -> str:
+    ttl = f"{ttl_minutes:g} minutes" if ttl_minutes is not None else "disabled"
+    return (
+        "Values per request — raw: input, cached, new; derived: uncached, waste, "
+        "efficiency.\n\n"
+        "- `input` — the request's input tokens.\n"
+        "- `cached` — the backend-reported `cached_tokens`.\n"
+        "- `new = input − max(baseline, cached)` where the baseline is the input "
+        "of the previous request of the same session, or 0 for the first request "
+        "of a session, after a model switch, after an input shrink (compaction or "
+        f"history edit) and when more than {ttl} passed since the previous request.\n"
+        "- `uncached = input − cached`.\n"
+        "- `waste = input − new − cached` (never negative, because `new` is at "
+        "most `input − cached`).\n"
+        "- `efficiency = new / uncached` (undefined when nothing is uncached).\n\n"
+        "Table rows sum the per-request values of their group; the row's "
+        "efficiency is summed new over summed uncached. The `cache write` shown "
+        "in the application's message footer is `new` whenever the backend "
+        "reports no write charge of its own; the backend's `cache_write_tokens` "
+        "is not part of these tables."
+    )
+
+
 def render_markdown(
     tables: Dict[str, List[Dict[str, Any]]],
     evidence: Dict[str, Any],
     *,
     title: str,
     meta: Sequence[str],
+    ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
 ) -> str:
     sections = [f"# {title}", ""]
     sections.extend(f"- {line}" for line in meta)
     sections.append("")
-    sections.append(
-        "Terms: **cache write** = new tokens of the request (the backend write "
-        "where one is reported); **waste** = "
-        "previously sent tokens re-sent uncached; **eff** = cache write / "
-        "uncached; **ampl.** = 1 / eff (how many times each new token was "
-        "processed); **waste cost** = waste priced at input instead of "
-        "cached price."
-    )
+    sections.append(HOW_TO_READ)
+    sections.append("")
+    sections.append(efficiency_example(ttl_minutes))
     sections.append("")
     sections.append("## Totals")
     sections.append("")
@@ -327,6 +365,10 @@ def render_markdown(
     sessions = sorted(tables["by_session"], key=lambda e: -e["waste_tokens"])
     sections.append(accounting_table(sessions, key_label="session"))
     sections.append("")
+    sections.append("## Details")
+    sections.append("")
+    sections.append(details_block(ttl_minutes))
+    sections.append("")
     return "\n".join(sections)
 
 
@@ -349,15 +391,7 @@ def example_session_table(
         by_session.items(),
         key=lambda item: sum(r["waste_tokens"] or 0 for r in item[1]),
     )
-    header = (
-        "#",
-        "time",
-        "gap",
-        "input",
-        "cached",
-        "cache write",
-        "waste",
-    )
+    header = ("#", "time", "gap", "input", "cached", "new")
     body = []
     previous_timestamp: Optional[dt.datetime] = None
     shown = 0
@@ -380,11 +414,10 @@ def example_session_table(
                 _int(row["input_tokens"]),
                 _int(row["cached_tokens"]),
                 _int(row["new_tokens"]),
-                _int(row["waste_tokens"]),
             )
         )
     if len(session_rows) > limit:
-        body.append((f"… ({len(session_rows) - limit} more)", "", "", "", "", "", ""))
+        body.append((f"… ({len(session_rows) - limit} more)", "", "", "", "", ""))
     return (
         f"Session `{str(session_id)[:8]}` ({session_rows[0]['model']}, "
         f"{len(session_rows)} requests):\n\n" + _table(header, body)
@@ -408,15 +441,14 @@ def render_openai_report(
     sections.append("## Summary")
     sections.append("")
     sections.append(
-        f"Across {totals['requests']:,} requests ({totals['input_tokens']:,} input "
-        f"tokens, {totals['cached_tokens']:,} served from the prompt cache), the "
-        f"conversation grew by {totals['new_tokens']:,} tokens while "
-        f"{totals['uncached_tokens']:,} tokens were processed without the cache. "
-        f"{totals['waste_tokens']:,} of those had already been sent in an earlier "
-        f"request of the same session with an identical prefix "
-        f"(cache efficiency {_percent(totals['cache_efficiency'])}, amplification "
-        f"{totals['amplification']:.1f}x). Priced at the input instead of the "
-        f"cached rate, the waste amounts to {_money(totals.get('waste_cost'))}."
+        f"Across {totals['requests']:,} requests with {totals['input_tokens']:,} "
+        f"input tokens, the backend served {totals['cached_tokens']:,} tokens "
+        f"from the prompt cache. The requests added {totals['new_tokens']:,} "
+        f"tokens of new input, yet {totals['uncached_tokens']:,} tokens were "
+        f"processed without the cache; {totals['waste_tokens']:,} of those had "
+        f"already been sent in an earlier request of the same session with an "
+        f"identical prefix (cache efficiency "
+        f"{_percent(totals.get('cache_efficiency'))})."
     )
     sections.append("")
     sections.append("## What the client sends")
@@ -440,32 +472,11 @@ def render_openai_report(
         + "."
     )
     sections.append("")
-    reset_note = (
-        "The first request of a session counts all of its uncached input as "
-        "cache write."
-    )
-    if ttl_minutes is not None:
-        reset_note += (
-            " So does any request more than "
-            f"{ttl_minutes:g} minutes after the previous request of its session: "
-            "the earlier input is new input again once the cache entry has "
-            "expired."
-        )
     sections.append("## How to read the tables")
     sections.append("")
-    sections.append(
-        "Each request is compared with the previous request of the same session. "
-        "**Cached** is what the backend served from the prompt cache and "
-        "**uncached** the rest of the input, processed at the full input price. "
-        "Uncached processing splits into **cache write** — the tokens this request "
-        "added, which a working cache processes exactly once — and **waste**: "
-        "tokens the same session had already sent in an earlier request with an "
-        "identical prefix, processed again because the cached prefix was not "
-        "found. **Eff** is cache write over uncached (100 % means nothing was "
-        "re-processed) and **ampl.** its inverse, how many times each new token "
-        "was processed. **Waste cost** prices the waste at the input instead of "
-        "the cached rate. " + reset_note
-    )
+    sections.append(HOW_TO_READ)
+    sections.append("")
+    sections.append(efficiency_example(ttl_minutes))
     sections.append("")
     sections.append("## Per model")
     sections.append("")
@@ -478,6 +489,10 @@ def render_openai_report(
     sections.append(f"## Example: the first {example_rows} requests of one session")
     sections.append("")
     sections.append(example_session_table(rows, tz=tz, limit=example_rows))
+    sections.append("")
+    sections.append("## Details")
+    sections.append("")
+    sections.append(details_block(ttl_minutes))
     sections.append("")
     sections.append("## Ask")
     sections.append("")
@@ -681,9 +696,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         f"{len(rows)} requests from {log_path} -> {outputs['stats']}\n"
         f"  input {totals['input_tokens']:,}, cached {totals['cached_tokens']:,}, "
-        f"cache write {totals['new_tokens']:,}, waste {totals['waste_tokens']:,}, "
-        f"efficiency {_percent(totals['cache_efficiency'])}, "
-        f"amplification {totals['amplification']:.1f}x"
+        f"new {totals['new_tokens']:,}, uncached {totals['uncached_tokens']:,}, "
+        f"waste {totals['waste_tokens']:,}, "
+        f"efficiency {_percent(totals['cache_efficiency'])}"
     )
     return 0
 

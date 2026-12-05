@@ -185,7 +185,6 @@ def test_request_usage_records_carry_cache_accounting(tmp_path: Path) -> None:
         output_tokens=20,
         uncached_tokens=99_288,
         new_tokens=3_000,
-        cacheable_tokens=100_000,
         waste_tokens=96_288,
         cache_efficiency=3_000 / 99_288,
         model="gpt-5",
@@ -202,13 +201,12 @@ def test_request_usage_records_carry_cache_accounting(tmp_path: Path) -> None:
     ]
     assert records[0]["uncached_tokens"] == 99_288
     assert records[0]["new_tokens"] == 3_000
-    assert records[0]["cacheable_tokens"] == 100_000
+    assert "cacheable_tokens" not in records[0]
     assert records[0]["waste_tokens"] == 96_288
     assert records[0]["cache_efficiency"] == 3_000 / 99_288
     assert not {
         "uncached_tokens",
         "new_tokens",
-        "cacheable_tokens",
         "waste_tokens",
         "cache_efficiency",
     } & set(records[1])

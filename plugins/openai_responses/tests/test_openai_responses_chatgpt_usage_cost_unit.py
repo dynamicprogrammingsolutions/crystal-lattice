@@ -282,8 +282,6 @@ def test_request_rows_apply_the_cache_ttl_rule() -> None:
     # 31 minutes after the previous request: the uncached input is new again.
     assert rows[2]["waste_tokens"] == 0
     assert rows[2]["new_tokens"] == 106_000 - 3_712
-    assert rows[2]["cacheable_tokens"] is None
-    assert rows[3]["cacheable_tokens"] == 106_000
     assert rows[3]["waste_tokens"] == 106_000 - 3_712
 
     # The gap correction (10 minutes) is independent of the TTL rule; with the
@@ -313,17 +311,16 @@ def test_request_rows_carry_cache_accounting_and_tables() -> None:
     assert first["uncached_tokens"] == 100_000
     assert first["new_tokens"] == 100_000
     assert first["waste_tokens"] == 0
-    assert first["cacheable_tokens"] is None
+    assert "cacheable_tokens" not in first
     assert first["cache_efficiency"] == 1.0
 
     second = by_id["resp_1"]
     assert second["uncached_tokens"] == 103_000 - 3_712
     assert second["new_tokens"] == 3_000
-    assert second["cacheable_tokens"] == 100_000
     assert second["waste_tokens"] == 100_000 - 3_712
     assert second["cache_efficiency"] == 3_000 / (103_000 - 3_712)
     # The interleaved session never serves as a baseline.
-    assert by_id["resp_0.5"]["cacheable_tokens"] is None
+    assert by_id["resp_0.5"]["waste_tokens"] == 0
 
     tables = cost.cache_tables(rows, TZ, cached_field="cached_tokens_corrected")
     session = {entry["key"]: entry for entry in tables["by_session"]}["s1"]
