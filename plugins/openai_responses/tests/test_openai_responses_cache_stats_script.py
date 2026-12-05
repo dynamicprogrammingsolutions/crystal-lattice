@@ -10,8 +10,6 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "plugins" / "openai_responses" / "scripts" / "cache_stats.py"
 
@@ -154,7 +152,7 @@ def test_accounting_reproduces_the_reference_patterns(tmp_path: Path) -> None:
     assert by_id["s2-3"]["cache_efficiency"] == 0.0
 
 
-def test_main_writes_tables_and_reports(tmp_path: Path) -> None:
+def test_main_writes_tables_and_statistics(tmp_path: Path) -> None:
     module = _load_module()
     out_dir = tmp_path / "out"
 
@@ -166,8 +164,6 @@ def test_main_writes_tables_and_reports(tmp_path: Path) -> None:
             str(out_dir),
             "--time-zone",
             "utc",
-            "--report",
-            "openai",
         ]
     )
 
@@ -196,22 +192,15 @@ def test_main_writes_tables_and_reports(tmp_path: Path) -> None:
     # Prefix evidence: two first requests, everything else append-only and stable.
     assert "append_only 8" in stats
     assert "unchanged tools, instructions and parameters: 8" in stats
-    report = (out_dir / "openai_prompt_cache_report.md").read_text(encoding="utf-8")
-    assert report.startswith("# Prompt cache misses")
-    assert (
-        "Across 10 requests with 502,000 input tokens, the backend served 500,300 "
-        "tokens from the prompt cache. The requests added 700 tokens of new input, "
-        "yet 1,700 tokens were processed without the cache; 1,000 of those" in report
-    )
     # The simplified example explains 100 % efficiency and the TTL rule; the
-    # exact definitions follow under Details; there is no per-session table.
-    assert "nothing is processed twice and the efficiency is 100 %" in report
-    assert "efficiency drops to 106k / 206k ≈ 52 %" in report
-    assert "more than 30 minutes after the previous one" in report
-    assert "## Details" in report
-    assert "`waste = input − new − cached`" in report
-    assert "## Per session" not in report
-    assert "## Ask" in report
+    # exact definitions follow under Details.
+    assert "nothing is processed twice and the efficiency is 100 %" in stats
+    assert "efficiency drops to 106k / 206k ≈ 52 %" in stats
+    assert "more than 30 minutes after the previous one" in stats
+    assert "`waste = input − new − cached`" in stats
+    # The evidence report for the backend operator is a one-off outside the
+    # plugin; the script writes statistics only.
+    assert not (out_dir / "openai_prompt_cache_report.md").exists()
 
 
 def test_reporting_window_keeps_the_session_baseline(tmp_path: Path) -> None:
@@ -388,9 +377,7 @@ def _iso(epoch: float) -> str:
     return dt.datetime.fromtimestamp(epoch, tz=dt.timezone.utc).isoformat()
 
 
-def test_earlier_periods_and_client_changes_come_from_the_journal(
-    tmp_path: Path,
-) -> None:
+def test_earlier_periods_come_from_the_journal(tmp_path: Path) -> None:
     module = _load_module()
     out_dir = tmp_path / "out"
     journal = tmp_path / "journal.ndjson"
@@ -417,54 +404,24 @@ def test_earlier_periods_and_client_changes_come_from_the_journal(
             str(snapshot),
             "--journal",
             str(journal),
-            "--report",
-            "openai",
             "--period",
             f"day1={_iso(DAY_1)}={_iso(DAY_2)}",
             "--period",
             f"day2={_iso(DAY_2)}={_iso(DAY_2 + 86_400)}",
-            "--client-change",
-            f"{_iso(DAY_2)}=system prompt moved into the input",
-            "--client-change-min-requests",
-            "1",
         ]
     )
 
     assert code == 0
     periods = _read_csv(out_dir / "cache_periods.csv")
+    # The local CSV keeps the period names.
     assert [row["period"] for row in periods] == ["day1", "day1", "day2", "day2"]
     assert [row["key"] for row in periods] == ["all", "m", "all", "m"]
     # The first request of each session is new input, the second adds 3k.
     assert periods[0]["new_tokens"] == "103000"
     assert periods[2]["new_tokens"] == "203000"
-    report = (out_dir / "openai_prompt_cache_report.md").read_text(encoding="utf-8")
-    assert "## Earlier periods (usage journal)" in report
-    assert "The usage journal reaches back to" in report
-    assert (
-        "| day1 | all | 2 | 203,000 | 100,000 | 103,000 | 103,000 | 0 | 100% |"
-        in report
-    )
-    assert (
-        "| day2 | m | 2 | 403,000 | 200,000 | 203,000 | 203,000 | 0 | 100% |" in report
-    )
-    assert "cached-token source of the rows: backend 4" in report
-    assert (
-        "2 of 2 multi-request sessions with at least 10,000 input tokens received "
-        "cached tokens at least once (m 2 of 2)" in report
-    )
-    change_day = dt.datetime.fromtimestamp(DAY_2, tz=dt.timezone.utc).date()
-    assert f"## Client-side change on {change_day.isoformat()}" in report
-    assert "system prompt moved into the input" in report
-    assert (
-        "Cached share of the input before → after the change: m 49 % → 50 %." in report
-    )
-    assert report.index("## Earlier periods") < report.index(
-        f"## Client-side change on {change_day.isoformat()}"
-    )
-    # The debug-log statistics document is unchanged in structure.
+    # The debug-log statistics document keeps its evidence section.
     stats = (out_dir / "cache_stats.md").read_text(encoding="utf-8")
     assert "## Client-side prefix stability (from the debug log)" in stats
-    assert f"earlier periods and client changes: `{journal}`" in stats
 
 
 def test_journal_can_be_disabled_and_periods_need_a_journal(tmp_path: Path) -> None:
@@ -479,8 +436,6 @@ def test_journal_can_be_disabled_and_periods_need_a_journal(tmp_path: Path) -> N
             str(out_dir),
             "--time-zone",
             "utc",
-            "--report",
-            "openai",
             "--journal",
             "none",
             "--period",
@@ -489,8 +444,6 @@ def test_journal_can_be_disabled_and_periods_need_a_journal(tmp_path: Path) -> N
     )
     assert code == 0
     assert not (out_dir / "cache_periods.csv").exists()
-    report = (out_dir / "openai_prompt_cache_report.md").read_text(encoding="utf-8")
-    assert "## Earlier periods" not in report
 
     assert (
         module.main(
@@ -503,13 +456,9 @@ def test_journal_can_be_disabled_and_periods_need_a_journal(tmp_path: Path) -> N
                 "utc",
                 "--journal",
                 str(tmp_path / "missing.ndjson"),
-                "--client-change",
-                "2023-11-15=no description check",
-                "--client-change-min-requests",
-                "1",
+                "--period",
+                "day1=2023-01-01=2023-01-02",
             ]
         )
         == 2
     )
-    with pytest.raises(SystemExit):
-        module.parse_client_change_args(["no-description"], dt.timezone.utc)

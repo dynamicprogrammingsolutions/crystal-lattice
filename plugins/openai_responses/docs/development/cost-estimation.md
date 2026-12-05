@@ -176,15 +176,16 @@ with `<period>.` — for every `--period`; the rows are accounted over the whole
 journal before a period is cut, so sessions keep their baseline at the period
 boundary (the CSVs carry the waste priced at the input instead of the cached
 rate). `scripts/cache_stats.py` does the same from the request debug log and
-renders markdown tables plus the OpenAI evidence report; its `--period` adds
-earlier periods from the journal (the debug log only reaches back as far as
-it exists) and `--client-change` the six values for the 24 hours before and
-after a dated client-side change. Both scripts render through
-`cache_report.py` (`render_stats`, `render_openai_report`, `period_table`,
-`change_step_rows`), whose journal data-basis lines state that prefix
-stability is not verified for journal rows and count, per model, the
-multi-request sessions with at least 10k input that received cached tokens
-at least once.
+renders markdown tables and the statistics document; its `--period` adds
+earlier periods from the journal to `cache_periods.csv` (the debug log only
+reaches back as far as it exists). Both scripts render through
+`cache_report.py` (`render_stats`, `period_model_rows`, `journal_basis`,
+`session_cache_coverage`). The journal data-basis lines (`journal_basis`)
+state that prefix stability is not verified for journal rows and count, per
+model, the multi-request sessions with at least 10k input that received
+cached tokens at least once (`session_cache_coverage`). The evidence report
+for the backend operator is a one-off prepared from these outputs and is not
+part of the plugin.
 
 ### Estimator logic (fallback)
 

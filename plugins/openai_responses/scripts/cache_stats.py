@@ -13,23 +13,17 @@ efficiency cache write over uncached — and writes:
 * ``cache_stats.md`` — the same tables as markdown plus the prefix-stability
   evidence recorded by the log (tools, instructions and parameter changes).
 
-``--report openai`` additionally writes ``openai_prompt_cache_report.md``, an
-evidence report assembled from the tables.
-
 The debug log only reaches back as far as it exists. ``--period`` compares
 the debug-log period with earlier periods reconstructed from the ChatGPT
 usage journal (the backend's cached-token counter is on every journal
 record; the prefix stability of those requests is not verified by content)
-and writes ``cache_periods.csv``; ``--client-change`` measures the step at
-the date of a dated client-side change in the same journal rows. Both appear
-in the evidence report.
+and writes ``cache_periods.csv``.
 
 Examples:
 
     python scripts/cache_stats.py --out-dir out/cache --since 2026-12-01
-    python scripts/cache_stats.py --out-dir out/cache --report openai \\
-        --period "p2_window_0924_1024=2026-09-24T00:00:00+02:00=2026-10-24T00:00:00+02:00" \\
-        --client-change "2026-12-02T00:00:00+01:00=system prompt sent as a developer message in the input instead of instructions"
+    python scripts/cache_stats.py --out-dir out/cache \\
+        --period "sep_oct=2026-09-24T00:00:00+02:00=2026-10-24T00:00:00+02:00"
 """
 
 from __future__ import annotations
@@ -249,38 +243,6 @@ def journal_period_rows(
     return result
 
 
-def parse_client_change_args(
-    values: Sequence[str], tz: dt.tzinfo
-) -> List[Tuple[dt.datetime, str]]:
-    """Parse ``DATETIME=DESCRIPTION`` client-change arguments."""
-
-    changes: List[Tuple[dt.datetime, str]] = []
-    for value in values:
-        raw_when, _, description = value.partition("=")
-        raw_when = raw_when.strip()
-        description = description.strip()
-        normalized = raw_when.replace(" ", "T")
-        try:
-            if normalized in {"start", "end", "now"}:
-                raise ValueError("relative anchors are not supported here")
-            parsed = dt.datetime.fromisoformat(
-                normalized[:-1] + "+00:00" if normalized.endswith("Z") else normalized
-            )
-        except ValueError as exc:
-            raise SystemExit(
-                f"--client-change expects DATETIME=DESCRIPTION (got {value!r}); "
-                "the date-time is an ISO date (midnight in --time-zone) or datetime"
-            ) from exc
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=tz)
-        if not description:
-            raise SystemExit(
-                f"--client-change expects DATETIME=DESCRIPTION (got {value!r})"
-            )
-        changes.append((parsed, description))
-    return changes
-
-
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
@@ -298,7 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--out-dir",
         required=True,
-        help="Directory for cache_requests.csv, the table CSVs and the markdown report.",
+        help="Directory for cache_requests.csv, the table CSVs and the markdown statistics.",
     )
     parser.add_argument(
         "--since", default=None, help="First local calendar day to include (ISO date)."
@@ -327,23 +289,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Pricing tier for the waste cost (default: standard).",
     )
     parser.add_argument(
-        "--report",
-        choices=["openai"],
-        default=None,
-        help="Also write an evidence report (openai_prompt_cache_report.md).",
-    )
-    parser.add_argument(
         "--journal",
         default=None,
-        help="Usage journal for earlier periods and client changes (default: the "
-        "resolved default journal; 'none' disables the journal).",
+        help="Usage journal for earlier periods (default: the resolved default "
+        "journal; 'none' disables the journal).",
     )
     parser.add_argument(
         "--period",
         action="append",
         default=[],
         metavar="NAME=FROM=TO",
-        help="Earlier period compared in the evidence report, from the usage journal "
+        help="Earlier period compared in cache_periods.csv, from the usage journal "
         "(repeatable). Boundaries: start, end, now, end-24h, ISO dates or datetimes.",
     )
     parser.add_argument(
@@ -354,40 +310,12 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: 1).",
     )
     parser.add_argument(
-        "--client-change",
-        action="append",
-        default=[],
-        metavar="DATETIME=DESCRIPTION",
-        help="Dated client-side change that may affect caching; the report measures "
-        "the step at that date from the journal (repeatable).",
-    )
-    parser.add_argument(
-        "--client-change-window-hours",
-        type=float,
-        default=24.0,
-        help="Hours before and after a client change compared in the report "
-        "(default: 24).",
-    )
-    parser.add_argument(
-        "--client-change-min-requests",
-        type=int,
-        default=50,
-        help="Leave models with fewer requests than this in a change window out of "
-        "the step table (default: 50).",
-    )
-    parser.add_argument(
         "--ttl-minutes",
         type=float,
         default=cache_accounting.DEFAULT_TTL_MINUTES,
         help="Prompt-cache lifetime assumed by the estimated cache write: a request "
         "more than this after the previous request of its session counts as new "
         "input (default: 30).",
-    )
-    parser.add_argument(
-        "--example-rows",
-        type=int,
-        default=20,
-        help="Requests listed in the evidence report's example section (default: 20).",
     )
     return parser
 
@@ -404,15 +332,10 @@ def write_outputs(
     out_dir: Path,
     tz: dt.tzinfo,
     log_path: Path,
-    report: Optional[str],
-    example_rows: int,
     since: Optional[dt.date],
     until: Optional[dt.date],
     ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
-    journal_path: Optional[Path] = None,
     period_rows: Optional[Dict[str, List[Dict[str, Any]]]] = None,
-    period_basis: Sequence[str] = (),
-    changes: Sequence[Dict[str, Any]] = (),
     period_min_requests: int = 1,
 ) -> Dict[str, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -458,8 +381,6 @@ def write_outputs(
         f"time zone: {tz}",
         f"cache TTL assumed for the estimated cache write: {ttl_note}",
     ]
-    if journal_path is not None and (period_rows or changes):
-        meta.append(f"earlier periods and client changes: `{journal_path}`")
     markdown = cache_report.render_stats(
         tables,
         title="Prompt-cache accounting",
@@ -471,27 +392,6 @@ def write_outputs(
     stats_path = out_dir / "cache_stats.md"
     stats_path.write_text(markdown + "\n", encoding="utf-8")
     outputs["stats"] = stats_path
-    if report:
-        report_path = out_dir / "openai_prompt_cache_report.md"
-        report_path.write_text(
-            cache_report.render_openai_report(
-                tables,
-                evidence,
-                rows,
-                meta=meta,
-                tz=tz,
-                example_rows=example_rows,
-                ttl_minutes=ttl_minutes,
-                period_rows=period_rows,
-                period_cached_field=JOURNAL_CACHED_FIELD,
-                period_min_requests=period_min_requests,
-                period_basis=period_basis,
-                changes=changes,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        outputs["report"] = report_path
     return outputs
 
 
@@ -522,14 +422,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("no requests inside the reporting window", file=sys.stderr)
         return 2
 
-    # Earlier periods and dated client changes come from the usage journal.
-    journal_path: Optional[Path] = None
+    # Earlier periods come from the usage journal.
     period_rows: Dict[str, List[Dict[str, Any]]] = {}
-    period_basis: List[str] = []
-    changes: List[Dict[str, Any]] = []
     periods = cache_report.parse_period_args(args.period)
-    client_changes = parse_client_change_args(args.client_change, tz)
-    if (periods or client_changes) and (args.journal or "").lower() != "none":
+    if periods and (args.journal or "").lower() != "none":
         journal_path = (
             Path(args.journal) if args.journal else Path(resolve_usage_journal_path({}))
         )
@@ -547,41 +443,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"no request_usage records in {journal_path}", file=sys.stderr)
             return 2
         period_rows = journal_period_rows(journal_rows, periods, tz=tz)
-        compared = [row for slice in period_rows.values() for row in slice]
-        if compared:
-            period_basis = cache_report.journal_basis(
-                compared, cached_field=JOURNAL_CACHED_FIELD
-            )
-        for change_at, description in client_changes:
-            changes.append(
-                {
-                    "at": change_at,
-                    "description": description,
-                    "hours": args.client_change_window_hours,
-                    "step_rows": cache_report.change_step_rows(
-                        journal_rows,
-                        change_at,
-                        hours=args.client_change_window_hours,
-                        cached_field=JOURNAL_CACHED_FIELD,
-                        min_requests=args.client_change_min_requests,
-                    ),
-                }
-            )
 
     outputs = write_outputs(
         rows,
         out_dir=Path(args.out_dir),
         tz=tz,
         log_path=log_path,
-        report=args.report,
-        example_rows=args.example_rows,
         since=since,
         until=until,
         ttl_minutes=args.ttl_minutes,
-        journal_path=journal_path,
         period_rows=period_rows,
-        period_basis=period_basis,
-        changes=changes,
         period_min_requests=args.period_min_requests,
     )
     totals = cache_accounting.summarize(rows)[0]

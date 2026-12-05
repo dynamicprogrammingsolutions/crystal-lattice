@@ -249,6 +249,39 @@ Status: Approved (2026-12-04) — executed.
   120; the Dec 2 change (developer message in the input instead of
   `instructions`) moved gpt-6.1-sol's cached share 44 % → 66 %.
 - Commits so far: `dda46951` (accounting and reports), `f1f44df0` (TTL rule
-  and report layout), `65d301d5` (waste derived from new tokens); the
-  earlier-period comparison is the commit that adds
-  `cache_report.py`.
+  and report layout), `65d301d5` (waste derived from new tokens),
+  `88757403` (earlier-period comparison from the journal, shared
+  `cache_report.py`).
+- Evidence report published, generator removed from the plugin (2026-12-05,
+  uncommitted at the time of writing): the OpenAI-facing report is a one-off
+  — API-only wording (no tooling, paths, period names, session ids or
+  client history; "The problem" states the measured facts instead of
+  questions; no client-change section). Its generator lives as a frozen
+  copy under `tmp/openai-cache-report/`; `render_openai_report` and
+  `--report` are gone from `cache_report.py` / `cache_stats.py` (generic
+  statistics and `cache_periods.csv` remain). The report is published as
+  `docs/report.md` in `ferenci84/prompt-cache-lab` (private) together with
+  the content-free request records (`docs/evidence/`), the standalone
+  accounting tool and a Crystal Lattice benchmark (`benchmark/`, config
+  `crystal-config.json`, plan with gpt-5.6/6.1/6.2-sol, astra, fast-mode
+  variants and glm-5.3-flash on z.ai) pinned to Crystal Lattice
+  `887574031ce6`.
+- Benchmark smoke runs (2026-12-05, `runs/smoke-62-56*` in
+  prompt-cache-lab, 2 variants × 21 requests, 1k + 20 × 1k, 15 s gap,
+  interleaved per model, two runs): gpt-6.2-sol served **0 of 289,340**
+  expected cached tokens (0 % on every round); gpt-5.6-sol served 65 % of
+  them, cached > 0 on 16 of 21 rounds, in multiples of 128 tokens. The
+  report's pattern reproduces in a controlled session.
+- Session-creation overrides fix (Crystal Lattice, uncommitted at the time
+  of writing): a headless run whose agent has no `model` failed at session
+  creation ("model is required") because `create_session`/`create_session_ephemeral`
+  built the core from the base config only and the save-preparation
+  lifecycle re-initialized plugins without the request overrides.
+  `create_session`/`create_session_ephemeral`/`save_session` now accept
+  `overrides`, `LocalAgentRuntime.run` passes the run's overrides to the
+  session it creates, and the request path passes them to its saves
+  (`request_execution`, checkpoint reconcile). Overrides stay
+  request-scoped (not stored). Tests: core `create_session_applies_request_overrides_without_storing_them`,
+  application `test_run_supplies_its_overrides_to_the_session_it_creates`;
+  suites 657 (core) and 679 (application) passed. Docs:
+  `headless-agent-runs.md`, openai_responses README (`model` entry).
