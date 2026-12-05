@@ -16,10 +16,20 @@ efficiency cache write over uncached — and writes:
 ``--report openai`` additionally writes ``openai_prompt_cache_report.md``, an
 evidence report assembled from the tables.
 
+The debug log only reaches back as far as it exists. ``--period`` compares
+the debug-log period with earlier periods reconstructed from the ChatGPT
+usage journal (the backend's cached-token counter is on every journal
+record; the prefix stability of those requests is not verified by content)
+and writes ``cache_periods.csv``; ``--client-change`` measures the step at
+the date of a dated client-side change in the same journal rows. Both appear
+in the evidence report.
+
 Examples:
 
     python scripts/cache_stats.py --out-dir out/cache --since 2026-12-01
-    python scripts/cache_stats.py --out-dir out/cache --report openai
+    python scripts/cache_stats.py --out-dir out/cache --report openai \\
+        --period "p2_window_0924_1024=2026-09-24T00:00:00+02:00=2026-10-24T00:00:00+02:00" \\
+        --client-change "2026-12-02T00:00:00+01:00=system prompt sent as a developer message in the input instead of instructions"
 """
 
 from __future__ import annotations
@@ -35,7 +45,11 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from openai_responses_plugins import cache_accounting  # noqa: E402
+from openai_responses_plugins import cache_report  # noqa: E402
 from openai_responses_plugins import chatgpt_usage_cost as cost  # noqa: E402
+from openai_responses_plugins.chatgpt_usage_journal import (  # noqa: E402
+    resolve_usage_journal_path,
+)
 from openai_responses_plugins.openai_responses_pricing import (  # noqa: E402
     resolve_pricing_entry,
 )
@@ -59,6 +73,7 @@ REQUEST_COLUMNS = (
 )
 
 TABLE_COLUMNS = cost.CACHE_TABLE_COLUMNS
+JOURNAL_CACHED_FIELD = "cached_tokens_corrected"
 
 
 # --------------------------------------------------------------------------- #
@@ -186,330 +201,84 @@ def filter_window(
     ]
 
 
-# --------------------------------------------------------------------------
-# Rendering
-# --------------------------------------------------------------------------
-
-TABLE_HEADER = (
-    "requests",
-    "input",
-    "cached",
-    "new",
-    "uncached",
-    "waste",
-    "efficiency",
-)
-
-
-def _int(value: Any) -> str:
-    return f"{value:,}" if isinstance(value, int) else "-"
-
-
-def _percent(value: Any) -> str:
-    if isinstance(value, (int, float)):
-        return f"{value * 100:.0f}%"
-    return "-"
-
-
-def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
-    for row in rows:
-        lines.append("| " + " | ".join(row) + " |")
-    return "\n".join(lines)
-
-
-def _values(entry: Dict[str, Any]) -> Tuple[str, ...]:
-    return (
-        str(entry["requests"]),
-        _int(entry["input_tokens"]),
-        _int(entry["cached_tokens"]),
-        _int(entry["new_tokens"]),
-        _int(entry["uncached_tokens"]),
-        _int(entry["waste_tokens"]),
-        _percent(entry.get("cache_efficiency")),
-    )
-
-
-def accounting_table(table: Sequence[Dict[str, Any]], *, key_label: str) -> str:
-    rows = [(str(entry["key"]),) + _values(entry) for entry in table]
-    return _table((key_label, *TABLE_HEADER), rows)
-
-
-def prefix_evidence(entries: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
-    """Summarize what the log recorded about client-side prefix stability."""
-
-    kinds: Dict[str, int] = {}
-    changes: Dict[str, int] = {}
-    stable = 0
-    for entry in entries:
-        kind = str(entry.get("prefix_kind") or "unknown")
-        kinds[kind] = kinds.get(kind, 0) + 1
-        changes_for_entry = entry.get("prefix_changes") or []
-        if kind == "append_only" and not changes_for_entry:
-            stable += 1
-        for change in changes_for_entry:
-            changes[change] = changes.get(change, 0) + 1
-    return {
-        "requests": len(entries),
-        "stable_prefix_requests": stable,
-        "prefix_kinds": kinds,
-        "changed_aspects": changes,
-    }
-
-
-HOW_TO_READ = (
-    "Each request is compared with the previous request of the same session. "
-    "**Input** is the request's input tokens and **cached** the tokens the "
-    "backend served from the prompt cache. **New** is the input the request "
-    "added — everything beyond the previous request's input, or beyond the "
-    "cached tokens when the previous input is no longer the baseline — and it "
-    "is what a working cache has to process once. **Uncached** is input minus "
-    "cached: the tokens processed at the full input price. **Waste** is "
-    "uncached minus new: input the same session had already sent earlier, "
-    "processed again because the cached prefix was not found. **Efficiency** "
-    "is new over uncached; 100 % means nothing was processed twice."
-)
-
-
-def efficiency_example(ttl_minutes: Optional[float]) -> str:
-    ttl = f"{ttl_minutes:g} minutes" if ttl_minutes is not None else "the cache TTL"
-    return (
-        "Example: a session whose three requests have 100k, 103k and 106k input "
-        "tokens adds 100k + 3k + 3k of new input. When every prefix is served "
-        "from the cache, the cached tokens are 0, 100k and 103k, the uncached "
-        "tokens are 100k + 3k + 3k, nothing is processed twice and the "
-        "efficiency is 100 %. If the second request is served without its "
-        "prefix (0 cached tokens instead of 100k), those 100k input tokens are "
-        "processed a second time and the efficiency drops to 106k / 206k ≈ 52 %. "
-        "The recorded sessions sit far below that: a few thousand new tokens per "
-        "request against 200k–400k input tokens processed again."
-        " The first request of a session counts all of its uncached input as "
-        f"new, and so does a request more than {ttl} after the previous one: by "
-        "then the cache entry is presumed expired and the earlier input is new "
-        "input again."
-    )
-
-
-def details_block(ttl_minutes: Optional[float]) -> str:
-    ttl = f"{ttl_minutes:g} minutes" if ttl_minutes is not None else "disabled"
-    return (
-        "Values per request — raw: input, cached, new; derived: uncached, waste, "
-        "efficiency.\n\n"
-        "- `input` — the request's input tokens.\n"
-        "- `cached` — the backend-reported `cached_tokens`.\n"
-        "- `new = input − max(baseline, cached)` where the baseline is the input "
-        "of the previous request of the same session, or 0 for the first request "
-        "of a session, after a model switch, after an input shrink (compaction or "
-        f"history edit) and when more than {ttl} passed since the previous request.\n"
-        "- `uncached = input − cached`.\n"
-        "- `waste = input − new − cached` (never negative, because `new` is at "
-        "most `input − cached`).\n"
-        "- `efficiency = new / uncached` (undefined when nothing is uncached).\n\n"
-        "Table rows sum the per-request values of their group; the row's "
-        "efficiency is summed new over summed uncached. The `cache write` shown "
-        "in the application's message footer is `new` whenever the backend "
-        "reports no write charge of its own; the backend's `cache_write_tokens` "
-        "is not part of these tables."
-    )
-
-
-def render_markdown(
-    tables: Dict[str, List[Dict[str, Any]]],
-    evidence: Dict[str, Any],
+def load_journal_rows(
+    journal_path: str | Path,
+    snapshot: Dict[str, Any],
     *,
-    title: str,
-    meta: Sequence[str],
+    tz: dt.tzinfo,
     ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
-) -> str:
-    sections = [f"# {title}", ""]
-    sections.extend(f"- {line}" for line in meta)
-    sections.append("")
-    sections.append(HOW_TO_READ)
-    sections.append("")
-    sections.append(efficiency_example(ttl_minutes))
-    sections.append("")
-    sections.append("## Totals")
-    sections.append("")
-    sections.append(accounting_table(tables["totals"], key_label="scope"))
-    sections.append("")
-    sections.append("## Client-side prefix stability (from the debug log)")
-    sections.append("")
-    kinds = evidence["prefix_kinds"]
-    sections.append(
-        f"- requests: {evidence['requests']}; append-only with unchanged tools, "
-        f"instructions and parameters: {evidence['stable_prefix_requests']}"
-    )
-    sections.append(
-        "- prefix kinds: "
-        + ", ".join(f"{kind} {count}" for kind, count in sorted(kinds.items()))
-    )
-    changed = evidence["changed_aspects"]
-    sections.append(
-        "- changed aspects (deliberate edits, model switches, compaction): "
-        + (
-            ", ".join(f"{aspect} {count}" for aspect, count in sorted(changed.items()))
-            or "none"
-        )
-    )
-    sections.append("")
-    sections.append("## Per model")
-    sections.append("")
-    sections.append(accounting_table(tables["by_model"], key_label="model"))
-    sections.append("")
-    sections.append("## Per day")
-    sections.append("")
-    sections.append(accounting_table(tables["by_day"], key_label="day"))
-    sections.append("")
-    sections.append("## Per session")
-    sections.append("")
-    sessions = sorted(tables["by_session"], key=lambda e: -e["waste_tokens"])
-    sections.append(accounting_table(sessions, key_label="session"))
-    sections.append("")
-    sections.append("## Details")
-    sections.append("")
-    sections.append(details_block(ttl_minutes))
-    sections.append("")
-    return "\n".join(sections)
+    service_tier: str = "standard",
+) -> List[Dict[str, Any]]:
+    """Accounting rows of every journal request (accounted over the whole journal)."""
 
-
-def example_session_table(
-    rows: Sequence[Dict[str, Any]], *, tz: dt.tzinfo, limit: int
-) -> str:
-    """The first ``limit`` requests of the session with the most waste.
-
-    Times are in ``tz``; ``gap`` is the minutes since the previous request of
-    the session. The complete sequence of every session is in
-    ``cache_requests.csv``.
-    """
-
-    by_session: Dict[Any, List[Dict[str, Any]]] = {}
-    for row in rows:
-        by_session.setdefault(row.get("session_id"), []).append(row)
-    if not by_session:
-        return "_No requests._"
-    session_id, session_rows = max(
-        by_session.items(),
-        key=lambda item: sum(r["waste_tokens"] or 0 for r in item[1]),
-    )
-    header = ("#", "time", "gap", "input", "cached", "new")
-    body = []
-    previous_timestamp: Optional[dt.datetime] = None
-    shown = 0
-    for index, row in enumerate(session_rows, start=1):
-        timestamp = row["timestamp"]
-        gap = (
-            f"{(timestamp - previous_timestamp).total_seconds() / 60:.0f}m"
-            if previous_timestamp is not None
-            else "-"
-        )
-        previous_timestamp = timestamp
-        if shown >= limit:
-            continue
-        shown += 1
-        body.append(
-            (
-                str(index),
-                timestamp.astimezone(tz).strftime("%m-%d %H:%M:%S"),
-                gap,
-                _int(row["input_tokens"]),
-                _int(row["cached_tokens"]),
-                _int(row["new_tokens"]),
-            )
-        )
-    if len(session_rows) > limit:
-        body.append((f"… ({len(session_rows) - limit} more)", "", "", "", "", ""))
-    return (
-        f"Session `{str(session_id)[:8]}` ({session_rows[0]['model']}, "
-        f"{len(session_rows)} requests):\n\n" + _table(header, body)
+    records = cost.load_request_usage_records(journal_path)
+    return cost.build_request_rows(
+        records,
+        snapshot,
+        tz=tz,
+        service_tier=service_tier,
+        cache_ttl_minutes=ttl_minutes,
     )
 
 
-def render_openai_report(
-    tables: Dict[str, List[Dict[str, Any]]],
-    evidence: Dict[str, Any],
-    rows: Sequence[Dict[str, Any]],
+def journal_period_rows(
+    journal_rows: Sequence[Dict[str, Any]],
+    periods: Sequence[Tuple[str, str, str]],
     *,
-    meta: Sequence[str],
-    tz: dt.tzinfo = dt.timezone.utc,
-    example_rows: int = 20,
-    ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
-) -> str:
-    totals = tables["totals"][0]
-    sections = ["# Prompt cache misses on the Codex ChatGPT backend", ""]
-    sections.extend(f"- {line}" for line in meta)
-    sections.append("")
-    sections.append("## Summary")
-    sections.append("")
-    sections.append(
-        f"Across {totals['requests']:,} requests with {totals['input_tokens']:,} "
-        f"input tokens, the backend served {totals['cached_tokens']:,} tokens "
-        f"from the prompt cache. The requests added {totals['new_tokens']:,} "
-        f"tokens of new input, yet {totals['uncached_tokens']:,} tokens were "
-        f"processed without the cache; {totals['waste_tokens']:,} of those had "
-        f"already been sent in an earlier request of the same session with an "
-        f"identical prefix (cache efficiency "
-        f"{_percent(totals.get('cache_efficiency'))})."
-    )
-    sections.append("")
-    sections.append("## What the client sends")
-    sections.append("")
-    kinds = evidence["prefix_kinds"]
-    sections.append(
-        f"Every request carries a stable per-session `prompt_cache_key`, the same "
-        f"tools and the same rendered instructions; history only grows between "
-        f"requests. Of {evidence['requests']:,} requests, "
-        f"{evidence['stable_prefix_requests']:,} were strictly append-only with "
-        f"unchanged tools, instructions and parameters. Prefix kinds recorded: "
-        + ", ".join(f"{kind} {count}" for kind, count in sorted(kinds.items()))
-        + ". Deliberate changes (model switches, compaction, edits): "
-        + (
-            ", ".join(
-                f"{aspect} {count}"
-                for aspect, count in sorted(evidence["changed_aspects"].items())
-            )
-            or "none"
+    tz: dt.tzinfo,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Slice accounted journal rows per ``name=from=to`` period (baselines kept)."""
+
+    if not journal_rows:
+        return {}
+    journal_start = journal_rows[0]["timestamp"]
+    journal_end = journal_rows[-1]["timestamp"] + dt.timedelta(seconds=1)
+    result: Dict[str, List[Dict[str, Any]]] = {}
+    for name, raw_start, raw_end in periods:
+        start = cost.parse_boundary(
+            raw_start, tz, journal_start=journal_start, journal_end=journal_end
         )
-        + "."
-    )
-    sections.append("")
-    sections.append("## How to read the tables")
-    sections.append("")
-    sections.append(HOW_TO_READ)
-    sections.append("")
-    sections.append(efficiency_example(ttl_minutes))
-    sections.append("")
-    sections.append("## Per model")
-    sections.append("")
-    sections.append(accounting_table(tables["by_model"], key_label="model"))
-    sections.append("")
-    sections.append("## Per day")
-    sections.append("")
-    sections.append(accounting_table(tables["by_day"], key_label="day"))
-    sections.append("")
-    sections.append(f"## Example: the first {example_rows} requests of one session")
-    sections.append("")
-    sections.append(example_session_table(rows, tz=tz, limit=example_rows))
-    sections.append("")
-    sections.append("## Details")
-    sections.append("")
-    sections.append(details_block(ttl_minutes))
-    sections.append("")
-    sections.append("## Ask")
-    sections.append("")
-    sections.append(
-        "- Explain why prompts with an identical, append-only prefix and a stable "
-        "`prompt_cache_key` are served without the cached prefix on the affected "
-        "model lines, and whether long contexts (300k+ tokens) are excluded from "
-        "prompt caching or routed without cache affinity.\n"
-        "- Confirm which prompt-cache controls the Codex ChatGPT backend honors "
-        "(`prompt_cache_key` is accepted; `prompt_cache_options` and "
-        "`prompt_cache_breakpoint` are rejected) and whether a different key or "
-        "request shape would restore hits.\n"
-        "- Advise whether context compaction thresholds should keep requests below "
-        "a size at which caching is reliable."
-    )
-    sections.append("")
-    return "\n".join(sections)
+        end = cost.parse_boundary(
+            raw_end, tz, journal_start=journal_start, journal_end=journal_end
+        )
+        if end <= start:
+            raise SystemExit(
+                f"period {name!r}: end boundary must be after start boundary"
+            )
+        result[name] = cost.slice_rows(journal_rows, start, end)
+    return result
+
+
+def parse_client_change_args(
+    values: Sequence[str], tz: dt.tzinfo
+) -> List[Tuple[dt.datetime, str]]:
+    """Parse ``DATETIME=DESCRIPTION`` client-change arguments."""
+
+    changes: List[Tuple[dt.datetime, str]] = []
+    for value in values:
+        raw_when, _, description = value.partition("=")
+        raw_when = raw_when.strip()
+        description = description.strip()
+        normalized = raw_when.replace(" ", "T")
+        try:
+            if normalized in {"start", "end", "now"}:
+                raise ValueError("relative anchors are not supported here")
+            parsed = dt.datetime.fromisoformat(
+                normalized[:-1] + "+00:00" if normalized.endswith("Z") else normalized
+            )
+        except ValueError as exc:
+            raise SystemExit(
+                f"--client-change expects DATETIME=DESCRIPTION (got {value!r}); "
+                "the date-time is an ISO date (midnight in --time-zone) or datetime"
+            ) from exc
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=tz)
+        if not description:
+            raise SystemExit(
+                f"--client-change expects DATETIME=DESCRIPTION (got {value!r})"
+            )
+        changes.append((parsed, description))
+    return changes
 
 
 # --------------------------------------------------------------------------- #
@@ -564,6 +333,49 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also write an evidence report (openai_prompt_cache_report.md).",
     )
     parser.add_argument(
+        "--journal",
+        default=None,
+        help="Usage journal for earlier periods and client changes (default: the "
+        "resolved default journal; 'none' disables the journal).",
+    )
+    parser.add_argument(
+        "--period",
+        action="append",
+        default=[],
+        metavar="NAME=FROM=TO",
+        help="Earlier period compared in the evidence report, from the usage journal "
+        "(repeatable). Boundaries: start, end, now, end-24h, ISO dates or datetimes.",
+    )
+    parser.add_argument(
+        "--period-min-requests",
+        type=int,
+        default=1,
+        help="Leave models with fewer requests than this out of the period table "
+        "(default: 1).",
+    )
+    parser.add_argument(
+        "--client-change",
+        action="append",
+        default=[],
+        metavar="DATETIME=DESCRIPTION",
+        help="Dated client-side change that may affect caching; the report measures "
+        "the step at that date from the journal (repeatable).",
+    )
+    parser.add_argument(
+        "--client-change-window-hours",
+        type=float,
+        default=24.0,
+        help="Hours before and after a client change compared in the report "
+        "(default: 24).",
+    )
+    parser.add_argument(
+        "--client-change-min-requests",
+        type=int,
+        default=50,
+        help="Leave models with fewer requests than this in a change window out of "
+        "the step table (default: 50).",
+    )
+    parser.add_argument(
         "--ttl-minutes",
         type=float,
         default=cache_accounting.DEFAULT_TTL_MINUTES,
@@ -597,11 +409,16 @@ def write_outputs(
     since: Optional[dt.date],
     until: Optional[dt.date],
     ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
+    journal_path: Optional[Path] = None,
+    period_rows: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    period_basis: Sequence[str] = (),
+    changes: Sequence[Dict[str, Any]] = (),
+    period_min_requests: int = 1,
 ) -> Dict[str, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     tables = cost.cache_tables(rows, tz)
     tables["totals"] = cache_accounting.summarize(rows)
-    evidence = prefix_evidence(rows)
+    evidence = cache_report.prefix_evidence(rows)
     period = "all recorded requests"
     if since or until:
         period = f"{since.isoformat() if since else 'start'} .. {until.isoformat() if until else 'end'}"
@@ -618,6 +435,17 @@ def write_outputs(
     for name, file_name in file_names.items():
         cost.write_csv(out_dir / file_name, TABLE_COLUMNS, tables[name])
         outputs[name] = out_dir / file_name
+    if period_rows:
+        cost.write_csv(
+            out_dir / "cache_periods.csv",
+            cache_report.PERIOD_CSV_COLUMNS,
+            cache_report.period_model_rows(
+                period_rows,
+                cached_field=JOURNAL_CACHED_FIELD,
+                min_requests=period_min_requests,
+            ),
+        )
+        outputs["periods"] = out_dir / "cache_periods.csv"
 
     ttl_note = (
         f"{ttl_minutes:g} minutes"
@@ -630,8 +458,15 @@ def write_outputs(
         f"time zone: {tz}",
         f"cache TTL assumed for the estimated cache write: {ttl_note}",
     ]
-    markdown = render_markdown(
-        tables, evidence, title="Prompt-cache accounting", meta=meta
+    if journal_path is not None and (period_rows or changes):
+        meta.append(f"earlier periods and client changes: `{journal_path}`")
+    markdown = cache_report.render_stats(
+        tables,
+        title="Prompt-cache accounting",
+        meta=meta,
+        basis=cache_report.prefix_evidence_lines(evidence),
+        basis_heading="Client-side prefix stability (from the debug log)",
+        ttl_minutes=ttl_minutes,
     )
     stats_path = out_dir / "cache_stats.md"
     stats_path.write_text(markdown + "\n", encoding="utf-8")
@@ -639,7 +474,7 @@ def write_outputs(
     if report:
         report_path = out_dir / "openai_prompt_cache_report.md"
         report_path.write_text(
-            render_openai_report(
+            cache_report.render_openai_report(
                 tables,
                 evidence,
                 rows,
@@ -647,6 +482,11 @@ def write_outputs(
                 tz=tz,
                 example_rows=example_rows,
                 ttl_minutes=ttl_minutes,
+                period_rows=period_rows,
+                period_cached_field=JOURNAL_CACHED_FIELD,
+                period_min_requests=period_min_requests,
+                period_basis=period_basis,
+                changes=changes,
             )
             + "\n",
             encoding="utf-8",
@@ -681,6 +521,53 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not rows:
         print("no requests inside the reporting window", file=sys.stderr)
         return 2
+
+    # Earlier periods and dated client changes come from the usage journal.
+    journal_path: Optional[Path] = None
+    period_rows: Dict[str, List[Dict[str, Any]]] = {}
+    period_basis: List[str] = []
+    changes: List[Dict[str, Any]] = []
+    periods = cache_report.parse_period_args(args.period)
+    client_changes = parse_client_change_args(args.client_change, tz)
+    if (periods or client_changes) and (args.journal or "").lower() != "none":
+        journal_path = (
+            Path(args.journal) if args.journal else Path(resolve_usage_journal_path({}))
+        )
+        if not journal_path.exists():
+            print(f"journal not found: {journal_path}", file=sys.stderr)
+            return 2
+        journal_rows = load_journal_rows(
+            journal_path,
+            snapshot,
+            tz=tz,
+            ttl_minutes=args.ttl_minutes,
+            service_tier=args.service_tier,
+        )
+        if not journal_rows:
+            print(f"no request_usage records in {journal_path}", file=sys.stderr)
+            return 2
+        period_rows = journal_period_rows(journal_rows, periods, tz=tz)
+        compared = [row for slice in period_rows.values() for row in slice]
+        if compared:
+            period_basis = cache_report.journal_basis(
+                compared, cached_field=JOURNAL_CACHED_FIELD
+            )
+        for change_at, description in client_changes:
+            changes.append(
+                {
+                    "at": change_at,
+                    "description": description,
+                    "hours": args.client_change_window_hours,
+                    "step_rows": cache_report.change_step_rows(
+                        journal_rows,
+                        change_at,
+                        hours=args.client_change_window_hours,
+                        cached_field=JOURNAL_CACHED_FIELD,
+                        min_requests=args.client_change_min_requests,
+                    ),
+                }
+            )
+
     outputs = write_outputs(
         rows,
         out_dir=Path(args.out_dir),
@@ -691,6 +578,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         since=since,
         until=until,
         ttl_minutes=args.ttl_minutes,
+        journal_path=journal_path,
+        period_rows=period_rows,
+        period_basis=period_basis,
+        changes=changes,
+        period_min_requests=args.period_min_requests,
     )
     totals = cache_accounting.summarize(rows)[0]
     print(
@@ -698,8 +590,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"  input {totals['input_tokens']:,}, cached {totals['cached_tokens']:,}, "
         f"new {totals['new_tokens']:,}, uncached {totals['uncached_tokens']:,}, "
         f"waste {totals['waste_tokens']:,}, "
-        f"efficiency {_percent(totals['cache_efficiency'])}"
+        f"efficiency {cache_report.percent_text(totals['cache_efficiency'])}"
     )
+    for name, slice in period_rows.items():
+        totals = cache_accounting.summarize(slice, cached_field=JOURNAL_CACHED_FIELD)[0]
+        print(
+            f"  {name}: {len(slice)} requests, input {totals['input_tokens']:,}, "
+            f"cached {totals['cached_tokens']:,}, new {totals['new_tokens']:,}, "
+            f"uncached {totals['uncached_tokens']:,}, waste {totals['waste_tokens']:,}, "
+            f"efficiency {cache_report.percent_text(totals['cache_efficiency'])}"
+        )
     return 0
 
 

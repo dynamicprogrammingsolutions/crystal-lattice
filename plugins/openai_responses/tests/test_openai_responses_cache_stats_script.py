@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import importlib.util
 import json
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "plugins" / "openai_responses" / "scripts" / "cache_stats.py"
@@ -214,8 +217,6 @@ def test_main_writes_tables_and_reports(tmp_path: Path) -> None:
 def test_reporting_window_keeps_the_session_baseline(tmp_path: Path) -> None:
     module = _load_module()
     out_dir = tmp_path / "out"
-    import datetime as dt
-
     day_2 = dt.datetime.fromtimestamp(DAY_2, tz=dt.timezone.utc).date()
 
     code = module.main(
@@ -318,3 +319,197 @@ def test_records_without_backend_usage_are_skipped(tmp_path: Path) -> None:
     entries: List[Dict[str, Any]] = module.build_entries(path)
 
     assert [entry["debug_id"] for entry in entries] == [f"s1-{i}" for i in range(1, 6)]
+
+
+PRICING: Dict[str, Any] = {
+    "version": 2,
+    "models": {
+        "m": {
+            "model": "m",
+            "pricing": {
+                "input_per_1m": 4.0,
+                "cached_input_per_1m": 0.4,
+                "cache_write_per_1m": 5.0,
+                "output_per_1m": 20.0,
+            },
+            "service_tiers": {
+                "standard": {
+                    "input_per_1m": 4.0,
+                    "cached_input_per_1m": 0.4,
+                    "cache_write_per_1m": 5.0,
+                    "output_per_1m": 20.0,
+                }
+            },
+        }
+    },
+}
+
+
+def _write_journal(
+    path: Path, sessions: Dict[str, List[Tuple[float, int, int]]]
+) -> None:
+    """Write a usage journal: session -> [(ts, input, backend cached), ...]."""
+
+    with open(path, "w", encoding="utf-8") as handle:
+        for session_id, requests in sessions.items():
+            for index, (ts, input_tokens, cached) in enumerate(requests, start=1):
+                handle.write(
+                    json.dumps(
+                        {
+                            "type": "request_usage",
+                            "timestamp": dt.datetime.fromtimestamp(
+                                ts, tz=dt.timezone.utc
+                            ).isoformat(),
+                            "response_id": f"{session_id}-{index}",
+                            "model": "m",
+                            "session_id": session_id,
+                            "service_tier": "default",
+                            "input_tokens": input_tokens,
+                            "output_tokens": 100,
+                            "cached_tokens": 0,
+                            "estimated_cached_tokens": 0,
+                            "estimated_cost": 0.0,
+                            "usage": {
+                                "input_tokens": input_tokens,
+                                "output_tokens": 100,
+                                "input_tokens_details": {
+                                    "cached_tokens": cached,
+                                    "cache_write_tokens": 0,
+                                },
+                            },
+                            "rate_limits": {"plan_type": "pro", "snapshots": []},
+                        }
+                    )
+                    + "\n"
+                )
+
+
+def _iso(epoch: float) -> str:
+    return dt.datetime.fromtimestamp(epoch, tz=dt.timezone.utc).isoformat()
+
+
+def test_earlier_periods_and_client_changes_come_from_the_journal(
+    tmp_path: Path,
+) -> None:
+    module = _load_module()
+    out_dir = tmp_path / "out"
+    journal = tmp_path / "journal.ndjson"
+    # j1 caches on its second request; j2 does the same a day later.
+    _write_journal(
+        journal,
+        {
+            "j1": [(DAY_1 + 3_600, 100_000, 0), (DAY_1 + 3_660, 103_000, 100_000)],
+            "j2": [(DAY_2 + 3_600, 200_000, 0), (DAY_2 + 3_660, 203_000, 200_000)],
+        },
+    )
+    snapshot = tmp_path / "pricing.json"
+    snapshot.write_text(json.dumps(PRICING), encoding="utf-8")
+
+    code = module.main(
+        [
+            "--log",
+            str(_log(tmp_path)),
+            "--out-dir",
+            str(out_dir),
+            "--time-zone",
+            "utc",
+            "--pricing-snapshot",
+            str(snapshot),
+            "--journal",
+            str(journal),
+            "--report",
+            "openai",
+            "--period",
+            f"day1={_iso(DAY_1)}={_iso(DAY_2)}",
+            "--period",
+            f"day2={_iso(DAY_2)}={_iso(DAY_2 + 86_400)}",
+            "--client-change",
+            f"{_iso(DAY_2)}=system prompt moved into the input",
+            "--client-change-min-requests",
+            "1",
+        ]
+    )
+
+    assert code == 0
+    periods = _read_csv(out_dir / "cache_periods.csv")
+    assert [row["period"] for row in periods] == ["day1", "day1", "day2", "day2"]
+    assert [row["key"] for row in periods] == ["all", "m", "all", "m"]
+    # The first request of each session is new input, the second adds 3k.
+    assert periods[0]["new_tokens"] == "103000"
+    assert periods[2]["new_tokens"] == "203000"
+    report = (out_dir / "openai_prompt_cache_report.md").read_text(encoding="utf-8")
+    assert "## Earlier periods (usage journal)" in report
+    assert "The usage journal reaches back to" in report
+    assert (
+        "| day1 | all | 2 | 203,000 | 100,000 | 103,000 | 103,000 | 0 | 100% |"
+        in report
+    )
+    assert (
+        "| day2 | m | 2 | 403,000 | 200,000 | 203,000 | 203,000 | 0 | 100% |" in report
+    )
+    assert "cached-token source of the rows: backend 4" in report
+    assert (
+        "2 of 2 multi-request sessions with at least 10,000 input tokens received "
+        "cached tokens at least once (m 2 of 2)" in report
+    )
+    change_day = dt.datetime.fromtimestamp(DAY_2, tz=dt.timezone.utc).date()
+    assert f"## Client-side change on {change_day.isoformat()}" in report
+    assert "system prompt moved into the input" in report
+    assert (
+        "Cached share of the input before → after the change: m 49 % → 50 %." in report
+    )
+    assert report.index("## Earlier periods") < report.index(
+        f"## Client-side change on {change_day.isoformat()}"
+    )
+    # The debug-log statistics document is unchanged in structure.
+    stats = (out_dir / "cache_stats.md").read_text(encoding="utf-8")
+    assert "## Client-side prefix stability (from the debug log)" in stats
+    assert f"earlier periods and client changes: `{journal}`" in stats
+
+
+def test_journal_can_be_disabled_and_periods_need_a_journal(tmp_path: Path) -> None:
+    module = _load_module()
+    out_dir = tmp_path / "out"
+
+    code = module.main(
+        [
+            "--log",
+            str(_log(tmp_path)),
+            "--out-dir",
+            str(out_dir),
+            "--time-zone",
+            "utc",
+            "--report",
+            "openai",
+            "--journal",
+            "none",
+            "--period",
+            "day1=2023-01-01=2023-01-02",
+        ]
+    )
+    assert code == 0
+    assert not (out_dir / "cache_periods.csv").exists()
+    report = (out_dir / "openai_prompt_cache_report.md").read_text(encoding="utf-8")
+    assert "## Earlier periods" not in report
+
+    assert (
+        module.main(
+            [
+                "--log",
+                str(_log(tmp_path)),
+                "--out-dir",
+                str(out_dir),
+                "--time-zone",
+                "utc",
+                "--journal",
+                str(tmp_path / "missing.ndjson"),
+                "--client-change",
+                "2023-11-15=no description check",
+                "--client-change-min-requests",
+                "1",
+            ]
+        )
+        == 2
+    )
+    with pytest.raises(SystemExit):
+        module.parse_client_change_args(["no-description"], dt.timezone.utc)

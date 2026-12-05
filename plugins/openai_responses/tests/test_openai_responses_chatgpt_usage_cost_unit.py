@@ -766,6 +766,34 @@ def test_reconstruct_and_report_scripts_produce_period_outputs(tmp_path: Path) -
     assert [row["event_id"] for row in day1] == ["ev00000", "ev00000", ""]
     assert all(row["plan_type"] == "pro" for row in day1)
 
+    # Each period also gets the prompt-cache accounting: the first request of
+    # the session is new input, the two re-sent requests are waste.
+    with (out_dir / "day1.cache_models.csv").open(newline="") as handle:
+        cache_models = list(csv.DictReader(handle))
+    assert [(row["key"], row["requests"]) for row in cache_models] == [("m1", "3")]
+    assert cache_models[0]["new_tokens"] == "100000"
+    assert cache_models[0]["waste_tokens"] == "200000"
+    assert (out_dir / "day1.cache_sessions.csv").exists()
+    assert (out_dir / "day1.cache_days.csv").exists()
+    assert (out_dir / "day1.cache_totals.csv").exists()
+    stats = (out_dir / "day1.cache_stats.md").read_text(encoding="utf-8")
+    assert stats.startswith(
+        "# Prompt-cache accounting — 2026-10-01 00:00 .. 2026-10-02 00:00"
+    )
+    assert "| all | 3 | 300,000 | 0 | 100,000 | 300,000 | 200,000 | 33% |" in stats
+    assert "## Data basis" in stats
+    assert "prefix stability is not verified by content" in stats
+    assert "cache TTL assumed for the estimated cache write: 30 minutes" in stats
+    # The whole-journal statistics document covers every record instead.
+    assert (
+        (out_dir / "cache_stats.md")
+        .read_text(encoding="utf-8")
+        .startswith(
+            "# Prompt-cache accounting — whole journal\n\n- source: the ChatGPT usage journal"
+        )
+    )
+    assert (out_dir / "cache_totals.csv").exists()
+
     assert (
         report.main(
             [

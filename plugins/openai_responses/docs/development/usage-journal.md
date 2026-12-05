@@ -230,7 +230,16 @@ pricing snapshot are options; defaults follow `resolve_usage_journal_path`
 and the checked-in snapshot) and writes `requests_all.csv` for the whole
 journal plus `<period>.requests.csv` per `--period name=from=to`. Boundaries
 accept `start`, `end`, `now`, anchor offsets such as `end-24h`, ISO dates
-(midnight in `--time-zone`) and offset-aware datetimes. The report script
+(midnight in `--time-zone`) and offset-aware datetimes. It also writes the
+prompt-cache accounting (see [Cache accounting](cost-estimation.md#cache-accounting-new-input-waste-efficiency))
+for the whole journal and per period: `cache_{sessions,models,days,totals}.csv`
+plus `cache_stats.md`, and `<period>.cache_*.csv` plus
+`<period>.cache_stats.md`. The journal's cached tokens are the backend's
+counter on every record, so earlier periods are comparable with the debug-log
+period; the rows are accounted over the whole journal before a period is cut,
+and the statistics document states that prefix stability is not verified for
+journal rows (no request content) and how many sizeable sessions per model
+received cached tokens at all. The report script
 re-runs the attribution for one period CSV and writes
 `<period>.percent_events.csv` (one row per observed drop),
 `<period>.percent_points.csv` (one row per 1% point, multi-point drops split

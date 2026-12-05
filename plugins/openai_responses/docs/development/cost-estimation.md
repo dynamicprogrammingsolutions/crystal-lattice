@@ -170,10 +170,21 @@ status bar `cache write:`, `waste:`, `cache eff:`).
 
 `scripts/reconstruct_chatgpt_api_equivalent_usage.py` derives the terms for
 every journal row (also for records written before the fields existed) and
-writes `cache_sessions.csv`, `cache_models.csv` and `cache_days.csv` (with
-the waste priced at the input instead of the cached rate);
-`scripts/cache_stats.py` does the same from the request debug log and renders
-markdown tables plus the OpenAI evidence report.
+writes `cache_sessions.csv`, `cache_models.csv`, `cache_days.csv`,
+`cache_totals.csv` and `cache_stats.md` for the whole journal and — prefixed
+with `<period>.` — for every `--period`; the rows are accounted over the whole
+journal before a period is cut, so sessions keep their baseline at the period
+boundary (the CSVs carry the waste priced at the input instead of the cached
+rate). `scripts/cache_stats.py` does the same from the request debug log and
+renders markdown tables plus the OpenAI evidence report; its `--period` adds
+earlier periods from the journal (the debug log only reaches back as far as
+it exists) and `--client-change` the six values for the 24 hours before and
+after a dated client-side change. Both scripts render through
+`cache_report.py` (`render_stats`, `render_openai_report`, `period_table`,
+`change_step_rows`), whose journal data-basis lines state that prefix
+stability is not verified for journal rows and count, per model, the
+multi-request sessions with at least 10k input that received cached tokens
+at least once.
 
 ### Estimator logic (fallback)
 

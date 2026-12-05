@@ -223,6 +223,32 @@ Status: Approved (2026-12-04) — executed.
   (stored derived value), `efficiency = new / uncached`; `cacheable_tokens`
   removed from metadata, journal, CSVs and docs; waste is never negative
   (the reset-with-cached case yields new = uncached, waste = 0).
+- Earlier periods from the usage journal (approved and implemented): the
+  journal carries the backend's `cached_tokens` on every record since
+  2026-09-19 (session ids 97–100 %), so the same accounting runs for any
+  window; prefix stability is not verified by content for those rows (no
+  debug log before Dec 2). Shared renderer
+  `openai_responses_plugins/cache_report.py` (six-value tables, how-to-read,
+  example, details, `render_stats`, `render_openai_report`, `period_table`,
+  `change_step_rows`, `journal_basis`, `parse_period_args`, `slugify`).
+  `reconstruct_chatgpt_api_equivalent_usage.py` writes
+  `<period>.cache_{sessions,models,days,totals}.csv` and
+  `<period>.cache_stats.md` per `--period` (rows accounted over the whole
+  journal, then cut) plus a whole-journal `cache_stats.md`;
+  `cache_stats.py --period NAME=FROM=TO` adds `cache_periods.csv` and the
+  "Earlier periods (usage journal)" section (per-model session coverage:
+  multi-request sessions with ≥10k input that received cached tokens at
+  least once), `--client-change DATETIME=DESCRIPTION` the six values for the
+  hours before/after a dated client change and the cached-share step.
+  Periods are the user's plan windows (`p2_window_0924_1024`, `p2_pro_200`,
+  `p3_plus_20`, `p4a_pre_fastmode`, `p4b_fastmode_config`, `p4c_post_fix`,
+  `last24h`) from `~/.crystal/usage-reports/tools/run_all.sh`, recovered
+  from this session's snapshots. Findings: gpt-5.6-sol 9 % efficiency in
+  9/24–10/24 (60 % cached), gpt-6.1-sol 7 %, gpt-6.2-sol/astra 8 % in
+  11/16–11/25; session coverage gpt-5.6-sol 181 of 184 vs gpt-6.2-sol 27 of
+  120; the Dec 2 change (developer message in the input instead of
+  `instructions`) moved gpt-6.1-sol's cached share 44 % → 66 %.
 - Commits so far: `dda46951` (accounting and reports), `f1f44df0` (TTL rule
-  and report layout); the six-value/derivation-order change is in the
-  working tree at the time of writing.
+  and report layout), `65d301d5` (waste derived from new tokens); the
+  earlier-period comparison is the commit that adds
+  `cache_report.py`.

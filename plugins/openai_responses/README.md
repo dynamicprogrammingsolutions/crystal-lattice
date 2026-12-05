@@ -461,14 +461,32 @@ that report the terms). The usage journal records `uncached_tokens`,
 
 `scripts/reconstruct_chatgpt_api_equivalent_usage.py` computes the same terms
 for every journal row (including records written before the fields existed)
-and writes `cache_sessions.csv`, `cache_models.csv` and `cache_days.csv` (the
-CSVs also carry the waste priced at the input instead of the cached rate).
+and writes `cache_sessions.csv`, `cache_models.csv`, `cache_days.csv`,
+`cache_totals.csv` and `cache_stats.md` for the whole journal, and the same
+files prefixed with `<period>.` for every `--period` (rows are accounted over
+the whole journal before the period is cut, so sessions keep their baseline
+at the period boundary). The CSVs also carry the waste priced at the input
+instead of the cached rate. The journal has the backend's cached-token counter
+on every record but no request content, so the statistics document states
+that prefix stability is not verified for these rows and lists, per model,
+how many sizeable multi-request sessions received cached tokens at all.
+
 `scripts/cache_stats.py` does the same from the request debug log and writes
-`cache_requests.csv`, the three tables, `cache_stats.md` and — with
+`cache_requests.csv`, the tables, `cache_stats.md` and — with
 `--report openai` — `openai_prompt_cache_report.md`, an evidence report with
-the prefix-stability facts from the log:
+the prefix-stability facts from the log. The debug log only reaches back as
+far as it exists: `--period NAME=FROM=TO` adds earlier periods from the usage
+journal (`cache_periods.csv` and an "Earlier periods" section with the same
+tables) and `--client-change DATETIME=DESCRIPTION` measures the step at the
+date of a dated client-side change (the six values for the 24 hours before
+and after, per model):
 
     python scripts/cache_stats.py --out-dir out/cache --since 2026-12-01 --report openai
+    python scripts/cache_stats.py --out-dir out/cache --report openai \
+        --period "p2_window_0924_1024=2026-09-24T00:00:00+02:00=2026-10-24T00:00:00+02:00" \
+        --client-change "2026-12-02T00:00:00+01:00=system prompt sent as a developer message in the input"
+
+Both scripts render through `openai_responses_plugins.cache_report`.
 
 ### Request debug log
 
