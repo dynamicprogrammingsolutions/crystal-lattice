@@ -449,10 +449,13 @@ Every response is accounted against the previous request of the same session
 The formulas always use the computed new tokens (`new_tokens`); only the
 displayed "cache write" falls back to them when the backend reports no write
 charge. `uncached = new tokens + waste`. The first request of a session, a
-model switch and an input shrink (compaction, history edits) reset the
-baseline: the uncached input counts as new tokens, nothing is waste, and
-cacheable is unknown. Time gaps never reset — an expired entry is still
-waste. The cost-tracking plugin's status bar shows the session totals
+model switch, an input shrink (compaction, history edits) and a gap longer
+than the cache TTL reset the baseline: the uncached input counts as new
+tokens, nothing is waste, and cacheable is unknown. The estimated cache write
+assumes the implicit cache's **30-minute TTL** — input last sent more than 30
+minutes earlier is new input again, not waste (items stamped before
+`usage_timestamp` existed never reset on time; both scripts take
+`--ttl-minutes` / `--cache-ttl-minutes`). The cost-tracking plugin's status bar shows the session totals
 `cache write:`, `waste:` and `cache eff:` (store-backed, only for providers
 that report the terms). The usage journal records `uncached_tokens`,
 `new_tokens`, `cacheable_tokens`, `waste_tokens` and `cache_efficiency` per

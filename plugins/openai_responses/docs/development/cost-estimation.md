@@ -149,10 +149,16 @@ input `I_{k-1}`:
 | backend write | backend `cache_write_tokens` | — | `usage_cache_write_tokens_formatted` | `cache_write_tokens` |
 
 `uncached = new tokens + waste`. A baseline reset — the first request of a
-session, a model switch, or an input shrink after compaction or a history
-edit — counts the whole uncached input as new tokens with no waste and no
-cacheable count; the next request starts from the new baseline. Time gaps
-never reset: an expired cache entry is still waste. The shared math lives in
+session, a model switch, an input shrink after compaction or a history edit,
+or a gap longer than the cache TTL — counts the whole uncached input as new
+tokens with no waste and no cacheable count; the next request starts from
+the new baseline. The estimated cache write assumes the implicit cache's
+30-minute TTL (`cache_accounting.DEFAULT_TTL_MINUTES`): input last sent more
+than 30 minutes earlier is new input again, not waste. The usage extension
+stamps `usage_timestamp` (UTC) on every response and measures the gap from
+the previous item's stamp — items without a stamp never reset on time. The
+reconstruction (`--cache-ttl-minutes`) and the debug-log stats
+(`--ttl-minutes`) default to 30 as well. The shared math lives in
 `cache_accounting.py` (`cache_accounting`, `annotate_sequence`, `summarize`).
 
 Session totals come from the cost-tracking store (`cache_session_write_tokens`

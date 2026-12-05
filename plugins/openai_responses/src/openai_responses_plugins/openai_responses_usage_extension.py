@@ -7,6 +7,7 @@ the non-streaming path can expose the same metadata fields as the streaming path
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent_core.types import ProviderExtensionPlugin
@@ -18,6 +19,7 @@ from .cache_accounting import (
     UNCACHED_TOKENS,
     WASTE_TOKENS,
     cache_accounting,
+    gap_seconds,
 )
 from .chatgpt_rate_limits import (
     load_rate_limits_state,
@@ -90,6 +92,7 @@ _PUBLIC_USAGE_METADATA_KEYS = (
     "usage_waste_tokens",
     "usage_cache_efficiency",
     "usage_cache_efficiency_formatted",
+    "usage_timestamp",
     "usage_model",
     "usage_estimated_cached_tokens",
     "usage_estimated_cached_tokens_formatted",
@@ -1133,6 +1136,7 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
         # baseline; see ``cache_accounting`` for the reset rules.
         previous_input_tokens: Optional[int] = None
         previous_model: Optional[str] = None
+        previous_timestamp: Optional[str] = None
         for item in reversed(base_native):
             if not isinstance(item, dict):
                 continue
@@ -1149,13 +1153,19 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                 previous_input_tokens = previous_input
                 model_prev = internal_prev.get("usage_model")
                 previous_model = model_prev if isinstance(model_prev, str) else None
+                stamp_prev = internal_prev.get("usage_timestamp")
+                previous_timestamp = stamp_prev if isinstance(stamp_prev, str) else None
                 break
+        # The stamp lets the next request apply the cache-TTL rule (items
+        # written before the stamp existed never reset on time).
+        usage_timestamp = datetime.now(timezone.utc).isoformat()
         accounting = cache_accounting(
             input_tokens=self._usage_input_tokens(usage),
             cached_tokens=effective_cached,
             previous_input_tokens=previous_input_tokens,
             previous_model=previous_model,
             model=model,
+            gap_seconds=gap_seconds(previous_timestamp, usage_timestamp),
         )
 
         output_tokens = usage.get("output_tokens")
@@ -1314,6 +1324,7 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
             ),
         }
 
+        extra_md["usage_timestamp"] = usage_timestamp
         if isinstance(model, str) and model:
             extra_md["usage_model"] = model
 

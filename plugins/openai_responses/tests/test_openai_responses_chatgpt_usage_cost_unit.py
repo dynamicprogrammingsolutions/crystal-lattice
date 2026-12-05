@@ -268,6 +268,36 @@ def test_small_requests_stay_ordinary_input_and_sessions_are_independent() -> No
     assert rows[1]["cached_tokens_corrected"] == 50_000
 
 
+def test_request_rows_apply_the_cache_ttl_rule() -> None:
+    rows = _rows(
+        [
+            _record(0, input_tokens=100_000, reported_cached=0),
+            _record(1, input_tokens=103_000, reported_cached=3_712),
+            _record(32, input_tokens=106_000, reported_cached=3_712),
+            _record(33, input_tokens=109_000, reported_cached=3_712),
+        ]
+    )
+
+    assert rows[1]["waste_tokens"] == 100_000 - 3_712
+    # 31 minutes after the previous request: the uncached input is new again.
+    assert rows[2]["waste_tokens"] == 0
+    assert rows[2]["new_tokens"] == 106_000 - 3_712
+    assert rows[2]["cacheable_tokens"] is None
+    assert rows[3]["cacheable_tokens"] == 106_000
+    assert rows[3]["waste_tokens"] == 106_000 - 3_712
+
+    # The gap correction (10 minutes) is independent of the TTL rule; with the
+    # rule disabled the 30-minute gap stays waste.
+    rows = _rows(
+        [
+            _record(0, input_tokens=100_000, reported_cached=0),
+            _record(32, input_tokens=106_000, reported_cached=3_712),
+        ],
+        cache_ttl_minutes=None,
+    )
+    assert rows[1]["waste_tokens"] == 100_000 - 3_712
+
+
 def test_request_rows_carry_cache_accounting_and_tables() -> None:
     rows = _rows(
         [

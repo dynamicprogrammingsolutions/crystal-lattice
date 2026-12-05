@@ -128,13 +128,28 @@ def test_accounting_reproduces_the_reference_patterns(tmp_path: Path) -> None:
     rows = module.account(module.build_entries(_log(tmp_path)))
     by_id = {row["debug_id"]: row for row in rows}
 
-    # -, -, a, ab, -: every miss re-processes the prefix an earlier request sent.
-    assert [by_id[f"s1-{i}"]["new_tokens"] for i in range(1, 6)] == [100] * 5
+    # -, -, a, ab, -: every miss re-processes the prefix an earlier request
+    # sent. The third request comes a day later (beyond the 30-minute TTL),
+    # so its whole uncached input is new input again.
+    assert [by_id[f"s1-{i}"]["new_tokens"] for i in range(1, 6)] == [
+        100,
+        100,
+        200,
+        100,
+        100,
+    ]
     assert [by_id[f"s1-{i}"]["waste_tokens"] for i in range(1, 6)] == [
         0,
         100,
+        0,
         100,
+        400,
+    ]
+    assert [by_id[f"s1-{i}"]["cacheable_tokens"] for i in range(1, 6)] == [
+        None,
         100,
+        None,
+        300,
         400,
     ]
     # 100 new tokens processed five times -> 20 % efficiency.
@@ -166,8 +181,8 @@ def test_main_writes_tables_and_reports(tmp_path: Path) -> None:
     assert set(requests[0]) == set(module.REQUEST_COLUMNS)
     sessions = _read_csv(out_dir / "cache_sessions.csv")
     by_key = {row["key"]: row for row in sessions}
-    assert by_key["s1"]["new_tokens"] == "500"
-    assert by_key["s1"]["waste_tokens"] == "700"
+    assert by_key["s1"]["new_tokens"] == "600"
+    assert by_key["s1"]["waste_tokens"] == "600"
     assert by_key["s2"]["cache_efficiency"] == "0.2"
     assert by_key["s2"]["amplification"] == "5.0"
     models = _read_csv(out_dir / "cache_models.csv")
@@ -213,10 +228,59 @@ def test_reporting_window_keeps_the_session_baseline(tmp_path: Path) -> None:
     assert code == 0
     requests = _read_csv(out_dir / "cache_requests.csv")
     assert [row["debug_id"] for row in requests] == ["s1-3", "s1-4", "s1-5"]
-    # The first in-window request still compares with its day-1 baseline.
-    assert requests[0]["cacheable_tokens"] == "200"
-    assert requests[0]["waste_tokens"] == "100"
-    assert requests[0]["new_tokens"] == "100"
+    # The day-2 request comes a day after its baseline (beyond the TTL): its
+    # whole uncached input is new input again, the next one re-compares.
+    assert requests[0]["cacheable_tokens"] == ""
+    assert requests[0]["waste_tokens"] == "0"
+    assert requests[0]["new_tokens"] == "200"
+    assert requests[1]["cacheable_tokens"] == "300"
+    assert requests[1]["waste_tokens"] == "100"
+
+
+def test_ttl_rule_counts_input_after_a_long_pause_as_cache_write(
+    tmp_path: Path,
+) -> None:
+    module = _load_module()
+    path = tmp_path / "requests.ndjson"
+    # 100k, then 103k two minutes later (waste), then 106k after a 45-minute
+    # pause (new input again), then 109k one minute after that (waste again).
+    _write_log(
+        path,
+        {
+            "s1": [
+                (DAY_1, 100_000, 0),
+                (DAY_1 + 120, 103_000, 3_712),
+                (DAY_1 + 120 + 45 * 60, 106_000, 3_712),
+                (DAY_1 + 120 + 45 * 60 + 60, 109_000, 3_712),
+            ]
+        },
+    )
+    entries = module.build_entries(path)
+
+    rows = module.account(entries, ttl_minutes=30)
+    assert [row["waste_tokens"] for row in rows] == [
+        0,
+        100_000 - 3_712,
+        0,
+        106_000 - 3_712,
+    ]
+    assert rows[2]["new_tokens"] == 106_000 - 3_712
+    assert rows[2]["cacheable_tokens"] is None
+    assert rows[3]["cacheable_tokens"] == 106_000
+
+    rows = module.account(entries, ttl_minutes=None)
+    assert rows[2]["waste_tokens"] == 103_000 - 3_712
+
+    out_dir = tmp_path / "out"
+    assert (
+        module.main(
+            ["--log", str(path), "--out-dir", str(out_dir), "--time-zone", "utc"]
+        )
+        == 0
+    )
+    stats = (out_dir / "cache_stats.md").read_text(encoding="utf-8")
+    assert "cache TTL assumed for the estimated cache write: 30 minutes" in stats
+    assert "| all | 4 | 418,000 | 11,136 | 3% | 406,864 | 208,288 | 198,576 |" in stats
 
 
 def test_records_without_backend_usage_are_skipped(tmp_path: Path) -> None:

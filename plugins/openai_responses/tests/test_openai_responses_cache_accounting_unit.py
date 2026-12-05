@@ -108,6 +108,99 @@ def test_interleaved_sessions_keep_their_own_baseline():
     assert [r[WASTE_TOKENS] for r in rows] == [0, 0, 0, 0]
 
 
+def _stamp(base, minutes: float):
+    return base + __import__("datetime").timedelta(minutes=minutes)
+
+
+def test_gap_longer_than_the_ttl_resets_the_baseline():
+    # 100k sent 40 minutes ago is new input again: cache write, not waste.
+    terms = cache_accounting.cache_accounting(
+        input_tokens=103_000,
+        cached_tokens=3_712,
+        previous_input_tokens=100_000,
+        gap_seconds=40 * 60,
+        ttl_minutes=30,
+    )
+    assert terms[NEW_TOKENS] == 103_000 - 3_712
+    assert terms[WASTE_TOKENS] == 0
+    assert terms[CACHEABLE_TOKENS] is None
+    assert terms[CACHE_EFFICIENCY] == 1.0
+
+    # Exactly at the TTL, inside it, and with the rule disabled: no reset.
+    for gap in (30 * 60, 29 * 60, None):
+        terms = cache_accounting.cache_accounting(
+            input_tokens=103_000,
+            cached_tokens=3_712,
+            previous_input_tokens=100_000,
+            gap_seconds=gap,
+            ttl_minutes=30,
+        )
+        assert terms[WASTE_TOKENS] == 100_000 - 3_712
+    terms = cache_accounting.cache_accounting(
+        input_tokens=103_000,
+        cached_tokens=3_712,
+        previous_input_tokens=100_000,
+        gap_seconds=40 * 60,
+        ttl_minutes=None,
+    )
+    assert terms[WASTE_TOKENS] == 100_000 - 3_712
+
+
+def test_annotate_sequence_measures_gaps_from_the_timestamp_field():
+    import datetime as dt
+
+    base = dt.datetime(2026, 12, 4, 8, 0, tzinfo=dt.timezone.utc)
+    entries = [
+        {
+            "session_id": "s",
+            "model": "m",
+            "input_tokens": 100_000,
+            "cached_tokens": 0,
+            "ts": base,
+        },
+        {
+            "session_id": "s",
+            "model": "m",
+            "input_tokens": 103_000,
+            "cached_tokens": 3_712,
+            "ts": _stamp(base, 5),
+        },
+        {
+            "session_id": "s",
+            "model": "m",
+            "input_tokens": 106_000,
+            "cached_tokens": 3_712,
+            "ts": _stamp(base, 5 + 45).isoformat(),
+        },
+        {
+            "session_id": "s",
+            "model": "m",
+            "input_tokens": 109_000,
+            "cached_tokens": 3_712,
+            "ts": (_stamp(base, 5 + 46)).timestamp(),
+        },
+    ]
+
+    rows = cache_accounting.annotate_sequence(entries, timestamp_field="ts")
+    assert rows[1][WASTE_TOKENS] == 100_000 - 3_712
+    # 45 minutes later: the whole uncached input is new, then the compact
+    # baseline applies again.
+    assert rows[2][WASTE_TOKENS] == 0
+    assert rows[2][NEW_TOKENS] == 106_000 - 3_712
+    assert rows[3][CACHEABLE_TOKENS] == 106_000
+    assert rows[3][WASTE_TOKENS] == 106_000 - 3_712
+
+    # Without a timestamp field the gap is unknown and nothing resets on time.
+    rows = cache_accounting.annotate_sequence(entries)
+    assert rows[2][WASTE_TOKENS] == 103_000 - 3_712
+
+    # Unusable timestamps never reset on time.
+    entries[2]["ts"] = "not a date"
+    rows = cache_accounting.annotate_sequence(entries, timestamp_field="ts")
+    assert rows[2][WASTE_TOKENS] == 103_000 - 3_712
+    assert cache_accounting.gap_seconds("garbage", entries[0]["ts"]) is None
+
+
 def test_missing_counts_yield_no_terms():
     terms = cache_accounting.cache_accounting(
         input_tokens=None, cached_tokens=0, previous_input_tokens=100

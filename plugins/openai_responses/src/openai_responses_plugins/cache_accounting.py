@@ -14,13 +14,20 @@ request of the same session with input ``I_{k-1}``:
   was genuinely new (``1.0`` when nothing was wasted).
 
 ``uncached = cache write + waste`` always holds. A baseline reset (the first
-request of a session, a model switch, or an input shrink after compaction or
-history editing) means the whole uncached input is new to the cache: cache
-write equals uncached, waste is ``0`` and cacheable is ``None``. Time gaps
-never reset — an expired cache entry is still waste.
+request of a session, a model switch, an input shrink after compaction or
+history editing, or a gap longer than the cache TTL) means the whole uncached
+input is new to the cache: cache write equals uncached, waste is ``0`` and
+cacheable is ``None``. The estimated cache write assumes the implicit
+cache's 30-minute TTL: input last sent more than 30 minutes earlier is new
+input again, not waste.
 """
 
+import datetime as dt
 from typing import Any, Callable, Dict, List, Optional, Sequence, TypeGuard, Union
+
+# Lifetime of an implicit prompt-cache entry; a request that arrives later
+# than this after the previous request of its session cannot have hit it.
+DEFAULT_TTL_MINUTES = 30.0
 
 UNCACHED_TOKENS = "uncached_tokens"
 NEW_TOKENS = "new_tokens"
@@ -50,6 +57,42 @@ def _is_int(value: Any) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _as_timestamp(value: Any) -> Optional[dt.datetime]:
+    """Return ``value`` as an aware UTC datetime or ``None``.
+
+    Accepts ``datetime`` objects (naive values are read as UTC), ISO 8601
+    strings and epoch seconds.
+    """
+
+    if isinstance(value, dt.datetime):
+        parsed = value
+    elif isinstance(value, str):
+        try:
+            parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            parsed = dt.datetime.fromtimestamp(float(value), tz=dt.timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+    else:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed
+
+
+def gap_seconds(previous_timestamp: Any, timestamp: Any) -> Optional[float]:
+    """Seconds between two timestamps, or ``None`` when either is unknown."""
+
+    start = _as_timestamp(previous_timestamp)
+    end = _as_timestamp(timestamp)
+    if start is None or end is None:
+        return None
+    return (end - start).total_seconds()
+
+
 def cache_accounting(
     *,
     input_tokens: Any,
@@ -57,13 +100,17 @@ def cache_accounting(
     previous_input_tokens: Any = None,
     previous_model: Any = None,
     model: Any = None,
+    gap_seconds: Any = None,
+    ttl_minutes: Optional[float] = DEFAULT_TTL_MINUTES,
 ) -> Dict[str, Optional[Union[int, float]]]:
     """Return the per-request accounting terms.
 
     ``uncached_tokens`` is ``None`` when the input or cached count is unknown.
     Without a usable baseline (no previous request of the session, a model
-    switch, or an input shrink) the uncached input counts as cache write and
-    nothing is waste; ``cacheable_tokens`` stays ``None``.
+    switch, an input shrink, or a ``gap_seconds`` longer than ``ttl_minutes``)
+    the uncached input counts as cache write and nothing is waste;
+    ``cacheable_tokens`` stays ``None``. ``ttl_minutes=None`` disables the
+    TTL rule; an unknown gap never resets.
     """
     result: Dict[str, Optional[Union[int, float]]] = {
         field: None for field in ACCOUNTING_FIELDS
@@ -81,6 +128,12 @@ def cache_accounting(
         or input_tokens < int(previous_input_tokens)
         or (
             model is not None and previous_model is not None and model != previous_model
+        )
+        or (
+            ttl_minutes is not None
+            and isinstance(gap_seconds, (int, float))
+            and not isinstance(gap_seconds, bool)
+            and float(gap_seconds) > float(ttl_minutes) * 60.0
         )
     )
     new_tokens: int = uncached
@@ -109,6 +162,8 @@ def annotate_sequence(
     *,
     input_field: str = "input_tokens",
     cached_field: str = "cached_tokens",
+    timestamp_field: Optional[str] = None,
+    ttl_minutes: Optional[float] = DEFAULT_TTL_MINUTES,
 ) -> List[Any]:
     """Return new entry dicts carrying the accounting terms, in order.
 
@@ -116,7 +171,10 @@ def annotate_sequence(
     input / cached token fields (``input_tokens`` and ``cached_tokens`` by
     default). The previous entry of the same session is the baseline;
     sessions may interleave. Entries without a session id never get a
-    baseline.
+    baseline. With ``timestamp_field`` the gap to the previous entry of the
+    session is measured and a gap longer than ``ttl_minutes`` (default 30)
+    resets the baseline; entries without a usable timestamp never reset on
+    time.
     """
     previous: Dict[Any, Dict[str, Any]] = {}
     annotated: List[Any] = []
@@ -132,6 +190,12 @@ def annotate_sequence(
             previous_input_tokens=prev.get(input_field) if prev else None,
             previous_model=prev.get("model") if prev else None,
             model=entry.get("model"),
+            gap_seconds=(
+                gap_seconds(prev.get(timestamp_field), entry.get(timestamp_field))
+                if prev and timestamp_field
+                else None
+            ),
+            ttl_minutes=ttl_minutes,
         )
         annotated.append({**entry, **terms})
         if session_id is not None and _is_int(entry.get(input_field)):

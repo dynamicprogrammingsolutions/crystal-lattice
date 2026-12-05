@@ -100,6 +100,8 @@ def build_entries(
             {
                 "debug_id": row.get("debug_id"),
                 "timestamp": timestamp,
+                "timestamp_utc": cost.format_utc(timestamp),
+                "timestamp_local": cost.to_local(timestamp, tz),
                 "session_id": row.get("session_id"),
                 "model": model,
                 "input_tokens": input_tokens,
@@ -150,10 +152,21 @@ def price_entries(
     return priced
 
 
-def account(entries: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Annotate chronological entries with the accounting terms and waste cost."""
+def account(
+    entries: Sequence[Dict[str, Any]],
+    *,
+    ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
+) -> List[Dict[str, Any]]:
+    """Annotate chronological entries with the accounting terms and waste cost.
 
-    rows = cache_accounting.annotate_sequence(entries)
+    A request more than ``ttl_minutes`` after the previous request of its
+    session counts its whole uncached input as cache write (the cache entry
+    is presumed expired); ``None`` disables the rule.
+    """
+
+    rows = cache_accounting.annotate_sequence(
+        entries, timestamp_field="timestamp", ttl_minutes=ttl_minutes
+    )
     return [{**row, "waste_cost": cost.waste_cost(row)} for row in rows]
 
 
@@ -317,8 +330,15 @@ def render_markdown(
     return "\n".join(sections)
 
 
-def example_session_table(rows: Sequence[Dict[str, Any]], *, tz: dt.tzinfo) -> str:
-    """Per-request terms of the session with the most waste (times in ``tz``)."""
+def example_session_table(
+    rows: Sequence[Dict[str, Any]], *, tz: dt.tzinfo, limit: int
+) -> str:
+    """The first ``limit`` requests of the session with the most waste.
+
+    Times are in ``tz``; ``gap`` is the minutes since the previous request of
+    the session. The complete sequence of every session is in
+    ``cache_requests.csv``.
+    """
 
     by_session: Dict[Any, List[Dict[str, Any]]] = {}
     for row in rows:
@@ -332,32 +352,43 @@ def example_session_table(rows: Sequence[Dict[str, Any]], *, tz: dt.tzinfo) -> s
     header = (
         "#",
         "time",
-        "model",
+        "gap",
         "input",
         "cached",
-        "uncached",
         "cache write",
         "waste",
-        "eff",
-        "prefix",
     )
     body = []
+    previous_timestamp: Optional[dt.datetime] = None
+    shown = 0
     for index, row in enumerate(session_rows, start=1):
+        timestamp = row["timestamp"]
+        gap = (
+            f"{(timestamp - previous_timestamp).total_seconds() / 60:.0f}m"
+            if previous_timestamp is not None
+            else "-"
+        )
+        previous_timestamp = timestamp
+        if shown >= limit:
+            continue
+        shown += 1
         body.append(
             (
                 str(index),
-                row["timestamp"].astimezone(tz).strftime("%H:%M:%S"),
-                str(row["model"]),
+                timestamp.astimezone(tz).strftime("%m-%d %H:%M:%S"),
+                gap,
                 _int(row["input_tokens"]),
                 _int(row["cached_tokens"]),
-                _int(row["uncached_tokens"]),
                 _int(row["new_tokens"]),
                 _int(row["waste_tokens"]),
-                _percent(row.get("cache_efficiency")),
-                str(row.get("prefix_kind") or ""),
             )
         )
-    return f"Session `{session_id}`:\n\n" + _table(header, body)
+    if len(session_rows) > limit:
+        body.append((f"… ({len(session_rows) - limit} more)", "", "", "", "", "", ""))
+    return (
+        f"Session `{str(session_id)[:8]}` ({session_rows[0]['model']}, "
+        f"{len(session_rows)} requests):\n\n" + _table(header, body)
+    )
 
 
 def render_openai_report(
@@ -366,8 +397,9 @@ def render_openai_report(
     rows: Sequence[Dict[str, Any]],
     *,
     meta: Sequence[str],
-    top_sessions: int = 15,
     tz: dt.tzinfo = dt.timezone.utc,
+    example_rows: int = 20,
+    ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
 ) -> str:
     totals = tables["totals"][0]
     sections = ["# Prompt cache misses on the Codex ChatGPT backend", ""]
@@ -408,19 +440,31 @@ def render_openai_report(
         + "."
     )
     sections.append("")
-    sections.append("## Terms")
+    reset_note = (
+        "The first request of a session counts all of its uncached input as "
+        "cache write."
+    )
+    if ttl_minutes is not None:
+        reset_note += (
+            " So does any request more than "
+            f"{ttl_minutes:g} minutes after the previous request of its session: "
+            "the earlier input is new input again once the cache entry has "
+            "expired."
+        )
+    sections.append("## How to read the tables")
     sections.append("")
     sections.append(
-        "- **cached**: input tokens the backend served from the prompt cache.\n"
-        "- **uncached**: input tokens processed at the full input price.\n"
-        "- **cache write**: the backend-reported write charge where the backend "
-        "reports one, otherwise the tokens the request added compared with the "
-        "previous request of the session (the first request of a session counts all "
-        "of its uncached input as new).\n"
-        "- **waste**: uncached tokens that the same session had already sent "
-        "(previous input minus cached).\n"
-        "- **efficiency**: cache write / uncached; **amplification**: its inverse.\n"
-        "- **waste cost**: waste tokens priced at the input instead of the cached rate."
+        "Each request is compared with the previous request of the same session. "
+        "**Cached** is what the backend served from the prompt cache and "
+        "**uncached** the rest of the input, processed at the full input price. "
+        "Uncached processing splits into **cache write** — the tokens this request "
+        "added, which a working cache processes exactly once — and **waste**: "
+        "tokens the same session had already sent in an earlier request with an "
+        "identical prefix, processed again because the cached prefix was not "
+        "found. **Eff** is cache write over uncached (100 % means nothing was "
+        "re-processed) and **ampl.** its inverse, how many times each new token "
+        "was processed. **Waste cost** prices the waste at the input instead of "
+        "the cached rate. " + reset_note
     )
     sections.append("")
     sections.append("## Per model")
@@ -431,14 +475,9 @@ def render_openai_report(
     sections.append("")
     sections.append(accounting_table(tables["by_day"], key_label="day"))
     sections.append("")
-    sections.append(f"## Sessions with the most waste (top {top_sessions})")
+    sections.append(f"## Example: the first {example_rows} requests of one session")
     sections.append("")
-    sessions = sorted(tables["by_session"], key=lambda e: -e["waste_tokens"])
-    sections.append(accounting_table(sessions[:top_sessions], key_label="session"))
-    sections.append("")
-    sections.append("## Example: the request sequence of one session")
-    sections.append("")
-    sections.append(example_session_table(rows, tz=tz))
+    sections.append(example_session_table(rows, tz=tz, limit=example_rows))
     sections.append("")
     sections.append("## Ask")
     sections.append("")
@@ -510,10 +549,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also write an evidence report (openai_prompt_cache_report.md).",
     )
     parser.add_argument(
-        "--top-sessions",
+        "--ttl-minutes",
+        type=float,
+        default=cache_accounting.DEFAULT_TTL_MINUTES,
+        help="Prompt-cache lifetime assumed by the estimated cache write: a request "
+        "more than this after the previous request of its session counts as new "
+        "input (default: 30).",
+    )
+    parser.add_argument(
+        "--example-rows",
         type=int,
-        default=15,
-        help="Sessions listed in the evidence report (default: 15).",
+        default=20,
+        help="Requests listed in the evidence report's example section (default: 20).",
     )
     return parser
 
@@ -531,9 +578,10 @@ def write_outputs(
     tz: dt.tzinfo,
     log_path: Path,
     report: Optional[str],
-    top_sessions: int,
+    example_rows: int,
     since: Optional[dt.date],
     until: Optional[dt.date],
+    ttl_minutes: Optional[float] = cache_accounting.DEFAULT_TTL_MINUTES,
 ) -> Dict[str, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     tables = cost.cache_tables(rows, tz)
@@ -556,10 +604,16 @@ def write_outputs(
         cost.write_csv(out_dir / file_name, TABLE_COLUMNS, tables[name])
         outputs[name] = out_dir / file_name
 
+    ttl_note = (
+        f"{ttl_minutes:g} minutes"
+        if ttl_minutes is not None
+        else "disabled (no TTL rule)"
+    )
     meta = [
         f"source: `{log_path}`",
         f"period: {period}",
         f"time zone: {tz}",
+        f"cache TTL assumed for the estimated cache write: {ttl_note}",
     ]
     markdown = render_markdown(
         tables, evidence, title="Prompt-cache accounting", meta=meta
@@ -575,8 +629,9 @@ def write_outputs(
                 evidence,
                 rows,
                 meta=meta,
-                top_sessions=top_sessions,
                 tz=tz,
+                example_rows=example_rows,
+                ttl_minutes=ttl_minutes,
             )
             + "\n",
             encoding="utf-8",
@@ -601,7 +656,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Account over the whole log first so sessions that started before the
     # window keep their baseline, then cut the reporting window.
     rows = filter_window(
-        account(price_entries(entries, snapshot, service_tier=args.service_tier)),
+        account(
+            price_entries(entries, snapshot, service_tier=args.service_tier),
+            ttl_minutes=args.ttl_minutes,
+        ),
         since=since,
         until=until,
     )
@@ -614,9 +672,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         tz=tz,
         log_path=log_path,
         report=args.report,
-        top_sessions=args.top_sessions,
+        example_rows=args.example_rows,
         since=since,
         until=until,
+        ttl_minutes=args.ttl_minutes,
     )
     totals = cache_accounting.summarize(rows)[0]
     print(

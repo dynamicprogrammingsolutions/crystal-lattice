@@ -1462,6 +1462,51 @@ def test_usage_metadata_prefers_the_backend_cache_write_for_display() -> None:
     assert md["usage_cache_efficiency"] == 3_000 / 99_288
 
 
+def test_usage_metadata_applies_the_cache_ttl_rule(tmp_path) -> None:
+    ext = OpenAIResponsesUsageExtension()
+    import datetime as dt
+
+    stale = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=45)).isoformat()
+    previous = _assistant_usage_item(
+        "a1", input_tokens=100_000, response_id="resp_prev"
+    )
+    previous["_metadata"]["usage_timestamp"] = stale
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("a2", response_id="resp_2")
+    ]
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {
+                "id": "resp_2",
+                "usage": {
+                    "input_tokens": 103_000,
+                    "input_tokens_details": {"cached_tokens": 3_712},
+                    "output_tokens": 20,
+                },
+            },
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[_user_item("u1"), previous, _user_item("u2"), *final_messages],
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+                "chatgpt_usage_journal_path": str(tmp_path / "journal.ndjson"),
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    assert "usage_timestamp" in md
+    # The 100k prefix was last sent 45 minutes ago: new input, not waste.
+    assert md["usage_new_tokens"] == 103_000 - 3_712
+    assert md["usage_waste_tokens"] == 0
+    assert "usage_cacheable_tokens" not in md
+    assert md["usage_cache_efficiency"] == 1.0
+
+
 def test_usage_metadata_first_request_counts_uncached_as_cache_write() -> None:
     ext = OpenAIResponsesUsageExtension()
 

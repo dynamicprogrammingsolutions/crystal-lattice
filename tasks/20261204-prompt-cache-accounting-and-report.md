@@ -196,3 +196,25 @@ Status: Approved (2026-12-04) — executed.
   user's review; the running app must be restarted to load the new extension
   code (journal fields and footer/status bar appear only afterwards; the
   reconstruction script covers historical journal rows regardless).
+- Committed as `dda46951` (Add prompt-cache accounting and reports).
+
+## Post-completion follow-up
+
+- 30-minute TTL rule for the estimated cache write (approved 2026-12-04,
+  implemented): `cache_accounting.cache_accounting(gap_seconds=,
+  ttl_minutes=30)` and `annotate_sequence(timestamp_field=, ttl_minutes=)`
+  reset the baseline when the gap exceeds the TTL (`None` disables; unknown
+  timestamps never reset). Wired through `build_request_rows(cache_ttl_minutes=)`
+  / `--cache-ttl-minutes`, `cache_stats.py --ttl-minutes`, and the usage
+  extension (new `usage_timestamp` stamp, gap from the previous item's
+  stamp). Effect on the recorded data: Dec 4 debug log waste 72.7M → 70.1M,
+  cache write 3.8M → 6.4M, efficiency 5 % → 8 % (amplification 20× → 12×);
+  whole debug log 129.1M → 124.7M waste, 6 % → 9 %; journal gpt-5.6-sol
+  2.72B → 2.58B waste. Tests: TTL at/over the limit, disabled, datetime /
+  ISO / epoch / unusable timestamps, interleaved sessions, CLI default.
+- Report layout (requested after the commit, implemented): per-session data
+  removed from the OpenAI report; the example lists the first
+  `--example-rows` (default 20) requests of the session with the most waste
+  (time, gap, input, cached, cache write, waste); the term list was replaced
+  by a "How to read the tables" paragraph that also states the TTL rule;
+  `cache_requests.csv` carries `timestamp_utc` / `timestamp_local`.

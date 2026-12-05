@@ -134,6 +134,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum input tokens for the cache-write model to apply (default: 1024).",
     )
     parser.add_argument(
+        "--cache-ttl-minutes",
+        type=float,
+        default=30.0,
+        help="Prompt-cache lifetime assumed by the cache accounting: a request more "
+        "than this after the previous request of its session counts as new input "
+        "(default: 30).",
+    )
+    parser.add_argument(
         "--window-reset-threshold",
         type=float,
         default=10.0,
@@ -197,6 +205,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cache_write_min_tokens=args.cache_write_min_tokens,
         service_tier=args.service_tier,
         window_reset_threshold=args.window_reset_threshold,
+        cache_ttl_minutes=args.cache_ttl_minutes,
     )
     journal_start = rows[0]["timestamp"]
     journal_end = rows[-1]["timestamp"] + dt.timedelta(seconds=1)

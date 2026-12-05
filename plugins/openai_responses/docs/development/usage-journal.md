@@ -96,7 +96,9 @@ fields compare the request with the previous request of the same session:
 the request added (the displayed "cache write" when the backend reports no
 write charge), `cacheable_tokens` the previous input,
 `waste_tokens` the previously sent tokens that were re-sent uncached and
-`cache_efficiency` the ratio `new_tokens / uncached_tokens` (see
+`cache_efficiency` the ratio `new_tokens / uncached_tokens`, assuming the
+30-minute cache TTL (a request more than 30 minutes after the previous one
+counts its whole uncached input as new tokens; see
 [Cost estimation](cost-estimation.md#cache-accounting-write-waste-efficiency)).
 `cacheable_tokens` is omitted when the baseline was reset (first request of a
 session, model switch, input shrink); records written before the fields

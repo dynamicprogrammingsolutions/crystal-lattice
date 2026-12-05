@@ -57,6 +57,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tupl
 
 from .cache_accounting import (
     ACCOUNTING_FIELDS,
+    DEFAULT_TTL_MINUTES,
     WASTE_TOKENS,
     annotate_sequence,
     summarize,
@@ -442,8 +443,13 @@ def build_request_rows(
     cache_write_min_tokens: int = 1024,
     service_tier: str = "standard",
     window_reset_threshold: float = 10.0,
+    cache_ttl_minutes: Optional[float] = DEFAULT_TTL_MINUTES,
 ) -> List[Dict[str, Any]]:
-    """Build chronological per-request rows with corrected cost and percent levels."""
+    """Build chronological per-request rows with corrected cost and percent levels.
+
+    ``cache_ttl_minutes`` is the prompt-cache lifetime assumed by the
+    cache-accounting terms (``None`` disables the TTL rule).
+    """
     if cache_write_model not in CACHE_WRITE_MODELS:
         raise ValueError(
             f"cache_write_model must be one of {CACHE_WRITE_MODELS}, got {cache_write_model!r}"
@@ -636,8 +642,14 @@ def build_request_rows(
         )
     # Prompt-cache accounting (uncached / cache write / cacheable / waste /
     # efficiency) against the previous request of the same session, using the
-    # corrected cached count that also drives the cost model.
-    return annotate_sequence(rows, cached_field="cached_tokens_corrected")
+    # corrected cached count that also drives the cost model. A request more
+    # than ``cache_ttl_minutes`` after the previous one counts as new input.
+    return annotate_sequence(
+        rows,
+        cached_field="cached_tokens_corrected",
+        timestamp_field="timestamp",
+        ttl_minutes=cache_ttl_minutes,
+    )
 
 
 def _fmt_number(value: Optional[float]) -> str:
