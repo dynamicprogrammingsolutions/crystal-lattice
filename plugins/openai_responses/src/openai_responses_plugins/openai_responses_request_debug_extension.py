@@ -512,6 +512,7 @@ class OpenAIResponsesRequestDebugExtension(ProviderExtensionPlugin):
             "session_id": session_id,
             "response_id": response_id,
             "model": config.get("model"),
+            "transport": request.get("transport", "http"),
             "attempts": 1 + len(retries),
             "usage": {
                 "input_tokens": input_tokens,

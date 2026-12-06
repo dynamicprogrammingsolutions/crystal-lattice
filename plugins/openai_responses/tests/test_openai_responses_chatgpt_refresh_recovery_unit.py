@@ -113,6 +113,8 @@ def _chatgpt_state(credentials_path: Path) -> dict[str, Any]:
         "config": {
             "model": "gpt-5-mini",
             "auth_mode": "chatgpt",
+            # These tests exercise the HTTP streaming path (401 recovery).
+            "provider_transport": "sdk",
             "_openai_responses_effective_auth_mode": "chatgpt",
             "chatgpt_access_token": "old-access",
             "chatgpt_token_type": "Bearer",
