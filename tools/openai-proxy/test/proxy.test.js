@@ -19,6 +19,8 @@ test("parses backward-compatible positional arguments and hide flag", () => {
     hideHeaders: false,
     requireApiKeyEnv: null,
     delayMs: 0,
+    tlsCert: null,
+    tlsKey: null,
     configPath: null,
   });
   assert.deepEqual(
@@ -31,6 +33,8 @@ test("parses backward-compatible positional arguments and hide flag", () => {
       hideHeaders: true,
       requireApiKeyEnv: null,
       delayMs: 0,
+      tlsCert: null,
+      tlsKey: null,
       configPath: null,
     },
   );
@@ -52,6 +56,8 @@ test("parses backward-compatible positional arguments and hide flag", () => {
       hideHeaders: false,
       requireApiKeyEnv: "CRYSTAL_PROXY_API_KEY",
       delayMs: 75,
+      tlsCert: null,
+      tlsKey: null,
       configPath: null,
     },
   );
@@ -553,4 +559,38 @@ test("configured Responses proxy restricts endpoints, replaces auth, charges usa
     }
     await close(target);
   }
+});
+
+test("parses a TLS certificate pair", () => {
+  assert.deepEqual(
+    parseProxyArgs([
+      "https://example.test",
+      "3001",
+      "/v1",
+      "--tls-cert",
+      "/tmp/cert.pem",
+      "--tls-key",
+      "/tmp/key.pem",
+    ]),
+    {
+      help: false,
+      endpoint: "https://example.test",
+      port: 3001,
+      basePath: "/v1",
+      hideHeaders: false,
+      requireApiKeyEnv: null,
+      delayMs: 0,
+      tlsCert: "/tmp/cert.pem",
+      tlsKey: "/tmp/key.pem",
+      configPath: null,
+    },
+  );
+  assert.throws(
+    () => parseProxyArgs(["https://example.test", "3001", "--tls-cert", "/tmp/cert.pem"]),
+    /--tls-cert and --tls-key must be given together/,
+  );
+  assert.throws(
+    () => parseProxyArgs(["https://example.test", "3001", "--tls-key"]),
+    /--tls-key requires a file path/,
+  );
 });

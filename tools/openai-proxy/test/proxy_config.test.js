@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
+const { parseProxyArgs } = require("../proxy_args");
 const { loadProxyConfiguration } = require("../proxy_config");
 
 test("loads configured values and secrets from named environment variables", () => {
@@ -77,6 +78,8 @@ test("loads configured values and secrets from named environment variables", () 
   assert.equal(config.logBodies, true);
   assert.equal(config.longTextThreshold, 321);
   assert.equal(config.delayMs, 17);
+  assert.equal(config.tlsCert, null);
+  assert.equal(config.tlsKey, null);
   assert.equal(config.incomingApiKey, "client-secret");
   assert.equal(config.upstreamApiKey, "upstream-secret");
   assert.deepEqual(config.allowedModels, ["model-a"]);
@@ -110,5 +113,26 @@ test("configured secrets must be supplied through named environment variables", 
   assert.throws(
     () => loadProxyConfiguration({ help: false, configPath }, {}),
     /upstream API key environment variable MISSING_UPSTREAM_KEY is not set/,
+  );
+});
+test("resolves a configured TLS pair relative to the configuration file", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "openai-proxy-tls-"));
+  const configPath = path.join(root, "tls.json");
+  const payload = {
+    listen: { port: 4322, tls: { cert: "certs/cert.pem", key: "certs/key.pem" } },
+    upstream: { base_url: "https://api.example.test/v1" },
+  };
+  fs.writeFileSync(configPath, JSON.stringify(payload));
+  const args = parseProxyArgs(["--config", configPath]);
+  const config = loadProxyConfiguration(args, {});
+  assert.equal(config.tlsCert, path.join(root, "certs", "cert.pem"));
+  assert.equal(config.tlsKey, path.join(root, "certs", "key.pem"));
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({ ...payload, listen: { port: 4322, tls: { cert: "certs/cert.pem" } } }),
+  );
+  assert.throws(
+    () => loadProxyConfiguration(parseProxyArgs(["--config", configPath]), {}),
+    /listen.tls.cert and listen.tls.key must be given together/,
   );
 });

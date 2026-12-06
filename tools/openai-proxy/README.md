@@ -24,7 +24,24 @@ and optional authentication, delay, and logging flags:
 
 ```text
 node tools/openai-proxy/proxy.js <endpoint> <port> [base-path] \
-  [--hide-headers] [--require-api-key-env NAME] [--delay-ms N]
+  [--hide-headers] [--require-api-key-env NAME] [--delay-ms N] \
+  [--tls-cert FILE --tls-key FILE]
+```
+
+`--tls-cert`/`--tls-key` (or `listen.tls.cert`/`listen.tls.key` in a
+`--config` file, resolved relative to it) serve HTTPS instead of HTTP, for
+clients that only accept an HTTPS origin. The client has to trust the
+certificate; Codex, for example, adds a CA bundle given in
+`CODEX_CA_CERTIFICATE` to its native roots:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+  -keyout /tmp/localhost-key.pem -out /tmp/localhost.pem
+node tools/openai-proxy/proxy.js https://chatgpt.com/backend-api 4443 /backend-api \
+  --tls-cert /tmp/localhost.pem --tls-key /tmp/localhost-key.pem
+CODEX_CA_CERTIFICATE=/tmp/localhost.pem codex exec \
+  -c chatgpt_base_url=https://localhost:4443/backend-api/ "…"
 ```
 
 OpenAI-compatible example:
