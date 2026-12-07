@@ -170,6 +170,7 @@ def approve_device(base, verification, code, username, password):
         page.goto(base + "/if/flow/default-authentication-flow/?next=/if/user/")
         sign_in(page, username, password)
         page.wait_for_url(lambda url: urlsplit(url).path.startswith("/if/user/"))
+        page.wait_for_load_state("networkidle")
         page.goto(verification)
         code_input = page.locator("input[name=code]")
         finished = page.locator("ak-flow-provider-oauth2-code-finish")

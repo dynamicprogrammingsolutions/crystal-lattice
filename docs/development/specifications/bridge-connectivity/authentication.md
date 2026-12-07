@@ -59,6 +59,15 @@ The initial hosted access-token lifetime defaults to ten minutes. Long-lived
 channels close or reauthenticate no later than token expiry. Immediate
 introspection is deferred.
 
+The server's saved account login outlives an individual access token while its
+refresh grant remains authorized. Credential access and explicit status reads
+renew expiring tokens, retain rotated refresh credentials, and serialize renewal
+with logout. Temporary identity-provider failure retains saved credentials and
+permits use of an unexpired access token. After expiry, that condition reports
+temporary unavailability; rejection of the refresh grant requires sign-in.
+Successful renewal allows the registered-server adapter to reconnect using a
+current token without user interaction.
+
 ## Server registration and discovery
 
 OIDC server channel join verifies the account token and stores its normalized

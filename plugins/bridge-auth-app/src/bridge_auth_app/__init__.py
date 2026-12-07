@@ -27,6 +27,12 @@ _DEFAULT_TIMEOUT_SECONDS = 20.0
 _DEFAULT_REFRESH_MARGIN_SECONDS = 60
 
 
+class BridgeAuthRequestError(RuntimeError):
+    def __init__(self, code: str) -> None:
+        self.code = code
+        super().__init__(f"bridge_auth_{code}")
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -85,8 +91,24 @@ def _request_json(
                 error = payload.get("error")
         except Exception:
             pass
-        classification = error if isinstance(error, str) and error else "http_error"
-        raise RuntimeError(f"bridge_auth_{classification}")
+        classification = (
+            (
+                error
+                if error
+                in {
+                    "invalid_grant",
+                    "invalid_token",
+                    "access_denied",
+                    "invalid_client",
+                    "temporarily_unavailable",
+                    "server_error",
+                }
+                else "http_error"
+            )
+            if isinstance(error, str)
+            else "http_error"
+        )
+        raise BridgeAuthRequestError(classification)
     payload = response.json()
     if not isinstance(payload, dict):
         raise RuntimeError("bridge_auth_invalid_response")
@@ -303,14 +325,13 @@ class BridgeAuthAppPlugin:
         elif action_id == "cancel_login":
             status = self._cancel(state)
         elif action_id == "refresh":
-            token = self._current_access_token(state, force_refresh=True)
-            status = self._credential_status(state["_store"].read())
-            if token is None:
-                status = {"state": "failed", "error": "reauthentication_required"}
+            status = self._saved_status(state, force_refresh=True)
         elif action_id == "logout":
-            state["_store"].delete()
-            state["_attempt"] = None
-            status = {"state": "logged_out", "login_id": None, "error": None}
+            with self._lock:
+                state["_store"].delete()
+                state["_attempt"] = None
+                state.pop("_refresh_error", None)
+                status = {"state": "logged_out", "login_id": None, "error": None}
         else:
             raise KeyError(f"Unknown bridge auth action {action_id!r}")
         state["_last_status"] = status
@@ -380,7 +401,7 @@ class BridgeAuthAppPlugin:
         with self._lock:
             attempt = state.get("_attempt")
             if not isinstance(attempt, dict) or attempt.get("state") != "pending":
-                return self._credential_status(state["_store"].read())
+                return self._saved_status(state)
             now = _utcnow()
             if now >= attempt["expires_at"]:
                 attempt["state"] = "expired"
@@ -445,10 +466,17 @@ class BridgeAuthAppPlugin:
             expires_at = _parse_time(credential.get("expires_at"))
             if expires_at is None:
                 return None
+            obtained_at = _parse_time(credential.get("obtained_at"))
+            margin: float = _DEFAULT_REFRESH_MARGIN_SECONDS
+            if obtained_at is not None:
+                margin = min(
+                    margin, max(1, (expires_at - obtained_at).total_seconds() / 5)
+                )
             refresh_needed = force_refresh or expires_at <= _utcnow() + timedelta(
-                seconds=_DEFAULT_REFRESH_MARGIN_SECONDS
+                seconds=margin
             )
             if not refresh_needed:
+                state.pop("_refresh_error", None)
                 token = credential.get("access_token")
                 return token if isinstance(token, str) and token else None
             refresh_token = credential.get("refresh_token")
@@ -478,10 +506,37 @@ class BridgeAuthAppPlugin:
                     },
                     previous=credential,
                 )
-            except Exception:
+            except Exception as error:
+                denied = isinstance(error, BridgeAuthRequestError) and error.code in {
+                    "invalid_grant",
+                    "invalid_token",
+                    "access_denied",
+                }
+                state["_refresh_error"] = (
+                    "reauthentication_required"
+                    if denied
+                    else "identity_provider_unavailable"
+                )
+                if not denied and expires_at > _utcnow():
+                    token = credential.get("access_token")
+                    return token if isinstance(token, str) and token else None
                 return None
             store.write(refreshed)
+            state.pop("_refresh_error", None)
             return refreshed["access_token"]
+
+    def _saved_status(
+        self, state: dict[str, Any], *, force_refresh: bool = False
+    ) -> dict[str, Any]:
+        with self._lock:
+            token = self._current_access_token(state, force_refresh=force_refresh)
+            status = self._credential_status(state["_store"].read())
+            error = state.get("_refresh_error")
+            if token is None and error == "identity_provider_unavailable":
+                return {**status, "state": "temporarily_unavailable", "error": error}
+            if token is None and error == "reauthentication_required":
+                return {**status, "state": "expired", "error": error}
+            return status
 
     def _credential_from_token_response(
         self,
@@ -605,6 +660,13 @@ class BridgeAuthAppPlugin:
             title = "Bridge logout complete"
             body = "The saved bridge account credential was removed."
             variant = "success"
+        elif state == "temporarily_unavailable":
+            title = "Bridge login temporarily unavailable"
+            body = (
+                "The identity provider could not be reached. Your saved login "
+                "is retained; try again when the service is available."
+            )
+            variant = "warning"
         else:
             title = "Bridge login"
             body = f"Bridge login state: {state or 'unknown'}."
