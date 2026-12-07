@@ -4,6 +4,10 @@ This is the React Native mobile client for Crystal Lattice. It connects to the C
 
 ## Features
 
+- **Account login:** Home's top-right account menu works before connecting to
+  a server. Configure its login server in Account settings and keep other
+  bridges' login profiles separate. See [Accounts and bridge login](docs/bridge-account-login.md).
+
 - 🔍 **Multiple Connection Methods:**
   - On-device Python agent with an OpenAI-compatible proxy (iOS proof of concept)
   - Manual address entry (IP + port)
@@ -767,6 +771,7 @@ mobile/crystal-lattice-control-rn/
 
 ## Related Documentation
 
+- [Accounts and bridge login](docs/bridge-account-login.md)
 - [Home, Watchlist, and recent sessions](docs/home.md)
 - [Mobile development documentation](docs/development/index.md)
 - [Bridge transport guide](../../packages/frontend-sdk/docs/bridge-transports.md)

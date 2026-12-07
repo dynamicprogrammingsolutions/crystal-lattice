@@ -29,6 +29,11 @@ allowances, quotas, billing, and push delivery are outside this task.
   initiated from the Sessions screen completes and registers that server.
   When sign-in is required, use the standard application notification contract
   with an actionable login follow-up, including recovery after logout.
+- [ ] **P1** — A running Python server renews a valid session and recovers
+  registration automatically. When it cannot renew or reach the service, it
+  bounds requests to both Authentik and the bridge. Its terminal and logs
+  explain whether it will retry or the operator needs to sign in, and report
+  when the server is available again.
 - [ ] **P1** — The private initial demo can use invitation-gated Authentik
   username/password login before social providers are configured. Before a
   public iOS release offers Google, the same hosted flow offers and verifies
@@ -248,7 +253,10 @@ The owner approved execution on December 5, 2026 in the strict order
 **12.1 → 12.3 → 12.2**, one step at a time. Each step must finish its automated
 real-flow coverage, including Detox and XCTest, and receive owner verification
 before the next step starts. The owner clarified the review boundary on
-December 7, 2026. The owner accepted 12.1 and authorized resuming 12.3.
+December 7, 2026. The owner has accepted 12.1 and 12.3. The owner also approved **12.1a**
+before 12.2 so the
+Desktop action can use the same server recovery states. The earlier approvals
+and completed steps retain their status.
 Prior approved stages, evidence and scoped operational approvals remain valid;
 Desktop's broader Accounts surface stays postponed. No new live deployment is
 part of these local implementation steps.
@@ -481,6 +489,55 @@ connected-server login and server-owned refresh credentials, with native
 browser completion, default pin and notification recovery. Its future
 bottom-left Accounts surface is recorded under
 [Postponed Desktop account experience](#postponed-desktop-account-experience).
+
+### Server renewal and repeated join failures (12.1a, approved)
+
+**Incident evidence.** The owner reports losing the connection after a period
+of normal use. In the December 7 local server log, the bridge returned the
+recognized reason `authentication_required`; the median interval between the
+last 30 such messages was about 2.2 seconds, including request time. An
+earlier incident showed Authentik rejecting a revoked refresh credential while
+three local servers used the same credential path. The current join reply
+establishes that no access token reached the bridge. It does not identify why
+the server could not supply one. Step 12.1 already verified renewal with a
+valid grant and remains accepted.
+
+**Credential lifecycle.** Trace a single renewal from saved credential through
+token exchange, channel join and registration. The bridge-auth plugin owns
+renewal and the reason a token is unavailable. Schedule renewal within the
+existing pre-expiry margin while registered, including when the server is idle.
+Keep the current channel usable until it closes; after Phoenix enforces its
+normal identity expiry, promptly rejoin using the renewed token. Preserve the
+existing token lifetimes, account checks and revocation boundary.
+
+The existing locks cover one Python instance. Coordinate refresh, login and
+logout across processes sharing the same credential file: re-read under
+coordination, reuse a newer grant if another process renewed it, and prevent
+a stale result from overwriting or invalidating a newer login. An explicit
+grant denial retires that credential version. A timeout, provider outage or
+failed discovery retains it. Status reads, background refreshes and joins
+must share the retry decision so polling a status view cannot amplify traffic.
+
+**Reconnect and operator feedback.** `BridgeClient.run()` currently sleeps
+one second after each failure. `_join_credentials()` can return an empty
+payload and `_join_channel()` logs a raw reply for a normal denial. Use the
+effective bridge mode and a server-side credential result to decide the next
+action before opening another socket. Preserve existing static-token and
+permitted unauthenticated profiles, duplicate-ID handling and shutdown.
+
+| Condition | Proposed behavior and terminal message |
+|---|---|
+| Valid grant with access nearing expiry | Renew once, persist rotation and re-register on channel expiry. Routine renewal stays quiet. |
+| Bridge or provider temporarily unavailable | Preserve the grant and use capped exponential backoff with jitter. Start around 2 seconds and cap at 60 seconds. Report which service is unavailable and when the next retry is due. |
+| OIDC login missing, expired beyond renewal, or explicitly revoked | Stop automatic token requests and empty joins for that grant. Report once: `Bridge sign-in required. Run crystal-lattice auth login bridge in this server's project directory.` Detect a fresh credential locally, including login from another CLI process, and resume promptly without restarting. |
+| Bridge rejects a supplied access token | Re-read the current credential and allow one forced renewal for that rejected version. Continued rejection of a fresh token gets a bounded retry and an actionable issuer/client/audience diagnostic. Distinguish invalid static-token configuration and malformed protocol replies from OIDC sign-in failures. |
+| Registration recovers | Clear the failure state and retry delay after successful registration. Emit one `Bridge reconnected` message. |
+
+Coalesce repeated messages by failure state. In diagnostics retain the
+operation, safe reason code and retry timing. Omit tokens, raw provider or
+channel payloads, and tracebacks for expected denials. Make waits interruptible
+by successful login, credential replacement and shutdown. Step 12.2 can later
+present the same sign-in-required state through its standard notification.
 
 ### Implementation order
 
@@ -799,7 +856,10 @@ under [Stage C](#stage-c--deployment-acceptance).
        real-flow, Detox and XCTest verification and hand 12.3 to the owner to
        verify before starting 12.2.
        Desktop retains its current server-owned account boundary.
-    3. **12.2 — Sessions login and standard notification.** Complete one
+    3. **12.1a — Server renewal, reconnect and logging.** Reproduce the long-running and shared-credential paths,
+       implement the recovery behavior above, then complete the automated and
+       owner checkpoints below before proceeding to Desktop.
+    4. **12.2 — Sessions login and standard notification.** Complete one
        server-owned browser authorization attempt through Desktop's native
        loopback listener and system browser, reusing the Codex/Anthropic
        machinery with application scope. Default-pin the Sessions login action;
@@ -810,21 +870,21 @@ under [Stage C](#stage-c--deployment-acceptance).
        Complete the browser/callback, notification and default-pin flow in
        automated end-to-end tests, including Detox and XCTest, then obtain
        owner verification before continuing to 12.4.
-    4. **12.4 — Local-account product checkpoint.** Once automated coverage
+    5. **12.4 — Local-account product checkpoint.** Once automated coverage
        passes, use [Build and test Desktop](#build-and-test-desktop) and the
        physical-mobile flow to accept expiry recovery, session-list sign-in,
        notification follow-up, and account UI/profile isolation. Preserve
        the already accepted phone connection result. The owner must resolve
        the Apple team agreement before a signed/notarized Desktop acceptance
        bundle can be produced; do not change signing keys to work around it.
-    5. **12.5 — Provider-owner preparation and activation.** The owner can
+    6. **12.5 — Provider-owner preparation and activation.** The owner can
        [prepare Apple and Google registrations](#prepare-apple-and-google-sign-in)
        alongside development. After local-account acceptance, approve the
        callbacks/activation and supply credentials privately. Enable both
        hosted sources together.
-    6. **12.6 — Social-login product checkpoint.** Repeat signed iOS/Android
+    7. **12.6 — Social-login product checkpoint.** Repeat signed iOS/Android
        login through both hosted providers and verify group-gated access.
-    7. **12.7 — Release evidence and invitations.** Resume the deferred
+    8. **12.7 — Release evidence and invitations.** Resume the deferred
        automated account-disablement check, demonstrate isolated backup restore,
        and review isolation, redaction, support/recovery and actual per-method
        deployment results before owner release approval. Invitation workflow
@@ -930,6 +990,10 @@ Keep the `.p8` and Google secret in a private location. I checked the registrati
 
 ### Implementation decisions and open questions
 
+- **12.1a (approved):** Use a short first retry and a 60-second ceiling for
+  transient faults. Reserve immediate wake-up for a new credential. This keeps
+  recovery responsive without requiring frequent requests during a long
+  outage. Prefer fixing this server behavior ahead of the Desktop login UX.
 - Requested scope refinement: global mobile login uses its own default,
   user-configurable Authentik/OIDC URL, a top-right account menu, and account
   state independent of different bridge profiles. This promotes the formerly
@@ -998,6 +1062,11 @@ Keep the `.p8` and Google secret in a private location. I checked the registrati
 
 ### Documentation
 
+- **12.1a:** Update the bridge-auth plugin README, the server's bridge
+  troubleshooting instructions and the bridge-connectivity authentication
+  specification with the verified retry rules, recognizable messages and
+  sign-in command. Describe how to recover when the CLI and running server
+  share a credential store.
 - Update the existing cross-package
   `docs/development/specifications/bridge-connectivity/` specification rather
   than create a competing bridge-authentication specification.
@@ -1228,14 +1297,24 @@ in the implementation order govern any new actions outside the recorded scope.
   server login and opening a session on the phone through the demo bridge
   after signing in on the phone. The running Python server renewed its
   credential past its original expiry.
-- [ ] **Step 12.3 · account settings and profile isolation:** Implement the
+- [x] **Step 12.3 · account settings and profile isolation:** Implement the
   configurable global login profile and separate per-bridge account state.
-- [ ] **Step 12.3 · mobile UI:** Add the common top-right account menu,
+- [x] **Step 12.3 · mobile UI:** Add the common top-right account menu,
   bridge-row and Sessions login, and remove Connections header login actions.
-- [ ] **Automated gate · step 12.3:** Real issuer/profile isolation, production
+- [x] **Automated gate · step 12.3:** Real issuer/profile isolation, production
   global/settings/bridge UI, Detox and XCTest.
-- [ ] **Owner verification · step 12.3:** Try the global settings and separate
-  bridge account behavior before 12.2 starts.
+- [x] **Owner verification · step 12.3:** Owner confirmed the mobile build
+  works on December 7. See the [handoff](#step-123-mobile-account-handoff).
+- [x] **Owner plan approval · step 12.1a:** On December 7 the owner approved
+  the server recovery plan and its position before 12.2.
+- [ ] **Step 12.1a:** Reproduce loss and implement safe refresh, bounded
+  reconnects, and actionable terminal and log messages.
+- [ ] **Automated gate · step 12.1a:** Verify real renewal, grant rejection,
+  outage backoff, request counts, CLI sign-in recovery and relay use as
+  specified below. Run the existing 12.1 Detox and XCTest regressions.
+- [ ] **Owner verification · step 12.1a:** Try the updated Python server.
+  Confirm its recovery message is understandable and an existing session
+  opens through the bridge after recovery.
 - [ ] **Step 12.2 · Sessions action and notification:** Complete login through
   either entry point using Desktop's native listener/system browser, server
   callback validation and exchange, and the standard notification.
@@ -1283,6 +1362,22 @@ in the implementation order govern any new actions outside the recorded scope.
 
 ### Requirement verification
 
+- **Server renewal and retry suppression (12.1a):** Use the disposable real
+  Authentik/Elixir fixture and normal Python CLI. Keep an idle server
+  registered through at least two real access-token expirations and verify
+  discovery and a proxied request after each. Run two Python servers with
+  different server IDs sharing the same credential file across rotation.
+  Revoke the grant in the fixture, let access expire, and count both token
+  requests and WebSocket join attempts at their receiving boundaries. Once
+  denial is recognized, both counts for the unchanged grant must stop
+  increasing even with repeated status reads. Sign in through a separate CLI
+  process and verify registration and proxy recovery without restarting.
+  Separately interrupt and restore the issuer and the bridge. Count attempts
+  during outage, verify recovery with the saved grant, and check one clear
+  user-facing message per transition, including recovery. Use a controllable
+  clock for precise jitter/cap, cancellation and repeated-rejection tests.
+  Keep the existing static/unauthenticated and terminal, Detox and XCTest
+  coverage as regressions. Use no production revocation or outage for testing.
 - Manual deployment usability: record the owner's step 9.2 walkthrough from
   undeployed resources and fresh deployment state, the guide revision, any
   assistance required, resolved usability issues and explicit acceptance.
@@ -2777,6 +2872,47 @@ Step 12.1 execution tasks:
   `/tmp/bridge-auth-121-xctest-release-5.log`. No commit or live deployment was
   made. Step 12.1 is complete; 12.3 is next and 12.2 remains unstarted.
 
+### Step 12.3 implementation started — December 6, 2026
+
+12.1 passed its gate before this step started. Mobile now has a candidate
+issuer-based account manager, public persisted issuer/client settings, a
+Home-header account menu, per-bridge login entry points and local standard-banner
+recovery. The global action no longer chooses the active/first saved bridge.
+Existing manager/App bridge component coverage passed (25 tests) and the mobile
+TypeScript check passed during wiring. New profile-isolation tests and real
+native browser coverage are in progress; 12.3 remains incomplete.
+
+Use iOS XCTest for complete Authentik browser authorization and profile-isolation
+acceptance, and Detox for production settings/account/bridge entry points and
+canceled-login recovery. This mobile-only change needs a mobile XCTest target;
+Desktop's postponed independent account UI remains out of scope. Use a disposable
+HTTPS identity fixture and trust its generated CA only in the dedicated test
+simulator and fixture processes, retaining normal TLS verification. The local
+bridge frontend may retain its documented loopback HTTP development profile.
+No live/demo identity configuration or owner certificate is changed.
+
+### Step 12.3 verification status — December 7, 2026
+
+- The mobile implementation now includes persisted issuer/client settings,
+  the top-right account menu, bridge-specific login in connection entries
+  and Sessions, and client-owned standard login banners. Credential routing
+  checks issuer/client and compatible audience/scopes. Logout and native
+  credential writes are serialized per profile.
+- Five focused mobile Jest suites passed with 34 tests. The subsequent
+  eight-test profile suite passed with the added in-flight credential-write
+  regression. Mobile TypeScript and diff checks pass.
+- The disposable HTTPS fixture has two issuer origins and two servers
+  registered through normal CLI login. The latest iOS XCTest completed the
+  primary global Authentik sign-in, verified its account identity, entered
+  the separate bridge address and reached its real provider password stage.
+  The browser did not complete that second authorization within the test
+  deadline. The overall XCTest run failed. Detox has exercised settings
+  persistence and the global issuer launch, but its complete 12.3 test has
+  not yet passed.
+- Step 12.3 remains open for both native gates, separate-account discovery
+  and logout-isolation evidence, and fixture cleanup. Step 12.2 has not
+  started. The fixture and working changes are local and uncommitted.
+
 ### Owner review checkpoint and local join rejection — December 7, 2026
 
 - The owner clarified that each stage step requires their verification after
@@ -2810,3 +2946,53 @@ Step 12.1 execution tasks:
   No additional expiry wait or mobile app update is needed for this check.
   The owner subsequently confirmed opening a session through the bridge from
   the phone and authorized proceeding with 12.3.
+
+### Step 12.3 mobile account handoff
+
+The owner accepted 12.1, committed separately as `3d47fb17`. Step 12.3 is
+implemented and its automated gate passed on December 7, 2026. The owner
+subsequently accepted the mobile build. Step 12.2 has not started.
+
+- iOS Detox passed (70.9 s) on a fresh simulator. It saved and reopened the
+  issuer setting, opened real global authorization without a connection, and
+  used the login-required banner to reach the separate bridge's issuer.
+- iOS XCTest passed (251.9 s) using the production system browser, native
+  callback, Keychain, real Authentik and three local Elixir bridges. The
+  global user discovered its server on the primary bridge and accessed the
+  directory of a second bridge sharing the same issuer/client without another
+  sign-in. A third bridge used a separate issuer and user. Global sign-out
+  left its connection usable. XCTest found the row and Sessions login
+  controls and created a real session after logout. The host runner verified
+  the secondary server's session count increased. The combined suite exited
+  successfully, including the final SDK proxy check.
+- Android Detox passed on API 35 (56.3 s). It exercised persisted settings,
+  discovery and login from the standard banner through the platform's
+  browser handoff. Full password entry and callback completion were
+  verified by iOS XCTest.
+- All 35 focused mobile tests and 76 shared UI tests passed, with mobile
+  and native-driver TypeScript checks. The browser test uses the keyboard
+  Return action on the password form. The connection wizard can scroll its
+  controls into view, and banner follow-ups expose stable native identifiers.
+  The fixture guide documents repeatable [iOS and Android commands](../../test/fixture/bridge-auth/README.md#mobile-account-profiles).
+
+**Physical iPhone check.** The signed Release device build uses the installed
+app's bundle ID. Its development provisioning profile includes the paired
+iPhone. From the repository root, install it over the existing copy:
+
+```bash
+xcrun devicectl device install app --device "Zoltan Laszlo’s iPhone" \
+  mobile/crystal-lattice-control-rn/ios/build/Build/Products/Release-iphoneos/CrystalLattice.app
+```
+
+1. Open Home's top-right account menu before opening a server. Verify it
+   shows the current account and issuer, or sign in there if needed.
+2. Open **Account settings**. Check the full issuer and public client ID,
+   save, close, and reopen. The demo default is
+   `https://authdemo.crystallattice.dev/application/o/crystal-bridge/`.
+3. Use your saved bridge entry and Sessions to find their contextual login
+   actions and open an existing session. The Connections header offers
+   **New connection**. If testing signed-out recovery, use **Log in** in the
+   banner and reconnect. If another issuer is available to you, sign in
+   there and check that Home still shows the original account.
+
+No hosted deployment or signing-provider change is needed for this review.

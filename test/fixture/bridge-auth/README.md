@@ -62,3 +62,48 @@ key-protected loopback control server because its sandbox cannot operate Docker.
 That fixture server runs outside the application and only controls its recorded
 test deployment. Application status and registration use the ordinary production
 HTTP, plugin and bridge paths.
+
+## Mobile account profiles
+
+From the repository root, run the iOS account suite with:
+
+```bash
+npm --prefix mobile/crystal-lattice-control-rn run test:ios-ui:accounts
+```
+
+The runner creates a simulator and a disposable CA. Two HTTPS issuer
+origins and three bridges exercise separate accounts and compatible
+issuer/client reuse. Detox follows the global account and connection-wizard
+banner into the real authorization endpoints. XCTest completes both browser
+sign-ins, checks discovery on all three bridges, signs out of the global
+profile and creates a session on the independently authenticated server.
+The host verifies the session count increased through that server's API.
+The default run removes its simulator and Compose resources. A supplied
+simulator or fixture is caller-owned. Use a fresh simulator or fixture for
+an initially signed-out run because Keychain entries survive app reinstall.
+
+For Android Detox, start a dedicated emulator with an HTTPS browser. Run
+the following from the repository root, choosing a new fixture directory
+and replacing the serial with the one from `adb devices`:
+
+```bash
+export BRIDGE_AUTH_FIXTURE_DIR="$(mktemp -d)/fixture"
+export DETOX_ANDROID_DEVICE_ID=emulator-5554
+.venv/bin/python test/fixture/bridge-auth/fixture.py start --tls --directory "$BRIDGE_AUTH_FIXTURE_DIR"
+(
+  cd mobile/crystal-lattice-control-rn/android
+  ./gradlew --init-script ../../../test/fixture/bridge-auth/android.gradle \
+    :app:assembleE2e :app:assembleE2eAndroidTest -DtestBuildType=e2e
+)
+(
+  cd mobile/crystal-lattice-control-rn
+  ./node_modules/.bin/detox test -c android.emu.e2e e2e/accountProfiles.e2e.test.ts --cleanup
+)
+.venv/bin/python test/fixture/bridge-auth/fixture.py stop --directory "$BRIDGE_AUTH_FIXTURE_DIR"
+```
+
+The Gradle init script adds the fixture CA to the E2E APK for `127.0.0.1`.
+Detox forwards the fixture ports and verifies the native settings, the
+login-required banner and the HTTPS browser handoff for each issuer.
+The browser has its own trust store. The Android test ends at the browser
+handoff. The iOS XCTest covers credential entry and callback completion.

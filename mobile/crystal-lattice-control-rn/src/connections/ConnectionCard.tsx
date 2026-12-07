@@ -8,6 +8,8 @@ import {
 } from "@crystal-lattice/frontend-rn-components";
 import { getConnectionAdditionalInfo } from "../connectionInfo";
 import { useTheme, type Theme } from "../theme";
+import { BridgeLoginAction } from "../bridgeAuth/BridgeLoginAction";
+import type { MobileBridgeAuthManager } from "../bridgeAuth/mobileBridgeAuth";
 
 const CARD_ACTIONS: ActionDefinition[] = [
   { key: "delete", label: "Delete", iconName: "trash-2" },
@@ -33,6 +35,8 @@ const CARD_ACTIONS: ActionDefinition[] = [
 ];
 
 interface ConnectionCardProps {
+  bridgeAuthManager?: MobileBridgeAuthManager;
+  onBridgeLogin?: (url: string) => Promise<void>;
   record: ConnectionRecord;
   isOpen: boolean;
   busy: boolean;
@@ -51,6 +55,8 @@ function methodLabel(kind: ConnectionRecord["kind"]): string {
 }
 
 export default function ConnectionCard({
+  bridgeAuthManager,
+  onBridgeLogin,
   record,
   isOpen,
   busy,
@@ -97,6 +103,13 @@ export default function ConnectionCard({
         >
           {isOpen ? "Open" : "Closed"}
         </Text>
+        {record.kind === "bridge" && bridgeAuthManager && onBridgeLogin ? (
+          <BridgeLoginAction
+            manager={bridgeAuthManager} url={record.bridgeUrl}
+            profileHint={record.authenticationProfileId}
+            onLogin={onBridgeLogin} testID={`connection-bridge-login-${record.id}`}
+          />
+        ) : null}
         <View style={styles.cardActions}>
           <TouchableOpacity
             testID={`connection-new-session-${record.id}`}

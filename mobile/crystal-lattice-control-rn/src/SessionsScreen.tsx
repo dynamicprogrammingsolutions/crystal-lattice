@@ -91,6 +91,7 @@ import SessionNoteModal from "./components/SessionNoteModal";
 import SessionRequestStatusBadge from "./components/SessionRequestStatusBadge";
 
 interface SessionsScreenProps {
+  bridgeAccountControl?: React.ReactNode;
   backend: AgentBackend | null;
   connectionId: string | null;
   connectionName?: string;
@@ -164,6 +165,7 @@ function upsertInlineDisplay(
 }
 
 const SessionsScreen: React.FC<SessionsScreenProps> = ({
+  bridgeAccountControl,
   backend,
   connectionId,
   connectionName = "Sessions",
@@ -996,6 +998,7 @@ const SessionsScreen: React.FC<SessionsScreenProps> = ({
         >
           {connectionName || "Sessions"}
         </Text>
+        {bridgeAccountControl}
         <View style={styles.headerButtons}>
           <ActionsMenuBar<SessionsHeaderActionDefinition>
             title="Sessions actions"

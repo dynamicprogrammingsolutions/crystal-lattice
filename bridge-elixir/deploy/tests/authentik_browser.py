@@ -3,6 +3,7 @@
 import base64
 from contextlib import contextmanager
 import hashlib
+import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import re
 import secrets
@@ -17,7 +18,13 @@ import requests
 def page_session(base, operation):
     errors = []
     origin = urlsplit(base)
-    with sync_playwright() as driver, driver.chromium.launch() as browser:
+    trusted_spki = os.environ.get("AUTHENTIK_E2E_TRUSTED_SPKI")
+    args = (
+        [f"--ignore-certificate-errors-spki-list={trusted_spki}"]
+        if trusted_spki
+        else []
+    )
+    with sync_playwright() as driver, driver.chromium.launch(args=args) as browser:
         page = browser.new_page(locale="en-US")
 
         def failed_api(request):

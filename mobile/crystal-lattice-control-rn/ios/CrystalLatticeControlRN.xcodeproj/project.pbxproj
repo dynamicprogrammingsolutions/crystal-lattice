@@ -11,16 +11,33 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		9ACD38F68B69CCF2D9A6A8DA /* account-ui-fixture.json in Resources */ = {isa = PBXBuildFile; fileRef = 8614A00C7C48343001DA3B70 /* account-ui-fixture.json */; };
+		C46B65037E4495296C4D5338 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 669A64235DDE88E7A8405B02 /* Foundation.framework */; };
+		CB8E88DE5E037B54FCCCE9D7 /* AccountLoginUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43979E88C56CA904DF080AF7 /* AccountLoginUITests.swift */; };
 		E39F652CC015AD6577F69616 /* libPods-CrystalLatticeControlRN.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 8890A10E2BAAD04914FFE1D4 /* libPods-CrystalLatticeControlRN.a */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		95F1AF2E760CA769CA43A809 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 13B07F861A680F5B00A75B9A;
+			remoteInfo = CrystalLatticeControlRN;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		13B07F961A680F5B00A75B9A /* CrystalLattice.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CrystalLattice.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = CrystalLatticeControlRN/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = CrystalLatticeControlRN/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = CrystalLatticeControlRN/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		4121BC98C5C514BDAB2034E2 /* CrystalLatticeAccountUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CrystalLatticeAccountUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		43979E88C56CA904DF080AF7 /* AccountLoginUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountLoginUITests.swift; sourceTree = "<group>"; };
+		669A64235DDE88E7A8405B02 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = CrystalLatticeControlRN/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = CrystalLatticeControlRN/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		8614A00C7C48343001DA3B70 /* account-ui-fixture.json */ = {isa = PBXFileReference; includeInIndex = 1; name = "account-ui-fixture.json"; path = "../build/account-ui-fixture.json"; sourceTree = "<group>"; };
 		8890A10E2BAAD04914FFE1D4 /* libPods-CrystalLatticeControlRN.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-CrystalLatticeControlRN.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4B450F7F923E48664FB5950 /* Pods-CrystalLatticeControlRN.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrystalLatticeControlRN.debug.xcconfig"; path = "Target Support Files/Pods-CrystalLatticeControlRN/Pods-CrystalLatticeControlRN.debug.xcconfig"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -33,6 +50,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				E39F652CC015AD6577F69616 /* libPods-CrystalLatticeControlRN.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C826120F17EA6B57A6F0DDB1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C46B65037E4495296C4D5338 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -51,13 +76,32 @@
 			name = CrystalLatticeControlRN;
 			sourceTree = "<group>";
 		};
+		21417F3A276CF1A268AE636B /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				669A64235DDE88E7A8405B02 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
 		2D16E6871FA4F8E400B85C8A /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
 				8890A10E2BAAD04914FFE1D4 /* libPods-CrystalLatticeControlRN.a */,
+				21417F3A276CF1A268AE636B /* iOS */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		50DDB7920E3D0D7C42570678 /* CrystalLatticeAccountUITests */ = {
+			isa = PBXGroup;
+			children = (
+				43979E88C56CA904DF080AF7 /* AccountLoginUITests.swift */,
+				8614A00C7C48343001DA3B70 /* account-ui-fixture.json */,
+			);
+			name = CrystalLatticeAccountUITests;
+			path = CrystalLatticeAccountUITests;
 			sourceTree = "<group>";
 		};
 		832341AE1AAA6A7D00B99B32 /* Libraries */ = {
@@ -75,6 +119,7 @@
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				BBD78D7AC51CEA395F1C20DB /* Pods */,
+				50DDB7920E3D0D7C42570678 /* CrystalLatticeAccountUITests */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -85,6 +130,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07F961A680F5B00A75B9A /* CrystalLattice.app */,
+				4121BC98C5C514BDAB2034E2 /* CrystalLatticeAccountUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -123,6 +169,24 @@
 			productReference = 13B07F961A680F5B00A75B9A /* CrystalLattice.app */;
 			productType = "com.apple.product-type.application";
 		};
+		71DB7F6F45DFE11AD87308DA /* CrystalLatticeAccountUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3048A00F25C662010CD3B18B /* Build configuration list for PBXNativeTarget "CrystalLatticeAccountUITests" */;
+			buildPhases = (
+				95913CB67B861A5412E55073 /* Sources */,
+				C826120F17EA6B57A6F0DDB1 /* Frameworks */,
+				38C3D8E8FB510B5950A45012 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B1210B5B5B38FD42B5F32A0B /* PBXTargetDependency */,
+			);
+			name = CrystalLatticeAccountUITests;
+			productName = CrystalLatticeAccountUITests;
+			productReference = 4121BC98C5C514BDAB2034E2 /* CrystalLatticeAccountUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -150,6 +214,7 @@
 			projectRoot = "";
 			targets = (
 				13B07F861A680F5B00A75B9A /* CrystalLatticeControlRN */,
+				71DB7F6F45DFE11AD87308DA /* CrystalLatticeAccountUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -162,6 +227,14 @@
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				04EA418F455E1DA49A5B5C02 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		38C3D8E8FB510B5950A45012 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9ACD38F68B69CCF2D9A6A8DA /* account-ui-fixture.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -266,7 +339,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		95913CB67B861A5412E55073 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB8E88DE5E037B54FCCCE9D7 /* AccountLoginUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B1210B5B5B38FD42B5F32A0B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = CrystalLatticeControlRN;
+			target = 13B07F861A680F5B00A75B9A /* CrystalLatticeControlRN */;
+			targetProxy = 95F1AF2E760CA769CA43A809 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
@@ -473,6 +563,41 @@
 			};
 			name = Release;
 		};
+		843E29A01B1393A4AB8B2942 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 73Q43R2PD4;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dynamicprogrammingsolutions.crystallatticecontrolrn.AccountUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = CrystalLatticeControlRN;
+			};
+			name = Debug;
+		};
+		CDD192AB31E461201AE3323C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 73Q43R2PD4;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dynamicprogrammingsolutions.crystallatticecontrolrn.AccountUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = CrystalLatticeControlRN;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -481,6 +606,15 @@
 			buildConfigurations = (
 				13B07F941A680F5B00A75B9A /* Debug */,
 				13B07F951A680F5B00A75B9A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3048A00F25C662010CD3B18B /* Build configuration list for PBXNativeTarget "CrystalLatticeAccountUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CDD192AB31E461201AE3323C /* Release */,
+				843E29A01B1393A4AB8B2942 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

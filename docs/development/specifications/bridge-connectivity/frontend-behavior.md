@@ -25,11 +25,19 @@ authentication descriptor. The descriptor determines:
 - pairing required/disabled;
 - whether login is required before discovery.
 
-Mobile owns bridge-account sessions globally rather than inside one server
-connection. It seeds one default bridge URL, permits additional bridge URLs,
-and can log in before selecting a server. Account state is keyed by the
-normalized authentication profile, allowing explicit reuse only when bridges
-publish the same issuer/client profile.
+Mobile owns account sessions outside server connections. The global account
+has a default, user-configurable OIDC issuer and public client ID in app
+settings and can log in without selecting a bridge. A stable top-right Home
+account menu owns login/status/switch/logout. Bridge descriptors independently
+select bridge login profiles; account state is keyed by issuer/client and
+reuse requires compatible audience/scopes. Connecting to a bridge on another
+profile does not replace the global account identity.
+
+Authentication-enabled bridge entries and the current bridge's Sessions
+surface expose targeted login. The Connections section header has no account
+login/logout controls. Client-owned standard recovery banners remain usable
+before backend access and dispatch their own login follow-up. Discovery
+refreshes while the bridge directory is open.
 
 The first mobile action is one global `Log in` action opening the
 Authentik-hosted provider chooser. The hosted chooser offers Apple and Google.

@@ -1,0 +1,191 @@
+import XCTest
+
+final class AccountLoginUITests: XCTestCase {
+  private let app = XCUIApplication()
+
+  override func setUpWithError() throws {
+    continueAfterFailure = false
+  }
+
+  private func target(_ identifier: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+  }
+
+  private func wait(_ identifier: String, timeout: TimeInterval = 30) -> XCUIElement {
+    let element = target(identifier)
+    XCTAssertTrue(element.waitForExistence(timeout: timeout), "Missing control \(identifier)")
+    return element
+  }
+
+  private func tap(_ identifier: String) {
+    let element = wait(identifier)
+    let ready = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in element.exists && element.isHittable }, object: nil
+    )
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, identifier)
+    element.tap()
+  }
+
+  private func label(_ identifier: String, equals value: String) {
+    let element = wait(identifier)
+    let expected = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label == %@", value), object: element
+    )
+    XCTAssertEqual(XCTWaiter.wait(for: [expected], timeout: 25), .completed, identifier)
+  }
+
+  private func enterURL(_ field: XCUIElement, _ value: String) {
+    field.tap()
+    for character in value {
+      field.typeText(String(character))
+    }
+    XCTAssertEqual(field.value as? String, value, "The complete URL must be entered before continuing")
+    field.typeText("\n")
+  }
+
+  private func credentials(_ record: [String: Any]) throws -> [String: [String: String]] {
+    let base = try XCTUnwrap(record["controlUrl"] as? String)
+    var request = URLRequest(url: try XCTUnwrap(URL(string: base + "/accounts")))
+    request.setValue(try XCTUnwrap(record["controlKey"] as? String), forHTTPHeaderField: "X-Fixture-Key")
+    let completed = expectation(description: "Read disposable fixture accounts")
+    var received: Data?
+    URLSession.shared.dataTask(with: request) { data, _, _ in
+      received = data
+      completed.fulfill()
+    }.resume()
+    wait(for: [completed], timeout: 30)
+    return try XCTUnwrap(
+      try JSONSerialization.jsonObject(with: XCTUnwrap(received)) as? [String: [String: String]]
+    )
+  }
+
+  private func browser() -> XCUIElement {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for application in [springboard, app] {
+      let consent = application.alerts.buttons["Continue"]
+      if consent.waitForExistence(timeout: 2) { consent.tap() }
+    }
+    let candidates = [
+      app,
+      XCUIApplication(bundleIdentifier: "com.apple.SafariViewService"),
+      XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesAgent")
+    ]
+    let deadline = Date().addingTimeInterval(30)
+    while Date() < deadline {
+      for application in candidates {
+        let view = application.webViews.firstMatch
+        if view.exists && view.isHittable { return view }
+      }
+      RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+    }
+    XCTFail("The system authentication browser did not appear")
+    return app.webViews.firstMatch
+  }
+
+  private func visible(_ query: XCUIElementQuery, name: String) throws -> XCUIElement {
+    let element = query.firstMatch
+    XCTAssertTrue(element.waitForExistence(timeout: 25), name)
+    return element
+  }
+
+  private func submit(_ view: XCUIElement) throws {
+    let button = try visible(view.buttons.matching(
+      NSPredicate(format: "label IN %@", ["Log in", "Sign in", "Continue", "Next"])
+    ), name: "Provider submit button")
+    button.tap()
+  }
+
+  private func signIn(_ account: [String: String]) throws {
+    var view = browser()
+    let username = try visible(view.textFields.matching(
+      NSPredicate(format: "label IN %@", ["Email or Username", "Username", "Email"])
+    ), name: "Provider username field")
+    username.typeText(try XCTUnwrap(account["username"]))
+    try submit(view)
+    view = browser()
+    let password = try visible(view.secureTextFields.matching(
+      NSPredicate(format: "label != %@", "")
+    ), name: "Provider password field")
+    password.typeText(try XCTUnwrap(account["password"]) + "\n")
+    let closed = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in !view.exists }, object: nil
+    )
+    XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 40), .completed)
+  }
+
+  private func openBridgeAddress(_ address: String) {
+    tap("connections-new-connection")
+    tap("connection-method-bridge")
+    tap("bridge-add-new")
+    enterURL(wait("bridge-url-input"), address)
+  }
+
+  func testGlobalAndSeparateBridgeAccountsThroughRealAuthentication() throws {
+    let resource = try XCTUnwrap(
+      Bundle(for: Self.self).url(forResource: "account-ui-fixture", withExtension: "json")
+    )
+    let record = try XCTUnwrap(
+      try JSONSerialization.jsonObject(with: Data(contentsOf: resource)) as? [String: Any]
+    )
+    let secondary = try XCTUnwrap(record["secondary"] as? [String: Any])
+    let accounts = try credentials(record)
+    let issuer = try XCTUnwrap(record["issuer"] as? String)
+    app.launch()
+    tap("global-account-menu")
+    tap("global-account-settings")
+    let input = wait("account-issuer-input")
+    enterURL(input, issuer)
+    tap("account-settings-save")
+    _ = wait("account-settings-saved")
+    tap("global-settings-modal-close")
+    app.terminate()
+    app.launch()
+    tap("global-account-menu")
+    tap("global-account-login")
+    try signIn(try XCTUnwrap(accounts["primary"]))
+    tap("global-account-menu")
+    label("global-account-state", equals: "Session owner")
+    label("global-account-issuer", equals: try XCTUnwrap(URL(string: issuer)?.port.map { "127.0.0.1:\($0)" }))
+    tap("global-account-panel-close")
+    XCTAssertFalse(target("connections-bridge-login").exists)
+    XCTAssertFalse(target("connections-bridge-logout").exists)
+
+    for key in ["bridgeHttpUrl", "matchingBridgeHttpUrl"] {
+      openBridgeAddress(try XCTUnwrap(record[key] as? String))
+      tap("bridge-connect-button")
+      if key == "bridgeHttpUrl" {
+        _ = wait("bridge-server-\(try XCTUnwrap(record["primaryServerId"] as? String))")
+      } else {
+        XCTAssertTrue(app.staticTexts["Available Servers (0)"].waitForExistence(timeout: 20))
+      }
+      tap("connection-wizard-modal-close")
+    }
+
+    openBridgeAddress(try XCTUnwrap(secondary["bridgeHttpUrl"] as? String))
+    tap("bridge-address-login")
+    try signIn(try XCTUnwrap(accounts["secondary"]))
+    tap("bridge-connect-button")
+    tap("bridge-server-\(try XCTUnwrap(secondary["serverId"] as? String))")
+    let connected = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in !self.target("connection-wizard-modal").exists }, object: nil
+    )
+    XCTAssertEqual(XCTWaiter.wait(for: [connected], timeout: 30), .completed)
+    tap("home-tab")
+    let rowLogin = app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "connection-bridge-login-")
+    ).firstMatch
+    XCTAssertTrue(rowLogin.waitForExistence(timeout: 20))
+    tap("global-account-menu")
+    label("global-account-state", equals: "Session owner")
+    label("global-account-issuer", equals: try XCTUnwrap(URL(string: issuer)?.port.map { "127.0.0.1:\($0)" }))
+    tap("global-account-logout")
+    tap("global-account-menu")
+    label("global-account-state", equals: "Signed out")
+    tap("global-account-panel-close")
+    tap("sessions-tab")
+    _ = wait("sessions-bridge-login")
+    tap("sessions-header-action-new-session")
+    tap("new-session-agent-default")
+    _ = wait("message-composer-input")
+  }
+}

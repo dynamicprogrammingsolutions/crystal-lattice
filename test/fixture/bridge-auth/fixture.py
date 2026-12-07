@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import signal
@@ -46,7 +47,7 @@ def free_port():
 
 
 class Fixture:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, tls: bool = False):
         self.directory = directory.resolve()
         self.record = self.directory / "fixture.json"
         self.env = {
@@ -58,6 +59,9 @@ class Fixture:
             (str(ROOT / "core/python"), str(ROOT / "application/python"))
         )
         self.state = json.loads(self.record.read_text()) if self.record.exists() else {}
+        self.tls = tls
+        if self.state.get("caBundle"):
+            self.env["REQUESTS_CA_BUNDLE"] = self.state["caBundle"]
 
     def compose(self, *args):
         return [
@@ -94,7 +98,11 @@ class Fixture:
             raise RuntimeError("Use a new fixture directory")
         self.directory.mkdir(mode=0o700, parents=True)
         auth_port, bridge_port, backend_port = free_port(), free_port(), free_port()
-        base = f"http://127.0.0.1:{auth_port}"
+        base = (
+            f"https://127.0.0.1:{free_port()}"
+            if self.tls
+            else f"http://127.0.0.1:{auth_port}"
+        )
         issuer = base + "/application/o/crystal-bridge/"
         self.state = {
             "project": "cl-bridge-session-" + secrets.token_hex(5),
@@ -173,16 +181,22 @@ class Fixture:
                     destination.mkdir(mode=0o777, exist_ok=True)
                     destination.chmod(0o777)
                     mount["source"] = str(destination)
+        if self.tls:
+            import tls
+
+            tls.configure(self, config, auth_port, bridge_port, free_port)
         save(self.directory / "compose.json", config)
         self.run(self.compose("up", "-d", "--build", "--wait", "--wait-timeout", "360"))
         eventually(
             lambda: requests.get(
                 issuer + ".well-known/openid-configuration",
                 timeout=5,
+                verify=self.state.get("caBundle") or True,
             ).ok,
             timeout=360,
         )
         api = requests.Session()
+        api.verify = self.state.get("caBundle") or True
         api.headers["Authorization"] = "Bearer " + values["AUTHENTIK_BOOTSTRAP_TOKEN"]
 
         def admin(method, route, **kwargs):
@@ -236,9 +250,19 @@ class Fixture:
                 "BRIDGE_E2E_URL": self.state["bridgeUrl"],
                 "BUILTIN_PLUGINS": self.env["BUILTIN_PLUGINS"],
                 "PYTHONPATH": self.env["PYTHONPATH"],
+                **(
+                    {
+                        "REQUESTS_CA_BUNDLE": self.state["caBundle"],
+                        "AUTHENTIK_E2E_TRUSTED_SPKI": self.state["trustedSpki"],
+                    }
+                    if self.tls
+                    else {}
+                ),
             }
         ):
             browser.terminal_login(ROOT, self.directory, base)
+            if self.tls:
+                tls.start_secondary(self, browser, admin, group, environment)
         self.start_backend()
         self.assert_registered()
 
@@ -339,6 +363,17 @@ class Fixture:
             raise RuntimeError("Status action failed")
         return body["result"]["auth_status"]
 
+    def accesses(self):
+        output = self.run(
+            self.compose("logs", "--no-log-prefix", "--no-color", "identity-edge"),
+            private=True,
+        )
+        return [
+            {"port": int(match[1]), "path": match[2], "status": int(match[3])}
+            for line in output.splitlines()
+            if (match := re.fullmatch(r"(\d+) (/\S*) (\d{3})", line))
+        ]
+
     def expire_offline(self):
         self.run(self.compose("stop", "bridge"))
         self.wait_for_expiry()
@@ -381,6 +416,8 @@ class Fixture:
         self.assert_registered()
 
     def stop(self):
+        if (self.directory / "secondary/fixture.json").exists():
+            type(self)(self.directory / "secondary").stop_backend()
         self.stop_backend()
         if (self.directory / "compose.json").exists():
             self.run(self.compose("down", "--volumes", "--rmi", "local"))
@@ -423,14 +460,16 @@ def main():
             "recover-provider",
             "restart",
             "status",
+            "accesses",
             "stop",
         ),
     )
     parser.add_argument("--directory", type=Path, required=True)
+    parser.add_argument("--tls", action="store_true")
     args = parser.parse_args()
-    fixture = Fixture(args.directory)
+    fixture = Fixture(args.directory, tls=args.tls)
     try:
-        if args.action == "status":
+        if args.action in ("status", "accesses"):
             print(json.dumps(getattr(fixture, args.action)()))
         else:
             getattr(fixture, args.action.replace("-", "_"))()

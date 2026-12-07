@@ -48,6 +48,10 @@ import type { EmbeddedRuntimePublicConfiguration } from "./embeddedRuntime/embed
 import { ChatWorkspaceProvider } from "@crystal-lattice/frontend-sdk-react";
 import { DEFAULT_TRANSCRIPT_ANCHOR_STRATEGY } from "./transcriptAnchorStrategy";
 import { SessionBrowserAuthProvider } from "./browserAuth/SessionBrowserAuthContext";
+import { AccountMenu } from "./bridgeAuth/AccountMenu";
+import type { MobileBridgeAccount } from "./bridgeAuth/useBridgeAccount";
+import { BridgeLoginAction } from "./bridgeAuth/BridgeLoginAction";
+import type { MobileBridgeAuthManager } from "./bridgeAuth/mobileBridgeAuth";
 
 interface ConnectedRootProps {
   developmentSettings?: DevelopmentSettingsState;
@@ -61,8 +65,11 @@ interface ConnectedRootProps {
     record: ConnectionRecord
   ) => void | boolean | Promise<void | boolean>;
   onNewConnectionRequested: () => void;
-  onBridgeLoginRequested?: () => void;
-  onBridgeLogoutRequested?: () => void;
+  account?: MobileBridgeAccount;
+  accountNotice?: React.ReactNode;
+  bridgeAuthManager?: MobileBridgeAuthManager;
+  onBridgeLoginRequested?: (url: string) => Promise<void>;
+  onGlobalLoginRequested?: () => void;
   renderConnectionWizard: () => React.ReactNode;
   onCloseConnectionWizard: () => void;
   onDeleteConnectionRecord: (record: ConnectionRecord) => void;
@@ -116,8 +123,11 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
   connectionsLoading,
   onSelectConnectionRecord,
   onNewConnectionRequested,
+  account,
+  accountNotice,
+  bridgeAuthManager,
   onBridgeLoginRequested,
-  onBridgeLogoutRequested,
+  onGlobalLoginRequested,
   renderConnectionWizard,
   onCloseConnectionWizard,
   onDeleteConnectionRecord,
@@ -364,6 +374,7 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
               activeSessionId={tab === "messages" ? selectedSessionId : null}
             >
               <View style={styles.contentArea} testID="connected-root-content">
+                {accountNotice}
                 <View
                   testID="home-tab-content"
                   style={[
@@ -372,8 +383,17 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
                   ]}
                 >
                   <HomeScreen
+                    accountControl={account && onGlobalLoginRequested ? (
+                      <AccountMenu
+                        account={account}
+                        onLogin={onGlobalLoginRequested}
+                        onSettings={() => setGlobalSettingsVisible(true)}
+                      />
+                    ) : null}
                     renderConnectionSection={(onCollapse) => (
                       <HomeConnectionsSection
+                        bridgeAuthManager={bridgeAuthManager}
+                        onBridgeLogin={onBridgeLoginRequested}
                         connections={connections}
                         loading={connectionsLoading}
                         activeConnectionId={activeConnectionId}
@@ -395,8 +415,6 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
                           void handleNewConnectionSession(record);
                         }}
                         onNewConnection={onNewConnectionRequested}
-                        onBridgeLogin={onBridgeLoginRequested}
-                        onBridgeLogout={onBridgeLogoutRequested}
                         onOpenServerSettings={() =>
                           setServerSettingsVisible(true)
                         }
@@ -439,6 +457,14 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
                 >
                   {(() => {
                     const connectionId = activeConnectionId;
+                    const connection = connections.find(item => item.id === connectionId);
+                    const bridgeAccountControl = connection?.kind === "bridge" && bridgeAuthManager && onBridgeLoginRequested ? (
+                      <BridgeLoginAction
+                        manager={bridgeAuthManager} url={connection.bridgeUrl}
+                        profileHint={connection.authenticationProfileId}
+                        onLogin={onBridgeLoginRequested} testID="sessions-bridge-login"
+                      />
+                    ) : null;
                     const cacheEntry = connectionId
                       ? sessionsCache[connectionId] ?? null
                       : null;
@@ -446,6 +472,7 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
                     if (!backend && !cacheEntry) {
                       return (
                         <View style={styles.placeholderContainer}>
+                          {bridgeAccountControl}
                           <Text style={styles.placeholderText}>
                             No sessions loaded yet. Open a connection from Home
                             to connect to a server.
@@ -456,6 +483,7 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
 
                     return (
                       <SessionsScreen
+                        bridgeAccountControl={bridgeAccountControl}
                         backend={backend}
                         connectionId={connectionId}
                         connectionName={activeConnectionName}
@@ -618,6 +646,7 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
                 </View>
               </View>
               <GlobalSettingsModal
+                account={account}
                 visible={globalSettingsVisible}
                 onRequestClose={() => setGlobalSettingsVisible(false)}
                 onEmbeddedSettingsChanged={onEmbeddedSettingsChanged}

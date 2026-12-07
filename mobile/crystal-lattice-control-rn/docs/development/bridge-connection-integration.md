@@ -23,11 +23,19 @@ There is no automatic fallback or in-flight replay.
 ## Global bridge account login
 
 Mobile seeds a non-persisted default bridge choice and permits saved additional
-bridge endpoints. Home's Connections actions include **Bridge login**, which
-can run before any server connection.
+bridge endpoints. Home's top-right account menu owns global login independently
+of those endpoints. `accountProfileSettings.ts` persists its default/custom issuer
+and public client ID; the main action discovers that issuer directly without
+requiring bridge discovery or a server connection.
 
-The app reads the bridge's public authentication descriptor. For OIDC bridges,
-global login opens the issuer in the system browser with Authorization Code +
+Each bridge's public authentication descriptor remains authoritative for its
+own login profile. Authenticated bridge entries, the manual address form and
+the current bridge's Sessions surface offer targeted login. The Connections
+section header contains only New connection. Account credentials are reused
+only for matching issuer/client context and compatible bridge audience/scopes;
+a different profile leaves the main account unchanged.
+
+Login opens the issuer in the system browser with Authorization Code +
 PKCE (S256). On iOS, the system authentication session receives
 `crystal-lattice://bridge-auth/callback`. This lets the user switch apps
 without depending on a localhost listener. Android receives the same URI
@@ -36,9 +44,16 @@ memory; after process death start login again. The hosted page can use an
 invited local account without Apple or Google configured. Access/refresh tokens are keyed by issuer and public client
 ID; refresh credentials are stored with `react-native-keychain` in iOS
 Keychain/Android Keystore-backed storage rather than AsyncStorage.
-Bridge Logout clears the app's saved credential. On iOS each interactive
+Sign out clears only the selected profile's credential. Native writes/deletes
+are serialized per profile and retired attempt generations cannot restore a
+credential after logout. Status snapshots are scoped to the selected profile
+so delayed reads from another issuer cannot replace its identity. On iOS each interactive
 bridge login uses a private browser session to show the account form again.
 Android asks the issuer to reauthenticate when it opens the system browser.
+
+The iOS account modal completes native dismissal before starting the system
+browser. Bridge discovery polls while its directory is visible, allowing
+registrations and reconnects to appear without reopening the modal.
 
 Bridge transports receive only an async short-lived access-token provider.
 Account tokens remain separate from saved pairing/connection credentials and
@@ -93,6 +108,10 @@ discovery/pairing, persisted reopen, and session creation. Deterministic native
 checks supplement real network evidence.
 
 ## Native verification
+
+Run `npm run test:ios-ui:accounts` from the mobile package for the global and
+per-bridge sign-in flows. The [shared fixture guide](../../../../test/fixture/bridge-auth/README.md#mobile-account-profiles)
+also includes the Android Detox invocation and the scope of each native test.
 
 The focused native scenarios are `bridgeTransportMode.e2e.test.ts` and
 `bridgeConnection.e2e.test.ts`. The former checks the production Home menu,

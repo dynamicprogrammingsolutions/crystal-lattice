@@ -5,6 +5,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as sdk from '@crystal-lattice/frontend-sdk';
 import App from '../App';
 import { MobileBridgeAuthManager } from '../src/bridgeAuth/mobileBridgeAuth';
+import { DEFAULT_LOGIN_PROFILE } from '../src/bridgeAuth/accountProfileSettings';
 import { DEVELOPMENT_SETTINGS_STORAGE_KEY } from '../src/settings/developmentSettings';
 
 const url = 'wss://bridge.test/ws/websocket';
@@ -18,6 +19,13 @@ function response(data: unknown, status = 200) {
     headers: { get: () => 'application/json' },
     text: async () => JSON.stringify(data),
   } as unknown as Response;
+}
+
+function dismissAccountMenu(screen: ReturnType<typeof render>) {
+  const modal = screen.UNSAFE_getAllByType(Modal).find(node =>
+    node.props.testID === 'global-account-panel-native-modal');
+  if (!modal) throw new Error('Account modal not found');
+  fireEvent(modal, 'dismiss');
 }
 
 async function openBridge(screen: ReturnType<typeof render>) {
@@ -38,30 +46,39 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('starts global login at the replacement bridge before choosing a server', async () => {
-  const login = jest.spyOn(MobileBridgeAuthManager.prototype, 'login').mockResolvedValue('token');
+it('starts global issuer login before a server connection independently of remembered bridges', async () => {
+  await AsyncStorage.setItem(sdk.SAVED_BRIDGES_STORAGE_KEY, JSON.stringify([{ url, lastUsedAt: 1 }]));
+  const login = jest.spyOn(MobileBridgeAuthManager.prototype, 'loginProfile').mockResolvedValue('token');
+  const bridgeLogin = jest.spyOn(MobileBridgeAuthManager.prototype, 'login');
   const screen = render(<App />);
-  fireEvent.press(await screen.findByTestId('connections-bridge-login', {}, { timeout: 5000 }));
-  await waitFor(() => expect(login).toHaveBeenCalledWith(
-    'https://bridgedemo.crystallattice.dev',
-  ));
+  fireEvent.press(await screen.findByTestId('global-account-menu', {}, { timeout: 5000 }));
+  fireEvent.press(await screen.findByTestId('global-account-login'));
+  dismissAccountMenu(screen);
+  await waitFor(() => expect(login).toHaveBeenCalledWith(DEFAULT_LOGIN_PROFILE));
+  expect(bridgeLogin).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('connections-bridge-login')).toBeNull();
+  expect(screen.queryByTestId('connections-bridge-logout')).toBeNull();
 }, 10000);
 
-it('opens interactive login on the remembered bridge after every explicit logout', async () => {
-  await AsyncStorage.setItem(sdk.SAVED_BRIDGES_STORAGE_KEY, JSON.stringify([{ url, lastUsedAt: 1 }]));
-  const auth = MobileBridgeAuthManager.prototype;
-  const login = jest.spyOn(auth, 'login').mockResolvedValue('token');
-  const logout = jest.spyOn(auth, 'logout').mockResolvedValue(undefined);
-  const cached = jest.spyOn(auth, 'getAccessToken').mockResolvedValue('cached-token');
+it('persists the selected global issuer and public client independently of bridge history', async () => {
+  const login = jest.spyOn(MobileBridgeAuthManager.prototype, 'loginProfile').mockResolvedValue('token');
   const screen = render(<App />);
-  await screen.findByTestId('connections-bridge-logout', {}, { timeout: 5000 });
-  for (let cycle = 1; cycle <= 2; cycle++) {
-    fireEvent.press(await screen.findByTestId('connections-bridge-logout'));
-    await waitFor(() => expect(logout).toHaveBeenNthCalledWith(cycle, url));
-    fireEvent.press(screen.getByTestId('connections-bridge-login'));
-    await waitFor(() => expect(login).toHaveBeenNthCalledWith(cycle, url));
-  }
-  expect(cached).not.toHaveBeenCalled();
+  fireEvent.press(await screen.findByTestId('global-account-menu', {}, { timeout: 5000 }));
+  fireEvent.press(await screen.findByTestId('global-account-settings'));
+  dismissAccountMenu(screen);
+  fireEvent.changeText(await screen.findByTestId('account-issuer-input'), 'https://my-auth.example/application/o/mobile/');
+  fireEvent.changeText(screen.getByTestId('account-client-input'), 'my-public-client');
+  fireEvent.press(screen.getByTestId('account-settings-save'));
+  await screen.findByTestId('account-settings-saved');
+  screen.unmount();
+  const reopened = render(<App />);
+  fireEvent.press(await reopened.findByTestId('global-account-menu', {}, { timeout: 5000 }));
+  fireEvent.press(await reopened.findByTestId('global-account-login'));
+  dismissAccountMenu(reopened);
+  await waitFor(() => expect(login).toHaveBeenCalledWith({
+    issuer: 'https://my-auth.example/application/o/mobile/',
+    clientId: 'my-public-client', scopes: DEFAULT_LOGIN_PROFILE.scopes,
+  }));
 }, 10000);
 
 it('saves empty successful discovery before pairing and reuses/removes endpoints across relaunch', async () => {
@@ -190,7 +207,7 @@ it('opens general Development Settings from Home and persists/reset legacy overr
   await screen.findByTestId('home-menu', {}, { timeout: 5000 });
   fireEvent.press(screen.getByTestId('home-menu'));
   fireEvent.press(screen.getByTestId('home-menu-development-settings'));
-  const menu = screen.UNSAFE_getAllByType(Modal).find((modal) => modal.props.onDismiss);
+  const menu = screen.UNSAFE_getAllByType(Modal).find((modal) => modal.props.testID === 'home-menu-modal');
   fireEvent(menu!, 'dismiss');
   await screen.findByTestId('development-settings-modal');
   fireEvent.press(screen.getByTestId('development-bridge-mode-hybrid'));

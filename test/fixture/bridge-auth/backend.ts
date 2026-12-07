@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { findRepoRoot } from '../../../packages/frontend-sdk/src/integration/har
 
 const execute = promisify(execFile);
 
-export async function startBridgeAuthFixture() {
+export async function startBridgeAuthFixture(options: { tls?: boolean } = {}) {
   const root = findRepoRoot(process.cwd());
   const python = process.env.PYTHON || path.join(root, '.venv/bin/python');
   const script = path.join(root, 'test/fixture/bridge-auth/fixture.py');
@@ -21,7 +22,7 @@ export async function startBridgeAuthFixture() {
   );
   const command = async (action: string) => {
     const result = await execute(python, [
-      script, action, '--directory', directory,
+      script, action, '--directory', directory, ...(action === 'start' && options.tls ? ['--tls'] : []),
     ], {
       cwd: root, timeout: 600_000, maxBuffer: 1024 * 1024,
     });
@@ -68,6 +69,17 @@ export async function startBridgeAuthControl(
       response.writeHead(403).end('{}');
       return;
     }
+    if (request.method === 'GET' && action === 'accounts') {
+      try {
+        response.end(JSON.stringify({
+          primary: JSON.parse(fs.readFileSync(path.join(fixture.directory, 'accounts/owner-login.json'), 'utf8')),
+          secondary: JSON.parse(fs.readFileSync(path.join(fixture.directory, 'secondary/accounts/owner-login.json'), 'utf8')),
+        }));
+      } catch {
+        response.writeHead(500).end('{}');
+      }
+      return;
+    }
     if (request.method !== 'POST' || !actions.has(action)) {
       response.writeHead(403).end('{}');
       return;
@@ -79,10 +91,15 @@ export async function startBridgeAuthControl(
       response.writeHead(500).end('{"ok":false}');
     }
   };
-  const server = http.createServer(handler);
+  const certificateDirectory = fixture.record.caCertificate
+    ? path.dirname(fixture.record.caCertificate) : null;
+  const server = certificateDirectory ? https.createServer({
+    key: fs.readFileSync(path.join(certificateDirectory, 'server.key')),
+    cert: fs.readFileSync(path.join(certificateDirectory, 'server.pem')),
+  }, handler) : http.createServer(handler);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    url: `${certificateDirectory ? 'https' : 'http'}://127.0.0.1:${(server.address() as AddressInfo).port}`,
     key,
     close: () => new Promise<void>((resolve, reject) =>
       server.close(error => error ? reject(error) : resolve())),
