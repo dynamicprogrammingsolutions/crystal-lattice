@@ -117,6 +117,24 @@ def test_continuation_point_accepts_a_function_call_anchor() -> None:
     assert continuation_point(history) == (1, "resp_tools")
 
 
+def test_continuation_point_accepts_custom_and_other_tool_call_anchors() -> None:
+    for call_type in ("custom_tool_call", "local_shell_call", "mcp_call"):
+        history = [
+            {
+                "type": "message",
+                "role": "user",
+                "content": [{"type": "input_text", "text": "patch"}],
+            },
+            {
+                "type": call_type,
+                "call_id": "call_9",
+                "_metadata": {"response_id": f"resp_{call_type}"},
+            },
+            {"type": "custom_tool_call_output", "call_id": "call_9", "output": "done"},
+        ]
+        assert continuation_point(history) == (1, f"resp_{call_type}")
+
+
 def test_continuation_point_ignores_tool_outputs_without_a_response_id() -> None:
     history = [
         {

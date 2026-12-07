@@ -53,9 +53,21 @@ def effective_auth_mode(config: Any) -> str:
 
 
 # Response output items the provider stamps with the response id. A tool-call
-# turn ends in a ``function_call`` item followed by its outputs, so the anchor
-# is not always an assistant message.
-_CONTINUATION_ITEM_TYPES = ("message", "function_call")
+# turn ends in a tool call item followed by its outputs, so the anchor is not
+# always an assistant message; every Responses output item type is listed so a
+# ``custom_tool_call`` (Codex-style tools) chains like a ``function_call``.
+_CONTINUATION_ITEM_TYPES = (
+    "message",
+    "function_call",
+    "custom_tool_call",
+    "local_shell_call",
+    "computer_call",
+    "web_search_call",
+    "file_search_call",
+    "code_interpreter_call",
+    "image_generation_call",
+    "mcp_call",
+)
 
 
 def continuation_point(
