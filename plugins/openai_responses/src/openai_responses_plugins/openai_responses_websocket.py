@@ -35,7 +35,10 @@ except ImportError:  # pragma: no cover - only without the dependency
 RESPONSES_PATH = "/responses"
 POOL_STORE_KEY = "openai_responses_websocket_pool"
 TERMINAL_EVENT_TYPES = ("response.completed", "response.incomplete", "response.failed")
-DEFAULT_IDLE_TIMEOUT_MS = 600_000
+# The server keeps idle connections for 20+ minutes (measured) and caps a
+# connection at 60 minutes of age; an idle connection older than that is
+# dead anyway, so reap after an hour at most.
+DEFAULT_IDLE_TIMEOUT_MS = 60 * 60 * 1000
 DEFAULT_MAX_MESSAGE_BYTES = 64 * 1024 * 1024
 # Server wordings for a continuation it cannot resolve (Codex handles the
 # ``previous_response_not_found`` code the same way: retry the full request).

@@ -314,6 +314,34 @@ serves 99 % on every round; HTTP serves nothing at any prefix size. R6 met.
 - prompt-cache-lab: HTTP plan lines pinned to `provider_transport = "sdk"`; `transport` record
   normalized to `http`/`websocket`; README notes the default.
 
+### Follow-up after real use (2026-12-06): restarts, pauses, Codex parity
+
+- User's own debug log (contexts 330k–670k tokens): every continuation turn on a live
+  connection served at 99.9 %; every miss was a request on a NEW connection (`continuation:
+  false, reused: false`): app start/restart (3), `terminal_error` drops (2), stale socket (1),
+  pauses of 16–39 min (reaped by our 10-min idle default), and short-gap new connections right
+  after 660k–676k-token requests (same session, same cache key → closed by the server, a load
+  policy; the reconnect path absorbs it).
+- Continuation requires the same connection (server rule): a new connection gets `400 Invalid
+  previous_response_id` even with Codex's session headers and turn-state. The response id is
+  already persisted on the assistant message; nothing client-side can restore the server state.
+- Idle experiments (13k prefix, gpt-6.2-sol): 8 min and 20 min idle → the follow-up chained and
+  was served (13,184/13,440), with and without 60 s keep-alive pings. Pings are unnecessary; the
+  server keeps idle connections 20+ min and caps them at 60 min → default
+  `websocket_idle_timeout_ms` raised from 10 min to 60 min (user's choice).
+- Codex CLI parity (source + probes): one connection per thread for the process lifetime,
+  reused for every follow-up; no keep-alive pings (tungstenite config only enables deflate;
+  pings are answered, not sent); on drop → reconnect → `previous_response_not_found` → full
+  request retry — the same behaviour. Codex's turn-one cache comes from `prewarm_websocket`,
+  a `generate: false` request carrying the ENTIRE first prompt, after which the real first
+  request continues with empty input (probe: 13,184/13,418 served). It pays the prefill twice
+  (warm-up uncached + cached-priced tokens, ≈ +7 % for that turn, ~1 s slower) — not adopted.
+  `prewarm_with_history` on resume: 1 hit, 1 miss in two probes — unreliable, not adopted.
+- Fix from the log: tool turns ending in `custom_tool_call` (Codex-style tools) did not chain
+  (anchor knew only `message`/`function_call`); the anchor now covers every Responses output
+  item type (still served by the live connection's prompt cache, but 692 items instead of 1).
+- Committed on request: anchor widening (+test) and the idle-timeout default of 60 min.
+
 ## Execution plan
 
 Status: Approved (2026-12-06, opt-in first; identity default follows the probe)

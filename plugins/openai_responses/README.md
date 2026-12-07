@@ -700,7 +700,9 @@ HTTP; the frames carry the same attachment items as the HTTP request.
 - `websocket_client_metadata`: string-to-string mapping added as
   `client_metadata` to every frame (default: none)
 - `websocket_idle_timeout_ms`: pooled connections idle longer than this are
-  closed before their next use; defaults to `600000`
+  closed before their next use; defaults to `3600000` (60 minutes — the server
+  keeps idle connections for 20+ minutes and caps a connection's age at 60,
+  after which the next request reconnects and sends the full history once)
 
 ### Attachment keys
 

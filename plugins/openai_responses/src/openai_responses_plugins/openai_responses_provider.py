@@ -293,7 +293,8 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 "default": _DEFAULT_WEBSOCKET_IDLE_TIMEOUT_MS,
                 "description": (
                     "provider_transport=websocket: pooled connections idle longer than "
-                    "this are closed before their next use."
+                    "this are closed before their next use. The server keeps idle "
+                    "connections for 20+ minutes and caps them at 60 minutes."
                 ),
             },
             "tls_ca_bundle": {

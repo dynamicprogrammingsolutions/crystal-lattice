@@ -638,7 +638,7 @@ def test_transport_defaults_follow_the_auth_mode(
         in schema["provider_transport"]["description"]
     )
     assert schema["websocket_warmup"]["default"] is False
-    assert schema["websocket_idle_timeout_ms"]["default"] == 600_000
+    assert schema["websocket_idle_timeout_ms"]["default"] == 60 * 60 * 1000
     assert "websocket_extra_headers" in schema and "websocket_client_metadata" in schema
 
 
