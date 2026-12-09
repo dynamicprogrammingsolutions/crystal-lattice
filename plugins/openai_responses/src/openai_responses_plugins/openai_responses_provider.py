@@ -94,6 +94,7 @@ from .openai_responses_runtime import (
     normalize_auth_mode as _normalize_auth_mode_shared,
     prepare_input_and_instructions_for_endpoint as _prepare_input_and_instructions_shared,
     resolve_api_key as _resolve_api_key_shared,
+    session_routing_headers as _session_routing_headers_shared,
     resolve_base_url as _resolve_base_url_shared,
     should_strip_leading_system_or_developer_message as _should_strip_leading_shared,
     strip_leading_system_or_developer_message as _strip_leading_shared,
@@ -258,6 +259,16 @@ class OpenAIResponsesProvider(ProviderPlugin):
                     "the ChatGPT Codex endpoint with ChatGPT auth, or "
                     "wss://api.openai.com/v1 with an API key; streaming requests "
                     "only). Unset: websocket for ChatGPT auth, sdk otherwise."
+                ),
+            },
+            "chatgpt_session_headers": {
+                "type": "boolean",
+                "required": False,
+                "default": True,
+                "description": (
+                    "ChatGPT auth: send the session_id routing header (derived from the "
+                    "session's prompt cache key); the backend routes prompt-cache lookups "
+                    "by it, so new connections and HTTP requests hit the cache."
                 ),
             },
             "websocket_warmup": {
@@ -628,6 +639,34 @@ class OpenAIResponsesProvider(ProviderPlugin):
             for name, value in raw.items()
             if isinstance(name, str) and name and isinstance(value, str)
         }
+
+    def _chatgpt_session_headers_enabled(self, config: Dict[str, Any]) -> bool:
+        """``chatgpt_session_headers``: routing ids for the backend's prompt cache."""
+
+        if self._effective_auth_mode(config) != "chatgpt":
+            return False
+        raw = config.get("chatgpt_session_headers")
+        if isinstance(raw, bool):
+            return raw
+        return not (
+            isinstance(raw, str) and raw.strip().lower() in ("0", "false", "no", "off")
+        )
+
+    def _session_routing_headers(
+        self,
+        config: Dict[str, Any],
+        payload: Dict[str, Any],
+        context: Optional[Dict[str, Any]],
+    ) -> Dict[str, str]:
+        if not self._chatgpt_session_headers_enabled(config):
+            return {}
+        for source in (
+            payload.get("prompt_cache_key"),
+            (context or {}).get("session_id"),
+        ):
+            if isinstance(source, str) and source.strip():
+                return _session_routing_headers_shared(source.strip())
+        return {}
 
     def _websocket_warmup_enabled(self, config: Dict[str, Any]) -> bool:
         raw = config.get("websocket_warmup")
@@ -2817,6 +2856,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
         stream_recovery_mode = self._request_stream_recovery_mode(request)
         stream_recovery_retries = self._request_stream_recovery_retries(request)
         extra_headers = dict(request.get("headers") or {})
+        extra_headers.update(self._session_routing_headers(cfg, payload, context))
 
         local_cfg = dict(cfg)
         client = state.get("client")
@@ -3322,6 +3362,8 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 )
             }
             headers.update(self._chatgpt_default_headers(config))
+            if self._chatgpt_session_headers_enabled(config):
+                headers.update(_session_routing_headers_shared(session_key))
             headers.update(
                 self._websocket_string_map(config, "websocket_extra_headers")
             )

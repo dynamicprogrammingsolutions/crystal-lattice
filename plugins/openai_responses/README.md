@@ -533,8 +533,9 @@ behaviour; over HTTP it defaults to false). Later turns then send
 cached prefix; set it to `false` to send the full history every round (the
 cache then behaves roughly as over HTTP). The continuation state is bound to
 the connection: after a reconnect or a restart the provider sends the full
-history once, and a continuation the backend cannot resolve (`Invalid
-previous_response_id`) is retried the same way. The session-settings
+history once — served from the cache through the session routing ids when the
+prefix is large enough for the model — and a continuation the backend cannot
+resolve (`Invalid previous_response_id`) is retried the same way. The session-settings
 checkbox reflects the effective default. `websocket_warmup: true` (default `false`) additionally opens a session's
 connection with a `generate: false` request that ingests the static prefix
 (one extra request per new connection, recorded as a `warmup` transport
@@ -556,6 +557,17 @@ are not sent; `websocket_extra_headers` and `websocket_client_metadata` add
 specific entries when you want to experiment. The request debug log records
 `transport` on each response and `connection`, `warmup` and `retry` transport
 events (reused connection, continuation, input item counts).
+
+The handshake also carries a `session_id` header (a deterministic UUID
+derived from the session's prompt cache key; `chatgpt_session_headers: false`
+disables it). The backend routes prompt-cache lookups by it: a new connection
+that presents the same id lands on the cache the previous connection filled,
+so the full-history request after a restart, a reconnect or the hourly
+connection cap is served (98 % measured, versus almost nothing without it).
+The same header is sent on ChatGPT HTTP requests, where it alone lifts the
+HTTP path from 20–30 % to 89–99 % of rounds served (`conversation_id` and
+`x-client-request-id` add nothing and are not sent). It carries no client
+identity (no `originator` or Codex User-Agent).
 
 The server closes idle connections (within minutes) and caps them at 60
 minutes. A request that finds such a socket — or a connection that drops
@@ -665,6 +677,10 @@ Configuration is a flat dict shared across the provider and enabled extensions.
   run creates is built with the run's overrides
 - `chatgpt_credentials_path`: optional path to saved ChatGPT credentials
 - `chatgpt_account_id`: optional explicit ChatGPT account id override
+- `chatgpt_session_headers`: defaults to `true`; sends the `session_id`
+  routing header derived from the session's prompt cache key (see
+  [WebSocket transport](#websocket-transport)); it is what makes both the
+  socket and HTTP paths hit the backend's prompt cache
 - `chatgpt_originator`: optional `Originator` header value for ChatGPT-authenticated requests; missing or blank values omit the header
 - `strip_leading_system_or_developer_message`: optional compatibility flag for migrated sessions
 - `enable_openai_automatic_compaction`: optional, defaults to `false`; enables request-time context compaction

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Dict, List, Optional, Tuple
@@ -9,6 +10,12 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 
 from openai_responses_plugins.openai_responses_provider import OpenAIResponsesProvider
+from openai_responses_plugins.openai_responses_runtime import (
+    _SESSION_ID_NAMESPACE,
+)
+from openai_responses_plugins.openai_responses_runtime import (
+    session_routing_headers,
+)
 from openai_responses_plugins.openai_responses_websocket import (
     POOL_STORE_KEY,
     ResponsesWebSocketError,
@@ -784,3 +791,81 @@ def test_websocket_idle_closed_socket_reconnects_only_once_per_request(
         if event["kind"] == "retry"
     ]
     assert reasons == ["websocket_reconnect"]
+
+
+def test_websocket_handshake_carries_session_routing_ids(
+    server: FakeCodexWebSocketServer,
+) -> None:
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    _run(provider, _history("Turn 0"), store=store)
+    headers = server.handshake_headers[0]
+    expected = str(uuid.uuid5(_SESSION_ID_NAMESPACE, "default"))
+    assert headers["session_id"] == expected
+    # The other two Codex ids add nothing over session_id and are not sent.
+    assert "conversation_id" not in headers and "x-client-request-id" not in headers
+    assert "originator" not in headers
+
+
+def test_websocket_session_routing_ids_follow_the_session_cache_key(
+    server: FakeCodexWebSocketServer,
+) -> None:
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    state = {
+        "config": _config(server),
+        "_request_context": {"runtime_store": store},
+    }
+    native, state = provider.initialize_request(_history("Turn 0"), state)
+    state["request"]["payload"]["prompt_cache_key"] = "opcache_abc"
+    list(provider.stream_api(native, state))
+    expected = str(uuid.uuid5(_SESSION_ID_NAMESPACE, "opcache_abc"))
+    assert server.handshake_headers[0]["session_id"] == expected
+    # Deterministic: a restart derives the same ids from the persisted key.
+    assert session_routing_headers("opcache_abc") == {"session_id": expected}
+    assert session_routing_headers("") == {}
+
+
+def test_websocket_session_routing_ids_can_be_disabled(
+    server: FakeCodexWebSocketServer,
+) -> None:
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    _run(provider, _history("Turn 0"), store=store, chatgpt_session_headers=False)
+    headers = server.handshake_headers[0]
+    assert not {"session_id", "conversation_id", "x-client-request-id"} & set(headers)
+
+
+def test_http_chatgpt_requests_carry_the_routing_ids_as_a_hint(
+    server: FakeCodexWebSocketServer,
+) -> None:
+    provider = OpenAIResponsesProvider()
+    config = _config(server, provider_transport="sdk")
+    assert provider._session_routing_headers(  # noqa: SLF001
+        config, {"prompt_cache_key": "opcache_k"}, {"session_id": "sess-1"}
+    ) == session_routing_headers("opcache_k")
+    # Falls back to the session id; nothing without a session, in API mode, or opted out.
+    assert provider._session_routing_headers(
+        config, {}, {"session_id": "sess-1"}
+    ) == session_routing_headers(
+        "sess-1"
+    )  # noqa: SLF001
+    assert provider._session_routing_headers(config, {}, None) == {}  # noqa: SLF001
+    assert (
+        provider._session_routing_headers(  # noqa: SLF001
+            _config(server, auth_mode="api_key", api_key="k"),
+            {"prompt_cache_key": "opcache_k"},
+            None,
+        )
+        == {}
+    )
+    assert (
+        provider._session_routing_headers(  # noqa: SLF001
+            _config(server, chatgpt_session_headers=False),
+            {"prompt_cache_key": "opcache_k"},
+            None,
+        )
+        == {}
+    )
+    schema = provider.get_config_schema()
+    assert schema["chatgpt_session_headers"]["default"] is True

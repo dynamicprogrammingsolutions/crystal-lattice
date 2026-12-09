@@ -342,6 +342,32 @@ serves 99 % on every round; HTTP serves nothing at any prefix size. R6 met.
   item type (still served by the live connection's prompt cache, but 692 items instead of 1).
 - Committed on request: anchor widening (+test) and the idle-timeout default of 60 min.
 
+### Session routing ids (2026-12-09): the cache survives connections after all
+
+- User hypothesis: Codex's session headers may let a new connection reach the cache. Evidence
+  so far only covered the continuation (rejected) and header-less full history (0 %). Probes
+  (gpt-6.2-sol, 13k prefix, fresh connection every round, full history, no continuation):
+  no headers 0/3 · `originator` only 0/2 · `session_id` 2/2 · `x-client-request-id` 2/2 ·
+  `conversation_id` 1/2 · all three 4/4 · full Codex lite form (ids + marker + all_turns)
+  1/2. Over HTTP the same ids are only a hint (1/2 each vs 0/2). Codex's control smoke had
+  shown 99 % across `exec resume` processes — explained by the session ids (plus its resume
+  prewarm), not by a server-side re-attach of the continuation.
+- Implemented: `session_routing_headers(session_key)` → deterministic UUIDs (uuid5 of the
+  persisted prompt cache key) sent as `session_id`/`conversation_id`/`x-client-request-id`
+  on every socket handshake (`chatgpt_session_headers`, default true) and as a hint on
+  ChatGPT HTTP requests. No client identity is sent. Live restart simulation (two runtime
+  processes, 12.6k prefix): the full-history request after the restart served 12,416/12,630
+  (98.3 %) vs ~3,712 before. Tests: handshake ids, cache-key derivation, opt-out, HTTP hint.
+- HTTP follow-up (user's curiosity question): with the same full-history-every-request shape
+  over plain HTTP, `session_id` alone served 28/30 rounds (93 %) vs 29 % without headers;
+  `conversation_id` and `x-client-request-id` alone ≈ baseline (20 %), all three 83 %. So the
+  header, not the socket, is what makes gpt-6.2-sol cacheable; the implementation now sends
+  only `session_id` (on the socket handshake and on HTTP).
+- Remaining: the first request of a brand-new session (nothing cached yet) and prefixes below
+  the model's threshold are uncached, as for Codex. The planned Codex patch experiment
+  (forced drops) is no longer needed for the mechanism; the 1 h+ cap test remains for the
+  cache-lab suite.
+
 ## Execution plan
 
 Status: Approved (2026-12-06, opt-in first; identity default follows the probe)
