@@ -1384,3 +1384,13 @@ the capability-probe turn.
   non-blocking follow-up. The previously documented exhaustive iOS manual
   matrix and hosted forced-refresh checkpoint also remain unchecked by
   agreement; no fallback browser or Android background service was added.
+
+## Post-completion follow-up
+
+- 2026-12-02: Final verification was repeated from the actual merged
+  `develop` worktree after its E2E APKs were rebuilt. Mobile TypeScript passed,
+  all 403 mobile Jest tests passed across 72 suites, the Android E2E app/test
+  APK build succeeded, and the complete 16-case cold headless API 35 browser
+  authentication suite passed with successful cleanup. This confirms the
+  Android implementation against the final bridge-account/mobile composition,
+  not only the earlier Android branch build.
