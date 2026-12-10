@@ -1,7 +1,7 @@
 function usageText() {
   return [
     "Usage: node proxy.js --config PATH",
-    "   or: node proxy.js <endpoint> <port> [base-path] [--hide-headers] [--require-api-key-env NAME] [--delay-ms N]",
+    "   or: node proxy.js <endpoint> <port> [base-path] [--hide-headers] [--require-api-key-env NAME] [--delay-ms N] [--tls-cert FILE --tls-key FILE]",
     "Example (configured):         node proxy.js --config ./reviewer-proxy.json",
     "Example (OpenAI-compatible): node proxy.js https://openrouter.ai/api/v1 3000 /api/v1 --hide-headers",
     "Example (Anthropic):         node proxy.js https://api.anthropic.com 3000 /v1 --hide-headers",
@@ -15,6 +15,8 @@ function parseProxyArgs(argv) {
   const positional = [];
   let requireApiKeyEnv = null;
   let delayMs = 0;
+  let tlsCert = null;
+  let tlsKey = null;
   let configPath = null;
 
   for (let index = 0; index < args.length; index += 1) {
@@ -63,10 +65,27 @@ function parseProxyArgs(argv) {
       index += 1;
       continue;
     }
+    if (arg === "--tls-cert" || arg === "--tls-key") {
+      const value = args[index + 1];
+      if (typeof value !== "string" || !value.trim() || value.startsWith("--")) {
+        throw new Error(`${arg} requires a file path`);
+      }
+      if (arg === "--tls-cert") {
+        tlsCert = value.trim();
+      } else {
+        tlsKey = value.trim();
+      }
+      index += 1;
+      continue;
+    }
     if (typeof arg === "string" && arg.startsWith("--")) {
       throw new Error(`Unknown flag: ${arg}`);
     }
     positional.push(arg);
+  }
+
+  if ((tlsCert === null) !== (tlsKey === null)) {
+    throw new Error("--tls-cert and --tls-key must be given together");
   }
 
   if (flags.has("help")) {
@@ -77,7 +96,8 @@ function parseProxyArgs(argv) {
       positional.length > 0 ||
       flags.has("hide_headers") ||
       requireApiKeyEnv ||
-      delayMs
+      delayMs ||
+      tlsCert
     ) {
       throw new Error("--config cannot be combined with positional options");
     }
@@ -106,6 +126,8 @@ function parseProxyArgs(argv) {
     hideHeaders: flags.has("hide_headers"),
     requireApiKeyEnv,
     delayMs,
+    tlsCert,
+    tlsKey,
     configPath: null,
   };
 }

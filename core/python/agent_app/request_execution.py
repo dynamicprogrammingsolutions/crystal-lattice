@@ -563,8 +563,12 @@ class SessionRequestCoordinator:
                 config=effective_config,
             ),
         )
+        # The save preparation builds plugin state from the effective config,
+        # so a setting only this request supplies (``model``) must reach it.
         updated_session = (
-            self._app.save_session(new_session, acquire_lock=False)
+            self._app.save_session(
+                new_session, acquire_lock=False, overrides=overrides
+            )
             if persist_session
             else new_session
         )

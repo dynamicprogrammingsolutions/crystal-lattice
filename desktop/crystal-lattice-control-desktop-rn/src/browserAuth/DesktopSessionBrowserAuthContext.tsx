@@ -1,0 +1,290 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
+import type {
+  AgentBackend,
+  ConnectionRecord,
+  SessionBrowserAuthElement,
+  SessionBrowserAuthFlowSnapshot,
+  SessionBrowserAuthNativeAdapter,
+  StartSessionBrowserAuthOptions,
+} from '@crystal-lattice/frontend-sdk';
+import {
+  SessionBrowserAuthController,
+  UnavailableSessionBrowserAuthNativeAdapter,
+} from '@crystal-lattice/frontend-sdk';
+import { useSubscribableSnapshot } from '@crystal-lattice/frontend-sdk-react';
+import {
+  clearActiveBrowserAuthStatusWindow,
+  closeActiveBrowserAuthStatusWindowFromSystem,
+  getActiveBrowserAuthStatusWindow,
+  setActiveBrowserAuthStatusWindow,
+} from '../windows/browserAuthStatusWindowCoordinator';
+import {
+  desktopWindowEvents,
+  DesktopWindowManager,
+} from '../windows/desktopWindowManager';
+
+interface DesktopSessionBrowserAuthContextValue {
+  available: boolean;
+  unavailableReason: string | null;
+  snapshot: SessionBrowserAuthFlowSnapshot;
+  start: (options: StartSessionBrowserAuthOptions) => Promise<void>;
+  cancel: () => Promise<void>;
+  dismiss: () => void;
+}
+
+const IDLE_SNAPSHOT: SessionBrowserAuthFlowSnapshot = {
+  status: 'idle',
+  flowId: null,
+  connectionId: null,
+  sessionId: null,
+  elementId: null,
+  label: null,
+  expiresAt: null,
+  errorCode: null,
+  message: null,
+  canCancel: false,
+  waitingForConnection: false,
+};
+
+const DEFAULT_CONTEXT: DesktopSessionBrowserAuthContextValue = {
+  available: false,
+  unavailableReason:
+    'Browser login requires the macOS default-browser adapter.',
+  snapshot: IDLE_SNAPSHOT,
+  start: async () => {},
+  cancel: async () => {},
+  dismiss: () => {},
+};
+
+const DesktopSessionBrowserAuthContext =
+  createContext<DesktopSessionBrowserAuthContextValue>(DEFAULT_CONTEXT);
+
+interface DesktopSessionBrowserAuthProviderProps {
+  children: ReactNode;
+  connections: readonly ConnectionRecord[];
+  getBackend: (connectionId: string) => AgentBackend | null;
+  nativeAdapter?: SessionBrowserAuthNativeAdapter;
+}
+
+export function DesktopSessionBrowserAuthProvider({
+  children,
+  connections,
+  getBackend,
+  nativeAdapter,
+}: DesktopSessionBrowserAuthProviderProps) {
+  const fallbackAdapter = useMemo(
+    () => new UnavailableSessionBrowserAuthNativeAdapter(),
+    [],
+  );
+  const adapter = nativeAdapter ?? fallbackAdapter;
+  const connectionsRef = useRef(connections);
+  const getBackendRef = useRef(getBackend);
+  connectionsRef.current = connections;
+  getBackendRef.current = getBackend;
+
+  const controller = useMemo(
+    () =>
+      new SessionBrowserAuthController({
+        nativeAdapter: adapter,
+        hasConnection: connectionId =>
+          connectionsRef.current.some(
+            connection => connection.id === connectionId,
+          ),
+        getBackendForConnection: connectionId =>
+          getBackendRef.current(connectionId),
+      }),
+    [adapter],
+  );
+  const snapshot = useSubscribableSnapshot(controller);
+  const availability = controller.getAvailability();
+  const flowConnectionStateRef = useRef<{
+    connectionId: string;
+    exists: boolean;
+    backendAvailable: boolean;
+    status: SessionBrowserAuthFlowSnapshot['status'];
+  } | null>(null);
+
+  useEffect(() => {
+    const flowConnectionId = snapshot.connectionId;
+    if (!flowConnectionId) {
+      flowConnectionStateRef.current = null;
+      return;
+    }
+    const exists = connections.some(
+      connection => connection.id === flowConnectionId,
+    );
+    const backendAvailable = exists && Boolean(getBackend(flowConnectionId));
+    const previous = flowConnectionStateRef.current;
+    flowConnectionStateRef.current = {
+      connectionId: flowConnectionId,
+      exists,
+      backendAvailable,
+      status: snapshot.status,
+    };
+
+    if (!exists) {
+      if (
+        !previous ||
+        previous.connectionId !== flowConnectionId ||
+        previous.exists
+      ) {
+        void controller.notifyConnectionRemoved(flowConnectionId);
+      }
+      return;
+    }
+    if (backendAvailable) {
+      if (
+        !previous ||
+        previous.connectionId !== flowConnectionId ||
+        !previous.backendAvailable ||
+        (snapshot.status === 'awaiting_reconnect' &&
+          previous.status !== 'awaiting_reconnect')
+      ) {
+        controller.notifyConnectionAvailable(flowConnectionId);
+      }
+      return;
+    }
+    if (
+      (!previous ||
+        previous.connectionId !== flowConnectionId ||
+        previous.backendAvailable) &&
+      !['authenticated', 'failed', 'canceled', 'expired'].includes(
+        snapshot.status,
+      )
+    ) {
+      void controller.cancel();
+    }
+  }, [
+    connections,
+    controller,
+    getBackend,
+    snapshot.connectionId,
+    snapshot.status,
+  ]);
+
+  useEffect(() => () => controller.close(), [controller]);
+
+  const start = useCallback(
+    async (options: StartSessionBrowserAuthOptions) => {
+      await controller.start(options);
+    },
+    [controller],
+  );
+  const cancel = useCallback(async () => {
+    await controller.cancel();
+  }, [controller]);
+  const dismiss = useCallback(() => controller.dismiss(), [controller]);
+  const statusWindowOpenRef = useRef(false);
+  const statusWindowDismissedRef = useRef(false);
+
+  useEffect(() => {
+    const subscription = desktopWindowEvents?.addListener(
+      'reactWindowCancelled',
+      payload => {
+        if (payload?.windowKey !== 'browserAuthStatus') {
+          return;
+        }
+        statusWindowOpenRef.current = false;
+        if (!getActiveBrowserAuthStatusWindow()) {
+          return;
+        }
+        statusWindowDismissedRef.current = true;
+        closeActiveBrowserAuthStatusWindowFromSystem();
+      },
+    );
+    return () => subscription?.remove();
+  }, []);
+
+  useEffect(() => {
+    if (snapshot.status === 'idle') {
+      statusWindowDismissedRef.current = false;
+      clearActiveBrowserAuthStatusWindow();
+      if (statusWindowOpenRef.current) {
+        statusWindowOpenRef.current = false;
+        DesktopWindowManager?.closeReactWindow({
+          windowKey: 'browserAuthStatus',
+        });
+      }
+      return;
+    }
+
+    if (statusWindowDismissedRef.current) {
+      clearActiveBrowserAuthStatusWindow();
+      return;
+    }
+
+    setActiveBrowserAuthStatusWindow({
+      snapshot,
+      handlers: {
+        onCancel: cancel,
+        onDismiss: dismiss,
+      },
+    });
+    if (!statusWindowOpenRef.current) {
+      statusWindowOpenRef.current = true;
+      DesktopWindowManager?.openReactWindow({
+        windowKey: 'browserAuthStatus',
+        moduleName: 'BrowserAuthStatusWindow',
+        title: snapshot.label ?? 'Browser login',
+        width: 460,
+        height: 240,
+      });
+    }
+  }, [cancel, dismiss, snapshot]);
+
+  useEffect(
+    () => () => {
+      clearActiveBrowserAuthStatusWindow();
+      if (statusWindowOpenRef.current) {
+        statusWindowOpenRef.current = false;
+        DesktopWindowManager?.closeReactWindow({
+          windowKey: 'browserAuthStatus',
+        });
+      }
+    },
+    [],
+  );
+
+  const value = useMemo<DesktopSessionBrowserAuthContextValue>(
+    () => ({
+      available: availability.available,
+      unavailableReason: availability.reason ?? null,
+      snapshot,
+      start,
+      cancel,
+      dismiss,
+    }),
+    [
+      availability.available,
+      availability.reason,
+      cancel,
+      dismiss,
+      snapshot,
+      start,
+    ],
+  );
+
+  return (
+    <DesktopSessionBrowserAuthContext.Provider value={value}>
+      {children}
+    </DesktopSessionBrowserAuthContext.Provider>
+  );
+}
+
+export function useDesktopSessionBrowserAuth() {
+  return useContext(DesktopSessionBrowserAuthContext);
+}
+
+export function desktopSessionBrowserAuthActionKey(
+  element: Pick<SessionBrowserAuthElement, 'id'>,
+): string {
+  return `session_browser_auth:${element.id}`;
+}

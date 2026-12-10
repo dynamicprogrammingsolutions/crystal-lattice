@@ -121,6 +121,82 @@ def test_chatgpt_request_appends_request_usage_record(tmp_path: Path) -> None:
     assert record["usage"]["input_tokens"] == 1000
 
 
+def _previous_assistant_usage_item(
+    response_id: str, input_tokens: int
+) -> Dict[str, Any]:
+    return {
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "ok"}],
+        "_metadata": {
+            "usage": {
+                "input_tokens": input_tokens,
+                "input_tokens_details": {"cached_tokens": 0},
+                "output_tokens": 10,
+            },
+            "turn": {"id": 1, "has_tool_calls": True, "is_terminal": False},
+        },
+    }
+
+
+def test_chatgpt_request_journals_backend_reported_cached_tokens(
+    tmp_path: Path,
+) -> None:
+    ext = OpenAIResponsesUsageExtension()
+    final_messages = [_assistant_item()]
+    usage = {
+        "input_tokens": 1000,
+        "input_tokens_details": {"cached_tokens": 320, "cache_write_tokens": 0},
+        "output_tokens": 50,
+    }
+
+    ext.process_chunk(
+        native_chunk=_completed_chunk(usage),
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[
+            _user_item("q1"),
+            _previous_assistant_usage_item("resp_prev", 900),
+            _user_item("q2"),
+            *final_messages,
+        ],
+        state=_chatgpt_state(tmp_path),
+    )
+
+    record = _journal_records(tmp_path)[0]
+    # The backend counter wins over the estimate (900, the previous input size).
+    assert record["cached_tokens"] == 320
+    # The journal omits the estimate field when it was not needed.
+    assert "estimated_cached_tokens" not in record
+    assert record["usage"]["input_tokens_details"]["cached_tokens"] == 320
+
+
+def test_chatgpt_request_journals_estimate_without_backend_cached_tokens(
+    tmp_path: Path,
+) -> None:
+    ext = OpenAIResponsesUsageExtension()
+    final_messages = [_assistant_item()]
+    usage = {"input_tokens": 1000, "output_tokens": 50}
+
+    ext.process_chunk(
+        native_chunk=_completed_chunk(usage),
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[
+            _user_item("q1"),
+            _previous_assistant_usage_item("resp_prev", 900),
+            _user_item("q2"),
+            *final_messages,
+        ],
+        state=_chatgpt_state(tmp_path),
+    )
+
+    record = _journal_records(tmp_path)[0]
+    assert record["cached_tokens"] == 900
+    assert record["estimated_cached_tokens"] == 900
+    assert "input_tokens_details" not in record["usage"]
+
+
 def test_api_mode_does_not_journal(tmp_path: Path) -> None:
     ext = OpenAIResponsesUsageExtension()
     usage = {"input_tokens": 100, "output_tokens": 10}

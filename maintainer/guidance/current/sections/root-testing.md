@@ -12,7 +12,7 @@
 - Use **integration tests** for multi-layer flows or provider-backed behavior; mark them with `integration`.
 - Add `api` for hosted real-provider tests that require credentials and may incur cost.
 - Add `slow_integration` for broad, high-latency, or expensive integration suites that should be run selectively.
-- Keep provider selectors such as `openrouter`, `openai`, `ollama`, `gemini`, `fireworks`, `zai`, plus `docker` and `manual_integration`, so specific integration slices stay easy to target.
+- Keep provider selectors such as `openrouter`, `openai`, `ollama`, `gemini`, `fireworks`, `zai`, plus `docker` and `saved_credentials`, so specific integration slices stay easy to target.
 - Treat `not integration` as the practical quick filter for local verification; some intentionally fast local Ollama coverage may still remain in that path if it is not marked `integration`.
 - Use **example / end-to-end tests** for high-level flows (`core/python/examples/tests`, `application/python/tests`).
 

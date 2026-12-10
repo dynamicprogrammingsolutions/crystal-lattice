@@ -55,6 +55,7 @@ FORBIDDEN_RUNTIME_DISTRIBUTIONS = frozenset(
 )
 APP_PLUGIN_PACKAGES = (
     ("chatgpt-auth-app", "chatgpt_auth_app"),
+    ("anthropic-auth-app", "anthropic_auth_app"),
     ("generate-title-app", "generate_title_app"),
     ("session-actions-app", "session_actions_app"),
     ("session-archive-app", "session_archive_app"),
@@ -178,13 +179,7 @@ def source_digest() -> str:
             / "src"
             / "openai_responses_plugins"
         ),
-        (
-            REPO_ROOT
-            / "plugins"
-            / "anthropic-compatible"
-            / "src"
-            / "anthropic_plugins"
-        ),
+        (REPO_ROOT / "plugins" / "anthropic-compatible" / "src" / "anthropic_plugins"),
         REPO_ROOT / "plugins" / "openrouter" / "src" / "openrouter_plugins",
         *(
             REPO_ROOT / "plugins" / project / "src" / package
@@ -204,7 +199,9 @@ def source_digest() -> str:
         digest.update(path.relative_to(REPO_ROOT).as_posix().encode("utf-8"))
         digest.update(path.read_bytes())
     if REVIEWER_CA_PATH.is_file():
-        digest.update(REVIEWER_CA_PATH.relative_to(REPO_ROOT).as_posix().encode("utf-8"))
+        digest.update(
+            REVIEWER_CA_PATH.relative_to(REPO_ROOT).as_posix().encode("utf-8")
+        )
         digest.update(REVIEWER_CA_PATH.read_bytes())
     return digest.hexdigest()
 
@@ -240,9 +237,7 @@ def embedded_requirements() -> tuple[str, ...]:
             )
         normalized_name = normalized_distribution_name(name)
         if normalized_name in names:
-            raise RuntimeError(
-                f"Duplicate embedded iOS requirement for {name!r}"
-            )
+            raise RuntimeError(f"Duplicate embedded iOS requirement for {name!r}")
         if normalized_name in FORBIDDEN_RUNTIME_DISTRIBUTIONS:
             raise RuntimeError(
                 f"Development dependency is forbidden in the iOS runtime: {name}"
@@ -271,17 +266,16 @@ def _installed_distribution_names(source: Path) -> set[str]:
 
 def validate_pure_dependency_tree(source: Path) -> None:
     if not source.is_dir():
-        raise RuntimeError(f"Embedded dependency staging directory is missing: {source}")
+        raise RuntimeError(
+            f"Embedded dependency staging directory is missing: {source}"
+        )
 
     invalid_files: list[str] = []
     for path in sorted(source.rglob("*")):
         if path.is_symlink():
             invalid_files.append(f"{path.relative_to(source)} (symlink)")
             continue
-        if (
-            path.is_dir()
-            and path.suffix.lower() in NATIVE_DEPENDENCY_SUFFIXES
-        ):
+        if path.is_dir() and path.suffix.lower() in NATIVE_DEPENDENCY_SUFFIXES:
             invalid_files.append(str(path.relative_to(source)))
             continue
         if not path.is_file():

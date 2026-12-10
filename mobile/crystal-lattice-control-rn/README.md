@@ -4,6 +4,10 @@ This is the React Native mobile client for Crystal Lattice. It connects to the C
 
 ## Features
 
+- **Account login:** Home's top-right account menu works before connecting to
+  a server. Configure its login server in Account settings and keep other
+  bridges' login profiles separate. See [Accounts and bridge login](docs/bridge-account-login.md).
+
 - 🔍 **Multiple Connection Methods:**
   - On-device Python agent with an OpenAI-compatible proxy (iOS proof of concept)
   - Manual address entry (IP + port)
@@ -110,7 +114,10 @@ The iOS app includes a preconfigured **Local agent** connection. Open
 **Home → Local provider settings** to configure OpenAI, OpenAI-compatible,
 OpenRouter, or Anthropic, then enable the provider and select its agent when
 creating a session. OpenAI supports an API-key or ChatGPT default; both
-credentials can be managed at any time, and sessions can override the method.
+credentials can be managed at any time, browser login is primary, and device
+code remains available as an alternative. Anthropic similarly supports API
+key or subscription login through the native browser flow. Sessions can
+override the method where the provider exposes that setting.
 
 Reviewer access is initially hidden. Enable **Show reviewer sample provider**
 in Global Settings, then enter the supplied key in Local provider settings.
@@ -764,6 +771,7 @@ mobile/crystal-lattice-control-rn/
 
 ## Related Documentation
 
+- [Accounts and bridge login](docs/bridge-account-login.md)
 - [Home, Watchlist, and recent sessions](docs/home.md)
 - [Mobile development documentation](docs/development/index.md)
 - [Bridge transport guide](../../packages/frontend-sdk/docs/bridge-transports.md)

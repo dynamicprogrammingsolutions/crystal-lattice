@@ -91,6 +91,15 @@ export interface ActionDisplayRunActionAction {
   preserve_display?: boolean;
 }
 
+export interface ActionDisplayInvokeUiElementAction {
+  kind: 'invoke_ui_element';
+  id: string;
+  label: string;
+  plugin: string;
+  element_id: string;
+  ui_type: string;
+}
+
 export interface ActionDisplayDismissAction {
   kind: 'dismiss';
   id: string;
@@ -114,6 +123,7 @@ export type ActionDisplayFollowupAction =
   | ActionDisplayOpenUrlAction
   | ActionDisplayCopyTextAction
   | ActionDisplayRunActionAction
+  | ActionDisplayInvokeUiElementAction
   | ActionDisplayDismissAction
   | ActionDisplayDownloadAttachmentAssetAction;
 

@@ -31,14 +31,18 @@ Depends On:
 - `tasks/20260821-modular-bridge-access-platform/040-demo-entitlement-limits-and-client-integration.md`
 - `tasks/20260821-modular-bridge-access-platform/080-authentik-client-identity-and-account-linking-contracts.md`
 
-## Approved early-demo boundary — October 7, 2026
+## Revised ownership boundary — November 12, 2026
 
-This task supplies the basic authenticated grant/ownership path used by
-`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`.
-It consumes 040's demo allowance enforcement and 080's account/client contracts.
-E2EE and production quota/metering integration are owned by
-`tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
-after 070/130. They do not gate this task or the limited hosted demo.
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+owns the initial direct OIDC verification and active account/server isolation
+needed by the invited-user release. It does not depend on this task or on 040's
+demo allowances.
+
+This task retains normalized short-lived hosted grants, entitlement-aware
+authorization, provider/control-plane separation, stronger revocation, and
+future commercial policy enforcement. It may build on the verifier, credential
+separation, subject binding, and transport hooks delivered by 175. E2EE and
+production quota/metering integration remain owned by 170 after 070/130.
 The implementation plan remains Draft.
 
 ## Required reading
@@ -51,16 +55,17 @@ The implementation plan remains Draft.
 
 Status: Draft
 
-Add a hosted-style access profile that consumes only public signed grants and
-provider contracts. Bind identity to every server/session/pairing boundary,
-enforce expiry on long-lived connections, and retain local/static-token
-profiles without hosted dependencies.
+Add a hosted-style access profile that consumes normalized signed grants and
+provider contracts, building on the direct authenticated subject boundary from
+175 when available. Bind grant identity and entitlement to every
+server/session/pairing boundary, enforce expiry/revocation, and retain
+local/static-token/direct-OIDC profiles without hosted dependencies.
 
-Apply the same verifier and account/server checks to every supported
-WebSocket/HTTP/hybrid entry point. Enforce the existing demo allowances and
-keep bridge, pairing and backend credentials distinct through edge forwarding.
-Verify redaction in the base path. Later encrypted and production-metered paths
-reuse these decisions through 170.
+Apply the same normalized grant and account/server checks to every supported
+WebSocket/HTTP/hybrid entry point. Keep bridge, pairing and backend credentials
+distinct through edge forwarding. Demo allowance integration remains optional
+scope owned with 040 rather than a prerequisite. Later encrypted and
+production-metered paths reuse these decisions through 170.
 
 Hosted-grant enforcement is active only in the selected hosted-style profile.
 Self-hosted local and static-token profiles remain the regression baseline and
@@ -69,8 +74,8 @@ must not acquire a hosted-service runtime dependency.
 ### Implementation decisions and open questions
 
 - New hosted-style connections fail closed when grants cannot be verified.
-- Existing connections last no longer than their verified grant and demo
-  allowance.
+- Existing connections last no longer than their verified grant and any
+  selected entitlement/allowance policy.
 - Pairing token alone never restores hosted access without current identity and
   entitlement.
 - Production pairing enablement remains an operator configuration.
@@ -87,7 +92,8 @@ must not acquire a hosted-service runtime dependency.
 - [ ] Add grant verifier/JWKS cache and key rotation.
 - [ ] Authenticate app and server subjects.
 - [ ] Bind registration, discovery, pairing, resume, and proxy to ownership.
-- [ ] Enforce entitlement and demo allowances through the 040 contracts.
+- [ ] Enforce entitlement and any selected allowance provider through public
+  contracts.
 - [ ] Separate bridge/pairing/backend credentials and verify forwarding/redaction.
 - [ ] Add expiry timers and reauthentication.
 - [ ] Add cross-account, tamper, outage, and compatibility tests.

@@ -42,6 +42,7 @@ export function WizardPage({
   const styles = useConnectionWizardStyles();
   return (
     <ScrollView
+      testID="connection-wizard-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled"

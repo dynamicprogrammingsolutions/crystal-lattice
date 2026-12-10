@@ -8,6 +8,8 @@ from .reasoning_extension import AnthropicReasoningExtension
 from .reasoning_controls_extension import AnthropicReasoningControlsExtension
 from .tools_extension import AnthropicToolsExtension
 from .usage_extension import AnthropicUsageExtension
+from .web_fetch_extension import AnthropicWebFetchExtension
+from .web_search_extension import AnthropicWebSearchExtension
 
 __all__ = [
     "AnthropicCompactionExtension",
@@ -18,4 +20,6 @@ __all__ = [
     "AnthropicReasoningControlsExtension",
     "AnthropicToolsExtension",
     "AnthropicUsageExtension",
+    "AnthropicWebFetchExtension",
+    "AnthropicWebSearchExtension",
 ]

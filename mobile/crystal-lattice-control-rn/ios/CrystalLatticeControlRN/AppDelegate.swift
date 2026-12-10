@@ -39,6 +39,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       "clcChatOperationsSessions",
       "clcDisplayPreset",
       "clcTranscriptAnchorStrategy",
+      "clcBrowserAuthAuthorizeUrl",
+      "clcBrowserAuthScenario",
+      "clcBrowserAuthPorts",
+      "clcBrowserAuthPath",
     ] {
       if let index = arguments.firstIndex(where: { $0 == "-\(name)" || $0 == name }),
          arguments.indices.contains(index + 1) {
@@ -47,6 +51,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     if initialProperties["clcChatOperationsBaseUrl"] != nil {
       moduleName = "MobileChatOperationsHarness"
+    } else if arguments.contains(where: {
+      $0 == "-clcBrowserAuthHarness" || $0 == "clcBrowserAuthHarness"
+    }) {
+      moduleName = "MobileBrowserAuthNativeHarness"
     } else if arguments.contains(where: {
       $0 == "-clcSessionListHarness" || $0 == "clcSessionListHarness"
     }) {

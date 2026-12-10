@@ -62,6 +62,7 @@ describe('connections store', () => {
         serverId: 'srv_1',
         serverName: 'My Server',
         pairingToken: null,
+        authenticationProfileId: 'https://auth.example/|public-client',
       },
       {
         id: 'embedded-ios-runtime',

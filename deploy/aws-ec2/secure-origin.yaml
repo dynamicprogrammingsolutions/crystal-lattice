@@ -2,6 +2,33 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Crystal Lattice combined bridge and cloud orchestrator EC2 Docker origin.
 
 Parameters:
+  BridgeOriginPrefixListId:
+    Type: String
+    AllowedPattern: pl-[0-9a-f]+
+  BridgeAuthMode:
+    Type: String
+    Default: 'local_open'
+    AllowedValues: [local_open, static_server_token, oidc]
+  BridgePairingMode:
+    Type: String
+    Default: 'required'
+    AllowedValues: [required, disabled]
+  BridgeServerTokenSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|arn:[a-z0-9-]+:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+'
+  BridgeOidcIssuer:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?'
+  BridgeOidcClientId:
+    Type: String
+    Default: ''
+    AllowedPattern: '[A-Za-z0-9._:/~+=@-]*'
+  BridgeOidcAudience:
+    Type: String
+    Default: ''
+    AllowedPattern: '[A-Za-z0-9._:/~+=@-]*'
   StackName:
     Type: String
   BridgeImageUri:
@@ -36,10 +63,46 @@ Parameters:
     NoEcho: true
 
 Conditions:
+  StaticAccess: !Equals [!Ref BridgeAuthMode, static_server_token]
   HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
   IsArm64: !Equals [!Ref CpuArchitecture, ARM64]
 
+Rules:
+  PairingPolicy:
+    Assertions:
+      - Assert: !Or [!Equals [!Ref BridgeAuthMode, oidc], !Equals [!Ref BridgePairingMode, required]]
+        AssertDescription: Disabling pairing requires OIDC.
+  StaticToken:
+    RuleCondition: !Equals [!Ref BridgeAuthMode, static_server_token]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref BridgeServerTokenSecretArn, '']]
+        AssertDescription: Supply the server registration secret ARN.
+  OidcSettings:
+    RuleCondition: !Equals [!Ref BridgeAuthMode, oidc]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref BridgeOidcIssuer, '']]
+          - !Not [!Equals [!Ref BridgeOidcClientId, '']]
+          - !Not [!Equals [!Ref BridgeOidcAudience, '']]
+        AssertDescription: Supply issuer, public client and audience.
+
 Resources:
+  ControlTokenStorage:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Ref ControlToken
+  TokenSecretStorage:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Ref TokenSecret
+  CookieStorage:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Ref Cookie
+  BridgeTokenSecretStorage:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: !Ref BridgeTokenSecret
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
@@ -92,7 +155,7 @@ Resources:
         - IpProtocol: tcp
           FromPort: 4000
           ToPort: 4000
-          CidrIp: 0.0.0.0/0
+          SourcePrefixListId: !Ref BridgeOriginPrefixListId
         - IpProtocol: tcp
           FromPort: 4100
           ToPort: 4100
@@ -112,6 +175,18 @@ Resources:
               Service: ec2.amazonaws.com
             Action: sts:AssumeRole
       Policies:
+        - PolicyName: ReadBridgeSecrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref ControlTokenStorage
+                  - !Ref TokenSecretStorage
+                  - !Ref CookieStorage
+                  - !Ref BridgeTokenSecretStorage
+                  - !If [StaticAccess, !Ref BridgeServerTokenSecretArn, !Ref 'AWS::NoValue']
         - PolicyName: EcrImageRead
           PolicyDocument:
             Version: "2012-10-17"
@@ -162,7 +237,7 @@ Resources:
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
-          set -euxo pipefail
+          set -euo pipefail
           dnf install -y docker awscli
           systemctl enable --now docker
           mkdir -p /var/lib/cloud-orchestrator
@@ -174,6 +249,16 @@ Resources:
           docker tag ${RuntimeImageUri} cloud-agent-runtime:latest
           docker tag ${OrchestratorImageUri} cloud-orchestrator:latest
           docker rm -f crystal-lattice-bridge cloud-orchestrator-single || true
+          read_secret() {
+            aws secretsmanager get-secret-value --region '${AWS::Region}' --secret-id "$1" --query SecretString --output text
+          }
+          COOKIE=$(read_secret '${CookieStorage}')
+          BRIDGE_TOKEN_SECRET=$(read_secret '${BridgeTokenSecretStorage}')
+          export COOKIE BRIDGE_TOKEN_SECRET
+          if [[ '${BridgeAuthMode}' == static_server_token ]]; then
+            BRIDGE_SERVER_TOKEN=$(read_secret '${BridgeServerTokenSecretArn}')
+            export BRIDGE_SERVER_TOKEN
+          fi
           docker run -d \
             --name crystal-lattice-bridge \
             --restart unless-stopped \
@@ -181,9 +266,17 @@ Resources:
             -e MIX_ENV=prod \
             -e PORT=4000 \
             -e SECRET_KEY_BASE=$(openssl rand -hex 64) \
-            -e BRIDGE_TOKEN_SECRET=${BridgeTokenSecret} \
-            -e COOKIE=${Cookie} \
+            -e BRIDGE_AUTH_MODE='${BridgeAuthMode}' \
+            -e BRIDGE_PAIRING_MODE='${BridgePairingMode}' \
+            -e BRIDGE_OIDC_ISSUER='${BridgeOidcIssuer}' \
+            -e BRIDGE_OIDC_CLIENT_ID='${BridgeOidcClientId}' \
+            -e BRIDGE_OIDC_AUDIENCE='${BridgeOidcAudience}' \
+            -e BRIDGE_SERVER_TOKEN -e BRIDGE_TOKEN_SECRET -e COOKIE \
             crystal-lattice-bridge:latest
+          umask 077
+          control_token=$(read_secret '${ControlTokenStorage}')
+          token_secret=$(read_secret '${TokenSecretStorage}')
+          printf 'CLOUD_ORCHESTRATOR_CONTROL_TOKEN=%s\nCLOUD_ORCHESTRATOR_TOKEN_SECRET=%s\n' "$control_token" "$token_secret" > /etc/crystal-orchestrator.env
           docker run -d \
             --name cloud-orchestrator-single \
             --restart unless-stopped \
@@ -196,8 +289,7 @@ Resources:
             -e SECRET_KEY_BASE=$(openssl rand -hex 64) \
             -e CLOUD_ORCHESTRATOR_RUNNER=docker \
             -e CLOUD_ORCHESTRATOR_PUBLIC_URL=http://127.0.0.1:4100 \
-            -e CLOUD_ORCHESTRATOR_CONTROL_TOKEN=${ControlToken} \
-            -e CLOUD_ORCHESTRATOR_TOKEN_SECRET=${TokenSecret} \
+            --env-file /etc/crystal-orchestrator.env \
             -e CLOUD_ORCHESTRATOR_DATA_DIR=/var/lib/cloud-orchestrator \
             -e CLOUD_ORCHESTRATOR_HOST_DATA_DIR=/var/lib/cloud-orchestrator \
             -e CLOUD_ORCHESTRATOR_DOCKER_PROXY_HOST=host.docker.internal \

@@ -27,6 +27,17 @@ Parent Task: `tasks/20260821-modular-bridge-access-platform/000-main.md`
 
 Depends On: `tasks/20260821-modular-bridge-access-platform/010-static-token-bridge-security.md`
 
+## Revised ownership clarification — November 12, 2026
+
+This task retains the generic `local-open` and `static-token` profile matrix
+and its cross-transport capability negotiation.
+
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+owns the first concrete authenticated OIDC profile and its
+pairing-required/disabled product flow. That task may establish the normalized
+policy/descriptor foundation needed by this task; credit shared implementation
+only after evidence exists. This task is not a prerequisite for 175.
+
 ## Required reading
 
 - `bridge-elixir/config/config.exs`
@@ -60,8 +71,8 @@ Status: Draft
 Introduce one normalized effective-policy structure used by WebSocket and HTTP
 handlers. Add startup validation, capability negotiation, and client behavior
 for pairing-required and pairing-disabled deployments. Keep the initial profile
-set deliberately small; later demo and hosted providers extend the same policy
-without replacing it.
+set deliberately small; the authenticated OIDC profile in 175 extends or
+credits the same policy without replacing the local/static contracts.
 
 ### Implementation decisions and open questions
 

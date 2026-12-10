@@ -457,6 +457,119 @@ def get_ui_elements(self, config, tags, models):
 
 Fields are the same as `message_footer`.
 
+### Command elements (`cli_command` and `slash_command`)
+
+Application actions are callable procedures. They are not exposed as commands
+merely because they appear in `get_actions()`. A plugin exposes a procedure to
+a command frontend by returning an applicable action-backed UI element:
+
+```python
+{
+    "ui_type": "cli_command",
+    "id": "codex_login_cli",
+    "label": "Sign in to Codex",
+    "description": "Sign in to Codex with browser or device-code login.",
+    "path": ["auth", "login", "codex"],
+    "aliases": [],
+    "scope": "application",
+    "action_id": "login_start",
+    "param_map": {"method": "$dialog.method"},
+    "dialog": {
+        "kind": "form",
+        "inputs": [{
+            "name": "method",
+            "type": "select",
+            "default": "browser",
+            "options": ["browser", "device-code"],
+        }],
+    },
+}
+```
+
+`cli_command` and `slash_command` are independent element types. They may bind
+the same action but have different token paths, aliases, applicability, and
+scope. A terminal slash path omits the leading `/`; for example
+`["login", "codex"]` is entered as `/login codex`.
+Interactive terminal completion derives non-sensitive `name=` arguments from
+the command dialog. Select/dropdown and Boolean fields also complete their
+declared values; secret and password fields are never offered.
+
+Command fields:
+
+| Field | Meaning |
+|---|---|
+| `path` | Required non-empty token array. Tokens contain no whitespace and no leading `/`. |
+| `aliases` | Optional array of complete alternative token paths. |
+| `scope` | `application` or `session`. Session commands are discovered from the active session's effective UI schema. |
+| `action_id` / `action_owner` | Existing action procedure to invoke. |
+| `fixed_params` / `param_map` | Ordinary action mapping; fixed values are applied before mapped values. |
+| `dialog` | Ordinary `none`, `confirm`, or ordered `form` contract. |
+| `condition` | Contextual applicability condition. |
+| `disabled` / `disabled_reason` | Keep the command visible but non-executable, with a user-facing reason. |
+| `foreground` | Optional statically validated start/status/cancel workflow described below. |
+
+Canonical paths and aliases must be unique within their frontend namespace,
+including built-in routes. A collision has no winner: catalog construction
+fails with every conflicting owner in deterministic order. A malformed command
+or unknown action binding also fails before any action executes.
+
+`ApplicationPlugin.get_commands()` remains a compatibility source for
+top-level CLI commands. Legacy declarations are adapted to `cli_command`
+internally and never become slash commands or `/action` entries.
+
+#### Foreground command workflows
+
+A command that starts provider-owned asynchronous work may declare:
+
+```python
+"foreground": {
+    "attempt_id_path": "auth_status.login_id",
+    "state_path": "auth_status.state",
+    "pending_states": ["pending"],
+    "success_states": ["authenticated"],
+    "failure_states": ["failed"],
+    "cancelled_states": ["canceled"],
+    "expired_states": ["expired"],
+    "poll_interval_seconds": 0.5,
+    "status": {"action_id": "check_status", "attempt_param": "login_id"},
+    "cancel": {"action_id": "cancel_login", "attempt_param": "login_id"},
+}
+```
+
+Start, status, and cancel remain ordinary actions. The terminal owns bounded
+waiting, rendering, and interruption only; the plugin owns protocol exchange,
+attempt state, callback listeners, credentials, and cleanup. All referenced
+actions and state metadata are validated before start.
+
+Browser flows may additionally declare
+`"browser": {"auto_open_local": true}`. A command shared by browser and
+non-browser methods may add
+`"when": {"result_path": "auth_status.method", "equals": "browser"}`. The URL
+is always printed. A local interactive terminal may best-effort open the first
+`open_url` follow-up when the condition matches; `--no-open` disables opening.
+Noninteractive, SSH/remote, headless, and device-code flows do not auto-open.
+
+When one foreground state requires a secret value after start, a command may
+declare one provider-neutral continuation:
+
+```python
+"continuation": {
+    "states": ["manual_input_required"],
+    "action_id": "complete_manual_login",
+    "attempt_param": "login_id",
+    "input_param": "manual_input",
+    "prompt": "Paste the callback URL or code#state",
+    "secret": True,
+}
+```
+
+The continuation action is validated with status and cancel before start.
+`secret` must be `true`. The standalone CLI requires an interactive terminal
+and uses a non-echoing prompt; the interactive terminal uses its secret action
+prompt. The value is not accepted through command arguments or inline slash
+assignments and is redacted from rendering and action errors. Commands without
+`foreground.continuation` retain the existing polling behavior unchanged.
+
 ### Session actions (`ui_type == "session_action"`)
 
 Session-scoped actions displayed in session menus or toolbars. Used by application plugins to expose actions like "Compact range", "Export session", etc.
@@ -624,26 +737,53 @@ resolves to `null` or an empty string. False and zero are usable prefill values.
 Prefill initializes the control; the action still needs a corresponding
 `param_map` entry such as `"status": "$dialog.status"` to submit it.
 
-#### Action deep links
+#### Session action callbacks and deep links
 
-Mobile action callbacks use a session-scoped route so the frontend can route the
-callback to the intended backend connection and session before invoking the
-action:
+Actions remain callable procedures and are not exposed by a deep link merely
+because they appear in `get_actions()`. A plugin authorizes a session-scoped
+external callback by returning an applicable `session_action_callback`:
 
-```text
-crystal-lattice://action/<connection-id>/<session-id>/<action-id>?result=approved&nonce=n-123
-crystal-lattice://action/<connection-id>/<session-id>/<plugin-id>/<action-id>?result=approved&nonce=n-123
+```python
+{
+    "ui_type": "session_action_callback",
+    "id": "complete_external_flow_callback",
+    "label": "Complete external flow",
+    "action_id": "complete_external_flow",
+    "param_map": {
+        "result": "$callback.query.result",
+        "redirect_url": "$callback.redirect_url",
+    },
+}
 ```
 
-`connection-id` and `session-id` are always required. `plugin-id` is optional so
-callbacks can be produced by one plugin and handled by another plugin exposing
-the same action id. When omitted, the application layer resolves the action id
-against the target session. If no action matches, execution fails with
-`unknown_action`; if more than one action matches, execution fails with
-`ambiguous_action` and candidate details.
+The callback route identifies this UI element, not the bound action:
 
-Query parameters are submitted as action inputs. Frontends also add
-`redirect_url` with the full original callback URL.
+```text
+crystal-lattice://action/<connection-id>/<session-id>/<callback-element-id>?result=approved
+crystal-lattice://action/<connection-id>/<session-id>/<plugin-id>/<callback-element-id>?result=approved
+```
+
+`connection-id` and `session-id` are always required. Provider-generated links
+should include `plugin-id`. It may be omitted only when exactly one currently
+applicable callback element has that id.
+
+The backend reloads the target session's authoritative effective UI schema,
+selects only matching `session_action_callback` elements, evaluates condition
+and disabled state, and validates the bound action before execution. Arbitrary
+query parameters are never forwarded automatically. Only `fixed_params` and
+declared mappings from `$callback.redirect_url`, `$callback.query.<name>`,
+`$callback.session_id`, `$callback.plugin_id`, or `$callback.element_id`
+become action inputs.
+
+Frontends treat the callback URL as opaque while routing by the path identity.
+They do not parse, log, display, or persist callback query fields. Query
+decoding and declared mapping happen only at the backend callback-element
+boundary.
+
+`session_action_callback` is intentionally absent from ordinary session menus,
+toolbars, command catalogs, and `/action`; those surfaces enumerate their own
+explicit UI types. Do not use a hidden flag on `session_action` as a callback
+substitute, and do not fall back to invoking a bare action id.
 
 Plugins that generate external callback URLs can return those URLs in display
 actions using the standard `copy_text` action shape:
@@ -658,11 +798,141 @@ actions using the standard `copy_text` action shape:
 }
 ```
 
-Because callback links require a frontend connection id, link-generating session
-actions should request it through generic action context mapping, such as a
-`param_map` entry from `$context.connectionId`. Completion callback links should
-usually omit `plugin-id` when the callback should be handled by whichever plugin
-currently exposes the action id.
+Because callback links require a frontend connection id, link-generating
+session actions should request it through generic action context mapping, such
+as a `param_map` entry from `$context.connectionId`.
+
+#### Session browser authentication (`session_browser_auth`)
+
+An application plugin can declare a complete browser-authentication workflow
+for a session with `ui_type: "session_browser_auth"`. This is a dedicated
+orchestration contract, not an ordinary action. Frontends that implement it
+must bind the declared UI-owned loopback receiver before invoking `start`,
+present the returned authorization URL with the declared system browser
+surface, poll the attempt through `foreground`, and forward the captured URL
+through the referenced `session_action_callback`.
+
+```python
+{
+    "ui_type": "session_browser_auth",
+    "id": "account_browser_login",
+    "label": "Sign in in browser",
+    "icon": "log-in",
+    "order": 20,
+    "start": {
+        "action_id": "login_start",
+        "fixed_params": {"method": "browser"},
+        "result_condition": {
+            "path": "auth_status.method",
+            "eq": "browser",
+        },
+    },
+    "authorization_url_path": "auth_status.verification_url",
+    "foreground": {
+        "attempt_id_path": "auth_status.login_id",
+        "state_path": "auth_status.state",
+        "expires_at_path": "auth_status.expires_at",
+        "pending_states": ["pending"],
+        "success_states": ["authenticated"],
+        "failure_states": ["failed"],
+        "cancelled_states": ["canceled"],
+        "expired_states": ["expired"],
+        "poll_interval_seconds": 0.5,
+        "status": {
+            "action_id": "check_status",
+            "attempt_param": "login_id",
+        },
+        "cancel": {
+            "action_id": "cancel_login",
+            "attempt_param": "login_id",
+        },
+    },
+    "callback": {
+        "plugin": "account_auth",
+        "element_id": "account_browser_callback",
+    },
+    "loopback_receiver": {
+        "owner": "ui",
+        "bind_host": "127.0.0.1",
+        "advertised_host": "localhost",
+        "ports": [1455, 1457],
+        "path": "/auth/callback",
+        "bind_before_start": True,
+        "redirect_uri_param": "redirect_uri",
+        "one_shot": True,
+    },
+    "presentation": {
+        "ios": {
+            "kind": "as_web_authentication_session",
+            "prefers_ephemeral": False,
+        },
+        "android": {
+            "kind": "custom_tabs",
+        },
+        "macos": {
+            "kind": "default_system_browser",
+        },
+    },
+}
+```
+
+The `start`, `foreground.status`, and `foreground.cancel` application-action
+bindings default to the contributing plugin. Each may declare `plugin` to bind
+an action from another application plugin. `start.fixed_params` supplies
+static action inputs. `start.result_condition` prevents a frontend from
+presenting an authorization URL returned for another method or attempt. The
+receiver writes its exact advertised URI into the action input named by
+`redirect_uri_param`.
+
+The frontend SDK's `normalizeSessionBrowserAuthElements(...)` discovery helper
+accepts only elements whose complete contract validates. It also requires all
+three actions to exist and the callback reference to resolve to exactly one
+applicable, enabled `session_action_callback` whose bound action exists.
+Malformed, missing, ambiguous, or disabled bindings produce diagnostics and
+are not returned as browser-auth workflows.
+
+The iOS and Android declarations are required by the current portable
+contract. `macos` is optional for compatibility with existing declarations.
+When present, its only supported kind is `default_system_browser`; desktop
+must not infer macOS support from another platform declaration or substitute
+an embedded WebView.
+
+`foreground.expires_at_path` must resolve to the provider attempt's absolute
+expiry. The host-neutral `SessionBrowserAuthController` uses that value to
+bound polling, queued cancellation, and the one permitted in-memory opaque
+callback while the exact named connection reconnects. It never substitutes
+the focused connection, persists a flow, or requests navigation.
+
+The loopback contract is intentionally strict:
+
+- the UI owns the listener;
+- it binds `127.0.0.1` and advertises `localhost`;
+- ports are non-empty, unique, valid TCP ports;
+- the callback path is absolute and contains no query or fragment;
+- binding occurs before `start`;
+- only one callback is accepted.
+
+`session_browser_auth` is absent from ordinary action menus, command catalogs,
+and `/action`. A frontend without browser-auth orchestration support ignores
+the element as an unknown UI type. Keep device-code login as a separate
+ordinary `session_action` with fixed parameters rather than adding a method
+selector to either element:
+
+```python
+{
+    "ui_type": "session_action",
+    "id": "account_device_code_login",
+    "label": "Sign in using device code",
+    "action_id": "login_start",
+    "fixed_params": {"method": "device-code"},
+    "dialog": {"kind": "none"},
+}
+```
+
+The backend remains responsible for OAuth state, PKCE, token exchange, and
+credential persistence. The frontend treats the callback URL as opaque and
+invokes the referenced callback element; it never calls the callback action
+directly.
 
 ### Message actions (`ui_type == "message_action"`)
 
@@ -1486,6 +1756,10 @@ GET /sessions/{session_id}/application/ui-schema
 Returns session-contextual UI elements from application plugins. Used for:
 - `ui_type == "session_action"`: Session-scoped actions
 - `ui_type == "message_action"`: Message-scoped actions
+- `ui_type == "session_browser_auth"`: Validated browser-auth orchestration
+  declarations for capable frontends
+- `ui_type == "session_action_callback"`: Non-menu callback exposure
+  declarations resolved authoritatively by the callback endpoint
 
 Optional query parameter `?plugin=name` filters elements by plugin.
 

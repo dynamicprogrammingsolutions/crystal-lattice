@@ -72,20 +72,13 @@ When `auth_mode: "chatgpt"` is selected, or when `auth_mode: "auto"` resolves
 to ChatGPT because a valid saved login exists, the provider reads a saved
 credential file instead of requiring `OPENAI_API_KEY`.
 
-ChatGPT credential refresh and direct discovery calls use an explicit
-Certifi-backed SSL context, which is important in fixed Python runtimes that
-do not have an operating-system OpenSSL default trust path.
+ChatGPT credential refresh and the shared Codex catalog fetch use an explicit
+Certifi-backed SSL context for runtimes without an operating-system trust path.
 
-When credentials and network access are available, API-key mode fetches the
-real OpenAI model list through the OpenAI Python SDK. For ChatGPT auth, the
-provider merges three Codex-backed sources for model discovery:
-
-- checked-in manual fallback models
-- a checked-in Codex models snapshot
-- the latest live Codex models catalog from GitHub
-
-If discovery is unavailable, the same searchable model dropdown remains
-available with an empty catalog and validated custom model IDs.
+API-key mode lists models from the configured API and enriches them with
+capability data from the Codex catalog. ChatGPT mode lists visible entries from
+that same catalog before or after login, without calling ChatGPT's own models
+endpoint. A bundled copy is used if the live catalog cannot be loaded.
 
 ## Quickstart
 
@@ -135,8 +128,8 @@ It assumes:
 
 - the `chatgpt-auth-app` application plugin is loaded
 - the system-message feature is loaded
-- top-level `instructions` should come from the system-message feature rather
-  than a provider-only `instructions` config key
+- any top-level `instructions` should come from the system-message feature
+  rather than a provider-only `instructions` config key
 
 ```json
 {
@@ -202,14 +195,13 @@ combination.
       "auth_mode": "api",
       "timeout": 120,
       "enable_flex_processing": false,
-      "enable_fast_mode": false,
       "flex_timeout_seconds": 300,
       "enable_flex_retries": true,
       "flex_max_retries": 2,
       "attachment_upload_mode": "upload_before_send",
       "enable_prompt_cache_key": true,
       "enable_prompt_cache_retention_24h": false,
-      "reasoning_effort": "minimal",
+      "reasoning_effort": "low",
       "reasoning_summary": "concise",
       "verbosity": "high"
     }
@@ -255,13 +247,10 @@ Relevant keys:
 - `chatgpt_credentials_path`
 - `chatgpt_base_url`
 - `chatgpt_account_id`
-- `chatgpt_client_version`
 - `strip_leading_system_or_developer_message`
 
-ChatGPT model discovery merges checked-in manual fallback models, a
-checked-in Codex snapshot, and the live Codex GitHub catalog. See
-[Model discovery](docs/development/model-discovery.md) for the precedence
-rules, last-resort fallback, and the bare `gpt-5.6` alias.
+See [Model discovery](docs/development/model-discovery.md) for the API and
+ChatGPT picker sources and catalog fallback behavior.
 
 Defaults:
 
@@ -269,21 +258,31 @@ Defaults:
 - saved credentials default to `CONFIG_DIR/auth/chatgpt-auth.json` when the
   auth feature can discover `CONFIG_DIR` from runtime env
 
-### Instructions path for ChatGPT mode
+### System prompt placement for ChatGPT mode
 
-For the ChatGPT endpoint, the recommended shape is:
+For the ChatGPT endpoint, the recommended shape is the default one:
 
-- set `system_message_as_instructions: true` on the provider config
-- let the system-message feature compile the prompt into
-  `state["request"]["instructions"]`
+- keep `system_message_as_instructions` unset (`false`)
+- let the system-message feature render the prompt as the leading
+  `system` message in the request `input`
 - avoid a provider-only `instructions` config key
 
-This mirrors how Codex-style requests send top-level `instructions`.
+A leading message in `input` is part of the cached prompt prefix. GPT-6.2
+models bill the top-level `instructions` field at the uncached input rate on
+every request, so a prompt sent there is paid for again on each step; the
+same text as a leading `developer`/`system` message in `input` is cached from
+the second request on. The provider keeps the leading message in `input` for
+both API and ChatGPT auth modes, and native compaction sends it the same way.
+
+`system_message_as_instructions: true` still compiles the prompt into
+`state["request"]["instructions"]`; use it only for an endpoint that requires
+top-level instructions and does not cache `input` prefixes.
 
 ### Migrating older sessions
 
 If older session histories contain a leading provider-native `system` or
-`developer` message from before top-level `instructions` were used, enable:
+`developer` message that should no longer be sent (for example when explicit
+top-level `instructions` replace it), enable:
 
 - `strip_leading_system_or_developer_message: true`
 
@@ -372,6 +371,10 @@ Prompt caching controls are available through:
 - `enable_prompt_cache_key`
 - `prompt_cache_key`
 - `enable_prompt_cache_retention_24h`
+- `prompt_cache_mode`
+- `prompt_cache_ttl`
+- `prompt_cache_breakpoints`
+- `prompt_cache_tool_output_breakpoint`
 
 When prompt cache key support is enabled:
 
@@ -391,6 +394,231 @@ When the effective auth mode selects the ChatGPT endpoint:
 - `prompt_cache_key` behavior remains available
 - `prompt_cache_retention: "24h"` is suppressed automatically even if
   `enable_prompt_cache_retention_24h` is `true`
+
+#### Cache mode, TTL and explicit breakpoints (API-key mode, GPT-5.6 and later)
+
+The OpenAI prompt cache breaks at the end of the latest user message, the last
+tool response and the initial developer block (implicit mode). Three opt-in
+controls shape it for API-key requests on GPT-5.6+ models. They are **never
+sent to the ChatGPT endpoint**: on 2026-12-02 the endpoint answered
+`400 "prompt_cache_options is not supported on this model"` and
+`400 "prompt_cache_breakpoint is not supported on this model"` on
+gpt-5.6-luna, gpt-6.1-terra and gpt-6.2-sol (a breakpoint on a tool output is
+`unknown_parameter`), so ChatGPT-backed requests stay implicit-only, like the
+Codex CLI. Older models and invalid values are left untouched as well:
+
+- `prompt_cache_ttl`: `30m` or `12h`, sent as `prompt_cache_options.ttl`.
+  `12h` keeps cache entries for a longer minimum lifetime; API-key requests pay
+  a higher write rate for it.
+- `prompt_cache_mode`: `implicit` (default) or `explicit`. `explicit` sends
+  `prompt_cache_options.mode = "explicit"`, so only the breakpoints below are
+  written and looked up; with no breakpoints the request then uses no cache.
+- `prompt_cache_breakpoints: auto`: marks the end of the initial developer
+  block and the last user message with `prompt_cache_breakpoint`, within the
+  four-write budget (three in implicit mode, the implicit breakpoint uses one).
+- `prompt_cache_tool_output_breakpoint: true`: also marks the latest tool
+  output. The Responses API documents breakpoints on text blocks only; verify
+  the endpoint accepts this before relying on it.
+
+Breakpoints are placed on the outgoing copy only (through the core's
+`prepare_request` hook), on the rendered system prompt, and are never stored in
+the session's native history. API-key requests pay cache writes at 1.25×
+(`30m`) or 2.5× (`12h`); ChatGPT-backed requests have never reported
+cache-write charges (`cache_write_tokens` stays 0).
+
+`scripts/benchmark_prompt_cache.py probe` re-checks what the endpoint
+accepts (five small requests on one model line) and `run`/`report` measure the
+variants against each other; see the script's `--help` for the cost. Re-run
+the probe before relying on the explicit controls in ChatGPT mode.
+
+#### Cache accounting: new input, waste, efficiency
+
+Every response is accounted against the previous request of the same session
+with six values — three raw and three derived:
+
+| value | formula | meaning |
+|---|---|---|
+| input | `I_k` | the request's input tokens |
+| cached | `C_k` | tokens the backend served from the prompt cache |
+| new | `I_k − max(baseline, C_k)` | the input the request added; what a cache must write |
+| uncached | `I_k − C_k` | tokens processed at the full input price |
+| waste | `I_k − new − C_k` | input the session had already sent, processed again |
+| efficiency | `new / uncached` | share of uncached processing that was genuinely new |
+
+The baseline is the previous request's input, or 0 for the first request of a
+session, after a model switch, after an input shrink (compaction, history
+edits) and when more than the cache TTL passed since the previous request:
+the implicit cache's **30-minute TTL** is assumed, so input last sent more
+than 30 minutes earlier is new input again, not waste (items stamped before
+`usage_timestamp` existed never reset on time; both scripts take
+`--ttl-minutes` / `--cache-ttl-minutes`). The computed new tokens are stored
+as `new_tokens`; the footer's `cache write:` shows the backend-reported
+`cache_write_tokens` when the backend reports a write charge, otherwise the
+new tokens. The cost-tracking plugin's status bar shows the session totals
+`cache write:`, `waste:` and `cache eff:` (store-backed, only for providers
+that report the terms). The usage journal records `uncached_tokens`,
+`new_tokens`, `waste_tokens` and `cache_efficiency` per request.
+
+`scripts/reconstruct_chatgpt_api_equivalent_usage.py` computes the same terms
+for every journal row (including records written before the fields existed)
+and writes `cache_sessions.csv`, `cache_models.csv`, `cache_days.csv`,
+`cache_totals.csv` and `cache_stats.md` for the whole journal, and the same
+files prefixed with `<period>.` for every `--period` (rows are accounted over
+the whole journal before the period is cut, so sessions keep their baseline
+at the period boundary). The CSVs also carry the waste priced at the input
+instead of the cached rate. The journal has the backend's cached-token counter
+on every record but no request content, so the statistics document states
+that prefix stability is not verified for these rows and lists, per model,
+how many sizeable multi-request sessions received cached tokens at all.
+
+`scripts/cache_stats.py` does the same from the request debug log and writes
+`cache_requests.csv`, the tables and `cache_stats.md` with the prefix-stability
+facts from the log. The debug log only reaches back as far as it exists:
+`--period NAME=FROM=TO` adds earlier periods from the usage journal to
+`cache_periods.csv`:
+
+    python scripts/cache_stats.py --out-dir out/cache --since 2026-12-01
+    python scripts/cache_stats.py --out-dir out/cache \\
+        --period "sep_oct=2026-09-24T00:00:00+02:00=2026-10-24T00:00:00+02:00"
+
+The evidence report sent to the backend operator is a one-off prepared from
+these outputs; it is not generated by the plugin.
+
+Both scripts render through `openai_responses_plugins.cache_report`.
+
+### Previous response continuation
+
+`enable_previous_response_id` continues each request from the response that
+produced the session's last output instead of replaying the whole history: the
+request carries `previous_response_id` and only the input items after that
+output (the last assistant message, or the last `function_call` when the
+response asked for tools; reasoning items before it belong to that response).
+The backend has the earlier context through the response, and the usage's
+cached tokens show what it served — the continuation Codex CLI relies on.
+
+The trimmed input is request-only; the session history is unchanged, and a
+session's first request (or a last output without a response id) sends the
+full history as before. Over HTTP the option needs an API key (the response
+must be stored for the id to resolve; `store` keeps its default). The ChatGPT
+(Codex) endpoint rejects the parameter over HTTP (`400 "Unsupported parameter:
+previous_response_id"`); there the continuation is only available on the
+[WebSocket transport](#websocket-transport), which is where it matters: on
+gpt-6.2-sol the HTTP path serves a few percent of the expected cached tokens
+while the WebSocket continuation serves nearly all of them.
+`show_previous_response_ui: false` hides the checkbox everywhere.
+
+### WebSocket transport
+
+`provider_transport: "websocket"` sends `response.create` frames over the
+Responses WebSocket instead of posting to `/responses`: the ChatGPT Codex
+endpoint with ChatGPT auth (`wss://chatgpt.com/backend-api/codex/responses`,
+the transport Codex CLI uses) or `wss://api.openai.com/v1/responses` with an
+API key — both speak the same protocol. **Default for ChatGPT auth**: on that
+backend HTTP serves almost none of the expected prompt cache on gpt-6.x
+(0–17 % measured) while the socket with continuation serves 99 %; API-key
+requests keep HTTP (`sdk`), where the public API's cache already works
+(100 % measured). Set `provider_transport: "sdk"` to keep a ChatGPT-auth
+agent on HTTP. The provider keeps one connection per
+session in the application runtime store, reuses it for later turns, and feeds
+the same `response.*` events into the pipeline, so usage, prompt-cache
+accounting, the request debug log and tool calls are unchanged. It is a
+streaming transport (the non-streaming `call_api` refuses it). Nothing is ever
+sent over HTTP while it is selected: a failed connection is a request error,
+not a fallback.
+
+On the socket, `enable_previous_response_id` defaults to **true** (Codex
+behaviour; over HTTP it defaults to false). Later turns then send
+`previous_response_id` plus only the new items — for tool calls the
+`function_call_output` alone — which is what makes the backend serve the
+cached prefix; set it to `false` to send the full history every round (the
+cache then behaves roughly as over HTTP). The continuation state is bound to
+the connection: after a reconnect or a restart the provider sends the full
+history once — served from the cache through the session routing ids when the
+prefix is large enough for the model — and a continuation the backend cannot
+resolve (`Invalid previous_response_id`) is retried the same way. The session-settings
+checkbox reflects the effective default. `websocket_warmup: true` (default `false`) additionally opens a session's
+connection with a `generate: false` request that ingests the static prefix
+(one extra request per new connection, recorded as a `warmup` transport
+event). Measured on both backends, the request right after it is still not
+served from the cache, so it is not part of the default; it is kept for
+experimenting with the backend's prefill behaviour.
+
+On the public API the warm-up is accepted but does not pre-populate the cache
+(the first real request is still uncached); on the ChatGPT endpoint it does,
+when the static prefix is large enough for the model (gpt-6.2-sol caches
+nothing below ≈4–5.5k tokens).
+
+Only what the transport needs goes on the wire: the handshake carries
+`Authorization` (and the ChatGPT account headers in ChatGPT mode), the frames
+carry the same payload as the HTTP request plus `stream` and, when
+continuing, `previous_response_id`. Codex's client identity (`originator`, its User-Agent,
+session ids) and its `client_metadata` are not required by the endpoint and
+are not sent; `websocket_extra_headers` and `websocket_client_metadata` add
+specific entries when you want to experiment. The request debug log records
+`transport` on each response and `connection`, `warmup` and `retry` transport
+events (reused connection, continuation, input item counts).
+
+The handshake also carries a `session_id` header (a deterministic UUID
+derived from the session's prompt cache key; `chatgpt_session_headers: false`
+disables it). The backend routes prompt-cache lookups by it: a new connection
+that presents the same id lands on the cache the previous connection filled,
+so the full-history request after a restart, a reconnect or the hourly
+connection cap is served (98 % measured, versus almost nothing without it).
+The same header is sent on ChatGPT HTTP requests, where it alone lifts the
+HTTP path from 20–30 % to 89–99 % of rounds served (`conversation_id` and
+`x-client-request-id` add nothing and are not sent). It carries no client
+identity (no `originator` or Codex User-Agent).
+
+The server closes idle connections (within minutes) and caps them at 60
+minutes. A request that finds such a socket — or a connection that drops
+before any event arrived — is retried once on a fresh connection with the
+full history (a `websocket_reconnect` transport event); a drop after events
+started streaming is a request error (or a `stream_recovery` retry when that
+opt-in is on). Idle pooled connections are closed after
+`websocket_idle_timeout_ms`.
+
+Caveats: the ChatGPT endpoint is undocumented and may change; a custom
+`chatgpt_base_url`/`base_url` must speak WebSocket for the transport to work.
+
+### Request debug log
+
+The request debug log extension is off by default and writes a content-free
+fingerprint of every outgoing request plus the backend cache report, so cache
+misses can be traced without logging conversations.
+
+- `enable_request_debug_log`
+- `request_debug_log_path`
+- `request_debug_log_keep_content`
+
+When enabled, each request appends one `request` record to the NDJSON file
+(default `~/.crystal/logs/openai_responses_requests.ndjson`). The fingerprint
+is taken from the core's `prepare_request` hook, so it covers the final inputs
+including everything features added (the rendered system prompt) and the
+payload parameters at that point (`reasoning`, `include`, `prompt_cache_options`,
+...; `stream` is added later by the provider). Per input item it stores a
+role, type, SHA-256 digest and length; plus digests of `instructions`, `tools`
+and the other payload parameters; and a `prefix` block comparing the request
+with the previous request of the same session seen by the process.
+`prefix.kind` is `first`, `append_only`, `truncated` or `modified`;
+`changed_at` is the first input item whose digest differs, and
+`tools_changed`, `instructions_changed` and `params_changed` list the other
+prefix components that moved.
+
+Retries and failures inside the provider (terminal-error retries, stream
+recovery, ChatGPT auth recovery, attachment re-uploads) are kept in request
+state and written as `transport` records (`kind` `retry` with the `reason`, or
+`failed`) with the response. Each response appends exactly one `response`
+record with the same `debug_id`, the number of attempts, the backend-reported
+`cached_tokens`, cache writes (including the `ttl_30m_tokens`/`ttl_12h_tokens`
+split when the backend reports it), the hit ratio and a `verdict` (`hit` >=
+75%, `partial` >= 10%, `miss` below). `summarize_request_debug_log` joins both
+and counts verdicts per model split by whether the client-side prefix was
+stable, changed, or this was the first request seen for the session: misses
+with a stable prefix point at the backend or transport, misses with a changed
+prefix point at this client.
+
+Set `request_debug_log_keep_content: true` only for local debugging; it writes
+the prompt content in clear text.
 
 ### Flex processing
 
@@ -412,8 +640,12 @@ endpoint does not support this OpenAI API feature.
 ### Verbosity
 
 `verbosity` controls the Responses `text.verbosity` option for supported
-models. In the current implementation, that is enabled for models whose id
-contains `gpt-5`.
+models. The control is available unless the Codex catalog explicitly disables
+it, and the setting is only sent when explicitly configured.
+
+Verbosity and Reasoning Effort are both pinned to the composer by default
+when available. The text-lines icon identifies Verbosity; the sliders icon
+identifies Reasoning Effort. Both controls are also in Session Settings.
 
 ### Native compaction
 
@@ -439,10 +671,17 @@ Configuration is a flat dict shared across the provider and enabled extensions.
 - `base_url`: optional, defaults to `https://api.openai.com/v1`
 - `api_base_url`: optional explicit base URL for API-key mode
 - `chatgpt_base_url`: optional, defaults to `https://chatgpt.com/backend-api/codex`
+- `model`: the model id sent in the request. Required when the provider is
+  initialized; an agent whose runs always pass `model` as a request-scoped
+  override (headless SDK/CLI `overrides`) may omit it, because the session a
+  run creates is built with the run's overrides
 - `chatgpt_credentials_path`: optional path to saved ChatGPT credentials
 - `chatgpt_account_id`: optional explicit ChatGPT account id override
+- `chatgpt_session_headers`: defaults to `true`; sends the `session_id`
+  routing header derived from the session's prompt cache key (see
+  [WebSocket transport](#websocket-transport)); it is what makes both the
+  socket and HTTP paths hit the backend's prompt cache
 - `chatgpt_originator`: optional `Originator` header value for ChatGPT-authenticated requests; missing or blank values omit the header
-- `chatgpt_client_version`: optional, used for ChatGPT `/models` discovery
 - `strip_leading_system_or_developer_message`: optional compatibility flag for migrated sessions
 - `enable_openai_automatic_compaction`: optional, defaults to `false`; enables request-time context compaction
 - `openai_compaction_trigger_tokens`: optional automatic compaction threshold, defaults to `200000`
@@ -450,6 +689,36 @@ Configuration is a flat dict shared across the provider and enabled extensions.
 - `use_chatgpt_auth_for_compaction`: optional, defaults to `true`; set to `false` to force manual native compaction onto the API endpoint
 - `use_compaction_placeholder_transcript`: optional, defaults to `false`; set to `true` to show compacted native ranges as a single visible placeholder message instead of rebuilding the compacted native output directly
 - `timeout`: optional request timeout in seconds, defaults to `60`
+- `provider_transport`: unset means `websocket` for ChatGPT auth and `sdk`
+  otherwise; `sdk` or `requests` for HTTP, `websocket` for the
+  [WebSocket transport](#websocket-transport) (ChatGPT or API-key auth;
+  streaming requests only)
+
+### WebSocket keys
+
+`websocket_warmup`, `websocket_extra_headers`, `websocket_client_metadata`
+and `websocket_idle_timeout_ms` only apply on the WebSocket transport. On it,
+`enable_previous_response_id` defaults to true (see "Previous response keys").
+
+Compatible with the default socket, verified through the application path:
+plain turns, tools (the tool output continues from the `function_call`
+response), native compaction (compaction requests still go over HTTP; the
+next turns continue on the socket), fast mode (`service_tier` rides in the
+frame; the backend answers as over HTTP), usage journal and rate-limit
+capture (from the `codex.response.metadata` event). File uploads keep using
+HTTP; the frames carry the same attachment items as the HTTP request.
+
+- `websocket_warmup`: defaults to `false`; `true` opens a session's connection
+  with a `generate: false` prefix request so the first real request continues
+  from it
+- `websocket_extra_headers`: string-to-string mapping of extra handshake
+  headers (default: only `Authorization` and the ChatGPT account headers)
+- `websocket_client_metadata`: string-to-string mapping added as
+  `client_metadata` to every frame (default: none)
+- `websocket_idle_timeout_ms`: pooled connections idle longer than this are
+  closed before their next use; defaults to `3600000` (60 minutes — the server
+  keeps idle connections for 20+ minutes and caps a connection's age at 60,
+  after which the next request reconnects and sends the full history once)
 
 ### Attachment keys
 
@@ -471,19 +740,45 @@ selects the ChatGPT endpoint.
 
 ### Fast mode
 
-Fast mode applies the fast processing tier to Responses calls for both
-API-key and ChatGPT auth modes. The control is:
+Set `fast_mode_tier` to `fast` or `ultrafast` to request a speed tier with
+API-key or ChatGPT auth. By default the setting is unset, and Fast mode
+leaves `service_tier` alone. Select **Off** (`none`) to override a tier set
+by the agent. Flex processing is configured separately.
 
-- `enable_fast_mode`: enable the fast processing tier for Responses calls
-  (wire value `service_tier: "fast"` for API auth; the ChatGPT backend only
-  accepts the legacy `service_tier: "priority"` name, so that value is sent
-  for ChatGPT auth)
-  (applies to both API-key and ChatGPT auth modes)
+For an existing config, replace `enable_fast_mode: true` with your chosen
+`fast_mode_tier`. The old switch is ignored. If your config sets a tier
+with the old switch off, remove the tier or set it to `none` to keep it off.
 
-The usage footer renders `tier: fast` when OpenAI reports that tier, and
-cost estimation uses fast-tier pricing when the checked-in or manual
-pricing data defines it. The footer also renders `mode: pro` when the
-response reports `reasoning.mode: "pro"` (Pro reasoning mode, see below).
+Wire values by tier and auth mode:
+
+| Config tier | API auth wire value        | ChatGPT auth wire value    |
+| ----------- | -------------------------- | -------------------------- |
+| `fast`      | `service_tier: "fast"`     | `service_tier: "priority"` |
+| `ultrafast` | `service_tier: "ultrafast"` | `service_tier: "ultrafast"` |
+
+The ChatGPT backend only accepts the legacy `priority` name for the fast
+tier (sending `fast` fails with `400 Unsupported service_tier`), while the
+official API accepts `fast` (live-verified). The ultrafast tier uses the
+same `ultrafast` wire value on both backends.
+
+The usage footer renders `tier: fast` / `tier: ultrafast` (or the legacy
+`tier: priority` report) when OpenAI reports that tier, and cost estimation
+uses the matching tier pricing when the checked-in or manual pricing data
+defines it. A reported `ultrafast` tier resolves the exact `ultrafast`
+prices when published, and falls back to the `ultrafast_list` (list) prices
+for models that only publish split `ultrafast list` / `ultrafast promotion`
+rows — the promotion price is never applied implicitly. The footer also
+renders `mode: pro` when the response reports `reasoning.mode: "pro"` (Pro
+reasoning mode, see below).
+
+Note: the ChatGPT endpoint may not report the applied tier correctly —
+saved-login runs on `gpt-6.2-sol` (2026-11-21) had `priority` and
+`ultrafast` requests accepted but reported as `default`. Verify tier
+behavior with the latency check in the benchmark suite (see
+`benchmark/README.md`), not only with the reported tier. Upstream's model
+catalog stopped advertising `ultrafast` for any model on 2026-09-21 while
+the pricing pages kept publishing ultrafast rows, so tier availability can
+shift independently of prices.
 
 Pro reasoning mode (`reasoning_mode: "pro"`) is a nested reasoning control and
 is independent of Fast mode's service tier. Both can be enabled
@@ -491,12 +786,38 @@ at the same time on GPT-5.6 models with API auth; they touch different parts of
 the outbound payload and neither overwrites the other. Pro mode is API-only
 (see "Pro mode billing" below for the auth-mode gating).
 
+## Model update maintenance
+
+When OpenAI publishes new models, changes prices, or the upstream Codex CLI
+changes instruction templates, this package needs a recurring refresh. The
+full runbook lives in
+[docs/development/model-update.md](docs/development/model-update.md) and
+covers the model and pricing snapshot refresh scripts, instruction-template
+drift checks and imports, model capabilities, default-config updates,
+cleanup of hardcoded model references, and the verification slices to run.
+
+The two snapshot refresh commands are:
+
+```bash
+python plugins/openai_responses/scripts/refresh_openai_responses_models.py
+python plugins/openai_responses/scripts/refresh_openai_responses_pricing.py
+```
+
+For a full model update, ask an agent to follow the runbook, for example:
+
+> OpenAI released new models. Follow
+> `plugins/openai_responses/docs/development/model-update.md` to refresh the
+> model and pricing snapshots, check upstream Codex instruction-template
+> drift, import any changed templates, verify model capabilities and default
+> configs, apply the runbook's cleanup steps, and run the verification
+> slices. Report credential-gated tests that could not run.
+
 ## Benchmark script
 
 The repo includes a benchmark helper at
 `plugins/openai_responses/benchmark/run_openai_responses_tier_matrix.py`.
-See `plugins/openai_responses/benchmark/README.md` for the full benchmark and
-snapshot-refresh tooling guide.
+See `plugins/openai_responses/benchmark/README.md` for the benchmark tooling
+guide.
 
 Useful options:
 
@@ -519,21 +840,15 @@ The script saves a text artifact under `artifacts/` containing:
 These require `plugins.request_options_feature.RequestOptionsFeature` to be
 loaded.
 
-- `reasoning_effort`: model-specific effort value. Current UI options are:
-  - GPT-6.1 Sol, GPT-6 Astra and Sol: `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
-  - GPT-6 Luna: `low`, `medium`, `high`, `xhigh`, `max` (no `ultra`)
-  - GPT-5.6 Sol and Terra: `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
-  - GPT-5.6 Luna: `low`, `medium`, `high`, `xhigh`, `max` (no `ultra`)
-  - GPT-5.2 and GPT-5.4 models: `none`, `low`, `medium`, `high`, `xhigh`
-  - GPT-5.1 models: `none`, `low`, `medium`, `high`
-  - GPT-5 models: `minimal`, `low`, `medium`, `high`
-  - GPT-5 pro: `high`
-  - unknown models: fallback UI shows `none`, `minimal`, `low`, `medium`,
-    `high`, `xhigh` (no `max` or `ultra`)
+- `reasoning_effort`: the selected model's Codex catalog options. If unknown,
+  the choices are `none`, `low`, `medium`, `high`, `xhigh`, and `max`. An
+  explicit no-effort declaration hides the control. Codex's `ultra` mode
+  is not supported. Leave the setting unset to use the provider's default.
 - `reasoning_summary`: one of `auto`, `concise`, `detailed`
-- `reasoning_mode`: optional string enum `["pro"]`, GPT-6.1 Sol, the
-  GPT-6 family (Astra, Sol, Luna) and the GPT-5.6 family (Sol, Terra, Luna, and the
-  bare `gpt-5.6` alias). API-only: hidden when `auth_mode` is `chatgpt`.
+- `reasoning_mode`: optional string enum `["pro"]`, GPT-6.2 family
+  (Sol, Astra), GPT-6.1 family (Sol, Terra), GPT-6 family (Astra, Sol,
+  Luna) and the GPT-5.6 family (Sol, Terra, Luna, and the bare `gpt-5.6`
+  alias). API-only: hidden when `auth_mode` is `chatgpt`.
 - `reasoning_context`: optional string enum `["auto", "current_turn",
   "all_turns"]`, GPT-5.6-and-later numeric GPT families.
 - `show_reasoning_context_footer`: set to `false` to keep reasoning-context
@@ -548,9 +863,10 @@ the `request_options.reasoning.*` expert escape hatches.
 - `verbosity`: one of `low`, `medium`, `high`
 - `show_verbosity_ui`: set to `false` to hide the verbosity selector in UI
 
-Verbosity only activates when the selected model is tagged with
-`supports_verbosity`. In the current implementation, that tag is added for
-models whose id contains `gpt-5`.
+The catalog's verbosity default, when shown, is informational. Leave the
+setting unset to omit `text.verbosity`. In Session Settings, clear an override
+to restore the agent setting if one exists, or return to the provider default
+otherwise. The same applies to reasoning effort.
 
 ### Usage keys
 
@@ -558,21 +874,33 @@ models whose id contains `gpt-5`.
 - `show_usage`: set to `false` to hide usage footer/status UI elements
 - `usage_message_footer_fields`: optional list that filters message-footer
   fields while preserving plugin-defined order. Supported values are `input`,
-  `cached`, `cache_write`, `estimated_cached`, `completion`, `auth`, `tier`,
-  `mode`, `cost`, `turn_cost`, `turn_reasoning`, `turn_input`, `turn_cached`,
-  and `turn_output`. Omitting the key preserves the complete existing footer;
-  an empty list hides message-level usage while allowing the status total.
+  `cached`, `uncached`, `cache_write`, `estimated_cached`, `completion`,
+  `auth`, `tier`, `mode`, `cost`, `turn_cost`, `turn_reasoning`, `turn_input`,
+  `turn_cached`, and `turn_output` (`estimated_cache_write` is accepted as
+  the former name of `uncached`, `new_tokens` as a former name of
+  `cache_write`). Omitting the key preserves the
+  complete existing footer; an empty list hides message-level usage while
+  allowing the status total.
 - `show_usage_status_total`: set to `false` to hide cumulative cost from the
   chat status bar while retaining selected message-footer usage
-- `show_estimated_cached_tokens`: set to `true` to show ChatGPT estimated cached-token footers
+- `show_estimated_cached_tokens`: set to `true` to show the estimated cached-token
+  footer for ChatGPT-backed responses that did not report cached tokens
 - `show_openai_auth_mode`: set to `true` to show the effective auth mode (`API` or `ChatGPT`) in usage footers
 
-ChatGPT-backed Responses usage estimates cached tokens using turn-aware
-heuristics. The usage extension also surfaces `usage_reasoning_mode` metadata
+The message footer shows `cached:` from the backend-reported counter in both
+auth modes, `uncached:` (input minus cached) and one `cache write:` field: the
+backend-reported write charge when the backend reports one (API-key requests),
+otherwise the tokens the request added (`usage_cache_write_effective`). In
+ChatGPT mode the API-equivalent write charge is modeled as the uncached input
+of requests with at least 1,024 input tokens (metadata
+`usage_cache_write_tokens_modeled`).
+ChatGPT-backed Responses usage prices the backend-reported `cached_tokens`
+counter. Responses without that counter fall back to a turn-aware estimate of
+the cached tokens. The usage extension also surfaces `usage_reasoning_mode` metadata
 and a `mode: pro` footer entry when the response reports
 `reasoning.mode: "pro"`. See [Cost estimation](docs/development/cost-estimation.md)
-for the pricing snapshot format, token-bucket splitting, ChatGPT cached-token
-estimation, and explicit cache boundaries.
+for the pricing snapshot format, token-bucket splitting, ChatGPT cached tokens,
+and explicit cache boundaries.
 
 ### Prompt caching keys
 
@@ -582,6 +910,15 @@ estimation, and explicit cache boundaries.
 
 Note: `enable_prompt_cache_retention_24h` is ignored automatically when the
 effective auth mode selects the ChatGPT endpoint.
+
+### Previous response keys
+
+- `enable_previous_response_id`: unset means `true` on the WebSocket transport
+  (the ChatGPT-auth default) and `false` over HTTP; an explicit value wins.
+  Sends `previous_response_id` with only the input items after the session's
+  last output. With ChatGPT auth over HTTP the parameter is never sent (the
+  endpoint rejects it) and the checkbox is hidden
+- `show_previous_response_ui`: set to `false` to hide the session-settings checkbox
 
 ### Tools
 
@@ -760,13 +1097,11 @@ do not also place it in the ordinary session-action bar.
   is what makes `reasoning.context: "all_turns"` effective on follow-up turns.
 - Reasoning requests include `reasoning.encrypted_content` so raw reasoning can
   be preserved even when the model does not expose readable reasoning text.
-- Verbosity support is model-gated and currently follows the provider tag check
-  for `gpt-5` models.
-- ChatGPT-backed requests use top-level `instructions` and `store: false`.
+- ChatGPT-backed requests use `store: false`; the system prompt stays a leading
+  `system`/`developer` message in `input` (see
+  [System prompt placement for ChatGPT mode](#system-prompt-placement-for-chatgpt-mode)).
 - Flex processing and prompt-cache retention are automatically disabled when
   the ChatGPT endpoint is selected.
-- ChatGPT `/models` discovery is a last-resort fallback. See
-  [Model discovery](docs/development/model-discovery.md) for details.
 - Native compaction is intentionally different from human-readable summary
   insertion. It preserves provider-native compacted artifacts for future
   Responses requests instead of replacing history with a plain assistant
@@ -797,8 +1132,8 @@ and the implementation classes registered by the bundle.
 - Reasoning controls do nothing:
   make sure `plugins.request_options_feature.RequestOptionsFeature` is loaded.
 - Verbosity control does not appear or has no effect:
-  verify the model is tagged with `supports_verbosity`; today that means a
-  `gpt-5` model id.
+  check whether the catalog explicitly disables verbosity for this model or
+  `show_verbosity_ui` is false.
 - Tool calls never appear:
   load at least one tool plugin and use a model/prompt that will actually call
   tools.
@@ -820,13 +1155,13 @@ Run the fast default package suite:
 pytest plugins/openai_responses/tests -q
 ```
 
-This package defaults to `-m 'not integration and not manual_integration'`.
+This package defaults to `-m 'not integration and not saved_credentials'`.
 
 Run local (non-hosted) integration tests, including the application-level
 endpoint tests that exercise this plugin through `AgentApplication`:
 
 ```bash
-pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not manual_integration' -q
+pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not saved_credentials' -q
 ```
 
 Run hosted API integration tests:
@@ -843,7 +1178,7 @@ prebuilt ZIP; ordinary source runs retain the package's normal SDK defaults.
 Run manual ChatGPT-auth integration tests separately:
 
 ```bash
-pytest plugins/openai_responses/tests -m 'manual_integration' -q
+pytest plugins/openai_responses/tests -m 'saved_credentials' -q
 ```
 
 The OpenAI Responses test suite bootstraps the repo root `.env` during local

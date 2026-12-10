@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from agent_core import AgentCore
 
 from plugins.echo_openai_like_provider import EchoOpenAILikeProvider
@@ -81,6 +83,37 @@ def test_execute_session_action_rebuilds_messages_from_native_history() -> None:
         "message_count": 3,
         "total_chars": len("hello") + len("SYS= | USER=hello") + len("MARKER=after-send"),
     }
+
+
+def test_execute_session_action_does_not_initialize_provider_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    core = _build_core()
+    config = _config()
+
+    session = core.create_session()
+    session = core.add_message(session, "user", "hello", config=config)
+    session, _finals = core.send_request(session, config)
+
+    def fail_initialize_request(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("session action must not initialize a provider request")
+
+    monkeypatch.setattr(
+        EchoOpenAILikeProvider,
+        "initialize_request",
+        fail_initialize_request,
+    )
+
+    updated_session, result = core.execute_session_action(
+        session,
+        config,
+        plugin_id="dummy_session_action",
+        action_id="append_native_marker",
+        params={"marker": "without-request-init"},
+    )
+
+    assert result["message"] == "Appended marker without-request-init"
+    assert updated_session.messages[-1].content == "MARKER=without-request-init"
 
 
 def test_execute_session_action_validates_inputs() -> None:

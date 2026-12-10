@@ -5,9 +5,14 @@ from typing import Any, Dict, List, Tuple
 
 from agent_core.types import FeaturePlugin
 
-from skill_shared import DiscoveryOptions
+from skill_shared import (
+    DiscoveryOptions,
+    is_skill_enabled,
+    skill_enabled_config_key,
+)
 
 from .codex_skill_loader import (
+    CodexSkillMetadata,
     build_skill_injection_message,
     collect_explicit_skill_mentions,
     existing_injected_skill_keys,
@@ -51,6 +56,33 @@ class CodexSkillsFeature(FeaturePlugin):
             },
         }
 
+    def get_ui_elements(
+        self,
+        config: Dict[str, Any],
+        context: Dict[str, Any] | None = None,
+    ) -> List[Dict[str, Any]]:
+        _ = context
+        elements: List[Dict[str, Any]] = [
+            {
+                "type": "checkbox",
+                "key": "skills_enabled",
+                "label": "Enable skills",
+                "description": "Discover and expose configured skills to the agent.",
+                "default": True,
+            }
+        ]
+        for skill in self._load_skills(config):
+            elements.append(
+                {
+                    "type": "checkbox",
+                    "key": skill_enabled_config_key(skill.name),
+                    "label": f"Enable skill: {skill.name}",
+                    "description": skill.description,
+                    "default": True,
+                }
+            )
+        return elements
+
     def initialize_request(
         self,
         native_messages: List[Dict[str, Any]],
@@ -62,15 +94,11 @@ class CodexSkillsFeature(FeaturePlugin):
         if not bool(config.get("skills_enabled", True)):
             return list(native_messages), state
 
-        roots = self._resolve_roots(config)
-        options = DiscoveryOptions(
-            follow_symlinks=bool(config.get("skills_follow_symlinks", False)),
-            max_scan_depth=max(0, int(config.get("skills_max_scan_depth", 6) or 6)),
-            max_dirs_per_root=max(
-                1, int(config.get("skills_max_dirs_per_root", 2000) or 2000)
-            ),
-        )
-        skills = load_codex_skills(roots, options=options)
+        skills = [
+            skill
+            for skill in self._load_skills(config)
+            if is_skill_enabled(config, skill.name)
+        ]
         skills_section = render_codex_skills_section(skills)
 
         existing_variables = state.get("system_message_variables")
@@ -140,6 +168,16 @@ class CodexSkillsFeature(FeaturePlugin):
 
         return returned_native, new_state
 
+    def _load_skills(self, config: Dict[str, Any]) -> list[CodexSkillMetadata]:
+        options = DiscoveryOptions(
+            follow_symlinks=bool(config.get("skills_follow_symlinks", False)),
+            max_scan_depth=max(0, int(config.get("skills_max_scan_depth", 6) or 6)),
+            max_dirs_per_root=max(
+                1, int(config.get("skills_max_dirs_per_root", 2000) or 2000)
+            ),
+        )
+        return load_codex_skills(self._resolve_roots(config), options=options)
+
     def _resolve_roots(self, config: Dict[str, Any]) -> list[Path]:
         raw_roots = config.get("skills_roots") or []
         if not isinstance(raw_roots, list):
@@ -171,5 +209,6 @@ class CodexSkillsFeature(FeaturePlugin):
         if isinstance(request_messages, list):
             return list(request_messages)
         return list(native_messages)
+
 
 __all__ = ["CodexSkillsFeature"]

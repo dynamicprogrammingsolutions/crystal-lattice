@@ -13,10 +13,12 @@ the currently deployed website confusing, inaccurate, or visibly unfinished.
 
 ## First User Website Release
 
-The first complete user website includes owner-reviewed launch positioning,
-all six approved homepage visual stories, a usable first-success path and
-three public compatibility views: product/application features, provider
-support and model-family tools.
+The first complete user website includes owner-reviewed launch positioning, a
+bounded set of reviewed homepage visuals selected for distinct explanatory
+purposes, a usable first-success path and three concise public compatibility
+tables: harnesses, providers, and plugins/application features. Complete
+configured-agent and package evidence remains available for canonicalization
+and progressive detail rather than becoming another exhaustive primary table.
 
 Use the accepted canonical website projection and real reviewed product
 proof. Preserve material capability states, limitations, default/optional
@@ -39,7 +41,10 @@ and their respective real production checks.
 Until an owner-approved product-based content decision replaces this baseline,
 the website should present Crystal Lattice primarily as a coding-agent product.
 The first-release positioning pass can propose a revised direction without
-waiting for the later market-research program.
+waiting for the later market-research program. It does not need to preserve a
+fixed number of feature cards or visual stories when a smaller set explains
+the product more clearly and retains the approved values through copy, proof,
+or a focused route.
 
 Crystal Lattice runs as an ordinary process on the user's computer in the
 working directory where the agent should operate. Desktop, mobile, terminal,
@@ -50,11 +55,17 @@ The website must not imply that ordinary use requires operating agent
 infrastructure. Technical server, API, and transport terminology belongs in
 the appropriate detailed explanation.
 
-Crystal Lattice configured agents may provide compatibility-oriented tools,
-instructions, and workflow behavior resembling Codex, Claude Code, Gemini,
-Qwen, Kimi, Grok, or other coding-agent products. These are Crystal Lattice
-profiles and sessions, not sessions owned by the official upstream
-applications.
+Crystal Lattice configured agents may provide compatibility-oriented harnesses
+resembling Codex, Claude Code, Gemini, Qwen, Kimi, Grok, or other coding-agent
+products. These are Crystal Lattice configurations, implementations, and
+sessions, not the official upstream applications, accounts, or sessions.
+
+Public content distinguishes the configured agent from its harness and
+provider route. A configured agent selects a provider/model configuration and
+plugin composition. The harness describes materially variable tool,
+provider-extension, context, and control behavior around that configuration.
+Ordinary model, instruction, or permission changes do not by themselves prove
+that two configured agents use materially different harnesses.
 
 Broader general-purpose claims must be supported by actual delivered behavior
 and approved product proof. The bounded launch review may use that evidence;
@@ -86,7 +97,10 @@ They may value:
 - control over prompts, tools, and provider-native features.
 
 The website should make these capabilities understandable without requiring
-the visitor to know internal plugin terminology first.
+the visitor to know internal plugin terminology first. Primary product copy
+must not rely on **AI agent** as the visitor's category term; introduce an
+approved ordinary-language product description before interface labels or
+technical agent terminology.
 
 ### Plugin Users and Authors
 
@@ -179,7 +193,8 @@ acceptance checks and is available from the public release endpoint.
 Compatibility content must distinguish:
 
 - official upstream products and accounts;
-- Crystal Lattice configured-agent profiles;
+- Crystal Lattice configured agents;
+- harness/tool and provider-extension composition;
 - model family;
 - provider route;
 - authentication or account mode;
@@ -318,9 +333,9 @@ The public website must not render:
 
 The website uses progressive releases:
 
-1. a complete early-user release with bounded owner-reviewed positioning,
-   all six visual stories and three public compatibility views based on
-   current product truth;
+1. a complete early-user release with bounded owner-reviewed positioning, a
+   selected set of purpose-specific visual proof and three public
+   compatibility views based on current product truth;
 2. a first update based on built-in feature, search, community, and competitor
    evidence;
 3. an update based on early-user and remote-access findings;
@@ -355,8 +370,10 @@ An unfamiliar visitor should be able to answer:
 - Is it primarily a coding agent today?
 - How do desktop and mobile relate to it?
 - What does the bridge do?
-- Is a Claude- or Codex-style profile the official upstream application?
-- Which models, providers, accounts, and profile features are actually
+- Is a Claude-compatible or Codex-oriented configured agent the official
+  upstream application?
+- Which configured agents, harnesses, models, providers, accounts, and plugin
+  features are actually
   supported?
 - What can plugins change?
 - What can I try now?

@@ -1,8 +1,11 @@
 artifacts/detox/
+artifacts/browser-auth-live.png
 artifacts/notification-visual/
 artifacts/website-visual/
 ios/.xcode.env.local
 ios/build-device/
+ios/build-browser-auth/
+ios/build-browser-auth-device/
 ios/CrystalLatticePythonRuntime/.prepared-python-runtime
 ios/CrystalLatticePythonRuntime/Resources/python/
 ios/CrystalLatticePythonRuntime/Resources/python312.zip

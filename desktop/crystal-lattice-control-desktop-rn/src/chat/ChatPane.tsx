@@ -51,6 +51,7 @@ import type {
   ApiMessage,
   IndexedMessage,
   RunActionContext,
+  SessionBrowserAuthElement,
   SessionSummary,
   SessionRequestStatus,
 } from '@crystal-lattice/frontend-sdk';
@@ -68,12 +69,14 @@ import {
   isAttachmentDraftBlocking,
   mergeSessionScopedActionElements,
   normalizeSessionActionRichUiElements,
+  normalizeSessionBrowserAuthElements,
   normalizeActionDisplayForSurface,
   normalizeDisplayEnvelope,
   NotificationUiEffectObserver,
   observeSessionNotificationUiEffects,
   resolveConfigRichUiMenuStateLabel,
   resolveConfigRichToggleOption,
+  resolveInvokedSessionBrowserAuthElement,
   resolveSessionListRichActionState,
   runApplicationAction,
   selectConfigRichUiControls,
@@ -178,6 +181,10 @@ import { usePersistedChatDraft } from './usePersistedChatDraft';
 import { useProactiveChatScrollPersistence } from './useProactiveChatScrollPersistence';
 import { openAttachmentMetadataWindow } from '../windows/attachmentMetadataCoordinator';
 import { useSynchronizedPersistentPinnedActions } from './useSynchronizedPersistentPinnedActions';
+import {
+  desktopSessionBrowserAuthActionKey,
+  useDesktopSessionBrowserAuth,
+} from '../browserAuth/DesktopSessionBrowserAuthContext';
 
 const DEFAULT_HISTORY_WINDOW = 50;
 const PINNED_SESSION_ACTIONS_STORAGE_KEY_BASE =
@@ -574,6 +581,7 @@ export const ChatPane = React.memo(function ChatPane({
   styleVariant = 'toolbarTabs',
 }: ChatPaneProps): React.JSX.Element {
   const theme = useTheme();
+  const browserAuth = useDesktopSessionBrowserAuth();
   const {
     state: workspaceState,
     update: updateWorkspace,
@@ -841,7 +849,8 @@ export const ChatPane = React.memo(function ChatPane({
       enabled: !!(backend && isActive),
     });
 
-  const { actionsById, sessionListFields } = useApplicationPlugins();
+  const { actionsById, actionsByKey, sessionListFields } =
+    useApplicationPlugins();
 
   const sessionListFieldGroups = useMemo(
     () => groupSessionListFields(sessionListFields || []),
@@ -919,6 +928,38 @@ export const ChatPane = React.memo(function ChatPane({
         uiType: 'message_action',
       }),
     [sessionAppUiElements, uiSchemaElements],
+  );
+  const visibleBrowserAuth = useMemo(
+    () =>
+      normalizeSessionBrowserAuthElements({
+        elements: sessionAppUiElements,
+        actionsByKey: actionsByKey ?? {},
+        context: sessionSummary ?? {
+          session_id: sessionId,
+          metadata: {},
+        },
+      }).elements.filter(
+        element =>
+          browserAuth.available &&
+          element.presentation.macos?.kind === 'default_system_browser',
+      ),
+    [
+      actionsByKey,
+      browserAuth.available,
+      sessionAppUiElements,
+      sessionId,
+      sessionSummary,
+    ],
+  );
+  const browserAuthByActionKey = useMemo(
+    () =>
+      Object.fromEntries(
+        visibleBrowserAuth.map(element => [
+          desktopSessionBrowserAuthActionKey(element),
+          element,
+        ]),
+      ) as Record<string, SessionBrowserAuthElement>,
+    [visibleBrowserAuth],
   );
   const configSchemaByKey = useMemo(
     () => buildConfigSchemaByKey(sessionSettingsState?.configSchema ?? []),
@@ -1131,7 +1172,7 @@ export const ChatPane = React.memo(function ChatPane({
       return [];
     }
 
-    return headerSessionActions
+    const ordinary = headerSessionActions
       .map(el => {
         const richState = el.rich_ui
           ? resolveSessionListRichActionState(el as any, richActionSession)
@@ -1152,7 +1193,32 @@ export const ChatPane = React.memo(function ChatPane({
         };
       })
       .filter(def => typeof def.key === 'string' && def.key);
-  }, [backend, headerSessionActions, richActionSession]);
+    const browser = visibleBrowserAuth.map(element => {
+      const flowIsActive =
+        browserAuth.snapshot.connectionId === connectionId &&
+        browserAuth.snapshot.sessionId === sessionId &&
+        browserAuth.snapshot.elementId === element.id &&
+        !['idle', 'authenticated', 'failed', 'canceled', 'expired'].includes(
+          browserAuth.snapshot.status,
+        );
+      return {
+        key: desktopSessionBrowserAuthActionKey(element),
+        label: element.label,
+        iconName: element.icon || 'log-in',
+        menuStateLabel: flowIsActive ? 'In progress' : undefined,
+        order: typeof element.order === 'number' ? element.order : undefined,
+      };
+    });
+    return [...ordinary, ...browser];
+  }, [
+    backend,
+    browserAuth.snapshot,
+    connectionId,
+    headerSessionActions,
+    richActionSession,
+    sessionId,
+    visibleBrowserAuth,
+  ]);
 
   const composerPluginActionDefs: ActionDefinition[] = useMemo(
     () => [
@@ -3296,11 +3362,36 @@ export const ChatPane = React.memo(function ChatPane({
         Alert.alert('Copied', 'Copied to clipboard.');
         return;
       }
+      if (action.kind === 'invoke_ui_element') {
+        const element = resolveInvokedSessionBrowserAuthElement(
+          action,
+          visibleBrowserAuth,
+        );
+        if (!element) {
+          Alert.alert(
+            'Action unavailable',
+            'This browser login action is not available for the current session.',
+          );
+          return;
+        }
+        await browserAuth.start({
+          connectionId,
+          sessionId,
+          element,
+        });
+        return;
+      }
       if (action.kind === 'run_action') {
         displayFollowupDialog.openForAction(action, entry.display, entry, formValues);
       }
     },
-    [displayFollowupDialog.openForAction],
+    [
+      browserAuth,
+      connectionId,
+      displayFollowupDialog.openForAction,
+      sessionId,
+      visibleBrowserAuth,
+    ],
   );
 
   const applyMessageLimitAndReload = useCallback(
@@ -3781,6 +3872,16 @@ export const ChatPane = React.memo(function ChatPane({
         return;
       }
 
+      const browserAuthElement = browserAuthByActionKey[String(key)];
+      if (browserAuthElement) {
+        void browserAuth.start({
+          connectionId,
+          sessionId,
+          element: browserAuthElement,
+        });
+        return;
+      }
+
       const pluginEl = headerSessionActions.find(el => el.id === key);
       if (pluginEl) {
         if (pluginEl.rich_ui?.kind === 'toggle') {
@@ -3797,6 +3898,8 @@ export const ChatPane = React.memo(function ChatPane({
     },
     [
       backend,
+      browserAuth,
+      browserAuthByActionKey,
       connectionId,
       connectionName,
       executeRichSessionAction,
@@ -4318,6 +4421,23 @@ export const ChatPane = React.memo(function ChatPane({
             isActionDisabled={key => {
               if (isLocalSessionActionKey(String(key))) {
                 return !localActionsEnabled;
+              }
+              const browserAuthElement =
+                browserAuthByActionKey[String(key)];
+              if (browserAuthElement) {
+                const flowIsActive = ![
+                  'idle',
+                  'authenticated',
+                  'failed',
+                  'canceled',
+                  'expired',
+                ].includes(browserAuth.snapshot.status);
+                return (
+                  !backend ||
+                  !browserAuth.available ||
+                  browserAuthElement.disabled === true ||
+                  flowIsActive
+                );
               }
               if (runningHeaderActionIds.has(String(key))) return true;
               if (!canRunHeaderActions) {

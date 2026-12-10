@@ -7,7 +7,58 @@ one bridge node, and verifies the origin and public capability endpoints.
 Use a gitignored local wrapper for a concrete hostname, SSH identity, public
 URL, and signing secret. Do not commit deployment credentials.
 
-## Required configuration
+## Redeploy an already configured project
+
+Prepared-project mode syncs committed source and rebuilds/recreates only the
+`bridge` service. Existing identity services, private environment and data
+remain in the prepared Compose project.
+
+Prepare the host once using the [Authentik profile](authentik-deployment.md)
+and the TLS instructions below. Keep its private environment, writable
+Authentik mounts and backups outside the source directory. Use a stable
+project name and a private Compose override with absolute data paths. Start
+PostgreSQL and both Authentik services, then the bridge; wait for public OIDC
+discovery before logging in.
+
+Set up the ignored deployment settings once per checkout:
+
+```bash
+mkdir -p .crystal
+cp bridge-elixir/deploy/remote-docker/configured.env.example \
+  .crystal/bridge-deploy.env
+chmod 600 .crystal/bridge-deploy.env
+```
+
+Edit its SSH target, public URL and remote paths. `BRIDGE_REMOTE_DIR` must
+be an absolute dedicated source-only directory, initially empty.
+`BRIDGE_REMOTE_ENV_FILE` and optional `BRIDGE_COMPOSE_OVERRIDE` point to
+existing private files outside it. Run from the repository root:
+
+```bash
+npm run deploy:bridge
+```
+
+The npm command loads `.crystal/bridge-deploy.env` automatically. Each
+contributor configures their own target and SSH access.
+
+The command syncs the checked-out Git commit, validates Compose, builds
+`bridge`, and runs `up -d --no-deps --wait bridge`. It removes stale source
+files but refuses to adopt a nonempty directory or a directory belonging to
+another project. A failed build leaves the running service in place.
+The host needs Linux, rsync, curl and the Docker Compose plugin with `--wait`
+support; the caller needs Git, rsync, SSH, Python 3 and curl.
+
+Changing local source requires a commit before redeploying this mode. Keep
+private configuration outside the synced tree and back up the database and
+signing material. DNS, Nginx, certificates, swap and manual rollback are
+host preparation, not responsibilities of the sync command. Observe memory,
+swap activity and response times when building/deploying on a shared host.
+
+When replacing a bridge hostname, update server configurations and saved app
+URLs. Previously paired servers must log in if the replacement requires
+account authentication.
+
+## Bridge-only initial setup
 
 From the repository root:
 
@@ -94,7 +145,7 @@ deployed public endpoint after the deployment checks pass.
 An internet-facing bridge requires HTTPS/WSS. The edge must:
 
 - forward WebSocket upgrades, query strings, and all HTTP methods;
-- retain `Authorization`, `X-Crystal-Bridge-Token`, and
+- retain `Authorization`, `X-Crystal-Bridge-Access-Token`, `X-Crystal-Bridge-Token`, and
   `X-Crystal-Bridge-Body-Present`;
 - accept bodies up to the configured bridge limit;
 - disable request/response buffering for streamed transfer paths;

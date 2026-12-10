@@ -29,6 +29,18 @@ Current placement:
   notification; reconnect or authoritative refresh converges state.
 - Direct action-response displays remain transient and close locally.
 
+Client-owned account recovery also uses `NotificationBannerHost`. Its producer
+is app state under `bridgeAuth/AccountNotification.tsx`, with no backend
+notification ID, event stream or dismissal mutation. It can therefore offer
+login before a server connection exists. The local
+`invoke_ui_element` follow-up names `mobile_account_login` under the
+`mobile_bridge_account` owner; this host dispatches it to the captured global
+profile or exact bridge URL, rather than a remote action runner. The banner
+appears in the app content or the active bridge wizard, and dismissal is local.
+Changing the global profile cannot reuse a notice belonging to another global
+context. Server application and session notifications retain their existing
+authoritative backend lifecycle and routing.
+
 The Sessions header uses the shared pinnable action bar for Server settings,
 Refresh, New session, and plugin actions.
 

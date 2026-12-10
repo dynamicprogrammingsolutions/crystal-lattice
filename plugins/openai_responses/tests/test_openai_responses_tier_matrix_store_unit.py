@@ -14,7 +14,9 @@ def _load_module():
         / "benchmark"
         / "openai_responses_tier_matrix_store.py"
     )
-    spec = importlib.util.spec_from_file_location("openai_responses_tier_matrix_store", path)
+    spec = importlib.util.spec_from_file_location(
+        "openai_responses_tier_matrix_store", path
+    )
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -118,3 +120,13 @@ def test_parse_text_artifact_reads_run_blocks(tmp_path: Path) -> None:
     assert record["requested_tier"] == "default"
     assert record["duration_seconds"] == 7.5
     assert record["turn_tps"] == 78.6
+
+
+def test_requested_tier_from_case_maps_ultrafast_cases() -> None:
+    module = _load_module()
+
+    assert module.requested_tier_from_case("chatgpt-ultrafast") == "ultrafast"
+    assert module.requested_tier_from_case("api-ultrafast") == "ultrafast"
+    assert module.requested_tier_from_case("chatgpt-priority") == "priority"
+    assert module.requested_tier_from_case("api-flex") == "flex"
+    assert module.requested_tier_from_case("chatgpt-default") == "default"

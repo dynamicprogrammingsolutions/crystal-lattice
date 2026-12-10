@@ -17,77 +17,26 @@ from .openai_responses_runtime import (
     normalize_auth_mode as _normalize_auth_mode,
 )
 
+from .openai_responses_codex_models import (
+    available_reasoning_efforts,
+    model_controls,
+    setting_default_description,
+)
+
 
 _REASONING_STATE_KEY = "_openai_responses_reasoning"
 _RAW_REASONING_METADATA_KEY = "openai_responses_reasoning"
 _RAW_REASONING_CONTEXT_METADATA_KEY = "_openai_responses_reasoning_context"
 _REASONING_FALLBACK_TEXT = "Reasoning present but not exposed by model."
-_REASONING_EFFORTS = (
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max",
-    "ultra",
-)
-_UNKNOWN_MODEL_REASONING_EFFORTS = (
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-)
 _REASONING_SUMMARIES = ("auto", "concise", "detailed")
 _REASONING_INCLUDE_VALUE = "reasoning.encrypted_content"
 _REASONING_MODES = ("pro",)
 _REASONING_CONTEXTS = ("auto", "current_turn", "all_turns")
 _REASONING_CONTEXT_INJECT_VALUES = ("current_turn", "all_turns")
 
-_MODEL_REASONING_EFFORT_PATTERNS: Tuple[
-    Tuple[re.Pattern[str], Tuple[str, ...]], ...
-] = (
-    (re.compile(r"^gpt-5-pro(?:-|$)"), ("high",)),
-    (
-        re.compile(r"^gpt-6\.1-sol(?:-|$)"),
-        ("low", "medium", "high", "xhigh", "max", "ultra"),
-    ),
-    (
-        re.compile(r"^gpt-6-(?:astra|sol)(?:-|$)"),
-        ("low", "medium", "high", "xhigh", "max", "ultra"),
-    ),
-    (
-        re.compile(r"^gpt-6-luna(?:-|$)"),
-        ("low", "medium", "high", "xhigh", "max"),
-    ),
-    (
-        re.compile(r"^gpt-5\.6-(?:sol|terra)(?:-|$)"),
-        ("low", "medium", "high", "xhigh", "max", "ultra"),
-    ),
-    (
-        re.compile(r"^gpt-5\.6-luna(?:-|$)"),
-        ("low", "medium", "high", "xhigh", "max"),
-    ),
-    (
-        re.compile(r"^gpt-5\.6(?:-|$)"),
-        ("low", "medium", "high", "xhigh", "max", "ultra"),
-    ),
-    (re.compile(r"^gpt-5\.(?:2|4)(?:-|$)"), ("none", "low", "medium", "high", "xhigh")),
-    (re.compile(r"^gpt-5\.1(?:-|$)"), ("none", "low", "medium", "high")),
-    (re.compile(r"^gpt-5(?:-|$)"), ("minimal", "low", "medium", "high")),
-)
-
-# Effort tuples produced by the GPT-5.6 and GPT-6 family patterns above.
-# Used to gate Pro reasoning mode without re-scanning the patterns. Kept in
-# sync with the ``_MODEL_REASONING_EFFORT_PATTERNS`` entries that offer the
-# ``max``/``ultra`` efforts.
-_GPT_5_6_REASONING_EFFORTS = frozenset(
-    {
-        ("low", "medium", "high", "xhigh", "max", "ultra"),
-        ("low", "medium", "high", "xhigh", "max"),
-    }
+# Pro mode is a separate API capability, not implied by the effort options.
+_PRO_REASONING_MODEL_PATTERN = re.compile(
+    r"^gpt-(?:5\.6(?:-|$)|6(?:-(?:astra|sol|luna)|\.1-(?:sol|terra)|\.2-(?:sol|astra))(?:-|$))"
 )
 _REASONING_CONTEXT_MODEL_PATTERN = re.compile(
     r"^gpt-(?:5\.(?:[6-9]|[1-9][0-9]+)|" r"(?:[6-9]|[1-9][0-9]+))(?:\.[0-9]+)*(?:$|-)"
@@ -112,7 +61,7 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
             "reasoning_effort": {
                 "type": "string",
                 "required": False,
-                "enum": list(_REASONING_EFFORTS),
+                "enum": available_reasoning_efforts(),
                 "description": "Reasoning effort for supported models.",
             },
             "reasoning_summary": {
@@ -126,7 +75,7 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
                 "enum": list(_REASONING_MODES),
                 "description": (
                     "Reasoning mode for supported models. 'pro' enables Pro "
-                    "mode (GPT-5.6 family only). Absence means standard mode."
+                    "mode for eligible API-key models. Absence means standard mode."
                 ),
             },
             "reasoning_context": {
@@ -175,18 +124,8 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
 
         return model or ""
 
-    def _supported_reasoning_efforts_for_model(self, model: str) -> Tuple[str, ...]:
-        normalized = model.strip().lower()
-        for pattern, efforts in _MODEL_REASONING_EFFORT_PATTERNS:
-            if pattern.search(normalized):
-                return efforts
-        return _UNKNOWN_MODEL_REASONING_EFFORTS
-
     def _model_supports_pro_reasoning(self, model: str) -> bool:
-        return (
-            self._supported_reasoning_efforts_for_model(model)
-            in _GPT_5_6_REASONING_EFFORTS
-        )
+        return _PRO_REASONING_MODEL_PATTERN.search(model.strip().lower()) is not None
 
     def _model_supports_reasoning_context(self, model: str) -> bool:
         # Model discovery does not currently publish a dedicated
@@ -208,29 +147,34 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
             return []
 
         model_id = self._resolve_model_id(config, models)
-        supported_efforts = self._supported_reasoning_efforts_for_model(model_id)
+        controls = model_controls(model_id)
         effort_options = [
-            {"value": value, "label": value} for value in supported_efforts
+            {"value": value, "label": value} for value in controls.efforts
         ]
 
-        elements: List[Dict[str, Any]] = [
-            {
-                "ui_type": "config",
-                "type": "select",
-                "key": "reasoning_effort",
-                "label": "Reasoning Effort",
-                "icon": "sliders",
-                "options": effort_options,
-                "rich_ui": {
-                    "kind": "dropdown",
-                    "label": "Reasoning effort",
-                    "show_label": False,
-                    "show_icon": False,
+        elements: List[Dict[str, Any]] = []
+        if effort_options:
+            elements.append(
+                {
+                    "ui_type": "config",
+                    "type": "select",
+                    "key": "reasoning_effort",
+                    "label": "Reasoning Effort",
+                    "description": setting_default_description(controls.default_effort),
+                    "icon": "sliders",
                     "options": effort_options,
-                    "placements": ["composer"],
-                    "default_pinned": True,
-                },
-            },
+                    "rich_ui": {
+                        "kind": "dropdown",
+                        "label": "Reasoning effort",
+                        "show_label": False,
+                        "show_icon": True,
+                        "options": effort_options,
+                        "placements": ["composer"],
+                        "default_pinned": True,
+                    },
+                }
+            )
+        elements.append(
             {
                 "type": "select",
                 "key": "reasoning_summary",
@@ -238,8 +182,8 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
                 "options": [
                     {"value": value, "label": value} for value in _REASONING_SUMMARIES
                 ],
-            },
-        ]
+            }
+        )
 
         if self._model_supports_pro_reasoning(model_id) and (
             not isinstance(config, dict)
@@ -300,7 +244,7 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
     ) -> Optional[Dict[str, Any]]:
         reasoning: Dict[str, Any] = {}
         model = self._resolve_model_id(config, None)
-        supported_efforts = self._supported_reasoning_efforts_for_model(model)
+        supported_efforts = model_controls(model).efforts
 
         effort = config.get("reasoning_effort")
         if isinstance(effort, str) and effort in supported_efforts:
@@ -621,17 +565,25 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
         merged_request_options["include"] = include_values
 
         reasoning = state.get(_REASONING_STATE_KEY)
-        if not isinstance(reasoning, dict) or not reasoning:
-            return list(native_messages), {
-                **state,
-                "config": {**config_dict, "request_options": merged_request_options},
-            }
-
         existing_reasoning = merged_request_options.get("reasoning")
-        merged_request_options["reasoning"] = {
-            **(existing_reasoning if isinstance(existing_reasoning, dict) else {}),
-            **reasoning,
-        }
+        if (
+            isinstance(existing_reasoning, dict)
+            and existing_reasoning.get("effort") == "ultra"
+        ):
+            existing_reasoning = {
+                key: value
+                for key, value in existing_reasoning.items()
+                if key != "effort"
+            }
+            if existing_reasoning:
+                merged_request_options["reasoning"] = existing_reasoning
+            else:
+                merged_request_options.pop("reasoning")
+        if isinstance(reasoning, dict) and reasoning:
+            merged_request_options["reasoning"] = {
+                **(existing_reasoning if isinstance(existing_reasoning, dict) else {}),
+                **reasoning,
+            }
 
         return list(native_messages), {
             **state,

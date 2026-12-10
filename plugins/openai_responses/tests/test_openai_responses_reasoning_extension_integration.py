@@ -407,7 +407,7 @@ def test_openai_responses_fast_mode_fast_footer_visible_real_api(
         "api_key": ensure_openai_api_key,
         "base_url": os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
         "timeout": 120,
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
     }
 
     session = core.create_session()

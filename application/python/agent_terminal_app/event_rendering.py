@@ -549,6 +549,32 @@ class AssistantRenderer(BaseMessageRenderer):
                 summary = "; ".join(items)
                 write(f"{GRAY}sources: {summary}{RESET}")
 
+        server_events = md.get("server_tool_events")
+        if isinstance(server_events, list) and server_events:
+            items = []
+            for event in server_events:
+                if not isinstance(event, dict):
+                    continue
+                tool = event.get("tool")
+                phase = event.get("phase")
+                if not isinstance(tool, str) or not tool:
+                    continue
+                label = tool
+                if isinstance(phase, str) and phase:
+                    label = f"{label} {phase}"
+                raw_input = event.get("input")
+                if isinstance(raw_input, dict):
+                    detail = raw_input.get("query") or raw_input.get("url")
+                    if isinstance(detail, str) and detail:
+                        label = f"{label}: {detail}"
+                error_code = event.get("error_code")
+                if isinstance(error_code, str) and error_code:
+                    label = f"{label} ({error_code})"
+                items.append(label)
+
+            if items:
+                write(f"{GRAY}server tools: {'; '.join(items)}{RESET}")
+
     def render_message(
         self, index: int, message: Any, write: WriteFn, *, short: bool = False
     ) -> None:

@@ -270,6 +270,9 @@ Practical guidance (not exhaustive):
 - `initialize_request(native_messages, state) -> (native_messages, state)`
   - Per-turn boundary. The provider usually builds `state["request"]`; extensions typically *modify* its payload.
 
+- `prepare_request(native_messages, state, *, context=None) -> (native_messages, state)`
+  - Request-only shaping, run by the core after every feature's `initialize_request` and right before the request is sent (feature hooks first, then extensions in priority order). The hooks shape `state["request"]["messages"]` when the provider declared that request-only channel; the result is written back and never persisted. Without the channel the hooks shape the native history and the result is persisted, so request-only semantics require provider support for `request.messages`. Use it for wire-only adjustments such as prompt-cache breakpoints; return the inputs unchanged when nothing needs to change.
+
 - `process_chunk(native_chunk, partial_messages, final_messages, native_messages, state) -> (...)`
   - Hot path for streaming. Keep work minimal. Prefer updating `state["accumulator"]` (the shared accumulator).
 

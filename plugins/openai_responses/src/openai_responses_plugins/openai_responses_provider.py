@@ -21,9 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 try:
     from openai import OpenAI
@@ -69,6 +67,7 @@ from .chatgpt_credentials import (
     credentials_are_valid as _chatgpt_credentials_are_valid_shared,
     credentials_have_access_token,
     isoformat_utc,
+    invalidate_chatgpt_credentials,
     load_credentials as _load_chatgpt_credentials_shared,
     refresh_chatgpt_credentials,
     resolve_credentials_path as _resolve_chatgpt_credentials_path_shared,
@@ -95,24 +94,34 @@ from .openai_responses_runtime import (
     normalize_auth_mode as _normalize_auth_mode_shared,
     prepare_input_and_instructions_for_endpoint as _prepare_input_and_instructions_shared,
     resolve_api_key as _resolve_api_key_shared,
+    session_routing_headers as _session_routing_headers_shared,
     resolve_base_url as _resolve_base_url_shared,
     should_strip_leading_system_or_developer_message as _should_strip_leading_shared,
     strip_leading_system_or_developer_message as _strip_leading_shared,
 )
-from .openai_responses_codex_models import (
-    fetch_codex_models as _fetch_codex_models_shared,
+from .openai_responses_previous_response_extension import (
+    continuation_enabled as _previous_response_continuation_enabled,
 )
-from .openai_responses_codex_models import (
-    load_manual_chatgpt_model_descriptors as _load_manual_chatgpt_model_descriptors_shared,
-    load_snapshot_model_descriptors as _load_snapshot_model_descriptors_shared,
-    merge_model_descriptors as _merge_model_descriptors_shared,
+from .openai_responses_previous_response_extension import (
+    continuation_point as _previous_response_continuation_point,
 )
-from .verified_ssl import verified_ssl_context as _verified_ssl_context
+from .openai_responses_websocket import (
+    DEFAULT_IDLE_TIMEOUT_MS as _DEFAULT_WEBSOCKET_IDLE_TIMEOUT_MS,
+)
+from .openai_responses_websocket import ResponsesWebSocketConnection
+from .openai_responses_websocket import ResponsesWebSocketError
+from .openai_responses_websocket import is_previous_response_error
+from .openai_responses_websocket import pool_from_context
+from .openai_responses_websocket import websocket_responses_url
+from .openai_responses_codex_models import (
+    codex_catalog,
+    load_manual_chatgpt_model_descriptors,
+    model_controls,
+)
 
 log = get_logger("openai_responses_provider")
 
 JsonObject = Dict[str, Any]
-_DEFAULT_CHATGPT_CLIENT_VERSION = "0.1.0"
 _RAW_USAGE_METADATA_KEY = "_openai_responses_usage_raw"
 _RAW_SERVICE_TIER_METADATA_KEY = "_openai_responses_service_tier"
 _RAW_REASONING_CONTEXT_METADATA_KEY = "_openai_responses_reasoning_context"
@@ -123,6 +132,37 @@ _CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY = (
 _IMAGE_ATTACHMENT_TYPES = ["png", "jpg", "jpeg", "webp", "gif"]
 _PDF_ATTACHMENT_TYPES = ["pdf"]
 _COMPACTION_ITEM_TYPES = {"compaction", "compaction_summary"}
+
+
+def _openai_sdk_version() -> str:
+    """The same client identity on the socket as the SDK sends over HTTP."""
+    try:
+        from openai import __version__ as version  # noqa: PLC0415
+    except Exception:  # noqa: BLE001
+        return "unknown"
+    return str(version)
+
+
+def _record_transport_event(state: Dict[str, Any], event: Dict[str, Any]) -> None:
+    """Record a transport-level fact (retry, failure) for diagnostics.
+
+    Stored in place on ``state["request"]["transport_events"]``: the request
+    dict is shared through the shallow state copies the stream pipeline makes,
+    so extensions see the events in ``finalize``. They never become content.
+    The list append is atomic, so the worker thread may record while the
+    consumer thread reads.
+    """
+    if not isinstance(state, dict):
+        return
+    request = state.get("request")
+    if not isinstance(request, dict):
+        request = {}
+        state["request"] = request
+    events = request.get("transport_events")
+    if not isinstance(events, list):
+        events = []
+        request["transport_events"] = events
+    events.append(dict(event))
 
 
 @dataclass
@@ -213,8 +253,60 @@ class OpenAIResponsesProvider(ProviderPlugin):
             "provider_transport": {
                 "type": "string",
                 "required": False,
-                "default": "sdk",
-                "description": "HTTP client implementation: sdk or requests.",
+                "description": (
+                    "Wire transport: sdk or requests (HTTP POST /responses), or "
+                    "websocket (response.create frames over the Responses WebSocket: "
+                    "the ChatGPT Codex endpoint with ChatGPT auth, or "
+                    "wss://api.openai.com/v1 with an API key; streaming requests "
+                    "only). Unset: websocket for ChatGPT auth, sdk otherwise."
+                ),
+            },
+            "chatgpt_session_headers": {
+                "type": "boolean",
+                "required": False,
+                "default": True,
+                "description": (
+                    "ChatGPT auth: send the session_id routing header (derived from the "
+                    "session's prompt cache key); the backend routes prompt-cache lookups "
+                    "by it, so new connections and HTTP requests hit the cache."
+                ),
+            },
+            "websocket_warmup": {
+                "type": "boolean",
+                "required": False,
+                "default": False,
+                "description": (
+                    "provider_transport=websocket: open a session's connection with a "
+                    "generate=false request that ingests the static prefix, so the first "
+                    "real request continues from it. Adds one request per new connection."
+                ),
+            },
+            "websocket_extra_headers": {
+                "type": "object",
+                "required": False,
+                "description": (
+                    "provider_transport=websocket: extra handshake headers (string to "
+                    "string). Only Authorization and the ChatGPT account headers are "
+                    "sent by default."
+                ),
+            },
+            "websocket_client_metadata": {
+                "type": "object",
+                "required": False,
+                "description": (
+                    "provider_transport=websocket: extra client_metadata entries "
+                    "(string to string) added to every response.create frame."
+                ),
+            },
+            "websocket_idle_timeout_ms": {
+                "type": "integer",
+                "required": False,
+                "default": _DEFAULT_WEBSOCKET_IDLE_TIMEOUT_MS,
+                "description": (
+                    "provider_transport=websocket: pooled connections idle longer than "
+                    "this are closed before their next use. The server keeps idle "
+                    "connections for 20+ minutes and caps them at 60 minutes."
+                ),
             },
             "tls_ca_bundle": {
                 "type": "string",
@@ -252,12 +344,6 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 "type": "string",
                 "required": False,
                 "description": "Path to the persisted ChatGPT/Codex rate-limit snapshot sidecar.",
-            },
-            "chatgpt_client_version": {
-                "type": "string",
-                "required": False,
-                "default": _DEFAULT_CHATGPT_CLIENT_VERSION,
-                "description": "Client version query parameter used for ChatGPT-backed /models discovery.",
             },
             "strip_leading_system_or_developer_message": {
                 "type": "boolean",
@@ -329,9 +415,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
             if not configured_auth_modes:
                 show_auth_mode = False
             allowed_auth_modes = {
-                value
-                for value in configured_auth_modes
-                if isinstance(value, str)
+                value for value in configured_auth_modes if isinstance(value, str)
             }
             filtered = [
                 option
@@ -374,47 +458,61 @@ class OpenAIResponsesProvider(ProviderPlugin):
         if show_auth_mode:
             elements.append(
                 {
-                "ui_type": "config",
-                "type": "select",
-                "key": "auth_mode",
-                "label": "OpenAI auth mode",
-                "options": auth_mode_options,
-                "default": "api",
+                    "ui_type": "config",
+                    "type": "select",
+                    "key": "auth_mode",
+                    "label": "OpenAI auth mode",
+                    "options": auth_mode_options,
+                    "default": "api",
                 }
             )
         elements.extend(
             [
-            {
-                "ui_type": "config",
-                "type": "checkbox",
-                "key": "enable_terminal_error_retries",
-                "label": "Retry on terminal stream errors",
-            },
-            {
-                "ui_type": "config",
-                "type": "number",
-                "key": "terminal_error_max_retries",
-                "label": "Terminal error max retries",
-            },
-            {
-                "ui_type": "composer_attachment",
-                "key": "openai_responses:attachment:image",
-                "attachment_type": "image",
-                "attachment_action_plugin": "openai_responses_attachments",
-                "supports_url": True,
-                "supported_file_types": _IMAGE_ATTACHMENT_TYPES,
-                "display_placement": "below",
-                "label": "Image",
-                "icon": "image",
-            },
+                {
+                    "ui_type": "config",
+                    "type": "checkbox",
+                    "key": "enable_terminal_error_retries",
+                    "label": "Retry on terminal stream errors",
+                },
+                {
+                    "ui_type": "config",
+                    "type": "number",
+                    "key": "terminal_error_max_retries",
+                    "label": "Terminal error max retries",
+                },
+                {
+                    "ui_type": "composer_attachment",
+                    "key": "openai_responses:attachment:image",
+                    "attachment_type": "image",
+                    "attachment_action_plugin": "openai_responses_attachments",
+                    "supports_url": True,
+                    "supported_file_types": _IMAGE_ATTACHMENT_TYPES,
+                    "display_placement": "below",
+                    "label": "Image",
+                    "icon": "image",
+                },
             ]
         )
         return elements
 
     def get_models(self, config: Dict[str, Any]) -> List[Dict[str, Any]]:
         try:
-            raw_result = self._fetch_models_raw(config)
-            return self._normalize_model_descriptors(raw_result)
+            if self._discovery_auth_mode(config) == "chatgpt":
+                catalog = codex_catalog(refresh=True)
+                manual = {
+                    item["id"]: item for item in load_manual_chatgpt_model_descriptors()
+                }
+                models = {**manual, **catalog}
+                return [
+                    models[model_id]
+                    for model_id in sorted(models)
+                    if models[model_id].get("visibility", "list") == "list"
+                ]
+
+            client = self._create_sdk_client_for_discovery(config)
+            models = self._normalize_model_descriptors(client.models.list())
+            catalog = codex_catalog(refresh=True) if models else {}
+            return [{**model, **catalog.get(model["id"], {})} for model in models]
         except Exception as exc:
             get_logger("openai_responses_provider").warning(
                 "Failed to fetch models from OpenAI",
@@ -431,15 +529,16 @@ class OpenAIResponsesProvider(ProviderPlugin):
             "openai_responses",
             "supports_streaming",
             "supports_reasoning",
-            "supports_reasoning_effort",
             "supports_tools",
             # This provider stamps usage/cost metadata and a provider-defined
             # cost bucket, enabling the generic cost tracking plugin.
             "cost_tracking",
         ]
 
-        model = config.get("model")
-        if isinstance(model, str) and "gpt-5" in model:
+        controls = model_controls(config.get("model"))
+        if controls.efforts:
+            tags.append("supports_reasoning_effort")
+        if controls.verbosity:
             tags.append("supports_verbosity")
 
         return tags
@@ -495,6 +594,141 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
     def _resolve_base_url(self, config: Dict[str, Any]) -> str:
         return _resolve_base_url_shared(config)
+
+    def _resolve_wire_transport(self, config: Dict[str, Any]) -> str:
+        """``provider_transport`` picks the wire: sdk/requests over HTTP or websocket.
+
+        Both backends speak the ``response.create`` protocol on their socket:
+        the ChatGPT Codex endpoint (ChatGPT auth) and ``wss://api.openai.com/v1``
+        (API key). Streaming requests only.
+        """
+        raw = config.get("provider_transport")
+        value = raw.strip().lower() if isinstance(raw, str) else ""
+        if value == "websocket":
+            if self._effective_auth_mode(config) not in ("chatgpt", "api"):
+                raise ValueError(
+                    "[openai_responses_provider] provider_transport=websocket needs a "
+                    "known auth mode (api or chatgpt)"
+                )
+            return "websocket"
+        if value in ("sdk", "requests", "http"):
+            return "http"
+        if value:
+            raise ValueError(
+                "[openai_responses_provider] unsupported provider_transport "
+                f"{raw!r} (expected sdk, requests or websocket)"
+            )
+        # Default: the Codex backend serves its cache only over the WebSocket;
+        # the public API is served over HTTP.
+        return "websocket" if self._effective_auth_mode(config) == "chatgpt" else "http"
+
+    def _websocket_idle_timeout(self, config: Dict[str, Any]) -> float:
+        raw = config.get(
+            "websocket_idle_timeout_ms", _DEFAULT_WEBSOCKET_IDLE_TIMEOUT_MS
+        )
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw <= 0:
+            return _DEFAULT_WEBSOCKET_IDLE_TIMEOUT_MS / 1000.0
+        return float(raw) / 1000.0
+
+    def _websocket_string_map(self, config: Dict[str, Any], key: str) -> Dict[str, str]:
+        raw = config.get(key)
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            name: value
+            for name, value in raw.items()
+            if isinstance(name, str) and name and isinstance(value, str)
+        }
+
+    def _chatgpt_session_headers_enabled(self, config: Dict[str, Any]) -> bool:
+        """``chatgpt_session_headers``: routing ids for the backend's prompt cache."""
+
+        if self._effective_auth_mode(config) != "chatgpt":
+            return False
+        raw = config.get("chatgpt_session_headers")
+        if isinstance(raw, bool):
+            return raw
+        return not (
+            isinstance(raw, str) and raw.strip().lower() in ("0", "false", "no", "off")
+        )
+
+    def _session_routing_headers(
+        self,
+        config: Dict[str, Any],
+        payload: Dict[str, Any],
+        context: Optional[Dict[str, Any]],
+    ) -> Dict[str, str]:
+        if not self._chatgpt_session_headers_enabled(config):
+            return {}
+        for source in (
+            payload.get("prompt_cache_key"),
+            (context or {}).get("session_id"),
+        ):
+            if isinstance(source, str) and source.strip():
+                return _session_routing_headers_shared(source.strip())
+        return {}
+
+    def _websocket_warmup_enabled(self, config: Dict[str, Any]) -> bool:
+        raw = config.get("websocket_warmup")
+        if isinstance(raw, bool):
+            return raw
+        return isinstance(raw, str) and raw.strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+
+    def _websocket_continuation_enabled(self, config: Dict[str, Any]) -> bool:
+        return _previous_response_continuation_enabled(config)
+
+    def _websocket_session_key(
+        self, payload: Dict[str, Any], context: Optional[Dict[str, Any]]
+    ) -> str:
+        for source in (
+            payload.get("prompt_cache_key"),
+            (context or {}).get("session_id"),
+        ):
+            if isinstance(source, str) and source.strip():
+                return source.strip()
+        return "default"
+
+    def _websocket_warmup_split(
+        self, base_history: List[Dict[str, Any]]
+    ) -> Optional[Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]]:
+        """Static prefix (everything before the first user message) and the rest."""
+        for index, item in enumerate(base_history):
+            if not isinstance(item, dict) or item.get("type") != "message":
+                continue
+            if item.get("role") == "user":
+                if index == 0:
+                    return None
+                return list(base_history[:index]), list(base_history[index:])
+        return None
+
+    def _websocket_frame(
+        self,
+        payload: Dict[str, Any],
+        input_items: List[Dict[str, Any]],
+        *,
+        previous_response_id: Optional[str] = None,
+        generate: Optional[bool] = None,
+        client_metadata: Optional[Dict[str, str]] = None,
+    ) -> Dict[str, Any]:
+        frame: Dict[str, Any] = {
+            "type": "response.create",
+            **payload,
+            "input": list(input_items),
+            "stream": True,
+        }
+        frame.pop("previous_response_id", None)
+        if previous_response_id:
+            frame["previous_response_id"] = previous_response_id
+        if generate is not None:
+            frame["generate"] = generate
+        if client_metadata:
+            frame["client_metadata"] = dict(client_metadata)
+        return frame
 
     def _create_sdk_client(self, config: Dict[str, Any]) -> OpenAI:
         timeout = self._coerce_timeout(config.get("timeout", _DEFAULT_TIMEOUT))
@@ -594,49 +828,18 @@ class OpenAIResponsesProvider(ProviderPlugin):
             raise TypeError("[openai_responses_provider] config must be a dict")
         return self._create_sdk_client(config)
 
-    def _fetch_models_raw(self, config: Dict[str, Any]) -> Any:
-        mode = self._discovery_auth_mode(config)
-        if mode == "chatgpt":
-            return self._fetch_chatgpt_discovery_models(config)
-        client = self._create_sdk_client_for_discovery(config)
-        return client.models.list()
-
     def _discovery_auth_mode(self, config: Dict[str, Any]) -> str:
         requested = self._normalize_auth_mode(config.get("auth_mode"))
         if requested == "chatgpt":
-            self._chatgpt_discovery_credentials(config)
             return "chatgpt"
         if requested == "auto":
-            credentials = self._chatgpt_discovery_credentials(config, require=False)
-            if credentials is not None:
+            token = config.get("chatgpt_access_token")
+            if isinstance(token, str) and token.strip():
+                return "chatgpt"
+            credentials = self._load_json_file(self._chatgpt_credentials_path(config))
+            if self._chatgpt_credentials_are_valid(credentials):
                 return "chatgpt"
         return "api"
-
-    def _chatgpt_discovery_credentials(
-        self,
-        config: Dict[str, Any],
-        *,
-        require: bool = True,
-    ) -> Optional[Dict[str, Any]]:
-        access_token = config.get("chatgpt_access_token")
-        if isinstance(access_token, str) and access_token.strip():
-            token_type = config.get("chatgpt_token_type")
-            account_id = config.get("chatgpt_account_id")
-            return {
-                "access_token": access_token.strip(),
-                "token_type": token_type if isinstance(token_type, str) else "Bearer",
-                "account_id": account_id if isinstance(account_id, str) else None,
-            }
-
-        path = self._chatgpt_credentials_path(config)
-        payload = self._load_json_file(path)
-        if isinstance(payload, dict) and self._chatgpt_credentials_are_valid(payload):
-            return payload
-        if require:
-            raise ValueError(
-                "[openai_responses_provider] chatgpt auth_mode requires a valid saved ChatGPT login"
-            )
-        return None
 
     def _chatgpt_credentials_path(self, config: Dict[str, Any]) -> Path:
         return _resolve_chatgpt_credentials_path_shared(config)
@@ -796,119 +999,6 @@ class OpenAIResponsesProvider(ProviderPlugin):
             max_retries=max_retries,
         )
         return self._request_client(client, timeout=timeout, max_retries=max_retries)
-
-    def _chatgpt_client_version(self, config: Dict[str, Any]) -> str:
-        raw = config.get("chatgpt_client_version") or _DEFAULT_CHATGPT_CLIENT_VERSION
-        if not isinstance(raw, str) or not raw.strip():
-            return _DEFAULT_CHATGPT_CLIENT_VERSION
-        return raw.strip()
-
-    def _chatgpt_models_base_url(self, config: Dict[str, Any]) -> str:
-        raw = config.get("chatgpt_base_url") or _DEFAULT_CHATGPT_BASE_URL
-        if not isinstance(raw, str) or not raw.strip():
-            return _DEFAULT_CHATGPT_BASE_URL
-        return raw.rstrip("/")
-
-    def _chatgpt_manual_models(self) -> List[Dict[str, Any]]:
-        return _load_manual_chatgpt_model_descriptors_shared()
-
-    def _chatgpt_snapshot_models(self) -> List[Dict[str, Any]]:
-        try:
-            return _load_snapshot_model_descriptors_shared()
-        except Exception:
-            return []
-
-    def _merge_model_descriptors(
-        self,
-        *descriptor_lists: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
-        return _merge_model_descriptors_shared(*descriptor_lists)
-
-    def _fetch_codex_models(self, config: Dict[str, Any]) -> List[Dict[str, Any]]:
-        timeout = self._coerce_timeout(config.get("timeout", _DEFAULT_TIMEOUT))
-        return _fetch_codex_models_shared(timeout=timeout)
-
-    def _fetch_chatgpt_models(self, config: Dict[str, Any]) -> Dict[str, Any]:
-        credentials = self._chatgpt_discovery_credentials(config)
-        token = credentials.get("access_token")
-        if not isinstance(token, str) or not token.strip():
-            raise ValueError(
-                "[openai_responses_provider] chatgpt auth_mode requires a valid saved ChatGPT login"
-            )
-        headers = {
-            "Authorization": self._authorization_header_value(config, token.strip()),
-            "Accept": "application/json",
-        }
-        account_id = credentials.get("account_id")
-        if isinstance(account_id, str) and account_id.strip():
-            headers["ChatGPT-Account-Id"] = account_id.strip()
-        url = "{}?{}".format(
-            f"{self._chatgpt_models_base_url(config)}/models",
-            urlencode({"client_version": self._chatgpt_client_version(config)}),
-        )
-        request = Request(url, headers=headers, method="GET")
-        timeout = self._coerce_timeout(config.get("timeout", _DEFAULT_TIMEOUT))
-        try:
-            with urlopen(
-                request,
-                timeout=timeout,
-                context=_verified_ssl_context(),
-            ) as response:
-                body = response.read().decode("utf-8")
-        except HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(
-                f"chatgpt models discovery failed with status {exc.code}: {body}"
-            ) from exc
-        except URLError as exc:
-            raise RuntimeError(f"chatgpt models discovery failed: {exc}") from exc
-        try:
-            payload = json.loads(body)
-        except Exception as exc:
-            raise RuntimeError(
-                "chatgpt models discovery returned invalid JSON"
-            ) from exc
-        if not isinstance(payload, dict):
-            raise RuntimeError(
-                "chatgpt models discovery returned an unexpected payload"
-            )
-        return payload
-
-    def _fetch_chatgpt_discovery_models(
-        self, config: Dict[str, Any]
-    ) -> List[Dict[str, Any]] | Dict[str, Any]:
-        # Validate credentials up front so ChatGPT mode still requires a valid login.
-        self._chatgpt_discovery_credentials(config)
-
-        manual_models = self._chatgpt_manual_models()
-        snapshot_models = self._chatgpt_snapshot_models()
-        codex_error: Exception | None = None
-        try:
-            codex_models = self._fetch_codex_models(config)
-            return self._merge_model_descriptors(
-                manual_models, snapshot_models, codex_models
-            )
-        except Exception as exc:
-            codex_error = exc
-
-        if snapshot_models:
-            if codex_error is not None:
-                log.warning(
-                    "Falling back to checked-in Codex models snapshot after live fetch failed",
-                    error=str(codex_error),
-                )
-            return self._merge_model_descriptors(manual_models, snapshot_models)
-
-        fallback_models = self._normalize_model_descriptors(
-            self._fetch_chatgpt_models(config)
-        )
-        merged = self._merge_model_descriptors(manual_models, fallback_models)
-        if codex_error is not None:
-            log.warning(
-                "Falling back to ChatGPT /models discovery after Codex catalog fetch failed",
-                error=str(codex_error),
-            )
-        return merged
 
     def _normalize_model_descriptors(self, raw_result: Any) -> List[Dict[str, Any]]:
         data = getattr(raw_result, "data", raw_result)
@@ -2380,11 +2470,24 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
         if event_type == "error":
             message = (
-                event.get("message")
-                if isinstance(event.get("message"), str)
-                else "unknown error"
+                event.get("message") if isinstance(event.get("message"), str) else None
             )
             code = event.get("code") if isinstance(event.get("code"), str) else None
+            if message is None and code is None:
+                # The ChatGPT backend sometimes emits a bare ``error`` event
+                # (observed for an over-long gpt-6.1-sol request). Keep the
+                # remaining fields so the cause stays diagnosable.
+                extra = {key: value for key, value in event.items() if key != "type"}
+                extra_text = json.dumps(extra, default=str)[:500]
+                message = (
+                    f"unknown error (event fields: {extra_text})"
+                    if extra
+                    else "unknown error (no message or code in the error event)"
+                )
+                log.warning(
+                    "openai_responses_terminal_error_event_without_message",
+                    error_event=extra_text,
+                )
             details = f" code={code}" if code else ""
             return f"OpenAI Responses stream failed: terminal event error{details}: {message}"
 
@@ -2521,6 +2624,11 @@ class OpenAIResponsesProvider(ProviderPlugin):
             raise RuntimeError(
                 "[openai_responses_provider] chatgpt auth_mode requires streaming requests; use send_request_stream or switch auth_mode to api/auto"
             )
+        if self._resolve_wire_transport(cfg) == "websocket":
+            raise RuntimeError(
+                "[openai_responses_provider] provider_transport=websocket requires streaming "
+                "requests; use send_request_stream"
+            )
 
         override = request.get("messages")
         base_history = override if isinstance(override, list) else native_messages
@@ -2629,6 +2737,14 @@ class OpenAIResponsesProvider(ProviderPlugin):
                             action="call_api",
                             attempt=1,
                         )
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "attachment_upload",
+                                "attempt": 2,
+                            },
+                        )
                         sdk_response = local_request_client.responses.create(  # type: ignore[union-attr]
                             **{**payload, "input": retry_input_items, "stream": False},
                             extra_headers=extra_headers,
@@ -2718,11 +2834,29 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
         request_history = list(prepared_input.input_items)
 
+        wire_transport = self._resolve_wire_transport(cfg)
+        use_websocket = wire_transport == "websocket"
+        request["transport"] = wire_transport
+        websocket_continuation: Optional[Tuple[int, Optional[str]]] = None
+        websocket_warmup_split: Optional[
+            Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]
+        ] = None
+        websocket_session_key = "default"
+        if use_websocket:
+            if self._websocket_continuation_enabled(cfg):
+                websocket_continuation = _previous_response_continuation_point(
+                    base_history
+                )
+            websocket_session_key = self._websocket_session_key(payload, context)
+            if self._websocket_warmup_enabled(cfg):
+                websocket_warmup_split = self._websocket_warmup_split(base_history)
+
         timeout = self._coerce_timeout(request.get("timeout", _DEFAULT_TIMEOUT))
         max_retries = self._request_max_retries(request)
         stream_recovery_mode = self._request_stream_recovery_mode(request)
         stream_recovery_retries = self._request_stream_recovery_retries(request)
         extra_headers = dict(request.get("headers") or {})
+        extra_headers.update(self._session_routing_headers(cfg, payload, context))
 
         local_cfg = dict(cfg)
         client = state.get("client")
@@ -2760,13 +2894,47 @@ class OpenAIResponsesProvider(ProviderPlugin):
         input_items = [self._sanitize_input_item(item) for item in request_history]
         runtime = self._register_inflight(request_id)
         results: queue.Queue[Tuple[str, Any]] = queue.Queue()
+        wire_attempt = 0
 
         def _close_candidate(candidate: Any) -> None:
             close = getattr(candidate, "close", None)
             if callable(close):
                 close()
 
+        def _websocket_input(
+            history: List[Dict[str, Any]], instructions: Optional[str]
+        ) -> List[Dict[str, Any]]:
+            prepared = _prepare_input_and_instructions_shared(
+                history, instructions, cfg
+            )
+            self._validate_native_item_list(prepared.input_items)
+            return [self._sanitize_input_item(item) for item in prepared.input_items]
+
+        def _websocket_uploaded(history: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+            if self._attachment_upload_mode(state) != _ATTACHMENT_UPLOAD_MODE_UPLOAD:
+                return history
+            return self._prepare_uploaded_native_messages(
+                history,
+                state=state,
+                context=context,
+                client=client,
+                timeout=timeout,
+                upload_cache=upload_cache,
+            )
+
+        def trailing_input_factory() -> List[Dict[str, Any]]:
+            assert websocket_continuation is not None
+            trailing = list(base_history[websocket_continuation[0] + 1 :])
+            return _websocket_input(_websocket_uploaded(trailing), None)
+
+        def warmup_input_factory(part: int) -> List[Dict[str, Any]]:
+            assert websocket_warmup_split is not None
+            history = websocket_warmup_split[part]
+            instructions = self._request_instructions(request) if part == 0 else None
+            return _websocket_input(_websocket_uploaded(history), instructions)
+
         def _worker() -> None:
+            nonlocal wire_attempt
             local_request_client = request_client
             runtime.add_closer(
                 lambda candidate=local_request_client: _close_candidate(candidate)
@@ -2810,6 +2978,9 @@ class OpenAIResponsesProvider(ProviderPlugin):
                         local_cfg, timeout=timeout
                     )
                 except ChatGPTRefreshPermanentError as refresh_exc:
+                    invalidate_chatgpt_credentials(
+                        self._chatgpt_credentials_path(local_cfg)
+                    )
                     raise RuntimeError(str(refresh_exc)) from refresh_exc
                 except ChatGPTRefreshTransientError as refresh_exc:
                     raise RuntimeError(str(refresh_exc)) from refresh_exc
@@ -2838,6 +3009,8 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 while True:
                     if runtime.cancelled.is_set():
                         raise ProviderRequestCancelled(request_id)
+                    wire_attempt += 1
+                    ws_events: Iterator[Dict[str, Any]] = iter(())
                     responses_resource = getattr(
                         local_request_client, "responses", None
                     )
@@ -2852,7 +3025,24 @@ class OpenAIResponsesProvider(ProviderPlugin):
                         and hasattr(raw_stream_resource, "create")
                     )
                     try:
-                        if use_raw_streaming:
+                        if use_websocket:
+                            ws_events = self._stream_websocket_request(
+                                config_provider=lambda: local_cfg,
+                                auth_recovery=_attempt_chatgpt_auth_recovery,
+                                state=state,
+                                capture_state=capture_state,
+                                payload=payload,
+                                input_items=input_items,
+                                trailing_input_factory=trailing_input_factory,
+                                continuation=websocket_continuation,
+                                warmup_split=websocket_warmup_split,
+                                warmup_input_factory=warmup_input_factory,
+                                session_key=websocket_session_key,
+                                context=context,
+                                timeout=timeout,
+                                runtime=runtime,
+                            )
+                        elif use_raw_streaming:
                             sdk_stream = raw_stream_resource.create(  # type: ignore[union-attr]
                                 **{**payload, "input": input_items, "stream": True},
                                 extra_headers=extra_headers,
@@ -2898,6 +3088,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                                 action="stream_api",
                                 attempt=1,
                             )
+                            wire_attempt += 1
+                            _record_transport_event(
+                                state,
+                                {
+                                    "kind": "retry",
+                                    "reason": "attachment_upload",
+                                    "attempt": wire_attempt,
+                                },
+                            )
                             if use_raw_streaming:
                                 sdk_stream = raw_stream_resource.create(  # type: ignore[union-attr]
                                     **{
@@ -2920,18 +3119,55 @@ class OpenAIResponsesProvider(ProviderPlugin):
                                 )
                         else:
                             if _attempt_chatgpt_auth_recovery(exc):
+                                _record_transport_event(
+                                    state,
+                                    {
+                                        "kind": "retry",
+                                        "reason": "chatgpt_auth_recovery",
+                                        "attempt": wire_attempt,
+                                        "error": str(exc)[:300],
+                                    },
+                                )
                                 continue
                             raise
 
-                    runtime.add_closer(
-                        lambda stream=sdk_stream: _close_candidate(stream)
-                    )
+                    if not use_websocket:
+                        runtime.add_closer(
+                            lambda stream=sdk_stream: _close_candidate(stream)  # type: ignore[misc]
+                        )
                     saw_completed = False
                     emitted_visible_output = False
                     stream_error: Exception | None = None
 
+                    def _handle_event(event_dict: Dict[str, Any]) -> bool:
+                        """Share one event with the consumer; False stops the loop."""
+                        nonlocal saw_completed, emitted_visible_output, stream_error
+                        if runtime.cancelled.is_set():
+                            raise ProviderRequestCancelled(request_id)
+                        if event_dict.get("type") == "response.completed":
+                            saw_completed = True
+                        if self._stream_event_has_visible_output(event_dict):
+                            emitted_visible_output = True
+                        if event_dict.get("type") == "error":
+                            if (
+                                self._config_terminal_error_retries_enabled(local_cfg)
+                                and not emitted_visible_output
+                            ):
+                                terminal_msg = self._terminal_stream_error_message(
+                                    event_dict
+                                )
+                                if terminal_msg is not None:
+                                    stream_error = RuntimeError(terminal_msg)
+                                    return False
+                        results.put(("chunk", event_dict))
+                        return True
+
                     try:
-                        if hasattr(sdk_stream, "__enter__") and hasattr(
+                        if use_websocket:
+                            for event_dict in ws_events:
+                                if not _handle_event(event_dict):
+                                    break
+                        elif hasattr(sdk_stream, "__enter__") and hasattr(
                             sdk_stream, "__exit__"
                         ):
                             with sdk_stream as stream:
@@ -2955,58 +3191,14 @@ class OpenAIResponsesProvider(ProviderPlugin):
                                     )
                                     event_iter = stream
                                 for event in event_iter:
-                                    if runtime.cancelled.is_set():
-                                        raise ProviderRequestCancelled(request_id)
-                                    event_dict = self._stream_event_to_dict(event)
-                                    if event_dict.get("type") == "response.completed":
-                                        saw_completed = True
-                                    if self._stream_event_has_visible_output(
-                                        event_dict
+                                    if not _handle_event(
+                                        self._stream_event_to_dict(event)
                                     ):
-                                        emitted_visible_output = True
-                                    if event_dict.get("type") == "error":
-                                        if (
-                                            self._config_terminal_error_retries_enabled(
-                                                local_cfg
-                                            )
-                                            and not emitted_visible_output
-                                        ):
-                                            terminal_msg = (
-                                                self._terminal_stream_error_message(
-                                                    event_dict
-                                                )
-                                            )
-                                            if terminal_msg is not None:
-                                                stream_error = RuntimeError(
-                                                    terminal_msg
-                                                )
-                                                break
-                                    results.put(("chunk", event_dict))
+                                        break
                         else:
                             for event in sdk_stream:
-                                if runtime.cancelled.is_set():
-                                    raise ProviderRequestCancelled(request_id)
-                                event_dict = self._stream_event_to_dict(event)
-                                if event_dict.get("type") == "response.completed":
-                                    saw_completed = True
-                                if self._stream_event_has_visible_output(event_dict):
-                                    emitted_visible_output = True
-                                if event_dict.get("type") == "error":
-                                    if (
-                                        self._config_terminal_error_retries_enabled(
-                                            local_cfg
-                                        )
-                                        and not emitted_visible_output
-                                    ):
-                                        terminal_msg = (
-                                            self._terminal_stream_error_message(
-                                                event_dict
-                                            )
-                                        )
-                                        if terminal_msg is not None:
-                                            stream_error = RuntimeError(terminal_msg)
-                                            break
-                                results.put(("chunk", event_dict))
+                                if not _handle_event(self._stream_event_to_dict(event)):
+                                    break
                     except Exception as exc:
                         stream_error = exc
 
@@ -3015,6 +3207,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                         and not emitted_visible_output
                         and _attempt_chatgpt_auth_recovery(stream_error)
                     ):
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "chatgpt_auth_recovery",
+                                "attempt": wire_attempt,
+                                "error": str(stream_error)[:300],
+                            },
+                        )
                         continue
 
                     if saw_completed:
@@ -3035,6 +3236,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                             attempt=terminal_error_attempts,
                             error=str(stream_error),
                         )
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "terminal_error",
+                                "attempt": wire_attempt,
+                                "error": str(stream_error)[:300],
+                            },
+                        )
                         continue
 
                     should_recover = (
@@ -3053,6 +3263,15 @@ class OpenAIResponsesProvider(ProviderPlugin):
                             attempt=recovery_attempts,
                             mode=stream_recovery_mode,
                         )
+                        _record_transport_event(
+                            state,
+                            {
+                                "kind": "retry",
+                                "reason": "stream_recovery",
+                                "attempt": wire_attempt,
+                                "mode": stream_recovery_mode,
+                            },
+                        )
                         continue
 
                     if stream_error is not None:
@@ -3060,6 +3279,19 @@ class OpenAIResponsesProvider(ProviderPlugin):
                     results.put(("done", None))
                     return
             except Exception as exc:
+                _record_transport_event(
+                    state,
+                    {
+                        "kind": "failed",
+                        "reason": (
+                            "cancelled"
+                            if isinstance(exc, ProviderRequestCancelled)
+                            else "error"
+                        ),
+                        "attempt": wire_attempt,
+                        "error": str(exc)[:300],
+                    },
+                )
                 results.put(("error", exc))
             finally:
                 runtime.done.set()
@@ -3089,6 +3321,229 @@ class OpenAIResponsesProvider(ProviderPlugin):
         finally:
             self._clear_inflight(request_id, runtime)
             worker.join(timeout=1.0)
+
+    def _stream_websocket_request(
+        self,
+        *,
+        config_provider: Callable[[], Dict[str, Any]],
+        auth_recovery: Callable[[Exception], bool],
+        state: Dict[str, Any],
+        capture_state: Dict[str, Any],
+        payload: Dict[str, Any],
+        input_items: List[Dict[str, Any]],
+        trailing_input_factory: Callable[[], List[Dict[str, Any]]],
+        continuation: Optional[Tuple[int, Optional[str]]],
+        warmup_split: Optional[Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]],
+        warmup_input_factory: Callable[[int], List[Dict[str, Any]]],
+        session_key: str,
+        context: Optional[Dict[str, Any]],
+        timeout: float,
+        runtime: "_InflightRequest",
+    ) -> Iterator[Dict[str, Any]]:
+        """Send ``response.create`` frames over the pooled session connection.
+
+        Later requests of a session continue from the connection's last response
+        (``previous_response_id`` + new items only) when that response is the
+        session's latest assistant turn. A continuation the server cannot
+        resolve is retried once with the full history on a fresh connection;
+        a 401 handshake goes through the ChatGPT auth recovery once. Nothing is
+        ever sent over HTTP.
+        """
+        cfg = config_provider()
+        pool = pool_from_context(context)
+        pool.idle_timeout = self._websocket_idle_timeout(cfg)
+        url = websocket_responses_url(self._resolve_base_url(cfg))
+        user_agent = f"OpenAI/Python {_openai_sdk_version()}"
+
+        def _connection(config: Dict[str, Any]) -> ResponsesWebSocketConnection:
+            headers = {
+                "Authorization": self._authorization_header_value(
+                    config, self._resolve_api_key(config)
+                )
+            }
+            headers.update(self._chatgpt_default_headers(config))
+            if self._chatgpt_session_headers_enabled(config):
+                headers.update(_session_routing_headers_shared(session_key))
+            headers.update(
+                self._websocket_string_map(config, "websocket_extra_headers")
+            )
+            return ResponsesWebSocketConnection(
+                url=url,
+                headers=headers,
+                user_agent=user_agent,
+                open_timeout=timeout,
+                recv_timeout=timeout,
+            )
+
+        attempt = 0
+        emitted = False
+        received = 0
+        continuation_retry_used = False
+        reconnect_retry_used = False
+        warmup_enabled = warmup_split is not None
+        while True:
+            attempt += 1
+            connection, reused = pool.acquire(session_key, lambda: _connection(cfg))
+            runtime.add_closer(connection.close)
+            metadata = self._websocket_string_map(cfg, "websocket_client_metadata")
+            response_id = continuation[1] if continuation is not None else None
+            chain = bool(
+                response_id
+                and connection.alive
+                and connection.last_response_id == response_id
+            )
+            frame = self._websocket_frame(
+                payload,
+                trailing_input_factory() if chain else input_items,
+                previous_response_id=response_id if chain else None,
+                client_metadata=metadata,
+            )
+            warm = warmup_enabled and not chain
+            _record_transport_event(
+                state,
+                {
+                    "kind": "connection",
+                    "transport": "websocket",
+                    "reused": reused,
+                    "continuation": chain,
+                    "previous_response_id": response_id if chain else None,
+                    "input_items": len(frame["input"]),
+                    "warmup": warm,
+                    "attempt": attempt,
+                },
+            )
+            try:
+                if warm:
+                    assert warmup_split is not None
+                    warm_frame = self._websocket_frame(
+                        payload,
+                        warmup_input_factory(0),
+                        generate=False,
+                        client_metadata=metadata,
+                    )
+                    warm_error: Optional[Dict[str, Any]] = None
+                    warm_usage: Optional[Dict[str, Any]] = None
+                    for warm_event in connection.stream(warm_frame):
+                        if warm_event.get("type") == "error":
+                            warm_error = warm_event
+                        response = warm_event.get("response")
+                        if isinstance(response, dict) and isinstance(
+                            response.get("usage"), dict
+                        ):
+                            warm_usage = response["usage"]
+                    if (
+                        warm_error is not None
+                        or not connection.alive
+                        or not connection.last_response_id
+                    ):
+                        # The warm-up only pre-ingests the prefix; never fail
+                        # the request because of it.
+                        log.warning(
+                            "openai_responses_websocket_warmup_failed",
+                            error=(
+                                str(warm_error)[:300]
+                                if warm_error is not None
+                                else "no response id"
+                            ),
+                        )
+                        _record_transport_event(
+                            state,
+                            {"kind": "warmup", "failed": True, "usage": warm_usage},
+                        )
+                        pool.drop(session_key, connection)
+                        warmup_enabled = False
+                        continue
+                    _record_transport_event(
+                        state,
+                        {
+                            "kind": "warmup",
+                            "failed": False,
+                            "response_id": connection.last_response_id,
+                            "usage": warm_usage,
+                        },
+                    )
+                    frame = self._websocket_frame(
+                        {
+                            key: value
+                            for key, value in payload.items()
+                            if key != "instructions"
+                        },
+                        warmup_input_factory(1),
+                        previous_response_id=connection.last_response_id,
+                        client_metadata=metadata,
+                    )
+                rejected_continuation: Optional[Dict[str, Any]] = None
+                received = 0
+                for event in connection.stream(frame):
+                    received += 1
+                    if event.get("type") == "codex.response.metadata":
+                        self._capture_chatgpt_rate_limits(
+                            cfg, event.get("headers"), state=capture_state
+                        )
+                    if (
+                        event.get("type") == "error"
+                        and chain
+                        and not continuation_retry_used
+                        and is_previous_response_error(event)
+                    ):
+                        continuation_retry_used = True
+                        rejected_continuation = event
+                        break
+                    emitted = True
+                    yield event
+                if rejected_continuation is not None:
+                    _record_transport_event(
+                        state,
+                        {
+                            "kind": "retry",
+                            "reason": "previous_response_not_found",
+                            "attempt": attempt + 1,
+                            "error": json.dumps(rejected_continuation)[:300],
+                        },
+                    )
+                    pool.drop(session_key, connection)
+                    continue
+                return
+            except ResponsesWebSocketError as exc:
+                pool.drop(session_key, connection)
+                if not emitted and exc.status_code == 401 and auth_recovery(exc):
+                    cfg = config_provider()
+                    _record_transport_event(
+                        state,
+                        {
+                            "kind": "retry",
+                            "reason": "chatgpt_auth_recovery",
+                            "attempt": attempt + 1,
+                            "error": str(exc)[:300],
+                        },
+                    )
+                    continue
+                if (
+                    not emitted
+                    and received == 0
+                    and not reconnect_retry_used
+                    and exc.phase in ("send", "receive")
+                ):
+                    # The server closes idle connections; a send that finds
+                    # such a socket (or a drop before any event) is retried
+                    # once on a fresh connection with the full history.
+                    reconnect_retry_used = True
+                    log.warning(
+                        "openai_responses_websocket_reconnecting",
+                        attempt=attempt + 1,
+                        error=str(exc)[:300],
+                    )
+                    _record_transport_event(
+                        state,
+                        {
+                            "kind": "retry",
+                            "reason": "websocket_reconnect",
+                            "attempt": attempt + 1,
+                            "error": str(exc)[:300],
+                        },
+                    )
+                    continue
+                raise
 
     def process_chunk(
         self,

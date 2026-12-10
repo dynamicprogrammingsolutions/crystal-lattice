@@ -99,7 +99,38 @@ def test_provider_config_ui_uses_renderable_control_types() -> None:
         "placements": ["composer"],
         "default_pinned": True,
     }
-    assert elements[1]["type"] == "text"
+    assert elements[1] == {
+        "ui_type": "config",
+        "type": "select",
+        "key": "auth_mode",
+        "label": "Anthropic auth mode",
+        "description": (
+            "Choose API-key authentication, Anthropic account login, "
+            "or automatic credential selection."
+        ),
+        "options": [
+            {"value": "api", "label": "API key"},
+            {"value": "oauth", "label": "Anthropic account"},
+            {"value": "auto", "label": "Auto"},
+        ],
+        "default": "api",
+    }
+    assert elements[2]["type"] == "text"
+
+
+def test_provider_config_ui_limits_compatible_endpoints_to_api_auth() -> None:
+    elements = AnthropicProvider().get_ui_elements(
+        {
+            "model": "compatible-model",
+            "base_url": "https://compatible.example.test/v1",
+        },
+        {"models": []},
+    )
+
+    auth_mode = next(
+        element for element in elements if element.get("key") == "auth_mode"
+    )
+    assert auth_mode["options"] == [{"value": "api", "label": "API key"}]
 
 
 def test_provider_model_ui_keeps_manual_entry_when_discovery_is_empty() -> None:

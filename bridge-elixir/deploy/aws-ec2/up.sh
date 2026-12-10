@@ -11,17 +11,21 @@ require_aws_deploy_enabled
 assert_supported_profile
 load_state
 parse_common_args "$@"
+bridge_access_parameters
 ensure_secrets
 ensure_artifacts_available
 
 origin_stack="$(origin_stack_name)"
 edge_stack="$(edge_stack_name)"
 
+bridge_prefix=$(bridge_origin_prefix)
 deploy_stack "$origin_stack" "$SCRIPT_DIR/secure-origin.yaml" \
   StackName="$STACK_NAME" \
   BridgeImageUri="$BRIDGE_IMAGE_URI" \
   InstanceType="$INSTANCE_TYPE" \
   BridgeTokenSecret="$BRIDGE_TOKEN_SECRET_VALUE" \
+  "${bridge_access_args[@]}" \
+  BridgeOriginPrefixListId="$bridge_prefix" \
   Cookie="$COOKIE_VALUE"
 
 BRIDGE_EC2_URL="$(stack_output "$origin_stack" Ec2HttpUrl)"
@@ -38,6 +42,6 @@ BRIDGE_CLOUDFRONT_DOMAIN="$(stack_output "$edge_stack" CloudFrontDomain)"
 BRIDGE_DISTRIBUTION_ID="$(stack_output "$edge_stack" CloudFrontDistributionId)"
 save_state
 
-wait_http_health "$BRIDGE_EC2_URL"
 wait_http_health "$BRIDGE_HTTP_URL"
+verify_bridge_access "$BRIDGE_HTTP_URL"
 print_bridge_output

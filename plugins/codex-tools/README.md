@@ -115,6 +115,7 @@ developer block, and supports manual skill activation by mention.
 - **Manual activation**: Detects mentions like `$skillname` in request user messages
 - **Injection behavior**: Loads the matching `SKILL.md` and appends an upstream-style
   `<skill>` user message for the current request only
+- **UI**: One master skills toggle plus one default-on toggle per discovered skill
 
 ## Shell Tool Selection
 
@@ -194,6 +195,7 @@ settings); see its README.
 | `mcp_reuse_runtime` | Agent/Provider | Reuse live MCP runtime connections across requests |
 | `mcp_servers` | Agent/Provider | Map of MCP server definitions keyed by server name |
 | `skills_enabled` | Agent | Enable Codex skill discovery and manual activation |
+| `skill__<name>__enabled` | Agent/session | Include one discovered skill in the prompt and manual activation catalog |
 | `skills_roots` | Agent | Ordered explicit roots scanned for `SKILL.md` files |
 | `skills_follow_symlinks` | Agent | Whether skill discovery follows symlinked directories |
 | `skills_max_scan_depth` | Agent | Maximum discovery depth under each root |

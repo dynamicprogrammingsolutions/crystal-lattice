@@ -41,15 +41,16 @@ Exactly one selector is required. New-agent inspection uses an in-memory
 session without creation lifecycle actions; existing-session inspection reads
 live state independently of selected snapshots. Neither path saves history.
 Both use `AgentApplication.inspect_agent_run` and `AgentCore.inspect_request`,
-which initialize the ordinary provider/extension/feature pipeline without
-calling inference. Catalog, authentication initialization, and configured
+which initialize the ordinary provider/extension/feature pipeline and run the
+final `prepare_request` hooks without calling inference. Catalog,
+authentication initialization, and configured
 runtime helpers retain their normal I/O.
 
 `to_dict()` returns safe context, instruction length, and SHA-256;
 `to_dict(include_instructions=True)` includes complete instruction text.
 Instruction text is also available directly as `.instructions`.
 
-Both `run` and `inspect_run` accept non-empty literal `instructions_append`.
+`run`, `resend`, and `inspect_run` accept non-empty literal `instructions_append`.
 It becomes request-scoped `system_message_append` through the system-message
 feature, preserving the configured base and variable rendering. It applies
 through the current tool loop and is not retained as a follow-up setting.

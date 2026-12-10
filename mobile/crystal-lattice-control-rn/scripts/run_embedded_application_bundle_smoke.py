@@ -39,6 +39,7 @@ sys.path[:] = [
 module_names = (
     "jsonpath",
     "agent_app",
+    "anthropic_auth_app",
     "chatgpt_auth_app",
     "crystal_lattice_mobile_runtime",
 )
@@ -76,6 +77,28 @@ display = result.get("display") if isinstance(result, dict) else None
 if not isinstance(display, dict) or not display.get("title"):
     raise RuntimeError(f"Embedded application action returned no display: {response}")
 print(f"embedded-application-action:{display['title']}")
+anthropic_request = {
+    "method": "POST",
+    "path": "/actions",
+    "body": {
+        "plugin": "anthropic_auth",
+        "action_id": "check_status",
+        "inputs": {},
+    },
+}
+anthropic_response = json.loads(
+    runtime.execute_json(json.dumps(anthropic_request), runtime_root)
+)
+if anthropic_response.get("status") != 200:
+    raise RuntimeError(
+        f"Embedded Anthropic application action failed: {anthropic_response}"
+    )
+anthropic_data = anthropic_response.get("data")
+if not isinstance(anthropic_data, dict) or anthropic_data.get("status") != "ok":
+    raise RuntimeError(
+        f"Embedded Anthropic application action returned invalid data: {anthropic_response}"
+    )
+print("embedded-application-action:Anthropic login status")
 runtime.shutdown_runtime()
 """
 

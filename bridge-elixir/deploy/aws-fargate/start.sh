@@ -9,6 +9,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 parse_common_args "$@"
 require_aws_tests_enabled
 load_state
+bridge_access_parameters
 ensure_secrets
 ensure_platform_defaults
 ensure_image_uri
@@ -31,10 +32,13 @@ case "$PROFILE" in
     autoscaling_value="false"
     [ "$ENABLE_AUTOSCALING" -eq 1 ] && autoscaling_value="true"
 
+    bridge_prefix=$(bridge_origin_prefix)
     deploy_stack "${STACK_NAME}-origin" "$SCRIPT_DIR/secure-origin.yaml" \
       StackName="$STACK_NAME" \
       ImageUri="$IMAGE_URI" \
       BridgeTokenSecret="$BRIDGE_TOKEN_SECRET_VALUE" \
+      "${bridge_access_args[@]}" \
+      BridgeOriginPrefixListId="$bridge_prefix" \
       Cookie="$COOKIE_VALUE" \
       CpuArchitecture="$CPU_ARCHITECTURE" \
       DesiredCount=1 \
@@ -57,6 +61,7 @@ case "$PROFILE" in
     cloudfront_domain="$(stack_output "${STACK_NAME}-edge" CloudFrontDomain)"
 
     wait_http_health "$bridge_http_url"
+    verify_bridge_access "$bridge_http_url"
     print_bridge_output "$bridge_http_url" "$bridge_websocket_url" "$cloudfront_domain"
     ;;
 

@@ -1,0 +1,12 @@
+{
+  "module": "anthropic_auth_app",
+  "subdirectory": ".",
+  "entries": [
+    "anthropic_auth_app.AnthropicAuthAppPlugin",
+    "anthropic_auth_app.AnthropicOAuthFeature"
+  ],
+  "kinds": {
+    "anthropic_auth_app.AnthropicAuthAppPlugin": "application",
+    "anthropic_auth_app.AnthropicOAuthFeature": "features"
+  }
+}

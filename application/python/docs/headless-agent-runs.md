@@ -244,7 +244,9 @@ result = runtime.run(
 
 Use `runtime.describe_agent(...)` to discover the selected agent's flattened
 config schema. Overrides apply only to that request and do not mutate the
-source config or a persisted session's stored settings.
+source config or a persisted session's stored settings. They also configure
+the session a run creates for `agent_id`, so a setting only the request
+supplies — `model`, when every run names it — needs no agent default.
 
 ## Inspect and customize a run's instructions
 
@@ -383,6 +385,26 @@ to the session. It does not silently switch agents.
 Message append and request admission are one operation. If the session already
 has an active request in this application process, the follow-up is rejected
 and its proposed message is not appended.
+
+## Resend after a recoverable failure
+
+Retry the current persisted history without appending another user message:
+
+```bash
+crystal-lattice run --session SESSION_ID --resend
+```
+
+Python callers use `runtime.resend(session_id)`. Resend is intended for
+recoverable provider failures or a tool-loop limit after completed tool
+results have already been saved. It starts a new request from the exact
+persisted conversation; it does not duplicate the last user prompt. Resend is
+available only for persisted sessions and cannot be combined with `--agent`,
+another prompt source, or `--ephemeral`.
+
+Resend accepts request-scoped `overrides` and `instructions_append` in Python,
+or `--set` and the instruction-append flags in the CLI. It supports the same
+bounded progress, `--progress-format jsonl`, compact/full JSON result modes,
+and canonical final-message references as an ordinary run.
 
 ## Non-retained runs
 

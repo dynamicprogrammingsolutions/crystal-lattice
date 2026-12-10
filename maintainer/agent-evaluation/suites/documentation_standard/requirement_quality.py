@@ -538,7 +538,7 @@ def render_root_guidance_variant(
         "combined-v2",
     }:
         pattern = re.compile(
-            r"(?ms)^## Testing Principles\n.*?(?=^## Long-running work and waiting)"
+            r"(?ms)^## Testing Principles\n.*?(?=^## Waiting)"
         )
         testing_section = (
             ROOT_TESTING_SECTION_V2

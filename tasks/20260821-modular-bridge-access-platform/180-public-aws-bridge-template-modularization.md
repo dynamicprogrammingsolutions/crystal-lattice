@@ -33,6 +33,20 @@ Depends On:
 - `tasks/20260821-modular-bridge-access-platform/050-demo-connection-autoscaling-and-load-harness.md`
 - `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
 
+## Revised ownership clarification — November 13, 2026
+
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+now owns the narrow deployment work required for its release: profile/OIDC
+parameter wiring in the current EC2/Fargate templates, fresh-user
+CloudFormation documentation and smoke correctness, real integration/E2E of every supported deployment method (including EC2 and
+Fargate), and cleanup restricted to test-owned resources.
+
+This task retains the broader modularization outcome: reusable component
+boundaries, managed secret references, provider/E2EE/quota composition,
+production metrics and lifecycle hooks, migration across profiles, and
+full EC2/Fargate parity. It is not a prerequisite for 175's bounded
+CloudFormation acceptance.
+
 ## Required reading
 
 - `bridge-elixir/deploy/aws-fargate/`

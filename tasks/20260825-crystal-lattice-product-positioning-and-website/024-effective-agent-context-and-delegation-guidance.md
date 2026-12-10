@@ -417,3 +417,32 @@ sources once public behavior is verified.
   HTTP/frontend expansion, and persistent-subagent tools remain separate.
   Personal config was not migrated. Implementation and completion changes are
   left uncommitted in this worktree for review.
+
+## Post-completion follow-up
+
+### Develop merge
+
+- The user requested committing the implementation and merging `develop`
+  into this worktree. Implementation and original completion tracking were
+  committed as `b68bed34` (`Improve agent delegation guidance`).
+- Merge target: `f6563baf` from local `develop`. Resolutions retain upstream
+  resend, model-cache invalidation, final request preparation, Anthropic OAuth,
+  and runtime packaging constraints alongside tasks 023/024.
+- Inspection now traverses final preparation hooks, with a Core regression
+  proving agreement with the actual send path for both request-only and
+  native message channels. Resend supports append, sequential JSONL activity,
+  and final-message references without duplicating user input.
+- Anthropic OAuth retains its mandatory service identity prefix when compiled
+  configured instructions use either supported request channel. Focused
+  regressions cover both channels.
+- Merged verification passed: Core defaults 660 passed / 27 deselected /
+  one expected failure; application defaults 696 passed / one skipped /
+  140 deselected; Anthropic defaults 123 passed / 31 deselected; focused
+  preparation/inspection/append/resend/read-view checks 101 passed. Ruff,
+  targeted API/CLI Pyright, module compilation, JSON validation, and the
+  documentation build passed. Existing site warnings remain.
+- Git's merge-stage whitespace check also reports inherited whitespace in
+  upstream vendor prompt resources. Those files were retained byte-for-byte
+  from the merged develop commit; conflict-resolution edits pass whitespace
+  checks. Hosted API and fresh native installer checks were not repeated for
+  this merge. Original completion evidence above remains unchanged.

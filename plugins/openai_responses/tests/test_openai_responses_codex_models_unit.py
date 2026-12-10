@@ -5,25 +5,15 @@ from pathlib import Path
 
 import pytest
 
+from openai_responses_plugins import openai_responses_codex_models as catalog
 from openai_responses_plugins.openai_responses_codex_models import (
     build_snapshot_payload,
     load_manual_chatgpt_model_pricing,
     load_snapshot_model_descriptors,
-    merge_model_descriptors,
     normalize_model_descriptor,
     normalize_models_payload,
 )
 from refresh_openai_responses_models import refresh_snapshot
-
-
-def test_merge_model_descriptors_applies_later_source_precedence() -> None:
-    merged = merge_model_descriptors(
-        [{"id": "gpt-5.4", "name": "manual", "description": "manual"}],
-        [{"id": "gpt-5.4", "name": "snapshot"}],
-        [{"id": "gpt-5.4", "name": "live"}],
-    )
-
-    assert merged == [{"id": "gpt-5.4", "name": "live", "description": "manual"}]
 
 
 def test_load_snapshot_model_descriptors_reads_snapshot_mapping(tmp_path: Path) -> None:
@@ -104,37 +94,50 @@ def test_checked_in_manual_chatgpt_models_are_empty() -> None:
     assert payload["models"] == {}
 
 
-def test_checked_in_codex_snapshot_lists_gpt_6_family_and_daybreak() -> None:
-    """The refreshed snapshot includes the GPT-6.1 and GPT-6 families
-    (gpt-6.1-sol, astra, sol, luna) and both daybreak models, and no
-    longer lists the retired gpt-5.2, gpt-5.4-mini, or gpt-5.4 entries."""
+def test_checked_in_codex_snapshot_is_structurally_valid_and_fresh() -> None:
+    """The checked-in Codex snapshot satisfies release-independent invariants:
+    every entry is a normalized descriptor keyed by id, keys are sorted, the
+    snapshot is non-empty, provenance is recorded, and it was refreshed
+    recently (staleness means the snapshot refresh step was skipped)."""
+    from datetime import datetime, timedelta, timezone
+
     from openai_responses_plugins.openai_responses_codex_models import (
         default_snapshot_path,
     )
 
     payload = json.loads(default_snapshot_path().read_text(encoding="utf-8"))
     models = payload["models"]
-    for model in (
-        "gpt-6.1-sol",
-        "gpt-6-astra",
-        "gpt-6-sol",
-        "gpt-6-luna",
-        "gpt-daybreak-blue-latest",
-        "gpt-daybreak-red-latest",
-        "gpt-5.6-sol",
-        "gpt-5.6-terra",
-        "gpt-5.6-luna",
-        "gpt-5.5",
+    assert isinstance(models, dict) and models, "snapshot models must be non-empty"
+    assert list(models) == sorted(models)
+    for model_id, entry in models.items():
+        assert model_id == entry["id"], f"key/id mismatch for {model_id}"
+        assert isinstance(entry["name"], str) and entry["name"].strip()
+        assert isinstance(entry.get("description"), str)
+
+    source_commit = payload.get("source_commit")
+    assert isinstance(source_commit, str) and len(source_commit) == 40
+    fetched_at = datetime.fromisoformat(payload["fetched_at"])
+    assert fetched_at.tzinfo is not None
+    assert datetime.now(timezone.utc) - fetched_at < timedelta(days=200)
+
+
+def test_november_2026_release_snapshot_contains_gpt_62_family() -> None:
+    """Release regression for the 2026-11 update: the snapshot picked up the
+    three newly published models (gpt-6.1-terra, gpt-6.2-astra, gpt-6.2-sol).
+    Replaces this test at the next model release rather than editing a
+    permanent lineup assertion."""
+    from openai_responses_plugins.openai_responses_codex_models import (
+        default_snapshot_path,
+    )
+
+    payload = json.loads(default_snapshot_path().read_text(encoding="utf-8"))
+    models = payload["models"]
+    for model_id, name in (
+        ("gpt-6.1-terra", "GPT-6.1 Terra"),
+        ("gpt-6.2-astra", "GPT-6.2-Astra"),
+        ("gpt-6.2-sol", "GPT-6.2-Sol"),
     ):
-        assert model in models, f"missing {model} in checked-in snapshot"
-    assert "gpt-5.2" not in models
-    assert "gpt-5.4-mini" not in models
-    # gpt-5.4 was retired upstream 2026-09-24 (694d8d45bd3d, #47932).
-    assert "gpt-5.4" not in models
-    assert models["gpt-6.1-sol"]["name"] == "GPT-6.1-Sol"
-    assert models["gpt-6-astra"]["name"] == "GPT-6-Astra"
-    assert models["gpt-6-sol"]["name"] == "GPT-6-Sol"
-    assert models["gpt-6-luna"]["name"] == "GPT-6-Luna"
+        assert models[model_id]["name"] == name
 
 
 def test_build_snapshot_payload_writes_sorted_model_mapping() -> None:
@@ -212,17 +215,35 @@ def test_normalize_models_payload_rejects_non_list_models() -> None:
         normalize_models_payload({"models": {"gpt-5.6": {}}})
 
 
-def test_merge_model_descriptors_preserves_earlier_only_ids_and_sorts() -> None:
-    merged = merge_model_descriptors(
-        [{"id": "gpt-5.5", "name": "manual 5.5"}],
-        [{"id": "gpt-5.6-sol", "name": "snapshot sol"}],
-        [{"id": "gpt-5.6-sol", "name": "live sol"}],
+@pytest.mark.parametrize(
+    ("metadata", "expected_efforts", "has_verbosity"),
+    [
+        ({}, ("none", "low", "medium", "high", "xhigh", "max"), True),
+        (
+            {"support_verbosity": False},
+            ("none", "low", "medium", "high", "xhigh", "max"),
+            False,
+        ),
+        ({"supported_reasoning_levels": []}, (), True),
+        ({"supports_reasoning_effort": False}, (), True),
+        (
+            {"supported_reasoning_levels": [{"effort": "high"}, {"effort": "ultra"}]},
+            ("high",),
+            True,
+        ),
+    ],
+)
+def test_model_capabilities_distinguish_disabled_from_missing(
+    monkeypatch, metadata, expected_efforts, has_verbosity
+) -> None:
+    monkeypatch.setattr(
+        catalog,
+        "codex_catalog",
+        lambda: {"model": normalize_model_descriptor({"slug": "model", **metadata})},
     )
-
-    assert merged == [
-        {"id": "gpt-5.5", "name": "manual 5.5"},
-        {"id": "gpt-5.6-sol", "name": "live sol"},
-    ]
+    controls = catalog.model_controls("model")
+    assert controls.efforts == expected_efforts
+    assert controls.verbosity == (("low", "medium", "high") if has_verbosity else ())
 
 
 def test_build_snapshot_payload_records_source_commit_and_sorts() -> None:

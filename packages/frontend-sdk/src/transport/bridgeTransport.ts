@@ -5,6 +5,10 @@ import type {
   TransportTimeoutRule,
 } from './transport';
 import { resolveTransportTimeoutMs } from './transport';
+import type {
+  BridgeAccessTokenProvider,
+  BridgeAuthenticationDescriptor,
+} from './bridgeConnectionTransport';
 
 export interface BridgeServer {
   server_id: string;
@@ -53,6 +57,7 @@ export class BridgeTransport implements Transport {
   private readonly logger: (msg: string, meta?: any) => void;
   private readonly timeoutRules: TransportTimeoutRule[];
   private readonly timeoutMsByPathPrefix: PathPrefixTimeoutRule[];
+  private readonly accessTokenProvider?: BridgeAccessTokenProvider;
   private heartbeatIntervalId: ReturnType<typeof setInterval> | null = null;
   private heartbeatInFlight = false;
   private connectionGeneration = 0;
@@ -97,11 +102,13 @@ export class BridgeTransport implements Transport {
   private serverId: string | null = null;
   private pairingToken: string | null = null;
   private sessionId: string | null = null;
+  private authenticationDescriptor: BridgeAuthenticationDescriptor | null = null;
 
   constructor(options: {
     bridgeUrl: string;
     serverId?: string | null;
     pairingToken?: string | null;
+    accessTokenProvider?: BridgeAccessTokenProvider;
     wsFactory?: WebSocketFactory;
     clientId?: string;
     chunkingThresholdBytes?: number;
@@ -119,6 +126,7 @@ export class BridgeTransport implements Transport {
     this.serverId = options.serverId ?? null;
     this.pairingToken = options.pairingToken ?? null;
     this.clientId = options.clientId ?? generateUuid();
+    this.accessTokenProvider = options.accessTokenProvider;
 
     this.chunkingThresholdBytes = options.chunkingThresholdBytes ?? 256 * 1024;
     // Keep a safe headroom so the Phoenix envelope stays < ~1MiB.
@@ -145,6 +153,10 @@ export class BridgeTransport implements Transport {
 
   getPairingToken(): string | null {
     return this.pairingToken;
+  }
+
+  getAuthenticationDescriptor(): BridgeAuthenticationDescriptor | null {
+    return this.authenticationDescriptor;
   }
 
   getServerId(): string | null {
@@ -377,6 +389,19 @@ export class BridgeTransport implements Transport {
     );
   }
 
+  async authorizeServer(serverId: string): Promise<void> {
+    const response = await this.sendMessage(
+      `app:${this.clientId}`,
+      'authorize_server',
+      { server_id: serverId },
+      undefined,
+      { phase: 'authorize_server', resetSocketOnTimeout: true },
+    );
+    this.sessionId = response.session_id;
+    this.pairingToken = response.pairing_token || null;
+    this.serverId = serverId;
+  }
+
   async submitPairingCode(serverId: string, code: string): Promise<void> {
     const response = await this.sendMessage(
       `app:${this.clientId}`,
@@ -579,6 +604,7 @@ export class BridgeTransport implements Transport {
         this.debugLog('[bridge] connect:open', { generation: connectionGeneration });
         try {
           await this.joinChannel();
+          await this.loadCapabilitiesRaw();
           if (this.pairingToken && this.serverId && !this.sessionId) {
             await this.resumeSessionRaw();
           }
@@ -1151,11 +1177,38 @@ export class BridgeTransport implements Transport {
 
   private async joinChannel(): Promise<void> {
     const topic = `app:${this.clientId}`;
-    await this.sendMessageRaw(topic, 'phx_join', {}, this.connectTimeoutMs, {
+    const accessToken = await this.resolveAccessToken();
+    const payload = accessToken ? { access_token: accessToken } : {};
+    await this.sendMessageRaw(topic, 'phx_join', payload, this.connectTimeoutMs, {
       phase: 'phx_join',
       resetSocketOnTimeout: true,
     });
     this.debugLog('[bridge] join:ok', { clientId: this.clientId });
+  }
+
+  private async loadCapabilitiesRaw(): Promise<void> {
+    const response = await this.sendMessageRaw(
+      `app:${this.clientId}`,
+      'get_capabilities',
+      {},
+      this.connectTimeoutMs,
+      {
+        phase: 'get_capabilities',
+        resetSocketOnTimeout: true,
+      },
+    );
+    if (response?.authentication?.version === 1) {
+      this.authenticationDescriptor =
+        response.authentication as BridgeAuthenticationDescriptor;
+    }
+  }
+
+  private async resolveAccessToken(): Promise<string | null> {
+    if (!this.accessTokenProvider) {
+      return null;
+    }
+    const token = await this.accessTokenProvider();
+    return typeof token === 'string' && token ? token : null;
   }
 
   private async resumeSessionRaw(): Promise<void> {

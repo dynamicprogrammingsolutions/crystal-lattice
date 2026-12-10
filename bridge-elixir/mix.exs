@@ -14,7 +14,7 @@ defmodule Bridge.MixProject do
 
   def application do
     [
-      extra_applications: [:logger, :runtime_tools],
+      extra_applications: [:logger, :runtime_tools, :inets, :ssl],
       mod: {Bridge.Application, []}
     ]
   end
@@ -25,6 +25,7 @@ defmodule Bridge.MixProject do
       {:phoenix_pubsub, "~> 2.1"},
       {:plug_cowboy, "~> 2.6"},
       {:jason, "~> 1.4"},
+      {:jose, "~> 1.11"},
       {:libcluster, "~> 3.3"},
       {:uuid, "~> 1.1"},
       {:websockex, "~> 0.4.3", only: :test}

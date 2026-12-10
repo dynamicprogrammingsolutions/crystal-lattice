@@ -272,6 +272,10 @@ def append_request_usage(
     reasoning_tokens: Optional[int] = None,
     estimated_cached_tokens: Optional[int] = None,
     estimated_cost: Optional[float] = None,
+    uncached_tokens: Optional[int] = None,
+    new_tokens: Optional[int] = None,
+    waste_tokens: Optional[int] = None,
+    cache_efficiency: Optional[float] = None,
     model: Any = None,
     response_id: Any = None,
     service_tier: Any = None,
@@ -302,9 +306,17 @@ def append_request_usage(
         ("output_tokens", output_tokens),
         ("reasoning_tokens", reasoning_tokens),
         ("estimated_cached_tokens", estimated_cached_tokens),
+        # Prompt-cache accounting terms (see ``cache_accounting``).
+        ("uncached_tokens", uncached_tokens),
+        ("new_tokens", new_tokens),
+        ("waste_tokens", waste_tokens),
     ):
         if isinstance(value, int) and not isinstance(value, bool):
             record[key] = value
+    if isinstance(cache_efficiency, (int, float)) and not isinstance(
+        cache_efficiency, bool
+    ):
+        record["cache_efficiency"] = float(cache_efficiency)
     if isinstance(estimated_cost, (int, float)) and not isinstance(
         estimated_cost, bool
     ):
@@ -403,6 +415,9 @@ def totals_from_request_usage_records(
         "input_tokens": 0,
         "cached_tokens": 0,
         "cache_write_tokens": 0,
+        "uncached_tokens": 0,
+        "new_tokens": 0,
+        "waste_tokens": 0,
         "output_tokens": 0,
         "reasoning_tokens": 0,
         "estimated_cost": 0.0,
@@ -418,6 +433,9 @@ def totals_from_request_usage_records(
             "input_tokens",
             "cached_tokens",
             "cache_write_tokens",
+            "uncached_tokens",
+            "new_tokens",
+            "waste_tokens",
             "output_tokens",
             "reasoning_tokens",
         ):

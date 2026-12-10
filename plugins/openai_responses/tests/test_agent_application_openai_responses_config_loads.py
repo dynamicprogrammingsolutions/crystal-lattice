@@ -79,3 +79,48 @@ def test_openai_responses_agent_application_config_loads(
         "OpenAIResponsesUsageExtension",
         "OpenAIResponsesVerbosityExtension",
     ]
+
+
+def test_chatgpt_session_creation_does_not_require_saved_login(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(OpenAIResponsesProvider, "get_models", lambda self, config: [])
+    credentials_path = tmp_path / "auth" / "chatgpt-auth.json"
+    cfg: Dict[str, Any] = {
+        "plugin_cache_dir": str(tmp_path / ".plugin_cache"),
+        "providers": {
+            "openai_responses": {
+                "provider": "openai_responses",
+                "model": "gpt-5-mini",
+                "auth_mode": "chatgpt",
+                "chatgpt_credentials_path": str(credentials_path),
+                "timeout": 60,
+            }
+        },
+        "plugins": [
+            "openai_responses_plugins.openai_responses_provider.OpenAIResponsesProvider",
+            "openai_responses_plugins.openai_responses_chatgpt_auth_feature.OpenAIResponsesChatGPTAuthFeature",
+            "openai_responses_plugins.openai_responses_prompt_caching_extension.OpenAIResponsesPromptCachingExtension",
+        ],
+        "agents": {"default": {"provider": "openai_responses"}},
+    }
+    config_path = tmp_path / "config_openai_responses_chatgpt.json"
+    config_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+    app = AgentApplication(str(config_path), str(tmp_path / "sessions"))
+    core, base_config, session = app.create_session("default")
+
+    assert credentials_path.exists() is False
+    assert session.messages == []
+    prompt_cache_key = ((session.metadata or {}).get("overrides") or {}).get(
+        "prompt_cache_key"
+    )
+    assert isinstance(prompt_cache_key, str)
+    assert prompt_cache_key.startswith("opcache_")
+
+    with pytest.raises(
+        ValueError,
+        match="chatgpt auth_mode requires a valid saved ChatGPT login",
+    ):
+        core.add_message(session, "user", "hello", config=base_config)

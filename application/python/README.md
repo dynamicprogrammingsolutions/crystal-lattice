@@ -824,7 +824,11 @@ prefer `runtime_env.env_files`, for example `.env.cloud`.
 - `PATCH /sessions/{session_id}/agent` - change a session's agent.
 - `GET /sessions/{session_id}/plugins` - list session plugins.
 - `PUT /sessions/{session_id}/plugins` - update enabled session plugins.
-- `GET /application/ui-schema`, `POST /actions`, and `POST /sessions/{session_id}/actions` - application UI/actions.
+- `GET /application/ui-schema`, `POST /actions`, and
+  `POST /sessions/{session_id}/actions` - application UI/actions.
+- `POST /sessions/{session_id}/action-callbacks/{callback_element_id}` -
+  resolve one currently applicable `session_action_callback`, map only its
+  declared callback fields, and execute its bound action.
 
 Request admission and execution are application-layer behavior. FastAPI and
 the terminal delegate to the same `AgentApplication` session-request
@@ -977,12 +981,12 @@ dist/crystal-lattice-python-runtime/
 Bundled-Python archive names look like:
 
 ```text
-crystal-lattice-python-runtime-v0.2.1-linux-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-linux-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-darwin-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-darwin-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-windows-amd64.zip
-crystal-lattice-python-runtime-v0.2.1-windows-arm64.zip
+crystal-lattice-python-runtime-v0.2.4-linux-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-linux-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-darwin-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-darwin-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-windows-amd64.zip
+crystal-lattice-python-runtime-v0.2.4-windows-arm64.zip
 ```
 
 From that full package, users can create optimized config-specific PyInstaller
@@ -1016,12 +1020,12 @@ dist/crystal-lattice/
 Bundled-Python runtime archive names look like:
 
 ```text
-crystal-lattice-python-runtime-v0.2.1-linux-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-linux-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-darwin-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-darwin-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.1-windows-amd64.zip
-crystal-lattice-python-runtime-v0.2.1-windows-arm64.zip
+crystal-lattice-python-runtime-v0.2.4-linux-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-linux-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-darwin-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-darwin-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.4-windows-amd64.zip
+crystal-lattice-python-runtime-v0.2.4-windows-arm64.zip
 ```
 
 PyInstaller does not cross-compile. Build Linux, macOS, and Windows optimized
@@ -1187,7 +1191,7 @@ Manual republish:
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/publish-assets.sh \
   --profile prod \
   --assets-dir dist/crystal-lattice-python-runtime \
-  --version 0.2.1
+  --version 0.2.4
 ```
 
 To change or retire the public download endpoint, use the deployment scripts in
@@ -1248,8 +1252,8 @@ Official releases are created by pushing a tag that matches the CLI package
 version:
 
 ```bash
-git tag crystal-lattice-cli-v0.2.1
-git push origin crystal-lattice-cli-v0.2.1
+git tag crystal-lattice-cli-v0.2.4
+git push origin crystal-lattice-cli-v0.2.4
 ```
 
 The tag must match `application/python/pyproject.toml`'s `project.version`.

@@ -19,23 +19,17 @@ import {
   useConnectionActions,
   type ConnectionActionsProps,
 } from "./useConnectionActions";
+import type { MobileBridgeAuthManager } from "../bridgeAuth/mobileBridgeAuth";
 
 interface HomeConnectionsSectionProps extends ConnectionActionsProps {
+  bridgeAuthManager?: MobileBridgeAuthManager;
+  onBridgeLogin?: (url: string) => Promise<void>;
   connections: readonly ConnectionRecord[];
   loading?: boolean;
   onConnectionCardPress: (record: ConnectionRecord) => void;
   onNewConnection: () => void;
   onCollapse?: () => void;
 }
-
-const HEADER_ACTIONS: ActionDefinition[] = [
-  {
-    key: "newConnection",
-    label: "New connection",
-    iconName: "plus",
-    testID: "connections-new-connection",
-  },
-];
 
 export default function HomeConnectionsSection(
   props: HomeConnectionsSectionProps
@@ -51,6 +45,17 @@ export default function HomeConnectionsSection(
   );
   const visible = expanded ? sorted : sorted.slice(0, 3);
   const actions = useConnectionActions(props);
+  const headerActions = useMemo<ActionDefinition[]>(
+    () => [
+      {
+        key: "newConnection",
+        label: "New connection",
+        iconName: "plus",
+        testID: "connections-new-connection",
+      },
+    ],
+    []
+  );
   const toggleLabel = expanded
     ? "Show fewer"
     : `Show all ${sorted.length} connections`;
@@ -62,7 +67,7 @@ export default function HomeConnectionsSection(
         </Text>
         <ActionsMenuBar
           title="Connections actions"
-          baseActions={HEADER_ACTIONS}
+          baseActions={headerActions}
           pinned={["newConnection"]}
           onChangePinned={() => {}}
           showMenuButton={false}
@@ -98,6 +103,8 @@ export default function HomeConnectionsSection(
       ) : null}
       {visible.map((record) => (
         <ConnectionCard
+          bridgeAuthManager={props.bridgeAuthManager}
+          onBridgeLogin={props.onBridgeLogin}
           key={record.id}
           record={record}
           isOpen={

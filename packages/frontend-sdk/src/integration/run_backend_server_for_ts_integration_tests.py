@@ -53,12 +53,21 @@ def main() -> None:
     parser.add_argument("--bridge-server-id")
     parser.add_argument("--bridge-display-name")
     parser.add_argument("--bridge-http-timeout-seconds", type=float)
+    parser.add_argument("--bridge-access-token")
+    parser.add_argument("--bridge-server-token")
     parser.add_argument(
         "--enable-test-control",
         action="store_true",
         help="Enable backend test-control endpoints (C1).",
     )
     args = parser.parse_args()
+    if args.bridge_url and args.bridge_url == os.environ.get("BRIDGE_E2E_URL"):
+        args.bridge_server_token = args.bridge_server_token or os.environ.get(
+            "BRIDGE_E2E_SERVER_TOKEN"
+        )
+        args.bridge_access_token = args.bridge_access_token or os.environ.get(
+            "BRIDGE_E2E_ACCESS_TOKEN"
+        )
 
     _add_repo_paths()
 
@@ -170,6 +179,12 @@ def main() -> None:
                         if args.bridge_http_timeout_seconds is not None
                         else DEFAULT_BRIDGE_HTTP_TIMEOUT_SECONDS
                     ),
+                    access_token_provider=(
+                        (lambda: args.bridge_access_token)
+                        if args.bridge_access_token
+                        else None
+                    ),
+                    server_token=args.bridge_server_token,
                 )
             )
         )

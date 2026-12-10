@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """Integration-style tests for AssistantRenderer web citations.
 
 These tests exercise the terminal event rendering pipeline end to end
@@ -14,7 +12,9 @@ They ensure that:
   final event of a streamed assistant message.
 """
 
-import os
+from __future__ import annotations
+
+import importlib.util
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -30,16 +30,14 @@ if str(APP_PY) not in sys.path:
     sys.path.insert(0, str(APP_PY))
 
 
-# Load TerminalApplication from source so the tests do not depend on an
-# installed package.
-import importlib.util
-
 _term_app_path = APP_PY / "agent_terminal_app" / "terminal_app.py"
 _term_app_spec = importlib.util.spec_from_file_location(
     "agent_terminal_app.terminal_app",
     str(_term_app_path),
 )
-if _term_app_spec is None or _term_app_spec.loader is None:  # pragma: no cover - defensive
+if (
+    _term_app_spec is None or _term_app_spec.loader is None
+):  # pragma: no cover - defensive
     raise ImportError("cannot load TerminalApplication module")
 _term_app_mod = importlib.util.module_from_spec(_term_app_spec)
 _term_app_spec.loader.exec_module(_term_app_mod)
@@ -104,11 +102,26 @@ def _make_assistant_message() -> Dict[str, Any]:
                     "url": "https://example.com/full-b",
                 },
             ],
+            "server_tool_events": [
+                {
+                    "provider": "anthropic",
+                    "tool": "web_search",
+                    "phase": "started",
+                    "input": {"query": "example query"},
+                },
+                {
+                    "provider": "anthropic",
+                    "tool": "web_search",
+                    "phase": "completed",
+                },
+            ],
         },
     }
 
 
-def test_assistant_renderer_renders_citations_in_list_view(terminal_app: TerminalApplication) -> None:
+def test_assistant_renderer_renders_citations_in_list_view(
+    terminal_app: TerminalApplication,
+) -> None:
     """render_message prints a citations line when url_citations exist."""
 
     lines: List[str] = []
@@ -132,9 +145,14 @@ def test_assistant_renderer_renders_citations_in_list_view(terminal_app: Termina
     assert "sources:" in rendered
     assert "https://example.com/full-a" in rendered
     assert "https://example.com/full-b" in rendered
+    assert "server tools:" in rendered
+    assert "web_search started: example query" in rendered
+    assert "web_search completed" in rendered
 
 
-def test_assistant_renderer_renders_citations_on_final_event(terminal_app: TerminalApplication) -> None:
+def test_assistant_renderer_renders_citations_on_final_event(
+    terminal_app: TerminalApplication,
+) -> None:
     """render_event prints citations line for final assistant event."""
 
     lines: List[str] = []
@@ -164,3 +182,6 @@ def test_assistant_renderer_renders_citations_on_final_event(terminal_app: Termi
     assert "sources:" in rendered
     assert "https://example.com/full-a" in rendered
     assert "https://example.com/full-b" in rendered
+    assert "server tools:" in rendered
+    assert "web_search started: example query" in rendered
+    assert "web_search completed" in rendered

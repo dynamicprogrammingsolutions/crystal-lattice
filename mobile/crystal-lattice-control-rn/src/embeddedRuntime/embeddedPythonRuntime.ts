@@ -1,5 +1,9 @@
 import { NativeModules, Platform } from "react-native";
-import type { ActionDisplayPayload } from "@crystal-lattice/frontend-sdk";
+import type {
+  ActionDisplayPayload,
+  ApplicationActionDefinition,
+  ApplicationUiElement,
+} from "@crystal-lattice/frontend-sdk";
 
 export interface EmbeddedPythonRuntimeInfo {
   status: "ready";
@@ -34,11 +38,13 @@ export type EmbeddedProviderProfileId =
   | "openrouter"
   | "anthropic";
 
+export type EmbeddedProviderAuthMode = "api" | "chatgpt" | "oauth";
+
 export interface EmbeddedProviderProfileUpdate {
   enabled?: boolean;
   baseUrl?: string;
   model?: string;
-  authMode?: "api" | "chatgpt";
+  authMode?: EmbeddedProviderAuthMode;
   tlsCaBundle?: string;
   apiKey?: string;
   clearApiKey?: boolean;
@@ -52,7 +58,7 @@ export interface EmbeddedProviderProfile {
   enabled: boolean;
   baseUrl: string;
   model: string;
-  authMode?: "api" | "chatgpt";
+  authMode?: EmbeddedProviderAuthMode;
   tlsCaBundle?: string;
   hasApiKey: boolean;
 }
@@ -209,6 +215,29 @@ export interface EmbeddedRuntimeApplicationActionResult {
     [key: string]: unknown;
   };
   [key: string]: unknown;
+}
+
+export interface EmbeddedProviderAuthenticationUi {
+  profile_id: "openai" | "anthropic";
+  plugin: string;
+  elements: ApplicationUiElement[];
+  actions: ApplicationActionDefinition[];
+}
+
+export async function getEmbeddedProviderAuthenticationUi(
+  profileId: "openai" | "anthropic"
+): Promise<EmbeddedProviderAuthenticationUi> {
+  const response =
+    await executeEmbeddedRuntimeCommand<EmbeddedProviderAuthenticationUi>({
+      method: "GET",
+      path:
+        "/embedded/runtime/provider-auth-ui?profile_id=" +
+        encodeURIComponent(profileId),
+    });
+  if (response.status >= 300) {
+    throw new Error("Embedded provider login UI is unavailable.");
+  }
+  return response.data;
 }
 
 export async function executeEmbeddedRuntimeApplicationAction(options: {

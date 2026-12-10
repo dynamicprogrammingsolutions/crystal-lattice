@@ -184,7 +184,21 @@ class CostTrackingExtension(ProviderExtensionPlugin):
                 )
                 for key, label in self._BREAKDOWN_ITEM_LABELS
             )
+        # Session prompt-cache accounting (only present for providers that
+        # report the terms): cache write = the backend-reported write or else
+        # the new tokens, waste = previously sent tokens re-sent uncached,
+        # cache eff = new tokens / uncached.
+        elements.extend(
+            self._status_bar_element(data_path, template)
+            for data_path, template in self._CACHE_SESSION_ELEMENTS
+        )
         return elements
+
+    _CACHE_SESSION_ELEMENTS = (
+        ("metadata.cache_session_write_tokens_formatted", "cache write: {{data}}"),
+        ("metadata.cache_session_waste_tokens_formatted", "waste: {{data}}"),
+        ("metadata.cache_session_efficiency_formatted", "cache eff: {{data}}"),
+    )
 
     # ------------------------------------------------------------------
     # Request pipeline
@@ -442,6 +456,11 @@ class CostTrackingExtension(ProviderExtensionPlugin):
                 cache_write_tokens=self._usage_cache_write_tokens(usage),
                 output_tokens=self._usage_output_tokens(usage),
                 reasoning_tokens=self._usage_reasoning_tokens(usage),
+                uncached_tokens=self._optional_int(
+                    internal.get("usage_uncached_tokens")
+                ),
+                new_tokens=self._optional_int(internal.get("usage_new_tokens")),
+                waste_tokens=self._optional_int(internal.get("usage_waste_tokens")),
                 estimated_cost=estimated_cost,
                 actual_cost=actual_cost,
                 cost_breakdown=cost_breakdown,
@@ -493,7 +512,38 @@ class CostTrackingExtension(ProviderExtensionPlugin):
                 total_cost=total_cost,
             )
         )
+        metadata.update(self._cache_accounting_metadata(totals))
         return metadata
+
+    @staticmethod
+    def _cache_accounting_metadata(totals: Dict[str, Any]) -> Dict[str, Any]:
+        """Build the session-level prompt-cache accounting stamps.
+
+        ``cache write`` is the displayed write (the backend-reported write of a
+        row when it has one, otherwise the row's new tokens), ``waste`` the sum
+        of previously sent tokens that were re-sent uncached, and the
+        efficiency is the summed new tokens over uncached processing. Only
+        sessions whose rows recorded the terms (``accounted_requests``) get
+        stamps.
+        """
+
+        if not int(totals.get("accounted_requests") or 0):
+            return {}
+        uncached = int(totals.get("uncached_tokens") or 0)
+        new_tokens = int(totals.get("new_tokens") or 0)
+        write_tokens = int(totals.get("write_tokens") or 0)
+        waste_tokens = int(totals.get("waste_tokens") or 0)
+        efficiency = (new_tokens / uncached) if uncached else 1.0
+        return {
+            "cache_session_uncached_tokens": uncached,
+            "cache_session_uncached_tokens_formatted": f"{uncached:,}",
+            "cache_session_write_tokens": write_tokens,
+            "cache_session_write_tokens_formatted": f"{write_tokens:,}",
+            "cache_session_waste_tokens": waste_tokens,
+            "cache_session_waste_tokens_formatted": f"{waste_tokens:,}",
+            "cache_session_efficiency": efficiency,
+            "cache_session_efficiency_formatted": f"{efficiency * 100:.0f}%",
+        }
 
     _BREAKDOWN_ITEM_LABELS = (
         ("input", "input"),
@@ -552,6 +602,12 @@ class CostTrackingExtension(ProviderExtensionPlugin):
     @staticmethod
     def _optional_str(value: Any) -> Optional[str]:
         return value if isinstance(value, str) and value else None
+
+    @staticmethod
+    def _optional_int(value: Any) -> Optional[int]:
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        return int(value)
 
     @staticmethod
     def _session_id_from_state(state: Optional[Dict[str, Any]]) -> Optional[str]:

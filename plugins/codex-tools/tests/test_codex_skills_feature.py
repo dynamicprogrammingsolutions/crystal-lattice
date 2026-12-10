@@ -11,7 +11,7 @@ from codex_tools.codex_skill_loader import (
     render_codex_skills_section,
 )
 from codex_tools.codex_skills_feature import CodexSkillsFeature
-from skill_shared import DiscoveryOptions
+from skill_shared import DiscoveryOptions, skill_enabled_config_key
 
 
 class _FakeCore:
@@ -114,7 +114,9 @@ def test_build_skill_injection_message_matches_upstream_shape(tmp_path: Path) ->
     assert "</skill>" in message["content"]
 
 
-def test_existing_injected_skill_keys_detects_metadata_and_payload(tmp_path: Path) -> None:
+def test_existing_injected_skill_keys_detects_metadata_and_payload(
+    tmp_path: Path,
+) -> None:
     root = tmp_path / "skills"
     skill_path = _write_skill(root, "demo", "does things")
     messages = [
@@ -168,6 +170,63 @@ def test_codex_skills_feature_adds_section_and_request_scoped_injection(
     assert "## Skills" in new_state["system_message_variables"]["CODEX_SKILLS_SECTION"]
 
 
+def test_codex_skills_feature_exposes_default_on_skill_checkboxes(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "skills"
+    _write_skill(root, "demo", "does things")
+    feature = CodexSkillsFeature()
+
+    elements = feature.get_ui_elements(
+        {
+            "skills_roots": [str(root)],
+            "working_directory": str(tmp_path),
+        }
+    )
+
+    assert elements[0] == {
+        "type": "checkbox",
+        "key": "skills_enabled",
+        "label": "Enable skills",
+        "description": "Discover and expose configured skills to the agent.",
+        "default": True,
+    }
+    assert elements[1] == {
+        "type": "checkbox",
+        "key": "skill__demo__enabled",
+        "label": "Enable skill: demo",
+        "description": "does things",
+        "default": True,
+    }
+
+
+def test_codex_skills_feature_hides_and_does_not_activate_disabled_skill(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "skills"
+    _write_skill(root, "demo", "does things")
+    _write_skill(root, "other", "other things")
+    feature = CodexSkillsFeature()
+    config = {
+        "skills_enabled": True,
+        "skills_roots": [str(root)],
+        "working_directory": str(tmp_path),
+        skill_enabled_config_key("demo"): False,
+    }
+    native_messages = [{"role": "user", "content": "Use $demo for this task."}]
+
+    new_native, new_state = feature.initialize_request(
+        native_messages,
+        {"config": config},
+        context={"core": _FakeCore(), "config": config},
+    )
+
+    assert new_native == native_messages
+    skills_section = new_state["system_message_variables"]["CODEX_SKILLS_SECTION"]
+    assert "- demo:" not in skills_section
+    assert "- other: other things" in skills_section
+
+
 def test_codex_skills_feature_updates_existing_request_override_messages(
     tmp_path: Path,
 ) -> None:
@@ -175,16 +234,14 @@ def test_codex_skills_feature_updates_existing_request_override_messages(
     _write_skill(root, "demo", "does things")
     feature = CodexSkillsFeature()
 
-    native_messages = [
-        {"role": "user", "content": "Use $demo please."}
-    ]
+    native_messages = [{"role": "user", "content": "Use $demo please."}]
     state: dict[str, Any] = {
         "request": {"messages": list(native_messages)},
         "config": {
             "skills_enabled": True,
             "skills_roots": [str(root)],
             "working_directory": str(tmp_path),
-        }
+        },
     }
 
     new_native, new_state = feature.initialize_request(

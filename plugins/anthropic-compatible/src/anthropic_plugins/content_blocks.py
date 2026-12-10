@@ -76,6 +76,12 @@ def _update_block(
         current["_partial_json"] = str(current.get("_partial_json") or "") + str(
             delta.get("partial_json") or ""
         )
+    elif delta_type == "citations_delta":
+        citation = delta.get("citation")
+        if isinstance(citation, dict):
+            raw_citations = current.get("citations")
+            citations = list(raw_citations) if isinstance(raw_citations, list) else []
+            current["citations"] = [*citations, dict(citation)]
     elif delta_type == "compaction_delta":
         current["type"] = "compaction"
         for key in ("content", "encrypted_content"):

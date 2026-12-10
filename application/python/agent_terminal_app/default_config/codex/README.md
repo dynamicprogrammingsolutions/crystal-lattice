@@ -10,6 +10,8 @@ Sources:
 - Repository: `https://github.com/openai/codex`
 - File (current): `codex-rs/models-manager/models.json`
 - File (historical, pre-`models-manager`): `codex-rs/core/models.json`
+- Commit for the GPT-6.2 family / `gpt-6.1-terra` import and the November
+  drift refresh: `586bd4b891fab95ad3abf9ff57e38746c63d7499` (2026-11-21)
 - Commit for the `gpt-6.1-sol` import:
   `ca466061d64f0b44f416135c7fd06aa7af850bbc` (2026-10-02)
 - Commit for the `gpt-6-sol` / `gpt-6-luna` import, the `gpt-6-astra` and
@@ -85,16 +87,57 @@ The placeholders used by the bundled templates are:
   - Upstream renders it literally (it is not a runtime substitution), so it
     is kept verbatim in the imported files.
 
+## GPT-6.2 family, gpt-6.1-terra, and the November 2026 drift refresh
+
+Imported from upstream commit `586bd4b891fab95ad3abf9ff57e38746c63d7499`
+(2026-11-21); all current template content was introduced upstream on
+2026-11-17 by `6c0cee502d21` (#62106 "Add GPT-6.2 Sol and Astra to model
+catalogs"), so the new dated files carry `20261117`:
+
+- `gpt-6.2-sol` and `gpt-6.2-astra`: introduced upstream 2026-11-17 sharing
+  one byte-identical 25933-char template (sha256
+  `aa47d2dee261594c4944241b646088730d74d87afa4da8d2da0554540a5e7623`).
+  Upstream publishes no `persistent_instructions` for them, so those
+  provenance files are absent. `gpt-6.2-sol` is upstream's `priority: 1`
+  flagship ("Fast, go-to model for coding and everyday work.");
+  `gpt-6.2-astra` is "Our most capable model for complex coding and
+  professional work.". Both reason `low` through `ultra` (default `low`).
+- `gpt-6.1-terra`: model introduced upstream 2026-10-26 (`126a0ee92ed2`,
+  #57293); its template was replaced on 2026-11-17 with content
+  byte-identical to `gpt-6-astra`'s current template (21175 chars, sha256
+  `4ddce5803b638f01342f657002289d1307634c677df840eeefdd4bc5b451276d`) —
+  only the `20261117` version is imported. "Efficient model that excels at
+  visual understanding and computer use."; reasons `low` through `ultra`
+  (default `low`); keeps the shared persistent-mode block.
+
+The same upstream commit restructured the shared template for the four
+existing GPT-6/6.1 models: the `# Apps (Connectors)` and `# Plugins`
+sections were merged into a combined `# Plugins and Apps` section with
+reworded skill-location guidance (~28 changed lines per template). The
+drifted templates were refreshed as `20261117` dated files for
+`gpt-6-astra` (21175 chars), `gpt-6-sol` (18748 chars, sha256
+`a8567d97e0fb03f19942650430e0905fd2e092f102e8d98c03fc1b89995619c2`),
+`gpt-6-luna` (17793 chars, sha256
+`e52174f354e3970ad8de5935fff8d04ddf2890a35659283d163befb56490198c`),
+and `gpt-6.1-sol` (21524 chars, sha256
+`d12e6dbdfd4a4ddb26a1f6048b69a32b8b32f74e4add9791d1dff7f4cac0b032`);
+their `codex_developer_messages` rows were repointed and all previous
+version files are retained. The shared 5737-char persistent-mode block is
+unchanged. Upstream's `instructions_variables` is now `null` (not an empty
+object); imports keep recording the empty object.
+
+The bare `gpt-6.2`, `gpt-6.1`, and `gpt-6` aliases are intentionally not
+mapped; the authoritative Codex catalog publishes only explicit family IDs.
+The hidden `gpt-daybreak-*-latest` models and the metadata-only
+`codex-auto-review` model continue to have no imported instruction assets.
+
 ## GPT-6.1 and GPT-6 family notes
 
-The GPT-6.1 family currently comprises `gpt-6.1-sol` (upstream's default
-catalog model since 2026-09-29). Imported from upstream commit
-`ca466061d64f0b44f416135c7fd06aa7af850bbc` (2026-10-02); template content
-introduced 2026-09-29 (`b1e72963c3b7`, #49318), so the dated files carry
-`20260929`: 21769 chars, sha256
-`e1bdd4f8f0df4b20f4a0ffc8a861ce819df45325d8cecdfb92e80379cf8d142e`
-("Latest workhorse model for coding and everyday work."; default
-reasoning level `low`; reasoning efforts `low` through `ultra`).
+The GPT-6.1 family now comprises `gpt-6.1-sol` and `gpt-6.1-terra` (see
+above). `gpt-6.1-sol` was upstream's default catalog model from 2026-09-29;
+its `20260929` files (21769 chars, sha256
+`e1bdd4f8f0df4b20f4a0ffc8a861ce819df45325d8cecdfb92e80379cf8d142e`)
+are retained and the row now points at the `20261117` refresh.
 
 The GPT-6 family comprises `gpt-6-sol`, `gpt-6-luna`, and `gpt-6-astra`. Both families follow the same import shape: templates open with
 `You are Codex, an agent based on GPT-6`, contain the literal

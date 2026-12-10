@@ -28,6 +28,7 @@ import {
 import type {
   ConnectionRecord,
   KeyValueStore,
+  SessionBrowserAuthNativeAdapter,
   SessionSummary,
 } from '@crystal-lattice/frontend-sdk';
 import { useSessionRequestStatuses } from '@crystal-lattice/frontend-sdk-react';
@@ -101,6 +102,8 @@ import {
   openSessionNoteWindow,
 } from './windows/sessionNoteCoordinator';
 import { DesktopHumanTimeTelemetryProvider } from './humanTimeTelemetry/DesktopHumanTimeTelemetryProvider';
+import { DesktopSessionBrowserAuthProvider } from './browserAuth/DesktopSessionBrowserAuthContext';
+import { createProductionSessionBrowserAuthNativeAdapter } from './browserAuth/macOSSessionBrowserAuthNativeAdapter';
 
 const EMPTY_CACHED_SESSIONS: SessionSummary[] = [];
 
@@ -129,6 +132,7 @@ export interface DesktopRootProps {
   initialRecentSessionsWindow?: RecentSessionsWindow;
   initialSessionDoubleClickAction?: SessionOpenMode;
   humanTimeNativeFixture?: DesktopHumanTimeNativeFixture;
+  browserAuthNativeAdapter?: SessionBrowserAuthNativeAdapter;
 }
 
 export interface DesktopHumanTimeNativeFixture {
@@ -166,6 +170,7 @@ function DesktopRootInner({
   initialRecentSessionsWindow,
   initialSessionDoubleClickAction,
   humanTimeNativeFixture,
+  browserAuthNativeAdapter,
   storageStore,
 }: DesktopRootProps & { storageStore: KeyValueStore }): React.JSX.Element {
   const baseTheme = useTheme();
@@ -291,6 +296,12 @@ function DesktopRootInner({
     closeAllConnections,
     getBackend,
   } = useOpenConnections();
+  const productionBrowserAuthNativeAdapter = useMemo(
+    () => createProductionSessionBrowserAuthNativeAdapter(),
+    [],
+  );
+  const resolvedBrowserAuthNativeAdapter =
+    browserAuthNativeAdapter ?? productionBrowserAuthNativeAdapter;
 
   // Cache hooks are introduced in task 060 so tabs can remain viewable offline.
   // UI consumption is implemented in tasks 070/080.
@@ -1107,21 +1118,26 @@ function DesktopRootInner({
     >
       <ThemeProvider theme={theme}>
         <View style={styles.root}>
-          <DesktopHumanTimeTelemetryProvider
-            enabled={timeTrackingEnabled}
-            pluginId={timeTrackingPluginId}
-            inactivityMs={timeTrackingInactivitySeconds * 1_000}
-            connectionIds={telemetryConnectionIds}
-            connectedConnectionIds={connectedTelemetryConnectionIds}
-            activeSurfaceKey={telemetrySurfaceKey}
+          <DesktopSessionBrowserAuthProvider
+            connections={sortedConnectionRecords}
             getBackend={getBackend}
-            store={storageStore}
+            nativeAdapter={resolvedBrowserAuthNativeAdapter}
           >
-            <DesktopGlobalDisplayLayer
-              openConnectionsById={openConnectionsById}
-              connectionNameById={connectionNameById}
+            <DesktopHumanTimeTelemetryProvider
+              enabled={timeTrackingEnabled}
+              pluginId={timeTrackingPluginId}
+              inactivityMs={timeTrackingInactivitySeconds * 1_000}
+              connectionIds={telemetryConnectionIds}
+              connectedConnectionIds={connectedTelemetryConnectionIds}
+              activeSurfaceKey={telemetrySurfaceKey}
+              getBackend={getBackend}
+              store={storageStore}
             >
-              <DesktopShell
+              <DesktopGlobalDisplayLayer
+                openConnectionsById={openConnectionsById}
+                connectionNameById={connectionNameById}
+              >
+                <DesktopShell
                 activityRail={
                   <DesktopActivityRail
                     connectionsVisible={connectionsVisible}
@@ -1355,9 +1371,10 @@ function DesktopRootInner({
                     </View>
                   </View>
                 }
-              />
-            </DesktopGlobalDisplayLayer>
-          </DesktopHumanTimeTelemetryProvider>
+                />
+              </DesktopGlobalDisplayLayer>
+            </DesktopHumanTimeTelemetryProvider>
+          </DesktopSessionBrowserAuthProvider>
         </View>
       </ThemeProvider>
     </MarkdownDisplayPreferencesProvider>

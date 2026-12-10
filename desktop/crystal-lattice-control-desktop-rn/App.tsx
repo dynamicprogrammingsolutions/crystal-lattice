@@ -10,6 +10,7 @@ import {
   type MarkdownHeaderSize,
   type RecentSessionsWindow,
 } from '@crystal-lattice/frontend-rn-components';
+import type { SessionBrowserAuthNativeAdapter } from '@crystal-lattice/frontend-sdk';
 
 import {
   DesktopRoot,
@@ -36,6 +37,7 @@ export interface AppProps {
   enableScrollTestHarness?: boolean;
   enableMarkdownGeometryHarness?: boolean;
   humanTimeNativeFixture?: DesktopHumanTimeNativeFixture;
+  browserAuthNativeAdapter?: SessionBrowserAuthNativeAdapter;
 }
 
 export default function App(props: AppProps) {
@@ -90,6 +92,11 @@ export default function App(props: AppProps) {
             humanTimeNativeFixture={
               (props as any)?.humanTimeNativeFixture as
                 | DesktopHumanTimeNativeFixture
+                | undefined
+            }
+            browserAuthNativeAdapter={
+              (props as any)?.browserAuthNativeAdapter as
+                | SessionBrowserAuthNativeAdapter
                 | undefined
             }
           />

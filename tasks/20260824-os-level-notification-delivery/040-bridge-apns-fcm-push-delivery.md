@@ -44,6 +44,15 @@ transitions through APNs/FCM to account-owned mobile devices.
 Parent Task:
 `tasks/20260824-os-level-notification-delivery/000-main.md`
 
+## Superseded scope — November 12, 2026
+
+Do not execute this task. Bridge APNs/FCM delivery is **SUPERSEDED BY**
+`tasks/20260821-modular-bridge-access-platform/176-account-routed-push-notification-delivery.md`.
+The replacement task removes the dependency on mixed E2EE/metering alignment,
+uses Task 175's authenticated identity, and combines plugin policy,
+device/account routing, provider delivery, and tap restoration in one vertical
+slice.
+
 Depends On:
 
 - `tasks/20260824-os-level-notification-delivery/030-account-and-device-notification-routing.md`

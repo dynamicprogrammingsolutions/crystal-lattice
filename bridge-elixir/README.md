@@ -1,97 +1,63 @@
 # Crystal Lattice Bridge
 
-The Bridge is a distributed Elixir/Phoenix service that lets remote Crystal
-Lattice frontends discover and pair with registered local servers, then relay
-HTTP-shaped application requests across networks.
+The Bridge lets Crystal Lattice Control on mobile and desktop connect to
+local Crystal Lattice servers across networks. Each server connects outward
+to the bridge, so its local HTTP port does not need to be publicly reachable.
 
-The registered server always uses a Phoenix WebSocket for registration and
-control. Frontends can use:
+You can require account login, show users their own servers, and connect
+without a pairing code. Six-digit pairing is also available.
 
-- WebSocket-only mode for the established compatibility path;
-- HTTP-only mode for discovery, pairing, events, and proxied requests;
-- hybrid mode, where only exact `GET /events` requests use the frontend
-  WebSocket and all other operations use HTTP.
+## Get started
 
-HTTP is the frontend product default. WebSocket and hybrid remain explicit
-development diagnostics, and HTTP failures do not fall back automatically.
+| What you want to do | Start here |
+|---|---|
+| Connect through an existing bridge | [Connect a server and app](docs/quickstart.md#connect-to-an-existing-bridge) |
+| Deploy a bridge with user login on AWS | [Single-server EC2 installation guide](docs/ec2-single-host.md) |
+| Use separate bridge and Authentik servers | [Separate-server EC2 guide](docs/ec2-bridge-with-user-login.md) |
+| Run Authentik and a bridge on a Docker host | [Authentik deployment](docs/authentik-deployment.md) |
+| Create, invite or approve users | [Manage bridge users](docs/authentik-users.md) |
+| Try code pairing on your computer | Local example below |
 
-## Quick start
+## Try it locally
 
-Prerequisites:
-
-- Elixir 1.14 or later with compatible Erlang/OTP
-- Docker for the provided clustered environment
-- Python 3 for bridge-owned integration tests
-
-Run one bridge node:
+You need a repository checkout, Docker with Compose v2, and curl.
+Run from the repository root:
 
 ```bash
-mix deps.get
-mix run --no-halt
-curl http://127.0.0.1:4000/health
+BRIDGE_BIND_HOST=127.0.0.1 docker compose \
+  -f bridge-elixir/docker-compose.single-node.yml up --build -d --wait
+curl --fail http://127.0.0.1:4000/health
 ```
 
-Default public endpoints:
+The health response should include `"status":"healthy"`. This starts one
+local bridge with code pairing and no account login.
 
-```text
-WebSocket: /ws/websocket?type=server|app
-Health:    /health
-HTTP API:  /bridge/v1/*
-```
-
-Run the two-node Docker/HAProxy environment:
-
-```bash
-make docker-up
-curl http://127.0.0.1:4000/health
-```
-
-Register the terminal application:
+In another terminal, use an
+[installed Crystal Lattice CLI](../application/python/docs/installation.md):
 
 ```bash
 crystal-lattice --server --console --enable-bridge \
   --bridge-url ws://127.0.0.1:4000/ws/websocket
 ```
 
-Then create a Bridge connection in Crystal Lattice Control, select the
-registered server, and enter the six-digit code printed by the server process.
+On the same computer, create a Bridge connection in Crystal Lattice Control
+using `ws://127.0.0.1:4000/ws/websocket`, select the registered server, and
+enter the six-digit code printed by its terminal.
+For a physical phone, follow the [local-network instructions](docs/quickstart.md#use-a-physical-device).
 
-See the [quickstart](docs/quickstart.md) for mode selection, physical-device
-addresses, stable server identity, and teardown.
-
-## Testing
-
-Run the Elixir suite:
+Stop the terminal/server with Ctrl+C and remove the local bridge with:
 
 ```bash
-mix test
+docker compose -f bridge-elixir/docker-compose.single-node.yml down
 ```
 
-Run legacy and cross-node HTTP integration against the Docker cluster:
+## More documentation
 
-```bash
-./run-integration-tests.sh
-```
-
-Run the production frontend SDK → bridge → Python → FastAPI E2E:
-
-```bash
-npm --workspace @crystal-lattice/frontend-sdk run integration:bridge
-```
-
-See [Bridge service testing](docs/development/testing.md) for test ownership,
-hosted variants, and the focused hardening boundary.
-
-## Documentation
-
-- [Bridge documentation index](docs/index.md)
-- [Quickstart](docs/quickstart.md)
-- [Protocol guide](docs/bridge-protocol.md)
-- [Development architecture](docs/development/architecture.md)
-- [Production deployment](PRODUCTION_DEPLOYMENT.md)
-
-`BRIDGE_PLAN.md` is a legacy planning document and is not the current protocol
-or architecture source of truth.
+- [Documentation index](docs/index.md)
+- [Local setup and access modes](docs/quickstart.md)
+- [Advanced Docker and TLS deployment](PRODUCTION_DEPLOYMENT.md)
+- [Protocol and transport reference](docs/bridge-protocol.md)
+- [Development and testing](docs/development/index.md)
 
 ## License
 

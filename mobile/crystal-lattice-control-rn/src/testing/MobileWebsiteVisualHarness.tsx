@@ -1,9 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Pressable, Settings, StyleSheet, Text, View } from "react-native";
-import {
-  SafeAreaProvider,
-  SafeAreaView,
-} from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import type {
   AgentBackend,
@@ -35,9 +32,15 @@ import { ThemeProvider, darkTheme, lightTheme, type Theme } from "../theme";
 import codingPlanFixture from "./fixtures/websiteCodingPlanSession.json";
 import actionDisplayFixture from "./fixtures/websiteActionDisplays.json";
 import runtimeUiFixture from "./fixtures/websiteRuntimeUi.json";
+import vibeMessages from "./fixtures/websiteVibeMessages.json";
 
 const SESSION_SUMMARY = codingPlanFixture.session as SessionSummary;
 const SESSION_ID = SESSION_SUMMARY.session_id;
+const COMPOSER_SESSION_ID = "starlette-compatibility";
+const COMPOSER_SESSION_SUMMARY: SessionSummary = {
+  ...SESSION_SUMMARY,
+  session_id: COMPOSER_SESSION_ID,
+};
 const MESSAGES = codingPlanFixture.messages as IndexedMessage[];
 const SESSION_UI_SCHEMA = runtimeUiFixture.session_ui_schema;
 const SESSION_APPLICATION_UI_SCHEMA =
@@ -52,8 +55,7 @@ const PROVIDER_USAGE_MESSAGE =
 const MOBILE_HERO_MESSAGES =
   runtimeUiFixture.mobile_hero_messages as IndexedMessage[];
 const MOBILE_HERO_UI_SCHEMA = runtimeUiFixture.mobile_hero_ui_schema;
-const COMPILED_ACTION_FIXTURE =
-  actionDisplayFixture.compiled_system_message;
+const COMPILED_ACTION_FIXTURE = actionDisplayFixture.compiled_system_message;
 const COST_ACTION_FIXTURE = actionDisplayFixture.cost_report;
 
 const PROVIDER_SETTINGS_SCHEMA = [
@@ -127,62 +129,7 @@ const FEATURE_PLUGINS = [
   },
 ];
 
-const VIBE_MESSAGES = [
-  {
-    index: 0,
-    message: {
-      role: "system",
-      content:
-        "You are a GLM-5.3 research and operations agent. Build cited recommendations from supplied files and current public sources.",
-      metadata: {},
-    },
-  },
-  {
-    index: 1,
-    message: {
-      role: "user",
-      content:
-        "Review the attached channel-performance data and launch notes. Verify the time-sensitive benchmarks against current public sources, compare the three launch approaches, and recommend a two-week validation plan with assumptions, risks, and evidence gaps.",
-      metadata: {},
-      multipartContent: [
-        {
-          type: "file",
-          content: {
-            filename: "channel-performance.csv",
-            mime_type: "text/csv",
-          },
-          metadata: {},
-        },
-        {
-          type: "file",
-          content: {
-            filename: "launch-notes.md",
-            mime_type: "text/markdown",
-          },
-          metadata: {},
-        },
-      ],
-    },
-  },
-  {
-    index: 2,
-    message: {
-      role: "assistant",
-      content: "",
-      metadata: {
-        reasoning:
-          "**Inspecting the attached performance table and launch notes**\n\nI’ll normalize the channel metrics, identify assumptions in each approach, and list the claims that depend on current external benchmarks. Then I’ll check recent public sources, compare the evidence on consistent criteria, and build a two-week validation sequence with explicit decision gates.",
-        openai_responses_reasoning: {
-          summary_text:
-            "**Inspecting the attached performance table and launch notes**\n\nI’ll normalize the channel metrics, identify assumptions in each approach, and list the claims that depend on current external benchmarks. Then I’ll check recent public sources, compare the evidence on consistent criteria, and build a two-week validation sequence with explicit decision gates.",
-          context: "all_turns",
-        },
-        has_tool_calls: false,
-        phase: "analysis",
-      },
-    },
-  },
-] as IndexedMessage[];
+const VIBE_MESSAGES = vibeMessages as IndexedMessage[];
 
 const VIBE_SESSION_SUMMARY: SessionSummary = {
   session_id: SESSION_ID,
@@ -253,8 +200,12 @@ const WORKSPACE_SESSIONS: SessionSummary[] = [
       pinned: true,
     },
     presentation: {
-      title: SESSION_SUMMARY.presentation?.title ?? "Plan a Starlette compatibility fix",
-      subtitle: SESSION_SUMMARY.presentation?.subtitle ?? "Coding session · OpenAI Responses",
+      title:
+        SESSION_SUMMARY.presentation?.title ??
+        "Plan a Starlette compatibility fix",
+      subtitle:
+        SESSION_SUMMARY.presentation?.subtitle ??
+        "Coding session · OpenAI Responses",
       meta: "Status: In progress",
     },
   },
@@ -350,10 +301,7 @@ const HOME_SESSIONS_CACHE: SessionsCache = {
   },
 };
 
-const HOME_STATUSES: Record<
-  string,
-  Record<string, SessionRequestStatus>
-> = {
+const HOME_STATUSES: Record<string, Record<string, SessionRequestStatus>> = {
   "local-workspace": {
     [WORKSPACE_PRIMARY_SESSION_ID]:
       WORKSPACE_REQUEST_STATUSES[WORKSPACE_PRIMARY_SESSION_ID],
@@ -400,12 +348,12 @@ function createHarnessBackend(kind: string): AgentBackend {
     kind === "usage" || kind === "cost"
       ? [PROVIDER_USAGE_MESSAGE]
       : kind === "system-template"
-        ? SYSTEM_TEMPLATE_MESSAGES
+      ? SYSTEM_TEMPLATE_MESSAGES
       : kind === "vibe"
-          ? VIBE_MESSAGES
+      ? VIBE_MESSAGES
       : kind === "hero"
-        ? MOBILE_HERO_MESSAGES
-        : MESSAGES;
+      ? MOBILE_HERO_MESSAGES
+      : MESSAGES;
   return {
     kind: "inProcess",
     getCapabilities: () => ({
@@ -416,7 +364,7 @@ function createHarnessBackend(kind: string): AgentBackend {
       applicationActions: true,
       applicationConfig: false,
     }),
-    listAgents: async () => kind === "vibe" ? ["zai"] : ["codex-openai"],
+    listAgents: async () => (kind === "vibe" ? ["zai"] : ["codex-openai"]),
     listAgentDescriptors: async () =>
       kind === "vibe"
         ? [
@@ -436,19 +384,21 @@ function createHarnessBackend(kind: string): AgentBackend {
               order: 10,
             },
           ],
-    listSessions: async () => [SESSION_SUMMARY],
+    listSessions: async () => [
+      kind === "composer-active" ? COMPOSER_SESSION_SUMMARY : SESSION_SUMMARY,
+    ],
     getSessionSummary: async () =>
       kind === "vibe"
         ? VIBE_SESSION_SUMMARY
         : kind === "system-template"
-          ? SYSTEM_TEMPLATE_SUMMARY
-          : SESSION_SUMMARY,
-    getSessionAgent: async () => kind === "vibe" ? "zai" : "codex-openai",
+        ? SYSTEM_TEMPLATE_SUMMARY
+        : kind === "composer-active"
+        ? COMPOSER_SESSION_SUMMARY
+        : SESSION_SUMMARY,
+    getSessionAgent: async () => (kind === "vibe" ? "zai" : "codex-openai"),
     switchSessionAgent: async () => {},
     listApplicationActions: async () =>
-      kind === "cost"
-        ? [COST_ACTION_FIXTURE.action_definition]
-        : [],
+      kind === "cost" ? [COST_ACTION_FIXTURE.action_definition] : [],
     listApplicationUiSchema: async () => [],
     listMessages: async () => ({
       messages: displayedMessages,
@@ -463,25 +413,25 @@ function createHarnessBackend(kind: string): AgentBackend {
       cursorExpired: false,
     }),
     getSessionUiSchema: async () =>
-      kind === "compiled"
+      kind === "vibe"
+        ? []
+        : kind === "compiled"
         ? [COMPILED_ACTION_FIXTURE.ui_element]
         : kind === "usage" || kind === "cost"
         ? MESSAGE_FOOTER_ELEMENTS
         : kind === "provider-settings"
-          ? PROVIDER_SETTINGS_SCHEMA
+        ? PROVIDER_SETTINGS_SCHEMA
         : kind === "hero"
-          ? MOBILE_HERO_UI_SCHEMA
-          : SESSION_UI_SCHEMA,
+        ? MOBILE_HERO_UI_SCHEMA
+        : SESSION_UI_SCHEMA,
     getSessionApplicationUiSchema: async () =>
       kind === "hero"
         ? []
         : kind === "cost"
-          ? [COST_ACTION_FIXTURE.ui_element]
-          : SESSION_APPLICATION_UI_SCHEMA,
+        ? [COST_ACTION_FIXTURE.ui_element]
+        : SESSION_APPLICATION_UI_SCHEMA,
     getSessionOverrides: async () =>
-      kind === "provider-settings"
-        ? {}
-        : SESSION_OVERRIDES,
+      kind === "provider-settings" ? {} : SESSION_OVERRIDES,
     getSessionConfigSchema: async () =>
       kind === "provider-settings"
         ? [
@@ -520,7 +470,7 @@ function createHarnessBackend(kind: string): AgentBackend {
     patchSessionOverrides: async () => {},
     deleteSessionOverride: async () => {},
     executeAction: async (
-      params: Parameters<AgentBackend["executeAction"]>[0],
+      params: Parameters<AgentBackend["executeAction"]>[0]
     ) => {
       if (params.actionId === "show_cost_report") {
         return COST_ACTION_FIXTURE.response as any;
@@ -528,9 +478,7 @@ function createHarnessBackend(kind: string): AgentBackend {
       throw new Error(`Unexpected website fixture action: ${params.actionId}`);
     },
     executeSessionAction: async (
-      params: Parameters<
-        NonNullable<AgentBackend["executeSessionAction"]>
-      >[0],
+      params: Parameters<NonNullable<AgentBackend["executeSessionAction"]>>[0]
     ) => {
       if (params.actionId === "show_compiled_system_message") {
         return COMPILED_ACTION_FIXTURE.response as any;
@@ -552,7 +500,12 @@ function createWorkspaceBackend(): AgentBackend {
       icon: "clock",
       tone: "primary",
     },
-    { value: "blocked", label: "Blocked", icon: "alert-circle", tone: "danger" },
+    {
+      value: "blocked",
+      label: "Blocked",
+      icon: "alert-circle",
+      tone: "danger",
+    },
     { value: "done", label: "Done", icon: "check-circle", tone: "success" },
   ];
   return {
@@ -568,7 +521,7 @@ function createWorkspaceBackend(): AgentBackend {
     listAgents: async () => ["codex-openai"],
     listSessions: async () => WORKSPACE_SESSIONS,
     getSessionSummary: async (sessionId: string) =>
-      WORKSPACE_SESSIONS.find(session => session.session_id === sessionId) ??
+      WORKSPACE_SESSIONS.find((session) => session.session_id === sessionId) ??
       WORKSPACE_SESSIONS[0],
     listApplicationActions: async () => [
       {
@@ -696,11 +649,7 @@ function createWorkspaceBackend(): AgentBackend {
   } as unknown as AgentBackend;
 }
 
-function MobileWorkspaceVisual({
-  theme,
-}: {
-  theme: Theme;
-}): React.JSX.Element {
+function MobileWorkspaceVisual({ theme }: { theme: Theme }): React.JSX.Element {
   const backend = useMemo(() => createWorkspaceBackend(), []);
   return (
     <ThemeProvider theme={theme}>
@@ -733,11 +682,7 @@ function MobileWorkspaceVisual({
   );
 }
 
-function MobileHomeVisual({
-  theme,
-}: {
-  theme: Theme;
-}): React.JSX.Element {
+function MobileHomeVisual({ theme }: { theme: Theme }): React.JSX.Element {
   return (
     <ThemeProvider theme={theme}>
       <PinnedActionsProvider>
@@ -775,12 +720,10 @@ export function MobileWebsiteVisualHarness({
   const configuredTheme =
     clcWebsiteVisualTheme ?? Settings.get("clcWebsiteVisualTheme");
   const configuredKind =
-    clcWebsiteVisualKind ??
-    Settings.get("clcWebsiteVisualKind") ??
-    "settings";
+    clcWebsiteVisualKind ?? Settings.get("clcWebsiteVisualKind") ?? "settings";
   const backend = useMemo(
     () => createHarnessBackend(configuredKind),
-    [configuredKind],
+    [configuredKind]
   );
   const theme: Theme = configuredTheme === "dark" ? darkTheme : lightTheme;
 
@@ -830,70 +773,79 @@ export function MobileWebsiteVisualHarness({
               backend={backend}
               connectionId="website-visual"
             >
-              <GlobalDisplayLayer backend={backend} connectionId="website-visual">
+              <GlobalDisplayLayer
+                backend={backend}
+                connectionId="website-visual"
+              >
                 <View style={styles.screen}>
                   <SessionChatScreen
-                  backend={backend}
-                  connectionId="website-visual"
-                  isActive={
-                    configuredKind === "actions" ||
-                    configuredKind === "message-actions" ||
-                    configuredKind === "usage" ||
-                    configuredKind === "cost" ||
-                    configuredKind === "hero" ||
-                    configuredKind === "compiled" ||
-                    configuredKind === "vibe" ||
-                    configuredKind === "composer-active" ||
-                    configuredKind === "system-template"
-                  }
-                  sessionId={SESSION_ID}
-                  sessionSummary={
-                    configuredKind === "vibe"
-                      ? VIBE_SESSION_SUMMARY
-                      : configuredKind === "system-template"
+                    backend={backend}
+                    connectionId="website-visual"
+                    isActive={
+                      configuredKind === "actions" ||
+                      configuredKind === "message-actions" ||
+                      configuredKind === "usage" ||
+                      configuredKind === "cost" ||
+                      configuredKind === "hero" ||
+                      configuredKind === "compiled" ||
+                      configuredKind === "vibe" ||
+                      configuredKind === "composer-active" ||
+                      configuredKind === "system-template"
+                    }
+                    sessionId={
+                      configuredKind === "composer-active"
+                        ? COMPOSER_SESSION_ID
+                        : SESSION_ID
+                    }
+                    sessionSummary={
+                      configuredKind === "vibe"
+                        ? VIBE_SESSION_SUMMARY
+                        : configuredKind === "system-template"
                         ? SYSTEM_TEMPLATE_SUMMARY
+                        : configuredKind === "composer-active"
+                        ? COMPOSER_SESSION_SUMMARY
                         : SESSION_SUMMARY
-                  }
-                  cachedMessages={
-                    configuredKind === "usage" || configuredKind === "cost"
-                      ? [PROVIDER_USAGE_MESSAGE]
-                      : configuredKind === "vibe"
-                          ? VIBE_MESSAGES
-                      : configuredKind === "system-template"
+                    }
+                    cachedMessages={
+                      configuredKind === "usage" || configuredKind === "cost"
+                        ? [PROVIDER_USAGE_MESSAGE]
+                        : configuredKind === "vibe"
+                        ? VIBE_MESSAGES
+                        : configuredKind === "system-template"
                         ? SYSTEM_TEMPLATE_MESSAGES
-                      : configuredKind === "hero"
+                        : configuredKind === "hero"
                         ? MOBILE_HERO_MESSAGES
-                      : MESSAGES
-                  }
-                  lastLoadedAt={1}
-                  cachedEventsCursorId="0"
-                  cachedActiveRequestId={
-                    configuredKind === "composer-active"
-                      ? "website-active-request"
-                      : null
-                  }
-                  onUpdateCache={() => {}}
-                  onUpdateSessionSummaries={() => {}}
-                  onBack={() => {}}
-                  onNavigateToSession={() => {}}
-                  initialComposeText={
-                    configuredKind === "composer-active"
-                      ? "Append a validation note while the current request finishes."
-                      : ""
-                  }
-                  initialScrollAnchor={null}
-                  initialRangeStartText={
-                    configuredKind === "vibe" ||
-                    configuredKind === "system-template"
-                      ? "0"
-                      : "-50"
-                  }
-                  initialRangeEndText=""
-                  onSaveComposeText={() => {}}
-                  onSaveScrollAnchor={() => {}}
-                  onSaveHistoryRange={() => {}}
-                  debugTimeline={[]}
-                  onAppendDebugTimelineEntry={() => {}}
+                        : MESSAGES
+                    }
+                    lastLoadedAt={1}
+                    cachedEventsCursorId="0"
+                    cachedActiveRequestId={
+                      configuredKind === "composer-active"
+                        ? "website-active-request"
+                        : null
+                    }
+                    onUpdateCache={() => {}}
+                    onUpdateSessionSummaries={() => {}}
+                    onBack={() => {}}
+                    onNavigateToSession={() => {}}
+                    initialComposeText={
+                      configuredKind === "composer-active"
+                        ? "Append a validation note while the current request finishes."
+                        : ""
+                    }
+                    initialScrollAnchor={null}
+                    initialRangeStartText={
+                      configuredKind === "vibe" ||
+                      configuredKind === "system-template"
+                        ? "0"
+                        : "-50"
+                    }
+                    initialRangeEndText=""
+                    onSaveComposeText={() => {}}
+                    onSaveScrollAnchor={() => {}}
+                    onSaveHistoryRange={() => {}}
+                    debugTimeline={[]}
+                    onAppendDebugTimelineEntry={() => {}}
                   />
                   {configuredKind === "compiled" ||
                   configuredKind === "cost" ? (
@@ -917,36 +869,38 @@ export function MobileWebsiteVisualHarness({
                   configuredKind === "compiled" ||
                   configuredKind === "vibe" ||
                   configuredKind === "composer-active" ||
-                  configuredKind === "system-template" ? null : configuredKind === "snapshots" ? (
-                  <SessionSnapshotsModal
-                    visible
-                    snapshotsLoading={false}
-                    snapshotItems={SNAPSHOTS}
-                    selectedSnapshotId="automatic-compaction"
-                    onRequestClose={() => {}}
-                    onCreateSnapshot={() => {}}
-                    onClearSelectedSnapshot={() => {}}
-                    onSelectSnapshot={() => {}}
-                    onRestoreSnapshot={() => {}}
-                    onDeleteSnapshot={() => {}}
-                  />
-                ) : configuredKind === "plugins" ? (
-                  <SessionPluginsModal
-                    backend={backend}
-                    sessionId={SESSION_ID}
-                    visible
-                    onRequestClose={() => {}}
-                  />
-                ) : (
-                  <SessionSettingsModal
-                    backend={backend}
-                    cacheKey={`website-visual-${
-                      configuredTheme === "dark" ? "dark" : "light"
-                    }`}
-                    sessionId={SESSION_ID}
-                    visible
-                    onRequestClose={() => {}}
-                  />
+                  configuredKind ===
+                    "system-template" ? null : configuredKind ===
+                    "snapshots" ? (
+                    <SessionSnapshotsModal
+                      visible
+                      snapshotsLoading={false}
+                      snapshotItems={SNAPSHOTS}
+                      selectedSnapshotId="automatic-compaction"
+                      onRequestClose={() => {}}
+                      onCreateSnapshot={() => {}}
+                      onClearSelectedSnapshot={() => {}}
+                      onSelectSnapshot={() => {}}
+                      onRestoreSnapshot={() => {}}
+                      onDeleteSnapshot={() => {}}
+                    />
+                  ) : configuredKind === "plugins" ? (
+                    <SessionPluginsModal
+                      backend={backend}
+                      sessionId={SESSION_ID}
+                      visible
+                      onRequestClose={() => {}}
+                    />
+                  ) : (
+                    <SessionSettingsModal
+                      backend={backend}
+                      cacheKey={`website-visual-${
+                        configuredTheme === "dark" ? "dark" : "light"
+                      }`}
+                      sessionId={SESSION_ID}
+                      visible
+                      onRequestClose={() => {}}
+                    />
                   )}
                 </View>
               </GlobalDisplayLayer>

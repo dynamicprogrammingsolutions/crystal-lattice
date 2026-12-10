@@ -31,6 +31,18 @@ Depends On:
 - `tasks/20260821-modular-bridge-access-platform/080-authentik-client-identity-and-account-linking-contracts.md`
 - `tasks/20260821-modular-bridge-access-platform/140-hosted-access-grant-enforcement.md`
 
+## Revised ownership boundary — November 12, 2026
+
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+owns initial terminal/server Authentik login, private credential refresh,
+authenticated active registration, and desktop-triggered server login. It does
+not depend on this task.
+
+This task retains durable server claims, explicit ownership persistence,
+unclaim/transfer/replacement rules, dedicated role-scoped server credentials,
+and account-deletion/transfer recovery. It should credit reusable login and
+bridge registration foundations from 175 after evidence exists.
+
 ## Required reading
 
 - `application/python/agent_terminal_app/bridge_client.py`
@@ -42,10 +54,11 @@ Depends On:
 
 Status: Draft
 
-Add terminal login and server-claim commands, persist only revocable
-server-scoped credentials, refresh short-lived registration grants, and update
-the Python bridge client for authenticated registration over the active
-transport/control protocol.
+Build on the initial login and authenticated registration delivered by 175.
+Add durable claim/unclaim/transfer commands, persist revocable role-scoped
+server credentials distinct from the user's interactive login, refresh
+short-lived registration grants, and enforce ownership conflict/recovery over
+the active transport/control protocol.
 
 Static-token and local bridge modes continue to work without account login and
 remain part of regression verification.
@@ -64,7 +77,9 @@ remain part of regression verification.
 
 ### Task checklist
 
-- [ ] Add login/status/logout and claim/unclaim CLI operations.
+- [ ] Verify and credit login/status/logout and authenticated registration from
+  175.
+- [ ] Add claim/unclaim/transfer/replacement CLI operations.
 - [ ] Add server credential storage and refresh.
 - [ ] Authenticate bridge registration and reconnect.
 - [ ] Add ownership conflict/transfer handling.

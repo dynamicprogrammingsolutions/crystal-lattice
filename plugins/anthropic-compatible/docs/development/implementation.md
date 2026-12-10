@@ -10,8 +10,10 @@
 - `anthropic_plugins.compaction_extension.AnthropicCompactionExtension`
 - `anthropic_plugins.usage_extension.AnthropicUsageExtension`
 - `anthropic_plugins.prompt_caching_extension.AnthropicPromptCachingExtension`
+- `anthropic_plugins.web_search_extension.AnthropicWebSearchExtension`
+- `anthropic_plugins.web_fetch_extension.AnthropicWebFetchExtension`
 
-All seven extension classes plus the provider are registered by
+All extension classes plus the provider are registered by
 `agent_plugin.json`.
 
 ## Provider boundary
@@ -19,7 +21,7 @@ All seven extension classes plus the provider are registered by
 `AnthropicProvider` owns:
 
 - Anthropic SDK client construction;
-- API-key consumption;
+- mutually exclusive API-key or private runtime OAuth bearer consumption;
 - model discovery;
 - ordinary and streaming transport;
 - generic ordered content-block accumulation;
@@ -28,6 +30,16 @@ All seven extension classes plus the provider are registered by
 - request cancellation;
 - provider-owned SDK retry configuration;
 - safe generic request failures.
+
+`AnthropicOAuthFeature` in `anthropic-auth-app` owns credential-path matching,
+mode selection, validation, preflight refresh, and the private refresh
+adapter. `AnthropicProvider` consumes the resulting private runtime object,
+performs one pre-output 401 refresh/rebuild/retry, and never persists it.
+
+Effective OAuth mode additionally owns the compatibility mechanics that must
+be applied at the provider boundary: Claude Code identity headers, required
+OAuth betas, the fixed identity system block, and known-tool canonicalization.
+Those mechanics are absent from API-key and compatible-endpoint requests.
 
 The provider's content-block reducer preserves text, thinking,
 redacted-thinking, tool-use, and unknown block data. Preserving native data
@@ -65,6 +77,13 @@ iteration usage as authoritative and exposes separate compaction token classes.
 enabled/TTL UI, and capability gating. Cache usage remains in
 `AnthropicUsageExtension`.
 
+`AnthropicWebSearchExtension` and `AnthropicWebFetchExtension` own optional
+server-web capabilities, distinct configuration/UI, basic versioned
+descriptors, bounded events/citations/sources/usage metadata, and
+client/server labeling. Shared pure helpers pair native result blocks and
+enforce public metadata bounds. Complete native server-tool blocks remain
+provider history and never become executable core `tool_calls`.
+
 Extensions use shared provider state but keep feature state under namespaced
 keys:
 
@@ -72,6 +91,8 @@ keys:
 anthropic_runtime
 anthropic_tools
 anthropic_usage
+anthropic_server_web_search
+anthropic_server_web_fetch
 ```
 
 ## Streaming sequence
@@ -106,6 +127,10 @@ anthropic_usage
   iteration usage.
 - `test_anthropic_compaction_api_integration.py`: slow official streaming
   compaction, persistence, replay, and follow-up continuation.
+- `test_server_web_tools_unit.py`: request matrices, validation, stream
+  reduction, projection, bounds, and auth independence.
+- `test_server_web_tools_application_integration.py`: real descriptor loading,
+  local HTTP transport, application events, persistence, reload, and replay.
 
 The deterministic tests define exact behavior. Ollama tests prove real
 compatible transport. Hosted tests cover only official API behavior that the

@@ -9,6 +9,8 @@ defmodule Bridge.Application do
       Bridge.HttpTransferSupervisor,
       {Cluster.Supervisor,
        [Application.get_env(:libcluster, :topologies), [name: Bridge.ClusterSupervisor]]},
+      Bridge.AccessPolicy,
+      Bridge.OIDCVerifier,
       Bridge.ServerRegistry,
       Bridge.PairingManager,
       Bridge.PersistentPairingManager,

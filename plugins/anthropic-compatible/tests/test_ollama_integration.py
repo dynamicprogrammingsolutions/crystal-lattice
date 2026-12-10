@@ -20,6 +20,8 @@ from anthropic_plugins import (
     AnthropicReasoningExtension,
     AnthropicToolsExtension,
     AnthropicUsageExtension,
+    AnthropicWebFetchExtension,
+    AnthropicWebSearchExtension,
 )
 
 
@@ -66,8 +68,11 @@ def test_ollama_model_discovery_includes_configured_model() -> None:
 
 @pytest.mark.integration
 @pytest.mark.ollama
-def test_ollama_omits_native_context_management_extensions() -> None:
-    config = _config()
+def test_ollama_omits_unsupported_optional_anthropic_extensions() -> None:
+    config = _config(
+        request_options={"thinking": {"type": "disabled"}},
+        max_tokens=32,
+    )
     _require_ollama(config)
     provider = AnthropicProvider()
     models = provider.get_models(config)
@@ -81,8 +86,21 @@ def test_ollama_omits_native_context_management_extensions() -> None:
 
     assert "supports_anthropic_compaction" not in tags
     assert "supports_anthropic_context_editing" not in tags
+    assert "supports_anthropic_server_web_search" not in tags
+    assert "supports_anthropic_server_web_fetch" not in tags
     assert "enable_anthropic_compaction" not in ui_keys
     assert "anthropic_thinking_retention" not in ui_keys
+    assert "enable_anthropic_server_web_search" not in ui_keys
+    assert "enable_anthropic_server_web_fetch" not in ui_keys
+
+    session = core.add_message(
+        core.create_session(),
+        "user",
+        "Reply with exactly: no server tools",
+        config=config,
+    )
+    _session, finals = core.send_request(session, config)
+    assert finals[-1]["content"].strip()
 
 
 def _core(*, tool: type | None = None) -> AgentCore:
@@ -96,6 +114,8 @@ def _core(*, tool: type | None = None) -> AgentCore:
             AnthropicContextEditingExtension,
             AnthropicCompactionExtension,
             AnthropicUsageExtension,
+            AnthropicWebSearchExtension,
+            AnthropicWebFetchExtension,
         ],
     )
     if tool is not None:

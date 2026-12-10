@@ -37,8 +37,11 @@ import {
   useHumanTimeTelemetry,
   type HumanTimeDiagnosticUploadStatus,
 } from '../humanTimeTelemetry/HumanTimeTelemetryProvider';
+import { AccountSettings } from '../bridgeAuth/AccountSettings';
+import type { MobileBridgeAccount } from '../bridgeAuth/useBridgeAccount';
 
 interface GlobalSettingsModalProps {
+  account?: MobileBridgeAccount;
   visible: boolean;
   onRequestClose: () => void;
   onEmbeddedSettingsChanged?: (configuration: EmbeddedRuntimePublicConfiguration) => void;
@@ -145,6 +148,7 @@ function entryDurationLabel(from: string, to: string): string {
 }
 
 const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
+  account,
   visible,
   onRequestClose,
   onEmbeddedSettingsChanged,
@@ -246,6 +250,7 @@ const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
         />
       }
     >
+      {account ? <AccountSettings account={account} /> : null}
       {isEmbeddedPythonRuntimeAvailable() ? (
         <EmbeddedReviewerSettings
           visible={visible}

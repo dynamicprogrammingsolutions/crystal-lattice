@@ -194,5 +194,5 @@ The accompanying pytest file no longer contacts the provider. It only guards
 that the default scenario and convenient command parser exist:
 
 ```bash
-pytest plugins/mcp-shared/tests/test_mcp_oauth_manual_integration.py -q
+pytest plugins/mcp-shared/tests/test_mcp_oauth_manual.py -q
 ```

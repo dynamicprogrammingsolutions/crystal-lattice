@@ -21,9 +21,6 @@
   "tool_result_message": {
     "content": [
       {
-        "cache_control": {
-          "type": "ephemeral"
-        },
         "content": "File created successfully at: <WORKSPACE>/note.txt",
         "tool_use_id": "<TOOL_CALL_ID>",
         "type": "tool_result"

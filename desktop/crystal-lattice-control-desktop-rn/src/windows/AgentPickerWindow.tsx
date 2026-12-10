@@ -57,6 +57,7 @@ export interface AgentPickerWindowProps {
   title?: string;
   primaryButtonLabel?: string;
   initialAgentId?: string;
+  compactPluginPreview?: boolean;
 }
 
 function humanizePluginLabel(plugin: AgentPluginEntry): string {
@@ -98,9 +99,13 @@ function AgentPickerWindowInner({
   title,
   primaryButtonLabel,
   initialAgentId,
+  compactPluginPreview = false,
 }: AgentPickerWindowProps): React.JSX.Element {
   const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(
+    () => createStyles(theme, compactPluginPreview),
+    [compactPluginPreview, theme],
+  );
   const active = useActiveAgentPickerWindow();
   const backend =
     backendProp ??
@@ -138,14 +143,14 @@ function AgentPickerWindowInner({
     plugins: [],
   });
   const [retryRevision, setRetryRevision] = useState(0);
-  const [expandedKinds, setExpandedKinds] = useState<Record<PluginKind, boolean>>(
-    {
-      providers: false,
-      extensions: false,
-      features: false,
-      tools: true,
-    },
-  );
+  const [expandedKinds, setExpandedKinds] = useState<
+    Record<PluginKind, boolean>
+  >({
+    providers: false,
+    extensions: false,
+    features: false,
+    tools: true,
+  });
 
   const controller = useMemo(
     () => new AgentsController({ backend, cacheKey: connectionId }),
@@ -228,8 +233,8 @@ function AgentPickerWindowInner({
           {title
             ? title
             : mode === 'switchSessionAgent'
-              ? 'Switch Agent'
-              : 'New Session'}
+            ? 'Switch Agent'
+            : 'New Session'}
         </Text>
         <Text style={styles.subtitle} numberOfLines={1}>
           {connectionName
@@ -284,10 +289,7 @@ function AgentPickerWindowInner({
                       {descriptor.title}
                     </Text>
                     {descriptor.description ? (
-                      <Text
-                        style={styles.rowDescription}
-                        numberOfLines={2}
-                      >
+                      <Text style={styles.rowDescription} numberOfLines={2}>
                         {descriptor.description}
                       </Text>
                     ) : null}
@@ -311,7 +313,9 @@ function AgentPickerWindowInner({
                   : 'Agent defaults'}
               </Text>
               <Text style={styles.detailsTitle} numberOfLines={1}>
-                {selectedDescriptor?.title ?? selectedAgentId ?? 'Select an agent'}
+                {selectedDescriptor?.title ??
+                  selectedAgentId ??
+                  'Select an agent'}
               </Text>
               {selectedDescriptor?.description ? (
                 <Text style={styles.detailsDescription} numberOfLines={2}>
@@ -404,8 +408,8 @@ function AgentPickerWindowInner({
                               const status = !plugin.enabled
                                 ? 'Disabled'
                                 : !plugin.active
-                                  ? 'Inactive'
-                                  : 'Default';
+                                ? 'Inactive'
+                                : 'Default';
                               return (
                                 <View
                                   key={`${kind}:${plugin.id}:${
@@ -489,8 +493,8 @@ function AgentPickerWindowInner({
             {primaryButtonLabel
               ? primaryButtonLabel
               : mode === 'switchSessionAgent'
-                ? 'Switch'
-                : 'Create'}
+              ? 'Switch'
+              : 'Create'}
           </Text>
         </Pressable>
       </View>
@@ -498,7 +502,10 @@ function AgentPickerWindowInner({
   );
 }
 
-function createStyles(theme: ReturnType<typeof useTheme>) {
+function createStyles(
+  theme: ReturnType<typeof useTheme>,
+  compactPluginPreview: boolean,
+) {
   const borderWidth = 1;
 
   return StyleSheet.create({
@@ -586,7 +593,7 @@ function createStyles(theme: ReturnType<typeof useTheme>) {
     },
     detailsHeader: {
       paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingVertical: compactPluginPreview ? 8 : 12,
       gap: 3,
       borderBottomWidth: borderWidth,
       borderBottomColor: theme.border,
@@ -645,8 +652,8 @@ function createStyles(theme: ReturnType<typeof useTheme>) {
       flex: 1,
     },
     pluginListContent: {
-      padding: 12,
-      gap: 8,
+      padding: compactPluginPreview ? 8 : 12,
+      gap: compactPluginPreview ? 4 : 8,
     },
     pluginSection: {
       borderWidth,
@@ -657,7 +664,7 @@ function createStyles(theme: ReturnType<typeof useTheme>) {
     pluginSectionHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      minHeight: 36,
+      minHeight: compactPluginPreview ? 28 : 36,
       paddingHorizontal: 10,
       backgroundColor: theme.surfaceAlt,
     },
@@ -679,14 +686,14 @@ function createStyles(theme: ReturnType<typeof useTheme>) {
     },
     pluginRows: {
       paddingHorizontal: 10,
-      paddingVertical: 4,
+      paddingVertical: compactPluginPreview ? 2 : 4,
     },
     pluginRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
-      paddingVertical: 7,
+      paddingVertical: compactPluginPreview ? 4 : 7,
       borderBottomWidth: borderWidth,
       borderBottomColor: theme.border,
     },

@@ -118,8 +118,10 @@ Placeholders in imported text:
 
 ## Companion maintenance for a model update
 
-A new or changed model needs more than instruction assets. Do each of the
-following in the same change:
+A new or changed model needs more than instruction assets. The full runbook,
+including the order of steps and what to document at each one, lives in
+[Model update](../../../../plugins/openai_responses/docs/development/model-update.md).
+In summary, do each of the following in the same change:
 
 ### Model catalog snapshot
 
@@ -127,23 +129,23 @@ Refresh the checked-in Codex models snapshot used for ChatGPT-mode model
 discovery:
 
 ```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_models.py
+python plugins/openai_responses/scripts/refresh_openai_responses_models.py
 ```
 
 The snapshot replaces its previous content, so retired upstream models drop
 out and new models appear. See
 [Model discovery](../../../../plugins/openai_responses/docs/development/model-discovery.md).
 
-Reasoning-effort gating in
-`openai_responses_reasoning_extension.py` uses per-family model patterns; add
-a pattern for a new model family so its real effort set is offered.
+Verify that the catalog snapshot preserves the model's reasoning-effort and
+verbosity metadata. Both auth modes use this metadata rather than new
+model-name patterns.
 
 ### Pricing snapshot
 
 Refresh the checked-in pricing snapshot from the official pricing pages:
 
 ```bash
-python plugins/openai_responses/benchmark/refresh_openai_responses_pricing.py
+python plugins/openai_responses/scripts/refresh_openai_responses_pricing.py
 ```
 
 The refresh merges page entries into the snapshot. The pricing pages label
@@ -165,5 +167,5 @@ auth). See
   personality fallback, content distinctions, older-model regressions) under
   `application/python/tests/`.
 - Prove end-to-end delivery with a real-API test (compiled instructions reach
-  the request) and, for ChatGPT auth, a `manual_integration` test using the
+  the request) and, for ChatGPT auth, a `saved_credentials` test using the
   saved-login recording provider.

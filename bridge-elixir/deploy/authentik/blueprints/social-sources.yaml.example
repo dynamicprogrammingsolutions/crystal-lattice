@@ -1,0 +1,38 @@
+# Provider-owner checkpoint template.
+#
+# Supply every environment variable below to the Authentik server and worker,
+# review the callback URLs shown by Authentik, then rename this file to end in
+# `.yaml` so the blueprint watcher applies it.
+version: 1
+metadata:
+  name: Crystal Bridge Apple and Google login sources
+entries:
+  - model: authentik_sources_oauth.oauthsource
+    identifiers:
+      slug: crystal-bridge-google
+    attrs:
+      name: Continue with Google
+      provider_type: google
+      consumer_key: !Env [BRIDGE_GOOGLE_CLIENT_ID, null]
+      consumer_secret: !Env [BRIDGE_GOOGLE_CLIENT_SECRET, null]
+      authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+      enrollment_flow: !Find [authentik_flows.flow, [slug, default-source-enrollment]]
+      promoted: true
+      enabled: true
+
+  - model: authentik_sources_oauth.oauthsource
+    identifiers:
+      slug: crystal-bridge-apple
+    attrs:
+      name: Continue with Apple
+      provider_type: apple
+      consumer_key: !Format
+        - "%s;%s;%s"
+        - !Env [BRIDGE_APPLE_SERVICES_ID, null]
+        - !Env [BRIDGE_APPLE_TEAM_ID, null]
+        - !Env [BRIDGE_APPLE_KEY_ID, null]
+      consumer_secret: !Env [BRIDGE_APPLE_PRIVATE_KEY, null]
+      authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+      enrollment_flow: !Find [authentik_flows.flow, [slug, default-source-enrollment]]
+      promoted: true
+      enabled: true

@@ -19,6 +19,7 @@ import { MobileHomeHarness } from "./src/testing/MobileHomeHarness";
 import { MobileWebsiteVisualHarness } from "./src/testing/MobileWebsiteVisualHarness";
 import { MobileRichSessionUiHarness } from "./src/testing/MobileRichSessionUiHarness";
 import { MobileChatOperationsHarness } from "./src/testing/MobileChatOperationsHarness";
+import { MobileBrowserAuthNativeHarness } from "./src/testing/MobileBrowserAuthNativeHarness";
 import { EmbeddedPythonRuntimeDiagnosticsScreen } from "./src/embeddedRuntime/EmbeddedPythonRuntimeDiagnosticsScreen";
 import { EmbeddedPythonWebFetchDiagnosticsScreen } from "./src/embeddedRuntime/EmbeddedPythonWebFetchDiagnosticsScreen";
 import { EmbeddedProviderMatrixDiagnosticsScreen } from "./src/embeddedRuntime/EmbeddedProviderMatrixDiagnosticsScreen";
@@ -48,6 +49,8 @@ const RootComponent = (props) => {
     Component = MobileConnectionsSettingsHarness;
   } else if (props?.clcActionFormsHarness === "1") {
     Component = MobileActionFormsHarness;
+  } else if (props?.clcBrowserAuthHarness === "1") {
+    Component = MobileBrowserAuthNativeHarness;
   } else if (props?.clcHomeHarness === "1") {
     Component = MobileHomeHarness;
   } else if (props?.clcRichSessionUiHarness === "1") {
@@ -65,6 +68,10 @@ const MobileSessionListLargestPresetHarness = () =>
 
 AppRegistry.registerComponent(appName, () => RootComponent);
 AppRegistry.registerComponent("MobileChatOperationsHarness", () => MobileChatOperationsHarness);
+AppRegistry.registerComponent(
+  "MobileBrowserAuthNativeHarness",
+  () => MobileBrowserAuthNativeHarness
+);
 AppRegistry.registerComponent(
   "MobileTranscriptScrollHarness",
   () => MobileTranscriptScrollHarness

@@ -3,7 +3,7 @@ export type { AgentDescriptor } from "./types/agents";
 export type { AgentPluginEntry } from "./types/agentPlugins";
 export { normalizeAgentPluginEntries } from "./types/agentPlugins";
 
-export { buildDisplayFollowupActionElement } from './plugins/displayFollowupAction';
+export { buildDisplayFollowupActionElement } from "./plugins/displayFollowupAction";
 
 export type {
   SessionSummary,
@@ -62,6 +62,7 @@ export type {
   ActionDisplayOpenUrlAction,
   ActionDisplayCopyTextAction,
   ActionDisplayRunActionAction,
+  ActionDisplayInvokeUiElementAction,
   ActionDisplayDismissAction,
   ActionDisplayDownloadAttachmentAssetAction,
   ActionDisplayFollowupAction,
@@ -119,7 +120,10 @@ export type {
 
 export { FetchTransport } from "./transport/fetchTransport";
 export { BridgeTransport } from "./transport/bridgeTransport";
-export { createBridgeConnectionTransport } from "./transport/bridgeConnectionTransport";
+export {
+  bridgeAuthenticationProfileId,
+  createBridgeConnectionTransport,
+} from "./transport/bridgeConnectionTransport";
 export {
   normalizeBridgeAddress,
   deriveBridgeWebSocketUrl,
@@ -127,9 +131,14 @@ export {
 export type {
   BridgeConnectionTransport,
   BridgeConnectionTransportOptions,
+  BridgeAccessTokenProvider,
+  BridgeAuthenticationDescriptor,
+  BridgeAuthenticationMode,
+  BridgePairingMode,
   BridgeTransportMode,
 } from "./transport/bridgeConnectionTransport";
 export {
+  discoverBridgeAuthentication,
   HttpBridgeTransport,
   deriveBridgeHttpBaseUrl,
 } from "./transport/httpBridgeTransport";
@@ -257,6 +266,42 @@ export {
 } from "./plugins/applicationActionsInvalidation";
 export type { ParsedActionDeepLink } from "./plugins/actionDeepLinks";
 export { parseActionDeepLink } from "./plugins/actionDeepLinks";
+export { createActionDeepLinkHandler } from "./plugins/actionDeepLinkRouting";
+export type {
+  ActionDeepLinkHandlerOptions,
+  ActionDeepLinkRoutingResult,
+} from "./plugins/actionDeepLinkRouting";
+export type {
+  SessionBrowserAuthActionBinding,
+  SessionBrowserAuthAttemptBinding,
+  SessionBrowserAuthCallbackBinding,
+  SessionBrowserAuthDiagnostic,
+  SessionBrowserAuthElement,
+  SessionBrowserAuthForeground,
+  SessionBrowserAuthLoopbackReceiver,
+  SessionBrowserAuthNormalizationOptions,
+  SessionBrowserAuthNormalizationResult,
+  SessionBrowserAuthPresentation,
+  SessionBrowserAuthStartBinding,
+} from "./plugins/sessionBrowserAuth";
+export {
+  normalizeSessionBrowserAuthElements,
+  resolveInvokedSessionBrowserAuthElement,
+} from "./plugins/sessionBrowserAuth";
+export type {
+  PreparedSessionBrowserAuthReceiver,
+  SessionBrowserAuthControllerOptions,
+  SessionBrowserAuthFlowSnapshot,
+  SessionBrowserAuthFlowStatus,
+  SessionBrowserAuthNativeAdapter,
+  SessionBrowserAuthNativeAvailability,
+  SessionBrowserAuthNativeEvent,
+  StartSessionBrowserAuthOptions,
+} from "./plugins/sessionBrowserAuthController";
+export {
+  SessionBrowserAuthController,
+  UnavailableSessionBrowserAuthNativeAdapter,
+} from "./plugins/sessionBrowserAuthController";
 export type {
   ActionDisplayHost,
   ActionDisplaySurface,

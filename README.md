@@ -219,6 +219,8 @@ smoke-test flows.
 
 ### Bridge
 
+For an invited-user deployment, set the OIDC issuer, audience, client ID and pairing policy before running `up.sh`. Without access settings the bridge accepts unrestricted server registration. See the [bridge access examples](bridge-elixir/deploy/aws-ec2/README.md#choose-who-may-connect).
+
 Deploy only the external bridge:
 
 ```bash
@@ -582,7 +584,7 @@ python scripts/generate_examples_md.py
 ## Status And Version
 
 - Core package: `agent-core` 0.3.0
-- Terminal CLI package: `crystal-lattice-cli` 0.2.1 (`crystal-lattice` command)
+- Terminal CLI package: `crystal-lattice-cli` 0.2.4 (`crystal-lattice` command)
 
 See `core/python/pyproject.toml`, `application/python/pyproject.toml`, and the
 source files for the most up-to-date behavior.

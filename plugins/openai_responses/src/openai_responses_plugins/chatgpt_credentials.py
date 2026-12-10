@@ -115,6 +115,24 @@ def write_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
             tmp_path.unlink(missing_ok=True)
 
 
+def invalidate_chatgpt_credentials(
+    path: Path,
+    *,
+    reason: str = "permanent_refresh_failure",
+) -> None:
+    """Replace unusable credentials with a secret-free invalidation marker."""
+
+    write_json_atomic(
+        path,
+        {
+            "provider": "chatgpt",
+            "credential_type": "oauth",
+            "invalidated_at": isoformat_utc(datetime.now(timezone.utc)),
+            "invalid_reason": reason,
+        },
+    )
+
+
 def credentials_are_valid(credentials: Dict[str, Any]) -> bool:
     token = credentials.get("access_token")
     if not isinstance(token, str) or not token.strip():
@@ -305,6 +323,7 @@ __all__ = [
     "credentials_from_token_response",
     "credentials_have_access_token",
     "isoformat_utc",
+    "invalidate_chatgpt_credentials",
     "jwt_claims",
     "load_credentials",
     "normalized_token_type",

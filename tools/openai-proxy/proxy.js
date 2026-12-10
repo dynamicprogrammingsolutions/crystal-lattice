@@ -1,6 +1,9 @@
 const express = require("express");
 const axios = require("axios");
 const crypto = require("crypto");
+const fs = require("fs");
+const http = require("http");
+const https = require("https");
 const { parseProxyArgs, usageText } = require("./proxy_args");
 const { loadProxyConfiguration } = require("./proxy_config");
 const {
@@ -417,6 +420,14 @@ async function proxyHandler(req, res) {
 
     const response = await axios(axiosConfig);
 
+    if (isStreaming) {
+      // Streaming responses have no "=== Response ===" block: show what the
+      // server answered (routing cookies, request ids) before the chunks.
+      console.log("\n=== Streaming response ===");
+      console.log("Status:", response.status);
+      console.log("Headers:", JSON.stringify(response.headers, null, 2));
+    }
+
     // Forward response headers
     const responseHeaders = { ...response.headers };
     delete responseHeaders["transfer-encoding"];
@@ -508,9 +519,32 @@ app.use((req, res) => {
   });
 });
 
+// Serve HTTPS when a certificate pair is configured: clients that only accept
+// an HTTPS origin (for example Codex with chatgpt_base_url) can then be
+// inspected; the client has to trust the certificate
+// (CODEX_CA_CERTIFICATE=/path/to/cert.pem for Codex).
+function createServer() {
+  if (!configuration.tlsCert) {
+    return http.createServer(app);
+  }
+  let cert;
+  let key;
+  try {
+    cert = fs.readFileSync(configuration.tlsCert);
+    key = fs.readFileSync(configuration.tlsKey);
+  } catch (error) {
+    throw new Error(`Cannot read the TLS certificate pair: ${error.message}`);
+  }
+  return https.createServer({ cert, key }, app);
+}
+
 // Start server
-app.listen(PORT, HOST, () => {
-  console.log(`Proxy Server running on ${HOST}:${PORT}`);
+const SCHEME = configuration.tlsCert ? "https" : "http";
+createServer().listen(PORT, HOST, () => {
+  console.log(`Proxy Server running on ${SCHEME}://${HOST}:${PORT}`);
+  if (configuration.tlsCert) {
+    console.log(`TLS:              ${configuration.tlsCert}`);
+  }
   console.log(`Target endpoint: ${cleanEndpoint}`);
   console.log(`Base path:       ${BASE_PATH}`);
   console.log(`Header logging:  ${HIDE_HEADERS ? "hidden" : "enabled"}`);
@@ -530,8 +564,8 @@ app.listen(PORT, HOST, () => {
     `Budget:          ${configuration.budget ? `$${configuration.budget.limitUsd} / ${configuration.budget.cooldownSeconds}s` : "disabled"}`,
   );
   console.log(`Response delay:  ${RESPONSE_DELAY_MS} ms`);
-  console.log(`Proxy pattern:   http://localhost:${PORT}${BASE_PATH}/*`);
-  console.log(`Health check:    http://localhost:${PORT}/health`);
+  console.log(`Proxy pattern:   ${SCHEME}://localhost:${PORT}${BASE_PATH}/*`);
+  console.log(`Health check:    ${SCHEME}://localhost:${PORT}/health`);
   console.log("\nExample endpoints:");
   if (BASE_PATH === "/v1") {
     console.log(`  - POST   ${BASE_PATH}/messages          (Anthropic)`);

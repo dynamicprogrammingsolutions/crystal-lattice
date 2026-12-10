@@ -157,9 +157,12 @@ def test_openai_responses_get_models_real_api(ensure_openai_api_key: str) -> Non
 @pytest.mark.integration
 @pytest.mark.openai
 @pytest.mark.provider_integration
-def test_openai_responses_get_models_includes_gpt_5_6_family_real_api(
+def test_openai_responses_get_models_includes_current_flagship_real_api(
     ensure_openai_api_key: str,
 ) -> None:
+    """The API-key model list must include the current flagship model, derived
+    from the checked-in Codex snapshot's highest-versioned gpt-X.Y-sol entry,
+    so the test survives model releases without hardcoded family edits."""
     provider = OpenAIResponsesProvider()
     config = {
         "api_key": ensure_openai_api_key,
@@ -174,11 +177,12 @@ def test_openai_responses_get_models_includes_gpt_5_6_family_real_api(
     model_ids = {
         model["id"] for model in models if isinstance(model, dict) and model.get("id")
     }
-    expected = {"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"}
-    missing = expected - model_ids
+    from default_test_model import default_chatgpt_test_model
+
+    flagship = default_chatgpt_test_model()
     assert (
-        not missing
-    ), f"expected GPT-5.6 family IDs missing from API model list: {sorted(missing)}"
+        flagship in model_ids
+    ), f"current snapshot flagship {flagship} missing from API model list"
 
 
 @pytest.mark.integration

@@ -899,4 +899,3 @@ class TestPublicCoreExecution:
         poll_content = poll_messages[0]["content"]
         assert "Process exited with code 0" in poll_content
         assert "core-e2e-output" in poll_content
-

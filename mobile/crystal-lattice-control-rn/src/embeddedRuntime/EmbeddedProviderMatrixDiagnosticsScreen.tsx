@@ -83,7 +83,7 @@ export function EmbeddedProviderMatrixDiagnosticsScreen({
       ) {
         capabilities.push("flex");
       }
-      if (schema.some((element: any) => element?.key === "enable_fast_mode")) {
+      if (schema.some((element: any) => element?.key === "fast_mode_tier")) {
         capabilities.push("fast");
       }
       return capabilities;

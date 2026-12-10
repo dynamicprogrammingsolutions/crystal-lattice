@@ -43,6 +43,42 @@ defmodule Bridge.ServerRegistry do
     |> Enum.map(fn {_id, info} -> info end)
   end
 
+  def list_servers(%Bridge.Identity{} = identity) do
+    list_servers()
+    |> Enum.filter(fn server ->
+      case Map.get(server, :identity) do
+        %Bridge.Identity{} = server_identity ->
+          Bridge.Identity.same_account?(identity, server_identity)
+
+        nil ->
+          not Bridge.Identity.account_bound?(identity)
+      end
+    end)
+  end
+
+  def authorize_server(server_id, %Bridge.Identity{} = identity) do
+    with {:ok, server} <- get_server(server_id),
+         %Bridge.Identity{} = server_identity <- Map.get(server, :identity),
+         true <- Bridge.Identity.same_account?(identity, server_identity) do
+      {:ok, server}
+    else
+      {:error, :not_found} ->
+        {:error, :server_not_found}
+
+      nil ->
+        if(Bridge.Identity.account_bound?(identity),
+          do: {:error, :account_mismatch},
+          else: get_server(server_id)
+        )
+
+      false ->
+        {:error, :account_mismatch}
+
+      _ ->
+        {:error, :account_mismatch}
+    end
+  end
+
   def count_servers do
     :ets.info(@table_name, :size)
   end

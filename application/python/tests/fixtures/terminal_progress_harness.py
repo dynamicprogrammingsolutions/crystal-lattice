@@ -25,6 +25,7 @@ class TerminalProgressHarnessApplication:
         self._event_path = event_path
         self._event_offset = 0
         self._session_id = "terminal-progress-harness"
+        self._active_request_id: str | None = None
         self.agent_app = _HarnessAgentApplication()
 
     @property
@@ -42,6 +43,15 @@ class TerminalProgressHarnessApplication:
     ) -> SimpleNamespace:
         _ = agent_id, persist
         return SimpleNamespace(session_id=self._session_id)
+
+    def reload_active_session(self) -> SimpleNamespace:
+        # The harness keeps no stored session, so there is nothing to adopt.
+        return SimpleNamespace(session_id=self._session_id)
+
+    def active_request_id(self) -> str | None:
+        # The scripted request is "running" from its start event to its end
+        # event, as the application would report it.
+        return self._active_request_id
 
     def current_agent_id(self) -> str:
         return "default"
@@ -69,6 +79,14 @@ class TerminalProgressHarnessApplication:
             value = json.loads(line)
             if isinstance(value, dict):
                 events.append(value)
+                event_type = value.get("type")
+                if event_type == "request_started":
+                    request_id = value.get("request_id")
+                    self._active_request_id = (
+                        request_id if isinstance(request_id, str) else None
+                    )
+                elif event_type in {"request_completed", "request_cancelled"}:
+                    self._active_request_id = None
         return events
 
 

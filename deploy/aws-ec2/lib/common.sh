@@ -25,6 +25,8 @@ COOKIE_VALUE="${COOKIE:-}"
 CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE="${CLOUD_ORCHESTRATOR_CONTROL_TOKEN:-}"
 CLOUD_ORCHESTRATOR_TOKEN_SECRET_VALUE="${CLOUD_ORCHESTRATOR_TOKEN_SECRET:-}"
 
+source "$SCRIPT_DIR/../../bridge-elixir/deploy/aws-access.sh"
+
 usage_common() {
   cat <<'USAGE'
 Common options:
@@ -97,30 +99,24 @@ load_state() {
 save_state() {
   local file
   file="$(state_file)"
-  cat >"$file" <<EOF_STATE
-STACK_NAME='$STACK_NAME'
-PROFILE='$PROFILE'
-REGION='$REGION'
-INSTANCE_TYPE='$INSTANCE_TYPE'
-KEY_NAME='$KEY_NAME'
-IMAGE_TAG='$IMAGE_TAG'
-DOCKER_PLATFORM='$DOCKER_PLATFORM'
-CPU_ARCHITECTURE='$CPU_ARCHITECTURE'
-BUILD_METHOD='$BUILD_METHOD'
-BRIDGE_IMAGE_URI='${BRIDGE_IMAGE_URI:-}'
-ORCHESTRATOR_IMAGE_URI='${ORCHESTRATOR_IMAGE_URI:-}'
-RUNTIME_IMAGE_URI='${RUNTIME_IMAGE_URI:-}'
-BRIDGE_TOKEN_SECRET_VALUE='${BRIDGE_TOKEN_SECRET_VALUE:-}'
-COOKIE_VALUE='${COOKIE_VALUE:-}'
-CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE='${CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE:-}'
-CLOUD_ORCHESTRATOR_TOKEN_SECRET_VALUE='${CLOUD_ORCHESTRATOR_TOKEN_SECRET_VALUE:-}'
-COMBINED_BRIDGE_HTTP_URL='${COMBINED_BRIDGE_HTTP_URL:-}'
-COMBINED_BRIDGE_WEBSOCKET_URL='${COMBINED_BRIDGE_WEBSOCKET_URL:-}'
-COMBINED_ORCHESTRATOR_URL='${COMBINED_ORCHESTRATOR_URL:-}'
-COMBINED_INSTANCE_ID='${COMBINED_INSTANCE_ID:-}'
-COMBINED_BRIDGE_DISTRIBUTION_ID='${COMBINED_BRIDGE_DISTRIBUTION_ID:-}'
-COMBINED_ORCHESTRATOR_DISTRIBUTION_ID='${COMBINED_ORCHESTRATOR_DISTRIBUTION_ID:-}'
-EOF_STATE
+  local tmp key
+  tmp=$(mktemp "${file}.XXXXXX")
+  for key in STACK_NAME PROFILE REGION INSTANCE_TYPE \
+      KEY_NAME IMAGE_TAG DOCKER_PLATFORM CPU_ARCHITECTURE \
+      BUILD_METHOD BRIDGE_IMAGE_URI ORCHESTRATOR_IMAGE_URI RUNTIME_IMAGE_URI \
+      BRIDGE_TOKEN_SECRET_VALUE COOKIE_VALUE CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE CLOUD_ORCHESTRATOR_TOKEN_SECRET_VALUE \
+      COMBINED_BRIDGE_HTTP_URL COMBINED_BRIDGE_WEBSOCKET_URL COMBINED_ORCHESTRATOR_URL COMBINED_INSTANCE_ID \
+      COMBINED_BRIDGE_DISTRIBUTION_ID COMBINED_ORCHESTRATOR_DISTRIBUTION_ID; do
+    printf '%s=%q\n' "$key" "${!key-}" >>"$tmp"
+  done
+  if declare -p bridge_access_args >/dev/null 2>&1; then
+    save_bridge_access >>"$tmp"
+  elif [[ -n ${saved_auth_mode:-} ]]; then
+    for key in saved_auth_mode saved_pairing_mode saved_token_arn saved_issuer saved_client saved_audience; do
+      printf '%s=%q\n' "$key" "${!key}" >>"$tmp"
+    done
+  fi
+  mv "$tmp" "$file"
 }
 
 aws_out() {
@@ -235,8 +231,8 @@ wait_ssm_command() {
 
 print_combined_output() {
   if [ "$JSON_OUTPUT" -eq 1 ]; then
-    printf '{"bridgeHttpUrl":"%s","bridgeWebSocketUrl":"%s","cloudOrchestratorUrl":"%s","cloudOrchestratorHealthUrl":"%s","instanceId":"%s","bridgeDistributionId":"%s","cloudOrchestratorDistributionId":"%s","controlToken":"%s","stackName":"%s","region":"%s"}\n' \
-      "$COMBINED_BRIDGE_HTTP_URL" "$COMBINED_BRIDGE_WEBSOCKET_URL" "$COMBINED_ORCHESTRATOR_URL" "${COMBINED_ORCHESTRATOR_URL%/}/health" "$COMBINED_INSTANCE_ID" "$COMBINED_BRIDGE_DISTRIBUTION_ID" "$COMBINED_ORCHESTRATOR_DISTRIBUTION_ID" "$CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE" "$STACK_NAME" "$REGION"
+    printf '{"bridgeHttpUrl":"%s","bridgeWebSocketUrl":"%s","cloudOrchestratorUrl":"%s","cloudOrchestratorHealthUrl":"%s","instanceId":"%s","bridgeDistributionId":"%s","cloudOrchestratorDistributionId":"%s","stackName":"%s","region":"%s"}\n' \
+      "$COMBINED_BRIDGE_HTTP_URL" "$COMBINED_BRIDGE_WEBSOCKET_URL" "$COMBINED_ORCHESTRATOR_URL" "${COMBINED_ORCHESTRATOR_URL%/}/health" "$COMBINED_INSTANCE_ID" "$COMBINED_BRIDGE_DISTRIBUTION_ID" "$COMBINED_ORCHESTRATOR_DISTRIBUTION_ID" "$STACK_NAME" "$REGION"
   else
     echo "BridgeHttpUrl=$COMBINED_BRIDGE_HTTP_URL"
     echo "BridgeWebSocketUrl=$COMBINED_BRIDGE_WEBSOCKET_URL"
@@ -245,6 +241,5 @@ print_combined_output() {
     echo "InstanceId=$COMBINED_INSTANCE_ID"
     echo "BridgeDistributionId=$COMBINED_BRIDGE_DISTRIBUTION_ID"
     echo "CloudOrchestratorDistributionId=$COMBINED_ORCHESTRATOR_DISTRIBUTION_ID"
-    echo "ControlToken=$CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE"
   fi
 }

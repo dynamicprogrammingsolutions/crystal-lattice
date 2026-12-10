@@ -35,9 +35,17 @@ _EXPORTS = {
         "openai_responses_native_compaction_app",
         "OpenAIResponsesNativeCompactionAppPlugin",
     ),
+    "OpenAIResponsesPreviousResponseExtension": (
+        "openai_responses_previous_response_extension",
+        "OpenAIResponsesPreviousResponseExtension",
+    ),
     "OpenAIResponsesPromptCachingExtension": (
         "openai_responses_prompt_caching_extension",
         "OpenAIResponsesPromptCachingExtension",
+    ),
+    "OpenAIResponsesRequestDebugExtension": (
+        "openai_responses_request_debug_extension",
+        "OpenAIResponsesRequestDebugExtension",
     ),
     "OpenAIResponsesToolsExtension": (
         "openai_responses_tools_extension",

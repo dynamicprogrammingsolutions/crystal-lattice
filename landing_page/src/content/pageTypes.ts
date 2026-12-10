@@ -59,6 +59,21 @@ export type CodeSnippet = {
   status?: string;
 };
 
+export type FeatureMediaAsset = {
+  label?: string;
+  description?: string;
+  src?: string;
+  srcDark?: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+  placeholder?: string;
+  srcCompact?: string;
+  srcCompactDark?: string;
+  widthCompact?: number;
+  heightCompact?: number;
+};
+
 export type MediaPlaceholder = {
   kind?: string;
   status?: string;
@@ -73,6 +88,7 @@ export type MediaPlaceholder = {
   width?: number;
   height?: number;
   desktop?: string;
+  assets?: FeatureMediaAsset[];
 };
 
 export type HeroSection = SectionBase<"hero"> & {
@@ -147,12 +163,74 @@ export type FeatureShowcaseSection = SectionBase<"featureShowcase"> & {
   presentation?: "cards" | "editorial";
   reviewStatus?: string;
   items?: Array<{
+    id?: string;
+    layout?: "compact" | "full-width";
     title: string;
     description: string;
     reviewStatus?: string;
     media?: MediaPlaceholder;
   }>;
   visual?: MediaPlaceholder;
+};
+
+export type ProductWalkthroughFrame = {
+  id: string;
+  title: string;
+  caption: string;
+  image: {
+    src: string;
+    srcDark?: string;
+    srcCompact?: string;
+    srcCompactDark?: string;
+    alt: string;
+    width: number;
+    height: number;
+    widthCompact?: number;
+    heightCompact?: number;
+  };
+};
+
+export type ProductWalkthroughChapter = {
+  id: string;
+  label: string;
+  title: string;
+  role: string;
+  distinction: string;
+  frames: ProductWalkthroughFrame[];
+};
+
+export type ProductWalkthroughSection = SectionBase<"productWalkthrough"> & {
+  intro: string;
+  chapters: ProductWalkthroughChapter[];
+};
+
+export type ProductOverviewImage = {
+  id: string;
+  title: string;
+  caption: string;
+  src: string;
+  srcDark?: string;
+  srcCompact?: string;
+  srcCompactDark?: string;
+  alt: string;
+  width: number;
+  height: number;
+  widthCompact?: number;
+  heightCompact?: number;
+};
+
+export type ProductOverviewStory = {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  detail: string;
+  images: ProductOverviewImage[];
+};
+
+export type ProductOverviewSection = SectionBase<"productOverview"> & {
+  intro: string;
+  stories: ProductOverviewStory[];
 };
 
 export type GettingStartedPlatform = {
@@ -210,16 +288,16 @@ export type FeatureCodeShowcaseSection = SectionBase<"featureCodeShowcase"> & {
 
 export type ScreenshotGallerySection = SectionBase<"screenshotGallery"> & {
   body?: string[];
-  mediaAspect?: "standard" | "tall";
   gallery?: Array<{
     title: string;
     description: string;
-    src: string;
+    src?: string;
     srcDark?: string;
     alt?: string;
     width?: number;
     height?: number;
     status?: string;
+    placeholder?: string;
   }>;
 };
 
@@ -311,6 +389,8 @@ export type PageSection =
   | ActionGuideSection
   | FeatureMatrixSection
   | FeatureShowcaseSection
+  | ProductWalkthroughSection
+  | ProductOverviewSection
   | GettingStartedSection
   | FeatureCodeShowcaseSection
   | ScreenshotGallerySection

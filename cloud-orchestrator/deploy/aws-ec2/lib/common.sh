@@ -358,7 +358,11 @@ upload_source_bundle() {
   ensure_artifact_keys
   local tmp
   tmp="$(mktemp -t cloud-orchestrator-source.XXXXXX.tar.gz)"
-  create_cloud_orchestrator_source_bundle "$tmp" "$REPO_DIR"
+  git -C "$REPO_DIR" archive --format=tar.gz -o "$tmp" HEAD -- \
+    cloud-orchestrator/{Dockerfile,docker-entrypoint.sh,mix.exs,mix.lock,config,lib,transfer} \
+    application/python core/python plugins scripts/build_cloud_runtime_plugin_bundle.py \
+    scripts/build_plugin_packaging_support.py scripts/build_crystal_lattice_binary.py \
+    scripts/prepare_cloud_runtime_build_context.py
   aws_out s3 cp "$tmp" "s3://${SOURCE_BUCKET}/${SOURCE_BUNDLE_KEY}" >/dev/null
   rm -f "$tmp"
 }

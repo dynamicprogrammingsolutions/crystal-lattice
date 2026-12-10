@@ -333,7 +333,7 @@ def test_plugin_suite_scripts_run_through_repo_run():
         scripts["test:plugins:openai-responses:integration"]
         == "python scripts/repo_run.py pytest plugins/openai_responses/tests"
         ' -m "integration and not api and not slow_integration'
-        ' and not manual_integration" -q'
+        ' and not saved_credentials" -q'
     )
     assert (
         scripts["install:plugins"] == "python scripts/repo_run.py python -m pip install"

@@ -109,6 +109,13 @@ These values are lightweight current-runtime estimates, not durable request
 history. Status can be unavailable while a server is offline or does not
 support stateless status reads.
 
+## Citations and search sources
+
+Assistant messages show provider-supplied citations beneath the response.
+Each citation displays its title, URL, and available excerpt and opens in the
+default browser. The broader set of sources consulted by provider-native web
+search is available in a collapsed Sources section on the same message.
+
 ## Settings
 
 Choose `Settings…` from the application menu or press Command-comma. Settings

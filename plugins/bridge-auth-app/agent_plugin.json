@@ -1,0 +1,10 @@
+{
+  "module": "bridge_auth_app",
+  "subdirectory": ".",
+  "entries": [
+    "bridge_auth_app.BridgeAuthAppPlugin"
+  ],
+  "kinds": {
+    "bridge_auth_app.BridgeAuthAppPlugin": "application"
+  }
+}

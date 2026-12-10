@@ -104,15 +104,17 @@ and client boundaries.
 - Existing OpenRouter Claude agents remain valid and explicitly selectable.
 - Existing `claude-tools` schemas, calls, and provider-native results are
   reused rather than forked.
-- The provider accepts future OAuth credentials only through the credential
-  contract refined by the OAuth task.
+- The provider accepts saved OAuth credentials only through the private
+  runtime contract owned by `anthropic-auth-app`; tokens are never added to
+  ordinary provider config.
 - Compatible endpoint presets are ordinary application configuration rather
   than hidden provider profiles.
 
 ## Non-goals
 
 - Making direct Anthropic the default agent in the baseline.
-- Implementing OAuth login or refresh in the provider.
+- Implementing OAuth login, persistence, or refresh exchange logic in the
+  provider. The provider only invokes the plugin-owned runtime refresh adapter.
 - Silently falling back to OpenRouter or another provider.
 - Implementing server web search or web fetch in the baseline.
 - Implementing fast mode, service tiers, general native compaction/context

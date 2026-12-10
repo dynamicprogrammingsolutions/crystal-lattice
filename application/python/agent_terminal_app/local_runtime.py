@@ -532,13 +532,19 @@ class LocalAgentRuntime:
 
         core: Any | None = None
         base_config: Dict[str, Any] | None = None
+        # The run's settings also configure the core built for the session this
+        # run creates, so a setting only the request supplies (``model``) is
+        # available to the plugins from the start; they stay request-scoped.
+        run_overrides = dict(overrides) if overrides is not None else None
         if agent_id is not None:
             if persistence == "ephemeral":
                 core, base_config, session = self._application.create_session_ephemeral(
-                    agent_id
+                    agent_id, overrides=run_overrides
                 )
             else:
-                core, base_config, session = self._application.create_session(agent_id)
+                core, base_config, session = self._application.create_session(
+                    agent_id, overrides=run_overrides
+                )
             selected_agent_id = agent_id
         else:
             assert session_id is not None
@@ -589,7 +595,7 @@ class LocalAgentRuntime:
                 if multipart_content is not None
                 else None
             )
-            normalized_overrides = dict(overrides) if overrides is not None else None
+            normalized_overrides = run_overrides
             if persistence == "ephemeral":
                 assert core is not None
                 assert base_config is not None
@@ -641,6 +647,99 @@ class LocalAgentRuntime:
             final_messages=tuple(result.final_messages),
             final_message_indices=final_message_indices,
             error=error,
+        )
+
+    def resend(
+        self,
+        session_id: str,
+        *,
+        overrides: Mapping[str, Any] | None = None,
+        stream: bool = True,
+        timeout: float | None = None,
+        on_progress: ProgressCallback | None = None,
+        instructions_append: str | None = None,
+    ) -> AgentRunResult:
+        """Retry a persisted session request without appending a user message."""
+
+        self._require_open()
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        if timeout is not None and (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(float(timeout))
+            or float(timeout) <= 0
+        ):
+            raise ValueError("timeout must be a finite positive number")
+
+        overrides = self._instruction_overrides(overrides, instructions_append)
+        session = self._application.load_session_record(session_id)
+        if session is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        raw_agent_id = (
+            session.metadata.get("agent_id")
+            if isinstance(session.metadata, dict)
+            else None
+        )
+        if not isinstance(raw_agent_id, str) or not raw_agent_id:
+            raise ValueError(f"Session {session_id!r} has no configured agent identity")
+
+        active_request_id: str | None = None
+        progress_sequence = 0
+        final_message_indices: tuple[int, ...] = ()
+
+        def observe(event: Dict[str, Any]) -> None:
+            nonlocal active_request_id, final_message_indices, progress_sequence
+            request_id = event.get("request_id")
+            if isinstance(request_id, str) and request_id:
+                active_request_id = request_id
+            if event.get("type") == "final":
+                messages = [
+                    item
+                    for item in event.get("messages") or []
+                    if isinstance(item, dict)
+                ]
+                start_index = event.get("start_index")
+                if isinstance(start_index, int) and not isinstance(start_index, bool):
+                    final_message_indices = tuple(
+                        start_index + offset for offset in range(len(messages))
+                    )
+            if on_progress is None:
+                return
+            for progress in normalize_run_progress(event):
+                progress_sequence += 1
+                on_progress(replace(progress, sequence=progress_sequence))
+
+        try:
+            result = self._application.run_session_request(
+                session_id,
+                dict(overrides) if overrides is not None else None,
+                stream=stream,
+                on_event=observe,
+                timeout=timeout,
+            )
+        except KeyboardInterrupt:
+            if active_request_id is not None:
+                self._application.cancel_request(active_request_id)
+            raise
+
+        output_text = "\n".join(
+            message.get("content", "")
+            for message in result.final_messages
+            if message.get("role") == "assistant"
+            and isinstance(message.get("content"), str)
+            and message.get("content")
+        )
+        return AgentRunResult(
+            status=result.status,
+            session_id=result.session_id,
+            request_id=result.request_id,
+            agent_id=raw_agent_id,
+            persistence="persisted",
+            output_text=output_text,
+            final_messages=tuple(result.final_messages),
+            final_message_indices=final_message_indices,
+            error=self._convert_error(result.error),
         )
 
     @staticmethod

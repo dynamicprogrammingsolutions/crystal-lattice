@@ -9,6 +9,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 parse_common_args "$@"
 require_aws_tests_enabled
 load_state
+bridge_access_parameters
 ensure_secrets
 ensure_platform_defaults
 ensure_image_uri

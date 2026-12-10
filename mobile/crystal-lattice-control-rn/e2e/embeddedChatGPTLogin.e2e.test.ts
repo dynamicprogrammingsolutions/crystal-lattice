@@ -3,8 +3,7 @@
 import * as detox from "detox";
 
 const detoxExpect = detox.expect;
-const manualLoginEnabled =
-  process.env.CRYSTAL_RUN_CHATGPT_LOGIN_E2E === "1";
+const manualLoginEnabled = process.env.CRYSTAL_RUN_CHATGPT_LOGIN_E2E === "1";
 const loginStartDescribe = manualLoginEnabled ? describe.skip : describe;
 const gatedDescribe = manualLoginEnabled ? describe : describe.skip;
 
@@ -84,18 +83,20 @@ async function waitForChatGPTLogin(timeoutMs: number): Promise<void> {
       "embedded-provider-openai-chatgpt-auth-state"
     );
     lastStatus = status;
-    if (status === "ChatGPT status: authenticated") return;
+    if (status === "ChatGPT account status: authenticated") return;
     if (
-      status === "ChatGPT status: failed" ||
-      status === "ChatGPT status: expired" ||
-      status === "ChatGPT status: denied"
+      status === "ChatGPT account status: failed" ||
+      status === "ChatGPT account status: expired" ||
+      status === "ChatGPT account status: denied"
     ) {
       throw new Error(status);
     }
     await new Promise<void>((resolve) => setTimeout(resolve, 2000));
   }
   throw new Error(
-    `ChatGPT device login was not completed; last status: ${lastStatus || "unavailable"}. Approve the code shown in the simulator's ChatGPT Login card before the device-code attempt expires.`
+    `ChatGPT device login was not completed; last status: ${
+      lastStatus || "unavailable"
+    }. Approve the code shown in the simulator's ChatGPT Login card before the device-code attempt expires.`
   );
 }
 
@@ -111,22 +112,26 @@ async function openChatGPTSettings(deleteData: boolean): Promise<void> {
     .withTimeout(30000);
   await tapById("home-tab");
   await tapById("home-menu");
-  await waitFor(element(by.id("home-menu-embedded-settings"))).toBeVisible().withTimeout(30000);
-  await element(by.id("home-menu-embedded-settings")).performAccessibilityAction("activate");
-  await waitFor(element(by.id("embedded-runtime-settings")))
+  await waitFor(element(by.id("home-menu-embedded-settings")))
     .toBeVisible()
     .withTimeout(30000);
-  await settleAfterModalTransition();
-  await waitFor(element(by.id("embedded-provider-openai-chatgpt-login_start")))
+  await element(
+    by.id("home-menu-embedded-settings")
+  ).performAccessibilityAction("activate");
+  await waitFor(element(by.id("embedded-provider-openai-browser-login")))
+    .toExist()
+    .withTimeout(30000);
+  await waitFor(element(by.id("embedded-provider-openai-enabled")))
+    .toBeVisible()
+    .withTimeout(30000);
+  await waitFor(element(by.id("embedded-provider-openai-device-login")))
     .toBeVisible()
     .whileElement(by.id("embedded-runtime-settings-scroll"))
     .scroll(150, "down");
   await waitFor(element(by.id("embedded-provider-openai-auth-selected")))
     .toHaveText("Default authentication: API key")
     .withTimeout(30000);
-  await waitFor(
-    element(by.id("embedded-provider-openai-chatgpt-login_start"))
-  )
+  await waitFor(element(by.id("embedded-provider-openai-device-login")))
     .toBeVisible()
     .withTimeout(30000);
 }
@@ -134,13 +139,15 @@ async function openChatGPTSettings(deleteData: boolean): Promise<void> {
 loginStartDescribe("embedded OpenAI Responses ChatGPT login start", () => {
   it("shows a real device-login URL and code and can cancel", async () => {
     await openChatGPTSettings(true);
-    await tapById("embedded-provider-openai-chatgpt-login_start");
+    await tapById("embedded-provider-openai-device-login");
     await waitFor(
       element(by.id("action-display-action-open-chatgpt-login-link"))
     )
       .toExist()
       .withTimeout(30000);
-    await waitFor(element(by.id("action-display-action-open-chatgpt-login-link")))
+    await waitFor(
+      element(by.id("action-display-action-open-chatgpt-login-link"))
+    )
       .toBeVisible()
       .whileElement(by.id("embedded-runtime-settings-scroll"))
       .scroll(140, "down");
@@ -153,12 +160,16 @@ loginStartDescribe("embedded OpenAI Responses ChatGPT login start", () => {
       .toExist()
       .withTimeout(30000);
     await readChatGPTLoginDetails();
-    await waitFor(element(by.id("embedded-provider-openai-chatgpt-cancel_login")))
+    await waitFor(
+      element(by.id("embedded-provider-openai-chatgpt-cancel_login"))
+    )
       .toBeVisible()
       .whileElement(by.id("embedded-runtime-settings-scroll"))
       .scroll(140, "up");
     await tapById("embedded-provider-openai-chatgpt-cancel_login");
-    await waitFor(element(by.text("The background ChatGPT login attempt was canceled.")))
+    await waitFor(
+      element(by.text("The background ChatGPT login attempt was canceled."))
+    )
       .toBeVisible()
       .withTimeout(30000);
   }, 120000);
@@ -167,21 +178,24 @@ loginStartDescribe("embedded OpenAI Responses ChatGPT login start", () => {
 gatedDescribe("embedded OpenAI Responses ChatGPT login", () => {
   it("logs in from settings and completes a real tool request", async () => {
     const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) throw new Error("OPENAI_API_KEY is required to verify an API default with a ChatGPT session override.");
+    if (!apiKey)
+      throw new Error(
+        "OPENAI_API_KEY is required to verify an API default with a ChatGPT session override."
+      );
     await openChatGPTSettings(true);
     const scroll = by.id("embedded-runtime-settings-scroll");
-    await waitFor(
-      element(by.id("embedded-provider-openai-chatgpt-login_start"))
-    )
+    await waitFor(element(by.id("embedded-provider-openai-device-login")))
       .toBeVisible()
       .withTimeout(30000);
-    await tapById("embedded-provider-openai-chatgpt-login_start");
+    await tapById("embedded-provider-openai-device-login");
     await waitFor(
       element(by.id("action-display-action-open-chatgpt-login-link"))
     )
       .toExist()
       .withTimeout(30000);
-    await waitFor(element(by.id("action-display-action-open-chatgpt-login-link")))
+    await waitFor(
+      element(by.id("action-display-action-open-chatgpt-login-link"))
+    )
       .toBeVisible()
       .whileElement(scroll)
       .scroll(140, "down");
@@ -202,7 +216,9 @@ gatedDescribe("embedded OpenAI Responses ChatGPT login", () => {
       .toBeVisible()
       .whileElement(scroll)
       .scroll(150, "up");
-    await element(by.id("embedded-provider-openai-api-key")).replaceText(apiKey);
+    await element(by.id("embedded-provider-openai-api-key")).replaceText(
+      apiKey
+    );
     await element(by.id("embedded-provider-openai-api-key")).tapReturnKey();
     await waitFor(element(by.id("embedded-provider-openai-enabled")))
       .toBeVisible()

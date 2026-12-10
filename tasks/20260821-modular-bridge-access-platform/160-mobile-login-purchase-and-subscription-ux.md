@@ -35,24 +35,23 @@ Depends On:
 - `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
 - Production store/control-plane contracts supplied through the public API
 
-## Approved ownership clarification — October 7, 2026
+## Revised ownership clarification — November 12, 2026
 
-The requirement checklist remains intact. Base login/logout/account-switch
-and identity-link UI is owned by
-`tasks/20260821-modular-bridge-access-platform/080-authentik-client-identity-and-account-linking-contracts.md`.
-Credit it here only after that task supplies evidence. This task owns the
-additional purchase, restore, subscription management, paywall and associated
-account-deletion presentation. It stays pending; scope approval is not delivery.
-
-The free hosted demo is owned by
+The requirement checklist remains intact. Bridge-specific global mobile login,
+Apple/Google hosted acceptance, secure bridge credentials, and bridge-account
+switch/logout are owned by
 `tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
-and does not wait for this purchase implementation. Public commercial trial
-presentation remains gated by 230.
+and should be credited here only after evidence exists. Canonical account
+linking and provider-independent account semantics remain owned by 080.
 
-The dependency revision approved on October 7, 2026 keeps commercial E2EE and
-production-metering acceptance gated by 170 after base grant enforcement in
-140 is brought forward. The limited free demo uses its own approved HTTPS/WSS
-and allowance policy.
+This task owns purchase, restore, subscription management, paywall and
+associated account-deletion presentation. It stays pending; scope approval is
+not delivery. The invited-user release does not wait for this purchase
+implementation. Public commercial trial presentation remains gated by 230.
+
+Commercial E2EE and production-metering acceptance remains gated by 170 after
+base grant enforcement in 140. The invited-user release uses HTTPS/WSS and
+direct authenticated account isolation without a challenge/allowance policy.
 
 ## Required reading
 
@@ -65,11 +64,11 @@ and allowance policy.
 
 Status: Draft
 
-Reuse the base account/session UI and OIDC clients delivered by 080. Add
-subscription screens/services behind public interfaces and connect native
-StoreKit/Play Billing results to server verification. Keep commercial paywall
-behavior separate from the authenticated free demo and direct/self-hosted
-choices.
+Reuse bridge-specific global login from 175 and canonical account/linking
+contracts from 080. Add subscription screens/services behind public interfaces
+and connect native StoreKit/Play Billing results to server verification. Keep
+commercial paywall behavior separate from the invited-user authenticated
+release and direct/self-hosted choices.
 
 ### Implementation decisions and open questions
 
@@ -86,8 +85,9 @@ choices.
 
 ### Task checklist
 
-- [ ] Verify and credit the base account/session service and screens from 080.
-- [ ] Verify and credit Apple/Google login/linking UX from 080.
+- [ ] Verify and credit global bridge login and Apple/Google hosted UX from
+  175.
+- [ ] Verify and credit canonical account/linking behavior from 080.
 - [ ] Add StoreKit and Play Billing clients.
 - [ ] Add purchase association, verification, restore, and refresh.
 - [ ] Add subscription/paywall/status/management UI.

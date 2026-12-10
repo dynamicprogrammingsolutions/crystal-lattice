@@ -6,7 +6,7 @@ Agent Platform.
 The package currently provides:
 
 - ordinary and streaming Messages requests through the Anthropic Python SDK;
-- API-key configuration;
+- API-key and saved Anthropic subscription OAuth consumption;
 - model discovery;
 - discovered-model dropdowns, manual model IDs, and compact composer model
   selection through one searchable, validated configuration UI contract;
@@ -31,11 +31,15 @@ The package currently provides:
   `AnthropicCompactionExtension`;
 - independent thinking-retention and tool-use context editing through
   `AnthropicContextEditingExtension`;
+- opt-in Anthropic server web search and web fetch through separate
+  capability-gated extensions, with bounded citations/sources/activity
+  metadata and reusable provider-native history;
 - local Ollama compatibility for discovery, text, streaming, tools, thinking,
   usage, duration/TPS, and reasoning-effort passthrough.
 
-Image attachments, OAuth, cost estimation, and server tools are not part of
-the current implementation.
+Image attachments, cost estimation, and advanced server tools are not part of
+the current implementation. OAuth acquisition and persistence live in the
+separate `anthropic-auth-app` package.
 
 ## Installation
 
@@ -72,7 +76,9 @@ Example application configuration:
       "model": "<discovered model id>",
       "capabilities": {
         "anthropic_reasoning_controls": true,
-        "prompt_caching": true
+        "prompt_caching": true,
+        "anthropic_server_web_search": true,
+        "anthropic_server_web_fetch": true
       },
       "timeout": 300,
       "max_tokens": 4096
@@ -88,6 +94,47 @@ Example application configuration:
 
 Resolved `api_key` configuration is authoritative. Direct
 `ANTHROPIC_API_KEY` lookup is a fallback for direct Core use.
+
+## Anthropic subscription OAuth configuration
+
+Load both packages:
+
+```json
+{
+  "plugins": [
+    "path:/absolute/path/to/plugins/anthropic-compatible",
+    "path:/absolute/path/to/plugins/anthropic-auth-app"
+  ]
+}
+```
+
+OAuth-only provider:
+
+```json
+{
+  "provider": "anthropic",
+  "auth_mode": "oauth",
+  "base_url": "https://api.anthropic.com",
+  "anthropic_oauth_credentials_path": "${env:CONFIG_DIR}/auth/anthropic-oauth.json",
+  "model": "<discovered model id>"
+}
+```
+
+`auto` prefers a saved OAuth credential on the official Anthropic host and
+uses the existing API-key path only when no OAuth credential exists. Once
+OAuth owns a request, refresh or request failure does not fall through to an
+API key, compatible endpoint, or OpenRouter.
+
+OAuth is rejected for nonofficial base URLs. The auth feature preflight
+refreshes expiring credentials under the shared credential lock. The provider
+uses bearer auth, the approved Claude Code identity headers and system block,
+the two required OAuth betas, and known-tool canonicalization only in effective
+OAuth mode. One HTTP 401 may refresh and retry before any output event; no
+post-output auth retry occurs.
+
+The saved token and refresh adapter remain private runtime state. They are not
+copied into provider config, session/native history, logs, or diagnostics.
+Hosted subscription acceptance remains separately gated.
 
 ## Ollama configuration
 
@@ -136,10 +183,12 @@ explicit boolean thinking mode precedence.
 Provider-owned keys:
 
 - `provider`: `anthropic`;
-- `auth_mode`: currently `api`;
+- `auth_mode`: `api`, `oauth`, or `auto`;
 - `provider_transport`: `sdk` by default, or `requests` for fixed runtimes
   without the Anthropic SDK dependency closure;
 - `api_key`: resolved API key;
+- `anthropic_oauth_credentials_path`: optional path to the versioned OAuth
+  credential file; defaults to `${CONFIG_DIR}/auth/anthropic-oauth.json`;
 - `base_url`: API root, default `https://api.anthropic.com`;
 - `model`: selected model ID;
 - `anthropic_version`: API version header, default `2023-06-01`;
@@ -157,6 +206,20 @@ The official SDK remains the default for ordinary installations.
 The provider owns transport, native Messages history, cancellation, model
 discovery, and redacted request failures. It remains usable for plain text when
 all provider extensions are disabled.
+
+## Server web tools
+
+Official configurations can advertise optional server web search/fetch
+capabilities while leaving both tools disabled by default. The extensions use
+the supported basic direct-call descriptors, expose only upstream-supported
+controls, map bounded server activity/citations/sources into public metadata,
+and retain complete native result blocks for follow-up turns.
+
+These tools are independent from the client-executed Claude-compatible
+`WebSearch` and `WebFetch` tools. See
+[Anthropic server web tools](docs/server-web-tools.md) for configuration,
+version scope, result-size semantics, client/server selection, costs, and
+troubleshooting.
 
 ## Tools extension
 
@@ -243,6 +306,11 @@ Register the request-options feature whenever these fields are used. The
 provider reserves `messages`, `system`, and `stream`; unknown compatible
 request fields are forwarded through the SDK body escape hatch.
 
+The generic configuration UI exposes **Anthropic auth mode** for official
+Anthropic endpoints with API key, Anthropic account, and Auto choices.
+Compatible endpoints expose only API-key mode. The same declaration makes
+`auth_mode` available through terminal `/set`.
+
 ## Native context management
 
 `AnthropicCompactionExtension` owns automatic token-triggered compaction.
@@ -283,6 +351,14 @@ The extension defaults to:
 `prompt_cache_ttl` accepts `5m` or `1h`. The extension adds top-level automatic
 `cache_control` for the request only. It does not add cache markers to retained
 native history. Explicit raw `request_options.cache_control` wins.
+
+The provider also enforces Anthropic's cache-control budget on every outgoing
+request: at most four blocks may carry `cache_control`, and a top-level
+automatic `cache_control` occupies one of those slots. Block-level breakpoints
+that accumulated in retained native history (for example `tool_result` blocks
+stamped by tool plugins) are trimmed before sending: all of them when automatic
+caching is active, otherwise only the last four in prefix order (tools, system,
+then messages). Retained native history itself is never modified.
 
 ## Usage extension
 

@@ -24,6 +24,8 @@ DOCKER_PLATFORM="${BRIDGE_DOCKER_PLATFORM:-linux/amd64}"
 CPU_ARCHITECTURE="${BRIDGE_CPU_ARCHITECTURE:-X86_64}"
 BUILD_METHOD="${BRIDGE_AWS_BUILDER:-codebuild}"
 
+source "$SCRIPT_DIR/../aws-access.sh"
+
 usage_common() {
   cat <<'USAGE'
 Common options:
@@ -100,29 +102,24 @@ load_state() {
 save_state() {
   local file
   file="$(state_file)"
-  cat >"$file" <<EOF_STATE
-STACK_NAME='$STACK_NAME'
-PROFILE='$PROFILE'
-REGION='$REGION'
-BRIDGE_HTTP_URL='${BRIDGE_HTTP_URL:-}'
-BRIDGE_WEBSOCKET_URL='${BRIDGE_WEBSOCKET_URL:-}'
-BRIDGE_EC2_URL='${BRIDGE_EC2_URL:-}'
-BRIDGE_CLOUDFRONT_DOMAIN='${BRIDGE_CLOUDFRONT_DOMAIN:-}'
-BRIDGE_DISTRIBUTION_ID='${BRIDGE_DISTRIBUTION_ID:-}'
-BRIDGE_INSTANCE_ID='${BRIDGE_INSTANCE_ID:-}'
-SOURCE_BUCKET='${SOURCE_BUCKET:-}'
-SOURCE_BUNDLE_KEY='${SOURCE_BUNDLE_KEY:-}'
-BRIDGE_ECR_REPOSITORY='${BRIDGE_ECR_REPOSITORY:-}'
-IMAGE_TAG='${IMAGE_TAG:-}'
-BRIDGE_IMAGE_URI='${BRIDGE_IMAGE_URI:-}'
-BRIDGE_TOKEN_SECRET_VALUE='${BRIDGE_TOKEN_SECRET_VALUE:-}'
-COOKIE_VALUE='${COOKIE_VALUE:-}'
-DOCKER_PLATFORM='${DOCKER_PLATFORM:-}'
-CPU_ARCHITECTURE='${CPU_ARCHITECTURE:-}'
-INSTANCE_TYPE='${INSTANCE_TYPE:-}'
-BUILDER_INSTANCE_TYPE='${BUILDER_INSTANCE_TYPE:-}'
-BUILD_METHOD='${BUILD_METHOD:-}'
-EOF_STATE
+  local tmp key
+  tmp=$(mktemp "${file}.XXXXXX")
+  for key in STACK_NAME PROFILE REGION BRIDGE_HTTP_URL \
+      BRIDGE_WEBSOCKET_URL BRIDGE_EC2_URL BRIDGE_CLOUDFRONT_DOMAIN BRIDGE_DISTRIBUTION_ID \
+      BRIDGE_INSTANCE_ID SOURCE_BUCKET SOURCE_BUNDLE_KEY BRIDGE_ECR_REPOSITORY \
+      IMAGE_TAG BRIDGE_IMAGE_URI BRIDGE_TOKEN_SECRET_VALUE COOKIE_VALUE \
+      DOCKER_PLATFORM CPU_ARCHITECTURE INSTANCE_TYPE BUILDER_INSTANCE_TYPE \
+      BUILD_METHOD; do
+    printf '%s=%q\n' "$key" "${!key-}" >>"$tmp"
+  done
+  if declare -p bridge_access_args >/dev/null 2>&1; then
+    save_bridge_access >>"$tmp"
+  elif [[ -n ${saved_auth_mode:-} ]]; then
+    for key in saved_auth_mode saved_pairing_mode saved_token_arn saved_issuer saved_client saved_audience; do
+      printf '%s=%q\n' "$key" "${!key}" >>"$tmp"
+    done
+  fi
+  mv "$tmp" "$file"
 }
 
 aws_out() {
@@ -204,7 +201,7 @@ upload_source_bundle() {
   ensure_artifact_keys
   local tmp
   tmp="$(mktemp -t bridge-source.XXXXXX.tar.gz)"
-  tar --exclude '_build' --exclude 'deps' --exclude '.elixir_ls' -czf "$tmp" -C "$BRIDGE_DIR" .
+  "$BRIDGE_DIR/deploy/image-context.sh" > "$tmp"
   aws_out s3 cp "$tmp" "s3://${SOURCE_BUCKET}/${SOURCE_BUNDLE_KEY}" >/dev/null
   rm -f "$tmp"
 }

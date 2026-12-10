@@ -1566,7 +1566,7 @@ def test_core_session_action_message_injection_compaction_uses_rendered_system_m
     }
 
 
-def test_chatgpt_message_injection_compaction_sends_rendered_system_as_instructions_and_preserves_history(
+def test_chatgpt_message_injection_compaction_keeps_rendered_system_in_input_and_preserves_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _ScriptedCompactionProvider.scripted_client = _ScriptedClient(
@@ -1657,8 +1657,20 @@ def test_chatgpt_message_injection_compaction_sends_rendered_system_as_instructi
     assert result["message"] == "Compacted the full visible history."
     calls = _ScriptedCompactionProvider.scripted_client.responses.create_calls
     assert len(calls) == 1
-    assert calls[0]["instructions"] == "You are helping AI Agent Platform."
-    assert calls[0]["input"][:-1] == [
+    # The rendered system prompt is the first input item, not top-level
+    # instructions, so the prompt cache covers it on GPT-6.2 models.
+    assert calls[0].get("instructions") is None
+    assert calls[0]["input"][0] == {
+        "type": "message",
+        "role": "developer",
+        "content": [
+            {
+                "type": "input_text",
+                "text": "You are helping AI Agent Platform.",
+            }
+        ],
+    }
+    assert calls[0]["input"][1:-1] == [
         {
             "type": "message",
             "role": "user",

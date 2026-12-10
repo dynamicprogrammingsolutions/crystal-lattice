@@ -172,6 +172,50 @@ def test_inspection_reports_usage_errors_without_writes(tmp_path: Path, args) ->
     assert not list((tmp_path / "sessions").glob("*.json"))
 
 
+def test_resend_combines_instruction_append_and_jsonl_progress(tmp_path: Path) -> None:
+    config = write_instruction_config(tmp_path / "config.json")
+    sessions = tmp_path / "sessions"
+    failed = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--prompt",
+        "Original assignment",
+        "--set",
+        "fail_if_inference=true",
+        "--format",
+        "json",
+    )
+    assert failed.returncode == 1, failed.stderr
+    result = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--session",
+        _json_stdout(failed)["session_id"],
+        "--resend",
+        "--instructions-append",
+        "Retry role",
+        "--progress-format",
+        "jsonl",
+        "--format",
+        "json",
+    )
+    assert result.returncode == 0, result.stderr
+    payload = _json_stdout(result)
+    assert json.loads(payload["output_text"])["instructions"].endswith("\n\nRetry role")
+    assert payload["final_message_indices"]
+    progress = [
+        json.loads(line) for line in result.stderr.splitlines() if line.startswith("{")
+    ]
+    assert [row["sequence"] for row in progress] == list(range(1, len(progress) + 1))
+    assert any(row["kind"] == "assistant_message" for row in progress)
+
+
 def test_models_command_preserves_json_and_prints_readable_rows(tmp_path: Path) -> None:
     config = write_model_catalog_config(tmp_path / "config.json")
     sessions = tmp_path / "sessions"
@@ -704,6 +748,72 @@ def test_run_accepts_each_prompt_source(tmp_path: Path, source: str) -> None:
     assert result.returncode == 0, result.stderr
     assert result.stdout == f"SYS= | USER={prompt}\n"
     assert "[session]" in result.stderr
+
+
+def test_run_resend_retries_without_appending_a_user_message(
+    tmp_path: Path,
+) -> None:
+    config = _write_config(tmp_path / "config.json")
+    sessions = tmp_path / "sessions"
+    first = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--prompt",
+        "resend task",
+        "--format",
+        "json",
+    )
+    assert first.returncode == 0, first.stderr
+    session_id = _json_stdout(first)["session_id"]
+
+    resent = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--session",
+        session_id,
+        "--resend",
+        "--format",
+        "json",
+    )
+    assert resent.returncode == 0, resent.stderr
+    assert _json_stdout(resent)["output_text"] == "SYS= | USER=resend task"
+
+    history = _run(
+        tmp_path,
+        config,
+        sessions,
+        "history",
+        "--session",
+        session_id,
+        "--format",
+        "json",
+    )
+    assert history.returncode == 0, history.stderr
+    rows = _json_stdout(history)["messages"]
+    assert [row["role"] for row in rows] == ["user", "assistant", "assistant"]
+    assert [row["content"] for row in rows if row["role"] == "user"] == ["resend task"]
+
+
+def test_run_resend_requires_a_persisted_session(tmp_path: Path) -> None:
+    config = _write_config(tmp_path / "config.json")
+    result = _run(
+        tmp_path,
+        config,
+        tmp_path / "sessions",
+        "run",
+        "--agent",
+        "alpha",
+        "--resend",
+    )
+
+    assert result.returncode == 2
+    assert "--resend requires --session" in result.stderr
 
 
 def test_json_timeout_has_stable_result_and_exit_code(tmp_path: Path) -> None:

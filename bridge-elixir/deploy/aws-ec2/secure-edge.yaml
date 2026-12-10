@@ -20,28 +20,27 @@ Resources:
             CustomOriginConfig:
               HTTPPort: 4000
               OriginProtocolPolicy: http-only
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 500
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 502
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 503
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 504
+            ErrorCachingMinTTL: 0
         DefaultCacheBehavior:
           TargetOriginId: ec2-origin
-          ViewerProtocolPolicy: redirect-to-https
+          ViewerProtocolPolicy: https-only
           AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
           CachedMethods: [GET, HEAD, OPTIONS]
           Compress: true
-          ForwardedValues:
-            QueryString: true
-            Headers:
-              - Authorization
-              - Content-Type
-              - X-Crystal-Bridge-Token
-              - X-Crystal-Bridge-Body-Present
-              - Sec-WebSocket-Key
-              - Sec-WebSocket-Version
-              - Sec-WebSocket-Protocol
-              - Sec-WebSocket-Accept
-            Cookies:
-              Forward: none
-          MinTTL: 0
-          DefaultTTL: 0
-          MaxTTL: 0
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
         HttpVersion: http2
         ViewerCertificate:
           CloudFrontDefaultCertificate: true

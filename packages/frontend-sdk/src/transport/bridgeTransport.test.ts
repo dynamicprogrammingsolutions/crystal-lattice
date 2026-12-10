@@ -18,10 +18,11 @@ class FakeWebSocket implements WebSocketLike {
   replyToHttpRequest = true;
   closeOnHttpRequestMs: number | null = null;
   resumeSessionId = 'sess-1';
+  authenticationDescriptor: any = null;
 
   private state = 1;
 
-  constructor(options: Partial<Pick<FakeWebSocket, 'respondToHeartbeat' | 'replyToHttpRequest' | 'closeOnHttpRequestMs' | 'resumeSessionId'>> = {}) {
+  constructor(options: Partial<Pick<FakeWebSocket, 'respondToHeartbeat' | 'replyToHttpRequest' | 'closeOnHttpRequestMs' | 'resumeSessionId' | 'authenticationDescriptor'>> = {}) {
     Object.assign(this, options);
     setTimeout(() => this.onopen?.(), 0);
   }
@@ -41,6 +42,22 @@ class FakeWebSocket implements WebSocketLike {
 
     if (msg.event === 'resume_session') {
       this.reply(msg, { session_id: this.resumeSessionId });
+      return;
+    }
+
+    if (msg.event === 'get_capabilities') {
+      this.reply(msg, {
+        capabilities: { protocol_version: 1 },
+        authentication: this.authenticationDescriptor,
+      });
+      return;
+    }
+
+    if (msg.event === 'authorize_server') {
+      this.reply(msg, {
+        session_id: 'authorized-session',
+        pairing_token: 'account-bound-token',
+      });
       return;
     }
 
@@ -277,6 +294,42 @@ it('BridgeTransport sends heartbeats and keeps a healthy socket alive', async ()
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('BridgeTransport sends account token in join and authorizes without a code', async () => {
+  const descriptor = {
+    version: 1,
+    authentication: {
+      mode: 'oidc',
+      provider: 'oidc',
+      issuer: 'https://auth.test/application/o/bridge/',
+      client_id: 'public-client',
+      audience: 'bridge-api',
+      scopes: ['openid'],
+      flows: {
+        authorization_code_pkce: true,
+        device_authorization: true,
+      },
+    },
+    pairing: { mode: 'disabled' },
+  };
+  const ws = new FakeWebSocket({ authenticationDescriptor: descriptor });
+  const accessTokenProvider = vi.fn(async () => 'oidc-access-token');
+  const transport = new BridgeTransport({
+    bridgeUrl: 'ws://example.test/ws',
+    wsFactory: () => ws,
+    accessTokenProvider,
+  });
+
+  await transport.connect();
+  await transport.authorizeServer('server-1');
+
+  const join = ws.sent.find((message) => message.event === 'phx_join');
+  expect(join.payload).toEqual({ access_token: 'oidc-access-token' });
+  expect(transport.getAuthenticationDescriptor()).toEqual(descriptor);
+  expect(transport.getPairingToken()).toBe('account-bound-token');
+  expect(transport.getServerId()).toBe('server-1');
+  expect(transport.isPaired()).toBe(true);
 });
 
 it('BridgeTransport resets the socket after a missed heartbeat reply', async () => {

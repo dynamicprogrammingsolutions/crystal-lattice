@@ -16,6 +16,7 @@ export interface CenteredModalSurfaceProps {
   visible: boolean;
   testID?: string;
   onRequestClose: () => void;
+  onDismiss?: () => void;
   children: React.ReactNode;
   overlayChildren?: React.ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
@@ -26,6 +27,7 @@ const CenteredModalSurface: React.FC<CenteredModalSurfaceProps> = ({
   visible,
   testID,
   onRequestClose,
+  onDismiss,
   children,
   overlayChildren,
   contentStyle,
@@ -34,7 +36,7 @@ const CenteredModalSurface: React.FC<CenteredModalSurfaceProps> = ({
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
-  if (!visible) {
+  if (!visible && !onDismiss) {
     return null;
   }
 
@@ -50,11 +52,13 @@ const CenteredModalSurface: React.FC<CenteredModalSurfaceProps> = ({
 
   return (
     <Modal
-      visible
+      testID={testID ? `${testID}-native-modal` : undefined}
+      visible={visible}
       transparent
       animationType="fade"
       supportedOrientations={["portrait", "landscape"]}
       onRequestClose={onRequestClose}
+      onDismiss={onDismiss}
     >
       {keyboardAvoiding ? (
         <KeyboardAvoidingView

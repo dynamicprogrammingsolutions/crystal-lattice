@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 
 import pytest
 
+from openai_responses_plugins.chatgpt_usage_journal import iter_journal_records
 from openai_responses_plugins.openai_responses_usage_extension import (
     OpenAIResponsesUsageExtension,
 )
@@ -34,6 +35,7 @@ def test_usage_config_schema_exposes_footer_visibility_controls() -> None:
     assert schema["usage_message_footer_fields"]["items"]["enum"] == [
         "input",
         "cached",
+        "uncached",
         "cache_write",
         "estimated_cached",
         "completion",
@@ -964,7 +966,8 @@ def test_usage_ui_elements_match_openrouter_usage_fields() -> None:
     assert data_paths == [
         "metadata.usage_prompt_tokens_formatted",
         "metadata.usage_cached_tokens_formatted",
-        "metadata.usage_cache_write_tokens_formatted",
+        "metadata.usage_uncached_tokens_formatted",
+        "metadata.usage_cache_write_effective_formatted",
         "metadata.usage_completion_tokens_formatted",
         "metadata.usage_service_tier",
         "metadata.usage_reasoning_mode",
@@ -977,26 +980,28 @@ def test_usage_ui_elements_match_openrouter_usage_fields() -> None:
         "metadata.usage_turn_cached_tokens_cumulative_formatted",
         "metadata.usage_turn_output_tokens_cumulative_formatted",
     ]
-    assert elements[1]["condition"] == {
-        "not": {
-            "path": "metadata.usage_effective_auth_mode",
-            "eq": "chatgpt",
-        }
-    }
+    # The backend-reported cached count is shown in every auth mode.
+    assert "condition" not in elements[1]
     assert elements[2]["condition"] == {
-        "path": "metadata.usage_cache_write_tokens_formatted",
+        "path": "metadata.usage_uncached_tokens_formatted",
         "exists": True,
     }
-    assert elements[4]["condition"] == {
+    assert elements[3]["template"] == "cache write: {{data}}"
+    assert elements[3]["condition"] == {
+        "path": "metadata.usage_cache_write_effective_formatted",
+        "exists": True,
+    }
+    assert elements[5]["condition"] == {
         "any": [
             {"path": "metadata.usage_service_tier", "eq": "flex"},
             {"path": "metadata.usage_service_tier", "eq": "fast"},
             # ``priority`` is the obsolete tier name; some backends may
             # still report it.
             {"path": "metadata.usage_service_tier", "eq": "priority"},
+            {"path": "metadata.usage_service_tier", "eq": "ultrafast"},
         ]
     }
-    assert elements[5]["condition"] == {
+    assert elements[6]["condition"] == {
         "path": "metadata.usage_reasoning_mode",
         "eq": "pro",
     }
@@ -1210,9 +1215,334 @@ def test_chatgpt_streaming_usage_keeps_raw_usage_separate_and_estimates_cost() -
     )
 
 
-def test_chatgpt_usage_ignores_reported_cached_tokens_for_cost_and_uses_estimate() -> (
-    None
-):
+def test_chatgpt_usage_reports_modeled_cache_write_for_footer() -> None:
+    ext = OpenAIResponsesUsageExtension()
+
+    base_native: List[Dict[str, Any]] = [
+        _user_item("u1"),
+        _assistant_usage_item(
+            "a2", input_tokens=20, output_tokens=4, response_id="resp_prev"
+        ),
+        _user_item("u3"),
+    ]
+    usage = {
+        "input_tokens": 250_000,
+        "input_tokens_details": {"cached_tokens": 3_712, "cache_write_tokens": 0},
+        "output_tokens": 10,
+    }
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("hi", response_id="resp_1")
+    ]
+    native_messages: List[Dict[str, Any]] = [*base_native, *final_messages]
+
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {"id": "resp_1", "usage": usage},
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=native_messages,
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    # The ChatGPT backend never reports writes; the non-cached input of an
+    # eligible request is the modeled API-equivalent cache write.
+    assert md.get("usage_cache_write_tokens_modeled") == 250_000 - 3_712
+    assert md.get("usage_cache_write_tokens_modeled_formatted") == "246,288"
+    assert "usage_cache_write_tokens_formatted" not in md
+    assert md.get("usage_turn_cache_write_tokens_cumulative") == 250_000 - 3_712
+    # The modeled figure is a reporting aid only; the cost is unchanged.
+    assert "cache_write" not in (md.get("usage_cost_breakdown") or {})
+
+
+def test_chatgpt_usage_skips_modeled_cache_write_below_threshold() -> None:
+    ext = OpenAIResponsesUsageExtension()
+
+    usage = {
+        "input_tokens": 100,
+        "input_tokens_details": {"cached_tokens": 12, "cache_write_tokens": 0},
+        "output_tokens": 10,
+    }
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("hi", response_id="resp_1")
+    ]
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {"id": "resp_1", "usage": usage},
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[_user_item("u1"), *final_messages],
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    assert "usage_cache_write_tokens_modeled" not in md
+    assert "usage_cache_write_tokens_modeled_formatted" not in md
+
+
+def test_usage_ui_elements_show_cache_accounting_fields() -> None:
+    ext = OpenAIResponsesUsageExtension()
+
+    elements = ext.get_ui_elements(config={}, tags=["openai_responses"], models=[])
+    by_template = {element.get("template"): element for element in elements if element}
+
+    assert "cached: {{data}}" in by_template
+    assert "cache write≈: {{data}}" not in by_template
+    assert "write billed: {{data}}" not in by_template
+    uncached = by_template["uncached: {{data}}"]
+    assert uncached["data"] == "metadata.usage_uncached_tokens_formatted"
+    assert uncached["condition"] == {
+        "path": "metadata.usage_uncached_tokens_formatted",
+        "exists": True,
+    }
+    # One ``cache write`` element: the backend write when reported, otherwise
+    # the new tokens of the request (``usage_cache_write_effective``).
+    cache_write = by_template["cache write: {{data}}"]
+    assert cache_write["data"] == "metadata.usage_cache_write_effective_formatted"
+    assert cache_write["condition"] == {
+        "path": "metadata.usage_cache_write_effective_formatted",
+        "exists": True,
+    }
+
+
+def test_usage_ui_elements_accept_the_former_estimated_cache_write_field() -> None:
+    ext = OpenAIResponsesUsageExtension()
+
+    elements = ext.get_ui_elements(
+        config={
+            "usage_message_footer_fields": [
+                "input",
+                "estimated_cache_write",
+                "new_tokens",
+            ]
+        },
+        tags=["openai_responses"],
+        models=[],
+    )
+    templates = [element.get("template") for element in elements if element]
+
+    assert templates == [
+        "input: {{data}}",
+        "uncached: {{data}}",
+        "cache write: {{data}}",
+    ]
+
+
+def test_usage_metadata_reports_cache_accounting_against_previous_request(
+    tmp_path,
+) -> None:
+    ext = OpenAIResponsesUsageExtension()
+    journal_path = tmp_path / "journal.ndjson"
+
+    base_native: List[Dict[str, Any]] = [
+        _user_item("u1"),
+        _assistant_usage_item(
+            "a1",
+            input_tokens=100_000,
+            output_tokens=50,
+            response_id="resp_prev",
+        ),
+    ]
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("a2", response_id="resp_2")
+    ]
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {
+                "id": "resp_2",
+                "usage": {
+                    "input_tokens": 103_000,
+                    "input_tokens_details": {"cached_tokens": 3_712},
+                    "output_tokens": 20,
+                },
+            },
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[*base_native, _user_item("u2"), *final_messages],
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+                "chatgpt_usage_journal_path": str(journal_path),
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    # 99,288 uncached = 3,000 new tokens + 96,288 re-sent (waste).
+    assert md["usage_uncached_tokens"] == 103_000 - 3_712
+    assert md["usage_uncached_tokens_formatted"] == "99,288"
+    assert md["usage_new_tokens"] == 3_000
+    assert md["usage_new_tokens_formatted"] == "3,000"
+    assert "usage_cacheable_tokens" not in md
+    assert md["usage_waste_tokens"] == 100_000 - 3_712
+    assert md["usage_cache_efficiency"] == 3_000 / 99_288
+    assert md["usage_cache_efficiency_formatted"] == "3%"
+    assert md["usage_model"] == "gpt-5-mini"
+    # No backend write charge: the displayed cache write is the new tokens.
+    assert md["usage_cache_write_effective"] == 3_000
+    assert md["usage_cache_write_effective_formatted"] == "3,000"
+    assert md["usage_cache_write_effective_source"] == "new_tokens"
+
+    # The public projection keeps the terms (the cost-tracking session totals
+    # and the footer read them) and the journal record carries them too.
+    public = OpenAIResponsesUsageExtension._public_usage_metadata_from_internal(md)
+    assert public["usage_new_tokens"] == 3_000
+    assert public["usage_waste_tokens"] == 96_288
+    assert public["usage_uncached_tokens"] == 99_288
+    assert public["usage_new_tokens_formatted"] == "3,000"
+    records = [record for record in iter_journal_records(journal_path)]
+    assert len(records) == 1 and records[0]["type"] == "request_usage"
+    assert records[0]["uncached_tokens"] == 99_288
+    assert records[0]["new_tokens"] == 3_000
+    assert "cacheable_tokens" not in records[0]
+    assert records[0]["waste_tokens"] == 96_288
+    assert records[0]["cache_efficiency"] == 3_000 / 99_288
+
+
+def test_usage_metadata_prefers_the_backend_cache_write_for_display() -> None:
+    ext = OpenAIResponsesUsageExtension()
+
+    base_native: List[Dict[str, Any]] = [
+        _user_item("u1"),
+        _assistant_usage_item("a1", input_tokens=100_000, response_id="resp_prev"),
+    ]
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("a2", response_id="resp_2")
+    ]
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {
+                "id": "resp_2",
+                "usage": {
+                    "input_tokens": 103_000,
+                    "input_tokens_details": {
+                        "cached_tokens": 3_712,
+                        "cache_write_tokens": 5_000,
+                    },
+                    "output_tokens": 20,
+                },
+            },
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[*base_native, _user_item("u2"), *final_messages],
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "api_key",
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    # The backend write is displayed as ``cache write``; the formulas keep
+    # the computed new tokens.
+    assert md["usage_cache_write_effective"] == 5_000
+    assert md["usage_cache_write_effective_source"] == "backend"
+    assert md["usage_new_tokens"] == 3_000
+    assert md["usage_waste_tokens"] == 100_000 - 3_712
+    assert md["usage_cache_efficiency"] == 3_000 / 99_288
+
+
+def test_usage_metadata_applies_the_cache_ttl_rule(tmp_path) -> None:
+    ext = OpenAIResponsesUsageExtension()
+    import datetime as dt
+
+    stale = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=45)).isoformat()
+    previous = _assistant_usage_item(
+        "a1", input_tokens=100_000, response_id="resp_prev"
+    )
+    previous["_metadata"]["usage_timestamp"] = stale
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("a2", response_id="resp_2")
+    ]
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {
+                "id": "resp_2",
+                "usage": {
+                    "input_tokens": 103_000,
+                    "input_tokens_details": {"cached_tokens": 3_712},
+                    "output_tokens": 20,
+                },
+            },
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[_user_item("u1"), previous, _user_item("u2"), *final_messages],
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+                "chatgpt_usage_journal_path": str(tmp_path / "journal.ndjson"),
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    assert "usage_timestamp" in md
+    # The 100k prefix was last sent 45 minutes ago: new input, not waste.
+    assert md["usage_new_tokens"] == 103_000 - 3_712
+    assert md["usage_waste_tokens"] == 0
+    assert md["usage_cache_efficiency"] == 1.0
+
+
+def test_usage_metadata_first_request_counts_uncached_as_cache_write() -> None:
+    ext = OpenAIResponsesUsageExtension()
+
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("a1", response_id="resp_1")
+    ]
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {
+                "id": "resp_1",
+                "usage": {
+                    "input_tokens": 8_000,
+                    "input_tokens_details": {"cached_tokens": 3_712},
+                    "output_tokens": 20,
+                },
+            },
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=[_user_item("u1"), *final_messages],
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    assert md["usage_uncached_tokens"] == 8_000 - 3_712
+    assert md["usage_new_tokens"] == 8_000 - 3_712
+    assert md["usage_waste_tokens"] == 0
+    assert md["usage_cache_efficiency"] == 1.0
+
+
+def test_chatgpt_usage_uses_reported_cached_tokens_for_cost() -> None:
     ext = OpenAIResponsesUsageExtension()
 
     base_native: List[Dict[str, Any]] = [
@@ -1249,17 +1579,62 @@ def test_chatgpt_usage_ignores_reported_cached_tokens_for_cost_and_uses_estimate
     )
 
     md = finals[0].get("_metadata") or {}
-    expected_cost = ((80 * 0.25) + (20 * 0.025) + (10 * 2.0)) / 1_000_000.0
+    # The backend only served 12 cached tokens; the turn-aware estimate (20,
+    # the previous request's input) must not lower the cost.
+    expected_cost = ((12 * 0.025) + (88 * 0.25) + (10 * 2.0)) / 1_000_000.0
+    assert md.get("usage_total_cost") == pytest.approx(expected_cost, rel=1e-9)
+    assert md.get("usage_cached_tokens_formatted") == "12"
+    assert md.get("usage") == usage
+    assert "usage_estimated_cached_tokens" not in md
+    assert "usage_estimated_cached_tokens_formatted" not in md
+    assert md.get("usage_turn_cached_tokens_cumulative") == 12
+    assert md.get("usage_turn_cached_tokens_cumulative_formatted") == "12"
+
+
+def test_chatgpt_usage_falls_back_to_estimate_without_reported_cached_tokens() -> None:
+    ext = OpenAIResponsesUsageExtension()
+
+    base_native: List[Dict[str, Any]] = [
+        _user_item("u1"),
+        _assistant_usage_item(
+            "a2", input_tokens=20, output_tokens=4, response_id="resp_prev"
+        ),
+        _user_item("u3"),
+    ]
+    # Oldest ChatGPT-mode responses carried no cache counter at all.
+    usage = {"input_tokens": 100, "output_tokens": 10}
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("hi", response_id="resp_1")
+    ]
+    native_messages: List[Dict[str, Any]] = [*base_native, *final_messages]
+
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {"id": "resp_1", "usage": usage},
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=native_messages,
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    expected_cost = ((20 * 0.025) + (80 * 0.25) + (10 * 2.0)) / 1_000_000.0
     assert md.get("usage_total_cost") == pytest.approx(expected_cost, rel=1e-9)
     assert "usage_cached_tokens_formatted" not in md
     assert md.get("usage") == usage
     assert md.get("usage_estimated_cached_tokens") == 20
     assert md.get("usage_estimated_cached_tokens_formatted") == "20"
     assert md.get("usage_turn_cached_tokens_cumulative") == 20
-    assert md.get("usage_turn_cached_tokens_cumulative_formatted") == "20"
 
 
-def test_turn_cached_cumulative_prefers_estimated_cached_tokens_when_present() -> None:
+def test_turn_cached_cumulative_prefers_reported_cached_tokens_over_estimate() -> None:
     ext = OpenAIResponsesUsageExtension()
 
     base_native: List[Dict[str, Any]] = [
@@ -1306,9 +1681,59 @@ def test_turn_cached_cumulative_prefers_estimated_cached_tokens_when_present() -
     )
 
     md = finals[0].get("_metadata") or {}
-    assert md.get("usage_estimated_cached_tokens") == 20
-    assert md.get("usage_turn_cached_tokens_cumulative") == 38
-    assert md.get("usage_turn_cached_tokens_cumulative_formatted") == "38"
+    assert "usage_estimated_cached_tokens" not in md
+    assert md.get("usage_turn_cached_tokens_cumulative") == 16
+    assert md.get("usage_turn_cached_tokens_cumulative_formatted") == "16"
+
+
+def test_turn_cached_cumulative_uses_estimate_for_messages_without_reported_cache() -> (
+    None
+):
+    ext = OpenAIResponsesUsageExtension()
+    # Messages persisted before the backend reported cache hits only carry the
+    # estimate; they still contribute to the turn total.
+    base_native: List[Dict[str, Any]] = [
+        _user_item("u1"),
+        _assistant_output_item(
+            "a2",
+            response_id="resp_prev",
+            extra_metadata={
+                "usage": {"input_tokens": 20, "output_tokens": 3},
+                "usage_estimated_cached_tokens": 18,
+                "turn": {"id": 1, "has_tool_calls": True, "is_terminal": False},
+                "usage_total_cost": 0.00001,
+            },
+        ),
+    ]
+    usage = {
+        "input_tokens": 100,
+        "input_tokens_details": {"cached_tokens": 12},
+        "output_tokens": 10,
+    }
+    final_messages: List[Dict[str, Any]] = [
+        _assistant_output_item("hi", response_id="resp_1")
+    ]
+    native_messages: List[Dict[str, Any]] = [*base_native, *final_messages]
+
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk={
+            "type": "response.completed",
+            "response": {"id": "resp_1", "usage": usage},
+        },
+        partial_messages=[],
+        final_messages=final_messages,
+        native_messages=native_messages,
+        state={
+            "config": {
+                "model": "gpt-5-mini",
+                "_openai_responses_effective_auth_mode": "chatgpt",
+            }
+        },
+    )
+
+    md = finals[0].get("_metadata") or {}
+    assert md.get("usage_turn_cached_tokens_cumulative") == 30
+    assert md.get("usage_turn_cached_tokens_cumulative_formatted") == "30"
 
 
 def test_chatgpt_estimated_cached_tokens_are_shown_as_zero_for_first_turn_message() -> (
@@ -1402,6 +1827,24 @@ def test_usage_ui_elements_can_select_compact_turn_footer() -> None:
     assert [
         element for element in elements if element.get("ui_type") == "status_bar"
     ] == []
+
+
+def test_usage_tier_footer_accepts_ultrafast_reports() -> None:
+    """The tier footer renders every speed tier the backends can report,
+    including ``ultrafast`` and the legacy ``priority`` fast-tier name."""
+    ext = OpenAIResponsesUsageExtension()
+
+    elements = ext.get_ui_elements(
+        config={"usage_message_footer_fields": ["tier"]},
+        tags=["openai_responses"],
+        models=[],
+    )
+    tier_footer = next(
+        element for element in elements if element.get("template") == "tier: {{data}}"
+    )
+
+    condition_values = [item.get("eq") for item in tier_footer["condition"]["any"]]
+    assert set(condition_values) == {"flex", "fast", "priority", "ultrafast"}
 
 
 def test_usage_ui_elements_contribute_no_status_bar_elements() -> None:
@@ -1691,19 +2134,19 @@ def test_chatgpt_usage_does_not_synthesize_cache_write_tokens_when_omitted() -> 
 
 
 def test_usage_ui_elements_include_cache_write_footer_when_present() -> None:
-    """UI element list includes the cache-write footer with the right condition."""
+    """UI element list includes one ``cache write`` footer with the right condition."""
     ext = OpenAIResponsesUsageExtension()
 
     elements = ext.get_ui_elements(config={}, tags=["openai_responses"], models=[])
     cache_write_elements = [
-        el
-        for el in elements
-        if el.get("data") == "metadata.usage_cache_write_tokens_formatted"
+        el for el in elements if el.get("template") == "cache write: {{data}}"
     ]
     assert len(cache_write_elements) == 1
-    assert cache_write_elements[0]["template"] == "cache write: {{data}}"
+    assert cache_write_elements[0]["data"] == (
+        "metadata.usage_cache_write_effective_formatted"
+    )
     assert cache_write_elements[0]["condition"] == {
-        "path": "metadata.usage_cache_write_tokens_formatted",
+        "path": "metadata.usage_cache_write_effective_formatted",
         "exists": True,
     }
 

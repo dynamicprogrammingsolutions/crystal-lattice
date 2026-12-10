@@ -22,12 +22,14 @@ export interface PanelModalFrameProps {
   titleTestID?: string;
   subtitle?: string;
   onRequestClose: () => void;
+  onDismiss?: () => void;
   children: React.ReactNode;
   overlayChildren?: React.ReactNode;
   statusText?: string | null;
   statusTone?: PanelModalStatusTone;
   showSpinner?: boolean;
   scroll?: boolean;
+  keyboardAvoiding?: boolean;
   scrollTestID?: string;
   contentStyle?: StyleProp<ViewStyle>;
   bodyStyle?: StyleProp<ViewStyle>;
@@ -41,12 +43,14 @@ const PanelModalFrame: React.FC<PanelModalFrameProps> = ({
   titleTestID,
   subtitle,
   onRequestClose,
+  onDismiss,
   children,
   overlayChildren,
   statusText,
   statusTone = "idle",
   showSpinner = false,
   scroll = false,
+  keyboardAvoiding = false,
   scrollTestID,
   contentStyle,
   bodyStyle,
@@ -60,8 +64,10 @@ const PanelModalFrame: React.FC<PanelModalFrameProps> = ({
       visible={visible}
       testID={testID}
       onRequestClose={onRequestClose}
+      onDismiss={onDismiss}
       overlayChildren={overlayChildren}
       contentStyle={contentStyle}
+      keyboardAvoiding={keyboardAvoiding}
     >
       <View style={styles.headerRow}>
         <Text testID={titleTestID} style={styles.titleText}>

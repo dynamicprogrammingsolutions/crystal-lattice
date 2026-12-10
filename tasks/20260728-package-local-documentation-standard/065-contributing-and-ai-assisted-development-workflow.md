@@ -1362,8 +1362,8 @@ are task requirements and require package-owned tests and documentation, but
 they are not requirements of the documentation-and-specification standard and
 must not be added to its product or technical target.
 
-The documentation and product stages are implemented. Final human
-readability, practical-usefulness, and dialog acceptance remain pending.
+The documentation and product stages are implemented. The human confirmed
+readability, practical usefulness, and dialog acceptance on October 4, 2026.
 
 ### Documentation
 
@@ -1742,6 +1742,26 @@ verified behavior already described there.
   passed.
 
 ## Completion Notes
+
+- Completed on October 4, 2026 after explicit human confirmation of the
+  contributor guide's readability, practical usefulness, seven-step quick
+  workflow, and compiled-system-message dialog acceptance.
+- Delivered the human-led root contributor workflow, process-selection and
+  task-decomposition guidance, instruction-delivery inspection guidance,
+  non-mutating compiled-system-message action, mobile and desktop dialog
+  presentation, proxy `--hide-headers` support, package documentation, and
+  governing specification/task evidence.
+- Automated evidence includes focused core/application/plugin/frontend/proxy
+  coverage, real-backend mobile integration, desktop component coverage,
+  macOS native action-display XCUITest, documentation preparation and build,
+  Markdown rendering, local link and anchor validation, and `git diff
+  --check`.
+- Full-suite environment and legacy-fixture limitations discovered during
+  implementation remain recorded in `## Implementation Notes`; focused
+  verification passed, the affected application tests passed in a fresh
+  process, and no task-owned blocker remains.
+- `DOCFLOW-004` human review remains part of the separate task-guidance
+  evaluation workstream and is not deferred scope from this completed task.
 
 ### October 6, 2026: accepted merged baseline
 

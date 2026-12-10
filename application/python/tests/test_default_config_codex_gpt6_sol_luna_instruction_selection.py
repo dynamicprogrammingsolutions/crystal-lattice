@@ -55,14 +55,17 @@ HELPER_PATH = (
     / "select_codex_developer_message.py"
 )
 
-# Upstream commit ea647275560ffbcd4cf240d048eab44aa66ba9ae (2026-09-27);
-# templates introduced 2026-09-22 by 49e95cc73f4e (#47332).
-GPT_6_FAMILY_DATE = "20260922"
+# Upstream commit 586bd4b891fab95ad3abf9ff57e38746c63d7499 (2026-11-21);
+# templates introduced 2026-11-17 by 6c0cee502d21 (#62106), which also added
+# the GPT-6.2 family and gpt-6.1-terra and reworked the shared Apps/Plugins
+# sections into a combined "# Plugins and Apps" section. Previous versions are
+# retained in the 20260922 dated files.
+GPT_6_FAMILY_DATE = "20261117"
 GPT_6_SOL_TEMPLATE_SHA256 = (
-    "b1dd8718c037906c53a305c5cbccb4a4be35ccbb7837461ec349bfc495412f0d"
+    "a8567d97e0fb03f19942650430e0905fd2e092f102e8d98c03fc1b89995619c2"
 )
 GPT_6_LUNA_TEMPLATE_SHA256 = (
-    "b707476816bfe5e571a1bd2179f130fff2b132da5ab8e61063acdb7fd24daf12"
+    "e52174f354e3970ad8de5935fff8d04ddf2890a35659283d163befb56490198c"
 )
 GPT_6_PERSISTENT_SHA256 = (
     "30747e79e50efb64f91cfff3d5ef1882e347081e81448918d5f7d5358e98c523"
@@ -136,11 +139,7 @@ def test_bare_gpt_6_alias_does_not_select_gpt_6_family_templates() -> None:
     for model in ("gpt-6-sol", "gpt-6-luna", "gpt-6-astra"):
         family = _asset(
             model,
-            (
-                "instructions_default.20260923.md"
-                if model == "gpt-6-astra"
-                else f"instructions_default.{GPT_6_FAMILY_DATE}.md"
-            ),
+            f"instructions_default.{GPT_6_FAMILY_DATE}.md",
         ).read_text(encoding="utf-8")
         assert text != family, model
     fallback = (CODEX_DIR / "gpt-5" / "instructions_default.md").read_text(

@@ -97,7 +97,7 @@ def test_openai_flex_processing_ui_schema_surfaces_session_settings(
         if el.get("plugin") == "openai_responses_fast_mode"
     ]
     fast_keys = {el.get("key") for el in fast_elements if el.get("ui_type") == "config"}
-    assert fast_keys == {"enable_fast_mode"}
+    assert fast_keys == {"fast_mode_tier"}
 
 
 def test_openai_flex_processing_defaults_stream_recovery_to_early_only() -> None:
@@ -122,7 +122,7 @@ def test_openai_fast_mode_injects_auth_mode_dependent_tier_for_both_auth_modes()
     ext = OpenAIResponsesFastModeExtension()
 
     chatgpt_config = {
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
         "auth_mode": "auto",
         "_openai_responses_effective_auth_mode": "chatgpt",
     }
@@ -137,7 +137,7 @@ def test_openai_fast_mode_injects_auth_mode_dependent_tier_for_both_auth_modes()
     assert chatgpt_updated["request"]["payload"]["service_tier"] == "priority"
 
     api_config = {
-        "enable_fast_mode": True,
+        "fast_mode_tier": "fast",
         "auth_mode": "api",
         "_openai_responses_effective_auth_mode": "api",
     }

@@ -1,0 +1,252 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Standalone Authentik Compose host with a generated HTTPS CloudFront endpoint.
+
+Parameters:
+  SourceBucket:
+    Type: String
+  SourceKey:
+    Type: String
+  OriginPrefixListId:
+    Type: String
+    AllowedPattern: pl-[0-9a-f]+
+  InstanceType:
+    Type: String
+    Default: t3.medium
+
+Resources:
+  DatabasePassword:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+  AuthentikKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+  AdminPassword:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 32
+        ExcludePunctuation: true
+  AdminApiToken:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.46.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.46.1.0/24
+      MapPublicIpOnLaunch: true
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  Route:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  RouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId: !Ref RouteTable
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Authentik HTTP origin reachable from CloudFront only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 9000
+          ToPort: 9000
+          SourcePrefixListId: !Ref OriginPrefixListId
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: ReadAuthentikConfiguration
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref DatabasePassword
+                  - !Ref AuthentikKey
+                  - !Ref AdminPassword
+                  - !Ref AdminApiToken
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::${SourceBucket}/${SourceKey}
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref Role
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: [Route, RouteAssociation]
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        - DeviceIndex: 0
+          AssociatePublicIpAddress: true
+          SubnetId: !Ref Subnet
+          GroupSet:
+            - !Ref SecurityGroup
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 24
+            VolumeType: gp3
+            DeleteOnTermination: true
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          umask 077
+          dnf install -y docker awscli nginx
+          systemctl enable --now docker
+          mkdir -p /usr/local/lib/docker/cli-plugins /opt/crystal-authentik
+          curl --fail --location --retry 3 \
+            'https://github.com/docker/compose/releases/download/v2.39.1/docker-compose-linux-x86_64?download=1' \
+            -o /usr/local/lib/docker/cli-plugins/docker-compose
+          echo 'a5ea28722d5da628b59226626f7d6c33c89a7ed19e39f750645925242044c9d2  /usr/local/lib/docker/cli-plugins/docker-compose' | sha256sum --check
+          chmod 755 /usr/local/lib/docker/cli-plugins/docker-compose
+          aws s3 cp 's3://${SourceBucket}/${SourceKey}' /tmp/authentik-source.tar.gz --region '${AWS::Region}'
+          tar -xzf /tmp/authentik-source.tar.gz -C /opt/crystal-authentik
+          cd /opt/crystal-authentik/deploy/authentik
+          secret() {
+            aws secretsmanager get-secret-value --region '${AWS::Region}' --secret-id "$1" --query SecretString --output text
+          }
+          PG_PASS=$(secret '${DatabasePassword}')
+          AUTHENTIK_SECRET_KEY=$(secret '${AuthentikKey}')
+          AUTHENTIK_BOOTSTRAP_PASSWORD=$(secret '${AdminPassword}')
+          AUTHENTIK_BOOTSTRAP_TOKEN=$(secret '${AdminApiToken}')
+          export PG_PASS AUTHENTIK_SECRET_KEY AUTHENTIK_BOOTSTRAP_PASSWORD AUTHENTIK_BOOTSTRAP_TOKEN
+          python3 - <<'PY'
+          import os, pathlib, secrets
+          values = {key: os.environ[key] for key in (
+              "PG_PASS", "AUTHENTIK_SECRET_KEY", "AUTHENTIK_BOOTSTRAP_PASSWORD",
+              "AUTHENTIK_BOOTSTRAP_TOKEN")}
+          values.update(
+              COMPOSE_PORT_HTTP="127.0.0.1:9001",
+              AUTHENTIK_BOOTSTRAP_EMAIL="",
+              BRIDGE_TOKEN_SECRET=secrets.token_hex(32),
+              BRIDGE_OIDC_ISSUER="https://unused.invalid/application/o/crystal-bridge/")
+          lines = []
+          for line in pathlib.Path(".env.example").read_text().splitlines():
+              key, sep, _ = line.partition("=")
+              lines.append(key + "=" + values[key] if sep and key in values else line)
+          pathlib.Path(".env").write_text("\n".join(lines) + "\n")
+          pathlib.Path(".env").chmod(0o600)
+          PY
+          docker compose --env-file .env -f compose.yml up -d postgresql authentik-server authentik-worker
+          # This origin only serves HTTPS viewers. Supply the scheme at the last hop.
+          cat >/etc/nginx/conf.d/authentik.conf <<'NGINX'
+          map $http_upgrade $auth_connection {
+              default upgrade;
+              '' close;
+          }
+          server {
+              listen 9000;
+              access_log off;
+              location / {
+                  proxy_pass http://127.0.0.1:9001;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Forwarded-Host $host;
+                  proxy_set_header X-Forwarded-Proto https;
+                  proxy_set_header X-Forwarded-For $remote_addr;
+                  proxy_set_header Forwarded "";
+                  proxy_set_header SSL-Client-Cert "";
+                  proxy_set_header X-Forwarded-TLS-Client-Cert "";
+                  proxy_set_header X-Forwarded-Client-Cert "";
+                  proxy_set_header Upgrade $http_upgrade;
+                  proxy_set_header Connection $auth_connection;
+              }
+          }
+          NGINX
+          nginx -t
+          systemctl enable --now nginx
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Origins:
+          - Id: authentik
+            DomainName: !GetAtt Instance.PublicDnsName
+            CustomOriginConfig:
+              HTTPPort: 9000
+              OriginProtocolPolicy: http-only
+        DefaultCacheBehavior:
+          TargetOriginId: authentik
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD, OPTIONS]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 500
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 502
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 503
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 504
+            ErrorCachingMinTTL: 0
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+Outputs:
+  AuthentikUrl:
+    Value: !Sub https://${Distribution.DomainName}
+  OidcIssuer:
+    Value: !Sub https://${Distribution.DomainName}/application/o/crystal-bridge/
+  InstanceId:
+    Value: !Ref Instance
+  AdminPasswordSecretArn:
+    Value: !Ref AdminPassword
+  AdminApiTokenSecretArn:
+    Value: !Ref AdminApiToken

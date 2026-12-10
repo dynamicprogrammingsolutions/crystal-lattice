@@ -762,7 +762,6 @@ class OpenAIResponsesNativeCompactionExtension(ProviderExtensionPlugin):
         Optional[str],
         Optional[Dict[str, Any]],
         List[Dict[str, Any]],
-        Optional[Dict[str, Any]],
     ]:
         override = request.get("messages")
         effective_messages = (
@@ -799,7 +798,6 @@ class OpenAIResponsesNativeCompactionExtension(ProviderExtensionPlugin):
             prepared_input.instructions,
             restore_first,
             suffix_native,
-            prepared_input.stripped_leading_message,
         )
 
     def _restore_leading_system_or_developer_message(
@@ -807,13 +805,19 @@ class OpenAIResponsesNativeCompactionExtension(ProviderExtensionPlugin):
         compacted_output: List[Dict[str, Any]],
         restore_first: Optional[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
+        """Keep the stored leading system/developer item after compaction.
+
+        The backend may echo a leading system/developer item (replaced with the
+        stored template form, whatever role it was echoed with, since ChatGPT
+        requests send it as ``developer``) or drop it (re-inserted), so native
+        history keeps starting with the rendered template exactly as before
+        compaction.
+        """
         if not compacted_output or not isinstance(restore_first, dict):
             return compacted_output
         first = compacted_output[0]
         if not self._is_system_or_developer_message(first):
-            return compacted_output
-        if first.get("role") != restore_first.get("role"):
-            return compacted_output
+            return [dict(restore_first), *compacted_output]
         restored = list(compacted_output)
         restored[0] = dict(restore_first)
         return restored
@@ -961,7 +965,6 @@ class OpenAIResponsesNativeCompactionExtension(ProviderExtensionPlugin):
             instructions_value,
             restore_first,
             suffix_native,
-            stripped_leading_message,
         ) = self._build_compaction_input(
             current_native_messages,
             prefix_native_end,
@@ -1038,9 +1041,6 @@ class OpenAIResponsesNativeCompactionExtension(ProviderExtensionPlugin):
             new_native_messages,
             restore_first,
         )
-        if stripped_leading_message is not None:
-            preserved_first = restore_first or stripped_leading_message
-            new_native_messages = [preserved_first, *new_native_messages]
 
         return {
             "native_messages": [*new_native_messages, *suffix_native],

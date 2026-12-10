@@ -58,6 +58,8 @@ def _chatgpt_state(tmp_path: Path) -> dict[str, Any]:
         "config": {
             "model": "gpt-5",
             "auth_mode": "chatgpt",
+            # These tests exercise the HTTP streaming path (response headers).
+            "provider_transport": "sdk",
             "_openai_responses_effective_auth_mode": "chatgpt",
             "chatgpt_access_token": "chatgpt-access-token",
             "chatgpt_token_type": "Bearer",

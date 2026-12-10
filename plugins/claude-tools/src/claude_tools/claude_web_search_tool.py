@@ -104,7 +104,6 @@ def _tool_result_block(
         "type": "tool_result",
         "tool_use_id": tool_use_id,
         "content": content,
-        "cache_control": {"type": "ephemeral"},
     }
     if is_error:
         block["is_error"] = True
@@ -170,13 +169,17 @@ def _run_async(awaitable: Any) -> Any:
 class ClaudeWebSearchTool(ToolPlugin):
     name = "claude_web_search_tool"
     version = "0.1.0"
+    default_enabled = False
 
     def get_config_schema(self) -> Dict[str, Any]:
         return {
             "web_search_enabled": {
                 "type": "boolean",
                 "default": True,
-                "description": "Enable the Claude-compatible WebSearch tool.",
+                "description": (
+                    "Enable the client-executed Claude-compatible WebSearch tool "
+                    "backed by Gemini or Tavily."
+                ),
             }
         }
 
@@ -194,15 +197,16 @@ class ClaudeWebSearchTool(ToolPlugin):
                 "ui_type": "config",
                 "type": "checkbox",
                 "key": "web_search_enabled",
-                "label": "Enable web search",
+                "label": "Enable client web search (Gemini/Tavily)",
                 "icon": "globe",
                 "description": (
-                    "Enable WebSearch. Requires GEMINI_API_KEY or TAVILY_API_KEY."
+                    "Enable the local WebSearch tool backed by Gemini or Tavily. "
+                    "This is separate from Anthropic server web search."
                 ),
                 "disabled": not bool(gemini_key or tavily_key),
                 "rich_ui": {
                     "kind": "toggle",
-                    "label": "Web search",
+                    "label": "Client web search",
                     "show_label": False,
                     "placements": ["composer"],
                     "default_pinned": True,

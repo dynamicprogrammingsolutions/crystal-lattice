@@ -1,4 +1,4 @@
-from agent_core import AgentCore, Session
+from agent_core import AgentCore, FeaturePlugin, Session
 from plugins.echo_openai_like_provider import EchoOpenAILikeProvider
 
 
@@ -43,3 +43,45 @@ def test_inspection_uses_initialized_request_without_changing_session():
         "instructions": "First instruction\n\nSecond instruction",
     }
     assert session.to_dict() == before
+
+
+class PrepareInstructionsFeature(FeaturePlugin):
+    def prepare_request(self, native_messages, state, *, context=None):
+        return [
+            (
+                {**message, "content": message["content"] + "\nPrepared"}
+                if message.get("role") == "system"
+                else message
+            )
+            for message in native_messages
+        ], state
+
+
+class RequestChannelEchoProvider(EchoOpenAILikeProvider):
+    def initialize_request(self, native_messages, state):
+        native, initialized = super().initialize_request(native_messages, state)
+        if state["config"].get("declare_request_messages"):
+            initialized["request"]["messages"] = list(native_messages)
+        return native, initialized
+
+
+def test_inspection_matches_sent_instructions_after_prepare_hooks():
+    for request_channel in [False, True]:
+        core = AgentCore()
+        core.register_provider(RequestChannelEchoProvider, [PrepareInstructionsFeature])
+        session = core.create_session()
+        session = core.add_message(session, "system", "Base")
+        session = core.add_message(session, "user", "Assignment")
+        before = session.to_dict()
+        config = {
+            "provider": "echo_openai_like",
+            "model": "echo-test",
+            "declare_request_messages": request_channel,
+        }
+        preview = core.inspect_request(session, config)
+        assert preview["instructions"] == "Base\nPrepared"
+        assert session.to_dict() == before
+        _updated, replies = core.send_request(session, config)
+        assert (
+            replies[-1]["content"] == f"SYS={preview['instructions']} | USER=Assignment"
+        )

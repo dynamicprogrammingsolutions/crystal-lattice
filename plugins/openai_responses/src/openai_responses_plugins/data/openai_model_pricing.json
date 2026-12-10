@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-10-02T14:19:10+00:00",
+  "fetched_at": "2026-11-22T15:31:45+00:00",
   "models": {
     "babbage-002": {
       "model": "babbage-002",
@@ -1430,6 +1430,132 @@
           "cached_input_per_1m": 0.1,
           "input_per_1m": 2.0,
           "output_per_1m": 10.0
+        },
+        "ultrafast": {
+          "cache_write_per_1m": 15.0,
+          "cached_input_per_1m": 0.6,
+          "input_per_1m": 12.0,
+          "output_per_1m": 60.0
+        }
+      },
+      "source_url": "https://developers.openai.com/api/docs/pricing?latest-pricing=flex"
+    },
+    "gpt-6.1-terra": {
+      "model": "gpt-6.1-terra",
+      "pricing": {
+        "cache_write_per_1m": 1.25,
+        "cached_input_per_1m": 0.05,
+        "input_per_1m": 1.0,
+        "output_per_1m": 5.0
+      },
+      "service_tiers": {
+        "batch": {
+          "cache_write_per_1m": 0.625,
+          "cached_input_per_1m": 0.025,
+          "input_per_1m": 0.5,
+          "output_per_1m": 2.5
+        },
+        "fast": {
+          "cache_write_per_1m": 2.5,
+          "cached_input_per_1m": 0.1,
+          "input_per_1m": 2.0,
+          "output_per_1m": 10.0
+        },
+        "flex": {
+          "cache_write_per_1m": 0.625,
+          "cached_input_per_1m": 0.025,
+          "input_per_1m": 0.5,
+          "output_per_1m": 2.5
+        },
+        "standard": {
+          "cache_write_per_1m": 1.25,
+          "cached_input_per_1m": 0.05,
+          "input_per_1m": 1.0,
+          "output_per_1m": 5.0
+        }
+      },
+      "source_url": "https://developers.openai.com/api/docs/pricing?latest-pricing=flex"
+    },
+    "gpt-6.2-astra": {
+      "model": "gpt-6.2-astra",
+      "pricing": {
+        "cache_write_per_1m": 10.0,
+        "cached_input_per_1m": 0.4,
+        "input_per_1m": 8.0,
+        "output_per_1m": 40.0
+      },
+      "service_tiers": {
+        "batch": {
+          "cache_write_per_1m": 5.0,
+          "cached_input_per_1m": 0.2,
+          "input_per_1m": 4.0,
+          "output_per_1m": 20.0
+        },
+        "fast": {
+          "cache_write_per_1m": 20.0,
+          "cached_input_per_1m": 0.8,
+          "input_per_1m": 16.0,
+          "output_per_1m": 80.0
+        },
+        "standard": {
+          "cache_write_per_1m": 10.0,
+          "cached_input_per_1m": 0.4,
+          "input_per_1m": 8.0,
+          "output_per_1m": 40.0
+        },
+        "ultrafast_list": {
+          "cache_write_per_1m": 60.0,
+          "cached_input_per_1m": 2.4,
+          "input_per_1m": 48.0,
+          "output_per_1m": 240.0
+        },
+        "ultrafast_promotion": {
+          "cache_write_per_1m": 30.0,
+          "cached_input_per_1m": 1.2,
+          "input_per_1m": 24.0,
+          "output_per_1m": 120.0
+        }
+      },
+      "source_url": "https://developers.openai.com/api/docs/pricing?latest-pricing=flex"
+    },
+    "gpt-6.2-sol": {
+      "model": "gpt-6.2-sol",
+      "pricing": {
+        "cache_write_per_1m": 2.5,
+        "cached_input_per_1m": 0.1,
+        "input_per_1m": 2.0,
+        "output_per_1m": 10.0
+      },
+      "service_tiers": {
+        "batch": {
+          "cache_write_per_1m": 1.25,
+          "cached_input_per_1m": 0.05,
+          "input_per_1m": 1.0,
+          "output_per_1m": 5.0
+        },
+        "fast": {
+          "cache_write_per_1m": 5.0,
+          "cached_input_per_1m": 0.2,
+          "input_per_1m": 4.0,
+          "output_per_1m": 20.0
+        },
+        "standard": {
+          "cache_write_per_1m": 2.5,
+          "cached_input_per_1m": 0.1,
+          "input_per_1m": 2.0,
+          "output_per_1m": 10.0
+        },
+        "ultrafast_list": {
+          "cache_write_per_1m": 15.0,
+          "cached_input_per_1m": 0.6,
+          "input_per_1m": 12.0,
+          "output_per_1m": 60.0
+        },
+        "ultrafast_promotion": {
+          "cache_write_per_1m": 7.5,
+          "cached_input_per_1m": 0.3,
+          "input_per_1m": 6.0,
+          "output_per_1m": 30.0
         }
       },
       "source_url": "https://developers.openai.com/api/docs/pricing?latest-pricing=flex"

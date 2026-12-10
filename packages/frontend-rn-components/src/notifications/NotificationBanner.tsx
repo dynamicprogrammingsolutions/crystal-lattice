@@ -62,6 +62,7 @@ export function NotificationBanner({
             {display.actions.map((action) => (
               <Pressable
                 key={action.id}
+                testID={testID && `${testID}-action-${action.id}`}
                 accessibilityRole="button"
                 accessibilityLabel={action.label}
                 disabled={disabledActionIds.includes(action.id)}

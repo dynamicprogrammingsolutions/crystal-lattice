@@ -31,6 +31,35 @@ def test_provider_prompt_caching_capability_tag_is_explicit() -> None:
     )
 
 
+def test_provider_server_web_capability_tags_are_explicit() -> None:
+    provider = AnthropicProvider()
+
+    assert "supports_anthropic_server_web_search" not in provider.get_tags({}, [])
+    assert "supports_anthropic_server_web_fetch" not in provider.get_tags({}, [])
+    tags = provider.get_tags(
+        {
+            "capabilities": {
+                "anthropic_server_web_search": True,
+                "anthropic_server_web_fetch": True,
+            }
+        },
+        [],
+    )
+    assert "supports_anthropic_server_web_search" in tags
+    assert "supports_anthropic_server_web_fetch" in tags
+    disabled = provider.get_tags(
+        {
+            "capabilities": {
+                "anthropic_server_web_search": False,
+                "anthropic_server_web_fetch": False,
+            }
+        },
+        [],
+    )
+    assert "supports_anthropic_server_web_search" not in disabled
+    assert "supports_anthropic_server_web_fetch" not in disabled
+
+
 def test_provider_reasoning_controls_tag_detects_or_obeys_explicit_capability() -> None:
     provider = AnthropicProvider()
     models = [

@@ -20,6 +20,8 @@ MAX_TASKS=3
 CPU_ARCHITECTURE="${BRIDGE_FARGATE_CPU_ARCHITECTURE:-}"
 DOCKER_PLATFORM="${BRIDGE_DOCKER_PLATFORM:-}"
 
+source "$SCRIPT_DIR/../aws-access.sh"
+
 usage_common() {
   cat <<'USAGE'
 Common options:
@@ -132,16 +134,20 @@ save_state() {
   local file
   file="$(state_file)"
   mkdir -p "$(dirname "$file")"
-  cat >"$file" <<EOF_STATE
-STACK_NAME='$STACK_NAME'
-PROFILE='$PROFILE'
-REGION='$REGION'
-IMAGE_URI='$IMAGE_URI'
-BRIDGE_TOKEN_SECRET_VALUE='${BRIDGE_TOKEN_SECRET_VALUE:-}'
-COOKIE_VALUE='${COOKIE_VALUE:-}'
-DOMAIN_NAME='$DOMAIN_NAME'
-HOSTED_ZONE_ID='$HOSTED_ZONE_ID'
-EOF_STATE
+  local tmp key
+  tmp=$(mktemp "${file}.XXXXXX")
+  for key in STACK_NAME PROFILE REGION IMAGE_URI \
+      BRIDGE_TOKEN_SECRET_VALUE COOKIE_VALUE DOMAIN_NAME HOSTED_ZONE_ID; do
+    printf '%s=%q\n' "$key" "${!key-}" >>"$tmp"
+  done
+  if declare -p bridge_access_args >/dev/null 2>&1; then
+    save_bridge_access >>"$tmp"
+  elif [[ -n ${saved_auth_mode:-} ]]; then
+    for key in saved_auth_mode saved_pairing_mode saved_token_arn saved_issuer saved_client saved_audience; do
+      printf '%s=%q\n' "$key" "${!key}" >>"$tmp"
+    done
+  fi
+  mv "$tmp" "$file"
 }
 
 ensure_secrets() {
@@ -243,7 +249,8 @@ ensure_image_uri() {
     docker login --username AWS --password-stdin "${account}.dkr.ecr.${REGION}.amazonaws.com" >/dev/null
 
   ensure_platform_defaults
-  docker build --platform "$DOCKER_PLATFORM" -t "${repo_uri}:${tag}" "$BRIDGE_DIR" >&2
+  "$BRIDGE_DIR/deploy/image-context.sh" |
+    docker build --platform "$DOCKER_PLATFORM" -t "${repo_uri}:${tag}" - >&2
   docker push "${repo_uri}:${tag}" >/dev/null
 
   IMAGE_URI="${repo_uri}:${tag}"

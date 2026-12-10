@@ -21,6 +21,7 @@ class BridgeApplicationSettings:
     """Validated process-start settings from the application config."""
 
     bridge_url: str | None = None
+    server_token: str | None = None
     ws_max_size_bytes: int | None = DEFAULT_BRIDGE_WS_MAX_SIZE_BYTES
     http_timeout_seconds: float = DEFAULT_BRIDGE_HTTP_TIMEOUT_SECONDS
     http_chunk_size_bytes: int = DEFAULT_BRIDGE_HTTP_CHUNK_SIZE_BYTES
@@ -95,6 +96,14 @@ def parse_bridge_application_settings(
     if not isinstance(raw_debug, bool):
         raise ValueError("application.bridge.debug must be a boolean")
 
+    raw_server_token = bridge.get("server_token")
+    if raw_server_token is None or raw_server_token == "":
+        server_token = None
+    elif isinstance(raw_server_token, str):
+        server_token = raw_server_token
+    else:
+        raise ValueError("application.bridge.server_token must be a string or null")
+
     ws_max_size_bytes = _positive_int(
         bridge,
         "ws_max_size_bytes",
@@ -123,6 +132,7 @@ def parse_bridge_application_settings(
 
     return BridgeApplicationSettings(
         bridge_url=bridge_url,
+        server_token=server_token,
         ws_max_size_bytes=ws_max_size_bytes,
         http_timeout_seconds=_positive_number(
             bridge,

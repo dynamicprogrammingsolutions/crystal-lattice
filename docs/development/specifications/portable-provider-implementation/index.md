@@ -14,6 +14,7 @@ It covers:
 - normalized usage, cost-estimation, cache-estimation, and duration/TPS
   interoperability;
 - streaming, native history, cancellation, and error contracts;
+- optional provider-native server-tool lifecycle metadata;
 - deterministic, local-compatible, and hosted conformance tests;
 - package and documentation requirements.
 

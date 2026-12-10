@@ -66,7 +66,7 @@ terminal while preserving the existing OpenRouter Claude option.
 ## Subtasks
 
 - [x] `tasks/20260824-direct-claude-provider-and-plugin-login/010-direct-claude-provider-runtime.md`
-- [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/011-anthropic-server-web-tools.md`
+- [x] `tasks/20260824-direct-claude-provider-and-plugin-login/011-anthropic-server-web-tools.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/012-anthropic-fast-mode-and-service-tiers.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/013-anthropic-native-compaction-and-context-editing.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/014-anthropic-files-pdfs-and-citations.md`
@@ -75,7 +75,7 @@ terminal while preserving the existing OpenRouter Claude option.
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/017-anthropic-image-attachments.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/018-provider-cost-estimation-and-pricing-catalog.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/019-portable-provider-request-errors.md`
-- [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/020-claude-authentication-plugin.md`
+- [x] `tasks/20260824-direct-claude-provider-and-plugin-login/020-claude-authentication-plugin.md`
 - [x] `tasks/20260824-direct-claude-provider-and-plugin-login/021-application-config-variants-and-recursive-merge.md`
 - [x] `tasks/20260824-direct-claude-provider-and-plugin-login/022-portable-rich-session-settings-and-model-picker-ui.md`
 - [ ] `tasks/20260824-direct-claude-provider-and-plugin-login/030-claude-client-and-terminal-integration.md`
@@ -203,7 +203,7 @@ or materially different security boundaries.
 - [x] Resolve the baseline credential mode and provider/package naming.
 - [x] Define the package-owned and portable specification structures.
 - [x] Execute and verify direct provider runtime subtask 010.
-- [ ] Execute native server web-tools subtask 011 for the subscription/search
+- [x] Execute native server web-tools subtask 011 for the subscription/search
   milestone.
 - [ ] Execute optional provider-feature subtasks 012 through 018 separately
   from the subscription/search milestone.

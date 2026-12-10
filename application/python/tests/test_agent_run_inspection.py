@@ -148,6 +148,43 @@ def test_context_reflects_final_request_options_model_and_reasoning(
         assert json.loads(run.output_text)["instructions"] == preview.instructions
 
 
+def test_resend_preserves_append_progress_and_full_message_references(
+    tmp_path: Path,
+) -> None:
+    config = write_instruction_config(tmp_path / "config.json")
+    with open_runtime(
+        config_path=config, session_root=tmp_path / "sessions"
+    ) as runtime:
+        failed = runtime.run(
+            "Original assignment",
+            agent_id="alpha",
+            overrides={"fail_if_inference": True},
+            stream=False,
+        )
+        assert failed.status == "failed"
+        progress = []
+        result = runtime.resend(
+            failed.session_id,
+            instructions_append="Retry role",
+            on_progress=progress.append,
+            stream=False,
+        )
+        assert result.status == "succeeded", result.error
+        assert json.loads(result.output_text)["instructions"].endswith("\n\nRetry role")
+        assert [item.sequence for item in progress] == list(range(1, len(progress) + 1))
+        assert result.final_message_indices
+        message = runtime.get_message(
+            result.session_id, result.final_message_indices[-1]
+        )
+        assert message["message"]["content"] == result.output_text
+        rows = runtime.list_messages(result.session_id)["messages"]
+        assert [
+            row["message"]["content"]
+            for row in rows
+            if row["message"]["role"] == "user"
+        ] == ["Original assignment"]
+
+
 def test_invalid_inspection_or_append_does_not_create_sessions(tmp_path: Path) -> None:
     config = write_instruction_config(tmp_path / "config.json")
     sessions = tmp_path / "sessions"

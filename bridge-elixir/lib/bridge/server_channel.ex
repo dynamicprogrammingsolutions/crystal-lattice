@@ -3,8 +3,14 @@ defmodule Bridge.ServerChannel do
   require Logger
 
   @impl true
-  def join("server:" <> _server_id, _params, socket) do
-    {:ok, socket}
+  def join("server:" <> _server_id, params, socket) do
+    case Bridge.Identity.authenticate(params, :server) do
+      {:ok, identity} ->
+        {:ok, assign_identity(socket, identity)}
+
+      {:error, reason} ->
+        {:error, %{reason: Atom.to_string(reason)}}
+    end
   end
 
   @impl true
@@ -22,6 +28,7 @@ defmodule Bridge.ServerChannel do
       display_name: display_name,
       computer_name: computer_name,
       location: location,
+      identity: socket_identity(socket),
       channel_pid: self()
     }
 
@@ -139,6 +146,17 @@ defmodule Bridge.ServerChannel do
   end
 
   @impl true
+  def handle_info({:identity_expired, expires_at}, socket) do
+    case socket.assigns[:identity] do
+      %Bridge.Identity{expires_at: ^expires_at} ->
+        {:stop, :normal, socket}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  @impl true
   def handle_info({:pairing_requested, client_id, code, expires_at}, socket) do
     push(socket, "pairing_requested", %{
       client_id: client_id,
@@ -203,4 +221,31 @@ defmodule Bridge.ServerChannel do
 
     :ok
   end
+
+  defp assign_identity(socket, %Bridge.Identity{} = identity) do
+    schedule_identity_expiry(identity)
+    assign(socket, :identity, identity)
+  end
+
+  defp socket_identity(socket) do
+    case socket.assigns[:identity] do
+      %Bridge.Identity{} = identity ->
+        identity
+
+      _ ->
+        {:ok, identity} = Bridge.Identity.authenticate(%{}, :server)
+        identity
+    end
+  end
+
+  defp schedule_identity_expiry(%Bridge.Identity{expires_at: %DateTime{} = expires_at}) do
+    delay =
+      expires_at
+      |> DateTime.diff(DateTime.utc_now(), :millisecond)
+      |> max(0)
+
+    Process.send_after(self(), {:identity_expired, expires_at}, delay)
+  end
+
+  defp schedule_identity_expiry(_identity), do: :ok
 end

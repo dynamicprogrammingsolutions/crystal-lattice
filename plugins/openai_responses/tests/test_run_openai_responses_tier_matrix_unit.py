@@ -38,15 +38,48 @@ def test_build_matrix_cases_respects_scope() -> None:
     chatgpt_cases = module.build_matrix_cases("chatgpt", module.OPENAI_RESPONSES_FAMILY)
     both_cases = module.build_matrix_cases("both", module.OPENAI_RESPONSES_FAMILY)
 
-    assert [case.name for case in api_cases] == ["api-default", "api-flex", "api-priority"]
-    assert [case.name for case in chatgpt_cases] == ["chatgpt-default", "chatgpt-priority"]
+    assert [case.name for case in api_cases] == [
+        "api-default",
+        "api-flex",
+        "api-priority",
+        "api-ultrafast",
+    ]
+    assert [case.name for case in chatgpt_cases] == [
+        "chatgpt-default",
+        "chatgpt-priority",
+        "chatgpt-ultrafast",
+    ]
     assert [case.name for case in both_cases] == [
         "api-default",
         "api-flex",
         "api-priority",
+        "api-ultrafast",
         "chatgpt-default",
         "chatgpt-priority",
+        "chatgpt-ultrafast",
     ]
+
+
+def test_benchmark_cases_configure_only_the_selected_fast_mode_tier() -> None:
+    module = _load_module()
+
+    for case in module.build_matrix_cases("both", module.OPENAI_RESPONSES_FAMILY):
+        expected_tier = {"priority": "fast", "ultrafast": "ultrafast"}.get(
+            case.name.split("-", 1)[1]
+        )
+        assert case.fast_mode_tier == expected_tier
+
+        config = module._case_config(
+            module.OPENAI_RESPONSES_FAMILY,
+            case,
+            "gpt-6.2-sol",
+            credentials_path=None
+            if case.auth_mode == "api"
+            else Path("/tmp/creds.json"),
+            desired_output_tokens=500,
+        )
+        assert "enable_fast_mode" not in config
+        assert config.get("fast_mode_tier") == expected_tier
 
 
 def test_build_benchmark_prompt_targets_input_and_output_tokens() -> None:
@@ -78,13 +111,13 @@ def test_build_run_specs_expands_repeats_for_each_model_and_case() -> None:
         desired_output_tokens=500,
     )
 
-    assert len(specs) == 8
+    assert len(specs) == 12
     assert specs[0].model == "gpt-5.4"
     assert specs[0].case.name == "chatgpt-default"
     assert specs[0].repeat_index == 1
     assert specs[1].repeat_index == 2
     assert specs[-1].model == "gpt-5.5"
-    assert specs[-1].case.name == "chatgpt-priority"
+    assert specs[-1].case.name == "chatgpt-ultrafast"
     assert specs[-1].repeat_index == 2
 
 

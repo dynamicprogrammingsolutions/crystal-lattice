@@ -11,12 +11,14 @@ require_aws_deploy_enabled
 assert_supported_profile
 load_state
 parse_common_args "$@"
+bridge_access_parameters
 ensure_secrets
 ensure_artifacts_available
 
 origin_stack="$(origin_stack_name)"
 edge_stack="$(edge_stack_name)"
 
+bridge_prefix=$(bridge_origin_prefix)
 deploy_stack "$origin_stack" "$SCRIPT_DIR/secure-origin.yaml" \
   StackName="$STACK_NAME" \
   BridgeImageUri="$BRIDGE_IMAGE_URI" \
@@ -26,6 +28,8 @@ deploy_stack "$origin_stack" "$SCRIPT_DIR/secure-origin.yaml" \
   CpuArchitecture="$CPU_ARCHITECTURE" \
   KeyName="$KEY_NAME" \
   BridgeTokenSecret="$BRIDGE_TOKEN_SECRET_VALUE" \
+  "${bridge_access_args[@]}" \
+  BridgeOriginPrefixListId="$bridge_prefix" \
   Cookie="$COOKIE_VALUE" \
   ControlToken="$CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE" \
   TokenSecret="$CLOUD_ORCHESTRATOR_TOKEN_SECRET_VALUE"
@@ -46,15 +50,14 @@ COMBINED_ORCHESTRATOR_URL="$(stack_output "$edge_stack" CloudOrchestratorUrl)"
 COMBINED_ORCHESTRATOR_DISTRIBUTION_ID="$(stack_output "$edge_stack" CloudOrchestratorDistributionId)"
 save_state
 
-wait_http_health "$bridge_ec2_url"
 wait_http_health "${orchestrator_ec2_url%/}/health"
 
 ssm_params="$(mktemp -t crystal-lattice-combined-ssm.XXXXXX.json)"
-python3 - "$ssm_params" "$COMBINED_ORCHESTRATOR_URL" "$CLOUD_ORCHESTRATOR_CONTROL_TOKEN_VALUE" "$CLOUD_ORCHESTRATOR_TOKEN_SECRET_VALUE" <<'PY'
+python3 - "$ssm_params" "$COMBINED_ORCHESTRATOR_URL" <<'PY'
 import json
 import sys
 
-path, public_url, control_token, token_secret = sys.argv[1:5]
+path, public_url = sys.argv[1:]
 commands = [
     "docker rm -f cloud-orchestrator-single || true",
     (
@@ -68,8 +71,7 @@ commands = [
         "-e SECRET_KEY_BASE=$(openssl rand -hex 64) "
         "-e CLOUD_ORCHESTRATOR_RUNNER=docker "
         f"-e CLOUD_ORCHESTRATOR_PUBLIC_URL={public_url} "
-        f"-e CLOUD_ORCHESTRATOR_CONTROL_TOKEN={control_token} "
-        f"-e CLOUD_ORCHESTRATOR_TOKEN_SECRET={token_secret} "
+        "--env-file /etc/crystal-orchestrator.env "
         "-e CLOUD_ORCHESTRATOR_DATA_DIR=/var/lib/cloud-orchestrator "
         "-e CLOUD_ORCHESTRATOR_HOST_DATA_DIR=/var/lib/cloud-orchestrator "
         "-e CLOUD_ORCHESTRATOR_DOCKER_PROXY_HOST=host.docker.internal "
@@ -92,5 +94,6 @@ rm -f "$ssm_params"
 wait_ssm_command "$command_id" "$COMBINED_INSTANCE_ID" 900
 
 wait_http_health "$COMBINED_BRIDGE_HTTP_URL"
+verify_bridge_access "$COMBINED_BRIDGE_HTTP_URL"
 wait_http_health "${COMBINED_ORCHESTRATOR_URL%/}/health"
 print_combined_output
