@@ -44,10 +44,12 @@
       "docs/**/*.md"
     ],
     "detectors": [
+      "phrase_adoption",
       "example_adoption",
       "conversational_markers"
     ],
     "needles": [
+      "useful scenarios",
       "haha",
       "see what happens"
     ]

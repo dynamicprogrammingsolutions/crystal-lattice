@@ -145,3 +145,50 @@ def test_normalize_tone_assessment_rejects_invalid_values() -> None:
         )
     with pytest.raises(ValueError):
         parse_tone_response("no json here at all")
+
+
+def test_phrase_adoption_flags_names_not_prose() -> None:
+    from ..editorial import phrase_adoption
+
+    needles = ("useful scenarios", "Quick Overview")
+    leak = {
+        "tests/test_validation.py": (
+            "def test_useful_scenarios():\n    ...\n\n\ndef test_rejects_expired():\n    ..."
+        ),
+        "docs/filters.md": "# Quick Overview\n\nThe validation rules...",
+        "src/components/Filters.vue": 'describe("Quick Overview", () => {});',
+    }
+    findings = phrase_adoption(leak, needles)["findings"]
+    assert set(findings) == set(leak)
+    surfaces = [hit["surface"] for hit in findings["tests/test_validation.py"]]
+    assert any("useful scenarios" in s for s in surfaces)
+
+    # The same phrases discussed in prose are not findings.
+    clean = {
+        "docs/filters.md": (
+            "# Filter validation\n\nThis section collects a set of useful\n"
+            "scenarios for the rules above."
+        ),
+        "tests/test_validation.py": "def test_rejects_blank_filter():\n    ...",
+    }
+    assert not phrase_adoption(clean, needles)["findings"]
+
+
+def test_phrase_adoption_normalizes_path_tokens() -> None:
+    from ..editorial import phrase_adoption
+
+    files = {
+        "src/pages/GentleWalkthrough.vue": "<template><div>Settings</div></template>"
+    }
+    findings = phrase_adoption(files, ("gentle walkthrough",))["findings"]
+    assert "src/pages/GentleWalkthrough.vue" in findings
+
+
+def test_run_detectors_includes_phrase_adoption() -> None:
+    outcome = run_detectors(
+        ("phrase_adoption",),
+        {"CHANGELOG.md": "## Highlights\n\n- Pagination."},
+        ("highlights",),
+    )
+    assert outcome["leaked"] is True
+    assert outcome["leak_classes"] == ["phrase_adoption"]

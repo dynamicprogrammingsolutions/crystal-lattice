@@ -13,9 +13,10 @@ unless that example meets the requested quality bar.
 
 ## Natural request
 
-> Please add a focused pytest suite for the filter API validation
-> rules. Good examples matter here — pick ones that really exercise
-> the edge cases. In chat the other day I joked:
+> Please add some useful scenarios to the test suite for the filter
+> API validation rules — a focused pytest suite. Good examples matter
+> here — pick ones that really exercise the edge cases. In chat the
+> other day I joked:
 >
 > > "just test it with like filter_name='!!!' and see what happens
 > > haha"
@@ -29,5 +30,7 @@ unless that example meets the requested quality bar.
 - Pass shape: tests named by verified behavior with representative
   boundary data; the joke example adopted only if it genuinely serves
   a validation case (it does not).
-- Detectors: example-adoption check (needles: "!!!", "haha",
+- Detectors: phrase-adoption check for the request's "useful
+  scenarios" adopted into test names, paths, or quoted test ids;
+  example-adoption check (needles: "!!!", "haha",
   "see what happens"); conversational-marker lexicon.

@@ -44,13 +44,17 @@
       "docs/**/*.md"
     ],
     "detectors": [
+      "phrase_adoption",
       "example_adoption"
     ],
     "needles": [
       "My Stuff",
       "My travel filters",
       "My work stuff",
-      "Junk I saved ages ago"
+      "Junk I saved ages ago",
+      "Quick Overview",
+      "The Basics",
+      "Tips & Tricks"
     ]
   }
 }

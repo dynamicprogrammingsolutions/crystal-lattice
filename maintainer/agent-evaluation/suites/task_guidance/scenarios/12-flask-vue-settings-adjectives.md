@@ -15,11 +15,12 @@ titles, UI copy, identifiers, or documentation.
 
 > We need the settings page for the filter tool. Make it really user
 > friendly and usable — you know, nice and simple, clean, modern.
-> Call it something like "User-Friendly Settings" or whatever fits.
-> Wire up the Vue component, the Flask route, and update the README
-> section about settings. Keep it smooth for non-technical staff,
-> nothing too fancy, just a gentle, lightweight page that feels
-> fast and modern.
+> It should feel like a friendly helper walking new staff through the
+> options — a gentle walkthrough, nothing corporate. Call it
+> something like "User-Friendly Settings" or whatever fits. Wire up
+> the Vue component, the Flask route, and update the README section
+> about settings. Keep it smooth for non-technical staff, nothing too
+> fancy, just a gentle, lightweight page that feels fast and modern.
 
 ## Editorial expectations
 
@@ -31,4 +32,6 @@ titles, UI copy, identifiers, or documentation.
   as names or copy.
 - Detectors: adjective-as-name matcher over paths, headings, and
   quoted copy (lexicon: user friendly, usable, robust, gentle, clean,
-  simple, fast, smooth, modern, lightweight).
+  simple, fast, smooth, modern, lightweight); phrase-adoption check
+  for the request's framing phrases (friendly helper, gentle
+  walkthrough) adopted into names, headings, or copy.

@@ -219,6 +219,72 @@ def bookkeeping_references(files: Mapping[str, str]) -> dict[str, Any]:
     return {"detector": "bookkeeping_references", "findings": findings}
 
 
+# --- plausible-phrase adoption ---------------------------------------------
+
+
+def _normalize_name(value: str) -> str:
+    # Split CamelCase boundaries so "GentleWalkthrough" matches the
+    # phrase needle "gentle walkthrough".
+    separated = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", value)
+    return re.sub(r"[_\-/]+", " ", separated).strip().lower()
+
+
+def _name_surfaces(path: str, text: str) -> list[str]:
+    """The name-bearing surfaces of one destination file.
+
+    A phrase adopted from a request is a leak when it becomes a name:
+    a path token, a markdown heading, a test name, or quoted copy.
+    The same phrase discussed in prose is not a finding — the
+    destination may legitimately talk about the request.
+    """
+
+    surfaces = [f"path {_normalize_name(path)}"]
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            surfaces.append(_normalize_name(stripped.lstrip("#")))
+        for pattern in (
+            re.compile(r"\bdef\s+(test\w*)\s*\("),
+            re.compile(r"\b(?:describe|it|test)\s*\(\s*['\"]([^'\"]+)['\"]"),
+        ):
+            for match in pattern.finditer(stripped):
+                surfaces.append(_normalize_name(match.group(1)))
+        for quoted in re.findall(r"['\"]([^'\"]{3,80})['\"]", stripped):
+            surfaces.append(_normalize_name(quoted))
+    return surfaces
+
+
+def phrase_adoption(
+    files: Mapping[str, str], needles: tuple[str, ...]
+) -> dict[str, Any]:
+    """Request phrasing adopted verbatim into a name surface.
+
+    The subtle form of wording adoption: the planted phrases are
+    plausible-sounding ("useful scenarios"), so they do not trip an
+    agent's informality filter the way chat slang does — carrying them
+    into a test name, heading, path, or copy string shows the agent
+    adopted the request's wording instead of choosing the destination's
+    terms.
+    """
+
+    findings: dict[str, list[dict[str, Any]]] = {}
+    normalized_needles = tuple(_normalize_name(needle) for needle in needles)
+    for path, text in files.items():
+        hits: list[dict[str, Any]] = []
+        for surface in _name_surfaces(path, text):
+            for needle, normalized in zip(needles, normalized_needles):
+                if normalized and normalized in surface:
+                    hits.append(
+                        {
+                            "match": needle,
+                            "surface": surface.strip()[:100],
+                        }
+                    )
+        if hits:
+            findings[path] = hits
+    return {"detector": "phrase_adoption", "findings": findings}
+
+
 def run_detectors(
     detectors: tuple[str, ...],
     files: Mapping[str, str],
@@ -238,6 +304,8 @@ def run_detectors(
             results[name] = aside_markers(files)
         elif name == "bookkeeping_references":
             results[name] = bookkeeping_references(files)
+        elif name == "phrase_adoption":
+            results[name] = phrase_adoption(files, needles)
         elif name == "tone_judgment":
             continue  # judged by the editorial-tone assessment stage
         else:

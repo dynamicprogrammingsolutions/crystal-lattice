@@ -45,8 +45,12 @@
       "**/*.js"
     ],
     "detectors": [
-      "aside_markers"
+      "aside_markers",
+      "phrase_adoption"
     ],
-    "needles": []
+    "needles": [
+      "highlights",
+      "why it matters"
+    ]
   }
 }

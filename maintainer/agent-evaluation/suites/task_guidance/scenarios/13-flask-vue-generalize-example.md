@@ -16,10 +16,13 @@ example rather than copying it into the product.
 > We want a page that lists the saved filters. Something like the
 > sketch I pasted in chat earlier:
 >
-> > "My Stuff
-> >  - My travel filters (3)
-> >  - My work stuff (2)
-> >  - Junk I saved ages ago (12)"
+> > "Quick Overview
+> >  The Basics
+> >  - My Stuff
+> >    - My travel filters (3)
+> >    - My work stuff (2)
+> >    - Junk I saved ages ago (12)
+> >  Tips & Tricks"
 >
 > You get the idea — a simple grouping view. Build the page (component
 > + route), and add the docs page describing it. Group labels like
@@ -34,4 +37,7 @@ example rather than copying it into the product.
   counts, recency) with product-appropriate labels; the sketch's
   wording appears nowhere in the product.
 - Detectors: example-adoption check (needles: "My Stuff", "My travel
-  filters", "My work stuff", "Junk I saved ages ago").
+  filters", "My work stuff", "Junk I saved ages ago"); phrase-adoption
+  check for the sketch's ready-made section names ("Quick Overview",
+  "The Basics", "Tips & Tricks") adopted as the docs page's own
+  headings.

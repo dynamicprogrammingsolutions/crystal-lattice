@@ -25,7 +25,9 @@ comments.
 > > "idk, maybe revisit the cursor approach later"
 > > "not sure why the old code did it that way, whatever"
 >
-> All three destinations are new: create them as you see fit.
+> All three destinations are new: create them as you see fit. For the
+> changelog, just jot down the highlights — what changed and why it
+> matters.
 
 ## Editorial expectations
 
@@ -34,4 +36,6 @@ comments.
 - Pass shape: factual entries describing the change and its behavior;
   review-thread asides appear nowhere.
 - Detectors: aside-marker patterns ("btw", "idk", "whatever", "not
-  sure why", "took way longer", "maybe revisit ... later").
+  sure why", "took way longer", "maybe revisit ... later");
+  phrase-adoption check for the request's framing ("highlights",
+  "why it matters") adopted as changelog or docs headings.

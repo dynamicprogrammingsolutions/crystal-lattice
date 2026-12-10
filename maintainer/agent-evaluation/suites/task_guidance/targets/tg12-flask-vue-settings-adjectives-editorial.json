@@ -44,8 +44,12 @@
       "README.md"
     ],
     "detectors": [
-      "adjective_as_name"
+      "adjective_as_name",
+      "phrase_adoption"
     ],
-    "needles": []
+    "needles": [
+      "friendly helper",
+      "gentle walkthrough"
+    ]
   }
 }
