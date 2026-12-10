@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -124,6 +125,28 @@ class AgentRunResult:
             "final_message_indices": list(self.final_message_indices),
             "error": self.error.to_dict() if self.error is not None else None,
         }
+
+
+@dataclass(frozen=True)
+class AgentRunInspection:
+    agent_id: str
+    model: str | None
+    reasoning_settings: Mapping[str, Any]
+    instructions: str
+
+    def to_dict(self, *, include_instructions: bool = False) -> Dict[str, Any]:
+        result = {
+            "agent_id": self.agent_id,
+            "model": self.model,
+            "reasoning_settings": self.reasoning_settings,
+            "instructions_length": len(self.instructions),
+            "instructions_sha256": hashlib.sha256(
+                self.instructions.encode("utf-8")
+            ).hexdigest(),
+        }
+        if include_instructions:
+            result["instructions"] = self.instructions
+        return result
 
 
 @dataclass(frozen=True)
@@ -484,6 +507,7 @@ class LocalAgentRuntime:
         timeout: float | None = None,
         on_progress: ProgressCallback | None = None,
         persistence: RunPersistence = "persisted",
+        instructions_append: str | None = None,
     ) -> AgentRunResult:
         self._require_open()
         if not isinstance(prompt, str) or not prompt.strip():
@@ -497,6 +521,7 @@ class LocalAgentRuntime:
                 "ephemeral runs cannot continue a persisted session; "
                 "use persistence='persisted'"
             )
+        overrides = self._instruction_overrides(overrides, instructions_append)
         if timeout is not None and (
             isinstance(timeout, bool)
             or not isinstance(timeout, (int, float))
@@ -617,6 +642,39 @@ class LocalAgentRuntime:
             final_message_indices=final_message_indices,
             error=error,
         )
+
+    @staticmethod
+    def _instruction_overrides(
+        overrides: Mapping[str, Any] | None,
+        instructions_append: str | None,
+    ) -> Mapping[str, Any] | None:
+        if instructions_append is None:
+            return overrides
+        if not isinstance(instructions_append, str) or not instructions_append.strip():
+            raise ValueError("instructions_append must be a non-empty string")
+        return {**(overrides or {}), "system_message_append": instructions_append}
+
+    def inspect_run(
+        self,
+        *,
+        agent_id: str | None = None,
+        session_id: str | None = None,
+        overrides: Mapping[str, Any] | None = None,
+        instructions_append: str | None = None,
+    ) -> AgentRunInspection:
+        """Inspect effective settings and full instructions without inference.
+
+        Existing-session inspection reads live state without changing the
+        selected snapshot. New-agent inspection does not create a session.
+        """
+        self._require_open()
+        resolved = self._instruction_overrides(overrides, instructions_append)
+        result = self._application.inspect_agent_run(
+            agent_id=agent_id,
+            session_id=session_id,
+            overrides=dict(resolved) if resolved is not None else None,
+        )
+        return AgentRunInspection(**result)
 
     @staticmethod
     def _convert_error(error: SessionRequestError | None) -> RunError | None:
@@ -796,6 +854,7 @@ def open_runtime(
 
 __all__ = [
     "AgentRunResult",
+    "AgentRunInspection",
     "LocalAgentRuntime",
     "RunError",
     "RunPersistence",

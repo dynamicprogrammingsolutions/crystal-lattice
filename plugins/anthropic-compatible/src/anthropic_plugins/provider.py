@@ -279,9 +279,7 @@ class AnthropicProvider(ProviderPlugin):
 
             return RequestsAnthropicClient(
                 api_key=api_key or "missing",
-                base_url=str(
-                    config.get("base_url") or "https://api.anthropic.com"
-                ),
+                base_url=str(config.get("base_url") or "https://api.anthropic.com"),
                 timeout=float(config.get("timeout") or 300),
                 max_retries=max(0, int(config.get("max_retries") or 0)),
                 default_headers=default_headers,
@@ -437,6 +435,29 @@ class AnthropicProvider(ProviderPlugin):
         payload = dict(request.get("payload") or {})
         runtime = state.get("anthropic_runtime") or {}
         protected = runtime.get("protected_request_fields") or {}
+        # Features render request-only messages after provider initialization.
+        # Preserve protection from raw payload overrides while consuming that
+        # shared request channel, including compiled system instructions.
+        rendered_messages = request.get("messages")
+        if isinstance(rendered_messages, list):
+            system = "\n\n".join(
+                _content_text(message.get("content"))
+                for message in rendered_messages
+                if isinstance(message, dict) and message.get("role") == "system"
+            )
+            protected = {
+                "messages": _merge_consecutive_messages(
+                    [
+                        message
+                        for message in rendered_messages
+                        if isinstance(message, dict) and message.get("role") != "system"
+                    ]
+                ),
+                **({"system": system} if system else {}),
+            }
+        instructions = request.get("instructions")
+        if isinstance(instructions, str):
+            protected = {**protected, "system": instructions}
         if isinstance(protected, dict):
             payload["messages"] = protected.get("messages", [])
             if "system" in protected:

@@ -64,6 +64,12 @@ The namespace always includes:
 
 - `CONFIG`: effective resolved request config.
 
+During request compilation it also includes `RUN_CONTEXT`, containing
+`agent_id`, `model`, and `reasoning_settings` for the current request. The
+system-message feature runs after ordinary request shaping and derives these
+values from initialized provider input and effective configuration. UI-schema
+queries have no active request and receive an empty `RUN_CONTEXT`.
+
 During UI-schema queries it also includes:
 
 - `TAGS`;
@@ -110,7 +116,8 @@ full section uses `include_crystal_lattice_access()`; the CLI-only section uses
 exclusive. The delegation section accompanies either valid mode.
 
 The helper contributes the `include_crystal_lattice_access` checkbox,
-defaulting to false, and validates availability. It contains no command, SDK,
+defaulting to false, validates availability, and formats current request
+selection values for the config-owned examples. It contains no command, SDK,
 history, documentation, or delegation instruction prose.
 
 When full values are available, the UI and compiled message identify CLI and
@@ -122,9 +129,19 @@ the problem.
 The CLI invocation includes the active `--config` and `--sessions-dir`, which
 is important when the agent is working in another project's directory.
 
-The parent-only section distinguishes three things explicitly: instructions
-given to the parent, the selected child's normal configured system/developer
-message, and the self-contained child user prompt constructed by the parent.
+The delegation section gives positive directions for preparing a child's
+instructions and user assignment, explains that a new child does not receive
+the current conversation, and renders current effective agent/model/reasoning
+values. It identifies relevant requested operations and mandates reading the
+appropriate documentation section for unfamiliar or insufficiently explained
+behavior.
+
+Use the local runtime's `instructions_append` argument or CLI
+`--instructions-append-file` for literal request-scoped child customization.
+These map to the feature's `system_message_append` setting while preserving
+the configured base. They apply throughout one request/tool loop and must be
+repeated on a later follow-up when needed. See the inspection/append examples
+in the headless-run guide.
 
 See [Local headless agent runs](headless-agent-runs.md#let-a-configured-agent-delegate-from-another-project)
 for the rendered behavior, runtime-layout differences, and existing-config

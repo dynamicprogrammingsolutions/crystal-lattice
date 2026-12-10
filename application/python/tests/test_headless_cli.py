@@ -13,6 +13,7 @@ import pytest
 
 from agent_terminal_app import open_runtime
 from application.python.tests.fixtures.headless_runtime_plugins import (
+    write_instruction_config,
     write_model_catalog_config,
 )
 
@@ -47,6 +48,128 @@ def _write_config(path: Path, *, delay_ms: int = 0) -> Path:
         encoding="utf-8",
     )
     return path
+
+
+@pytest.mark.parametrize("as_instructions", [False, True])
+def test_inspect_and_run_share_literal_appended_instructions(
+    tmp_path: Path, as_instructions: bool
+) -> None:
+    config = write_instruction_config(
+        tmp_path / "config.json", as_instructions=as_instructions
+    )
+    sessions = tmp_path / "sessions"
+    appended = tmp_path / "child role.txt"
+    appended.write_text("Read-only review.\nKeep {{literal}}.", encoding="utf-8")
+    instruction_file = tmp_path / "compiled instructions.txt"
+    preview = _run(
+        tmp_path,
+        config,
+        sessions,
+        "inspect",
+        "--agent",
+        "alpha",
+        "--set",
+        "model=second-model",
+        "--set",
+        "fail_if_inference=true",
+        "--instructions-append-file",
+        str(appended),
+        "--output",
+        str(instruction_file),
+        "--format",
+        "json",
+    )
+    assert preview.returncode == 0, preview.stderr
+    small = _json_stdout(preview)
+    assert small["agent_id"] == "alpha" and small["model"] == "second-model"
+    assert small["reasoning_settings"] == {"reasoning_effort": "high"}
+    assert "instructions" not in small
+    assert len(preview.stdout) < 1024
+    expected = "Base alpha / second-model / high\n\n" + appended.read_text()
+    assert instruction_file.read_text() == expected
+    assert not list(sessions.glob("*.json"))
+    full = _run(
+        tmp_path,
+        config,
+        sessions,
+        "inspect",
+        "--agent",
+        "alpha",
+        "--set",
+        "model=second-model",
+        "--instructions-append-file",
+        str(appended),
+        "--instructions",
+        "--format",
+        "json",
+    )
+    assert full.returncode == 0, full.stderr
+    assert _json_stdout(full)["instructions"] == expected
+    run = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--set",
+        "model=second-model",
+        "--instructions-append-file",
+        str(appended),
+        "--prompt",
+        "Assignment facts",
+        "--format",
+        "json",
+    )
+    assert run.returncode == 0, run.stderr
+    result = _json_stdout(run)
+    assert json.loads(result["output_text"])["instructions"] == expected
+    follow = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--session",
+        result["session_id"],
+        "--prompt",
+        "Follow-up",
+        "--format",
+        "json",
+    )
+    assert follow.returncode == 0, follow.stderr
+    assert (
+        json.loads(_json_stdout(follow)["output_text"])["instructions"]
+        == "Base alpha / base-model / low"
+    )
+    current = _run(
+        tmp_path,
+        config,
+        sessions,
+        "inspect",
+        "--session",
+        result["session_id"],
+        "--instructions",
+    )
+    assert current.returncode == 0, current.stderr
+    assert current.stdout.rstrip() == "Base alpha / base-model / low"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (),
+        ("--agent", "unknown"),
+        ("--session", "missing"),
+        ("--agent", "alpha", "--instructions-append", " "),
+        ("--agent", "alpha", "--instructions-append-file", "missing.txt"),
+    ],
+)
+def test_inspection_reports_usage_errors_without_writes(tmp_path: Path, args) -> None:
+    config = write_instruction_config(tmp_path / "config.json")
+    result = _run(tmp_path, config, tmp_path / "sessions", "inspect", *args)
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert not list((tmp_path / "sessions").glob("*.json"))
 
 
 def test_models_command_preserves_json_and_prints_readable_rows(tmp_path: Path) -> None:

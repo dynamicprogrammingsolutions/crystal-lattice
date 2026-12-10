@@ -6,7 +6,7 @@ customization, and discoverable documentation and source.
 
 ## Requirements checklist
 
-- [ ] **R1 — Applicability and positive wording:** Config-owned access guidance
+- [x] **R1 — Applicability and positive wording:** Config-owned access guidance
       directly addresses the acting agent and identifies when it applies:
       agent/model/capability discovery, delegated runs, progress/results,
       cancellation, follow-ups, session/message investigation, snapshot
@@ -15,13 +15,13 @@ customization, and discoverable documentation and source.
       perform an operation. Remove the prohibition about copying the parent's
       system message, hidden reasoning, or transcript and configuration-facing
       wording such as "Enabling this guidance."
-- [ ] **R2 — Effective context and delegation defaults:** Guidance dynamically
+- [x] **R2 — Effective context and delegation defaults:** Guidance dynamically
       identifies the current configured agent ID, effective model, and
       available reasoning settings after request/session overrides and
       applicable configuration/model variants. It directs agents to use these
       values for delegation by default and honor explicit user choices.
       Concurrent requests must not share or overwrite this context.
-- [ ] **R3 — Child instructions and assignments:** Guidance explicitly states
+- [x] **R3 — Child instructions and assignments:** Guidance explicitly states
       that a new child does not receive the parent's conversation, explains
       how to compose a self-contained user assignment, and distinguishes
       concrete assignment content from deliberate child system/developer
@@ -29,20 +29,20 @@ customization, and discoverable documentation and source.
       configured base instructions for ordinary assignments. Do not teach the
       parent how to structure its own instructions or introduce task-file or
       audit-specific prompting policy.
-- [ ] **R4 — Instruction inspection and composition:** Natural Python and CLI
+- [x] **R4 — Instruction inspection and composition:** Natural Python and CLI
       operations inspect effective compiled system/developer instructions for
       proposed agent/settings without an inference request and support
       child-only instruction append while preserving the configured base.
       Inspection agrees with actual execution. These operations do not mutate
       the parent, source configuration, or unrelated sessions.
-- [ ] **R5 — Required documentation lookup and resource discovery:** Guidance
+- [x] **R5 — Required documentation lookup and resource discovery:** Guidance
       mandates locating and reading the relevant documentation when an
       operation or option is insufficiently explained in the snippet. Expose
       the active config, application documentation, plugin locations, and
       available application/core source locations with explicit lookup
       directions and accurate availability across supported runtime layouts.
       Custom plugins are located through their active config references.
-- [ ] **R6 — Accurate access variants:** Full CLI+SDK and CLI-only guidance
+- [x] **R6 — Accurate access variants:** Full CLI+SDK and CLI-only guidance
       remain inspectable in configuration, use their existing mutually
       exclusive availability checks, and accurately advertise only operations
       and resources supported by the selected runtime.
@@ -55,13 +55,13 @@ Depends On:
 
 ## Scope and approval
 
-The user approved recording this delivery and the prompting direction below.
-This task file does not authorize implementation. The execution plan remains
-Draft until the public-interface and instruction-lifetime decisions are
-reviewed.
+The user approved the recorded scope and requested implementation after
+committing the task changes. Task tracking was committed in `0d1c76a9`.
+The execution plan is Approved; the concrete interface and request-scoped
+composition decisions below implement that authorized scope.
 
-There are no unresolved requirement questions. The remaining material design
-decisions are collected under the execution plan. The default-setting
+There are no unresolved requirement questions. Material design decisions are
+recorded under the approved execution plan. The default-setting
 requirement is satisfied by accurate effective context and deliberate use of
 the existing agent/setting selectors; it does not require automatic copying
 of arbitrary parent configuration.
@@ -159,7 +159,7 @@ belongs in the parent's own system message is needed.
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 Keep the application package as owner of the public local Python/CLI
 interfaces and runtime resource discovery. Reuse `agent_app` effective
@@ -179,8 +179,12 @@ Expose a natural preview operation through both the SDK and CLI, with small
 effective-context output and explicit access to the full compiled
 instructions. Reuse the existing non-mutating initialization/inspection
 boundary. Provide child-only append through the same shared composition path
-for preview and execution. Exact function names, flags, full-text rendering,
-and append lifetime remain decisions below.
+for preview and execution. The SDK uses `inspect_run(...)` returning an
+immutable `AgentRunInspection`. The CLI uses `inspect --agent ID|--session ID`,
+existing repeated `--set`, explicit `--instructions` for full text, and
+`--output PATH` for writing instructions without printing them. Both
+inspection and execution accept Python `instructions_append` and CLI
+`--instructions-append` / `--instructions-append-file`.
 
 Extend runtime-layout resource discovery for available application/core
 source. Preserve honest source, bundled-Python, and frozen CLI-only
@@ -197,28 +201,28 @@ sources once public behavior is verified.
 
 ### Implementation decisions and open questions
 
-- **Open decision — Public inspection surface:** Select the CLI command,
-  Python method, agent/session selectors, and proposed-setting inputs.
-  Recommendation: one shared inspection operation that can expose effective
-  context and optionally compiled instructions, reusing existing setting
-  resolution rather than adding provider-specific commands.
-- **Open decision — Append inputs and lifetime:** Select the Python argument
-  and CLI text/file input forms, and decide whether appended instructions are
-  request-only or retained for later turns of that child. This affects
-  follow-up behavior and potentially persisted data; obtain approval before
-  implementing either contract.
-- **Open decision — Preview result and full-text access:** Decide the small
-  structured result and how a CLI caller explicitly retrieves long
-  instructions without recreating oversized ordinary command responses.
-  Preview/execution agreement must be assessed at the actual provider input.
-- **Open decision — Context availability:** Establish the injection point
-  after applicable configuration resolution and how available reasoning
-  settings are represented through generic plugin contracts. Do not label
-  configured defaults as effective request values.
-- **Open decision — Source resource representation:** Decide how separate
-  application/core locations and unavailable local source are represented
-  across layouts, and which maintained public source reference is provided
-  when applicable.
+- **Decision — Public inspection surface:** SDK `inspect_run` and CLI
+  `inspect` share `AgentApplication.inspect_agent_run` and ordinary Core
+  initialization. Agent inspection creates only an in-memory inspection value;
+  session inspection reads live metadata without changing snapshot selection
+  or saving history.
+- **Decision — Append inputs and lifetime:** Appended text is literal and
+  request-scoped, matching existing `overrides`. It applies to all provider
+  phases of that run and must be repeated for a later follow-up when wanted.
+  This adds no persisted policy. Python takes `instructions_append`; the CLI
+  supports direct text and UTF-8 files.
+- **Decision — Preview result and full-text access:** Default serialization
+  reports agent/model/reasoning plus instruction length and SHA-256. Full
+  instructions are explicit via the Python field or CLI `--instructions`;
+  `--output PATH` writes full text while stdout retains the small summary.
+- **Decision — Context availability:** Build a curated `RUN_CONTEXT` for
+  config helpers from the current Core session, effective configuration, and
+  initialized request model/reasoning values. Never use process environment
+  variables for session identity.
+- **Decision — Source resources:** Optional manifest entries identify
+  separate application/core source directories. Advertise only directories
+  containing readable Python source, with empty resource values rendered as
+  unavailable and a public repository URL supplied separately.
 - **Approved boundary:** Default selection means using the rendered current
   agent/model/available reasoning settings through supported selectors.
   Automatic inheritance of arbitrary settings, full instruction replacement,
@@ -250,21 +254,21 @@ sources once public behavior is verified.
 
 ### Task checklist
 
-- [ ] Reassess current branch, relevant completed work, and compilation/action
+- [x] Reassess current branch, relevant completed work, and compilation/action
       boundaries; resolve material decisions and present a complete plan.
-- [ ] Obtain execution approval and mark the plan Approved.
-- [ ] Record the agreed public contracts and planned requirement state in the
+- [x] Obtain execution approval and mark the plan Approved.
+- [x] Record the agreed public contracts and planned requirement state in the
       existing headless specification.
-- [ ] Implement effective request context and its config-owned rendering.
-- [ ] Implement shared instruction preview and child-only append through
+- [x] Implement effective request context and its config-owned rendering.
+- [x] Implement shared instruction preview and child-only append through
       natural Python and CLI surfaces.
-- [ ] Implement source-resource discovery and verify layout availability.
-- [ ] Revise both config-owned guidance variants and affected documentation.
-- [ ] Add focused SDK, real CLI subprocess, concurrency, composition, and
+- [x] Implement source-resource discovery and verify layout availability.
+- [x] Revise both config-owned guidance variants and affected documentation.
+- [x] Add focused SDK, real CLI subprocess, concurrency, composition, and
       distribution coverage through production paths.
-- [ ] Run sparse real-model behavior scenarios using the actual compiled
+- [x] Run sparse real-model behavior scenarios using the actual compiled
       guidance and production tools.
-- [ ] Run applicable package/static/documentation checks and record
+- [x] Run applicable package/static/documentation checks and record
       requirement evidence and completion status.
 
 ### Requirement verification
@@ -316,3 +320,100 @@ sources once public behavior is verified.
 - Confirm that completed task-023 compact-output/read-view behavior remains
   compatible and that the implementation has not expanded into generic
   actions, frontend/HTTP, persistent subagents, or personal-config migration.
+
+## Implementation Notes
+
+- Execution was authorized after task tracking commit `0d1c76a9`. Append is
+  request-scoped and preview/execution share normal initialization; no
+  persisted child-instruction policy was introduced.
+- Compilation runs after ordinary request shaping at feature priority 1000.
+  Normalized shared settings remain authoritative while missing configuration
+  fields are supplied for helpers. Effective session identity is request-local.
+- A repeated real run chose configured defaults despite the displayed current
+  model. Replaced placeholder new-run examples with rendered current CLI
+  arguments and Python overrides, placed current context before discovery,
+  and kept the strict actual-model assertion. The final three-case hosted
+  command passed, including all eight delegation inference calls using the
+  current `gpt-6-luna` override instead of the configured default.
+- Direct Anthropic protected fields captured before compilation could ignore
+  rendered request messages/instructions. The adapter now consumes the shared
+  request channels while preserving protection from raw payload overrides.
+  Standalone public SDK consumers verify both modes at the SDK call boundary;
+  these are mocked-network tests, not hosted Anthropic inference tests.
+- Keep local wheel-building checks sequential: concurrent pip builds of the
+  same source can collide in setuptools build directories. Run dynamic SDK
+  consumers in separate processes so dependency/module reloads do not
+  contaminate separately imported provider-unit classes.
+- Both the config-owned helper and runtime bootstrap resource expose the
+  current-setting formatting functions. POSIX and PowerShell argument values
+  are verified; the clean macOS source-installation smoke covers real CLI/SDK
+  inspection, append, resources, and existing headless behavior.
+- Legacy feature-system-message integration fixtures still reference removed
+  provider IDs and unsaved-session request patterns. The broader attempted
+  run failed and was interrupted; it is not passing evidence. The plugin also
+  retains eight committed-baseline Pyright diagnostics with no new messages.
+- An ancillary local Ollama discovery check failed in the mixed-dependency
+  process. The same check passed in isolation (one test, 1.01 seconds). This
+  does not establish an outstanding product discovery defect.
+
+
+## Completion Notes
+
+- **Outcome:** R1–R6 are complete. Config-owned guidance applies to requested
+  Crystal Lattice operations, uses positive self-contained child prompting,
+  mandates relevant documentation lookup, and exposes current request
+  defaults plus config/docs/plugin/source discovery. It does not teach the
+  parent how to write its own instructions.
+- **Public interfaces:** Added immutable `AgentRunInspection`, SDK
+  `inspect_run(...)`, CLI `inspect`, explicit full-text/file output, and
+  literal request-scoped instruction append on inspection and execution.
+  Appended instructions preserve the base and whitespace, apply through the
+  current tool loop, and are repeated for later follow-ups when needed.
+  Preview performs no inference or session writes and preserves selection.
+- **Default-selection behavior:** The current agent/model/reasoning values
+  are rendered into actual CLI arguments and Python overrides, before
+  configured-default discovery. A sparse real parent used its current
+  `gpt-6-luna` override for the child despite a different configured default;
+  all eight inference calls in that scenario used the requested current model.
+- **Real-model evidence:** The explicitly enabled three-case guidance file
+  passed in 369.54 seconds: ordinary arithmetic caused no tool use; requested
+  delegation produced the planted review finding with no retained child or
+  changed inputs; and a documentation-dependent query read the relevant
+  session-query guide and returned correct CSV without tool output. The
+  existing explicit-model regression also passed in 168.03 seconds using a
+  `gpt-5.6-luna` parent and a requested `gpt-6-luna` child, with distinct
+  configured instructions and a self-contained assignment.
+- **Automated verification:** Core default suite: 643 passed, 27 deselected,
+  one expected failure. Application default suite: 595 passed, one intentional
+  skip, 134 deselected. The latest public SDK/CLI/compiler/provider regression
+  command passed 117 tests, including both Anthropic SDK instruction modes and
+  literal whitespace preservation. The guidance/layout/distribution slice
+  passed 52 tests. Request-options tests passed 32; isolated Ollama HTTP model
+  discovery passed one test. Counts overlap and are not an aggregate total.
+- **Installation and portability:** Clean local macOS source installation
+  passed CLI and SDK inspection/resource/headless smoke checks. Shared native
+  smoke coverage and bundled-Python manifests include the new surfaces and
+  source locations; full/CLI-only/unavailable compilation and POSIX/PowerShell
+  argument formatting are covered. Other OS release jobs and fresh native
+  archives/installers were not rerun for this task.
+- **Documentation and quality:** Updated the existing headless specification,
+  Core/application/plugin guides, config-owned examples, runtime bootstrap
+  helper, and existing-config adoption guidance. Changed-file Ruff, targeted
+  new API/fixture Pyright, JSON validation, whitespace checks, documentation
+  preparation, and a normal MkDocs build passed. Existing unrelated site
+  navigation/link warnings and eight baseline plugin type diagnostics remain;
+  no new plugin diagnostic messages were introduced.
+- **Plan findings and deviations:** Added the necessary direct Anthropic
+  adapter correction for compiled request messages/top-level instructions,
+  preserving protection from raw payload overrides. Its decisive checks use
+  the actual compiler/provider and mock the SDK network boundary; they are
+  not hosted Anthropic inference tests. Local source wheel builds were
+  serialized and dynamic SDK consumers isolated to avoid test-process
+  dependency contamination. The strict real-model selection test was retained
+  when it exposed a guidance defect; the guidance was fixed.
+- **Remaining scope:** Legacy plugin integration fixture cleanup and baseline
+  type cleanup remain outside this task. Generic headless actions, full
+  instruction replacement, broad config overlays/inheritance, telemetry,
+  HTTP/frontend expansion, and persistent-subagent tools remain separate.
+  Personal config was not migrated. Implementation and completion changes are
+  left uncommitted in this worktree for review.

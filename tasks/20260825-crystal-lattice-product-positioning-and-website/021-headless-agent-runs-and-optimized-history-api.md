@@ -2016,8 +2016,9 @@ mandatory relevant-documentation lookup, and config/plugin/docs/source
 discovery.
 
 The new task preserves the completed outcomes and historical evidence above.
-Its Draft plan retains the remaining public-interface and instruction-lifetime
-decisions for review before execution. Full instruction replacement, arbitrary
+Task 024 now records the approved interface/lifetime decisions and completed
+implementation evidence, including real default-selection and explicit-model
+delegation checks. Full instruction replacement, arbitrary
 configuration inheritance, broad overlays, and generic headless actions remain
 separate scope. The larger further-development outline is still partially
 implemented.

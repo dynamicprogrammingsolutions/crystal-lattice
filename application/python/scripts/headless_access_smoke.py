@@ -60,6 +60,36 @@ def assert_headless_access(
         raise RuntimeError(f"Installed model discovery returned {catalog!r}")
     if list(cli_sessions.glob("*.json")):
         raise RuntimeError("Installed model discovery created a session")
+    instruction_file = workspace / "CLI compiled instructions.txt"
+    preview = _run_json(
+        [
+            *(str(part) for part in command),
+            "--config",
+            str(smoke_config),
+            "--sessions-dir",
+            str(cli_sessions),
+            "inspect",
+            "--agent",
+            ACCESS_AGENT_ID,
+            "--instructions-append",
+            "INSPECTION_APPEND_MARKER",
+            "--output",
+            str(instruction_file),
+            "--format",
+            "json",
+        ],
+        cwd=workspace,
+        env=env,
+    )
+    if preview["agent_id"] != ACCESS_AGENT_ID or "instructions" in preview:
+        raise RuntimeError(f"Installed inspection returned {preview!r}")
+    compiled = instruction_file.read_text(encoding="utf-8")
+    if not compiled.endswith("INSPECTION_APPEND_MARKER"):
+        raise RuntimeError("Installed inspection omitted literal append")
+    if f"Current agent ID: `{ACCESS_AGENT_ID}`" not in compiled:
+        raise RuntimeError("Installed inspection omitted effective agent identity")
+    if list(cli_sessions.glob("*.json")):
+        raise RuntimeError("Installed inspection created a session")
     cli_result = _run_json(
         [
             *(str(part) for part in command),
@@ -183,6 +213,10 @@ def assert_headless_access(
                 "",
                 "    with open_runtime(config_path=sys.argv[1], session_root=sys.argv[2]) as runtime:",
                 "        assert runtime.list_models(agent_id='headless-access-smoke') == ({'id': 'headless-access-smoke'},)",
+                "        assert runtime.list_sessions()['sessions'] == []",
+                "        preview = runtime.inspect_run(agent_id='headless-access-smoke', instructions_append='SDK_APPEND_MARKER')",
+                "        assert preview.instructions.endswith('SDK_APPEND_MARKER')",
+                "        assert 'instructions' not in preview.to_dict()",
                 "        assert runtime.list_sessions()['sessions'] == []",
                 "        result = runtime.run(",
                 "            'SDK_ACCESS_SMOKE',",
@@ -416,6 +450,9 @@ def _assert_access_result(
         f"Programmatic CLI argv: `{expected_argv}`",
         "from agent_terminal_app import open_runtime",
         "Built-in plugin docs and source:",
+        f"Current agent ID: `{ACCESS_AGENT_ID}`",
+        "Application source:",
+        "Core source:",
         "https://docs.crystallattice.dev/",
     )
     missing = [value for value in expected if value not in output]
@@ -425,7 +462,7 @@ def _assert_access_result(
         )
     if "# Crystal Lattice Access (CLI only)" in output:
         raise RuntimeError("Bundled/source smoke unexpectedly compiled CLI-only access")
-    docs_match = re.search(r"Local documentation: `([^`]+)`", output)
+    docs_match = re.search(r"Local (?:application )?documentation: `([^`]+)`", output)
     if docs_match is None or not Path(docs_match.group(1)).is_dir():
         raise RuntimeError(
             f"Headless access output lacks a readable local docs path:\n{output}"

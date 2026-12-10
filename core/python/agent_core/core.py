@@ -2404,6 +2404,46 @@ class AgentCore:
 
         return messages, native_messages, state, native_history_changed
 
+    def inspect_request(
+        self,
+        session: Session,
+        config: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Initialize a request and inspect instructions without calling inference.
+
+        Uses the ordinary provider/extension/feature pipeline. Plugin
+        initialization may perform its usual catalog or local-resource I/O.
+        No session is saved and no provider response is requested.
+        """
+        from .request_inspection import (
+            compiled_request_instructions,
+            effective_run_context,
+        )
+
+        provider, extensions, features, tools, tags = self._resolve_plugins_for_config(
+            config
+        )
+        provider.set_active_extensions(extensions)
+        inspection_context = {**(context or {}), "system_message_inspection": True}
+        _messages, native, state, _changed = self._pre_request(
+            session,
+            config,
+            provider,
+            features,
+            tools,
+            tags=tags,
+            models=self._get_models_for_config(provider, config),
+            context=inspection_context,
+        )
+        return {
+            **effective_run_context(
+                config, state, {"session": session.to_dict()}
+            ),
+            "instructions": compiled_request_instructions(native, state),
+        }
+
     def send_request(
         self,
         session: Session,

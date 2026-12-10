@@ -39,6 +39,8 @@ def test_python_runtime_package_stages_launcher_layout_and_bundle_script(
 
     assert layout["layout"] == "python-runtime"
     assert layout["bundle_paths"]["application_docs"] == "../docs"
+    assert layout["bundle_paths"]["application_source"] == "."
+    assert layout["bundle_paths"]["core_source"] == "../../../core/python/agent_core"
     assert layout["bundle_paths"]["builtin_plugins"] == "../../../plugins"
     assert layout["bundle_paths"]["bundle_script"] == (
         "../../../scripts/build_crystal_lattice_binary.py"

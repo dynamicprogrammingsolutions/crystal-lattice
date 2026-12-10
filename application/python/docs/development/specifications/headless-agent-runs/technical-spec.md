@@ -32,6 +32,56 @@ cancellation authority.
 
 ## Public Python surface
 
+### Effective request inspection and instruction append
+
+`LocalAgentRuntime.inspect_run(*, agent_id=None, session_id=None,
+overrides=None, instructions_append=None)` returns immutable
+`AgentRunInspection(agent_id, model, reasoning_settings, instructions)`.
+Exactly one selector is required. New-agent inspection uses an in-memory
+session without creation lifecycle actions; existing-session inspection reads
+live state independently of selected snapshots. Neither path saves history.
+Both use `AgentApplication.inspect_agent_run` and `AgentCore.inspect_request`,
+which initialize the ordinary provider/extension/feature pipeline without
+calling inference. Catalog, authentication initialization, and configured
+runtime helpers retain their normal I/O.
+
+`to_dict()` returns safe context, instruction length, and SHA-256;
+`to_dict(include_instructions=True)` includes complete instruction text.
+Instruction text is also available directly as `.instructions`.
+
+Both `run` and `inspect_run` accept non-empty literal `instructions_append`.
+It becomes request-scoped `system_message_append` through the system-message
+feature, preserving the configured base and variable rendering. It applies
+through the current tool loop and is not retained as a follow-up setting.
+Callers repeat it on later turns when required.
+
+The CLI adds `inspect --agent ID|--session ID`, repeated `--set`,
+`--format text|json`, `--instructions`, and `--output PATH`. Default output
+is the small context/digest representation. `--instructions` explicitly
+includes full instructions; text mode prints them directly. `--output`
+writes complete UTF-8 instructions while leaving the summary on stdout.
+Both `inspect` and `run` accept mutually exclusive
+`--instructions-append TEXT` and `--instructions-append-file PATH`.
+
+The system-message feature compiles after ordinary request shaping, including
+request-options. Its helper namespace includes request-local `RUN_CONTEXT`:
+agent identity from the Core session, effective model from initialized
+payload/config, and safe reasoning settings. It preserves prior normalized
+shared configuration instead of overwriting it with the original config.
+No session identity is transported in process-wide environment variables.
+Config-owned examples render the current agent selector and explicit
+model/reasoning overrides directly into CLI and Python new-run examples.
+The helper formats argument values with POSIX/PowerShell quoting; instruction
+prose remains in configuration. Configured defaults from agent discovery
+remain distinct from these current request values.
+
+Runtime manifests optionally identify `application_source` and `core_source`.
+The runtime exports `CRYSTAL_LATTICE_APPLICATION_SOURCE`,
+`CRYSTAL_LATTICE_CORE_SOURCE`, and `CRYSTAL_LATTICE_SOURCE_URL`. Local values
+are empty when readable source is unavailable. These optional resources do
+not disable an otherwise valid CLI-only runtime. Config-owned text renders
+source availability and mandatory relevant-documentation lookup explicitly.
+
 The application package exports these public concepts:
 
 ```python

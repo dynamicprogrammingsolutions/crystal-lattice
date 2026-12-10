@@ -99,6 +99,10 @@ import json
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent_core.types import FeaturePlugin
+from agent_core.request_inspection import (
+    compiled_request_instructions,
+    effective_run_context,
+)
 
 
 class SystemMessageFeature(FeaturePlugin):
@@ -113,6 +117,8 @@ class SystemMessageFeature(FeaturePlugin):
 
     name: str = "system_message"
     version: str = "0.5.0"
+    # Compile after ordinary request shaping, including request-options (200).
+    priority: int = 1000
     _COMPILED_CONTENT_KEY = "compiled_content"
     _COMPILED_LOGGED_KEY = "system_message_compiled_logged"
 
@@ -147,6 +153,13 @@ class SystemMessageFeature(FeaturePlugin):
         """
 
         return {
+            "system_message_append": {
+                "type": "string",
+                "description": (
+                    "Literal instructions appended to the compiled base for this "
+                    "request. Request overrides do not retain this on follow-ups."
+                ),
+            },
             "system_message_enabled": {
                 "type": "boolean",
                 "default": True,
@@ -443,6 +456,7 @@ class SystemMessageFeature(FeaturePlugin):
             "template": template,
             "runtime_code": runtime_code,
             "variables": variables,
+            "append": config.get("system_message_append", ""),
         }
 
     @staticmethod
@@ -523,6 +537,7 @@ class SystemMessageFeature(FeaturePlugin):
         tags: List[str] | None = None,
         models: List[Dict[str, Any]] | None = None,
         previous_metadata: Dict[str, Any] | None = None,
+        run_context: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
         """Build the base runtime namespace exposed to helper code."""
 
@@ -531,6 +546,7 @@ class SystemMessageFeature(FeaturePlugin):
             "TAGS": list(tags or []),
             "MODELS": list(models or []),
             "PREVIOUS_METADATA": dict(previous_metadata or {}),
+            "RUN_CONTEXT": run_context or {},
         }
 
     @classmethod
@@ -885,31 +901,19 @@ class SystemMessageFeature(FeaturePlugin):
         native_messages: List[Dict[str, Any]],
         state: Dict[str, Any],
     ) -> str:
-        request = state.get("request") if isinstance(state, dict) else None
-        if isinstance(request, dict):
-            instructions = request.get("instructions")
-            if isinstance(instructions, str) and instructions:
-                return instructions
-
-            request_text = cls._last_system_or_developer_text(request.get("messages"))
-            if request_text:
-                return request_text
-
-        return cls._last_system_or_developer_text(native_messages)
+        return compiled_request_instructions(native_messages, state)
 
     # ---- Lifecycle ----
     def init(self, config: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
         """Initialize plugin from flat config and shared state.
 
-        The flat config is also merged into ``state['config']`` so other
-        plugins see the same view. A per-request snapshot relevant to
-        this feature is stored on the instance for use by
-        :meth:`to_native_messages`.
+        Preserve normalized shared values while supplying any missing flat
+        configuration fields. Keep a request-local snapshot for compilation.
         """
 
         self._config = self._extract_plugin_config(config)
-        self._effective_config = dict(config)
-        return {**state, "config": {**state.get("config", {}), **config}}
+        self._effective_config = {**config, **(state.get("config") or {})}
+        return {**state, "config": self._effective_config}
 
     # ---- Stateless transforms (native side) ----
     def to_native_messages(
@@ -959,6 +963,8 @@ class SystemMessageFeature(FeaturePlugin):
 
         cfg = self._config
         if not cfg.get("enabled", True):
+            if cfg.get("append"):
+                raise ValueError("Instruction append requires system_message_enabled")
             return native_messages, state
 
         if not isinstance(native_messages, list):
@@ -1038,8 +1044,11 @@ class SystemMessageFeature(FeaturePlugin):
         runtime_context = self._load_runtime_context(
             cfg.get("runtime_code"),
             base_context=self._build_base_runtime_context(
-                config=self._effective_config,
+                config=state.get("config") or self._effective_config,
                 previous_metadata=previous_metadata,
+                run_context=effective_run_context(
+                    state.get("config") or self._effective_config, state, context
+                ),
             ),
         )
         variables, metadata_updates = self._resolve_variables(
@@ -1128,7 +1137,10 @@ class SystemMessageFeature(FeaturePlugin):
         else:
             base_template = cfg.get("template", "") or ""
 
-        if not base_template:
+        appended = cfg.get("append", "")
+        if not isinstance(appended, str):
+            raise ValueError("system_message_append must be a string")
+        if not base_template and not appended:
             return working_native, state
 
         rendered = self._render_template(base_template, variables)
@@ -1137,9 +1149,14 @@ class SystemMessageFeature(FeaturePlugin):
             existing_instructions = request.get("instructions")
             if isinstance(existing_instructions, str) and existing_instructions.strip():
                 rendered = f"{existing_instructions.rstrip()}\n\n{rendered}"
+            if appended:
+                rendered = f"{rendered}\n\n{appended}" if rendered else appended
             new_request = {**request, "instructions": rendered}
             new_state = {**state, "request": new_request}
             return working_native, new_state
+
+        if appended:
+            rendered = f"{rendered}\n\n{appended}" if rendered else appended
 
         inspection_only = bool(
             isinstance(context, dict)

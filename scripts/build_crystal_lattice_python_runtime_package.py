@@ -358,6 +358,8 @@ def write_runtime_layout(package_dir: Path) -> None:
         "layout": "python-runtime",
         "bundle_paths": {
             "application_docs": "../docs",
+            "application_source": ".",
+            "core_source": "../../../core/python/agent_core",
             "builtin_plugins": "../../../plugins",
             "bundle_script": "../../../scripts/build_crystal_lattice_binary.py",
             "cloud_runtime_build_context": "../../../cloud_runtime",

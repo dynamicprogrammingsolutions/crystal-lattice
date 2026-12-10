@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     )
 
     from .local_runtime import (
+        AgentRunInspection,
         AgentRunResult,
         LocalAgentRuntime,
         RunError,
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from .terminal import run_terminal
 
 __all__ = [
+    "AgentRunInspection",
     "AgentRunResult",
     "CompactHistory",
     "CompactMessage",
@@ -65,6 +67,7 @@ __all__ = [
 
 def __getattr__(name: str):
     if name in {
+        "AgentRunInspection",
         "AgentRunResult",
         "CompactHistory",
         "CompactMessage",
@@ -88,6 +91,7 @@ def __getattr__(name: str):
         )
 
         from .local_runtime import (
+            AgentRunInspection,
             AgentRunResult,
             LocalAgentRuntime,
             RunError,
@@ -101,6 +105,7 @@ def __getattr__(name: str):
         )
 
         return {
+            "AgentRunInspection": AgentRunInspection,
             "AgentRunResult": AgentRunResult,
             "CompactHistory": CompactHistory,
             "CompactMessage": CompactMessage,

@@ -137,6 +137,17 @@ the HTTP API. Adding equivalent one-shot CLI and `LocalAgentRuntime` discovery
 and execution is a separate follow-up; agents should not infer that every
 plugin procedure is currently callable through the headless commands.
 
+The access snippet mandates reading the relevant documentation section before
+an unfamiliar operation or an option whose behavior is not explained there.
+Start with this guide for runs, inspection, progress, and cancellation;
+`session-data-query.md` for filters/projections; `session-snapshots.md` for
+read views; and `configuration-system-messages.md` for instruction templates.
+Use the documentation index and headings to locate the needed section.
+Custom plugin locations come from their active configuration references.
+The runtime also supplies available application/core source locations and a
+public repository URL; source layouts and bundled-Python releases contain
+readable Python, while frozen executables can report local source unavailable.
+
 ## Python first run
 
 The public local API is provided by the `crystal-lattice-cli` distribution's
@@ -234,6 +245,83 @@ result = runtime.run(
 Use `runtime.describe_agent(...)` to discover the selected agent's flattened
 config schema. Overrides apply only to that request and do not mutate the
 source config or a persisted session's stored settings.
+
+## Inspect and customize a run's instructions
+
+Inspect proposed settings without sending an inference request:
+
+```bash
+crystal-lattice inspect --agent codex-openai --set model=gpt-6-luna --format json
+crystal-lattice inspect --session SESSION_ID --format json
+```
+
+Default output contains `agent_id`, `model`, `reasoning_settings`,
+`instructions_length`, and `instructions_sha256`. It omits the potentially
+long instruction text. Session inspection uses live stored settings and
+preserves snapshot selection. Agent inspection creates no stored session.
+Configured initialization can still load local resources, discover models,
+or initialize authentication.
+
+Retrieve full text explicitly:
+
+```bash
+crystal-lattice inspect --agent codex-openai --instructions
+crystal-lattice inspect --agent codex-openai --output compiled-instructions.txt
+```
+
+`--output` writes UTF-8 instructions and prints the small summary on stdout.
+Combine `--instructions --format json` for complete instructions in JSON.
+
+For a child that needs a particular role or working method, append literal
+instructions while preserving its configured base:
+
+```bash
+crystal-lattice inspect --agent codex-openai \
+  --instructions-append-file child-role.txt --output compiled-instructions.txt
+crystal-lattice run --agent codex-openai \
+  --instructions-append-file child-role.txt --prompt-file assignment.txt --format json
+```
+
+Both commands also accept `--instructions-append "text"`. Append is
+request-scoped: it applies throughout the run's tool loop, and callers repeat
+it on a later follow-up when needed. It does not update the source config or
+stored session settings. The selected agent must have the system-message
+feature enabled. Text appended through this interface is literal; braces
+such as `{{example}}` are not expanded.
+
+The equivalent Python interface is:
+
+```python
+with open_runtime() as runtime:
+    preview = runtime.inspect_run(
+        agent_id="codex-openai",
+        overrides={"model": "gpt-6-luna"},
+        instructions_append="Review the supplied evidence as an independent reader.",
+    )
+    print(preview.to_dict())       # Small settings/length/digest representation.
+    print(preview.instructions)    # Explicit complete text.
+    result = runtime.run(
+        "Check whether index.csv agrees with notes/ and report discrepancies.",
+        agent_id="codex-openai",
+        overrides={"model": "gpt-6-luna"},
+        instructions_append="Review the supplied evidence as an independent reader.",
+    )
+```
+
+The compiled access guidance reports the current effective agent, model, and
+available reasoning settings for default delegation selection. These values
+come from the active request rather than the configured defaults returned by
+`agents --details`.
+The snippet renders CLI selection arguments and Python overrides for these
+current values. Pass them explicitly on new delegated runs; substitute a
+different selection when the user requests it.
+
+A new child receives its selected agent's configured instructions and the
+assignment supplied by the caller. It does not receive the parent's
+conversation automatically. Put the objective, relevant facts and decisions,
+input locations, scope, constraints, and expected result in a self-contained
+user assignment. Use instruction customization for a particular role or
+working method. A follow-up sees that child's retained history.
 
 ## Progress
 
@@ -634,12 +722,12 @@ setting remains visible as **Include Crystal Lattice Access Guidance
 invalid values. A previously stored true override cannot compile either
 section in that state.
 
-The config owns a separate parent-only delegation section after the access
-mechanics. It tells the parent agent that a child receives the selected
-agent's own configured system/developer message while the parent supplies a
-self-contained child user prompt. The parent is told not to copy its system
-message, hidden reasoning, or transcript into that prompt. It also explains
-request-scoped settings, persisted follow-ups, and non-retained one-shot runs.
+The config owns concise delegation guidance after the access mechanics. It
+identifies relevant requested operations, reports current effective defaults,
+and explains self-contained child user assignments, inspection and literal
+instruction append, request-scoped settings, progress/results, persisted
+follow-ups, and non-retained runs. It mandates relevant documentation lookup
+when the embedded instructions do not sufficiently explain an operation.
 
 The guidance does not turn ordinary runs into parent-linked persistent
 subagents and does not add mid-run input, detached lifetime, or restart
@@ -665,7 +753,8 @@ delegation section, plus the named runtime-value placeholders and conditions.
 
 The runtime owns `CRYSTAL_LATTICE_SYSTEM_MESSAGES` in the same way it owns
 `BUILTIN_PLUGINS`. The helper contributes availability, conditions, and the
-session checkbox; the configuration owns every line of agent guidance.
+session checkbox and formats current request selection values; the
+configuration owns every line of agent guidance.
 
 The other runtime-owned values are:
 
@@ -678,7 +767,10 @@ The other runtime-owned values are:
 - `CRYSTAL_LATTICE_PYTHON` when available;
 - `CRYSTAL_LATTICE_PYTHON_API_MODULE` when available;
 - `CRYSTAL_LATTICE_DOCS` when local docs are available;
-- `CRYSTAL_LATTICE_DOCS_URL`.
+- `CRYSTAL_LATTICE_DOCS_URL`;
+- `CRYSTAL_LATTICE_APPLICATION_SOURCE` and `CRYSTAL_LATTICE_CORE_SOURCE`,
+  empty when local readable source is unavailable;
+- `CRYSTAL_LATTICE_SOURCE_URL`, the public repository URL.
 
 These values describe runtime locations only. They do not expose provider
 credentials, auth state, plugin-cache contents, or arbitrary environment

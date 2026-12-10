@@ -19,6 +19,8 @@ The package currently provides:
   `AnthropicReasoningControlsExtension`, including a model-dependent compact
   composer effort selector;
 - raw request-body overrides through `RequestOptionsFeature`;
+- compiled request-only messages and system instructions from
+  `feature-system-message`, including literal request-scoped instruction append;
 - standard and beta Anthropic SDK requests with configurable beta features
   and beta headers;
 - formatted per-message, turn, and session usage through

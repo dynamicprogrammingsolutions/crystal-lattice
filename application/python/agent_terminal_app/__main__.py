@@ -690,7 +690,16 @@ def _resolve_config_and_session_paths(
 
 
 _LOCAL_HEADLESS_COMMANDS = frozenset(
-    {"agents", "models", "run", "history", "sessions", "messages", "snapshots"}
+    {
+        "agents",
+        "models",
+        "run",
+        "inspect",
+        "history",
+        "sessions",
+        "messages",
+        "snapshots",
+    }
 )
 _MAX_RUN_SETTING_ASSIGNMENTS = 64
 _MAX_RUN_SETTING_ASSIGNMENT_CHARS = 4096
@@ -885,6 +894,99 @@ def _parse_run_setting_assignments(
     return overrides
 
 
+def _instruction_append_arguments(command_parser: argparse.ArgumentParser) -> None:
+    source = command_parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "--instructions-append", help="append literal instructions for this run"
+    )
+    source.add_argument(
+        "--instructions-append-file", help="read appended instructions from UTF-8 text"
+    )
+
+
+def _read_instruction_append(
+    parsed: argparse.Namespace, command_parser: argparse.ArgumentParser
+) -> str | None:
+    value = parsed.instructions_append
+    if parsed.instructions_append_file is not None:
+        try:
+            value = Path(parsed.instructions_append_file).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            command_parser.error(str(exc))
+    if value is not None and not value.strip():
+        command_parser.error("appended instructions must be non-empty")
+    return value
+
+
+def _run_inspect_command(
+    command_args: list[str],
+    *,
+    config_path: Path,
+    session_root: Path,
+    runtime_layout: RuntimeLayout,
+    env_overrides: dict[str, str],
+) -> None:
+    command_parser = _command_parser(
+        "inspect", "Inspect effective settings and instructions without inference"
+    )
+    target = command_parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--agent")
+    target.add_argument("--session")
+    command_parser.add_argument(
+        "--set", action="append", default=[], metavar="KEY=VALUE"
+    )
+    command_parser.add_argument("--format", choices=["text", "json"], default="text")
+    command_parser.add_argument(
+        "--instructions", action="store_true", help="include full instructions"
+    )
+    command_parser.add_argument(
+        "--output", help="write full instructions to a UTF-8 file"
+    )
+    _instruction_append_arguments(command_parser)
+    parsed = command_parser.parse_args(command_args)
+    overrides = _parse_run_setting_assignments(parsed.set, command_parser)
+    appended = _read_instruction_append(parsed, command_parser)
+    from .local_runtime import open_runtime
+
+    try:
+        with redirect_stdout(sys.stderr):
+            with open_runtime(
+                config_path=config_path,
+                session_root=session_root,
+                runtime_layout=runtime_layout,
+                env_overrides=env_overrides,
+            ) as runtime:
+                inspection = runtime.inspect_run(
+                    agent_id=parsed.agent,
+                    session_id=parsed.session,
+                    overrides=overrides,
+                    instructions_append=appended,
+                )
+        if parsed.output is not None:
+            Path(parsed.output).write_text(inspection.instructions, encoding="utf-8")
+    except (OSError, KeyError, RuntimeError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(2) from exc
+    if parsed.format == "text" and parsed.instructions:
+        print(inspection.instructions)
+    elif parsed.format == "text":
+        summary = inspection.to_dict()
+        print(f"Agent: {inspection.agent_id}")
+        print(f"Model: {inspection.model or 'Unavailable'}")
+        print(
+            f"Reasoning settings: {json.dumps(inspection.reasoning_settings, ensure_ascii=False)}"
+        )
+        print(f"Instructions: {summary['instructions_length']} characters")
+        print(f"SHA-256: {summary['instructions_sha256']}")
+    else:
+        print(
+            json.dumps(
+                inspection.to_dict(include_instructions=parsed.instructions),
+                ensure_ascii=False,
+            )
+        )
+
+
 def _run_agent_command(
     command_args: list[str],
     *,
@@ -911,6 +1013,7 @@ def _run_agent_command(
     )
     command_parser.add_argument("--timeout", type=float, default=None)
     command_parser.add_argument("--no-progress", action="store_true")
+    _instruction_append_arguments(command_parser)
     command_parser.add_argument(
         "--progress-format",
         choices=["text", "jsonl"],
@@ -944,6 +1047,7 @@ def _run_agent_command(
         command_parser.error("--full-result requires --format json")
     prompt = _read_run_prompt(parsed, command_parser)
     overrides = _parse_run_setting_assignments(parsed.set, command_parser)
+    appended = _read_instruction_append(parsed, command_parser)
 
     from .local_runtime import open_runtime
 
@@ -960,6 +1064,7 @@ def _run_agent_command(
                     agent_id=parsed.agent,
                     session_id=parsed.session,
                     overrides=overrides,
+                    instructions_append=appended,
                     timeout=parsed.timeout,
                     on_progress=(
                         None
@@ -1388,6 +1493,15 @@ def _run_local_headless_command(
     runtime_layout: RuntimeLayout,
     env_overrides: dict[str, str],
 ) -> None:
+    if command == "inspect":
+        _run_inspect_command(
+            command_args,
+            config_path=config_path,
+            session_root=session_root,
+            runtime_layout=runtime_layout,
+            env_overrides=env_overrides,
+        )
+        return
     if command == "agents":
         _run_agents_command(
             command_args,

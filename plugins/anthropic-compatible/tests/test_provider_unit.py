@@ -389,6 +389,28 @@ def test_beta_request_uses_beta_sdk_and_combines_beta_identifiers(monkeypatch) -
     )
 
 
+def test_request_message_channel_preserves_rendered_system_and_payload_protection() -> (
+    None
+):
+    provider = AnthropicProvider()
+    state = provider.init({"model": "m", "api_key": "secret"})
+    _, state = provider.initialize_request(
+        [
+            {"role": "system", "content": "Raw {{template}}"},
+            {"role": "user", "content": "Assignment"},
+        ],
+        state,
+    )
+    state["request"]["messages"] = [
+        {"role": "system", "content": "Compiled base\n\nLiteral append"},
+        {"role": "user", "content": "Assignment"},
+    ]
+    state["request"]["payload"]["system"] = "Payload override must not win"
+    payload = provider._request_payload(state)
+    assert payload["system"] == "Compiled base\n\nLiteral append"
+    assert payload["messages"] == [{"role": "user", "content": "Assignment"}]
+
+
 def test_beta_stream_uses_beta_sdk(monkeypatch) -> None:
     events = [
         Dumpable(

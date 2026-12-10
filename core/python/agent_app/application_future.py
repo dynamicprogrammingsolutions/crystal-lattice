@@ -1298,6 +1298,13 @@ class AgentApplication:
             selected_provider_config=effective_config,
             plugins_by_kind_and_id=plugin_runtime.plugins_by_kind_and_id,
         )
+        if effective_config.get("system_message_append") and not any(
+            item.get("key") == "system_message_append" for item in core.get_config_schema()
+        ):
+            raise ValueError(
+                "Instruction append requires an enabled feature with "
+                "system_message_append support"
+            )
         return core, base_cfg, effective_config
 
     def resolve_effective_config(
@@ -3072,6 +3079,38 @@ class AgentApplication:
             plugins_by_kind_and_id=plugin_runtime.plugins_by_kind_and_id,
         )
         return core.get_models(effective_config)
+
+    def inspect_agent_run(
+        self,
+        *,
+        agent_id: str | None = None,
+        session_id: str | None = None,
+        overrides: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Preview a new run or live session without inference or session writes."""
+
+        if bool(agent_id) == bool(session_id):
+            raise ValueError("exactly one of agent_id or session_id is required")
+        if session_id is not None:
+            session = self._session_store.load(session_id)
+            if session is None:
+                raise KeyError(f"Session {session_id!r} not found")
+        else:
+            session = Session(
+                session_id=f"inspection-{uuid.uuid4()}",
+                messages=[],
+                metadata={"agent_id": agent_id},
+            )
+        core, base_config, effective_config = self._resolve_runtime_for_session(
+            session, overrides
+        )
+        return core.inspect_request(
+            session,
+            effective_config,
+            context=self.build_core_handoff_context(
+                base_config=base_config, config=effective_config
+            ),
+        )
 
     def describe_agent_run(self, agent_id: str) -> Dict[str, Any]:
         """Return safe effective defaults and configurable fields for one agent."""

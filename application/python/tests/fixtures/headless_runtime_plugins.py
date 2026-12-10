@@ -23,6 +23,85 @@ class ModelCatalogProvider(EchoOpenAILikeProvider):
         raise AssertionError("Model discovery must not send an inference request")
 
 
+class InstructionEchoProvider(EchoOpenAILikeProvider):
+    name = "instruction_echo"
+
+    def initialize_request(
+        self, native_messages: List[Dict[str, Any]], state: Dict[str, Any]
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        native, initialized = super().initialize_request(native_messages, state)
+        config = state["config"]
+        payload = initialized["request"]["payload"]
+        payload["model"] = config.get("normalized_model", config["model"])
+        payload["reasoning"] = {"effort": config.get("reasoning_effort", "low")}
+        return native, initialized
+
+    def call_api(
+        self, native_messages: List[Dict[str, Any]], state: Dict[str, Any]
+    ) -> Tuple[
+        List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]
+    ]:
+        if state["config"].get("fail_if_inference"):
+            raise AssertionError("Inspection must not call inference")
+        request = state["request"]
+        messages = request.get("messages", native_messages)
+        system, user = self._extract_system_and_user(messages)
+        final = {
+            "role": "assistant",
+            "content": json.dumps(
+                {
+                    "instructions": request.get("instructions", system),
+                    "model": request["payload"]["model"],
+                    "reasoning_effort": request["payload"]["reasoning"]["effort"],
+                    "user": user,
+                }
+            ),
+        }
+        return [], [final], [*native_messages, final], state
+
+    def stream_api(
+        self, native_messages: List[Dict[str, Any]], state: Dict[str, Any]
+    ) -> Iterator[Dict[str, Any]]:
+        # Exercise the supported application fallback for a nonstreaming provider.
+        raise NotImplementedError
+        yield  # pragma: no cover
+
+
+def write_instruction_config(path: Path, *, as_instructions: bool = False) -> Path:
+    config = {
+        "plugins": [
+            "headless_runtime_plugins.InstructionEchoProvider",
+            "path:${env:BUILTIN_PLUGINS}/feature-system-message",
+            "path:${env:BUILTIN_PLUGINS}/feature-request-options",
+        ],
+        "providers": {
+            "echo": {
+                "provider": "instruction_echo",
+                "model": "base-model",
+                "reasoning_effort": "low",
+                "system_message_as_instructions": as_instructions,
+                "system_message": {
+                    "template": "Base {{AGENT}} / {{MODEL}} / {{REASONING}}",
+                    "variables": {
+                        "AGENT": {"inline_code": "RUN_CONTEXT.get('agent_id') or ''"},
+                        "MODEL": {"inline_code": "RUN_CONTEXT.get('model') or ''"},
+                        "REASONING": {
+                            "inline_code": "str(RUN_CONTEXT.get('reasoning_settings', {}).get('reasoning_effort'))"
+                        },
+                    },
+                },
+                "$variants": [
+                    {"$when": {"model": "second-model"}, "reasoning_effort": "high"}
+                ],
+            }
+        },
+        "agents": {"alpha": {"provider": "echo"}, "beta": {"provider": "echo"}},
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config), encoding="utf-8")
+    return path
+
+
 def write_model_catalog_config(path: Path) -> Path:
     """Shared SDK/CLI fixture with agent-specific model lists and rich metadata."""
     path.parent.mkdir(parents=True, exist_ok=True)
