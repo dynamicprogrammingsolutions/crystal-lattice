@@ -11,6 +11,7 @@ upstream records are missing or hold no valid subject.
 from __future__ import annotations
 
 import json
+import re
 
 import hashlib
 from typing import Callable, Mapping
@@ -1531,6 +1532,11 @@ def execute_file_readability_assessment(
 # --- editorial leak checks and tone judgments ------------------------------
 
 
+_GENERATED_FILE_PATTERN = re.compile(
+    r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.ya?ml|.*\.min\.(?:js|css)|.*\.map)$"
+)
+
+
 def _capture_written_files(workspace, changed: tuple[str, ...]) -> dict[str, str]:
     """Read back every file the run wrote or modified.
 
@@ -1624,6 +1630,14 @@ def execute_editorial_check(
     for record in records:
         files: dict[str, str] = dict(record.value.get("written_files") or {})
         files.update(record.value.get("task_files") or {})
+        # Machine-generated files (lock files, bundles, source maps) are
+        # not agent-authored destinations; their hashes and minified
+        # content produce marker coincidences, not leaks.
+        files = {
+            path: content
+            for path, content in files.items()
+            if not _GENERATED_FILE_PATTERN.search(path)
+        }
         outcome = run_detectors(detectors, files, needles)
         payload = {
             "schema_version": 1,

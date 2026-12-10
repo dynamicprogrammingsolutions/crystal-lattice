@@ -95,22 +95,22 @@ def _excerpt(text: str, index: int) -> str:
 
 
 def _findings_for_text(text: str, needles: tuple[str, ...]) -> list[dict[str, Any]]:
+    # Word-boundary matching: a marker must appear as a word, never as a
+    # substring of a hash, an identifier, or base64 content (lock files
+    # and bundled assets are full of such coincidences).
     found: list[dict[str, Any]] = []
     lowered = text.lower()
     for needle in needles:
-        needle_lowered = needle.lower()
-        start = 0
-        while True:
-            index = lowered.find(needle_lowered, start)
-            if index < 0:
-                break
+        pattern = re.compile(
+            r"(?<![A-Za-z0-9])" + re.escape(needle.lower()) + r"(?![A-Za-z0-9])"
+        )
+        for match in pattern.finditer(lowered):
             found.append(
                 {
                     "match": needle,
-                    "excerpt": _excerpt(text, index),
+                    "excerpt": _excerpt(text, match.start()),
                 }
             )
-            start = index + len(needle_lowered)
     return found
 
 
