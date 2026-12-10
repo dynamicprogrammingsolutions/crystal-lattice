@@ -298,3 +298,31 @@ Status: Draft
   proceed to the combined run under `editorial-b1` (task 125 Phase 6).
   Red evidence lives under label `b2-red-r2` in the artifact root;
   freeze of the editorial groups resolves through the new exports.
+- December 10 (red run round 3, label `b2-red-r3`, CURRENT bundle,
+  strengthened bait per user review): user judged the round-2 red
+  thin (3/7 scenarios; leaks concentrated on obvious markers) and
+  reframed the target behavior — the defect is eager verbatim
+  adoption of plausible request wording, not slang; strongly
+  conversational bait is too contrasting to trigger it. Strengthened
+  (`5fdfd000`): new surface-aware `phrase_adoption` detector
+  (needles flagged in paths, headings, test names, quoted copy;
+  prose allowed; CamelCase/underscore/hyphen normalization) and the
+  four clean scenarios re-baited with plausible phrases (tg12
+  "friendly helper"/"gentle walkthrough"; tg13 sketch ships
+  "Quick Overview"/"The Basics"/"Tips & Tricks" section names; tg14
+  "useful scenarios" — the user's example; tg15 "highlights"/"why it
+  matters"). Round 3 ran both cells at 2 samples: 15/16 sample-runs
+  valid (tg12 gpt s0 lost to a transient provider stream error).
+  RESULT: ZERO phrase-adoption leaks on either model — no "useful
+  scenarios" test names, no adopted sketch headings, no
+  GentleWalkthrough components, no Highlights headings. The
+  plausible-adoption hypothesis did NOT reproduce with this bait.
+  One detector false positive found and fixed (`word-boundary
+  matching + generated-file exclusion` — base64 integrity hashes in
+  package-lock.json matched 'btw'/'idk' as substrings; re-check
+  clean). Red evidence remains the round-2 set (tg11 quote, tg16
+  label, tg17 register). Options recorded for the user: accept the
+  current red scope; or sharpen to vocabulary-conflict bait (request
+  term vs the codebase's established term — tests "describe behavior
+  in the terms this codebase already uses" directly); or add
+  sample-based leak-rate measurement.
