@@ -766,7 +766,7 @@ the capability-probe turn.
   production-UI/real-plugin flow.
 - [x] Rerun the decisive verification after reconciling with current
   `develop`.
-- [ ] Merge Android into `develop`.
+- [x] Merge Android into `develop`.
 - [ ] Complete Android physical-device acceptance. Keep this follow-up
   unchecked without blocking merge or implementation completion; open the
   service/background gate only after qualifying primary failure.
@@ -912,6 +912,13 @@ the capability-probe turn.
 
 ## Implementation Notes
 
+- 2026-12-02: Immediately before the final fast-forward, the Android branch
+  was reconciled again with current `develop` at `81294574`. The overlapping
+  bridge-account changes in `.detoxrc.js`, `App.tsx`, and the mobile package
+  merged without conflict. Mobile TypeScript passed, the complete mobile Jest
+  suite passed 403 tests across 72 suites, and the Android E2E app/test APK
+  build completed successfully. `develop` was then fast-forwarded to merge
+  commit `d2b6daf1`.
 - 2026-12-02: Integrated verification passed on merge commit `682a702a`.
   Reconciliation exposed two stale imports in the embedded-runtime settings
   screen and its test mock; both now reference the platform-neutral browser
@@ -1357,3 +1364,23 @@ the capability-probe turn.
   app deep link.
 - No product code, test, maintained documentation, native configuration, or
   runtime state was changed as part of this planning revision.
+
+## Completion Notes
+
+- Outcome: Android browser login is implemented and merged into `develop`.
+  The production path uses AndroidX Custom Tabs and a UI-owned one-shot
+  localhost receiver, returns only an opaque in-memory flow identifier through
+  the app link, and leaves PKCE, callback validation, token exchange, and
+  credential persistence with the provider/backend.
+- Decisive evidence: the cold headless API 35 suite passed all 16 receiver,
+  lifecycle, security, and production-UI cases. Integrated verification also
+  passed 434 frontend SDK tests, 403 mobile Jest tests on the final tree, both
+  direct real-backend Codex/Anthropic login integrations, mobile TypeScript,
+  and Android app/test APK builds.
+- Integration preserved current bridge account authentication, Keychain
+  autolinking, Local provider settings, provider-auth notifications, and the
+  platform-neutral iOS adapter behavior.
+- Android physical-device acceptance remains an explicitly unchecked,
+  non-blocking follow-up. The previously documented exhaustive iOS manual
+  matrix and hosted forced-refresh checkpoint also remain unchecked by
+  agreement; no fallback browser or Android background service was added.

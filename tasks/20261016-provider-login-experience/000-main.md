@@ -54,12 +54,11 @@ prerequisite.
 
 ## Subtasks
 
-- [ ] `tasks/20261016-provider-login-experience/010-codex-browser-login-and-method-selection.md`
-  - Terminal, backend, frontend, and production iOS delivery is merged and
-    verified. Skipped manual acceptance remains explicitly unchecked. The
-    subtask remains open for the important Android implementation; generic
-    bridge transport coverage is sufficient without a provider-specific
-    browser-auth bridge run.
+- [x] `tasks/20261016-provider-login-experience/010-codex-browser-login-and-method-selection.md`
+  - Terminal, backend, desktop, iOS, and Android implementation is merged and
+    verified through automated and emulator/device evidence. Android
+    physical-device acceptance and the explicitly skipped manual edge matrix
+    remain unchecked, non-blocking follow-ups.
 - [x] `tasks/20261016-provider-login-experience/015-desktop-browser-auth-adapter.md`
 - [x] `tasks/20261016-provider-login-experience/020-provider-login-notifications-and-anthropic-adoption.md`
 - [ ] `tasks/20261016-provider-login-experience/030-provider-auth-global-attention.md`
