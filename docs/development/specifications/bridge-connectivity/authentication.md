@@ -65,8 +65,20 @@ renew expiring tokens, retain rotated refresh credentials, and serialize renewal
 with logout. Temporary identity-provider failure retains saved credentials and
 permits use of an unexpired access token. After expiry, that condition reports
 temporary unavailability; rejection of the refresh grant requires sign-in.
-Successful renewal allows the registered-server adapter to reconnect using a
-current token without user interaction.
+The Python server owns device grant polling through browser approval,
+credential persistence, and re-registration. Status reads only observe a
+pending attempt. Its display offers a manual code when the provider supplies
+a verification URI without a complete login link.
+
+A registered, idle Python server renews before expiry. Processes sharing the
+credential path serialize rotation and persist the retry deadline or definitive
+denial with the grant. After channel expiry, the server rejoins with the
+renewed credential. Temporary issuer or bridge failure uses exponential backoff
+with jitter capped at 60 seconds. Once the grant is denied, both status reads
+and reconnection wait for a new local login without issuing another token
+request or an anonymous OIDC join. A new CLI login wakes the running server.
+A bridge rejection of supplied access permits one forced renewal before
+backing off and reporting an issuer/client/audience diagnostic.
 
 ## Server registration and discovery
 

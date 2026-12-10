@@ -31,10 +31,10 @@ final class BridgeAuthSessionUITests: XCTestCase {
     XCTAssertEqual(status, 200, "Fixture operation \(action) failed")
   }
 
-  private func status(_ app: XCUIApplication, expected: String = "Bridge login complete") {
+  private func action(_ app: XCUIApplication, _ label: String = "Bridge login status", expected: String = "Bridge login complete") {
     app.activate()
     require(app, "sessions-actions-menu").click()
-    let action = app.buttons.matching(NSPredicate(format: "label == %@", "Bridge login status")).firstMatch
+    let action = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
     XCTAssertTrue(action.waitForExistence(timeout: 15), app.debugDescription)
     action.click()
     let window = app.windows["actionDisplayWindow"]
@@ -43,6 +43,11 @@ final class BridgeAuthSessionUITests: XCTestCase {
       predicate: NSPredicate(format: "title == %@", expected), object: window
     )
     XCTAssertEqual(XCTWaiter.wait(for: [title], timeout: 15), .completed, app.debugDescription)
+    if label == "Log in to bridge" {
+      let controls = window.descendants(matching: .any)
+      XCTAssertTrue(controls.matching(NSPredicate(format: "label == %@ OR title == %@", "Open login", "Open login")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+      XCTAssertFalse(controls.matching(NSPredicate(format: "label == %@ OR title == %@", "Copy code", "Copy code")).firstMatch.exists)
+    }
     window.buttons[XCUIIdentifierCloseWindow].click()
     let closed = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "exists == false"), object: window
@@ -74,15 +79,20 @@ final class BridgeAuthSessionUITests: XCTestCase {
     let connection = app.buttons["Connection \(connectionName)"]
     XCTAssertTrue(connection.waitForExistence(timeout: 30), app.debugDescription)
     connection.click()
-    status(app)
+    action(app)
     try command(record, "expire-offline")
-    status(app)
+    action(app)
     try command(record, "recover")
     try command(record, "expire-provider")
-    status(app, expected: "Bridge login temporarily unavailable")
+    action(app, expected: "Bridge login temporarily unavailable")
     try command(record, "recover-provider")
-    status(app)
+    action(app)
+    action(app, "Log out of bridge", expected: "Bridge logout complete")
+    try command(record, "wait-for-sign-in-required")
+    action(app, "Log in to bridge", expected: "Bridge login")
+    try command(record, "approve-desktop-login")
+    try command(record, "verify-proxy")
     try command(record, "restart")
-    status(app)
+    action(app)
   }
 }

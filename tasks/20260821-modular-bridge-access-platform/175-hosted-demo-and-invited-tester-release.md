@@ -29,7 +29,7 @@ allowances, quotas, billing, and push delivery are outside this task.
   initiated from the Sessions screen completes and registers that server.
   When sign-in is required, use the standard application notification contract
   with an actionable login follow-up, including recovery after logout.
-- [ ] **P1** — A running Python server renews a valid session and recovers
+- [x] **P1** — A running Python server renews a valid session and recovers
   registration automatically. When it cannot renew or reach the service, it
   bounds requests to both Authentik and the bridge. Its terminal and logs
   explain whether it will retry or the operator needs to sign in, and report
@@ -1307,14 +1307,15 @@ in the implementation order govern any new actions outside the recorded scope.
   works on December 7. See the [handoff](#step-123-mobile-account-handoff).
 - [x] **Owner plan approval · step 12.1a:** On December 7 the owner approved
   the server recovery plan and its position before 12.2.
-- [ ] **Step 12.1a:** Reproduce loss and implement safe refresh, bounded
+- [x] **Step 12.1a:** Reproduce loss and implement safe refresh, bounded
   reconnects, and actionable terminal and log messages.
-- [ ] **Automated gate · step 12.1a:** Verify real renewal, grant rejection,
-  outage backoff, request counts, CLI sign-in recovery and relay use as
-  specified below. Run the existing 12.1 Detox and XCTest regressions.
-- [ ] **Owner verification · step 12.1a:** Try the updated Python server.
-  Confirm its recovery message is understandable and an existing session
-  opens through the bridge after recovery.
+- [x] **Automated gate · step 12.1a:** Verified renewal, grant rejection,
+  outage backoff, request counts, CLI sign-in recovery and relay use. The
+  12.1 iOS Detox and macOS XCTest regressions passed. See the
+  [server recovery handoff](#step-121a-server-renewal-and-recovery).
+- [x] **Owner verification · step 12.1a:** On December 10 the owner confirmed
+  the corrected Desktop-initiated login worked on retest. See the
+  [reported issue, fix and verification](#desktop-initiated-recovery-reported-at-the-121a-checkpoint).
 - [ ] **Step 12.2 · Sessions action and notification:** Complete login through
   either entry point using Desktop's native listener/system browser, server
   callback validation and exchange, and the standard notification.
@@ -2996,3 +2997,64 @@ xcrun devicectl device install app --device "Zoltan Laszlo’s iPhone" \
    there and check that Home still shows the original account.
 
 No hosted deployment or signing-provider change is needed for this review.
+
+
+### Step 12.1a server renewal and recovery
+
+The Python server and credential plugin now coordinate rotation across
+processes, renew an idle login, and distinguish a lost grant from an outage.
+In the disposable two-server test, Phoenix observed two channel expirations
+per server and Authentik received two shared renewals. After Authentik revoked
+the grant, repeated status reads caused zero additional token requests or
+joins. A separate CLI login restored discovery and `/api/hello` through both
+running processes. With status polled during 19-second outage windows, the
+fixture reverse proxy counted two additional bridge attempts and three
+additional Authentik token attempts after the first failure. Proxying recovered
+automatically after restoring each service. The harness and repeatable commands
+are in `test/fixture/bridge-auth/README.md`.
+
+Verification passed with 50 focused Python tests, focused Ruff and Pyright,
+iOS Detox (272 seconds) and macOS XCTest (204 seconds for the host suite).
+The disposable deployments and test simulators were removed.
+
+**Owner checkpoint.** Restart the Python server from this checkout with its
+normal configuration (`npm run server:dev` for the development server). Leave
+it idle across at least one ten-minute demo access-token expiry, then open an
+existing session through the bridge from the phone. If it asks for sign-in,
+leave the server running and use `crystal-lattice auth login bridge` from a
+second terminal in the same project with the same configuration. Look for one
+`Bridge reconnected` message and open the session again. Forced revocation and
+outage recovery were exercised on disposable services. No demo disruption,
+phone reinstall or bridge redeployment is needed.
+
+
+#### Desktop-initiated recovery reported at the 12.1a checkpoint
+
+The owner saw **Bridge sign-in required**, completed verification from Desktop,
+and still could not connect after a Python server restart. The local store had
+a pending-login marker and no credential. The earlier acceptance test used the
+CLI, whose status polling performed the device grant exchange. Desktop opened
+the verification URL but did not make those calls.
+
+The Python server now owns polling through approval and persists the resulting
+credential when the action window closes. On loss of its renewable login it
+closes the old channel, waits for the saved credential and registers again.
+The Desktop display offers **Open login** with a complete verification URL;
+providers requiring manual entry also get **Copy code**. CLI clients can
+still read the provider's user code in the structured action response.
+
+Verification passed with 51 focused Python tests and native macOS XCTest.
+XCTest invoked the real Desktop logout and login actions, verified **Open
+login** and the absence of **Copy code**, closed the window, and authorized
+the verification URL in Chromium. The production SDK proxied a request before
+any further status action and again after a Python server restart. iOS Detox
+also passed its expiry, outage and restart regression. The simulator test now
+verifies the manual port before connecting; initial runs were timing out in
+startup or submitting port 8080 instead of the fixture port.
+
+**Owner retest:** Restart the development server from this checkout, connect
+Desktop directly to it, and start a fresh **Log in to bridge** attempt. Choose
+**Open login**, finish in the browser, and watch for **Bridge reconnected**.
+Open a session from the phone. The existing Desktop and phone apps can be used.
+The owner confirmed the retest worked on December 10, 2026, completing 12.1a.
+Step 12.2 is next in the implementation order.

@@ -46,6 +46,12 @@ except Exception:  # pragma: no cover - handled at runtime
 
 import httpx
 
+from .bridge_auth_registry import (
+    BridgeCredential,
+    CredentialProvider,
+    RevisionProvider,
+    retry_delay,
+)
 from .server_integration_settings import (
     DEFAULT_BRIDGE_DEBUG,
     DEFAULT_BRIDGE_HTTP_CHUNK_SIZE_BYTES,
@@ -59,6 +65,12 @@ from .server_integration_settings import (
 log = logging.getLogger(__name__)
 
 BridgeAccessTokenProvider = Callable[[], str | None | Awaitable[str | None]]
+
+
+class BridgeConnectionError(RuntimeError):
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(f"bridge_channel_join_failed:{reason}")
 
 
 @dataclass
@@ -93,6 +105,8 @@ class BridgeConfig:
     exit_on_superseded: bool = False
     local_guard: bool = False
     takeover_local: bool = False
+    credential_provider: CredentialProvider | None = None
+    credential_revision: RevisionProvider | None = None
 
 
 class BridgeClient:
@@ -120,6 +134,10 @@ class BridgeClient:
         self._registered: bool = False
         self._ref_counter: int = 0
         self._stopped: bool = False
+        self._stop_event = asyncio.Event()
+        self._mode: str | None = None
+        self._failure: str | None = None
+        self._ever_registered = False
 
         # For tests / observability
         self.pairing_code: Optional[str] = None
@@ -175,10 +193,6 @@ class BridgeClient:
             return
 
         ws_url = f"{self.config.bridge_url}?type=server"
-        # Keep trying to connect until stopped; this lets the server recover
-        # from transient bridge outages without a full restart.
-        backoff = 1.0
-
         if self.config.local_guard:
             try:
                 await self._acquire_local_lock()
@@ -189,51 +203,187 @@ class BridgeClient:
                 self._stopped = True
                 return
 
+        try:
+            await self._connect_loop(ws_url)
+        finally:
+            await self._release_local_lock()
+
+    async def _connect_loop(self, ws_url: str) -> None:
+        assert websockets is not None
+        failures = 0
+        rejected_token = None
+        forced_renewal = False
         while not self._stopped:
-            log.info("Connecting to bridge at %s", ws_url)
-            if not self.test_mode:
-                print(
-                    f"[bridge] connecting to {ws_url} as server '{self.config.display_name}'…"
-                )
-
+            renewal = None
+            record = None
+            revision = self.config.credential_revision
+            previous_revision = revision() if revision else None
+            delay = 0.0
             try:
-                self._ws = await websockets.connect(
-                    ws_url,
-                    max_size=self.config.ws_max_size_bytes,
+                credentials, record = await self._registration_credentials(
+                    rejected_token
                 )
+                rejected_token = None
+                if record and not record.token:
+                    raise BridgeConnectionError(record.state)
+                self._ws = await websockets.connect(
+                    ws_url, max_size=self.config.ws_max_size_bytes
+                )
+                if self._stopped:
+                    break
                 self._connected = True
-                log.info("Connected to bridge WebSocket")
-                if not self.test_mode:
-                    print("[bridge] connected to WebSocket")
-
-                await self._join_channel()
-                registered = await self._register_server()
-                if not registered:
+                await self._join_channel(credentials)
+                if not await self._register_server():
                     self._stopped = True
                     break
-
+                if self._failure:
+                    self._notice("Bridge reconnected", logging.INFO)
+                self._failure = None
+                self._ever_registered = True
+                failures = 0
+                forced_renewal = False
+                if record:
+                    renewal = asyncio.create_task(self._renew_while_connected(record))
                 await self._handle_messages()
-            except asyncio.CancelledError:  # pragma: no cover - cooperative shutdown
+            except asyncio.CancelledError:
                 raise
-            except Exception:
-                log.exception("Bridge client error")
-                if not self.test_mode:
-                    print("[bridge] error in bridge client; will retry shortly")
+            except Exception as error:
+                reason = (
+                    error.reason
+                    if isinstance(error, BridgeConnectionError)
+                    else "bridge_unavailable"
+                )
+                if (
+                    reason == "invalid_token"
+                    and record
+                    and not forced_renewal
+                    and self.config.credential_provider
+                ):
+                    forced_renewal = True
+                    rejected_token = record.token
+                    continue
+                if reason in ("sign_in_required", "authentication_required"):
+                    # Watch only the local file until login or shutdown.
+                    delay = float("inf") if revision else 2.0
+                    self._mode = "oidc"
+                elif (
+                    record
+                    and not record.token
+                    and reason == "identity_provider_unavailable"
+                ):
+                    delay = record.check_after
+                else:
+                    failures += 1
+                    delay = retry_delay(failures)
+                self._report_failure(reason, delay)
             finally:
+                if renewal:
+                    renewal.cancel()
+                    await asyncio.gather(renewal, return_exceptions=True)
                 await self._close_ws()
                 self._connected = False
+            if delay > 0 and not self._stopped:
+                await self._wait_for_retry(delay, previous_revision)
 
-            if self._stopped:
-                break
+    async def _registration_credentials(
+        self, rejected_token: str | None
+    ) -> tuple[dict[str, str], BridgeCredential | None]:
+        provider = self.config.credential_provider
+        if provider and self._mode is None:
+            self._mode = await self._auth_mode()
+        if self._mode == "oidc" and provider:
+            record = await asyncio.to_thread(provider, rejected_token)
+            return ({"access_token": record.token} if record.token else {}), record
+        if self._mode == "local_open":
+            return {}, None
+        if self._mode == "static_server_token":
+            token = self.config.server_token
+            return ({"server_token": token} if token else {}), None
+        credentials = await self._join_credentials()
+        if self._mode == "oidc" and "access_token" not in credentials:
+            raise BridgeConnectionError("sign_in_required")
+        return credentials, None
 
-            await asyncio.sleep(backoff)
+    async def _auth_mode(self) -> str:
+        async with httpx.AsyncClient(
+            timeout=10, verify=os.environ.get("REQUESTS_CA_BUNDLE") or True
+        ) as client:
+            response = await client.get(
+                self._bridge_http_url("/bridge/v1/authentication")
+            )
+        if response.status_code == 404:
+            return "legacy"
+        response.raise_for_status()
+        try:
+            mode = response.json()["authentication"]["mode"]
+        except (ValueError, KeyError, TypeError):
+            mode = None
+        if mode not in ("oidc", "local_open", "static_server_token"):
+            raise BridgeConnectionError("invalid_response")
+        return mode
 
-        await self._release_local_lock()
+    async def _renew_while_connected(self, record: BridgeCredential) -> None:
+        provider = self.config.credential_provider
+        assert provider is not None
+        while record.state != "sign_in_required":
+            await asyncio.sleep(max(0.1, record.check_after))
+            record = await asyncio.to_thread(provider, None)
+            if record.state == "sign_in_required":
+                self._report_failure(record.state, record.check_after)
+                # Drop the old account channel now. The reconnect loop will
+                # wait locally for login, even if Phoenix would keep it open.
+                if self._ws is not None:
+                    await self._ws.close()
+                return
+            if record.state != "available":
+                self._report_failure(record.state, record.check_after)
+
+    def _notice(self, message: str, level: int) -> None:
+        log.log(level, "%s", message)
+        if not self.test_mode:
+            print(f"[bridge] {message}")
+
+    def _report_failure(self, reason: str, delay: float) -> None:
+        if reason == self._failure:
+            return
+        self._failure = reason
+        if reason in {"sign_in_required", "authentication_required"}:
+            message = "Bridge sign-in required. Run crystal-lattice auth login bridge in this server's project directory."
+        else:
+            messages = {
+                "identity_provider_unavailable": "Identity provider temporarily unavailable. Saved login retained.",
+                "invalid_token": "Bridge rejected the renewed login. Check the bridge issuer, client ID and audience.",
+                "invalid_server_token": "Bridge rejected the static server token. Check the configured server token.",
+                "invalid_response": "Bridge returned an unrecognized protocol response. Check the bridge URL and version.",
+            }
+            message = (
+                messages.get(reason, "Bridge connection unavailable.")
+                + f" Retrying in {max(1, round(delay))} seconds."
+            )
+        self._notice(message, logging.WARNING)
+
+    async def _wait_for_retry(
+        self, delay: float, previous_revision: object = None
+    ) -> None:
+        revision = self.config.credential_revision
+        deadline = time.monotonic() + delay
+        while (remaining := deadline - time.monotonic()) > 0:
+            if revision and revision() != previous_revision:
+                return
+            try:
+                await asyncio.wait_for(
+                    self._stop_event.wait(),
+                    min(remaining, 2.0) if revision else remaining,
+                )
+                return
+            except asyncio.TimeoutError:
+                continue
 
     async def stop(self) -> None:
         """Request graceful shutdown of the bridge connection."""
 
         self._stopped = True
+        self._stop_event.set()
         await self._close_ws()
         await self._release_local_lock()
 
@@ -329,36 +479,38 @@ class BridgeClient:
 
         task.add_done_callback(_done)
 
-    async def _join_channel(self) -> None:
+    async def _join_channel(self, credentials: Dict[str, str] | None = None) -> None:
         assert self._ws is not None
-        credentials = await self._join_credentials()
-        join_msg = self._phoenix_message(
-            f"server:{self.config.server_id}", "phx_join", credentials
-        )
-        await self._ws.send(join_msg)
-
-        raw = await self._ws.recv()
-        data = json.loads(raw)
-        if (
-            data.get("event") == "phx_reply"
-            and data.get("payload", {}).get("status") == "ok"
-        ):
-            log.info("Joined server channel server:%s", self.config.server_id)
-            if not self.test_mode:
-                print(f"[bridge] joined channel server:{self.config.server_id}")
-        else:
-            log.warning("Unexpected join reply from bridge: %s", data)
-            if not self.test_mode:
-                print(
-                    "[bridge] unexpected join reply from bridge; see logs for details"
-                )
-            response = data.get("payload", {}).get("response")
-            reason = (
-                response.get("reason")
-                if isinstance(response, dict)
-                else "join_rejected"
+        if credentials is None:
+            credentials = await self._join_credentials()
+        await self._ws.send(
+            self._phoenix_message(
+                f"server:{self.config.server_id}", "phx_join", credentials
             )
-            raise RuntimeError(f"bridge_channel_join_failed:{reason}")
+        )
+        payload = await self._read_reply()
+        if payload.get("status") == "ok":
+            return
+        response = payload.get("response")
+        reason = response.get("reason") if isinstance(response, dict) else None
+        if reason not in (
+            "authentication_required",
+            "invalid_token",
+            "invalid_server_token",
+            "identity_provider_unavailable",
+        ):
+            reason = "invalid_response"
+        raise BridgeConnectionError(reason)
+
+    async def _read_reply(self) -> dict:
+        assert self._ws is not None
+        try:
+            data = json.loads(await self._ws.recv())
+            if data["event"] == "phx_reply" and isinstance(data["payload"], dict):
+                return data["payload"]
+        except (ValueError, TypeError, KeyError):
+            pass
+        raise BridgeConnectionError("invalid_response")
 
     async def _join_credentials(self) -> Dict[str, str]:
         provider = self.config.access_token_provider
@@ -388,96 +540,84 @@ class BridgeClient:
         )
         await self._ws.send(msg)
 
-        raw = await self._ws.recv()
-        data = json.loads(raw)
-        if (
-            data.get("event") == "phx_reply"
-            and data.get("payload", {}).get("status") == "ok"
-        ):
+        payload = await self._read_reply()
+        if payload.get("status") == "ok":
             self._registered = True
-            log.info("Registered server with bridge as '%s'", self.config.display_name)
-            if not self.test_mode:
-                print(
-                    f"[bridge] registered as '{self.config.display_name}' "
-                    f"on computer '{self.config.computer_name}' (instance_id={self.instance_id})"
+            if not self._ever_registered and not self._failure:
+                self._notice(
+                    f"Registered server with bridge as '{self.config.display_name}'",
+                    logging.INFO,
                 )
-                if self.config.location:
-                    print(f"[bridge] location: {self.config.location}")
-                print(f"[bridge] local HTTP base: {self.config.local_http_base}")
-                print("[bridge] waiting for pairing requests…")
             return True
 
-        payload = data.get("payload") or {}
-        reason = payload.get("response", {}).get("reason")
-        log.warning("Bridge server registration failed: %s", data)
-        if not self.test_mode:
-            print(
-                "[bridge] registration failed; bridge may already have a server with this server_id"
+        response = payload.get("response")
+        reason = response.get("reason") if isinstance(response, dict) else None
+        if reason == "already_registered":
+            self._notice(
+                "Server ID already registered. Check for another running server with this ID.",
+                logging.WARNING,
             )
-            if reason:
-                print(f"[bridge] registration failure reason: {reason}")
-        return False
+            return False
+        raise BridgeConnectionError("invalid_response")
 
     async def _handle_messages(self) -> None:
         """Main message loop: handle events from the bridge."""
 
         assert self._ws is not None
-        if not self.test_mode:
-            log.info("Listening for messages from bridge…")
-            print("[bridge] listening for messages from bridge…")
 
-        try:
-            async for message in self._ws:
-                data = json.loads(message)
-                event = data.get("event")
-                payload = data.get("payload") or {}
+        async for message in self._ws:
+            data = json.loads(message)
+            event = data.get("event")
+            payload = data.get("payload") or {}
 
-                if event == "pairing_requested":
-                    self._handle_pairing_requested(payload)
-                elif event == "paired":
-                    self._handle_paired(payload)
-                elif event == "http_request":
+            if event == "pairing_requested":
+                self._handle_pairing_requested(payload)
+            elif event == "paired":
+                self._handle_paired(payload)
+            elif event == "http_request":
+                self._track_http_task(
+                    self._handle_http_request(payload),
+                    event=event,
+                    request_id=payload.get("request_id"),
+                )
+            elif event == "http_request_init":
+                await self._handle_http_request_init(payload)
+            elif event == "http_request_chunk":
+                await self._handle_http_request_chunk(payload)
+            elif event == "http_request_end":
+                prepared = self._consume_chunked_request_end(payload)
+                if prepared is not None:
                     self._track_http_task(
-                        self._handle_http_request(payload),
+                        self._complete_chunked_request(prepared),
                         event=event,
-                        request_id=payload.get("request_id"),
+                        request_id=prepared.get("request_id"),
                     )
-                elif event == "http_request_init":
-                    await self._handle_http_request_init(payload)
-                elif event == "http_request_chunk":
-                    await self._handle_http_request_chunk(payload)
-                elif event == "http_request_end":
-                    prepared = self._consume_chunked_request_end(payload)
-                    if prepared is not None:
-                        self._track_http_task(
-                            self._complete_chunked_request(prepared),
-                            event=event,
-                            request_id=prepared.get("request_id"),
-                        )
-                elif event == "http_request_v2":
-                    self._track_v2_http_task(payload)
-                elif event == "http_request_v2_cancel":
-                    self._handle_http_request_v2_cancel(payload)
-                elif event == "superseded":
-                    await self._handle_superseded(payload)
-                    break
-                elif (
-                    event in ("phx_close", "phx_error")
-                    and data.get("topic") == f"server:{self.config.server_id}"
-                ):
-                    # Phoenix can close the channel at token expiry and keep
-                    # the socket open. Reconnect with a fresh join credential.
-                    break
-                elif event == "phx_reply":
-                    # Replies are handled synchronously where needed.
-                    continue
+            elif event == "http_request_v2":
+                self._track_v2_http_task(payload)
+            elif event == "http_request_v2_cancel":
+                self._handle_http_request_v2_cancel(payload)
+            elif event == "superseded":
+                await self._handle_superseded(payload)
+                break
+            elif (
+                event in ("phx_close", "phx_error")
+                and data.get("topic") == f"server:{self.config.server_id}"
+            ):
+                # Phoenix can close the channel at token expiry and keep
+                # the socket open. Reconnect with a fresh join credential.
+                return
+            elif event == "phx_reply":
+                # Replies are handled synchronously where needed.
+                continue
 
-                if self._stopped:
-                    break
-        except asyncio.CancelledError:  # pragma: no cover - cooperative shutdown
-            raise
-        except Exception:
-            log.exception("Error while handling messages from bridge")
+            if self._stopped:
+                break
+        if (
+            not self._stopped
+            and self._connected
+            and self._failure != "sign_in_required"
+        ):
+            raise BridgeConnectionError("bridge_unavailable")
 
     # ------------------------------------------------------------------
     # Event handlers

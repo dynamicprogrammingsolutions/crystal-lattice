@@ -31,15 +31,18 @@ describe('saved server bridge login', () => {
     fixture = await startBridgeAuthFixture();
   }, 600000);
 
+  beforeAll(async () => {
+    await device.launchApp({
+      newInstance: true, delete: true, launchArgs: { detoxEnableSynchronization: '0' },
+    });
+    await device.disableSynchronization();
+  }, 600000);
+
   afterAll(async () => {
     await fixture?.stop();
   }, 600000);
 
   it('retains the server account across real expiry, bridge outage and restart', async () => {
-    await device.launchApp({
-      newInstance: true, delete: true, launchArgs: { detoxEnableSynchronization: '0' },
-    });
-    await device.disableSynchronization();
     await waitFor(element(by.id('connections-new-connection'))).toBeVisible().withTimeout(30000);
     await element(by.id('connections-new-connection')).tap();
     await waitFor(element(by.id('connection-wizard-modal'))).toBeVisible().withTimeout(15000);
@@ -48,7 +51,13 @@ describe('saved server bridge login', () => {
     await element(by.id('connection-method-manual')).tap();
     await waitFor(element(by.id('manual-host-input'))).toBeVisible().withTimeout(15000);
     await element(by.id('manual-host-input')).replaceText('127.0.0.1');
-    await element(by.id('manual-port-input')).replaceText(String(fixture.record.port));
+    const port = element(by.id('manual-port-input'));
+    await port.tap();
+    await port.clearText();
+    await port.typeText(String(fixture.record.port));
+    await waitFor(port).toHaveText(String(fixture.record.port)).withTimeout(5000);
+    await element(by.id('manual-host-input')).tap();
+    await element(by.id('manual-host-input')).tapReturnKey();
     await element(by.id('manual-connect-button')).tap();
     await waitFor(element(by.id('connection-wizard-modal'))).not.toExist().withTimeout(30000);
     await settleModal();

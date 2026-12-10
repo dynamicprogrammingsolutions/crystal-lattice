@@ -60,7 +60,7 @@ export async function startBridgeAuthControl(
   fixture: Awaited<ReturnType<typeof startBridgeAuthFixture>>,
 ) {
   const key = randomBytes(24).toString('hex');
-  const actions = new Set(['expire-offline', 'recover', 'expire-provider', 'recover-provider', 'restart']);
+  const actions = new Set(['expire-offline', 'recover', 'expire-provider', 'recover-provider', 'restart', 'wait-for-sign-in-required', 'approve-desktop-login', 'verify-proxy']);
   const handler: http.RequestListener = async (request, response) => {
     response.setHeader('content-type', 'application/json');
     response.setHeader('connection', 'close');
@@ -85,7 +85,8 @@ export async function startBridgeAuthControl(
       return;
     }
     try {
-      await fixture.command(action);
+      if (action === 'verify-proxy') await fixture.verifyProxy();
+      else await fixture.command(action);
       response.end('{"ok":true}');
     } catch {
       response.writeHead(500).end('{"ok":false}');

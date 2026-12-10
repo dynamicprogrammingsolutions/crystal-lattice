@@ -16,6 +16,13 @@ Current implementation:
 - refresh and logout
 - application-level login/status/logout actions for desktop delegation
 
+When Desktop starts **Log in to bridge**, open the verification link and
+approve it in the browser. The server polls Authentik until the attempt
+finishes or expires and saves the login even if the Desktop dialog is closed.
+**Copy code** appears only when the provider requires manual code entry.
+After **Bridge reconnected** appears in the server terminal, the saved login
+is available on restart.
+
 The saved login remains usable across access-token expiry while the identity
 provider permits refresh. Both the token provider and **Bridge login status**
 renew an expiring access token and atomically save any rotated refresh token.
@@ -23,14 +30,14 @@ The bundled Authentik blueprint defaults to ten-minute access tokens and
 thirty-day refresh tokens; an access-token deadline is not a request to sign in
 again.
 
-Refresh requests within the server process are serialized. A short-lived grant
-uses a proportionally smaller renewal margin to avoid refreshing on every
-status read. During a temporary provider outage, an unexpired access token
-remains usable and the saved credential is retained. Once that access token
-expires, status reports **Bridge login temporarily unavailable**; retrying after
-the outage renews the saved login. A rejected refresh grant reports that
-reauthentication is required. Logout is serialized with refresh so an in-flight
-renewal cannot restore the removed credential.
+The running server renews its credential even when no requests are arriving.
+Servers and CLI processes sharing a credential file coordinate rotation, login
+and logout. Checking status uses the same renewal schedule. During a temporary
+issuer outage, the server retains the grant, continues using unexpired access,
+and spaces retries up to one minute apart. A definitive grant denial stops
+refresh and join requests. Sign in again from the same project with
+`crystal-lattice auth login bridge`. The running server detects the new login
+and reports **Bridge reconnected** after registration succeeds.
 
 For a private HTTPS issuer, set `REQUESTS_CA_BUNDLE` in the server process to a
 trusted PEM CA bundle. Verification remains enabled. This affects provider

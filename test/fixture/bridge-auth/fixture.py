@@ -22,6 +22,17 @@ ROOT = Path(__file__).resolve().parents[3]
 PROFILE = ROOT / "bridge-elixir/deploy/authentik"
 
 
+def authentik_browser():
+    spec = importlib.util.spec_from_file_location(
+        "authentik_browser_fixture",
+        ROOT / "bridge-elixir/deploy/tests/authentik_browser.py",
+    )
+    assert spec is not None and spec.loader is not None
+    browser = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(browser)
+    return browser
+
+
 def save(path: Path, value) -> None:
     path.write_text(json.dumps(value, indent=2))
     path.chmod(0o600)
@@ -93,7 +104,7 @@ class Fixture:
     def write(self):
         save(self.record, self.state)
 
-    def start(self):
+    def start(self, *, metered=False):
         if self.state:
             raise RuntimeError("Use a new fixture directory")
         self.directory.mkdir(mode=0o700, parents=True)
@@ -185,6 +196,10 @@ class Fixture:
             import tls
 
             tls.configure(self, config, auth_port, bridge_port, free_port)
+        if metered:
+            from recovery import add_request_meter
+
+            add_request_meter(self, config, auth_port, bridge_port)
         save(self.directory / "compose.json", config)
         self.run(self.compose("up", "-d", "--build", "--wait", "--wait-timeout", "360"))
         eventually(
@@ -238,13 +253,7 @@ class Fixture:
         accounts = self.directory / "accounts"
         accounts.mkdir(mode=0o700)
         save(accounts / "owner-login.json", account)
-        spec = importlib.util.spec_from_file_location(
-            "authentik_browser_fixture",
-            ROOT / "bridge-elixir/deploy/tests/authentik_browser.py",
-        )
-        assert spec is not None and spec.loader is not None
-        browser = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(browser)
+        browser = authentik_browser()
         with environment(
             {
                 "BRIDGE_E2E_URL": self.state["bridgeUrl"],
@@ -415,7 +424,38 @@ class Fixture:
         self.start_backend()
         self.assert_registered()
 
+    def wait_for_sign_in_required(self):
+        eventually(
+            lambda: "[bridge] Bridge sign-in required"
+            in (self.directory / "server.log").read_text(),
+            timeout=65,
+        )
+
+    def approve_desktop_login(self):
+        # Read the URL before authorizing. No status call may drive completion.
+        pending = self.status()
+        assert pending["state"] == "pending" and not pending["requires_user_code"]
+        browser = authentik_browser()
+        account = json.loads((self.directory / "accounts/owner-login.json").read_text())
+        browser.approve_device(
+            self.state["authUrl"], pending["verification_url"], None, **account
+        )
+        eventually(lambda: Path(self.state["credential"]).is_file(), timeout=25)
+        self.assert_registered()
+
+    def check_recovery(self):
+        from recovery import check_recovery
+
+        check_recovery(self)
+
+    def check_outages(self):
+        from recovery import check_outages
+
+        check_outages(self)
+
     def stop(self):
+        if (self.directory / "peer/fixture.json").exists():
+            type(self)(self.directory / "peer").stop_backend()
         if (self.directory / "secondary/fixture.json").exists():
             type(self)(self.directory / "secondary").stop_backend()
         self.stop_backend()
@@ -461,15 +501,24 @@ def main():
             "restart",
             "status",
             "accesses",
+            "check-recovery",
+            "wait-for-sign-in-required",
+            "approve-desktop-login",
+            "check-outages",
             "stop",
         ),
     )
     parser.add_argument("--directory", type=Path, required=True)
-    parser.add_argument("--tls", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--tls", action="store_true")
+    mode.add_argument("--metered", action="store_true")
     args = parser.parse_args()
     fixture = Fixture(args.directory, tls=args.tls)
     try:
-        if args.action in ("status", "accesses"):
+        if args.action == "start":
+            fixture.start(metered=args.metered)
+            print("Fixture start completed.")
+        elif args.action in ("status", "accesses"):
             print(json.dumps(getattr(fixture, args.action)()))
         else:
             getattr(fixture, args.action.replace("-", "_"))()

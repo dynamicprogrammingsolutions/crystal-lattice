@@ -29,6 +29,17 @@ For a bridge with account login:
 Use the same account on the server and app. Only that account's connected
 servers appear.
 
+If the server prints **Bridge sign-in required**, leave it running. In another
+terminal, open the same project directory and run `crystal-lattice auth login
+bridge` with the same configuration. Alternatively, connect Desktop directly
+to that server, choose **Log in to bridge** and open the login link. You can
+close the action window while the server waits for browser approval. After
+approval the server picks up the new login and
+prints **Bridge reconnected**. For **Identity provider temporarily unavailable**
+or **Bridge connection unavailable**, the server retries automatically. If
+it reports that the bridge rejected a renewed login, check the bridge's issuer,
+client ID and audience with its operator.
+
 For a bridge using only code pairing, start the server with its URL:
 
 ```bash

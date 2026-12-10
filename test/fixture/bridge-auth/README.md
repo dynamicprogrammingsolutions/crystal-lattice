@@ -26,7 +26,11 @@ npm --prefix mobile/crystal-lattice-control-rn run detox:test:bridge-auth:ios
 ```
 
 Set `DETOX_IOS_DEVICE_ID` to an isolated simulator when another simulator is in
-use. The macOS test uses a packaged Release build with its own bundle identifier
+use. The macOS test also logs out and starts login through the Desktop Sessions
+menu, closes the result window, and authorizes the displayed link using
+Chromium. It exercises the SDK proxy before a server restart and again after
+restart. No login status action runs between browser approval and the first
+proxy request. The test uses a packaged Release build with its own bundle identifier
 and does not connect to a running Metro server:
 
 ```bash
@@ -107,3 +111,23 @@ Detox forwards the fixture ports and verifies the native settings, the
 login-required banner and the HTTPS browser handoff for each issuer.
 The browser has its own trust store. The Android test ends at the browser
 handoff. The iOS XCTest covers credential entry and callback completion.
+
+## Server renewal and outage recovery
+
+Run from the repository root. The metered profile adds a loopback reverse proxy
+that counts requests while either upstream is stopped. `check-recovery` starts
+a second real CLI server sharing the primary credential, waits for two channel
+expirations on each, revokes the grant at Authentik, checks that receiver-side
+counts stay constant during repeated status reads, then signs in through a
+separate CLI and proxies through both servers. `check-outages` stops and
+restores each service, measures retries at the proxy, and verifies relay use.
+
+```bash
+fixture_dir="$(mktemp -d)/fixture"
+python=.venv/bin/python
+fixture=test/fixture/bridge-auth/fixture.py
+"$python" "$fixture" start --directory "$fixture_dir" --metered
+"$python" "$fixture" check-recovery --directory "$fixture_dir"
+"$python" "$fixture" check-outages --directory "$fixture_dir"
+"$python" "$fixture" stop --directory "$fixture_dir"
+```
