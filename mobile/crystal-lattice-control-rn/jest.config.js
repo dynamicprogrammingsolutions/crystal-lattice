@@ -16,6 +16,7 @@ module.exports = {
   testPathIgnorePatterns: [
     "/node_modules/",
     "<rootDir>/__integration__/",
+    "<rootDir>/__native__/",
     "<rootDir>/e2e/",
   ],
   transformIgnorePatterns: [

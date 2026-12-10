@@ -19,14 +19,15 @@ import {
   useConnectionActions,
   type ConnectionActionsProps,
 } from "./useConnectionActions";
+import type { MobileBridgeAuthManager } from "../bridgeAuth/mobileBridgeAuth";
 
 interface HomeConnectionsSectionProps extends ConnectionActionsProps {
+  bridgeAuthManager?: MobileBridgeAuthManager;
+  onBridgeLogin?: (url: string) => Promise<void>;
   connections: readonly ConnectionRecord[];
   loading?: boolean;
   onConnectionCardPress: (record: ConnectionRecord) => void;
   onNewConnection: () => void;
-  onBridgeLogin?: () => void;
-  onBridgeLogout?: () => void;
   onCollapse?: () => void;
 }
 
@@ -52,28 +53,8 @@ export default function HomeConnectionsSection(
         iconName: "plus",
         testID: "connections-new-connection",
       },
-      ...(props.onBridgeLogin
-        ? [
-            {
-              key: "bridgeLogin",
-              label: "Bridge login",
-              iconName: "log-in",
-              testID: "connections-bridge-login",
-            },
-          ]
-        : []),
-      ...(props.onBridgeLogout
-        ? [
-            {
-              key: "bridgeLogout",
-              label: "Bridge logout",
-              iconName: "log-out",
-              testID: "connections-bridge-logout",
-            },
-          ]
-        : []),
     ],
-    [props.onBridgeLogin, props.onBridgeLogout]
+    []
   );
   const toggleLabel = expanded
     ? "Show fewer"
@@ -87,7 +68,7 @@ export default function HomeConnectionsSection(
         <ActionsMenuBar
           title="Connections actions"
           baseActions={headerActions}
-          pinned={["newConnection", "bridgeLogin", "bridgeLogout"]}
+          pinned={["newConnection"]}
           onChangePinned={() => {}}
           showMenuButton={false}
           menuButtonTestID="connections-actions-menu"
@@ -102,8 +83,6 @@ export default function HomeConnectionsSection(
           }
           onAction={(key) => {
             if (key === "newConnection") props.onNewConnection();
-            if (key === "bridgeLogin") props.onBridgeLogin?.();
-            if (key === "bridgeLogout") props.onBridgeLogout?.();
           }}
         />
       </View>
@@ -124,6 +103,8 @@ export default function HomeConnectionsSection(
       ) : null}
       {visible.map((record) => (
         <ConnectionCard
+          bridgeAuthManager={props.bridgeAuthManager}
+          onBridgeLogin={props.onBridgeLogin}
           key={record.id}
           record={record}
           isOpen={

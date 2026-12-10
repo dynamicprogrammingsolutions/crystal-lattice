@@ -20,7 +20,7 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from agent_core.types import ProviderExtensionPlugin
 
@@ -187,6 +187,12 @@ def _compare_prefix(
     }
 
 
+def resolve_request_debug_log_path(config: Optional[Dict[str, Any]] = None) -> Path:
+    """Return the debug log path for ``config`` (the default location when unset)."""
+
+    return _resolve_log_path(config if isinstance(config, dict) else {})
+
+
 def _resolve_log_path(config: Dict[str, Any]) -> Path:
     raw = config.get(_PATH_KEY)
     if isinstance(raw, str) and raw.strip():
@@ -215,6 +221,31 @@ def _hit_verdict(hit_ratio: Optional[float]) -> str:
     if hit_ratio < 0.75:
         return "partial"
     return "hit"
+
+
+def iter_request_debug_rows(path: str | Path) -> Iterator[Dict[str, Any]]:
+    """Join ``response`` records to the last ``request`` of their ``debug_id``.
+
+    Yields ``{**request, "response": response}`` rows in file order. Malformed
+    lines and responses without a request are skipped.
+    """
+
+    requests: Dict[str, Dict[str, Any]] = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if record.get("event") == "request":
+                requests[record.get("debug_id")] = record
+            elif record.get("event") == "response":
+                request = requests.get(record.get("debug_id"))
+                if request is not None:
+                    yield {**request, "response": record}
 
 
 def summarize_request_debug_log(path: str | Path) -> Dict[str, Any]:
@@ -481,6 +512,7 @@ class OpenAIResponsesRequestDebugExtension(ProviderExtensionPlugin):
             "session_id": session_id,
             "response_id": response_id,
             "model": config.get("model"),
+            "transport": request.get("transport", "http"),
             "attempts": 1 + len(retries),
             "usage": {
                 "input_tokens": input_tokens,

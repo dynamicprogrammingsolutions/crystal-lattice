@@ -1106,6 +1106,8 @@ def test_chatgpt_stream_keeps_leading_system_message_in_input() -> None:
             "api_key": "test_key",
             "base_url": "https://api.openai.com/v1",
             "timeout": 42,
+            # HTTP streaming path: the socket is the ChatGPT default otherwise.
+            "provider_transport": "sdk",
             "_openai_responses_effective_auth_mode": "chatgpt",
         },
         "client": fixture_client,
@@ -1150,6 +1152,8 @@ def test_chatgpt_stream_keeps_leading_developer_message_in_input() -> None:
             "api_key": "test_key",
             "base_url": "https://api.openai.com/v1",
             "timeout": 42,
+            # HTTP streaming path: the socket is the ChatGPT default otherwise.
+            "provider_transport": "sdk",
             "_openai_responses_effective_auth_mode": "chatgpt",
         },
         "client": fixture_client,
@@ -1188,6 +1192,8 @@ def test_chatgpt_stream_preserves_existing_request_instructions() -> None:
             "api_key": "test_key",
             "base_url": "https://api.openai.com/v1",
             "timeout": 42,
+            # HTTP streaming path: the socket is the ChatGPT default otherwise.
+            "provider_transport": "sdk",
             "_openai_responses_effective_auth_mode": "chatgpt",
         },
         "client": fixture_client,
@@ -3588,6 +3594,7 @@ def test_send_request_stream_chatgpt_raw_completed_without_output_uses_output_it
     config = {
         "model": "gpt-5-mini",
         "auth_mode": "chatgpt",
+        "provider_transport": "sdk",
         "chatgpt_access_token": "chatgpt-access-token",
         "chatgpt_token_type": "Bearer",
         "chatgpt_account_id": "acct-123",

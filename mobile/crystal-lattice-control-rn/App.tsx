@@ -89,6 +89,9 @@ import {
   DEFAULT_BRIDGE_URL,
   MobileBridgeAuthManager,
 } from './src/bridgeAuth/mobileBridgeAuth';
+import { useBridgeAccount } from './src/bridgeAuth/useBridgeAccount';
+import { loginProfileId } from './src/bridgeAuth/accountProfileSettings';
+import { AccountNotification, type LocalAccountNotice } from './src/bridgeAuth/AccountNotification';
 
 const connectionsStore: KeyValueStore = {
   get: (key) => AsyncStorage.getItem(key),
@@ -245,6 +248,27 @@ function App(): React.JSX.Element {
     [],
   );
   const bridgeAuthManager = useMemo(() => new MobileBridgeAuthManager(), []);
+  const account = useBridgeAccount(bridgeAuthManager, connectionsStore);
+  const [accountNotice, setAccountNotice] = useState<LocalAccountNotice | null>(null);
+  const runAccountLogin = useCallback(async function attempt(
+    login: () => Promise<unknown>, key: string,
+  ): Promise<void> {
+    setAccountNotice(null);
+    try { await login(); }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/cancel/i.test(message)) {
+        setAccountNotice({ key, retry: () => attempt(login, key) });
+      }
+    }
+  }, []);
+  const globalAccountNoticeKey = `global:${loginProfileId(account.profile)}`;
+  const visibleAccountNotice = accountNotice?.key.startsWith('global:') &&
+    (accountNotice.key !== globalAccountNoticeKey || !account.statusReady ||
+      account.status.state === 'signed_in') ? null : accountNotice;
+  const accountNotification = (
+    <AccountNotification notice={visibleAccountNotice} onDismiss={() => setAccountNotice(null)} />
+  );
 
   const [connectionMethod, setConnectionMethod] = useState<ConnectionMethod | null>(null);
   const [showConnectionWizard, setShowConnectionWizard] = useState(false);
@@ -271,6 +295,21 @@ function App(): React.JSX.Element {
   const [pairingCode, setPairingCode] = useState('');
   const [connectingBridgeTransport, setConnectingBridgeTransport] =
     useState<BridgeConnectionTransport | null>(null);
+  useEffect(() => {
+    if (!showConnectionWizard || connectionMethod !== 'bridge' ||
+        !connectingBridgeTransport || selectedBridgeServer) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const servers = await connectingBridgeTransport.listServers();
+        if (active) setBridgeServers(servers);
+      } catch {}
+      if (active) timer = setTimeout(refresh, 3000);
+    };
+    timer = setTimeout(refresh, 3000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [showConnectionWizard, connectionMethod, connectingBridgeTransport, selectedBridgeServer]);
   const repairingBridgeRecordRef = useRef<BridgeConnectionRecord | null>(null);
   const [cloudConnectionLink, setCloudConnectionLink] = useState('');
   const [embeddedProxyUrl, setEmbeddedProxyUrl] = useState(
@@ -348,76 +387,50 @@ function App(): React.JSX.Element {
     [],
   );
 
-  const confirmBridgeLogin = useCallback(
-    (url: string) =>
-      new Promise<boolean>((resolve) => {
-        Alert.alert(
-          'Bridge Login Required',
-          `Log in to ${url} before discovering your servers?`,
-          [
-            { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-            { text: 'Log In', onPress: () => resolve(true) },
-          ],
-          { cancelable: true, onDismiss: () => resolve(false) },
-        );
-      }),
-    [],
-  );
-
   const ensureBridgeLogin = useCallback(
     async (url: string, prompt = true): Promise<void> => {
       const descriptor = await bridgeAuthManager.discover(url);
       if (descriptor.authentication.mode !== 'oidc') return;
       const existing = await bridgeAuthManager.getAccessToken(url);
       if (existing) return;
-      if (prompt && !(await confirmBridgeLogin(url))) {
-        throw new Error('bridge_auth_login_canceled');
+      if (prompt) {
+        setAccountNotice({
+          key: `bridge:${url}`, required: true,
+          retry: () => runAccountLogin(() => bridgeAuthManager.login(url), `bridge:${url}`),
+        });
+        throw new Error('bridge_auth_login_required');
       }
-      Alert.alert(
-        'Complete Bridge Login',
-        'The Authentik login page will open. Choose Apple, Google, or another enabled method, then return to Crystal Lattice.',
-      );
       await bridgeAuthManager.login(url);
     },
-    [bridgeAuthManager, confirmBridgeLogin],
+    [bridgeAuthManager, runAccountLogin],
   );
 
-  const accountBridgeUrl = activeConnection?.kind === 'bridge'
-    ? activeConnection.bridgeUrl
-    : bridgeUrl || savedBridgeUrls.bridges[0]?.url || DEFAULT_BRIDGE_URL;
-
-  const handleGlobalBridgeLogin = useCallback(async () => {
+  const handleGlobalBridgeLogin = useCallback(async (): Promise<void> => {
     setIsLoading(true);
     try {
-      await bridgeAuthManager.login(accountBridgeUrl);
-      Alert.alert('Bridge Login Complete', 'You can now discover your registered servers.');
-    } catch (error) {
-      Alert.alert(
-        'Bridge Login Failed',
-        error instanceof Error ? error.message : String(error),
-      );
+      await runAccountLogin(account.login, globalAccountNoticeKey);
     } finally {
       setIsLoading(false);
     }
-  }, [accountBridgeUrl, bridgeAuthManager]);
+  }, [account.login, globalAccountNoticeKey, runAccountLogin]);
 
-  const handleGlobalBridgeLogout = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      await bridgeAuthManager.logout(accountBridgeUrl);
-      Alert.alert(
-        'Bridge Logout Complete',
-        'The saved account credential for this bridge was removed.',
-      );
-    } catch (error) {
-      Alert.alert(
-        'Bridge Logout Failed',
-        error instanceof Error ? error.message : String(error),
-      );
-    } finally {
-      setIsLoading(false);
+  useEffect(() => {
+    if (!account.statusReady || activeConnection?.kind !== 'bridge' ||
+        activeConnection.authenticationProfileId !== loginProfileId(account.profile)) return;
+    if (account.status.state === 'signed_out') {
+      setAccountNotice(current => current?.key === globalAccountNoticeKey ? current : {
+        key: globalAccountNoticeKey, required: true,
+        retry: () => runAccountLogin(account.login, globalAccountNoticeKey),
+      });
+    } else if (account.status.state === 'signed_in') {
+      setAccountNotice(current => current?.key === globalAccountNoticeKey ? null : current);
     }
-  }, [accountBridgeUrl, bridgeAuthManager]);
+  }, [account.statusReady, account.status.state, account.profile, account.login,
+    activeConnection, globalAccountNoticeKey, runAccountLogin]);
+
+  const handleBridgeAccountLogin = useCallback(async (url: string) => {
+    await runAccountLogin(() => bridgeAuthManager.login(url), `bridge:${url}`);
+  }, [bridgeAuthManager, runAccountLogin]);
 
   const executeActionDeepLink = useCallback(
     async (url: string) => {
@@ -1206,9 +1219,6 @@ function App(): React.JSX.Element {
       console.log(`📋 Found ${servers.length} servers:`, servers);
       setBridgeServers(servers);
       
-      if (servers.length === 0) {
-        Alert.alert('No Servers', 'No servers available on bridge. Make sure servers are started with --bridge flag.');
-      }
       appendDebugNote({
         scope: 'app',
         title: 'Bridge connection ready',
@@ -1217,6 +1227,10 @@ function App(): React.JSX.Element {
     } catch (error: any) {
       if (!connectionSetup.isCurrent(ticket)) return;
       connectionSetup.fail(ticket);
+      if (error?.message === 'bridge_auth_login_required') {
+        setConnectingBridgeTransport(null);
+        return;
+      }
       console.log('❌ Bridge connection failed:', error);
       appendDebugNote({
         scope: 'app',
@@ -1475,6 +1489,8 @@ function App(): React.JSX.Element {
 
   const renderBridgeConnection = () => (
     <BridgeConnectionStep
+      bridgeAuthManager={bridgeAuthManager} onLogin={handleBridgeAccountLogin}
+      accountNotice={accountNotification}
       url={bridgeUrl} savedBridges={savedBridgeUrls.bridges} servers={bridgeServers}
       defaultBridgeUrl={DEFAULT_BRIDGE_URL}
       connected={connectingBridgeTransport !== null} selectedServer={selectedBridgeServer}
@@ -1599,6 +1615,7 @@ function App(): React.JSX.Element {
       return false;
     } catch (error: any) {
       if (nextTransport !== transport) disconnectIfPossible(nextTransport);
+      if (error?.message === 'bridge_auth_login_required') return false;
       console.log('Failed to reconnect to saved connection', error);
       Alert.alert('Connection Error', record.kind === 'bridge'
         ? bridgeConnectionErrorMessage(error)
@@ -1646,11 +1663,12 @@ function App(): React.JSX.Element {
                         setConnectionMethod(null);
                         setShowConnectionWizard(true);
                       }}
-                      onBridgeLoginRequested={() => {
+                      account={account}
+                      accountNotice={showConnectionWizard ? null : accountNotification}
+                      bridgeAuthManager={bridgeAuthManager}
+                      onBridgeLoginRequested={handleBridgeAccountLogin}
+                      onGlobalLoginRequested={() => {
                         void handleGlobalBridgeLogin();
-                      }}
-                      onBridgeLogoutRequested={() => {
-                        void handleGlobalBridgeLogout();
                       }}
                       onCloseConnectionWizard={cancelConnectionWizard}
                       renderConnectionWizard={() => {

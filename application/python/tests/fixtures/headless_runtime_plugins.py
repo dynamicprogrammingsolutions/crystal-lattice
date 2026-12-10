@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from agent_core.types import ToolPlugin
+from plugins.deterministic_stream_provider import DeterministicStreamProvider
 from plugins.echo_openai_like_provider import EchoOpenAILikeProvider
 
 
@@ -56,6 +57,41 @@ def write_model_catalog_config(path: Path) -> Path:
         },
     }
     path.write_text(json.dumps(config), encoding="utf-8")
+    return path
+
+
+class ModelRequiredStreamProvider(DeterministicStreamProvider):
+    """Deterministic provider that validates ``model`` when initialized, like real providers."""
+
+    name = "model_required_fixture"
+
+    def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        model = config.get("model")
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("[model_required_fixture] model is required")
+        return super().init(config)
+
+    def get_config_schema(self) -> Dict[str, Any]:
+        return {"model": {"type": "string", "required": True}}
+
+
+def write_model_required_config(path: Path) -> Path:
+    """Config whose agent has no ``model``; runs must supply it as an override."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "providers": {"strict": {"provider": "model_required_fixture"}},
+                "plugins": [
+                    "application.python.tests.fixtures.headless_runtime_plugins."
+                    "ModelRequiredStreamProvider"
+                ],
+                "agents": {"alpha": {"provider": "strict"}},
+            }
+        ),
+        encoding="utf-8",
+    )
     return path
 
 

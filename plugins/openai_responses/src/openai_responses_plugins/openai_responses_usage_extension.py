@@ -7,10 +7,19 @@ the non-streaming path can expose the same metadata fields as the streaming path
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent_core.types import ProviderExtensionPlugin
 
+from .cache_accounting import (
+    CACHE_EFFICIENCY,
+    NEW_TOKENS,
+    UNCACHED_TOKENS,
+    WASTE_TOKENS,
+    cache_accounting,
+    gap_seconds,
+)
 from .chatgpt_rate_limits import (
     load_rate_limits_state,
     resolve_rate_limits_path,
@@ -71,6 +80,18 @@ _PUBLIC_USAGE_METADATA_KEYS = (
     "usage_cache_write_tokens_formatted",
     "usage_cache_write_tokens_modeled",
     "usage_cache_write_tokens_modeled_formatted",
+    "usage_cache_write_effective",
+    "usage_cache_write_effective_formatted",
+    "usage_cache_write_effective_source",
+    "usage_uncached_tokens",
+    "usage_uncached_tokens_formatted",
+    "usage_new_tokens",
+    "usage_new_tokens_formatted",
+    "usage_waste_tokens",
+    "usage_cache_efficiency",
+    "usage_cache_efficiency_formatted",
+    "usage_timestamp",
+    "usage_model",
     "usage_estimated_cached_tokens",
     "usage_estimated_cached_tokens_formatted",
     "usage_completion_tokens_formatted",
@@ -94,9 +115,9 @@ _MODELED_CACHE_WRITE_MIN_TOKENS = 1024
 _USAGE_MESSAGE_FOOTER_FIELDS = (
     "input",
     "cached",
+    "uncached",
     "cache_write",
     "estimated_cached",
-    "estimated_cache_write",
     "completion",
     "auth",
     "tier",
@@ -266,11 +287,20 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
             if isinstance(config, dict)
             else None
         )
+        # Former names: ``estimated_cache_write`` is now ``uncached``;
+        # ``new_tokens`` merged into ``cache_write`` (backend write when
+        # reported, otherwise the new tokens).
+        _FOOTER_FIELD_ALIASES = {
+            "estimated_cache_write": "uncached",
+            "new_tokens": "cache_write",
+        }
         selected_fields = (
             {
-                value
+                _FOOTER_FIELD_ALIASES.get(value, value)
                 for value in configured_fields
-                if isinstance(value, str) and value in _USAGE_MESSAGE_FOOTER_FIELDS
+                if isinstance(value, str)
+                and _FOOTER_FIELD_ALIASES.get(value, value)
+                in _USAGE_MESSAGE_FOOTER_FIELDS
             }
             if isinstance(configured_fields, list)
             else None
@@ -296,14 +326,29 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                     "template": "cached: {{data}}",
                 }
             )
-        if includes("cache_write"):
+        if includes("uncached"):
             elements.append(
                 {
                     "ui_type": "message_footer",
-                    "data": "metadata.usage_cache_write_tokens_formatted",
+                    "data": "metadata.usage_uncached_tokens_formatted",
+                    "template": "uncached: {{data}}",
+                    "condition": {
+                        "path": "metadata.usage_uncached_tokens_formatted",
+                        "exists": True,
+                    },
+                }
+            )
+        if includes("cache_write"):
+            # ``cache write`` is the backend-reported write when the backend
+            # reports one, otherwise the request's new tokens (our
+            # calculation); the formulas always use ``usage_new_tokens``.
+            elements.append(
+                {
+                    "ui_type": "message_footer",
+                    "data": "metadata.usage_cache_write_effective_formatted",
                     "template": "cache write: {{data}}",
                     "condition": {
-                        "path": "metadata.usage_cache_write_tokens_formatted",
+                        "path": "metadata.usage_cache_write_effective_formatted",
                         "exists": True,
                     },
                 }
@@ -326,30 +371,6 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                             },
                             {
                                 "path": "metadata.usage_estimated_cached_tokens_formatted",
-                                "exists": True,
-                            },
-                        ]
-                    },
-                }
-            )
-        if (
-            includes("estimated_cache_write")
-            and isinstance(config, dict)
-            and config.get("show_estimated_cached_tokens") is True
-        ):
-            elements.append(
-                {
-                    "ui_type": "message_footer",
-                    "data": "metadata.usage_cache_write_tokens_modeled_formatted",
-                    "template": "cache write≈: {{data}}",
-                    "condition": {
-                        "all": [
-                            {
-                                "path": "metadata.usage_effective_auth_mode",
-                                "eq": "chatgpt",
-                            },
-                            {
-                                "path": "metadata.usage_cache_write_tokens_modeled_formatted",
                                 "exists": True,
                             },
                         ]
@@ -1107,6 +1128,44 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
         ):
             modeled_cache_write = max(0, input_tokens - effective_cached)
 
+        # Prompt-cache accounting against the previous request of the same
+        # session: uncached (derived), cache write (new tokens), waste and
+        # efficiency. The latest earlier item that carries usage is the
+        # baseline; see ``cache_accounting`` for the reset rules.
+        previous_input_tokens: Optional[int] = None
+        previous_model: Optional[str] = None
+        previous_timestamp: Optional[str] = None
+        for item in reversed(base_native):
+            if not isinstance(item, dict):
+                continue
+            internal_prev = item.get("_metadata")
+            if not isinstance(internal_prev, dict):
+                continue
+            usage_prev = self._public_usage_from_internal(internal_prev)
+            previous_input = (
+                self._usage_input_tokens(usage_prev)
+                if isinstance(usage_prev, dict)
+                else None
+            )
+            if isinstance(previous_input, int):
+                previous_input_tokens = previous_input
+                model_prev = internal_prev.get("usage_model")
+                previous_model = model_prev if isinstance(model_prev, str) else None
+                stamp_prev = internal_prev.get("usage_timestamp")
+                previous_timestamp = stamp_prev if isinstance(stamp_prev, str) else None
+                break
+        # The stamp lets the next request apply the cache-TTL rule (items
+        # written before the stamp existed never reset on time).
+        usage_timestamp = datetime.now(timezone.utc).isoformat()
+        accounting = cache_accounting(
+            input_tokens=self._usage_input_tokens(usage),
+            cached_tokens=effective_cached,
+            previous_input_tokens=previous_input_tokens,
+            previous_model=previous_model,
+            model=model,
+            gap_seconds=gap_seconds(previous_timestamp, usage_timestamp),
+        )
+
         output_tokens = usage.get("output_tokens")
         if isinstance(output_tokens, (int, float)):
             completion_tokens_str = f"{int(output_tokens):,}"
@@ -1263,6 +1322,48 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
             ),
         }
 
+        extra_md["usage_timestamp"] = usage_timestamp
+        if isinstance(model, str) and model:
+            extra_md["usage_model"] = model
+
+        uncached_tokens = accounting[UNCACHED_TOKENS]
+        if isinstance(uncached_tokens, int):
+            extra_md["usage_uncached_tokens"] = uncached_tokens
+            extra_md["usage_uncached_tokens_formatted"] = f"{uncached_tokens:,}"
+        new_tokens = accounting[NEW_TOKENS]
+        if isinstance(new_tokens, int):
+            extra_md["usage_new_tokens"] = new_tokens
+            extra_md["usage_new_tokens_formatted"] = f"{new_tokens:,}"
+        # ``cache write`` as displayed: the backend-reported write when the
+        # backend reports a write charge (the ChatGPT backend reports 0),
+        # otherwise the request's new tokens. Formulas use ``new_tokens``.
+        effective_cache_write: Optional[int] = None
+        effective_cache_write_source: Optional[str] = None
+        if isinstance(reported_cache_write, int) and reported_cache_write > 0:
+            effective_cache_write = reported_cache_write
+            effective_cache_write_source = "backend"
+        elif isinstance(new_tokens, int):
+            effective_cache_write = new_tokens
+            effective_cache_write_source = "new_tokens"
+        if isinstance(effective_cache_write, int):
+            extra_md["usage_cache_write_effective"] = effective_cache_write
+            extra_md["usage_cache_write_effective_formatted"] = (
+                f"{effective_cache_write:,}"
+            )
+        if effective_cache_write_source is not None:
+            extra_md["usage_cache_write_effective_source"] = (
+                effective_cache_write_source
+            )
+        waste_tokens = accounting[WASTE_TOKENS]
+        if isinstance(waste_tokens, int):
+            extra_md["usage_waste_tokens"] = waste_tokens
+        cache_efficiency = accounting[CACHE_EFFICIENCY]
+        if isinstance(cache_efficiency, (int, float)):
+            extra_md["usage_cache_efficiency"] = float(cache_efficiency)
+            extra_md["usage_cache_efficiency_formatted"] = (
+                f"{float(cache_efficiency) * 100:.0f}%"
+            )
+
         if isinstance(service_tier, str) and service_tier:
             extra_md["usage_service_tier"] = service_tier
 
@@ -1317,6 +1418,7 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                 output_tokens=current_output,
                 reasoning_tokens=current_reasoning,
                 estimated_cost=effective_total_cost,
+                accounting=accounting,
             )
 
         return extra_md
@@ -1373,6 +1475,7 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
         output_tokens: int,
         reasoning_tokens: int,
         estimated_cost: float,
+        accounting: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Append one request_usage record to the ChatGPT usage journal.
 
@@ -1394,6 +1497,7 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                         and record.get("response_id") == response_id
                     ):
                         return
+            terms = accounting if isinstance(accounting, dict) else {}
             append_request_usage(
                 journal_path,
                 input_tokens=input_tokens,
@@ -1407,6 +1511,10 @@ class OpenAIResponsesUsageExtension(ProviderExtensionPlugin):
                 response_id=response_id,
                 service_tier=service_tier,
                 reasoning_mode=reasoning_mode,
+                uncached_tokens=terms.get(UNCACHED_TOKENS),
+                new_tokens=terms.get(NEW_TOKENS),
+                waste_tokens=terms.get(WASTE_TOKENS),
+                cache_efficiency=terms.get(CACHE_EFFICIENCY),
                 usage=project_usage_for_persistence(usage),
                 rate_limits=self._chatgpt_rate_limits_for_journal(state, config),
                 session_id=session_id_from_state(state),

@@ -54,6 +54,7 @@ forwarded after `--`.
 | Hosted API | `npm run integration:backend:openrouter-images` | OpenRouter image-generation attachment integration; requires `OPENROUTER_API_KEY`. |
 | Hosted API | `npm run integration:backend:openrouter:mcp` | Codex MCP app-action integration; requires `OPENROUTER_API_KEY` and `npx`. |
 | Bridge e2e | `npm run integration:bridge` | Bridge e2e in Docker mode by default. |
+| Bridge e2e / remote host | `npm run integration:bridge:remote-auth` | Existing HTTPS/WSS Authentik and bridge; real browser/CLI/SDK login and a reviewed project-only restart. No infrastructure provisioning. |
 | Bridge e2e / real issuer | `npm run integration:bridge:hosted-auth` | Existing HTTPS/WSS bridge and private tokens obtained through real Authentik PKCE flows; no resource creation. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-secure` | Bridge e2e against AWS Fargate secure deployment. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-public` | Bridge e2e against AWS Fargate public-task deployment. |
@@ -346,6 +347,23 @@ For private-CA LAN tests, set `REQUESTS_CA_BUNDLE` for the Python helper and
 `NODE_EXTRA_CA_CERTS` for Node. Keep TLS verification enabled. A LAN run with
 this suite verifies the real issuer/SDK/backend boundary; it is not acceptance
 of a CloudFormation deployment.
+
+### `bridge.remote-auth.e2e.integration.test.ts`
+
+`integration:bridge:remote-auth` targets an existing prepared deployment. Set
+`AUTHENTIK_E2E_URL`, `BRIDGE_E2E_URL` (WSS), `BRIDGE_OIDC_ISSUER`, `PYTHON` and
+`BRIDGE_HOSTED_AUTH_DIR`. The last is a fresh private directory containing
+`admin-password` and `admin-token` files. Keep it mode 0700 and the files 0600.
+`BRIDGE_REMOTE_AUTH_RESTART_SCRIPT` is an explicit reviewed Bash script that
+restarts only the selected deployment project and waits for public readiness.
+The test executes it; never point this at a whole-host restart command.
+
+The case uses the hosted browser/account helper, the real terminal login and
+saved-credential CLI server, and production SDK account-isolation/large-body
+checks. It refreshes tokens after the scoped restart. Cleanup removes only
+recorded disposable accounts/invitations/registration fixtures, even after a
+failure; it does not delete the deployment or its database. Native OS callback
+and desktop/device UI acceptance remain separate checks.
 
 ### `bridge.aws-auth.e2e.integration.test.ts`
 

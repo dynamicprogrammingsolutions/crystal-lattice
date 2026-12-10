@@ -46,7 +46,10 @@ module.exports = {
         ...(iosDeviceId ? { id: iosDeviceId } : { type: iosDevice }),
       },
     },
-    androidEmulator: {
+    androidEmulator: process.env.DETOX_ANDROID_DEVICE_ID ? {
+      type: "android.attached",
+      device: { adbName: process.env.DETOX_ANDROID_DEVICE_ID },
+    } : {
       type: "android.emulator",
       ...(process.env.DETOX_ANDROID_COLD_BOOT === "1"
         ? { bootArgs: "-no-snapshot-load -no-snapshot-save" }

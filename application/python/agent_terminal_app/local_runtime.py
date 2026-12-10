@@ -368,13 +368,19 @@ class LocalAgentRuntime:
 
         core: Any | None = None
         base_config: Dict[str, Any] | None = None
+        # The run's settings also configure the core built for the session this
+        # run creates, so a setting only the request supplies (``model``) is
+        # available to the plugins from the start; they stay request-scoped.
+        run_overrides = dict(overrides) if overrides is not None else None
         if agent_id is not None:
             if persistence == "ephemeral":
                 core, base_config, session = self._application.create_session_ephemeral(
-                    agent_id
+                    agent_id, overrides=run_overrides
                 )
             else:
-                core, base_config, session = self._application.create_session(agent_id)
+                core, base_config, session = self._application.create_session(
+                    agent_id, overrides=run_overrides
+                )
             selected_agent_id = agent_id
         else:
             assert session_id is not None
@@ -411,7 +417,7 @@ class LocalAgentRuntime:
                 if multipart_content is not None
                 else None
             )
-            normalized_overrides = dict(overrides) if overrides is not None else None
+            normalized_overrides = run_overrides
             if persistence == "ephemeral":
                 assert core is not None
                 assert base_config is not None

@@ -76,6 +76,12 @@ API responses alone cannot prove this connection.
   how the operator selects accounts and invitation expiry. Do not infer
   undeclared mutation or deletion behavior from these examples.
 
+- **Interface decision · invitation expiry:** The owner wants longer-lived
+  unused enrollment links and will revisit the invitation flow during CLI
+  work. The proposed configurable seven-day default awaits approval. Keep
+  invitations single-use and withdrawable while unused, as specified by
+  CLI-003. The bridge access-token lifetime is a separate setting.
+
 ## Supporting facts and existing evidence
 
 - `bridge-elixir/deploy/aws-ec2-single-host/single-host.env.example` currently
@@ -105,6 +111,11 @@ API responses alone cannot prove this connection.
 - Current access tokens last ten minutes. Removing membership/deactivating
   an account must retain the documented expiry-based revocation semantics;
   the CLI cannot promise immediate disconnection.
+
+- The successful Stage D owner enrollment invitation used an explicit 24-hour
+  expiry. The pinned API accepts an `expires` timestamp and a slug-style
+  `name`. Creation with a space-containing name or an `expiring` field was
+  rejected during Stage D preparation.
 
 ## Technical connection details
 

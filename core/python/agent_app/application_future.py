@@ -4819,11 +4819,16 @@ class AgentApplication:
             raise ValueError("session_id must be a non-empty string")
         return self._session_store.get_file_state(session_id)
 
-    def _prepare_session_for_save(self, session: Session) -> Session:
+    def _prepare_session_for_save(
+        self, session: Session, *, overrides: Optional[Dict[str, Any]] = None
+    ) -> Session:
+        # The preparation initializes plugins from the effective config, so a
+        # setting only a request supplies (``model``) must reach it.
         _core, _base_cfg, prepared_session, _results = self.run_session_lifecycle(
             "session_save_prepare",
             session,
             context={"session_id": session.session_id},
+            overrides=overrides,
         )
         return prepared_session
 
@@ -4844,8 +4849,14 @@ class AgentApplication:
         backup_on_conflict: bool = False,
         conflict_request_id: str | None = None,
         acquire_lock: bool = False,
+        overrides: Optional[Dict[str, Any]] = None,
     ) -> Session:
-        """Persist a session using the configured session store."""
+        """Persist a session using the configured session store.
+
+        ``overrides`` are request-scoped settings used only to prepare the
+        session for saving; they are not stored with it. :meth:`create_session`
+        and the request path pass the overrides of the run in progress.
+        """
         if reconcile and baseline_session is None:
             raise ValueError("baseline_session is required when reconcile=True")
         self._require_live_session_writable(session.session_id)
@@ -4859,7 +4870,9 @@ class AgentApplication:
                 yield
 
         with _maybe_lock():
-            prepared_session = self._prepare_session_for_save(session)
+            prepared_session = self._prepare_session_for_save(
+                session, overrides=overrides
+            )
             if not reconcile:
                 return self._save_session_low_level(prepared_session)
 
@@ -4890,31 +4903,42 @@ class AgentApplication:
         self._session_request_status_service.invalidate(session_id)
 
     def create_session(
-        self, agent_id: str
+        self, agent_id: str, *, overrides: Optional[Dict[str, Any]] = None
     ) -> Tuple[AgentCore, Dict[str, Any], Session]:
         """Create and persist a new empty session for the given agent.
 
         Returns a tuple of ``(core, base_config, session)`` where ``core`` is a
         freshly configured :class:`AgentCore` instance and ``base_config`` is
         the provider configuration for the agent before per-request overrides.
+
+        ``overrides`` are the request-scoped settings of the run that will
+        use the session. They configure the returned ``core`` — so a setting
+        only the request supplies, such as ``model``, is available to the
+        plugins from the start — and are not stored with the session.
         """
 
-        core, base_cfg, session = self.create_session_ephemeral(agent_id)
-        self.save_session(session)
+        core, base_cfg, session = self.create_session_ephemeral(
+            agent_id, overrides=overrides
+        )
+        self.save_session(session, overrides=overrides)
         stored = self.load_session_record(session.session_id)
         session = stored or session
-        core, base_cfg, _effective_config = self._resolve_runtime_for_session(session)
+        core, base_cfg, _effective_config = self._resolve_runtime_for_session(
+            session, overrides=overrides
+        )
         return core, base_cfg, session
 
     def create_session_ephemeral(
-        self, agent_id: str
+        self, agent_id: str, *, overrides: Optional[Dict[str, Any]] = None
     ) -> Tuple[AgentCore, Dict[str, Any], Session]:
         """Create a new empty session for the given agent without persisting it.
 
         This helper mirrors :meth:`create_session` but does not write the
         session to the configured session store. Callers are responsible for
         explicitly persisting the session via :meth:`save_session` once
-        meaningful content has been added.
+        meaningful content has been added. ``overrides`` configure the
+        returned core like the request-scoped settings of a run (see
+        :meth:`create_session`).
         """
 
         if not isinstance(agent_id, str) or not agent_id:
@@ -4923,7 +4947,7 @@ class AgentApplication:
         base_cfg = self._get_agent_base_config(agent_id)
         plugin_runtime = self._get_agent_plugin_runtime(agent_id)
         enabled_ids = self._agent_plugin_ids.get(agent_id)
-        effective_config = resolve_request_config(base_cfg, None)
+        effective_config = resolve_request_config(base_cfg, overrides)
         core = self._build_core_with_enabled_ids(
             enabled_ids,
             selected_provider_config=effective_config,
@@ -4942,6 +4966,7 @@ class AgentApplication:
             core=core,
             base_config=base_cfg,
             context={"agent_id": agent_id, "session_id": session.session_id},
+            overrides=overrides,
         )
 
         return core, base_cfg, session
@@ -5327,6 +5352,7 @@ class AgentApplication:
                         conflict_prefix="Concurrent session modification detected; ",
                         backup_on_conflict=True,
                         conflict_request_id=rid,
+                        overrides=overrides,
                     )
                     request_baseline_session = reconciled
                     request_baseline_file_state = self.get_session_file_state(

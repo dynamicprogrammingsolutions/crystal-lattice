@@ -184,9 +184,21 @@ function normalizeConfiguredProxy(raw, configPath, env) {
     { required: false },
   );
   const configDirectory = path.dirname(path.resolve(configPath));
+  const tls = listen.tls ?? {};
+  if ((tls.cert === undefined) !== (tls.key === undefined)) {
+    throw new Error("listen.tls.cert and listen.tls.key must be given together");
+  }
 
   return {
     configPath: path.resolve(configPath),
+    tlsCert:
+      tls.cert === undefined
+        ? null
+        : path.resolve(configDirectory, stringValue(tls.cert, "listen.tls.cert")),
+    tlsKey:
+      tls.key === undefined
+        ? null
+        : path.resolve(configDirectory, stringValue(tls.key, "listen.tls.key")),
     endpoint: stringValue(upstream.base_url, "upstream.base_url").replace(
       /\/+$/,
       "",
@@ -262,6 +274,8 @@ function legacyProxyConfiguration(parsedArgs, env) {
     logBodies: true,
     longTextThreshold: 1000,
     delayMs: parsedArgs.delayMs,
+    tlsCert: parsedArgs.tlsCert,
+    tlsKey: parsedArgs.tlsKey,
     incomingApiKeyEnv,
     incomingApiKey: optionalEnvironmentValue(
       env,

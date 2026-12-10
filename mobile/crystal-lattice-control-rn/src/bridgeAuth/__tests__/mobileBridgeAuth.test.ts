@@ -35,6 +35,11 @@ class MemoryStore implements BridgeSecureCredentialStore {
 }
 
 const issuer = "https://auth.example/application/o/bridge/";
+const jwt = (id: string) => `header.${Buffer.from(JSON.stringify({
+  iss: issuer, aud: "bridge-api", scope: "openid offline_access", jti: id,
+})).toString("base64url")}.signature`;
+const initialAccess = jwt("initial");
+const refreshedAccess = jwt("refreshed");
 const redirect = "crystal-lattice://bridge-auth/callback";
 function setup(callback: string, returnedIssuer = issuer) {
   const store = new MemoryStore();
@@ -90,7 +95,7 @@ function setup(callback: string, returnedIssuer = issuer) {
         expect(body.get("redirect_uri")).toBe(redirect);
         expect(body.get("code")).toBe("returned-code");
         return jsonResponse({
-          access_token: "access-token",
+          access_token: initialAccess,
           refresh_token: "refresh-token",
           expires_in: 600,
         });
@@ -114,9 +119,9 @@ test("global login exchanges the callback once without a connected server", asyn
   const { manager, store } = setup(
     redirect + "?code=returned-code&state=random-state"
   );
-  expect(await manager.login("https://bridge.example")).toBe("access-token");
+  expect(await manager.login("https://bridge.example")).toBe(initialAccess);
   expect(await manager.getAccessToken("https://bridge.example")).toBe(
-    "access-token"
+    initialAccess
   );
   expect(store.values.size).toBe(1);
 });
@@ -213,7 +218,7 @@ test("expired access tokens refresh once and logout removes the profile credenti
     }
     if (value === "https://auth.example/token") {
       return jsonResponse({
-        access_token: "refreshed",
+        access_token: refreshedAccess,
         refresh_token: "rotated-refresh",
         expires_in: 600,
       });
@@ -226,7 +231,7 @@ test("expired access tokens refresh once and logout removes the profile credenti
   });
 
   expect(await manager.getAccessToken("https://bridge.example")).toBe(
-    "refreshed"
+    refreshedAccess
   );
   await manager.logout("https://bridge.example");
   expect(store.values.size).toBe(0);

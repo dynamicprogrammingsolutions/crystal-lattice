@@ -3,6 +3,7 @@
 import base64
 from contextlib import contextmanager
 import hashlib
+import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import re
 import secrets
@@ -17,7 +18,13 @@ import requests
 def page_session(base, operation):
     errors = []
     origin = urlsplit(base)
-    with sync_playwright() as driver, driver.chromium.launch() as browser:
+    trusted_spki = os.environ.get("AUTHENTIK_E2E_TRUSTED_SPKI")
+    args = (
+        [f"--ignore-certificate-errors-spki-list={trusted_spki}"]
+        if trusted_spki
+        else []
+    )
+    with sync_playwright() as driver, driver.chromium.launch(args=args) as browser:
         page = browser.new_page(locale="en-US")
 
         def failed_api(request):
@@ -170,17 +177,23 @@ def approve_device(base, verification, code, username, password):
         page.goto(base + "/if/flow/default-authentication-flow/?next=/if/user/")
         sign_in(page, username, password)
         page.wait_for_url(lambda url: urlsplit(url).path.startswith("/if/user/"))
+        page.wait_for_load_state("networkidle")
         page.goto(verification)
         code_input = page.locator("input[name=code]")
         finished = page.locator("ak-flow-provider-oauth2-code-finish")
         code_input.or_(finished).first.wait_for()
         if code_input.is_visible():
-            code_input.fill(code)
+            if code:
+                code_input.fill(code)
+            elif not code_input.input_value():
+                raise RuntimeError(
+                    "The provider requested a code but did not prefill it"
+                )
             page.locator("button[type=submit]:visible").click()
         finished.wait_for()
 
 
-def terminal_login(root, directory, base):
+def terminal_login(root, directory, base, *, reuse_workspace=False):
     import json
     import os
     import subprocess
@@ -189,20 +202,21 @@ def terminal_login(root, directory, base):
 
     workspace = directory / "workspace"
     config_dir = workspace / ".crystal"
-    config_dir.mkdir(parents=True)
     credential = directory / "terminal-credential.json"
     bridge = os.environ["BRIDGE_E2E_URL"]
-    (config_dir / "config.json").write_text(
-        json.dumps(
-            {
-                "application": {
-                    "bridge_url": bridge,
-                    "bridge_auth": {"credentials_path": str(credential)},
-                },
-                "plugins": ["path:${env:BUILTIN_PLUGINS}/bridge-auth-app"],
-            }
+    if not reuse_workspace:
+        config_dir.mkdir(parents=True)
+        (config_dir / "config.json").write_text(
+            json.dumps(
+                {
+                    "application": {
+                        "bridge_url": bridge,
+                        "bridge_auth": {"credentials_path": str(credential)},
+                    },
+                    "plugins": ["path:${env:BUILTIN_PLUGINS}/bridge-auth-app"],
+                }
+            )
         )
-    )
     env = {
         **os.environ,
         "BUILTIN_PLUGINS": str(root / "plugins"),
@@ -234,7 +248,7 @@ def terminal_login(root, directory, base):
                 text = output.read_text()
                 url = re.search(re.escape(base) + r"/[^\s`]+", text)
                 code = re.search(r"Device code: `([^`]+)`", text)
-                if url and code:
+                if url:
                     break
                 if proc.poll() is not None:
                     raise RuntimeError(
@@ -245,7 +259,7 @@ def terminal_login(root, directory, base):
                 raise RuntimeError(
                     "Terminal did not print a verification URL and user code"
                 )
-            approve_device(base, url[0], code[1], **account)
+            approve_device(base, url[0], code[1] if code else None, **account)
             if proc.wait(timeout=120) or not credential.is_file():
                 raise RuntimeError("Terminal did not persist its authorized credential")
         finally:
@@ -261,10 +275,16 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("admin", "terminal"))
+    parser.add_argument("--reuse-workspace", action="store_true")
     args = parser.parse_args()
     directory = Path(os.environ["BRIDGE_HOSTED_AUTH_DIR"])
     base = os.environ["AUTHENTIK_E2E_URL"]
     if args.action == "admin":
         admin_login(base, (directory / "admin-password").read_text().strip())
     else:
-        terminal_login(Path(__file__).resolve().parents[3], directory, base)
+        terminal_login(
+            Path(__file__).resolve().parents[3],
+            directory,
+            base,
+            reuse_workspace=args.reuse_workspace,
+        )

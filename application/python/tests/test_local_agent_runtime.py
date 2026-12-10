@@ -13,6 +13,7 @@ from agent_terminal_app import AgentRunResult, RunProgress, open_runtime
 from agent_terminal_app.local_runtime import normalize_run_progress
 from application.python.tests.fixtures.headless_runtime_plugins import (
     write_model_catalog_config,
+    write_model_required_config,
 )
 
 
@@ -253,6 +254,28 @@ def test_runtime_describes_agents_and_runs_without_persisting_session(
         assert not list(session_root.glob("*.json"))
 
     assert [item.kind for item in progress].count("request_completed") == 1
+
+
+def test_run_supplies_its_overrides_to_the_session_it_creates(tmp_path: Path) -> None:
+    config = write_model_required_config(tmp_path / "config.json")
+    session_root = tmp_path / "sessions"
+
+    with open_runtime(config_path=config, session_root=session_root) as runtime:
+        # Without a model anywhere the failure is the provider's own message.
+        with pytest.raises(ValueError, match="model is required"):
+            runtime.run("no model anywhere", agent_id="alpha")
+
+        result = runtime.run(
+            "temporary task", agent_id="alpha", overrides={"model": "from-override"}
+        )
+        assert result.status == "succeeded"
+        assert result.output_text == "SYS= | USER=temporary task"
+
+        # The override stayed request-scoped: the stored session has no model.
+        stored = json.loads(
+            (session_root / f"{result.session_id}.json").read_text(encoding="utf-8")
+        )
+        assert "model" not in (stored["metadata"].get("overrides") or {})
 
 
 def test_ephemeral_run_cannot_continue_a_persisted_session(tmp_path: Path) -> None:

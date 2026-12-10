@@ -61,6 +61,21 @@ Every implementation change retains:
 - existing valid saved pairing behavior where profile identity remains
   compatible.
 
+## Prepared remote-host acceptance
+
+Prepared remote-host deployment has separate coverage:
+`bridge-elixir/deploy/tests/test_remote_compose.py` exercises real Git/rsync and
+local filesystem state through an SSH-command adapter, with recorded Docker
+and HTTP boundaries. It proves source/private-state separation, ownership
+checks and no replacement after a failed build; it is not remote/network E2E.
+The `integration:bridge:remote-auth` command uses a deployed public issuer and
+bridge, real browser/terminal login and production SDK proxying, including a
+reviewed project-only restart script. It removes only its disposable account/
+invitation fixtures and does not provision infrastructure or reboot the host.
+The real remote deployment and this hosted run have passed together. Native
+OS callback/desktop/device UI acceptance remains separate; the test does not
+claim those boundaries.
+
 ## Single-host AWS acceptance
 
 The single-host deployment uses `integration:bridge:aws:single-host` to

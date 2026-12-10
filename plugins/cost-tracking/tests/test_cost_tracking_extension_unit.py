@@ -125,15 +125,35 @@ def _config_element(default: str = "none") -> Dict[str, Any]:
     }
 
 
+def _cache_elements() -> List[Dict[str, Any]]:
+    return [
+        _breakdown_element(
+            "metadata.cache_session_write_tokens_formatted", "cache write: {{data}}"
+        ),
+        _breakdown_element(
+            "metadata.cache_session_waste_tokens_formatted", "waste: {{data}}"
+        ),
+        _breakdown_element(
+            "metadata.cache_session_efficiency_formatted", "cache eff: {{data}}"
+        ),
+    ]
+
+
 def test_status_bar_element_and_gate() -> None:
     ext = CostTrackingExtension()
 
     # The config element is always contributed; default (none) keeps the
-    # total footer unchanged.
-    assert ext.get_ui_elements(config={}) == [_config_element(), _total_element()]
+    # total footer unchanged apart from the cache accounting fields, which
+    # only render for sessions whose provider reports the terms.
+    assert ext.get_ui_elements(config={}) == [
+        _config_element(),
+        _total_element(),
+        *_cache_elements(),
+    ]
     assert ext.get_ui_elements(config={"total_usage_breakdown": "none"}) == [
         _config_element(),
         _total_element(),
+        *_cache_elements(),
     ]
     # Gating the status bar keeps the config setting editable in the UI.
     assert ext.get_ui_elements(config={"show_cost_status_total": False}) == [
@@ -168,6 +188,7 @@ def test_status_bar_elements_totals_choice() -> None:
         _breakdown_element(
             "metadata.cost_session_requests_formatted", "requests: {{data}}"
         ),
+        *_cache_elements(),
     ]
 
 
@@ -198,6 +219,7 @@ def test_status_bar_elements_averages_choice() -> None:
         _breakdown_element(
             "metadata.cost_session_output_cost_avg_formatted", "output: {{data}}"
         ),
+        *_cache_elements(),
     ]
 
 
@@ -233,6 +255,109 @@ def cost_store_session_totals(tmp_path: Path) -> Dict[str, Any]:
         working_directory=str(Path.cwd() / "workspace" / "repo"),
         session_id="s1",
     )
+
+
+def test_session_cache_accounting_stamps_accumulate(tmp_path: Path) -> None:
+    ext = CostTrackingExtension()
+    state = _make_state(tmp_path)
+
+    # First request of the session: everything uncached is new to the cache.
+    first = _final(response_id="resp_1")
+    first["_metadata"].update(
+        {
+            "usage_uncached_tokens": 96_288,
+            "usage_new_tokens": 96_288,
+            "usage_waste_tokens": 0,
+        }
+    )
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk=None,
+        partial_messages=[],
+        final_messages=[first],
+        native_messages=[first],
+        state=state,
+    )
+    md = finals[0]["_metadata"]
+    assert md["cache_session_write_tokens"] == 96_288
+    assert md["cache_session_write_tokens_formatted"] == "96,288"
+    assert md["cache_session_waste_tokens"] == 0
+    assert md["cache_session_waste_tokens_formatted"] == "0"
+    assert md["cache_session_efficiency"] == 1.0
+    assert md["cache_session_efficiency_formatted"] == "100%"
+
+    # Second request: 99,288 uncached = 3,000 new + 96,288 waste.
+    second = _final(response_id="resp_2")
+    second["_metadata"].update(
+        {
+            "usage_uncached_tokens": 99_288,
+            "usage_new_tokens": 3_000,
+            "usage_waste_tokens": 96_288,
+        }
+    )
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk=None,
+        partial_messages=[],
+        final_messages=[second],
+        native_messages=[second],
+        state=state,
+    )
+    md = finals[0]["_metadata"]
+    assert md["cache_session_write_tokens"] == 99_288
+    assert md["cache_session_waste_tokens"] == 96_288
+    assert md["cache_session_uncached_tokens"] == 195_576
+    assert md["cache_session_efficiency"] == 99_288 / 195_576
+    assert md["cache_session_efficiency_formatted"] == "51%"
+
+    # A backend-reported write charge is displayed as the cache write of its
+    # row; the efficiency keeps using the computed new tokens.
+    third = _final(
+        response_id="resp_3",
+        usage={
+            "input_tokens": 110_000,
+            "input_tokens_details": {
+                "cached_tokens": 3_712,
+                "cache_write_tokens": 5_000,
+            },
+            "output_tokens": 20,
+        },
+    )
+    third["_metadata"].update(
+        {
+            "usage_uncached_tokens": 106_288,
+            "usage_new_tokens": 7_000,
+            "usage_waste_tokens": 99_288,
+        }
+    )
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk=None,
+        partial_messages=[],
+        final_messages=[third],
+        native_messages=[third],
+        state=state,
+    )
+    md = finals[0]["_metadata"]
+    assert md["cache_session_write_tokens"] == 96_288 + 3_000 + 5_000
+    assert md["cache_session_write_tokens_formatted"] == "104,288"
+    assert md["cache_session_waste_tokens"] == 0 + 96_288 + 99_288
+    assert md["cache_session_efficiency"] == (96_288 + 3_000 + 7_000) / (
+        96_288 + 99_288 + 106_288
+    )
+
+
+def test_session_cache_accounting_skipped_without_terms(tmp_path: Path) -> None:
+    ext = CostTrackingExtension()
+
+    _partials, finals, _new_native, _state = ext.process_chunk(
+        native_chunk=None,
+        partial_messages=[],
+        final_messages=[_final()],
+        native_messages=[_final()],
+        state=_make_state(tmp_path),
+    )
+
+    md = finals[0]["_metadata"]
+    assert "cost_session_total" in md
+    assert not [key for key in md if key.startswith("cache_session_")]
 
 
 def test_process_chunk_resolves_absolute_working_directory(tmp_path: Path) -> None:

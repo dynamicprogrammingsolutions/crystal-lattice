@@ -5,17 +5,21 @@ import {
   discoverBridgeAuthentication,
   type BridgeAuthenticationDescriptor,
 } from "@crystal-lattice/frontend-sdk";
+import { loginProfileId, tokenMatchesBridgeProfile, type BridgeLoginProfile } from "./accountProfileSettings";
 
 export const DEFAULT_BRIDGE_URL =
-  "https://crystal-bridge.dynamicprogrammingsolutions.com";
+  "https://bridgedemo.crystallattice.dev";
 
 interface StoredBridgeCredential {
   accessToken: string;
   refreshToken: string;
   expiresAtMs: number;
+  obtainedAtMs?: number;
   tokenEndpoint: string;
   clientId: string;
   issuer: string;
+  name?: string;
+  scope?: string;
 }
 
 export interface BridgeSecureCredentialStore {
@@ -31,11 +35,14 @@ interface MobileBridgeAuthOptions {
   store?: BridgeSecureCredentialStore;
 }
 
-function profileId(descriptor: BridgeAuthenticationDescriptor): string {
+function descriptorProfile(descriptor: BridgeAuthenticationDescriptor): BridgeLoginProfile {
   const authentication = descriptor.authentication;
-  return authentication.mode === "oidc"
-    ? `${authentication.issuer}|${authentication.client_id}`
-    : authentication.mode;
+  if (authentication.mode !== "oidc") throw new Error("bridge_auth_oidc_not_enabled");
+  if (!authentication.flows.authorization_code_pkce) throw new Error("bridge_auth_pkce_unavailable");
+  return {
+    issuer: authentication.issuer, clientId: authentication.client_id,
+    scopes: authentication.scopes, audience: authentication.audience,
+  };
 }
 
 function profileService(profile: string): string {
@@ -55,6 +62,7 @@ class KeychainBridgeCredentialStore implements BridgeSecureCredentialStore {
       service: profileService(profile),
     });
     if (!result) return null;
+    if (result.username !== profile) return null;
     try {
       const parsed = JSON.parse(result.password);
       return parsed && typeof parsed === "object"
@@ -91,7 +99,9 @@ function formBody(values: Record<string, string>): string {
 
 async function readJson(response: Response): Promise<Record<string, any>> {
   const text = await response.text();
-  const payload = text ? JSON.parse(text) : {};
+  let payload: Record<string, any>;
+  try { payload = text ? JSON.parse(text) : {}; }
+  catch { throw new Error("bridge_auth_invalid_response"); }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("bridge_auth_invalid_response");
   }
@@ -109,12 +119,39 @@ export class MobileBridgeAuthManager {
     BridgeAuthenticationDescriptor
   >();
   private readonly refreshes = new Map<string, Promise<string | null>>();
+  private readonly generations = new Map<string, number>();
+  private readonly listeners = new Set<() => void>();
+  private readonly mutations = new Map<string, Promise<void>>();
 
   constructor(options: MobileBridgeAuthOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.browser = options.browser ?? bridgeBrowser;
     this.pkce = options.pkce ?? createBridgePkce;
     this.store = options.store ?? new KeychainBridgeCredentialStore();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private changed() {
+    for (const listener of this.listeners) listener();
+  }
+
+  private async mutate(profile: string, operation: () => Promise<void>): Promise<void> {
+    const pending = (this.mutations.get(profile) ?? Promise.resolve())
+      .catch(() => {}).then(operation);
+    this.mutations.set(profile, pending);
+    try { await pending; }
+    finally {
+      if (this.mutations.get(profile) === pending) this.mutations.delete(profile);
+    }
+  }
+
+  async bridgeProfile(bridgeUrl: string): Promise<BridgeLoginProfile | null> {
+    const descriptor = this.descriptors.get(bridgeUrl) ?? await this.discover(bridgeUrl);
+    return descriptor.authentication.mode === "oidc" ? descriptorProfile(descriptor) : null;
   }
 
   async discover(bridgeUrl: string): Promise<BridgeAuthenticationDescriptor> {
@@ -130,42 +167,60 @@ export class MobileBridgeAuthManager {
     const descriptor =
       this.descriptors.get(bridgeUrl) ?? (await this.discover(bridgeUrl));
     if (descriptor.authentication.mode !== "oidc") return null;
-    const profile = profileId(descriptor);
+    return this.getProfileAccessToken(descriptorProfile(descriptor));
+  }
+
+  async getProfileAccessToken(settings: BridgeLoginProfile): Promise<string | null> {
+    const profile = loginProfileId(settings);
+    const readGeneration = this.generations.get(profile) ?? 0;
+    await this.mutations.get(profile);
     const credential = await this.store.read(profile);
+    if ((this.generations.get(profile) ?? 0) !== readGeneration) return null;
     if (!credential) return null;
-    if (credential.expiresAtMs > Date.now() + 60_000) {
-      return credential.accessToken;
+    if (credential.issuer !== settings.issuer || credential.clientId !== settings.clientId) return null;
+    const margin = credential.obtainedAtMs == null ? 60_000 :
+      Math.min(60_000, Math.max(1000, (credential.expiresAtMs - credential.obtainedAtMs) / 5));
+    if (credential.expiresAtMs > Date.now() + margin) {
+      return tokenMatchesBridgeProfile(credential.accessToken, settings, credential.scope)
+        ? credential.accessToken : null;
     }
     const inFlight = this.refreshes.get(profile);
-    if (inFlight) return await inFlight;
-    const refresh = this.refresh(profile, credential);
-    this.refreshes.set(profile, refresh);
+    const refresh = inFlight ?? this.refresh(profile, credential, readGeneration);
+    if (!inFlight) this.refreshes.set(profile, refresh);
     try {
-      return await refresh;
+      const token = await refresh;
+      if (!token) return null;
+      const current = await this.store.read(profile);
+      if (current?.accessToken !== token || (this.generations.get(profile) ?? 0) !== readGeneration) return null;
+      return tokenMatchesBridgeProfile(token, settings, current.scope) ? token : null;
     } finally {
-      this.refreshes.delete(profile);
+      if (this.refreshes.get(profile) === refresh) this.refreshes.delete(profile);
     }
   }
 
   async login(bridgeUrl: string): Promise<string> {
+    const profile = await this.bridgeProfile(bridgeUrl);
+    if (!profile) throw new Error("bridge_auth_oidc_not_enabled");
+    return this.loginProfile(profile);
+  }
+
+  async loginProfile(settings: BridgeLoginProfile): Promise<string> {
     if (this.loginActive) throw new Error("bridge_auth_login_in_progress");
     this.loginActive = true;
     try {
-      return await this.browserLogin(bridgeUrl);
+      return await this.browserLogin(settings);
     } finally {
       this.loginActive = false;
     }
   }
 
-  private async browserLogin(bridgeUrl: string): Promise<string> {
-    const descriptor =
-      this.descriptors.get(bridgeUrl) ?? (await this.discover(bridgeUrl));
-    const authentication = descriptor.authentication;
-    if (authentication.mode !== "oidc") {
-      throw new Error("bridge_auth_oidc_not_enabled");
-    }
-    if (!authentication.flows.authorization_code_pkce)
-      throw new Error("bridge_auth_pkce_unavailable");
+  private async browserLogin(settings: BridgeLoginProfile): Promise<string> {
+    const authentication = {
+      issuer: settings.issuer, client_id: settings.clientId, scopes: settings.scopes,
+    };
+    const profile = loginProfileId(settings);
+    const generation = (this.generations.get(profile) ?? 0) + 1;
+    this.generations.set(profile, generation);
     const httpsEndpoint = (value: unknown) => {
       if (typeof value !== "string")
         throw new Error("bridge_auth_invalid_endpoint");
@@ -217,6 +272,7 @@ export class MobileBridgeAuthManager {
           params.get("iss") !== authentication.issuer))
     )
       throw new Error("bridge_auth_invalid_callback");
+    if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
     const response = await this.fetchImpl(tokenEndpoint, {
       method: "POST",
       headers: {
@@ -238,21 +294,66 @@ export class MobileBridgeAuthManager {
       authentication.client_id,
       authentication.issuer
     );
-    await this.store.write(profileId(descriptor), credential);
+    if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
+    credential.scope ??= settings.scopes.join(" ");
+    if (!tokenMatchesBridgeProfile(credential.accessToken, settings, credential.scope)) {
+      throw new Error("bridge_auth_profile_mismatch");
+    }
+    if (typeof discovery.userinfo_endpoint === "string") {
+      const endpoint = httpsEndpoint(discovery.userinfo_endpoint).href;
+      try {
+        const infoResponse = await this.fetchImpl(endpoint, {
+          headers: { Authorization: `Bearer ${credential.accessToken}` },
+        });
+        if (infoResponse.ok) {
+          const info = await readJson(infoResponse);
+          credential.name = [info.name, info.preferred_username, info.email]
+            .find(value => typeof value === "string" && value.length > 0);
+        }
+      } catch {}
+    }
+    if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
+    await this.mutate(profile, async () => {
+      if (this.generations.get(profile) === generation) await this.store.write(profile, credential);
+    });
+    if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
+    this.changed();
     return credential.accessToken;
   }
 
   async logout(bridgeUrl: string): Promise<void> {
     const descriptor =
       this.descriptors.get(bridgeUrl) ?? (await this.discover(bridgeUrl));
-    await this.store.delete(profileId(descriptor));
+    if (descriptor.authentication.mode === "oidc") await this.logoutProfile(descriptorProfile(descriptor));
+  }
+
+  async logoutProfile(settings: BridgeLoginProfile): Promise<void> {
+    const profile = loginProfileId(settings);
+    this.generations.set(profile, (this.generations.get(profile) ?? 0) + 1);
+    await this.mutate(profile, () => this.store.delete(profile));
+    this.changed();
+  }
+
+  async accountStatus(settings: BridgeLoginProfile): Promise<{
+    state: "signed_out" | "signed_in" | "unavailable"; name?: string;
+  }> {
+    try {
+      const token = await this.getProfileAccessToken(settings);
+      if (!token) return { state: "signed_out" };
+      return { state: "signed_in", name: (await this.store.read(loginProfileId(settings)))?.name };
+    } catch {
+      return { state: "unavailable" };
+    }
   }
 
   private async refresh(
     profile: string,
-    credential: StoredBridgeCredential
+    credential: StoredBridgeCredential,
+    generation: number
   ): Promise<string | null> {
-    const response = await this.fetchImpl(credential.tokenEndpoint, {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(credential.tokenEndpoint, {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -263,10 +364,24 @@ export class MobileBridgeAuthManager {
         refresh_token: credential.refreshToken,
         client_id: credential.clientId,
       }),
-    });
+      });
+    } catch {
+      if (credential.expiresAtMs > Date.now()) return credential.accessToken;
+      throw new Error("bridge_auth_provider_unavailable");
+    }
     if (!response.ok) {
-      await this.store.delete(profile);
-      return null;
+      const payload: Record<string, any> = await readJson(response).catch(() => ({}));
+      if (response.status === 400 && payload.error === "invalid_grant") {
+        if ((this.generations.get(profile) ?? 0) === generation) {
+          await this.mutate(profile, async () => {
+            if ((this.generations.get(profile) ?? 0) === generation) await this.store.delete(profile);
+          });
+          this.changed();
+        }
+        return null;
+      }
+      if (credential.expiresAtMs > Date.now()) return credential.accessToken;
+      throw new Error("bridge_auth_provider_unavailable");
     }
     const payload = await readJson(response);
     const refreshed = this.credentialFromResponse(
@@ -276,7 +391,16 @@ export class MobileBridgeAuthManager {
       credential.issuer,
       credential.refreshToken
     );
-    await this.store.write(profile, refreshed);
+    if ((this.generations.get(profile) ?? 0) !== generation) return null;
+    await this.mutate(profile, async () => {
+      if ((this.generations.get(profile) ?? 0) === generation) {
+        await this.store.write(profile, {
+          ...refreshed, name: credential.name, scope: refreshed.scope ?? credential.scope,
+        });
+      }
+    });
+    if ((this.generations.get(profile) ?? 0) !== generation) return null;
+    this.changed();
     return refreshed.accessToken;
   }
 
@@ -295,6 +419,7 @@ export class MobileBridgeAuthManager {
     return {
       accessToken,
       refreshToken,
+      obtainedAtMs: Date.now(),
       expiresAtMs:
         Date.now() +
         (typeof payload.expires_in === "number" ? payload.expires_in : 600) *
@@ -302,6 +427,7 @@ export class MobileBridgeAuthManager {
       tokenEndpoint,
       clientId,
       issuer,
+      scope: typeof payload.scope === "string" ? payload.scope : undefined,
     };
   }
 }

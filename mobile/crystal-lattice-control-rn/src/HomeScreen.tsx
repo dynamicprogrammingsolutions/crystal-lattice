@@ -48,6 +48,7 @@ import { resolveMobileHomeSessionPresentation } from "./homeSessionPresentation"
 
 interface HomeScreenProps {
   renderConnectionSection?: (onCollapse: () => void) => React.ReactNode;
+  accountControl?: React.ReactNode;
   connections: readonly ConnectionRecord[];
   sessionsCache: SessionsCache;
   statusesByConnection: Readonly<
@@ -301,6 +302,7 @@ function sameKeyOrder(
 
 const HomeScreen: React.FC<HomeScreenProps> = ({
   renderConnectionSection,
+  accountControl,
   connections,
   sessionsCache,
   statusesByConnection,
@@ -625,7 +627,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           <Icon name="menu" size={21} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.screenTitle}>Home</Text>
-        <View style={styles.headerIcon} testID="home-account-slot" />
+        <View style={styles.headerIcon} testID="home-account-slot">{accountControl}</View>
       </View>
 
       <ScrollView

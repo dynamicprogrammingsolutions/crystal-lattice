@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+import uuid
 from typing import Any, Dict, Optional
 
 try:
@@ -94,6 +95,27 @@ def chatgpt_default_headers(config: Dict[str, Any]) -> Dict[str, str]:
     if isinstance(originator, str) and originator.strip():
         headers["Originator"] = originator.strip()
     return headers
+
+
+# Fixed namespace for deriving stable session ids from persisted session keys.
+_SESSION_ID_NAMESPACE = uuid.UUID("5e1d7d3a-8b6f-4d2a-9c3b-0f6a2d7c9e11")
+
+
+def session_routing_headers(session_key: Any) -> Dict[str, str]:
+    """``session_id`` for a session: the ChatGPT backend's prompt-cache route.
+
+    The backend routes prompt-cache lookups by this header. With it, a new
+    connection sending the full history is served (98 % measured, 0 % without)
+    and even plain HTTP requests hit (89–99 % of rounds, vs 20–30 % without);
+    ``conversation_id`` and ``x-client-request-id`` add nothing. The id is a
+    deterministic UUID derived from the persisted session key, so a restart
+    reuses it.
+    """
+
+    key = str(session_key or "").strip()
+    if not key:
+        return {}
+    return {"session_id": str(uuid.uuid5(_SESSION_ID_NAMESPACE, key))}
 
 
 def authorization_header_value(config: Dict[str, Any], token: str) -> str:

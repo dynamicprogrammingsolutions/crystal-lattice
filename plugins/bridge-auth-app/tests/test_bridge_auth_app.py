@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import json
 import os
+from threading import Event
+import time
+
+import pytest
 from pathlib import Path
 
 from agent_terminal_app.bridge_auth_registry import get_access_token
@@ -29,12 +33,16 @@ def _config(tmp_path: Path) -> dict:
     }
 
 
+@pytest.mark.parametrize("complete_link", [True, False])
 def test_device_login_persists_credentials_and_supplies_bridge_token(
     tmp_path: Path,
     monkeypatch,
+    complete_link,
 ) -> None:
     ca_bundle = str(tmp_path / "private-lan-ca.pem")
     monkeypatch.setenv("REQUESTS_CA_BUNDLE", ca_bundle)
+
+    approved = Event()
 
     def request(method: str, url: str, **kwargs):
         assert kwargs["verify"] == ca_bundle
@@ -64,7 +72,14 @@ def test_device_login_persists_credentials_and_supplies_bridge_token(
                 {
                     "device_code": "private-device-code",
                     "user_code": "ABCD-EFGH",
-                    "verification_uri_complete": "https://auth.example/activate?code=ABCD",
+                    "verification_uri": "https://auth.example/activate",
+                    **(
+                        {
+                            "verification_uri_complete": "https://auth.example/activate?code=ABCD"
+                        }
+                        if complete_link
+                        else {}
+                    ),
                     "expires_in": 600,
                     "interval": 1,
                 }
@@ -84,6 +99,8 @@ def test_device_login_persists_credentials_and_supplies_bridge_token(
     def post(url: str, **kwargs):
         assert url == "https://auth.example/token"
         assert kwargs["data"]["device_code"] == "private-device-code"
+        if not approved.is_set():
+            return _Response({"error": "authorization_pending"}, 400)
         return _Response(
             {
                 "access_token": "access-token",
@@ -102,9 +119,26 @@ def test_device_login_persists_credentials_and_supplies_bridge_token(
         started = plugin.execute_action(None, "login_start", {}, None, state)
         assert started["auth_status"]["state"] == "pending"
         assert started["auth_status"]["user_code"] == "ABCD-EFGH"
+        assert ("Copy code" in json.dumps(started["display"])) == (not complete_link)
         assert "private-device-code" not in json.dumps(started)
 
-        completed = plugin.execute_action(None, "check_status", {}, None, state)
+        approved.set()
+        deadline = time.monotonic() + 5
+        while (
+            not (tmp_path / "bridge-oauth.json").exists()
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.05)
+        assert (tmp_path / "bridge-oauth.json").exists(), (
+            "Browser approval required a status action"
+        )
+        completed = plugin.execute_action(
+            None,
+            "check_status",
+            {"login_id": started["auth_status"]["login_id"]},
+            None,
+            state,
+        )
         assert completed["auth_status"]["state"] == "authenticated"
         assert get_access_token() == "access-token"
 

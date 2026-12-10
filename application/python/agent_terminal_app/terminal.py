@@ -1147,6 +1147,30 @@ async def _execute_command_element(
         raise TerminalUserError("foreground command cancelled")
 
 
+def _reload_stored_session(
+    app: TerminalApplication, write: Callable[[str], None]
+) -> None:
+    """Adopt the stored session once a request ended.
+
+    A failure is reported and polling continues: each command reloads the
+    session again and reports a problem of its own.
+    """
+
+    try:
+        app.reload_active_session()
+    except Exception as exc:
+        write(f"[session] unable to reload: {exc}")
+
+
+def _shows_request_activity(ui_state: Dict[str, Any]) -> bool:
+    """Return whether the terminal still presents a request as running."""
+
+    progress = ui_state.get("progress_state")
+    return ui_state.get("active_request_id") is not None or (
+        isinstance(progress, TerminalProgressState) and progress != IDLE_PROGRESS
+    )
+
+
 async def _poll_events(
     app: TerminalApplication,
     write: Callable[[str], None],
@@ -1185,6 +1209,18 @@ async def _poll_events(
                 active = ui_state.get("active_request_id")
                 if active is None or active == rid:
                     ui_state["active_request_id"] = None
+                    # The request persisted its answer without going through
+                    # the cached session. Pick up the stored version so later
+                    # commands start from the current history.
+                    _reload_stored_session(app, write)
+
+        # The end-of-request event can be lost, for example when the event
+        # cursor expires mid-request. The application's request state is
+        # authoritative: when it no longer runs a request while the terminal
+        # still shows one, that request has ended and its result is stored.
+        if _shows_request_activity(ui_state) and app.active_request_id() is None:
+            _reset_terminal_transient_state(ui_state)
+            _reload_stored_session(app, write)
 
         poll_notifications = getattr(app, "poll_notification_updates", None)
         if callable(poll_notifications):
@@ -2727,6 +2763,11 @@ async def _cmd_modify(
         return
 
     ui_state["pending_modify_index"] = target_index
+    # Remember the message that was opened, not only where it was: the
+    # stored session can change while the user edits.
+    to_dict = getattr(message, "to_dict", None)
+    opened = to_dict() if callable(to_dict) else message
+    ui_state["pending_modify_message"] = opened if isinstance(opened, dict) else None
     ui_state["input_prefill"] = content
     write(f"[modify] loaded message at index {target_index} for editing")
 
@@ -3005,6 +3046,7 @@ async def _handle_modify_message(
     ui_state: Dict[str, Any],
 ) -> None:
     index = ui_state.get("pending_modify_index")
+    opened = ui_state.pop("pending_modify_message", None)
     ui_state["pending_modify_index"] = None
     ui_state["input_prefill"] = ""
 
@@ -3013,7 +3055,11 @@ async def _handle_modify_message(
         return
 
     try:
-        app.modify_message(index, text)
+        app.modify_message(
+            index,
+            text,
+            expected_message=opened if isinstance(opened, dict) else None,
+        )
     except Exception as exc:  # pragma: no cover - defensive
         _render_terminal_exception("modify", exc, write)
         return

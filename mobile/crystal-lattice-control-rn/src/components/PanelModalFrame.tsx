@@ -22,6 +22,7 @@ export interface PanelModalFrameProps {
   titleTestID?: string;
   subtitle?: string;
   onRequestClose: () => void;
+  onDismiss?: () => void;
   children: React.ReactNode;
   overlayChildren?: React.ReactNode;
   statusText?: string | null;
@@ -42,6 +43,7 @@ const PanelModalFrame: React.FC<PanelModalFrameProps> = ({
   titleTestID,
   subtitle,
   onRequestClose,
+  onDismiss,
   children,
   overlayChildren,
   statusText,
@@ -62,6 +64,7 @@ const PanelModalFrame: React.FC<PanelModalFrameProps> = ({
       visible={visible}
       testID={testID}
       onRequestClose={onRequestClose}
+      onDismiss={onDismiss}
       overlayChildren={overlayChildren}
       contentStyle={contentStyle}
       keyboardAvoiding={keyboardAvoiding}

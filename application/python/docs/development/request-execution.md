@@ -553,6 +553,22 @@ operation remains append-only.
 The terminal polls and renders public events. It does not create its own
 request worker or hold a separate owner operation.
 
+The stored session is authoritative for the terminal's cached copy of the
+active session. A request persists its checkpoints and its answer without
+going through that copy, so the terminal adopts the stored version
+(`TerminalApplication.reload_active_session()`) when a request ends. The poll
+loop notices the end from `request_completed` or `request_cancelled`, and it
+also checks the application's request state on every poll, so the end is
+still noticed when that event was lost, for example after the event cursor
+expired. Commands that update the active session in place (`/append`,
+`/delete`, `/modify`, `/agent`, `/set`, `/plugins`) reload the stored session
+first and save under the session lock, matching the HTTP routes, so an update
+is never built on a copy that lacks a turn stored since it was cached.
+Indices are resolved inside that locked step: a deletion selects and removes
+its messages against the same stored session, and `/modify` refuses when the
+message the user opened is no longer at its index. `/fork` reloads the same
+way before it reads the source session.
+
 Assistant lifecycle start/end events carry `message_index`, equal to the LLM
 phase's existing `start_index`. During streaming this is the reserved index the
 assistant message will occupy if the phase commits. Cancellation after partial
@@ -616,6 +632,7 @@ Primary tests:
 - `application/python/tests/test_session_request_coordinator.py`
 - `application/python/tests/test_agent_terminal_app_server.py`
 - `application/python/tests/test_terminal_application.py`
+- `application/python/tests/test_terminal_session_freshness.py`
 - `application/python/tests/test_application_reload_owner.py`
 - `core/python/tests/test_application_layer_streaming.py`
 - `core/python/tests/test_application_tool_loop_session_concurrency.py`

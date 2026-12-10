@@ -66,8 +66,9 @@ added to `bridge-users` unless you also want that account to use the bridge.
 ## Invite a user who may use the bridge immediately
 
 1. Open **Directory > Invitations** and create an invitation.
-2. Choose `crystal-bridge-invitation-enrollment` as the flow. Choose an
-   expiration, enable **Single use**, and save.
+2. Enter a **Name** using letters, numbers, underscores or hyphens, such as
+   `friend-invite-1`. Choose `crystal-bridge-invitation-enrollment` as the flow,
+   choose an expiration, enable **Single use**, and save.
 3. Expand the invitation and copy its enrollment link. Share that link
    privately. Sending it yourself does not require SMTP configuration.
 4. The recipient opens the link while signed out and chooses their username,

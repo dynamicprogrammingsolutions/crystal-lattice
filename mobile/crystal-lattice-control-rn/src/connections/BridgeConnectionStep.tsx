@@ -13,8 +13,13 @@ import {
   WizardPage,
   useConnectionWizardStyles,
 } from "./ConnectionWizardSteps";
+import { BridgeLoginAction } from "../bridgeAuth/BridgeLoginAction";
+import type { MobileBridgeAuthManager } from "../bridgeAuth/mobileBridgeAuth";
 
 interface BridgeConnectionStepProps {
+  accountNotice?: React.ReactNode;
+  bridgeAuthManager?: MobileBridgeAuthManager;
+  onLogin?: (url: string) => Promise<void>;
   url: string;
   defaultBridgeUrl?: string;
   savedBridges: readonly SavedBridgeUrl[];
@@ -43,6 +48,7 @@ export default function BridgeConnectionStep(props: BridgeConnectionStepProps) {
   const [adding, setAdding] = useState(false);
   return (
     <WizardPage title="Bridge Connection" onCancel={props.onCancel}>
+      {props.accountNotice}
       {!props.connected ? (
         <>
           <Text style={styles.sectionTitle}>Saved Bridges</Text>
@@ -61,6 +67,12 @@ export default function BridgeConnectionStep(props: BridgeConnectionStepProps) {
                   {props.defaultBridgeUrl}
                 </Text>
               </View>
+              {props.bridgeAuthManager && props.onLogin ? (
+                <BridgeLoginAction
+                  manager={props.bridgeAuthManager} url={props.defaultBridgeUrl}
+                  onLogin={props.onLogin} testID="default-bridge-login"
+                />
+              ) : null}
             </TouchableOpacity>
           ) : null}
           {props.storageError ? <Text style={styles.infoText}>{props.storageError}</Text> : null}
@@ -80,6 +92,12 @@ export default function BridgeConnectionStep(props: BridgeConnectionStepProps) {
                 {bridge.label ? <Text style={styles.serviceName}>{bridge.label}</Text> : null}
                 <Text style={styles.serviceDetails}>{bridge.url}</Text>
               </TouchableOpacity>
+              {props.bridgeAuthManager && props.onLogin ? (
+                <BridgeLoginAction
+                  manager={props.bridgeAuthManager} url={bridge.url}
+                  onLogin={props.onLogin} testID={`saved-bridge-login-${bridge.url}`}
+                />
+              ) : null}
               <TouchableOpacity
                 testID={`saved-bridge-remove-${bridge.url}`}
                 accessibilityRole="button"
@@ -109,7 +127,14 @@ export default function BridgeConnectionStep(props: BridgeConnectionStepProps) {
                 textContentType="URL"
                 value={props.url}
                 onChangeText={props.onUrl}
+                selectTextOnFocus returnKeyType="done"
               />
+              {props.url && props.bridgeAuthManager && props.onLogin ? (
+                <BridgeLoginAction
+                  manager={props.bridgeAuthManager} url={props.url}
+                  onLogin={props.onLogin} testID="bridge-address-login"
+                />
+              ) : null}
               <WizardButton
                 testID="bridge-connect-button"
                 label={props.loading ? "Connecting..." : "Connect to Bridge"}
@@ -131,6 +156,9 @@ export default function BridgeConnectionStep(props: BridgeConnectionStepProps) {
           <Text style={styles.sectionTitle}>
             Available Servers ({props.servers.length})
           </Text>
+          {props.servers.length === 0 ? (
+            <Text style={styles.infoText}>Servers will appear here when they connect.</Text>
+          ) : null}
           {props.servers.map((server) => (
             <TouchableOpacity
               key={server.server_id}

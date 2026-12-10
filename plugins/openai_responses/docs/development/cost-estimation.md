@@ -120,14 +120,72 @@ of the cached tokens. That estimate is kept separate from the raw provider
 usage payload in `usage_estimated_cached_tokens` and is displayed only when
 `show_estimated_cached_tokens` is enabled.
 
-The ChatGPT backend always reports `cache_write_tokens: 0`, so the footer's
-`cache write:` field (backend-reported writes) never appears for it. When
-`show_estimated_cached_tokens` is enabled, ChatGPT-backed messages instead carry
-`usage_cache_write_tokens_modeled` (`cache write≈` in the footer): the
+The ChatGPT backend always reports `cache_write_tokens: 0`, so its footer
+`cache write:` field shows the request's new tokens instead of a backend
+write charge.
+ChatGPT-backed messages instead carry `usage_cache_write_tokens_modeled`: the
 non-cached input of a request with at least 1,024 input tokens, which is the
-cache write an API-key request of the same shape would be billed for. The turn
-cumulative includes it. It is a reporting aid only and does not change the
-per-message cost.
+write an API-key request of the same shape would be billed for. The turn
+cumulative and the journal's `cache_write_tokens` include it. It is a
+reporting aid only and does not change the per-message cost.
+
+### Cache accounting: new input, waste, efficiency
+
+The displayed **cache write** is the backend-reported `cache_write_tokens`
+when the backend reports a write charge (API-key mode), otherwise the tokens
+the request **added** (`new_tokens`). Six values per request — three raw and
+three derived — for request *k* of a session with input `I_k`, backend cached
+`C_k` and previous input `I_{k-1}`:
+
+| value | formula | footer / status bar | metadata | journal |
+|---|---|---|---|---|
+| input | `I_k` | `input:` | `usage_prompt_tokens_formatted` | `input_tokens` |
+| cached | `C_k` | `cached:` | `usage_cached_tokens_formatted` | `cached_tokens` |
+| new | `I_k − max(baseline, C_k)` | `cache write:` (when no backend write) | `usage_new_tokens` | `new_tokens` |
+| uncached | `I_k − C_k` | `uncached:` | `usage_uncached_tokens` | `uncached_tokens` |
+| waste | `I_k − new − C_k` | session: `waste:` | `usage_waste_tokens` | `waste_tokens` |
+| efficiency | `new / uncached` | session: `cache eff:` | `usage_cache_efficiency` | `cache_efficiency` |
+
+The baseline is `I_{k-1}`, or 0 for the first request of a session, after a
+model switch, after an input shrink after compaction or a history edit, and
+when more than the cache TTL passed since the previous request. The TTL is
+the implicit cache's 30 minutes (`cache_accounting.DEFAULT_TTL_MINUTES`):
+input last sent more than 30 minutes earlier is new input again, not waste.
+The usage extension stamps `usage_timestamp` (UTC) on every response and
+measures the gap from the previous item's stamp — items without a stamp never
+reset on time. The reconstruction (`--cache-ttl-minutes`) and the debug-log
+stats (`--ttl-minutes`) default to 30 as well. `uncached = new + waste`
+always holds; waste is never negative because `new` is at most
+`I_k − C_k`. The shared math lives in `cache_accounting.py`
+(`cache_accounting`, `annotate_sequence`, `summarize`).
+
+The footer's `cache write:` reads `usage_cache_write_effective` (+ `_source`:
+`backend` or `new_tokens`); the backend's own charge stays in
+`usage_cache_write_tokens_formatted` and the journal's `cache_write_tokens`
+(the modeled API-equivalent write in ChatGPT mode). Session totals come from
+the cost-tracking store (`cache_session_write_tokens` = the backend write of
+rows that report one plus the new tokens of the other rows,
+`cache_session_waste_tokens`, `cache_session_efficiency` = Σnew / Σuncached;
+status bar `cache write:`, `waste:`, `cache eff:`).
+
+`scripts/reconstruct_chatgpt_api_equivalent_usage.py` derives the terms for
+every journal row (also for records written before the fields existed) and
+writes `cache_sessions.csv`, `cache_models.csv`, `cache_days.csv`,
+`cache_totals.csv` and `cache_stats.md` for the whole journal and — prefixed
+with `<period>.` — for every `--period`; the rows are accounted over the whole
+journal before a period is cut, so sessions keep their baseline at the period
+boundary (the CSVs carry the waste priced at the input instead of the cached
+rate). `scripts/cache_stats.py` does the same from the request debug log and
+renders markdown tables and the statistics document; its `--period` adds
+earlier periods from the journal to `cache_periods.csv` (the debug log only
+reaches back as far as it exists). Both scripts render through
+`cache_report.py` (`render_stats`, `period_model_rows`, `journal_basis`,
+`session_cache_coverage`). The journal data-basis lines (`journal_basis`)
+state that prefix stability is not verified for journal rows and count, per
+model, the multi-request sessions with at least 10k input that received
+cached tokens at least once (`session_cache_coverage`). The evidence report
+for the backend operator is a one-off prepared from these outputs and is not
+part of the plugin.
 
 ### Estimator logic (fallback)
 

@@ -9,7 +9,18 @@ levels, and writes:
 * ``requests_all.csv`` — one row per request for the whole journal (with
   whole-journal drop attribution);
 * ``<period>.requests.csv`` — the same rows sliced per requested period, with
-  the percent-drop attribution recomputed for the period.
+  the percent-drop attribution recomputed for the period;
+* ``cache_sessions.csv`` / ``cache_models.csv`` / ``cache_days.csv`` — the
+  prompt-cache accounting (cache write, waste, efficiency, priced waste) per
+  session, model and local day over the whole journal, rendered in
+  ``cache_stats.md``;
+* per ``--period``: ``<period>.cache_sessions.csv`` / ``<period>.cache_models.csv``
+  / ``<period>.cache_days.csv`` / ``<period>.cache_totals.csv`` and
+  ``<period>.cache_stats.md`` — the same accounting for the period. The rows
+  are accounted over the whole journal before the period is cut, so a session
+  that started earlier keeps its baseline at the period boundary. The journal
+  carries the backend's cached-token counter but no request content, so the
+  prefix stability of these rows is not verified by content.
 
 Every parameter is a CLI option; nothing about a particular journal, period,
 or pricing choice is hard-coded. Use ``report_chatgpt_usage_per_percent.py``
@@ -32,19 +43,24 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import re
 import sys
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import Any, Dict, List, Sequence
 
 _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from openai_responses_plugins import cache_accounting  # noqa: E402
+from openai_responses_plugins import cache_report  # noqa: E402
 from openai_responses_plugins import chatgpt_usage_cost as cost  # noqa: E402
 from openai_responses_plugins.chatgpt_usage_journal import (  # noqa: E402
     resolve_usage_journal_path,
 )
+
+# Period arguments are shared with ``scripts/cache_stats.py``.
+parse_period_args = cache_report.parse_period_args
+slugify = cache_report.slugify
 
 DEFAULT_PRICING_SNAPSHOT = (
     Path(__file__).resolve().parents[1]
@@ -54,24 +70,13 @@ DEFAULT_PRICING_SNAPSHOT = (
     / "openai_model_pricing.json"
 )
 
-
-def parse_period_args(values: Sequence[str]) -> List[Tuple[str, str, str]]:
-    """Parse ``name=from=to`` period arguments (exits with a usage error when malformed)."""
-    periods: List[Tuple[str, str, str]] = []
-    for value in values:
-        parts = value.split("=")
-        if len(parts) != 3 or not all(part.strip() for part in parts):
-            raise SystemExit(
-                f"--period expects name=from=to (got {value!r}); boundaries accept "
-                "start/end/now, end-24h, ISO dates or datetimes"
-            )
-        periods.append((parts[0].strip(), parts[1].strip(), parts[2].strip()))
-    return periods
-
-
-def slugify(name: str) -> str:
-    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_")
-    return slug or "period"
+CACHED_FIELD = "cached_tokens_corrected"
+CACHE_FILE_NAMES = {
+    "by_session": "cache_sessions.csv",
+    "by_model": "cache_models.csv",
+    "by_day": "cache_days.csv",
+    "totals": "cache_totals.csv",
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -131,6 +136,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum input tokens for the cache-write model to apply (default: 1024).",
     )
     parser.add_argument(
+        "--cache-ttl-minutes",
+        type=float,
+        default=30.0,
+        help="Prompt-cache lifetime assumed by the cache accounting: a request more "
+        "than this after the previous request of its session counts as new input "
+        "(default: 30).",
+    )
+    parser.add_argument(
         "--window-reset-threshold",
         type=float,
         default=10.0,
@@ -145,6 +158,31 @@ def build_parser() -> argparse.ArgumentParser:
         "--quiet", action="store_true", help="Suppress per-period summary lines."
     )
     return parser
+
+
+def _cache_summary(table: Sequence[Dict[str, Any]]) -> str:
+    """Render the per-model prompt-cache accounting table as text.
+
+    Six values per row: input, cached and new (raw); uncached, waste and
+    efficiency (derived). The CSV files carry the priced waste as well.
+    """
+
+    lines = [
+        "prompt-cache accounting per model "
+        "(new = input the request added, uncached = input - cached, "
+        "waste = input - new - cached, eff = new / uncached):",
+        f"  {'model':16} {'reqs':>6} {'input':>14} {'cached':>14} {'new':>10} "
+        f"{'uncached':>14} {'waste':>14} {'eff':>5}",
+    ]
+    for row in table:
+        efficiency = row.get("cache_efficiency")
+        lines.append(
+            f"  {str(row['key']):16} {row['requests']:6d} {row['input_tokens']:14,d} "
+            f"{row['cached_tokens']:14,d} {row['new_tokens']:10,d} "
+            f"{row['uncached_tokens']:14,d} {row['waste_tokens']:14,d} "
+            f"{(efficiency if efficiency is not None else 0) * 100:4.0f}%"
+        )
+    return "\n".join(lines)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -172,6 +210,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cache_write_min_tokens=args.cache_write_min_tokens,
         service_tier=args.service_tier,
         window_reset_threshold=args.window_reset_threshold,
+        cache_ttl_minutes=args.cache_ttl_minutes,
     )
     journal_start = rows[0]["timestamp"]
     journal_end = rows[-1]["timestamp"] + dt.timedelta(seconds=1)
@@ -187,6 +226,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{len(rows)} requests -> {out_dir / args.requests_csv_name} "
             f"({cost.format_utc(journal_start)} .. {cost.format_utc(rows[-1]['timestamp'])})"
         )
+
+    # Prompt-cache accounting per session / model / day over the whole journal.
+    tables = cost.cache_tables(rows, tz, cached_field=CACHED_FIELD)
+    tables["totals"] = cache_accounting.summarize(rows, cached_field=CACHED_FIELD)
+    write_cache_outputs(
+        out_dir, "", tables, rows, tz=tz, ttl_minutes=args.cache_ttl_minutes
+    )
+    if not args.quiet:
+        print(_cache_summary(tables["by_model"]))
 
     for name, raw_start, raw_end in periods:
         start = cost.parse_boundary(
@@ -210,6 +258,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             cost.REQUEST_CSV_COLUMNS,
             slice_rows,
         )
+        # The same prompt-cache accounting for the period; the rows keep the
+        # baseline of sessions that started before the period.
+        period_tables = cost.cache_tables(slice_rows, tz, cached_field=CACHED_FIELD)
+        period_tables["totals"] = cache_accounting.summarize(
+            slice_rows, cached_field=CACHED_FIELD
+        )
+        write_cache_outputs(
+            out_dir,
+            f"{slugify(name)}.",
+            period_tables,
+            slice_rows,
+            tz=tz,
+            ttl_minutes=args.cache_ttl_minutes,
+            period=(
+                f"{start.astimezone(tz):%Y-%m-%d %H:%M} .. {end.astimezone(tz):%Y-%m-%d %H:%M}"
+            ),
+        )
         if not args.quiet:
             print(
                 f"  {name}: {len(slice_rows)} requests, {summary['points_counted']:.0f} points counted, "
@@ -217,6 +282,41 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"-> {out_dir / f'{slugify(name)}.requests.csv'}"
             )
     return 0
+
+
+def write_cache_outputs(
+    out_dir: Path,
+    prefix: str,
+    tables: Dict[str, List[Dict[str, Any]]],
+    rows: Sequence[Dict[str, Any]],
+    *,
+    tz: dt.tzinfo,
+    ttl_minutes: float,
+    period: str = "whole journal",
+) -> None:
+    """Write the cache table CSVs and ``cache_stats.md`` (journal data basis)."""
+
+    for name, file_name in CACHE_FILE_NAMES.items():
+        cost.write_csv(
+            out_dir / f"{prefix}{file_name}", cost.CACHE_TABLE_COLUMNS, tables[name]
+        )
+    meta = [
+        "source: the ChatGPT usage journal (`request_usage` records)",
+        f"period: {period}",
+        f"time zone: {tz}",
+        f"cache TTL assumed for the estimated cache write: {cache_report.ttl_text(ttl_minutes)}",
+    ]
+    (out_dir / f"{prefix}cache_stats.md").write_text(
+        cache_report.render_stats(
+            tables,
+            title=f"Prompt-cache accounting — {period}",
+            meta=meta,
+            basis=cache_report.journal_basis(rows, cached_field=CACHED_FIELD),
+            ttl_minutes=ttl_minutes,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

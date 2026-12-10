@@ -401,6 +401,82 @@ def test_schema_migration_adds_item_cost_columns(tmp_path: Path) -> None:
     assert totals["output_cost"] == pytest.approx(0.2)
 
 
+def test_schema_migration_adds_cache_accounting_columns(tmp_path: Path) -> None:
+    import sqlite3
+
+    db_path = tmp_path / "costs.sqlite3"
+    # A database from before the prompt-cache accounting columns existed.
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        """
+        CREATE TABLE cost_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            time TEXT NOT NULL,
+            bucket TEXT NOT NULL,
+            session_id TEXT,
+            working_directory TEXT,
+            model TEXT,
+            response_id TEXT,
+            input_tokens INTEGER,
+            cached_tokens INTEGER,
+            cache_write_tokens INTEGER,
+            output_tokens INTEGER,
+            reasoning_tokens INTEGER,
+            estimated_cost REAL,
+            actual_cost REAL,
+            input_cost REAL,
+            cached_cost REAL,
+            cache_write_cost REAL,
+            output_cost REAL
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    assert _record(db_path, response_id="r1") is True
+    assert (
+        _record(
+            db_path,
+            response_id="r2",
+            uncached_tokens=99_288,
+            new_tokens=3_000,
+            waste_tokens=96_288,
+        )
+        is True
+    )
+
+    conn = sqlite3.connect(str(db_path))
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(cost_requests)")}
+    conn.close()
+    assert {"uncached_tokens", "new_tokens", "waste_tokens"} <= columns
+
+    totals = cost_store.session_totals(
+        db_path, working_directory="/tmp/ws", session_id="s1"
+    )
+    # Only the row that recorded the terms contributes; the other row has
+    # no data rather than zero waste.
+    assert totals["accounted_requests"] == 1
+    assert totals["uncached_tokens"] == 99_288
+    assert totals["new_tokens"] == 3_000
+    assert totals["waste_tokens"] == 96_288
+    # Displayed cache write: the row's backend write is 0, so its new tokens count.
+    assert totals["write_tokens"] == 3_000
+
+    assert _record(
+        db_path,
+        response_id="r3",
+        cache_write_tokens=5_000,
+        uncached_tokens=106_288,
+        new_tokens=7_000,
+        waste_tokens=99_288,
+    )
+    totals = cost_store.session_totals(
+        db_path, working_directory="/tmp/ws", session_id="s1"
+    )
+    assert totals["write_tokens"] == 3_000 + 5_000
+
+
 def test_record_accepts_partial_breakdown(tmp_path: Path) -> None:
     db_path = tmp_path / "costs.sqlite3"
 

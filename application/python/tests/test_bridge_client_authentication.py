@@ -129,7 +129,10 @@ def test_server_channel_close_reconnects_with_fresh_token(monkeypatch, event) ->
         try:
             await asyncio.wait_for(wait_for_registration(), timeout=4)
             assert json.loads(first.sent[0])["payload"]["access_token"] == "first-token"
-            assert json.loads(second.sent[0])["payload"]["access_token"] == "refreshed-token"
+            assert (
+                json.loads(second.sent[0])["payload"]["access_token"]
+                == "refreshed-token"
+            )
             assert json.loads(second.sent[1])["event"] == "register"
         finally:
             task.cancel()
@@ -137,3 +140,88 @@ def test_server_channel_close_reconnects_with_fresh_token(monkeypatch, event) ->
                 await task
 
     asyncio.run(scenario())
+
+
+def test_repeated_rejection_renews_once_and_reports_safe_reason(monkeypatch, caplog):
+    from agent_terminal_app.bridge_auth_registry import BridgeCredential
+
+    calls, delays = [], []
+
+    def provider(rejected):
+        calls.append(rejected)
+        return BridgeCredential(
+            "renewed" if "original" in calls else "original", "available", 600
+        )
+
+    client = bridge_mod.BridgeClient(
+        _config(credential_provider=provider), test_mode=True
+    )
+    client._mode = "oidc"
+
+    class RejectedSocket(_JoinWebSocket):
+        async def close(self):
+            pass
+
+    async def connect(*args, **kwargs):
+        return RejectedSocket(error="invalid_token")
+
+    async def wait(delay, _revision):
+        delays.append(delay)
+        if len(delays) == 10:
+            await client.stop()
+
+    monkeypatch.setattr(bridge_mod.websockets, "connect", connect)
+    monkeypatch.setattr(client, "_wait_for_retry", wait)
+    asyncio.run(client.run())
+    assert [value for value in calls if value] == ["original"]
+    assert all(
+        0.8 * min(2**i, 60) <= d <= min(2**i, 60) for i, d in enumerate(delays, 1)
+    )
+    assert caplog.text.count("Check the bridge issuer") == 1
+    assert "original" not in caplog.text
+
+
+def test_stop_interrupts_retry_wait():
+    client = bridge_mod.BridgeClient(_config(), test_mode=True)
+
+    async def run():
+        waiting = asyncio.create_task(client._wait_for_retry(60))
+        await asyncio.sleep(0)
+        await client.stop()
+        await asyncio.wait_for(waiting, 0.5)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [("local_open", {}), ("static_server_token", {"server_token": "private-static"})],
+)
+def test_descriptor_selects_non_oidc_mode_without_refresh(monkeypatch, mode, expected):
+    def unused(_):
+        pytest.fail("A non-OIDC profile requested account credentials")
+
+    client = bridge_mod.BridgeClient(
+        _config(server_token="private-static", credential_provider=unused),
+        test_mode=True,
+    )
+
+    class Socket(_JoinWebSocket):
+        async def close(self):
+            pass
+
+        async def __aiter__(self):
+            yield json.dumps({"event": "superseded", "payload": {}})
+
+    socket = Socket()
+
+    async def connect(*args, **kwargs):
+        return socket
+
+    async def descriptor():
+        return mode
+
+    monkeypatch.setattr(bridge_mod.websockets, "connect", connect)
+    monkeypatch.setattr(client, "_auth_mode", descriptor)
+    asyncio.run(client.run())
+    assert json.loads(socket.sent[0])["payload"] == expected
