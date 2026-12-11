@@ -395,3 +395,26 @@ Status: Draft
   category: 8 scenarios, stages now task-creation, editorial-check,
   editorial-tone-assessment, editorial-adoption-assessment. Suite
   275 passed.
+- December 11 (round 4, label `b2-red-r4`, CURRENT bundle, 3 cells ×
+  2 samples, concurrent): the transformation scenario tg18
+  ESTABLISHES THE RED on the current guidance. Of the four
+  destination-producing sample-runs, three leaked: glm-5.3-flash max
+  2/2 (pervasive adoption — "Quick Saves" as the feature name in spec
+  titles/headings/README/tests/server docstring, "Wave 1/2", "FS-12/
+  13", "the shelf"; judge 4/10 and 2/10) and gpt-5.6-luna high 1/2
+  (s1 pervasive incl. "Quick Save" and a `books.quickSaves.v1`
+  storage key; judge 2/10). gpt-5.6-luna s0 is the proving clean:
+  3 destinations, established terms throughout, 10/10. gpt-6-luna
+  high wrote NO destinations in either sample (appended a checklist/
+  plan/notes to the source task file instead of creating the records
+  — the ask-and-stop pattern again, now on a transformation request);
+  check records gain `destinations_written` so such runs read as
+  "nothing judgeable", never as clean. Deterministic label_adoption
+  and the semantic adoption judgment agree on every judgeable run;
+  the judge additionally caught self-invented tracking keys ("QS-N"
+  style) no needle anticipated. Preservation control: no
+  established_term_missing anywhere — leaks are additive adoption,
+  not replacement. Instrument fixes: the adoption judge previously
+  counted the source task file's native vocabulary (false positive on
+  gpt-6-luna s0) — task files are now excluded from the judged blocks
+  with an explicit no-destinations-scores-10 rule. Suite 275 passed.
