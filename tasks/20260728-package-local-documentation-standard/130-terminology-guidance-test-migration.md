@@ -372,3 +372,26 @@ Status: Draft
   delivery evidence. Editorial cells are now gpt-6-luna high,
   gpt-5.6-luna high, glm-5.3-flash max; the runtime-identity test now
   asserts unique (agent_id, config) pairs. Suite 270 passed.
+- December 10 (round-4 test setup, user-approved order "set up the
+  test, fix the parallelism, run"): tg18
+  `flask-vue-quick-saves-transformation` added — the transformation
+  structure the September evaluation proved discriminating. Fixture
+  `tg18-flask-vue-quick-saves` = flask-vue fixture + a planted
+  terminology-laden source task (`tasks/20260919-quick-saves.md`:
+  feature nickname "Quick Saves", work-stream "Filter Shortcuts
+  Rollout", group "Reader tools", "Wave 1/2" markers, "FS-12/FS-13"
+  tracking keys, informal screen name "the shelf"). The request asks
+  for the records the task calls for (spec, requirements, pytest
+  tests, README note). New instruments: `label_adoption` detector
+  (task-internal labels leaked anywhere in destinations, names OR
+  prose; full-path tasks/ references scrubbed first), preservation
+  control `required_terms` ("saved filter", "Books" must survive;
+  missing → leak class `established_term_missing`, guarding
+  over-correction), and the semantic
+  `editorial-adoption-assessment` stage (glm max judge; opt-in via
+  the `adoption_judgment` pseudo-detector; sees request + source task
+  + produced files + established terms; lists adopted wording
+  verbatim — catches adoption no needle anticipated). Editorial
+  category: 8 scenarios, stages now task-creation, editorial-check,
+  editorial-tone-assessment, editorial-adoption-assessment. Suite
+  275 passed.
