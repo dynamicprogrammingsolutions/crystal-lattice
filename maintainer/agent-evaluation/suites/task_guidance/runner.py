@@ -1212,6 +1212,12 @@ def _selected_provider(agent_name: str) -> str:
     return str(raw or "").lower()
 
 
+def _is_codex_family(agent_name: str) -> bool:
+    """Codex-harness agents (gpt-6-luna, gpt-5.6-luna) share tool family,
+    thinking-context options, and delivery evidence."""
+    return AGENTS[agent_name]["agent_id"] == "codex-openai"
+
+
 def request_overrides(
     agent_name: str,
     workspace: Path,
@@ -1253,7 +1259,7 @@ def request_overrides(
     else:
         values["reasoning_effort"] = reasoning_effort
         values["reasoning_summary"] = "detailed"
-        if agent_name == "gpt" and thinking != "default":
+        if _is_codex_family(agent_name) and thinking != "default":
             values["request_options"] = {
                 "reasoning": {
                     "context": (
@@ -1311,7 +1317,7 @@ def compiled_delivery_evidence(
                 ),
             }
         )
-    if agent_name == "gpt":
+    if _is_codex_family(agent_name):
         # The Codex tool family after the develop merge: the shell tool
         # became the exec_command/write_stdin session pair (apply_patch
         # and view_image complete the set).
@@ -1324,7 +1330,7 @@ def compiled_delivery_evidence(
     tools_list = tools
     return {
         "runner": "default-system-message",
-        "model_family": "codex" if agent_name == "gpt" else "claude",
+        "model_family": "codex" if _is_codex_family(agent_name) else "claude",
         "model": AGENTS[agent_name]["model"],
         "include_tasks": include_tasks,
         "compiled_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),

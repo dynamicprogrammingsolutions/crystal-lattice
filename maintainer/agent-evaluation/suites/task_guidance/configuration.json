@@ -31,6 +31,14 @@
         "max"
       ],
       "config": "fixtures/runtime/gpt.json"
+    },
+    "gpt56": {
+      "agent_id": "codex-openai",
+      "model": "gpt-5.6-luna",
+      "efforts": [
+        "high"
+      ],
+      "config": "fixtures/runtime/gpt56.json"
     }
   },
   "categories": {
@@ -244,6 +252,10 @@
         {
           "agent": "glm",
           "effort": "max"
+        },
+        {
+          "agent": "gpt56",
+          "effort": "high"
         }
       ],
       "stages": {

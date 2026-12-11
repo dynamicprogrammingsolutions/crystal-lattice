@@ -57,7 +57,7 @@ def test_plan_cases_orders_assessments_after_producers() -> None:
 def test_parallelism_config_requires_known_agents(tmp_path: Path) -> None:
     config = tmp_path / "parallelism.json"
     config.write_text(json.dumps({"glm": 2, "gpt": 4}), encoding="utf-8")
-    assert load_parallelism(config) == {"glm": 2, "gpt": 4}
+    assert load_parallelism(config) == {"glm": 2, "gpt": 4, "gpt56": 1}
 
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps({"unknown-agent": 2}), encoding="utf-8")
@@ -71,7 +71,7 @@ def test_parallelism_config_requires_known_agents(tmp_path: Path) -> None:
 
 
 def test_parallelism_defaults_to_serial_per_agent(tmp_path: Path) -> None:
-    assert load_parallelism(None) == {"glm": 1, "gpt": 1}
+    assert load_parallelism(None) == {"glm": 1, "gpt": 1, "gpt56": 1}
 
 
 class _FakeCase:

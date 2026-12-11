@@ -111,8 +111,11 @@ def test_every_declared_effort_is_exercised_somewhere() -> None:
 
 
 def test_agents_declare_unique_runtime_identities() -> None:
-    agent_ids = [agent["agent_id"] for agent in AGENTS.values()]
-    assert len(agent_ids) == len(set(agent_ids))
+    # Two agents may share a harness agent_id (gpt-6-luna and
+    # gpt-5.6-luna both run the codex-openai agent) only through
+    # distinct runtime configs; the runtime identity is the pair.
+    identities = [(agent["agent_id"], agent["config"]) for agent in AGENTS.values()]
+    assert len(identities) == len(set(identities))
     for agent in AGENTS.values():
         assert agent["model"]
         assert agent["efforts"]
