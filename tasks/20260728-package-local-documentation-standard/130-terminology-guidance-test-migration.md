@@ -360,3 +360,15 @@ Status: Draft
   mirroring their Test 30/31 (rich task-internal labels, multiple
   destinations), a semantic adoption judgment (catches un planted
   wording), and a preservation control.
+- December 10 (user-approved matrix expansion): gpt-5.6-luna at high
+  added as a third editorial producer cell (user request). New agent
+  entry `gpt56` (agent_id codex-openai, model gpt-5.6-luna, config
+  fixtures/runtime/gpt56.json — own runtime config because start_agent
+  asserts the config model matches the resolved per-case model; the
+  codex developer-message mixin already maps gpt-5.6-luna to the
+  luna instructions). runner.py special-casing refactored from
+  agent-name to codex-family checks (`_is_codex_family`) so the new
+  agent gets the codex tool family, thinking-context options, and
+  delivery evidence. Editorial cells are now gpt-6-luna high,
+  gpt-5.6-luna high, glm-5.3-flash max; the runtime-identity test now
+  asserts unique (agent_id, config) pairs. Suite 270 passed.
