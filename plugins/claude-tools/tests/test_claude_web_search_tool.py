@@ -16,9 +16,13 @@ from __future__ import annotations
 
 # ruff: noqa: E402
 
+import datetime
 import json
+import re
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 CORE_PY = ROOT / "core/python"
@@ -40,8 +44,24 @@ from agent_core.tool_interop import (
 )
 from agent_core.tool_result_payloads import FORMAT_ANTHROPIC_MESSAGES
 from claude_tools import ClaudeWebSearchTool
-from claude_tools.claude_web_search_tool import _filter_results
+from claude_tools import claude_web_search_tool
+from claude_tools.claude_web_search_tool import _filter_results, web_search_schema
 from tool_compat_shared import SearchResult
+
+# Claude Code fills in the capture-time month, so the committed fixtures record
+# whichever month they were captured in. Everything else must match exactly.
+_CURRENT_MONTH_SENTENCE = re.compile(r"The current month is [A-Za-z]+ \d{4}\.")
+_CURRENT_MONTH_PLACEHOLDER = "The current month is <Month Year>."
+
+
+def _mask_capture_time_month(schema: dict) -> dict:
+    masked = json.loads(json.dumps(schema))
+    description = masked["description"]
+    assert len(_CURRENT_MONTH_SENTENCE.findall(description)) == 1
+    masked["description"] = _CURRENT_MONTH_SENTENCE.sub(
+        _CURRENT_MONTH_PLACEHOLDER, description
+    )
+    return masked
 
 
 def _wrapper(tmp_path: Path, config: dict | None = None):
@@ -66,7 +86,54 @@ def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
         tmp_path,
         {"web_search_enabled": True, "gemini_api_key": "gemini-test"},
     )
-    assert tool.get_tool_schemas(state)[0] == _fixture("success-basic")["tool_schema"]
+    schema = tool.get_tool_schemas(state)[0]
+
+    assert _mask_capture_time_month(schema) == _mask_capture_time_month(
+        _fixture("success-basic")["tool_schema"]
+    )
+
+
+def test_description_states_the_month_of_the_given_time() -> None:
+    description = web_search_schema(now=datetime.datetime(2026, 12, 11))["description"]
+
+    assert "  - The current month is December 2026." in description
+    assert "May 2026" not in description
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        (datetime.datetime(2027, 1, 1, 0, 0, 1), "January 2027"),
+        (datetime.datetime(2026, 5, 14), "May 2026"),
+    ],
+)
+def test_month_year_follows_the_given_time(
+    now: datetime.datetime, expected: str
+) -> None:
+    description = web_search_schema(now=now)["description"]
+
+    assert description.count(f"The current month is {expected}.") == 1
+
+
+def test_advertised_schema_uses_the_request_time_month(
+    tmp_path: Path, monkeypatch
+) -> None:
+    tool, state = _wrapper(
+        tmp_path,
+        {"web_search_enabled": True, "gemini_api_key": "gemini-test"},
+    )
+    monkeypatch.setattr(
+        claude_web_search_tool,
+        "_now",
+        lambda: datetime.datetime(2026, 12, 11, 13, 59, 48),
+    )
+
+    description = tool.get_tool_schemas(state)[0]["description"]
+
+    # Regression: the description used to be a frozen "May 2026" literal, which
+    # made the model distrust correct search results and mis-date new work.
+    assert "  - The current month is December 2026." in description
+    assert "May 2026" not in description
 
 
 def test_ui_exposes_disabled_or_enabled_rich_toggle(monkeypatch) -> None:

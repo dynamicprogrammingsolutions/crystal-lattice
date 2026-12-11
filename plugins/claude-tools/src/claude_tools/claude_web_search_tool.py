@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import datetime
 import json
 import os
 from typing import Any, Dict, List, Optional
@@ -37,8 +38,24 @@ from web_fetch_shared import run_prompted_summary_request
 
 from .interop import claude_tool_interop_contribution
 
+MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
-WEB_SEARCH_DESCRIPTION = (
+# Claude Code fills in the current month when it builds this description, so
+# the month is a template field here rather than a frozen capture-time value.
+WEB_SEARCH_DESCRIPTION_TEMPLATE = (
     "\n"
     "- Allows Claude to search the web and use the results to inform responses\n"
     "- Provides up-to-date information for current events and recent data\n"
@@ -58,37 +75,55 @@ WEB_SEARCH_DESCRIPTION = (
     "  - Domain filtering is supported to include or block specific websites\n"
     "  - Web search is only available in the US\n\n"
     "IMPORTANT - Use the correct year in search queries:\n"
-    "  - The current month is May 2026. You MUST use this year when searching for recent information, documentation, or current events.\n"
+    "  - The current month is {current_month}. You MUST use this year when searching for recent information, documentation, or current events.\n"
     '  - Example: If the user asks for "latest React docs", search for "React documentation" with the current year, NOT last year\n'
 )
 
-WEB_SEARCH_SCHEMA: Dict[str, Any] = {
-    "name": "WebSearch",
-    "description": WEB_SEARCH_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "allowed_domains": {
-                "description": "Only include search results from these domains",
-                "items": {"type": "string"},
-                "type": "array",
+
+def _now() -> datetime.datetime:
+    return datetime.datetime.now()
+
+
+def _month_year(now: datetime.datetime) -> str:
+    # Month name is resolved explicitly so the description does not depend on
+    # the process locale.
+    return f"{MONTH_NAMES[now.month - 1]} {now.year}"
+
+
+def web_search_description(now: Optional[datetime.datetime] = None) -> str:
+    current = now or _now()
+    return WEB_SEARCH_DESCRIPTION_TEMPLATE.format(current_month=_month_year(current))
+
+
+def web_search_schema(now: Optional[datetime.datetime] = None) -> Dict[str, Any]:
+    return {
+        "name": "WebSearch",
+        "description": web_search_description(now),
+        "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": False,
+            "properties": {
+                "allowed_domains": {
+                    "description": "Only include search results from these domains",
+                    "items": {"type": "string"},
+                    "type": "array",
+                },
+                "blocked_domains": {
+                    "description": "Never include search results from these domains",
+                    "items": {"type": "string"},
+                    "type": "array",
+                },
+                "query": {
+                    "description": "The search query to use",
+                    "minLength": 2,
+                    "type": "string",
+                },
             },
-            "blocked_domains": {
-                "description": "Never include search results from these domains",
-                "items": {"type": "string"},
-                "type": "array",
-            },
-            "query": {
-                "description": "The search query to use",
-                "minLength": 2,
-                "type": "string",
-            },
+            "required": ["query"],
+            "type": "object",
         },
-        "required": ["query"],
-        "type": "object",
-    },
-}
+    }
+
 
 DEFAULT_PROVIDER = "gemini_api"
 DEFAULT_MAX_RESULTS = 5
@@ -253,7 +288,7 @@ class ClaudeWebSearchTool(ToolPlugin):
     def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
         if state.get("enabled", True) is False:
             return []
-        return [WEB_SEARCH_SCHEMA]
+        return [web_search_schema(now=_now())]
 
     def can_handle_tool_call(
         self,
@@ -472,4 +507,8 @@ class ClaudeWebSearchTool(ToolPlugin):
         }
 
 
-__all__ = ["ClaudeWebSearchTool", "WEB_SEARCH_SCHEMA"]
+__all__ = [
+    "ClaudeWebSearchTool",
+    "web_search_description",
+    "web_search_schema",
+]

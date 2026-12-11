@@ -32,6 +32,18 @@ The committed fixtures contain the full observed schema and description. Impleme
   - `allowed_domains`
   - `blocked_domains`
 
+### Current-Month Sentence
+
+The description ends with a "The current month is `<Month Year>`" sentence telling
+the model which year to use in queries. Claude Code fills that month in when it
+builds the tool description, so it reflects the time of the run.
+
+The committed fixtures record the month they were captured in (`May 2026`) and
+are not regenerated as time passes. The implementation therefore builds the
+description from a template and inserts the current local month at request time;
+the fixture-driven schema test masks this one sentence on both sides and compares
+everything else exactly.
+
 ## Result Formatting
 
 Successful search returns a single plain-text block sent back to the model. The block has three parts:
