@@ -589,3 +589,18 @@ docs TGEVAL-023+; final report.
   by tool-loop probe). Matrix-wide runs must use `--max-concurrent 1`
   until the overlay supports multiple roots (candidate follow-up for
   task 140 or the framework specs).
+- December 11 — the October 5 serialization constraint is RESOLVED.
+  Fork-worker isolation (`7ae24039` "Run each evaluation case in a
+  forked worker", October 12) moved each case's whole lifecycle
+  (open→program→snapshot→finalize) into a forked child, so the
+  process-global runtime env overlay (`REPO_ROOT`) no longer limits
+  sibling cases: each fork owns its overlay. Verified by probe label
+  `b2-par-probe`: cross-agent concurrency (gpt high + gpt56 high +
+  glm max on tg14, one process, no cap) 3/3 ok, and same-agent
+  concurrency (tg12+tg13 on gpt with --parallelism {"gpt": 2}) 2/2 ok
+  — all records valid, all cache_hit=False (genuine concurrent
+  executions). `--max-concurrent 1` is no longer required for
+  matrix-wide runs; per-agent caps remain opt-in via --parallelism
+  (verified: gpt 2; other agents' same-agent caps still unverified —
+  probe before raising). The stale one-live-root comments in
+  runner.py are updated.

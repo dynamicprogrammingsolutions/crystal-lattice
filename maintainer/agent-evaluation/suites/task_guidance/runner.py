@@ -451,9 +451,10 @@ class TaskGuidanceHarness:
         )
         self.runtime_config = runtime_config
         # In-process planning memo: dependent executors re-request the
-        # same shared planning run, and the process-wide runtime env
-        # overlay allows one live workspace root, so planning executions
-        # are serialized and their results reused per key.
+        # same shared planning run, so executions are serialized per key
+        # and their results reused. (Sibling cases with different
+        # workspace roots run concurrently in forked workers — see
+        # ``isolated=True`` above; the lock protects only the memo.)
         self._planning_lock = threading.Lock()
         self._planning_runs: dict[tuple[str, str, str], object] = {}
         self.runtime_agent = json.loads(agent_config.read_text(encoding="utf-8"))[
