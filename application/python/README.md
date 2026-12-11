@@ -89,6 +89,18 @@ For contributors and local validation:
   pytest application/python/tests -m 'integration and not api and not slow_integration and not docker' -q
   ```
 
+  Public CI and the CLI release gate explicitly run the local Anthropic
+  terminal-login integration file as well as the unit suites:
+
+  ```bash
+  pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py -q -m integration
+  ```
+
+  These tests use a local token server and install the real auth plugin through
+  the normal path-plugin loader into a temporary cache. They require the
+  application `dev` extra for terminal subprocess coverage, but no Anthropic
+  account or preinstalled auth plugin.
+
 - Hosted API integration:
 
   ```bash

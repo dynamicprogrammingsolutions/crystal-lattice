@@ -18,18 +18,27 @@ download while preserving the separate website history on `main`.
 - [x] Build and upload the same reviewed iOS source to internal TestFlight from
   the local Mac, install it through TestFlight, and complete the agreed smoke
   test.
-- [ ] Commit the final provider-auth UI/terminal follow-up and review a
-  replacement internal TestFlight candidate before requesting the
-  `develop`-to-`main` approval.
-- [ ] Do not merge `develop` into `main` until the user reviews the local and
-  TestFlight evidence and gives explicit confirmation.
-- [ ] After confirmation, merge and push `main` without losing its website
-  history or including unrelated local files.
+- [ ] Public CI passes on the exact release-candidate `develop` commit, including
+  application tests in a clean environment with the Anthropic auth plugin
+  resolved through the supported plugin path.
+- [ ] After the assistant pushes and verifies `develop`, the user runs the
+  release version bump, `main` push, CLI tag publication, TestFlight upload,
+  and desktop candidate/publication workflows from the command line.
+- [ ] Leave the personal config unchanged, including no Fast mode default;
+  no config migration is required for this release.
+- [ ] Do not update or push `main` until Public CI is green and the user
+  reviews the exact source/version plan and gives explicit confirmation.
+- [ ] After green develop CI, fast-forward local `main` without losing website
+  history or including unrelated files. The user then bumps the CLI version,
+  verifies the local archive, and pushes `main`.
 - [ ] Build and smoke-test the Darwin ARM64 CLI archive locally, then publish
   the complete official cross-platform CLI release through the maintained
   tag-triggered GitHub workflow and verify public installers/downloads.
 - [ ] Publish the macOS release through the maintained GitHub candidate and
   candidate-publication workflow, then verify the public DMG and checksum.
+- [ ] Remove obsolete provider-login worktrees, stale safety stashes, test
+  credentials, and generated release/smoke artifacts only after their changes
+  and evidence are confirmed preserved.
 - [ ] Do not add or use partial local public-publication paths for CLI or
   macOS; local artifacts are verification candidates and official publication
   retains the maintained GitHub provenance and credential boundaries.
@@ -37,23 +46,26 @@ download while preserving the separate website history on `main`.
   environment values and prevent keys, tokens, passwords, profiles, and
   signing material from entering Git, logs, task evidence, or chat.
 
-## Open requirement questions
+## Approved scope and release values
 
-The following release values are proposed for approval with this Draft:
+The user approved the release sequence and refined CI correction in this
+conversation. No release-value question remains:
 
-1. TestFlight “What to Test”:
-   `Internal verification of provider login updates. Test Codex device-code
-   and browser login, Anthropic browser login, app switching during
-   authentication, ordinary requests, reconnect/reload, and Anthropic server
-   web-search citations. Connect to an existing Crystal Lattice backend using
-   the normal connection flow.`
-2. CLI version `0.2.5`, following the currently published and source-declared
-   `0.2.4`.
-3. macOS marketing version `0.9.0`, build `5`. The current public release is
-   `0.9.0` build `4`, and the owner-only desktop Fastlane configuration already
-   selects build `5`.
-4. Use the exact smoke matrices defined under the execution plan. No
-   unresolved release-value question remains if the user approves this Draft.
+- CLI `0.2.5`, following published/source version `0.2.4`.
+- iOS marketing version `0.10.0`; query App Store Connect for the next unused
+  build number rather than assuming build 16 remains available.
+- macOS marketing version `0.9.0`, build `5`; confirm the build has not been
+  published before starting the candidate.
+- TestFlight “What to Test”:
+  `Provider login updates: Codex and Anthropic browser sign-in, Local provider
+  authentication settings, provider auth controls, and ordinary requests.
+  Connect through the normal application connection flow.`
+- Retain completed auth/web acceptance evidence. The new packaged candidates
+  need the compact smoke checks under R8 and R9, not another exhaustive manual
+  edge-case matrix.
+- The user operates external release commands. Local automatic preparation is
+  approved in scope; step IDs below allow the user to request individual steps
+  without restating the plan.
 
 ## Scope and boundaries
 
@@ -61,12 +73,12 @@ The following release values are proposed for approval with this Draft:
   OAuth, browser-auth, native-search, CLI distribution, TestFlight, or macOS
   distribution implementations.
 - `main` may be merged into `develop` before the approval gate.
-- The reverse merge, push to `main`, release tag creation, TestFlight upload,
-  GitHub release dispatch, and public download publication are external
-  mutations and occur only at their explicit approved checkpoints.
-- Android browser authentication, provider auth notifications, global
-  attention, and optional Anthropic transport follow-ups remain outside this
-  release task.
+- The local develop-to-main merge and develop push are approved automatic
+  operations. Version bumps, the main push, release tag creation, TestFlight
+  upload, and public download publication remain user-operated checkpoints.
+- Android browser authentication and provider-auth notifications are merged.
+  Global attention and optional Anthropic transport follow-ups remain outside
+  this release task.
 - Implementation and verification of the approved follow-ups are tracked in
   `tasks/20261016-provider-login-experience/040-local-provider-authentication.md`
   and
@@ -101,110 +113,310 @@ The following release values are proposed for approval with this Draft:
   desktop Fastlane configuration is present, owner-only, and contains the
   required App Store Connect key path and read-only signing-repository
   settings. The key file is owner-only and signing-repository read access
-  succeeds. The mobile Fastlane `.env` is absent; create it owner-only by
-  mapping the same local credentials to the mobile variable names without
-  printing or copying secret values into logs, task evidence, chat, or Git.
+  succeeds. Mobile and desktop Fastlane `.env` files were subsequently verified
+  present with owner-only permissions in the `develop` worktree. Check their
+  availability and referenced paths in the release worktree before running
+  release commands; do not print secret values.
 
 ## Execution plan
 
 Status: Approved
 
-Use the existing `develop` worktree for preparation and local verification.
-Do not create another worktree. Preserve its unrelated tracked and untracked
-changes throughout the release.
+This is the current remaining-work plan. It replaces the earlier release
+ordering and retains the completed local iOS, installed macOS DMG, TestFlight
+build 15, and provider-login acceptance evidence in Implementation Notes.
 
-First merge current `main` into `develop`, because website/deployment commits
-on `main` are not yet present on `develop`. Temporarily preserve only files
-that block the merge, perform the merge, and restore those files exactly.
-Record the resulting source commit used by local verification.
+Use the existing worktrees; create no new worktree. The assistant performs
+local automatic steps when requested by step ID, records evidence here, and
+provides the next manual command. The user runs manual release commands.
+Automatic execution now includes R1–R3. Plan approval does not authorize
+the assistant to run the user-owned release commands beginning at R5. Check boxes reflect observed completion, not approval alone.
 
-Run the local mobile release-verification lane, prepare the embedded Python
-runtime and CocoaPods, and build the development-signed physical-device app.
-Ask for the user's `ready` response immediately before installation. Verify
-the full local iOS matrix:
+| Step | Mode | Outcome / prerequisite |
+| --- | --- | --- |
+| R1 | Automatic | Focused CI correction and clean-environment local verification |
+| R2 | Automatic | Push `develop`; green Public CI on that exact commit |
+| R3 | Automatic | Merge verified develop into local `main`; prepare release tools |
+| R4 | Skipped | Leave personal config unchanged; no Fast mode default |
+| R5 | Manual | Bump CLI version, commit, build/install local CLI and smoke it |
+| R6 | Manual | Push `main`; verify CI and production sites/docs deployment |
+| R7 | Manual | Official cross-platform CLI release and download verification |
+| R8 | Manual | Local upload to internal TestFlight and device smoke |
+| R9 | Manual | macOS candidate, installation acceptance, publication |
+| R10 | Automatic inventory; manual deletion | Preserve unique work, remove approved obsolete files |
 
-1. install, launch, and connect through the normal production UI;
-2. complete Codex device-code login and one ordinary request;
-3. complete Codex browser login and one ordinary request;
-4. complete Anthropic browser login, including switching to another app and
-   returning during authentication, then send one ordinary request;
-5. run Anthropic-native server web search and confirm a visible citation; and
-6. restart/reconnect, reopen the same session, and complete a provider-native
-   follow-up without an unnecessary new search.
+### R1 — Correct CI and verify locally
 
-Configure owner-only ignored Fastlane settings for desktop signing and Apple
-notarization. Run desktop release verification and, if useful, the unsigned
-universal archive before creating the signed candidate. Build one explicit
-version/build universal DMG, verify both architectures, Developer ID signing,
-notarization acceptance, stapling, Gatekeeper, checksum, and metadata, then
-give the DMG to the user for installation and production-app testing without
-Metro. Verify the installed-DMG matrix:
+Use the production descriptor-driven plugin declaration
+`path:<absolute repo>/plugins/anthropic-auth-app` in
+`application/python/tests/test_anthropic_auth_terminal_lifecycle.py`, with
+`plugin_cache_dir` under `tmp_path`. Leave the production installer and
+dependency resolution enabled. Remove the auth package's `src` directory from
+the subprocess `PYTHONPATH`; keep only paths needed for the test fixture and
+application itself. No editable auth install, installer mock, replacement auth
+implementation, or manual dependency installation may supply the behavior.
 
-1. mount the DMG, copy the app to `/Applications`, and launch without Metro;
-2. connect through the ordinary connection editor;
-3. complete desktop Codex browser login and one ordinary request;
-4. complete Anthropic default-system-browser login and one ordinary request;
-5. run Anthropic-native server web search and confirm citation rendering; and
-6. quit/relaunch, reconnect, reopen the session, and complete a follow-up.
+Mark all three tests `integration`. Explicitly run this inexpensive local
+integration file in `.github/workflows/public-ci.yml`,
+`.github/workflows/release-crystal-lattice-cli.yml`, and
+`deploy/aws-cli-downloads/release.sh` so classification does not silently remove
+coverage from either CI or the CLI release gate. Retain the actual slash-login,
+secret-input, logout, callback-routing, and CLI-subprocess assertions.
 
-After both local applications pass, run the local Fastlane TestFlight lane
-from the same reviewed source. Let the lane choose a collision-free build
-number unless an explicit override is approved. Wait for processing, confirm
-internal availability, have the user install through TestFlight, and run the
-compact device smoke matrix:
+Verify in a temporary Python environment with only the normal CI prerequisites
+installed (`core/python[dev]` and `application/python[dev]`). The application
+`dev` extra supplies `pexpect` so required subprocess coverage cannot silently
+skip in clean CI; it does not preinstall the auth plugin. Confirm the auth package
+is unavailable before application startup, then let the normal plugin loader
+install it and its declared dependencies into the test cache. Run:
 
-1. install from TestFlight, launch, and connect through the normal UI;
-2. complete one Codex browser login and ordinary response;
-3. complete Anthropic browser login from a clean dedicated credential target,
-   switch away and return once during authentication, and receive one ordinary
-   response;
-4. run Anthropic-native server web search and confirm a visible citation; and
-5. restart the TestFlight app, reopen the same session, and complete a
-   provider-native follow-up without an unnecessary new search.
+```bash
+python -m pytest core/python/tests -q -m 'not integration'
+python -m pytest application/python/tests -q -m 'not integration and not docker'
+python -m pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py -q -m integration
+```
 
-Record only safe version/build/status evidence.
+Run the remaining Public CI equivalents locally where practical, plus checks
+covering modified workflow/release commands. Inspect failures rather than
+weakening coverage. Record results and create a focused commit including this
+updated task. Stage only work owned by this release. Concurrent bridge/UI
+changes already present in `develop` must remain untouched. Freeze the reviewed
+commit for R2; if the branch advances, reassess and use CI for the new commit.
 
-Build 15 is already accepted for the earlier scope. Both approved follow-up
-tasks are complete. Before release review, commit the final provider-auth
-mode, `/logout`, and terminal-completion change, then review a new internal
-TestFlight candidate at the existing upload approval checkpoint. Include the
-Local provider settings login and keyboard smoke in the new candidate. The
-iOS changes alone do not require replacing the accepted desktop review DMG;
-the official macOS candidate still follows the existing workflow.
+### R2 — Push develop and verify CI
 
-Present all local and TestFlight evidence and request explicit approval before
-merging `develop` into `main`. After approval, merge in the separate clean
-`main` worktree, verify the combined history and focused affected suites, and
-push `main`.
+Automatic execution is approved for this step. Prerequisite: R1 passes and its focused commit is reviewed. In the develop
+worktree, run:
 
-Prepare the CLI release on pushed `main`: choose and commit the patch version,
-run release plan and local gate, build and smoke-test the local Darwin ARM64
-archive, then create/push the official tag and watch the complete GitHub
-matrix. Run the public installer/download smoke checks after publication.
-Do not publish a Darwin-only local release.
+```bash
+cd /Users/ferenci84/Dev/Mine/ai-agent-platform
+git push origin develop
+git rev-parse HEAD
+gh run list -w public-ci.yml -b develop -L 5 --json databaseId,headSha,status,conclusion
+```
 
-Finally start the official macOS build-only candidate from `main` with the
-approved build number. Compare its source commit, version/build, checksum,
-architectures, signing, and notarization metadata to the locally tested
-candidate. Publish that exact candidate by successful run ID and verify the
-public DMG, checksum, metadata, and CDN marker. Do not use the local AWS
-publisher for this release.
+Select the run whose `headSha` is the pushed commit, then run with its numeric
+ID (replace `RUN_ID`):
+
+```bash
+gh run watch RUN_ID --interval 600 --exit-status
+```
+
+Stop if it fails. Record the successful run ID and source SHA. Never substitute
+a successful run from an earlier commit.
+
+### R3 — Prepare main and the release source
+
+Prerequisite: R2 is green. Recheck the separate `main` worktree is clean and its
+website history is retained. Fetch origin and fast-forward local `main` to the
+reviewed `origin/develop`. Record that source SHA. Do not bump any version and
+do not push main: the user owns those operations beginning at R5.
+
+Prepare a Python environment belonging to the `main` checkout and verify
+Node/npm, Ruby/Bundler, workspace/package dependencies, and CocoaPods required
+by the maintained release commands. Confirm ignored owner-only Apple release
+settings and referenced key paths are available in that checkout. If copying
+local settings is needed, preserve permissions and ignore rules and do not
+print values. Do not reuse a develop editable installation as evidence that the
+main release source works. Do not change versions if the current source or
+published versions have advanced; report the discrepancy first.
+
+### R4 — Skipped: leave personal config unchanged
+
+The user explicitly declined the Fast mode migration. Do not edit or back up
+personal config as part of this step. The obsolete `enable_fast_mode` flag is
+ignored; leaving `fast_mode_tier` unset preserves the requested absence of a
+Fast mode default. Existing OAuth and web-tool settings need no migration.
+This skipped step is not a prerequisite or release blocker.
+
+### R5 — Bump the CLI version and install locally
+
+Prerequisite: R3 complete; R4 is intentionally skipped. Open a terminal in the
+main worktree with its own prepared Python environment active. Run the version
+bump once (source must still be `0.2.4` beforehand):
+
+```bash
+cd /Users/ferenci84/Dev/Mine/ai-agent-platform-main
+source .venv/bin/activate
+npm run release:cli:version:bump-patch
+git diff --check
+git diff --stat
+git diff
+```
+
+Expected CLI version: `0.2.5`. After reviewing the diff, stage only the maintained
+version files and commit:
+
+```bash
+git add application/python/pyproject.toml README.md application/python/README.md application/python/docs/installation-macos-linux.md application/python/docs/installation-windows.md application/python/docs/installation-manual.md deploy/aws-cli-downloads/README.md
+git commit -m "Bump CLI to 0.2.5"
+unset CRYSTAL_LATTICE_PYTHON_RUNTIME_ARCHIVE
+npm run install:cli:archive
+crystal-lattice --runtime-layout-json
+crystal-lattice --help
+crystal-lattice agents --details --format json
+crystal-lattice auth login codex --help
+crystal-lattice auth login anthropic --help
+```
+
+The archive environment override is cleared so a stale archive cannot be
+installed. Verify the expected installed layout/version and personal config
+loading. Check `/login` and `/logout` discovery without logging out the personal
+account. Record the version commit, archive identity, and installation evidence.
+No repeat paid provider acceptance is required. Leave iOS marketing version
+`0.10.0` and desktop `0.9.0` unchanged; their build numbers are selected under
+R8/R9. Do not rerun the patch bump if it has already produced `0.2.5`.
+
+### R6 — Push main and verify automatic deployments
+
+Prerequisite: R5 passes and the reviewed main commit remains unchanged. This
+push intentionally triggers Public CI and production landing-page/docs
+deployment because this merge changes those paths. Run:
+
+```bash
+cd /Users/ferenci84/Dev/Mine/ai-agent-platform-main
+git status --short --branch
+git push origin main
+gh run list -w public-ci.yml -b main -L 5 --json databaseId,headSha,status,conclusion
+gh run list -w deploy-static-sites.yml -b main -L 5 --json databaseId,headSha,status,conclusion
+```
+
+Watch each matching run with `gh run watch RUN_ID --interval 600 --exit-status`.
+Stop on failure and resolve it before publication. Record both run IDs and the
+pushed release SHA. Bring the release version back into `develop` at a safe
+point, preserving concurrent work, so it does not regress on a future merge.
+
+### R7 — Publish the CLI
+
+Prerequisite: R6 passes and `main` is clean and equals `origin/main`. In the main
+worktree with its Python environment active, run these separately and stop if
+any fails:
+
+```bash
+npm run release:cli:plan
+npm run release:cli:gate
+python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh --profile prod --push-tag
+gh run list -w release-crystal-lattice-cli.yml -L 5 --json databaseId,headSha,headBranch,status,conclusion
+```
+
+Select the run for tag `crystal-lattice-cli-v0.2.5` and the release source SHA,
+then run:
+
+```bash
+gh run watch RUN_ID --interval 600 --exit-status
+npm run release:cli:smoke -- --version 0.2.5
+```
+
+The release command creates and pushes `crystal-lattice-cli-v0.2.5`; watching
+separately keeps the requested ten-minute status interval. Watch the complete
+platform matrix before running download smoke. Do not recreate an existing tag.
+Record official release artifacts and the public installer/download smoke.
+No Darwin-only public release is introduced.
+
+### R8 — Upload to internal TestFlight
+
+Prerequisite: the reviewed pushed `main` source is unchanged. Prepare the embedded iOS runtime and CocoaPods before upload. Run from the
+main worktree with its prepared Python environment active:
+
+```bash
+npm run build:ios:embedded-providers:bundle
+npm run mobile:pod-install
+TESTFLIGHT_CHANGELOG="Provider login updates: Codex and Anthropic browser sign-in, Local provider authentication settings, provider auth controls, and ordinary requests." npm run mobile:ios:release:testflight
+```
+
+Keep iOS `0.10.0`; allow Fastlane to query Apple for the next unused build
+number. Do not disable the lane's verification. Upload internally only, wait for
+processing, install from TestFlight, and confirm launch, usable Local provider
+auth settings with the keyboard open, normal backend connection, and one login
+or authenticated request. Record safe version/build and human acceptance.
+Do not repeat the already completed exhaustive auth/web matrix. If preparation
+changes tracked release source, stop and review the new source before upload.
+
+### R9 — Build, accept, and publish desktop
+
+From the unchanged pushed main source, dispatch only the candidate:
+
+```bash
+MACOS_BUILD_NUMBER=5 npm run desktop:macos:release:candidate:start
+gh run list -w desktop-release.yml -b main -L 5 --json databaseId,headSha,status,conclusion
+```
+
+Select the matching build-only run, watch it with
+`gh run watch RUN_ID --interval 600 --exit-status`, then set that verified
+numeric ID explicitly:
+
+```bash
+export DESKTOP_CANDIDATE_RUN_ID=RUN_ID
+export DESKTOP_CANDIDATE_DIR="$(mktemp -d /tmp/crystal-lattice-desktop-candidate.XXXXXX)"
+gh run download "$DESKTOP_CANDIDATE_RUN_ID" -n crystal-lattice-desktop-candidate -D "$DESKTOP_CANDIDATE_DIR"
+python3 desktop/crystal-lattice-control-desktop-rn/scripts/verify_desktop_release_candidate.py "$DESKTOP_CANDIDATE_DIR" --commit "$(git rev-parse HEAD)"
+open "$DESKTOP_CANDIDATE_DIR/Crystal-Lattice-Desktop-v0.9.0-universal.dmg"
+```
+
+Install to `/Applications`; verify build `5`, signature, notarization, stapling,
+Gatekeeper, architectures, checksum, launch without Metro, normal connection,
+and one representative request. Record acceptance. Candidate artifacts expire
+after seven days; if unavailable, create and review a new candidate.
+
+After acceptance, publish that exact run's artifact:
+
+```bash
+npm run desktop:macos:release:publish:start
+```
+
+Select the new publication run from `gh run list -w desktop-release.yml -b main`,
+watch it with `--interval 600`, and record public DMG/checksum/metadata/CDN
+verification. Publication uses the existing artifact without rebuilding.
+
+### R10 — Preserve and clean up
+
+Prerequisite: published downloads and TestFlight are verified. Automatically
+reinspect candidate worktrees, unique tracked/untracked/ignored files, active
+sessions, local credentials, task evidence, safety stashes, generated artifacts,
+and any associated processes. Produce the exact deletion commands for review.
+Do not force-remove dirty worktrees or drop a stash on the strength of a merged
+branch alone.
+
+Candidates from the initial inspection are the Android browser-auth and
+provider-auth-notification worktrees, the old iOS bundle-fix worktree, the old
+CLI-update/migration worktree, the two login safety stashes, and obsolete
+provider-login release/smoke/generated artifacts. Preserve the unique untracked
+CLI-update/migration task in the current `tasks/` directory before removing its
+old worktree. Preserve unique notification task edits as appropriate evidence
+or a recoverable patch. Keep personal sessions/config/credentials and unrelated
+worktrees outside cleanup. Keep useful final release evidence.
+
+The user reviews and runs the final exact removal commands. Record each removed
+or preserved target, then close the release checklist only with its evidence.
 
 ### Implementation decisions and open questions
 
 - Decision: no new release worktree is created.
-- Decision: local iOS device installation precedes TestFlight upload.
+- Decision: prior local iOS/device and desktop acceptance is retained; new
+  packaged releases receive the compact R8/R9 smoke checks.
 - Decision: local TestFlight upload is used; GitHub Actions is not used for
   the iOS upload.
-- Decision: local macOS output is a signed/notarized installable review DMG.
+- Decision: macOS review uses the official signed/notarized candidate DMG.
 - Decision: local Darwin ARM64 CLI build/smoke is included, but local CLI
   publication is excluded.
 - Decision: public macOS publication uses the official GitHub candidate path,
   not local AWS credentials.
-- Decision: `develop` to `main` remains an explicit human approval gate.
-- Proposed for approval: use the recorded TestFlight text, CLI `0.2.5`, macOS
-  `0.9.0` build `5`, and the exact local iOS, installed-DMG, and TestFlight
-  smoke matrices above.
+- Decision: the approved local `main` preparation follows green develop CI;
+  the user controls the subsequent `main` push.
+- Decision: automatic execution includes pushing `develop` and merging its
+  verified commit into local `main`. The user runs all subsequent release
+  commands, including version bumps and the main push.
+- Decision: the `main` push intentionally triggers production landing-page and
+  documentation deployment in addition to Public CI.
+- Decision: descriptor-driven normal plugin installation, integration
+  classification, and explicit local integration execution in both CI workflows
+  and the CLI release gate are approved.
+- Decision: all run IDs must match the reviewed SHA; watches use ten-minute
+  intervals instead of frequent polling.
+- Approved: recorded TestFlight text, CLI `0.2.5`, iOS `0.10.0` with the next
+  unused build, macOS `0.9.0` build `5`, and the R8/R9 smoke checks.
+- No unresolved material design question remains. Concurrent changes or
+  version/source drift must be reported before changing the release scope.
 
 ### Documentation
 
@@ -223,15 +435,20 @@ publisher for this release.
 - [x] Build, verify, install, and smoke-test the local signed macOS DMG.
 - [x] Upload locally to internal TestFlight, wait for processing, install, and
   complete the compact device smoke test.
-- [ ] Commit the provider-auth UI/terminal follow-up and repeat the focused
-  TestFlight acceptance on the refreshed iOS candidate.
-- [ ] Present evidence and obtain explicit `develop` to `main` approval.
-- [ ] Merge, verify, and push `main`.
-- [ ] Select, commit, and push the CLI patch version.
-- [ ] Run CLI plan/gate plus local Darwin ARM64 build and archive smoke.
-- [ ] Trigger, monitor, and smoke-test the official cross-platform CLI release.
-- [ ] Trigger and review the official macOS build-only candidate.
-- [ ] Publish the reviewed macOS candidate and verify public downloads.
+- [x] R1 — Automatic: correct normal plugin installation, integration markers,
+  explicit CI/release execution, and clean-environment verification; commit.
+- [ ] R2 — Automatic: push `develop` and obtain green CI on the exact commit.
+- [ ] R3 — Automatic: merge verified develop into local `main` and prepare
+  release tools; leave versions and the main push to the user.
+- [x] R4 — Skipped by explicit user instruction: personal config remains
+  unchanged; Fast mode is not made the default.
+- [ ] R5 — Manual: bump CLI with the npm task, commit, build/install, and
+  smoke the local archive.
+- [ ] R6 — Manual: push `main`, verify CI and production sites/docs deployment.
+- [ ] R7 — Manual: release CLI and verify public installers/downloads.
+- [ ] R8 — Manual: upload TestFlight and confirm device smoke.
+- [ ] R9 — Manual: accept and publish the official macOS candidate.
+- [ ] R10 — Automatic inventory and manual cleanup of approved exact targets.
 - [ ] Record completion evidence, deviations, and any unresolved release
   blockers.
 
@@ -240,6 +457,13 @@ publisher for this release.
 - Branch preservation: inspect the merge graph and worktree diffs before and
   after each branch operation; website commits remain reachable and unrelated
   local files remain uncommitted.
+- CI: a clean environment passes core/application unit tests and explicitly
+  collects and passes all three Anthropic terminal integration tests with the
+  real plugin installed normally from its descriptor. No preinstalled auth
+  package or direct auth source path supplies it. Both workflows and the local
+  release gate retain that explicit integration invocation.
+- Personal config: no migration was applied. Existing OAuth/web-tool choices
+  remain intact and no Fast mode tier default was introduced.
 - iOS local verification: the signed app installs on the paired physical
   device and the user confirms the agreed production flows.
 - macOS local verification: the DMG signature, notarization, stapling,
@@ -266,6 +490,26 @@ publisher for this release.
   public release objects are not overwritten.
 
 ## Implementation Notes
+
+- 2026-12-11, R1: The user authorized automatic R1–R3, including pushing
+  develop and merging the verified commit into local main. All version bumps
+  and release operations remain manual from R5. R4 was explicitly skipped;
+  personal config was not changed and no Fast mode default was introduced.
+- 2026-12-11, R1: Auth lifecycle tests now use the descriptor-driven normal
+  path-plugin installer with a per-test cache. Removed direct auth source
+  injection, marked all three tests integration, and added their explicit
+  execution to Public CI, the CLI workflow, and the local release gate. Test
+  setup now installs the existing application dev extra for pexpect; it does
+  not install an auth plugin or SDK manually. The CLI subprocess timeout
+  accommodates normal plugin installation before the login prompt.
+- 2026-12-11, R1 evidence: A temporary clean clone and fresh Python environment
+  confirmed the auth package absent before loading. All three local auth
+  integration tests passed through real plugin installation (25.61 seconds).
+  Core unit tests: 657 passed, 1 expected failure, 27 deselected. Application
+  unit tests: 680 passed, 1 skipped, 128 deselected (including release-command
+  regression coverage). Workflow security validation, all workflow YAML,
+  release shell syntax, and focused Ruff checks passed. Concurrent bridge/UI
+  edits were excluded from this verification and are not part of this commit.
 
 - 2026-10-20: Execution began after explicit approval. The unrelated tracked
   edits to `AGENTS.md` and the provider-login task files were temporarily
