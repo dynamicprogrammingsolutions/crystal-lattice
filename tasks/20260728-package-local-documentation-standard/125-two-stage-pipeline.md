@@ -604,3 +604,10 @@ docs TGEVAL-023+; final report.
   (verified: gpt 2; other agents' same-agent caps still unverified —
   probe before raising). The stale one-live-root comments in
   runner.py are updated.
+- December 11 — the luna-6 max rerun (label `b2-gpt6max-r2`) is
+  COMPLETE under the current bundle: task-creation + planning 24/24
+  ok; from-plan tg04–tg06 36/36 ok (after retries of transient
+  OpenAI stream failures — read timeouts and incomplete chunked
+  reads, ~5 cases across two passes; no code or concurrency defects).
+  Run with the newly verified parallelism (gpt cap 2). The gpt max
+  cells now run at genuine max effort via the merged Codex catalog.
