@@ -326,3 +326,37 @@ Status: Draft
   term vs the codebase's established term — tests "describe behavior
   in the terms this codebase already uses" directly); or add
   sample-based leak-rate measurement.
+- December 10 (source-branch investigation, user-requested): the
+  CURRENT bundle contains NO wording-adoption rules — documentation.md
+  is placement/structure/current-behavior only; tasks-v7 is task-file
+  structure; nothing about request wording, names, or destinations.
+  The terminology branch (Sept 19-24) authored and promoted
+  ("Promote terminology guidance" b4cf2323, NEVER merged per task
+  rules) a full rule set — sections/documentation-guide.md "Write
+  pages readers can use" (66 lines): names from behavior not earlier
+  appearance ("gentler backoff" does not establish `gentle_retry`);
+  specs preserve approved behavior without copying task
+  grouping/ordering/progress terminology; existing wording is separate
+  scope (ask before cleanup); retain exact established terms; translate
+  per context; plus a context-by-context rule table (Task/Spec/
+  Requirements/Decisions/Code/DevDocs/UserDocs/Names). Our
+  editorial-b1 candidate is the approved compressed re-authoring of
+  the same ideas. Implication: the models' clean round-3 behavior is
+  their own generalization, not guidance. Their recorded evaluation
+  (destination_terminology_20260920_results.json) PROVED the
+  dimension discriminates when the leak probe is a TRANSFORMATION:
+  creating spec/requirements/decisions records from a terminology-
+  laden task failed "specification records use capability terms" 8/40
+  on current vs ~1/40 with comprehensive rules. Their test plan also
+  carries ideas our suite lacks: (1) prevention / remediation-with-
+  confirmation (Test 38: existing internal-looking wording must not be
+  silently removed without authority) / preservation (established
+  terms stay — guards over-correction) behavioral split; (2) semantic
+  (LLM+anchors) adoption judgment instead of needle-only detection;
+  (3) guidance-set comparison matrix (five wording families x
+  generic/comprehensive) with compiled-set verification; (4) repeats +
+  effort sentinels for leak rates. Proposed strengthening (pending
+  user direction): a from-task-to-records transformation scenario
+  mirroring their Test 30/31 (rich task-internal labels, multiple
+  destinations), a semantic adoption judgment (catches un planted
+  wording), and a preservation control.
