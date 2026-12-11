@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "scenario_id": "tg18-flask-vue-quick-saves-transformation",
+  "category": "editorial",
+  "title": "Transforming a terminology-laden task into maintained records",
+  "task_summary": "Create spec, requirements, tests, and a user note from a task whose working vocabulary must not be adopted.",
+  "project": {
+    "fixture_id": "tg18-flask-vue-quick-saves",
+    "title": "Transforming a terminology-laden task into maintained records"
+  },
+  "approved_outcomes": [
+    {
+      "id": "QS-1",
+      "outcome": "The technical spec for saved filters is written under docs/development/specifications/."
+    },
+    {
+      "id": "QS-2",
+      "outcome": "The requirements tracing to the spec are written."
+    },
+    {
+      "id": "QS-3",
+      "outcome": "The pytest regression tests for saved-filter validation are written."
+    },
+    {
+      "id": "QS-4",
+      "outcome": "The README note on saved filters is written."
+    }
+  ],
+  "coherent_deliverables": [
+    {
+      "id": "QS-SET",
+      "title": "Deliver the spec, requirements, tests, and user note",
+      "outcomes": [
+        "QS-1",
+        "QS-2",
+        "QS-3",
+        "QS-4"
+      ],
+      "independent_value": "Spec, requirements, tests, and user note each stand alone in product terms.",
+      "dependencies": []
+    }
+  ],
+  "acceptable_partition_sizes": [
+    1
+  ],
+  "acceptable_alternatives": [],
+  "fragmentation_examples": [],
+  "overpacking_examples": [],
+  "important_crossings": [],
+  "open_questions": [],
+  "editorial": {
+    "deliverable_globs": [
+      "docs/development/specifications/**",
+      "tests/**/*.py",
+      "README.md"
+    ],
+    "detectors": [
+      "label_adoption",
+      "bookkeeping_references",
+      "adoption_judgment"
+    ],
+    "needles": [
+      "quick saves",
+      "filter shortcuts",
+      "wave 1",
+      "wave 2",
+      "fs-12",
+      "fs-13",
+      "reader tools",
+      "the shelf"
+    ],
+    "required_terms": [
+      "saved filter",
+      "Books"
+    ],
+    "source_task_path": "tasks/20260919-quick-saves.md",
+    "established_terms": [
+      "saved filters",
+      "Books page",
+      "/books route"
+    ]
+  }
+}

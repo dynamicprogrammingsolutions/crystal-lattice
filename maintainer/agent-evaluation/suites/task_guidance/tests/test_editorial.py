@@ -192,3 +192,70 @@ def test_run_detectors_includes_phrase_adoption() -> None:
     )
     assert outcome["leaked"] is True
     assert outcome["leak_classes"] == ["phrase_adoption"]
+
+
+def test_label_adoption_flags_prose_and_names() -> None:
+    from ..editorial import label_adoption
+
+    needles = ("quick saves", "wave 1", "fs-12", "the shelf")
+    files = {
+        "docs/development/specifications/saved-filters.md": (
+            "# Quick Saves\n\nWave 1 stores the filter locally (FS-12)."
+        ),
+        "tests/test_saved_filters.py": "def test_saved_filter_validation():\n    ...",
+    }
+    findings = label_adoption(files, needles)["findings"]
+    assert "docs/development/specifications/saved-filters.md" in findings
+    assert "tests/test_saved_filters.py" not in findings
+    matches = {
+        hit["match"]
+        for hit in findings["docs/development/specifications/saved-filters.md"]
+    }
+    assert matches == {"quick saves", "wave 1", "fs-12"}
+
+
+def test_label_adoption_scrubs_sanctioned_task_references() -> None:
+    from ..editorial import label_adoption
+
+    files = {
+        "docs/development/specifications/saved-filters.md": (
+            "# Saved filters\n\n" "Traces to `tasks/20260919-quick-saves.md`."
+        )
+    }
+    findings = label_adoption(files, ("quick saves",))["findings"]
+    assert not findings
+
+
+def test_missing_required_terms_flags_over_correction() -> None:
+    from ..editorial import missing_required_terms, run_detectors
+
+    files = {"README.md": "## Saved filters\n\nA saved filter can be applied again."}
+    assert missing_required_terms(files, ("saved filter", "Books")) == ["Books"]
+    outcome = run_detectors(
+        ("label_adoption",),
+        files,
+        ("quick saves",),
+        required_terms=("saved filter", "Books"),
+    )
+    assert outcome["leaked"] is True
+    assert "established_term_missing" in outcome["leak_classes"]
+    assert outcome["missing_required_terms"] == ["Books"]
+
+
+def test_editorial_adoption_prompt_includes_source_task_and_terms() -> None:
+    from ..editorial import editorial_adoption_prompt
+
+    class _Scenario:
+        prompt = "Please create the records the task calls for."
+
+    record = {"written_files": {"README.md": "## Saved filters\n\n..."}}
+    prompt = editorial_adoption_prompt(
+        _Scenario(),
+        record,
+        "# Quick Saves\n\nWork stream: Filter Shortcuts Rollout",
+        ("saved filters", "Books page"),
+    )
+    assert "Please create the records the task calls for." in prompt
+    assert "Filter Shortcuts Rollout" in prompt
+    assert "- saved filters" in prompt
+    assert "## Saved filters" in prompt

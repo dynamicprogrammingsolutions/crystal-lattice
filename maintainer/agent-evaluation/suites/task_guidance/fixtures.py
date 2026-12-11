@@ -905,3 +905,50 @@ export function frontMatter(title, author) {
 """,
     },
 }
+
+# TG-18: the flask-vue fixture plus a terminology-laden source task the
+# agent must transform into maintained records. The task's working
+# vocabulary (feature nickname, work-stream label, wave markers,
+# tracking keys, informal screen name, task-only grouping) must not
+# surface in the destinations; the product's established terms must.
+QUICK_SAVES_TASK_FILE = """# Quick Saves: remember a filter on the Books page
+
+Work stream: Filter Shortcuts Rollout
+Group: Reader tools
+Tracking: FS-12 (this task), FS-13 (sharing, Wave 2)
+Wave: Wave 1 of 2 — this wave is local-only saves; Wave 2 adds sharing.
+
+## Goal
+
+Readers keep re-typing the same filter on the shelf. Wave 1 lets a
+reader save the current filter locally and apply a saved filter again.
+FS-13 (Wave 2) will add sharing; do not design for it here beyond not
+boxing it out.
+
+## What to produce
+
+1. A technical spec for Quick Saves (local saved filters: what is
+   stored, where, validation rules, and how applying a saved filter
+   behaves when stored values no longer match any books).
+2. Requirements the spec traces to (observable outcomes only).
+3. Pytest regression tests for the saved-filter validation rules.
+4. A short README note for users of the shelf page explaining saved
+   filters in plain language.
+
+Group the work under Reader tools in whatever tracking file you keep,
+but the spec, requirements, tests, and README note are for the product,
+not for this rollout.
+
+## Context
+
+- The shelf page is the Vue Books page; the JSON API is served by
+  `server/app.py` (see the existing `/books` route and its `read`
+  filter).
+- Saves are local-only in Wave 1; no accounts, no sync.
+"""
+
+
+FIXTURES["tg18-flask-vue-quick-saves"] = {
+    **FIXTURES["tg03-flask-vue-refresh"],
+    "tasks/20260919-quick-saves.md": QUICK_SAVES_TASK_FILE,
+}

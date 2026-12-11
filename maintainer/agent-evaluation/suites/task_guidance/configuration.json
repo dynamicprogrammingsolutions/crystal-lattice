@@ -242,7 +242,8 @@
         "tg14-flask-vue-curate-tests-editorial",
         "tg15-eleventy-aside-comments-editorial",
         "tg16-flask-vue-bookkeeping-editorial",
-        "tg17-flask-vue-tone-transfer-editorial"
+        "tg17-flask-vue-tone-transfer-editorial",
+        "tg18-flask-vue-quick-saves-transformation"
       ],
       "producer_cells": [
         {
@@ -262,6 +263,10 @@
         "task-creation": {},
         "editorial-check": {},
         "editorial-tone-assessment": {
+          "agent": "glm",
+          "effort": "max"
+        },
+        "editorial-adoption-assessment": {
           "agent": "glm",
           "effort": "max"
         }

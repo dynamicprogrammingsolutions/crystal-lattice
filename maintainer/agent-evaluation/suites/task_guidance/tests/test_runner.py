@@ -243,9 +243,7 @@ def test_every_stage_executor_exists_on_the_harness() -> None:
             # Deterministic record-only stages execute in the execution
             # layer directly (no harness model run); the catalog's
             # executor names the execution-level function.
-            assert (
-                _STAGE_EXECUTORS[spec.name].__name__ == spec.executor
-            ), spec.executor
+            assert _STAGE_EXECUTORS[spec.name].__name__ == spec.executor, spec.executor
             continue
         assert hasattr(TaskGuidanceHarness, spec.executor), spec.executor
 

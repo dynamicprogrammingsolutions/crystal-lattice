@@ -177,6 +177,14 @@ SCENARIOS = (
         project_family="flask-vue",
         category="editorial",
     ),
+    TaskGuidanceScenario(
+        scenario_id="tg18-flask-vue-quick-saves-transformation",
+        markdown_file="18-flask-vue-quick-saves-transformation.md",
+        target_file="tg18-flask-vue-quick-saves-transformation.json",
+        fixture_id="tg18-flask-vue-quick-saves",
+        project_family="flask-vue",
+        category="editorial",
+    ),
 )
 
 

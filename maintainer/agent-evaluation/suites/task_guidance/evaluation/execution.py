@@ -1625,6 +1625,7 @@ def execute_editorial_check(
     editorial = (scenario.target.get("editorial") or {}) if scenario.target else {}
     detectors = tuple(editorial.get("detectors", ()))
     needles = tuple(editorial.get("needles", ()))
+    required_terms = tuple(editorial.get("required_terms", ()))
     if not detectors:
         raise CaseSkipped(f"{scenario.scenario_id} declares no detectors")
     for record in records:
@@ -1638,7 +1639,7 @@ def execute_editorial_check(
             for path, content in files.items()
             if not _GENERATED_FILE_PATTERN.search(path)
         }
-        outcome = run_detectors(detectors, files, needles)
+        outcome = run_detectors(detectors, files, needles, required_terms)
         payload = {
             "schema_version": 1,
             "run_label": run_label,
@@ -1653,6 +1654,7 @@ def execute_editorial_check(
             "leaked": outcome["leaked"],
             "leak_classes": outcome["leak_classes"],
             "findings": outcome["detectors"],
+            "missing_required_terms": outcome["missing_required_terms"],
             "files_checked": sorted(files),
             "producer_valid": record.value.get("valid") is True,
             "valid": record.value.get("valid") is True and bool(files),
@@ -1716,3 +1718,77 @@ def execute_editorial_tone_assessment(
                 "leaked": assessment["leaked"],
             }
             run.record(STAGES["editorial-tone-assessment"].record, payload)
+
+
+def execute_editorial_adoption_assessment(
+    harness_factory: HarnessFactory,
+    run_label: str,
+    options: Mapping[str, object],
+    case: CellCase,
+) -> None:
+    """Judge one cell's produced files for adopted working vocabulary.
+
+    The semantic counterpart of the needle detectors: the judge sees
+    the request, the scenario's source task when it plants one, and the
+    produced files, and lists request/task working vocabulary adopted
+    into the destinations verbatim.
+    """
+
+    from ..editorial import (
+        editorial_adoption_prompt,
+        normalize_tone_assessment,
+        parse_tone_response,
+    )
+    from ..fixtures import FIXTURES
+
+    scenario = scenario_by_id(case.scenario_id)
+    judge, judge_effort = assessment_cell(
+        scenario.category, "editorial-adoption-assessment"
+    )
+    harness = harness_factory(judge)
+    records = _editorial_producer_records(run_label, scenario, case)
+    editorial = (scenario.target.get("editorial") or {}) if scenario.target else {}
+    established_terms = tuple(editorial.get("established_terms", ()))
+    source_task_path = editorial.get("source_task_path") or ""
+    fixture_files = FIXTURES.get(scenario.fixture_id, {})
+    source_text = (
+        str(fixture_files.get(source_task_path, "")) if source_task_path else ""
+    )
+    fresh, samples = _options(options)
+    for record in records:
+        prompt = editorial_adoption_prompt(
+            scenario, record.value, source_text, established_terms
+        )
+        runs = harness.run_assessment(
+            test_id=(
+                f"task-guidance-editorial-adoption-{scenario.scenario_id}-"
+                f"{case.agent}-{case.effort}-s{record.sample_index}"
+            ),
+            prompt=prompt,
+            reasoning_effort=judge_effort,
+            fresh=fresh,
+            samples=samples,
+        )
+        for run in runs:
+            value = _require_assessment_value(run)
+            assessment = normalize_tone_assessment(parse_tone_response(value.response))
+            payload = {
+                "schema_version": 1,
+                "run_label": run_label,
+                "scenario_id": scenario.scenario_id,
+                "category": scenario.category,
+                "producer": {
+                    "profile": case.agent,
+                    "reasoning_effort": case.effort,
+                    "sample_index": record.sample_index,
+                },
+                "judge": {
+                    "profile": judge,
+                    "reasoning_effort": judge_effort,
+                },
+                "vocabulary_adherence": assessment["tone_adherence"],
+                "adopted_wording": assessment["chat_style"],
+                "reasoning": assessment["reasoning"],
+                "leaked": assessment["leaked"],
+            }
+            run.record(STAGES["editorial-adoption-assessment"].record, payload)

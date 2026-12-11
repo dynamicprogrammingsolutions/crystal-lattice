@@ -249,6 +249,15 @@ def _expected_editorial_checks() -> set[str]:
     }
 
 
+def _expected_editorial_adoptions() -> set[str]:
+    from .evaluation.matrix import editorial_adoption_cases
+
+    return {
+        f"{case.scenario_id}:{case.agent}:{case.effort}"
+        for case in editorial_adoption_cases()
+    }
+
+
 def _expected_editorial_tones() -> set[str]:
     from .evaluation.matrix import editorial_tone_cases
 
@@ -352,6 +361,11 @@ _FREEZE_EXPORTS: tuple[_FreezeExport, ...] = (
         "editorial-tone-assessment",
         identity=_editorial_cell_identity,
         expected=_expected_editorial_tones,
+    ),
+    _FreezeExport(
+        "editorial-adoption-assessment",
+        identity=_editorial_cell_identity,
+        expected=_expected_editorial_adoptions,
     ),
 )
 

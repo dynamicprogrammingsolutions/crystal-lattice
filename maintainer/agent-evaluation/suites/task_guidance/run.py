@@ -40,6 +40,7 @@ from .configuration import AGENTS, selected_artifact_root, selected_bundle
 from .evaluation import execution
 from .evaluation.matrix import (
     editorial_check_cases,
+    editorial_adoption_cases,
     editorial_tone_cases,
     task_quality_assessment_cases,
     reference_creation_cases,
@@ -82,6 +83,7 @@ STAGE_GROUPS: tuple[tuple[str, ...], ...] = (
         "file-fidelity-assessment",
         "file-readability-assessment",
         "editorial-tone-assessment",
+        "editorial-adoption-assessment",
     ),
 )
 ALL_STAGES: tuple[str, ...] = tuple(stage for group in STAGE_GROUPS for stage in group)
@@ -103,6 +105,7 @@ _STAGE_EXECUTORS = {
     "file-readability-assessment": execution.execute_file_readability_assessment,
     "editorial-check": execution.execute_editorial_check,
     "editorial-tone-assessment": execution.execute_editorial_tone_assessment,
+    "editorial-adoption-assessment": execution.execute_editorial_adoption_assessment,
 }
 
 _STAGE_CASES = {
@@ -122,6 +125,7 @@ _STAGE_CASES = {
     "file-readability-assessment": file_readability_cases,
     "editorial-check": editorial_check_cases,
     "editorial-tone-assessment": editorial_tone_cases,
+    "editorial-adoption-assessment": editorial_adoption_cases,
 }
 
 

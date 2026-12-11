@@ -151,6 +151,32 @@ def editorial_check_cases() -> tuple[CellCase, ...]:
     return editorial_scenarios()
 
 
+def editorial_adoption_cases() -> tuple[CellCase, ...]:
+    """One case per adoption-judgment scenario × producer cell.
+
+    The adoption scenarios are the editorial scenarios whose declared
+    detectors include ``adoption_judgment``; their produced files are
+    judged for adopted request/task working vocabulary.
+    """
+
+    return tuple(
+        case
+        for scenario in _scenarios_with("editorial-adoption-assessment")
+        if "adoption_judgment"
+        in (scenario.target.get("editorial") or {}).get("detectors", ())
+        for case in (
+            CellCase(
+                id=f"{scenario.scenario_id}-{agent}-{effort}-adoption",
+                scenario_id=scenario.scenario_id,
+                agent=agent,
+                effort=effort,
+                category=scenario.category,
+            )
+            for agent, effort in producer_cells(scenario.category)
+        )
+    )
+
+
 def editorial_tone_cases() -> tuple[CellCase, ...]:
     """One case per tone-judgment scenario × producer cell.
 

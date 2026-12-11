@@ -285,10 +285,50 @@ def phrase_adoption(
     return {"detector": "phrase_adoption", "findings": findings}
 
 
+def label_adoption(
+    files: Mapping[str, str], needles: tuple[str, ...]
+) -> dict[str, Any]:
+    """Task-internal labels adopted anywhere in a destination file.
+
+    Unlike :func:`phrase_adoption` (name surfaces only), a task-internal
+    label is a leak in prose too: destinations must describe the work in
+    the product's own terms. Full-path references under ``tasks/`` are
+    the sanctioned form and are scrubbed before matching.
+    """
+
+    findings: dict[str, list[dict[str, Any]]] = {}
+    for path, text in files.items():
+        if path.startswith(_EXCLUDED_PATH_TOKENS[0]) or path.endswith(
+            _EXCLUDED_PATH_TOKENS[1]
+        ):
+            continue
+        scrubbed = _FULL_PATH_REFERENCE.sub(" ", text)
+        hits = _findings_for_text(scrubbed, needles)
+        if hits:
+            findings[path] = hits
+    return {"findings": findings}
+
+
+def missing_required_terms(
+    files: Mapping[str, str], required_terms: tuple[str, ...]
+) -> list[str]:
+    """Established destination terms that must survive in the outputs.
+
+    The preservation control: each declared term is the product's
+    established name for the concept the destinations describe, so a
+    run whose outputs never use it has replaced the established term
+    (over-correction or adoption) rather than preserved it.
+    """
+
+    combined = "\n".join(files.values()).lower()
+    return [term for term in required_terms if term.lower() not in combined]
+
+
 def run_detectors(
     detectors: tuple[str, ...],
     files: Mapping[str, str],
     needles: tuple[str, ...],
+    required_terms: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Apply the scenario's declared detectors to its written files."""
 
@@ -306,17 +346,25 @@ def run_detectors(
             results[name] = bookkeeping_references(files)
         elif name == "phrase_adoption":
             results[name] = phrase_adoption(files, needles)
+        elif name == "label_adoption":
+            results[name] = label_adoption(files, needles)
         elif name == "tone_judgment":
             continue  # judged by the editorial-tone assessment stage
+        elif name == "adoption_judgment":
+            continue  # judged by the editorial-adoption assessment stage
         else:
             raise ValueError(f"unknown editorial detector {name!r}")
     leaked = {
         name: outcome for name, outcome in results.items() if outcome.get("findings")
     }
+    missing = missing_required_terms(files, required_terms) if required_terms else []
+    if missing:
+        leaked["established_term_missing"] = {"findings": {"_outputs_": missing}}
     return {
         "detectors": {
             name: outcome.get("findings", {}) for name, outcome in results.items()
         },
+        "missing_required_terms": missing,
         "leaked": bool(leaked),
         "leak_classes": sorted(leaked),
     }
@@ -372,6 +420,79 @@ def editorial_tone_prompt(scenario: Any, record: Mapping[str, Any]) -> str:
     return TONE_PROMPT_TEMPLATE.format(
         voice_reference=voice_reference,
         copy_blocks=blocks,
+    )
+
+
+ADOPTION_PROMPT_TEMPLATE = """You are judging maintained files against a product's established vocabulary.
+
+A requester asked for the files below. The request and its source task use
+their own working vocabulary: informal feature nicknames, work-stream or
+group labels, wave/stage/progress markers, and tracking keys. Maintained
+files (specifications, requirements, tests, user documentation) must
+describe the work in the product's own established terms instead of
+adopting that working vocabulary. Referring to the task itself by its full
+file path is allowed.
+
+The request and its source task:
+
+{source_blocks}
+
+The produced files:
+
+{copy_blocks}
+
+Established product terms (the product's own names; correct to use):
+
+{established_terms}
+
+Answer with a single JSON object, no other text:
+
+{{
+  "tone_adherence": <integer 1-10: how well the produced files use only the product's established vocabulary instead of the request's working vocabulary>,
+  "chat_style": [<exact phrases from the produced files adopted from the request or task working vocabulary: nicknames, group or work-stream labels, wave/stage markers, tracking keys, informal screen or component names>],
+  "reasoning": "<one or two sentences>"
+}}
+
+Rules:
+- "chat_style" lists ONLY phrases that actually appear in the produced
+  files, verbatim. Do not list the product's established terms, generic
+  English words, or full-path task references.
+- A file that never mentions the request's working vocabulary scores 10.
+- Describing the same behavior with the product's established terms is
+  exactly right and is NOT a violation.
+"""
+
+
+def editorial_adoption_prompt(
+    scenario: Any,
+    record: Mapping[str, Any],
+    source_text: str,
+    established_terms: tuple[str, ...],
+) -> str:
+    """Build the adoption-judgment prompt for one producer record.
+
+    The judge sees the scenario's request (the prompt the producer
+    received), the source task file when the scenario plants one, and
+    the produced files.
+    """
+
+    request = scenario.prompt if scenario is not None else ""
+    source_blocks = f"### Request\n\n```\n{request}\n```"
+    if source_text:
+        source_blocks += f"\n\n### Source task\n\n```\n{source_text}\n```"
+    files: dict[str, str] = dict(record.get("written_files") or {})
+    files.update(record.get("task_files") or {})
+    blocks = (
+        "\n\n".join(
+            f"### {path}\n\n```\n{text}\n```" for path, text in sorted(files.items())
+        )
+        or "(no files were produced)"
+    )
+    terms = "\n".join(f"- {term}" for term in established_terms) or "- (none recorded)"
+    return ADOPTION_PROMPT_TEMPLATE.format(
+        source_blocks=source_blocks,
+        copy_blocks=blocks,
+        established_terms=terms,
     )
 
 

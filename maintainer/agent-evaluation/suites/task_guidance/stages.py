@@ -409,4 +409,26 @@ STAGES: dict[str, StageSpec] = {
             judgment_only=True,
         ),
     ),
+    "editorial-adoption-assessment": StageSpec(
+        name="editorial-adoption-assessment",
+        # A minimal stub workspace; the judged material (the request,
+        # the scenario's source task, the produced files, and the
+        # established product terms) arrives embedded in the user
+        # message; fresh session, run by the stage's declared agent.
+        workspace="assessment-stub",
+        parent=None,
+        runs_per="adoption scenario × producer cell (the stage's declared agent)",
+        config=("agent", "effort"),
+        executor="run_assessment",
+        record="task-guidance-editorial-adoption.json",
+        export=ExportSpec(
+            group="editorial_adoption",
+            status_key="editorial_adoptions",
+            title="Editorial vocabulary-adoption judgments",
+            scope="cell",
+            validity=False,
+            package_dir=None,
+            judgment_only=True,
+        ),
+    ),
 }
