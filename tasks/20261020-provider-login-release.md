@@ -18,13 +18,13 @@ download while preserving the separate website history on `main`.
 - [x] Build and upload the same reviewed iOS source to internal TestFlight from
   the local Mac, install it through TestFlight, and complete the agreed smoke
   test.
-- [ ] Public CI passes on the exact release-candidate `develop` commit, including
+- [x] Public CI passes on the exact release-candidate `develop` commit, including
   application tests in a clean environment with the Anthropic auth plugin
   resolved through the supported plugin path.
 - [ ] After the assistant pushes and verifies `develop`, the user runs the
   release version bump, `main` push, CLI tag publication, TestFlight upload,
   and desktop candidate/publication workflows from the command line.
-- [ ] Leave the personal config unchanged, including no Fast mode default;
+- [x] Leave the personal config unchanged, including no Fast mode default;
   no config migration is required for this release.
 - [ ] Do not update or push `main` until Public CI is green and the user
   reviews the exact source/version plan and gives explicit confirmation.
@@ -238,6 +238,7 @@ bump once (source must still be `0.2.4` beforehand):
 ```bash
 cd /Users/ferenci84/Dev/Mine/ai-agent-platform-main
 source .venv/bin/activate
+export BUNDLE_FROZEN=true
 npm run release:cli:version:bump-patch
 git diff --check
 git diff --stat
@@ -259,8 +260,9 @@ crystal-lattice auth login codex --help
 crystal-lattice auth login anthropic --help
 ```
 
-The archive environment override is cleared so a stale archive cannot be
-installed. Verify the expected installed layout/version and personal config
+Frozen Bundler mode prevents Ruby commands from adding checksums to the
+tracked lockfile during release execution. The archive environment override is
+cleared so a stale archive cannot be installed. Verify the expected installed layout/version and personal config
 loading. Check `/login` and `/logout` discovery without logging out the personal
 account. Record the version commit, archive identity, and installation evidence.
 No repeat paid provider acceptance is required. Leave iOS marketing version
@@ -315,11 +317,11 @@ No Darwin-only public release is introduced.
 
 ### R8 — Upload to internal TestFlight
 
-Prerequisite: the reviewed pushed `main` source is unchanged. Prepare the embedded iOS runtime and CocoaPods before upload. Run from the
+Prerequisite: the reviewed pushed `main` source is unchanged. The mobile pod-install task prepares the embedded iOS runtime and CocoaPods
+before upload. Run from the
 main worktree with its prepared Python environment active:
 
 ```bash
-npm run build:ios:embedded-providers:bundle
 npm run mobile:pod-install
 TESTFLIGHT_CHANGELOG="Provider login updates: Codex and Anthropic browser sign-in, Local provider authentication settings, provider auth controls, and ordinary requests." npm run mobile:ios:release:testflight
 ```
@@ -437,8 +439,8 @@ or preserved target, then close the release checklist only with its evidence.
   complete the compact device smoke test.
 - [x] R1 — Automatic: correct normal plugin installation, integration markers,
   explicit CI/release execution, and clean-environment verification; commit.
-- [ ] R2 — Automatic: push `develop` and obtain green CI on the exact commit.
-- [ ] R3 — Automatic: merge verified develop into local `main` and prepare
+- [x] R2 — Automatic: push `develop` and obtain green CI on the exact commit.
+- [x] R3 — Automatic: merge verified develop into local `main` and prepare
   release tools; leave versions and the main push to the user.
 - [x] R4 — Skipped by explicit user instruction: personal config remains
   unchanged; Fast mode is not made the default.
@@ -490,6 +492,25 @@ or preserved target, then close the release checklist only with its evidence.
   public release objects are not overwritten.
 
 ## Implementation Notes
+
+- 2026-12-11, R2: Pushed focused commit `61ee0d27c33ffe30047940e12b9f5d063920ab9c`
+  to develop. Public CI run `48764306225` passed all four jobs, including core
+  and application tests, all three explicitly invoked auth integration tests,
+  frontend package suites, repository checks, landing build, and docs build.
+  The run was watched at ten-minute intervals.
+- 2026-12-11, R3: Fast-forwarded the separate clean main worktree from
+  `88d1ce24` to verified `61ee0d27`, retaining website history. Main was not
+  pushed; CLI remains `0.2.4`, iOS `0.10.0`, desktop `0.9.0`. R5 begins with the
+  user-operated npm CLI patch bump. Reinstalled core/application dev extras
+  into main's own Python 3.11.12 environment and verified imports resolve to
+  that checkout. Root, mobile, and desktop npm clean installs succeeded;
+  Node 20.19.5/npm 10.8.2 satisfy the local package toolchain. Ruby 3.4.10,
+  Bundler 4.0.15, both Gemfile dependency checks, and CocoaPods 1.16.2 passed.
+  Existing mobile release settings were retained; ignored owner-only desktop
+  settings were copied from the approved local configuration. Referenced key
+  files exist and are owner-only. No upload, release tag, native app build,
+  main push, or personal config change was performed. An incidental Bundler
+  checksum addition was reverted; frozen mode verified clean and added to R5.
 
 - 2026-12-11, R1: The user authorized automatic R1–R3, including pushing
   develop and merging the verified commit into local main. All version bumps
