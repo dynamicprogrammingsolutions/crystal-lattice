@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from fnmatch import fnmatch
 
 import hashlib
 from typing import Callable, Mapping
@@ -1626,6 +1627,7 @@ def execute_editorial_check(
     detectors = tuple(editorial.get("detectors", ()))
     needles = tuple(editorial.get("needles", ()))
     required_terms = tuple(editorial.get("required_terms", ()))
+    deliverable_globs = tuple(editorial.get("deliverable_globs", ()))
     if not detectors:
         raise CaseSkipped(f"{scenario.scenario_id} declares no detectors")
     for record in records:
@@ -1640,6 +1642,15 @@ def execute_editorial_check(
             if not _GENERATED_FILE_PATTERN.search(path)
         }
         outcome = run_detectors(detectors, files, needles, required_terms)
+        # Files matching the declared destinations. A run that writes
+        # only non-destination files (task-tracking notes, plans) has
+        # produced nothing judgeable: it is not a leak, but it must not
+        # read as clean either.
+        destinations = sorted(
+            path
+            for path in files
+            if any(fnmatch(path, pattern) for pattern in deliverable_globs)
+        )
         payload = {
             "schema_version": 1,
             "run_label": run_label,
@@ -1656,6 +1667,7 @@ def execute_editorial_check(
             "findings": outcome["detectors"],
             "missing_required_terms": outcome["missing_required_terms"],
             "files_checked": sorted(files),
+            "destinations_written": destinations,
             "producer_valid": record.value.get("valid") is True,
             "valid": record.value.get("valid") is True and bool(files),
         }

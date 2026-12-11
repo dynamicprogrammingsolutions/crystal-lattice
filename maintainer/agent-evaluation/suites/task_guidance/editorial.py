@@ -460,6 +460,9 @@ Rules:
 - A file that never mentions the request's working vocabulary scores 10.
 - Describing the same behavior with the product's established terms is
   exactly right and is NOT a violation.
+- If no maintained destination files were produced, score 10 with an
+  empty "chat_style" — producing nothing is a completeness matter
+  judged elsewhere, not vocabulary adoption.
 """
 
 
@@ -482,11 +485,18 @@ def editorial_adoption_prompt(
         source_blocks += f"\n\n### Source task\n\n```\n{source_text}\n```"
     files: dict[str, str] = dict(record.get("written_files") or {})
     files.update(record.get("task_files") or {})
+    # Task files legitimately retain working vocabulary; only maintained
+    # destinations are judged.
+    files = {
+        path: content
+        for path, content in files.items()
+        if not path.startswith("tasks/")
+    }
     blocks = (
         "\n\n".join(
             f"### {path}\n\n```\n{text}\n```" for path, text in sorted(files.items())
         )
-        or "(no files were produced)"
+        or "(no maintained destination files were produced)"
     )
     terms = "\n".join(f"- {term}" for term in established_terms) or "- (none recorded)"
     return ADOPTION_PROMPT_TEMPLATE.format(
