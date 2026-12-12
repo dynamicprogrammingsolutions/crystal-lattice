@@ -2,8 +2,8 @@
 
 Create the shared DOM UI package and the Web shell, run the reference apps'
 core loop against a real server through the existing shared SDK, and write
-the first version of the portable UI specification from what the reference
-implementations do.
+the first version of the portable UI specification and of the web-based UI's
+own specification from what the reference implementations do.
 
 ## Requirements checklist
 
@@ -21,8 +21,12 @@ implementations do.
   cross-package specification location and describes surfaces and navigation,
   the connection model by reference, message rendering, transcript and
   composer behavior, theme tokens, the per-host platform capability matrix,
-  test identifiers, and numbered requirements with separate implementation,
-  verification, and documentation states.
+  and test identifiers, as numbered portable requirements that carry no
+  completion state.
+- [ ] The web-based UI has its own package specification that records how
+  each portable requirement applies to it, its technical details, and its
+  platform-specific requirements, with separate implementation, verification,
+  and documentation states.
 - [ ] New behavior is covered by component tests and by at least one
   real-backend integration test that renders the production UI over the
   public HTTP API with the production transport and backend.
@@ -59,10 +63,19 @@ Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
   the shared package's sources from the consuming shell.
 - **Fact:** `chat-transcript-navigation` and
   `frontend-connection-lifecycle` already specify transcript behavior and the
-  connection model. The UI specification links to them.
+  connection model. The portable specification links to them.
+- **Decision:** Several frontends may implement the portable specification, so
+  its requirements carry no completion state. Completion is tracked in the
+  web-based UI's own package specification, which references the portable
+  requirement IDs.
+- **Fact:** A package specification that refines a cross-package specification
+  lives at `<package>/docs/development/specifications/<capability>/` and must
+  link the broader specification without silently weakening it
+  (`docs/development/crystal-lattice-documentation.md`).
 - **Constraint:** Creating a new cross-package specification requires explicit
   approval of its scope, location, and file set
-  (`docs/development/documentation.md`). Approving this plan is that approval.
+  (`docs/development/documentation.md`). Approving this plan is that approval
+  for both specifications.
 - **Constraint:** The working tree is on `develop` with unrelated uncommitted
   changes. Do not stage, revert, or reformat them.
 
@@ -82,8 +95,8 @@ Status: Draft
   - `src/theme/`: CSS custom properties for the color roles and typography
     scale of the shared `Theme` interface, a light default, and a React hook
     that exposes resolved values. The role names mirror the React Native
-    `Theme` without importing that package; the specification is the record
-    that keeps the two aligned.
+    `Theme` without importing that package; the portable specification is the
+    record that keeps the two aligned.
   - `src/platform/`: the `PlatformAdapters` interface (key-value store, open
     an external URL, optional capabilities declared unavailable by default)
     and the default web implementation backed by IndexedDB with a
@@ -126,6 +139,17 @@ bottom, that follows the bottom while streaming only when the user is already
 at the bottom. The fuller contract stays owned by
 `chat-transcript-navigation`.
 
+**Specifications.** The portable specification states what any Crystal
+Lattice UI must do and is written from the reference implementations. Its
+requirements carry no completion state because several frontends may
+implement it. The web-based UI's own specification sits with the shared
+package: it maps each portable requirement to how this UI applies it, records
+the UI's technical details and its Web, Electron, and VS Code
+platform-specific requirements, and is the only one of the two that carries
+completion state. Later subtasks (020, 030, 040, 050) add behavior to the
+portable specification and application, platform requirements, and state to
+the UI's own specification.
+
 **Tests.** Component tests use Vitest with jsdom and Testing Library. The
 real-backend integration test starts a real server with the shared harness,
 renders `CrystalLatticeApp` over `FetchTransport` and `RestAgentBackend`, and
@@ -148,7 +172,8 @@ convention.
 - [ ] Implement the Web shell entry and its scripts (dev, build, preview,
   test, typecheck, lint).
 - [ ] Add component tests and the real-backend integration test.
-- [ ] Write specification version 1 and link it from the development index.
+- [ ] Write the portable specification and the UI's own specification, and
+  link the portable one from the development index.
 - [ ] Write the package README and agent guidance, and add the root
   README and agent-guide pointers and root scripts.
 
@@ -167,18 +192,31 @@ convention.
   is the starting look.
 - **Names (confirm):** `packages/frontend-web-ui` /
   `@crystal-lattice/frontend-web-ui` and `web/crystal-lattice-web`.
-- **Specification capability name (confirm):** `frontend-ui`, giving
-  `docs/development/specifications/frontend-ui/`.
+- **Specification locations (confirm):** capability name `frontend-ui`, giving
+  `docs/development/specifications/frontend-ui/` for the portable
+  specification and
+  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/` for
+  the UI's own specification.
+- **Platform-specific requirements (confirm):** one UI specification with a
+  section per shell (Web, Electron, VS Code). A shell that grows apart can get
+  its own package specification later.
 
 ### Documentation
 
-- New: `docs/development/specifications/frontend-ui/index.md` (purpose,
-  status, ownership, scope, relationship to other specifications, the
-  behavior sections listed in the requirements) and
+- New, portable specification:
+  `docs/development/specifications/frontend-ui/index.md` (purpose, status,
+  ownership, scope, relationship to other specifications, and the behavior
+  sections listed in the requirements) and
   `docs/development/specifications/frontend-ui/requirements.md` (`FUI-###`
-  rows with implementation, verification, documentation, and primary
-  evidence).
-- Updated: `docs/development/index.md` lists the new specification.
+  portable requirement statements only, with no implementation, verification,
+  or documentation state).
+- Updated: `docs/development/index.md` lists the new portable specification.
+- New, the UI's own specification:
+  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/index.md`
+  (how each portable requirement applies to this UI, technical details, and
+  platform-specific behavior per shell) and its `requirements.md` (`WUI-###`
+  rows that reference the portable `FUI-###` IDs they apply and carry
+  implementation, verification, documentation, and primary evidence).
 - New: `packages/frontend-web-ui/README.md` and
   `packages/frontend-web-ui/AGENTS.md`; `web/crystal-lattice-web/README.md`.
 - Updated: root `README.md` architecture overview and root `AGENTS.md` gain
@@ -192,7 +230,8 @@ convention.
 - [ ] Core loop views, message renderers, and composer implemented
 - [ ] Web shell entry and scripts in place
 - [ ] Component tests and real-backend integration test passing
-- [ ] Specification version 1 written and linked
+- [ ] Portable specification and the UI's own specification written and
+  linked
 - [ ] README and agent guidance written
 
 ### Requirement verification
@@ -202,7 +241,8 @@ convention.
 | Shared DOM UI package on the approved stack | Typecheck and lint pass; `vite build` of the Web shell succeeds; inspection shows component sources on Base UI primitives in the package |
 | Web shell completes the core loop on the production SDK path | Real-backend integration test: production `CrystalLatticeApp` over `FetchTransport` and `RestAgentBackend` against a server started by the shared harness; asserts session created and listed, sent request, streamed assistant content rendered, tool result rendered collapsed |
 | Platform capabilities injected | Component tests render the shell with a test adapter; integration test runs on the web adapter; inspection shows no host-global access at package top level |
-| Specification version 1 | Human review of the two specification files; link from `docs/development/index.md` resolves |
+| Portable specification without completion state | Human review of the two portable files; the portable requirements contain no state columns or progress notes; link from `docs/development/index.md` resolves |
+| The UI's own specification with completion state | Human review of the two UI files: every portable requirement this UI applies is referenced from a `WUI-###` row that carries implementation, verification, and documentation states |
 | Component and real-backend coverage | Component test run and the integration test run exit successfully |
 | README and agent guidance | Human review; documented commands run as written |
 

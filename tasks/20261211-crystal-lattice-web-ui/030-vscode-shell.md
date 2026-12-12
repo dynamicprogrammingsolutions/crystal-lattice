@@ -89,8 +89,10 @@ manual check because no maintained tool drives real webview content here.
   storage, theme mapping) and the renderer entry.
 - [ ] Add the extension-host test that opens the panel.
 - [ ] Package a VSIX and verify it installs and runs.
-- [ ] Extend the specification (VS Code rows of the capability matrix) and
-  write package README and agent guidance.
+- [ ] Add the VS Code capability row to the portable specification; record the
+  transport approach, theme mapping, how the portable requirements apply to
+  VS Code, platform-specific requirements, and state in the UI's own
+  specification; write package README and agent guidance.
 
 ### Implementation decisions and open questions
 
@@ -109,8 +111,12 @@ manual check because no maintained tool drives real webview content here.
 ### Documentation
 
 - New: `vscode/crystal-lattice-vscode/README.md` and `AGENTS.md`.
-- Updated: `docs/development/specifications/frontend-ui/` (VS Code capability
-  row and behavior notes) and its `requirements.md`.
+- Updated, portable: `docs/development/specifications/frontend-ui/`
+  (VS Code capability row and portable behavior notes; no completion state).
+- Updated, the UI's own:
+  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
+  (how the portable requirements apply to VS Code, the transport approach,
+  and platform-specific requirements with completion state).
 - Updated: root `README.md` and root `AGENTS.md` entries added in 010.
 - Release and marketplace documentation is owned by 050.
 
@@ -123,7 +129,7 @@ manual check because no maintained tool drives real webview content here.
 - [ ] VS Code adapters and renderer entry implemented
 - [ ] Extension-host test passing
 - [ ] VSIX packaged and verified
-- [ ] Specification, README, and agent guidance updated
+- [ ] Both specifications, README, and agent guidance updated
 
 ### Requirement verification
 

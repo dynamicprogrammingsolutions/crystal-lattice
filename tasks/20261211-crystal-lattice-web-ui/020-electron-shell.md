@@ -85,8 +85,8 @@ from the custom scheme in a packaged-like build and call a plain-HTTP private
 address. Primary approach if blocked: enable Chromium's allow-insecure-content
 behavior for this application, which loads only its own content. Fallback: a
 main-process `Transport` proxy reached over IPC, which also keeps the server
-origin allowlist unnecessary for Electron. Record the outcome in the
-specification's capability matrix.
+origin allowlist unnecessary for Electron. Record the outcome in the portable
+specification's capability matrix and in the UI's own specification.
 
 **Exclusions for this subtask.** Secondary windows (the reference desktop
 opens many separate windows), automatic updates, tray integration, and the
@@ -111,9 +111,10 @@ the runner allows it, otherwise by the named manual check.
   matrix and produce an unsigned packaged build.
 - [ ] Add the end-to-end test on the real application binary and the
   real-server harness.
-- [ ] Extend the specification (Electron rows of the capability matrix,
-  renderer origin, direct-connection behavior) and write package README and
-  agent guidance.
+- [ ] Add the Electron capability row and portable direct-connection behavior
+  to the portable specification; record the renderer origin, how the portable
+  requirements apply to Electron, platform-specific requirements, and state in
+  the UI's own specification; write package README and agent guidance.
 
 ### Implementation decisions and open questions
 
@@ -130,8 +131,12 @@ the runner allows it, otherwise by the named manual check.
 
 - New: `desktop/crystal-lattice-desktop-electron/README.md` and
   `AGENTS.md`.
-- Updated: `docs/development/specifications/frontend-ui/` (Electron
-  capability row and behavior notes) and its `requirements.md`.
+- Updated, portable: `docs/development/specifications/frontend-ui/`
+  (Electron capability row and portable behavior notes; no completion state).
+- Updated, the UI's own:
+  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
+  (how the portable requirements apply to Electron, the renderer origin, and
+  platform-specific requirements with completion state).
 - Updated: root `README.md` and root `AGENTS.md` entries added in 010.
 - Release documentation is owned by 050.
 
@@ -142,7 +147,7 @@ the runner allows it, otherwise by the named manual check.
 - [ ] Window, menu, renderer loading, and adapters implemented
 - [ ] Unsigned packaged build produced per platform
 - [ ] End-to-end test on the application binary passing
-- [ ] Specification, README, and agent guidance updated
+- [ ] Both specifications, README, and agent guidance updated
 
 ### Requirement verification
 

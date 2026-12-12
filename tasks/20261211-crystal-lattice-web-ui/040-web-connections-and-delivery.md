@@ -103,8 +103,8 @@ Firefox, and Safari: `fetch` to `http://127.0.0.1:<port>` and to
 `http://<LAN IP>:<port>`. Repeat from an `http://<LAN IP>` page (the
 command-line flag case) and from a loopback development page. Record console
 errors, permission prompts, and preflight headers. The result fixes the
-direct-connection matrix in the specification and the approved handling of
-blocked combinations (Q5).
+direct-connection matrix in the portable specification's capability matrix and
+the approved handling of blocked combinations (Q5).
 
 **Shared bridge-login core.** Lift the logic from the mobile manager into a
 framework-agnostic module in `packages/frontend-sdk` (recommended location:
@@ -150,7 +150,7 @@ static-site workflow. Recommendation: (c) for the first delivery, because it
 reuses existing automation, releases independently, and keeps the build
 origin-agnostic, with the bridge deployment documentation listing the
 one-time configuration (redirect URI, bridge CORS for the app origin). Write
-the decision into the specification.
+the decision into the UI's own specification.
 
 **Electron and VS Code login (if Q9).** The shared core gets two more
 credential stores: Electron secure storage through IPC, with the redirect
@@ -174,8 +174,10 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 - [ ] Set up delivery for the chosen option and register the app origin as a
   redirect target.
 - [ ] Run the gated bridge-auth integration suites with their gates enabled.
-- [ ] Extend the specification, the capability matrix, decision records, and
-  the server, bridge deployment, and package documentation.
+- [ ] Add the portable behavior to the portable specification; record how it
+  applies to each shell, platform-specific requirements, state, and decision
+  records in the UI's own specification; update the server, bridge deployment,
+  and package documentation.
 
 ### Implementation decisions and open questions
 
@@ -192,10 +194,14 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 
 ### Documentation
 
-- Updated: `docs/development/specifications/frontend-ui/` (connection and
-  sign-in behavior, per-host direct-connection matrix, platform capability
-  rows) and its `requirements.md`; decision records for the delivery option,
-  the CORS policy, and blocked-connection handling.
+- Updated, portable: `docs/development/specifications/frontend-ui/`
+  (connection and sign-in behavior, the per-host direct-connection matrix,
+  and platform capability rows; no completion state).
+- Updated, the UI's own:
+  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
+  (how the portable requirements apply to each shell and platform-specific
+  requirements with completion state) and its decision records for the
+  delivery option, the CORS policy, and blocked-connection handling.
 - Updated: application documentation for the new command-line flags and CORS
   configuration (`application/python` README and docs).
 - Updated: bridge deployment documentation for the app redirect URI, bridge
@@ -215,7 +221,7 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 - [ ] Electron and VS Code login implemented (if Q9)
 - [ ] Delivery set up and redirect target registered
 - [ ] Gated bridge-auth suites run with gates enabled
-- [ ] Specification and documentation updated
+- [ ] Both specifications and documentation updated
 
 ### Requirement verification
 

@@ -33,7 +33,11 @@ first, desktop second) in small steps together with the implementation.
   them.
 - [ ] **F8** — A portable UI specification can be used on its own to develop a
   new UI, stays accurate to the reference implementations, and grows with the
-  implementation instead of being written in one pass.
+  implementation instead of being written in one pass. It states portable
+  requirements only and carries no completion state.
+- [ ] **F9** — The web-based UI has its own specification that records how
+  each portable requirement applies to it, its technical details, and its
+  platform-specific requirements, with completion state.
 
 ### Non-functional requirements
 
@@ -103,6 +107,11 @@ first, desktop second) in small steps together with the implementation.
   include Web, desktop, or Electron where distinction is needed.
 - **2026-12-11 — Desktop shell:** Electron, replacing the one-OS React Native
   desktop application.
+- **2026-12-11 — Specification structure:** the portable specification states
+  requirements without completion details, because several frontends may
+  implement it. Completion is tracked in each UI's own specification, which
+  records the application of the common requirements, technical details, and
+  platform-specific requirements.
 
 ## Supporting details
 
@@ -181,7 +190,12 @@ first, desktop second) in small steps together with the implementation.
   `sessions-actions`. Creating a new specification needs explicit approval of
   its scope, location, and file set
   (`docs/development/documentation.md`); approval of the 010 plan is that
-  approval.
+  approval for both specifications.
+- **Fact:** A package specification may refine a cross-package specification
+  by linking it without silently weakening it. The connection-lifecycle
+  specification does this with mobile and desktop refinement directories; its
+  cross-package requirements table does track implementation state, a practice
+  this task deliberately does not follow.
 - **Fact (secondary sources, December 2026):** shadcn/ui defaults to Base UI
   for new projects and still supports Radix. Base UI is at a stable 1.x.
   Verify package names and CLI flags at scaffolding time.
@@ -192,8 +206,10 @@ first, desktop second) in small steps together with the implementation.
 - `web/crystal-lattice-web`
 - `desktop/crystal-lattice-desktop-electron`
 - `vscode/crystal-lattice-vscode`
-- `docs/development/specifications/frontend-ui/` with requirement IDs
-  `FUI-###`
+- `docs/development/specifications/frontend-ui/` with portable requirement
+  IDs `FUI-###` and no completion state
+- `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
+  with requirement IDs `WUI-###` and completion state
 
 ## Subtasks
 
@@ -216,7 +232,8 @@ first, desktop second) in small steps together with the implementation.
 | F5 | 020; platform matrix from Q1 |
 | F6 | 030; transport from Q2 |
 | F7 | 050 |
-| F8 | 010 creates version 1; 020, 030, 040, and 050 each extend it |
+| F8 | 010 creates version 1 of the portable specification; 020, 030, and 040 each add portable behavior |
+| F9 | 010 creates the UI's own specification; 020, 030, 040, and 050 each record their application, platform requirements, and state in it |
 | N1, N2, N4 | 010 |
 | N3 | All subtasks |
 | N5 | All subtasks |
@@ -225,8 +242,8 @@ first, desktop second) in small steps together with the implementation.
 
 The shared DOM UI package, the three shells, server CORS and the command-line
 flag that serves the Web app, the shared bridge-login core, the portable UI
-specification, and the release workflows, scripts, tasks, and release
-documentation for the three shells.
+specification, the web-based UI's own specification, and the release
+workflows, scripts, tasks, and release documentation for the three shells.
 
 ### Deferred (not part of this task's completion)
 
@@ -235,8 +252,8 @@ documentation for the three shells.
   schema, notifications, attachments, markdown richness, human-time
   telemetry.
 - Bonjour discovery and the cloud and embedded connection kinds.
-- Adoption of the specification or the shared packages by the React Native
-  apps.
+- Adoption of the portable specification or the shared packages by the React
+  Native apps.
 - Retirement of the React Native macOS desktop application and the React
   Native Windows target (Q7).
 
@@ -247,7 +264,8 @@ documentation for the three shells.
   the specification is derived from.
 - **OVERLAP / TRACKED DEPENDENCY:**
   `tasks/20260823-frontend-connection-lifecycle` owns the connection lifecycle
-  specification. The UI specification links to it and does not redefine it.
+  specification. The portable UI specification links to it and does not
+  redefine it.
 - **OVERLAP / TRACKED DEPENDENCY:**
   `tasks/20260821-modular-bridge-access-platform` owns bridge authentication,
   account linking, and hosted access contracts that the shared bridge-login
