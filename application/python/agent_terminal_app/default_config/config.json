@@ -128,6 +128,10 @@
       "system_message_enabled": true,
       "codex_developer_messages": [
         {
+          "model_regex": "^(openai/)?gpt-6\\.3-astra$",
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.3-astra/instructions_default.20261211.md}"
+        },
+        {
           "model_regex": "^(openai/)?gpt-6\\.2-sol$",
           "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.2-sol/instructions_default.20261117.md}"
         },
@@ -1004,7 +1008,7 @@
       },
       "mixin_refs": ["codex_developer_message", "codex_mcp_defaults", "crystal_lattice_access"],
       "provider": "openai",
-      "model": "gpt-6.2-sol",
+      "model": "gpt-6.3-astra",
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/codex-tools"
       ],

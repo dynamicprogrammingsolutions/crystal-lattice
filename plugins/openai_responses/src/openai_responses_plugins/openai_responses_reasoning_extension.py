@@ -18,6 +18,7 @@ from .openai_responses_runtime import (
 )
 
 from .openai_responses_codex_models import (
+    CODEX_ONLY_EFFORTS as _CODEX_ONLY_EFFORTS,
     available_reasoning_efforts,
     model_controls,
     setting_default_description,
@@ -578,10 +579,14 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
 
         reasoning = state.get(_REASONING_STATE_KEY)
         existing_reasoning = merged_request_options.get("reasoning")
-        if (
-            isinstance(existing_reasoning, dict)
-            and existing_reasoning.get("effort") == "ultra"
-        ):
+        existing_effort = (
+            existing_reasoning.get("effort")
+            if isinstance(existing_reasoning, dict)
+            else None
+        )
+        if isinstance(existing_effort, str) and existing_effort in _CODEX_ONLY_EFFORTS:
+            # Codex-only modes (ultra, persistent) are client-side; never
+            # forward a saved raw effort even when the model lists it.
             existing_reasoning = {
                 key: value
                 for key, value in existing_reasoning.items()

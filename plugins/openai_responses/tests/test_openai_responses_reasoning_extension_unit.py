@@ -86,6 +86,9 @@ def test_get_config_schema_exposes_current_reasoning_keys_only() -> None:
     [
         ("gpt-5.5", ["low", "medium", "high", "xhigh"], "medium"),
         ("gpt-6.2-sol", ["low", "medium", "high", "xhigh", "max"], "low"),
+        # gpt-6.3-astra also lists `ultra` and the new `persistent` mode; both
+        # are Codex client-side modes and are not offered as wire efforts.
+        ("gpt-6.3-astra", ["low", "medium", "high", "xhigh", "max"], "low"),
         ("uncatalogued-model", ["none", "low", "medium", "high", "xhigh", "max"], None),
     ],
 )
@@ -316,8 +319,18 @@ def test_get_config_schema_excludes_ultra() -> None:
     )
 
 
+def test_get_config_schema_excludes_persistent() -> None:
+    assert (
+        "persistent"
+        not in OpenAIResponsesReasoningExtension().get_config_schema()[
+            "reasoning_effort"
+        ]["enum"]
+    )
+
+
 @pytest.mark.parametrize(
-    "model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "unlisted"]
+    "model",
+    ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.3-astra", "unlisted"],
 )
 def test_saved_ultra_is_never_forwarded(model: str) -> None:
     ext = OpenAIResponsesReasoningExtension()
@@ -331,6 +344,55 @@ def test_saved_ultra_is_never_forwarded(model: str) -> None:
     _, new_state = ext.initialize_request([], state)
     assert new_state["config"]["request_options"]["reasoning"] == {"summary": "concise"}
     assert config["request_options"]["reasoning"]["effort"] == "ultra"
+
+
+@pytest.mark.parametrize("model", ["gpt-6.3-astra", "unlisted"])
+def test_saved_persistent_is_never_forwarded(model: str) -> None:
+    """``persistent`` is a Codex client-side mode (persistent execution), not
+    a verbatim OpenAI Responses effort (upstream sends it as ``disabled``); a
+    saved value must never reach the wire."""
+    ext = OpenAIResponsesReasoningExtension()
+    config = {
+        **_base_state()["config"],
+        "model": model,
+        "reasoning_effort": "persistent",
+        "request_options": {"reasoning": {"effort": "persistent", "summary": "auto"}},
+    }
+    state = ext.init(config, {"config": config})
+    _, new_state = ext.initialize_request([], state)
+    assert new_state["config"]["request_options"]["reasoning"] == {"summary": "auto"}
+    assert config["request_options"]["reasoning"]["effort"] == "persistent"
+
+
+def test_gpt_63_astra_offers_context_and_effort_but_not_pro_mode() -> None:
+    """Pro mode is deliberately not offered for gpt-6.3-astra: the public API
+    rejects ``reasoning.mode: "pro"`` for it with HTTP 400 ``unsupported_value``
+    (verified 2026-12-12; see the hosted probe in the integration tests), so
+    the model stays out of ``_PRO_REASONING_MODEL_PATTERN`` while reasoning
+    context follows the structural GPT-6+ rule."""
+    ext = OpenAIResponsesReasoningExtension()
+    elements = ext.get_ui_elements(
+        config={"model": "gpt-6.3-astra", "reasoning_mode": "pro"},
+        tags=["supports_reasoning"],
+        models=[{"id": "gpt-6.3-astra"}],
+    )
+    keys = [element.get("key") for element in elements]
+    assert "reasoning_context" in keys
+    assert "reasoning_mode" not in keys
+
+    config = {
+        **_base_state()["config"],
+        "model": "gpt-6.3-astra",
+        "reasoning_mode": "pro",
+        "reasoning_effort": "high",
+        "reasoning_context": "all_turns",
+    }
+    state = ext.init(config, {"config": config})
+    _, new_state = ext.initialize_request([], state)
+    assert new_state["config"]["request_options"]["reasoning"] == {
+        "effort": "high",
+        "context": "all_turns",
+    }
 
 
 def test_gpt_6_sol_and_luna_offer_pro_mode_and_context() -> None:
@@ -1095,6 +1157,7 @@ def test_get_ui_elements_shows_reasoning_context_for_bare_gpt_5_6_alias() -> Non
         "gpt-5.10-preview",
         "gpt-6-astra",
         "gpt-6.1-custom",
+        "gpt-6.3-astra",
         "gpt-10-next",
     ],
 )
@@ -1248,7 +1311,9 @@ def test_init_drops_reasoning_context_for_unknown_model() -> None:
     assert "_openai_responses_reasoning" not in state
 
 
-@pytest.mark.parametrize("model", ["gpt-5.10-preview", "gpt-6-astra", "gpt-10-next"])
+@pytest.mark.parametrize(
+    "model", ["gpt-5.10-preview", "gpt-6-astra", "gpt-6.3-astra", "gpt-10-next"]
+)
 def test_init_preserves_reasoning_context_for_future_numeric_gpt_models(
     model: str,
 ) -> None:

@@ -10,6 +10,10 @@ Sources:
 - Repository: `https://github.com/openai/codex`
 - File (current): `codex-rs/models-manager/models.json`
 - File (historical, pre-`models-manager`): `codex-rs/core/models.json`
+- Commit for the `gpt-6.3-astra` import:
+  `640a5d9e2442628656617620ff45059c2c2aacc2` (2026-12-12; the model and its
+  template were introduced 2026-12-11 by `219674a394f68f29af6b2a10225c5bd176c9b74c`,
+  #67276)
 - Commit for the GPT-6.2 family / `gpt-6.1-terra` import and the November
   drift refresh: `586bd4b891fab95ad3abf9ff57e38746c63d7499` (2026-11-21)
 - Commit for the `gpt-6.1-sol` import:
@@ -71,6 +75,16 @@ Each model gets its own subfolder (for example `gpt-5.2-codex/`).
   - The raw `ModelInfo.model_messages.persistent_instructions` string, a
     Codex CLI persistent-mode instruction block.
   - Kept for provenance only; not wired into the default config.
+  - Upstream, persistent mode is switched on by selecting the `persistent`
+    reasoning effort (`FeatureFlags::persistent_execution_enabled` is
+    `reasoning_effort == Persistent`). Only then does Codex inject this block
+    as a separate `developer`-role message wrapped in `<persistent_mode>`
+    markers (with a replacement notice when the block changes and a removal
+    notice when the mode is turned off). It is never part of the base
+    developer message. Upstream additionally sends ordinary requests with
+    reasoning effort `disabled` in that mode (`resolve_reasoning_effort`).
+    This repo never sends the `persistent` effort, so the block is not
+    delivered.
 
 ## Placeholder behavior
 
@@ -81,11 +95,44 @@ The placeholders used by the bundled templates are:
   - Default selection uses `personality_default` when no explicit personality is set.
   - Upstream removed this placeholder from all bundled templates by 2026-09-11.
 
-- `{{connector_id}}` (GPT-6-Astra)
-  - Literal text in the `# Apps (Connectors)` section documenting the
-    `[$app-name](app://{{connector_id}})` user-message syntax.
+- `{{connector_id}}` (GPT-6-Astra and later)
+  - Literal text in the app-tagging syntax
+    `[$app-name](app://{{connector_id}})`.
   - Upstream renders it literally (it is not a runtime substitution), so it
     is kept verbatim in the imported files.
+
+- `{{plugin_id}}` (GPT-6.3-Astra and the 2026-11-17 GPT-6/6.1 templates)
+  - Literal text in the plugin-tagging syntax
+    `[@plugin-name](plugin://{{plugin_id}})`, next to the app-tagging syntax
+    (introduced upstream 2026-11-17 with the merged `# Plugins and Apps`
+    section, and carried by the GPT-6.3-Astra template).
+  - Treated the same way as `{{connector_id}}`: kept verbatim.
+
+## GPT-6.3 Astra
+
+Imported from upstream commit `640a5d9e2442628656617620ff45059c2c2aacc2`
+(2026-12-12); the model and its template were introduced upstream 2026-12-11
+by `219674a394f68f29af6b2a10225c5bd176c9b74c` (#67276 "Add GPT-6.3 Astra to
+the Codex model catalogs"), so the dated files carry `20261211`:
+
+- `gpt-6.3-astra`: upstream's `priority: 1` flagship since 2026-12-11 ("Our
+  most capable and intuitive model."). It has its own 18141-char template
+  (sha256
+  `6e6fec53f844610a8e2283eb363f6796ac96ae04a6ac9cdbaab04edc1b968655`) —
+  neither the GPT-6.2 template nor the `gpt-6-astra` template. It reasons
+  `low` through `ultra` plus the new `persistent` mode (default `low`), has
+  empty `instructions_variables`, contains both the `{{connector_id}}` and
+  the `{{plugin_id}}` literals, and ships its own 5472-char persistent-mode
+  block (sha256
+  `f13237bcc5af66c6bd936b34c06238ff5e984139a71b9fc16f19a104a93af829`), which
+  differs from the 5737-char block shared by the GPT-6/6.1 models.
+- The same upstream commit reworded the `gpt-6.2-astra` description to
+  "Previous generation model for complex coding and professional work." and
+  moved it to `priority: 3`; no existing instruction template changed (all
+  seven GPT-6/6.1/6.2 templates and persistent blocks hash-match their
+  `20261117` files).
+- The bare `gpt-6.3` alias is intentionally not mapped, like the other
+  numeric 6.x families.
 
 ## GPT-6.2 family, gpt-6.1-terra, and the November 2026 drift refresh
 
@@ -98,10 +145,13 @@ catalogs"), so the new dated files carry `20261117`:
   one byte-identical 25933-char template (sha256
   `aa47d2dee261594c4944241b646088730d74d87afa4da8d2da0554540a5e7623`).
   Upstream publishes no `persistent_instructions` for them, so those
-  provenance files are absent. `gpt-6.2-sol` is upstream's `priority: 1`
-  flagship ("Fast, go-to model for coding and everyday work.");
-  `gpt-6.2-astra` is "Our most capable model for complex coding and
-  professional work.". Both reason `low` through `ultra` (default `low`).
+  provenance files are absent. `gpt-6.2-sol` was upstream's `priority: 1`
+  flagship until 2026-12-11 ("Fast, go-to model for coding and everyday
+  work.");
+  `gpt-6.2-astra` was "Our most capable model for complex coding and
+  professional work." until 2026-12-11, when upstream reworded it to
+  "Previous generation model for complex coding and professional work." (see
+  GPT-6.3 Astra above). Both reason `low` through `ultra` (default `low`).
 - `gpt-6.1-terra`: model introduced upstream 2026-10-26 (`126a0ee92ed2`,
   #57293); its template was replaced on 2026-11-17 with content
   byte-identical to `gpt-6-astra`'s current template (21175 chars, sha256
@@ -126,7 +176,7 @@ version files are retained. The shared 5737-char persistent-mode block is
 unchanged. Upstream's `instructions_variables` is now `null` (not an empty
 object); imports keep recording the empty object.
 
-The bare `gpt-6.2`, `gpt-6.1`, and `gpt-6` aliases are intentionally not
+The bare `gpt-6.3`, `gpt-6.2`, `gpt-6.1`, and `gpt-6` aliases are intentionally not
 mapped; the authoritative Codex catalog publishes only explicit family IDs.
 The hidden `gpt-daybreak-*-latest` models and the metadata-only
 `codex-auto-review` model continue to have no imported instruction assets.

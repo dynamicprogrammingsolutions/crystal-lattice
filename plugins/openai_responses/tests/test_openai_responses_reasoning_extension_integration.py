@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, List, Tuple
 
@@ -341,6 +344,94 @@ def test_openai_responses_reasoning_mode_pro_gpt_5_6_sol_real_api(
     assert reasoning.get("mode") == "pro"
     assert reasoning.get("effort") == "medium"
     assert reasoning.get("summary") == "concise"
+
+
+def _gpt_63_astra_config(api_key: str) -> dict[str, object]:
+    return {
+        "model": "gpt-6.3-astra",
+        "api_key": api_key,
+        "base_url": os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
+        "timeout": 240,
+        "reasoning_effort": "high",
+        "reasoning_summary": "concise",
+        "reasoning_context": "all_turns",
+    }
+
+
+@pytest.mark.integration
+@pytest.mark.openai
+def test_openai_responses_gpt_63_astra_effort_and_context_real_api(
+    ensure_openai_api_key: str,
+) -> None:
+    """gpt-6.3-astra accepts the catalog effort set and reasoning context.
+    ``reasoning.mode`` must be absent: Pro mode is rejected for this model
+    (see the probe below), so the extension must not inject it."""
+    _RecordingApiProvider.recorded_requests = []
+    core = _build_recording_core()
+    config = _gpt_63_astra_config(ensure_openai_api_key)
+
+    session = core.create_session()
+    session = core.add_message(session, "user", "Reply with exactly: GPT63_OK")
+
+    final_message = None
+    for event in core.send_request_stream(session, config):
+        if event["type"] == "final":
+            messages = event.get("messages") or []
+            if messages:
+                final_message = messages[-1]
+
+    assert final_message is not None
+    assert final_message.get("role") == "assistant"
+    assert "GPT63_OK" in (final_message.get("content") or "")
+
+    assert (
+        _RecordingApiProvider.recorded_requests
+    ), "expected at least one recorded request"
+    reasoning = _RecordingApiProvider.recorded_requests[0].get("reasoning")
+    assert isinstance(reasoning, dict)
+    assert reasoning.get("effort") == "high"
+    assert reasoning.get("summary") == "concise"
+    assert reasoning.get("context") == "all_turns"
+    assert "mode" not in reasoning
+
+
+@pytest.mark.integration
+@pytest.mark.openai
+def test_openai_responses_reasoning_mode_pro_gpt_63_astra_rejected_real_api(
+    ensure_openai_api_key: str,
+) -> None:
+    """Capability probe (verified 2026-12-12): the public API rejects
+    ``reasoning.mode: "pro"`` for ``gpt-6.3-astra`` with HTTP 400
+    ``unsupported_value`` ("`reasoning.mode` is not supported with this
+    model."), so the model is deliberately left out of
+    ``_PRO_REASONING_MODEL_PATTERN``. If this test starts failing, OpenAI
+    began accepting Pro mode for the model: extend the pattern and update
+    ``docs/development/reasoning-controls.md``. The request is sent raw so the
+    probe measures the API, not the extension's eligibility gate."""
+    request = urllib.request.Request(
+        "https://api.openai.com/v1/responses",
+        data=json.dumps(
+            {
+                "model": "gpt-6.3-astra",
+                "input": "Reply with exactly: OK",
+                "reasoning": {"mode": "pro", "effort": "low"},
+                "stream": False,
+            }
+        ).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {ensure_openai_api_key}",
+            "Content-Type": "application/json",
+        },
+    )
+
+    with pytest.raises(urllib.error.HTTPError) as exc_info:
+        urllib.request.urlopen(request, timeout=180)
+
+    assert exc_info.value.code == 400
+    error = json.loads(exc_info.value.read())["error"]
+    assert error["param"] == "reasoning.mode"
+    assert error["code"] == "unsupported_value"
 
 
 @pytest.mark.integration

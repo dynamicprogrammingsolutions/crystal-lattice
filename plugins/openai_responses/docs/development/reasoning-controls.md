@@ -32,6 +32,14 @@ GPT-5.6, GPT-6, GPT-6.1, and GPT-6.2 model families covered by the
 separate Pro-mode eligibility rule. Absence means standard mode. When set to `"pro"`, the extension injects
 `reasoning.mode: "pro"` into the outbound request.
 
+Eligibility is verified per model against the public API, not inherited by
+family. `gpt-6.3-astra` is deliberately ineligible: on 2026-12-12 the API
+rejected `reasoning.mode: "pro"` for it with HTTP 400 `unsupported_value`
+("`reasoning.mode` is not supported with this model."). The hosted probe
+`test_openai_responses_reasoning_mode_pro_gpt_63_astra_rejected_real_api`
+pins that result; if it starts failing, extend
+`_PRO_REASONING_MODEL_PATTERN` and this list.
+
 The extension never sends `"mode": "standard"` because omission is the
 standard-mode signal and `standard` is the API default.
 
@@ -99,7 +107,9 @@ resolved configuration.
 Unsupported values are silently dropped for the selected model rather than
 raising an error:
 
-- unsupported `reasoning_effort` values are not injected;
+- unsupported `reasoning_effort` values are not injected, and a Codex-only
+  mode saved as a raw `request_options.reasoning.effort` (`ultra`,
+  `persistent`) is removed from the outbound request;
 - `reasoning_mode: "pro"` is silently dropped for ineligible models;
 - `reasoning_context: "current_turn"` or `"all_turns"` is silently dropped for
   models earlier than GPT-5.6 and non-numeric GPT families.
@@ -107,13 +117,38 @@ raising an error:
 This matches the existing silent-drop behavior for unsupported
 `reasoning_effort` values.
 
-## `ultra` effort
+## Codex-only efforts: `ultra` and `persistent`
 
 Codex uses `ultra` as a local delegation mode and maps it to a different wire
 effort. The plugin does not implement that mode: `ultra` is not selectable and
 existing configured values (including raw request options) are not sent or
 translated. Choose a supported effort instead. The `ultrafast` service tier
 is a separate setting.
+
+Codex catalogs also list `persistent` (first seen on `gpt-6.3-astra`,
+2026-12-11). Upstream it switches on Codex "persistent execution": ordinary
+requests are then sent with reasoning effort `disabled` (the Responses API
+spelling upstream maps it to; `ModelInfo::resolve_reasoning_effort` in
+`codex-rs/protocol/src/openai_models/reasoning_effort.rs`), and Codex injects
+the catalog's `model_messages.persistent_instructions` as a separate
+developer-role message wrapped in `<persistent_mode>` markers (replaced with
+a notice when the block changes, retired with a notice when the mode is turned
+off).
+
+`ultra` works the same way structurally — a client-side mode Codex never sends
+verbatim — but with a different effect: ordinary requests are sent with the
+model's `multi_agent_reasoning_effort` when that is a supported effort
+(`xhigh` for the GPT-6 Astra/Sol/Terra models, `gpt-6.3-astra` included),
+otherwise `max` (otherwise the highest listed effort, otherwise `medium`).
+The mode itself switches the multi-agent policy from explicit-request-only to
+proactive delegation using the catalog's `model_messages.multi_agent.proactive`
+message (`codex-rs/core/src/session/multi_agents.rs`). Codex honors either
+mode only for models whose catalog lists it
+(`codex-rs/core/src/session/model_catalog_settings.rs`).
+
+Neither mode is selectable here and configured values are never sent or
+translated (handled exactly alike). Both live in
+`CODEX_ONLY_EFFORTS`; add any future Codex-only mode there.
 
 ## Metadata and footers
 

@@ -29,7 +29,7 @@ def test_default_config_codex_openai_uses_current_chatgpt_model() -> None:
     )
     config = json.loads(config_path.read_text(encoding="utf-8"))
 
-    assert config["agents"]["codex-openai"]["model"] == "gpt-6.2-sol"
+    assert config["agents"]["codex-openai"]["model"] == "gpt-6.3-astra"
 
 
 def test_default_openai_responses_provider_does_not_inherit_effort_or_verbosity() -> (
@@ -217,6 +217,7 @@ def test_default_config_declares_openai_context_maintenance_variants() -> None:
         ("gpt-6-astra", True),
         ("gpt-6.1-custom", True),
         ("gpt-6.2-sol", True),
+        ("gpt-6.3-astra", True),
         ("gpt-10-next", True),
         ("o3", False),
     ],
