@@ -10,6 +10,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 
 from openai_responses_plugins.openai_responses_provider import OpenAIResponsesProvider
+from openai_responses_plugins.openai_responses_provider import (
+    _CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY,
+)
+from openai_responses_plugins.chatgpt_rate_limits import parse_rate_limit_event
 from openai_responses_plugins.openai_responses_runtime import (
     _SESSION_ID_NAMESPACE,
 )
@@ -869,3 +873,103 @@ def test_http_chatgpt_requests_carry_the_routing_ids_as_a_hint(
     )
     schema = provider.get_config_schema()
     assert schema["chatgpt_session_headers"]["default"] is True
+
+
+# --- rate limits on the socket -------------------------------------------------
+
+
+def _rate_limit_event() -> Dict[str, Any]:
+    """What the server sends instead of the x-codex-* headers."""
+    return {
+        "type": "codex.rate_limits",
+        "plan_type": "pro",
+        "rate_limits": {
+            "allowed": True,
+            "limit_reached": False,
+            "primary": {
+                "used_percent": 62,
+                "window_minutes": 10080,
+                "reset_after_seconds": 80551,
+                "reset_at": 1796888596,
+            },
+            "secondary": None,
+        },
+        "code_review_rate_limits": None,
+        "additional_rate_limits": None,
+        "credits": {"has_credits": False, "unlimited": False, "balance": "0"},
+        "promo": None,
+    }
+
+
+def test_websocket_rate_limits_come_from_the_codex_event(
+    server: FakeCodexWebSocketServer, tmp_path
+) -> None:
+    server.replies = [
+        {
+            "events": [
+                _rate_limit_event(),
+                *completed_events("ok", response_id="resp_0001"),
+            ]
+        }
+    ]
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    _, state, _ = _run(
+        provider,
+        _history("Turn 0"),
+        store=store,
+        chatgpt_credentials_path=str(tmp_path / "auth" / "chatgpt-auth.json"),
+        chatgpt_usage_journal_path=str(tmp_path / "usage.ndjson"),
+    )
+    saved = json.loads((tmp_path / "auth" / "chatgpt-rate-limits.json").read_text())
+    assert saved["source"] == "codex.rate_limits"
+    assert saved["plan_type"] == "pro"
+    [snapshot] = saved["snapshots"]
+    assert snapshot["limit_id"] == "codex"
+    assert snapshot["primary"] == {
+        "used_percent": 62,
+        "window_minutes": 10080,
+        "resets_at": 1796888596,
+        "reset_after_seconds": 80551,
+    }
+    assert snapshot["credits"] == {
+        "has_credits": False,
+        "unlimited": False,
+        "balance": "0",
+    }
+    shared = state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY]
+    assert shared["source"] == "codex.rate_limits"
+    assert shared["plan_type"] == "pro"
+    assert shared["snapshots"][0]["primary"]["used_percent"] == 62
+    records = [
+        json.loads(line)
+        for line in (tmp_path / "usage.ndjson").read_text().splitlines()
+        if line.strip()
+    ]
+    journal = next(r for r in records if r.get("type") == "rate_limit_snapshot")
+    assert journal["source"] == "codex.rate_limits"
+    assert journal["snapshots"][0]["primary"]["used_percent"] == 62
+    assert journal["plan_type"] == "pro"
+
+
+def test_rate_limit_event_parser_covers_every_limit() -> None:
+    snapshots = parse_rate_limit_event(
+        {
+            "type": "codex.rate_limits",
+            "rate_limits": {"primary": {"used_percent": 3}},
+            "code_review_rate_limits": {
+                "primary": {"used_percent": 40, "window_minutes": 60}
+            },
+            "additional_rate_limits": {"beta_tools": {"primary": {"used_percent": 9}}},
+            "credits": {"has_credits": True, "unlimited": True, "balance": " 12 "},
+        }
+    )
+    assert [s["limit_id"] for s in snapshots] == ["codex", "code_review", "beta_tools"]
+    assert snapshots[0]["credits"] == {
+        "has_credits": True,
+        "unlimited": True,
+        "balance": "12",
+    }
+    assert snapshots[1]["limit_name"] == "code_review"
+    assert snapshots[2]["primary"] == {"used_percent": 9}
+    assert parse_rate_limit_event({"type": "codex.rate_limits"}) == []

@@ -74,6 +74,7 @@ from .chatgpt_credentials import (
 )
 from .chatgpt_rate_limits import (
     parse_all_rate_limit_headers,
+    parse_rate_limit_event as _parse_rate_limit_event_shared,
     persist_rate_limit_snapshots,
     resolve_rate_limits_path as _resolve_chatgpt_rate_limits_path_shared,
 )
@@ -876,30 +877,78 @@ class OpenAIResponsesProvider(ProviderPlugin):
         snapshots = parse_all_rate_limit_headers(header_map)
         if not snapshots:
             return
+        self._persist_chatgpt_rate_limit_snapshots(
+            config, snapshots, state=state, source="x-codex-headers"
+        )
+
+    def _capture_chatgpt_rate_limits_from_event(
+        self,
+        config: Dict[str, Any],
+        event: Any,
+        *,
+        state: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Capture the ``codex.rate_limits`` WebSocket event.
+
+        The socket never carries the ``x-codex-*`` rate-limit headers; the
+        server reports the limits as this event on every response instead.
+        """
+
+        if self._effective_auth_mode(config) != "chatgpt" or not isinstance(
+            event, dict
+        ):
+            return
+        snapshots = _parse_rate_limit_event_shared(event)
+        if not snapshots:
+            return
+        plan_type = event.get("plan_type")
+        if not isinstance(plan_type, str) or not plan_type.strip():
+            plan_type = config.get("chatgpt_plan_type")
+        self._persist_chatgpt_rate_limit_snapshots(
+            config,
+            snapshots,
+            state=state,
+            source="codex.rate_limits",
+            plan_type=plan_type,
+        )
+
+    def _persist_chatgpt_rate_limit_snapshots(
+        self,
+        config: Dict[str, Any],
+        snapshots: List[Dict[str, Any]],
+        *,
+        state: Optional[Dict[str, Any]] = None,
+        source: str = "x-codex-headers",
+        plan_type: Any = None,
+    ) -> None:
+        if plan_type is None:
+            plan_type = config.get("chatgpt_plan_type")
         captured_at = datetime.now(timezone.utc)
-        persist_rate_limit_snapshots(
+        next_state = persist_rate_limit_snapshots(
             self._chatgpt_rate_limits_path(config),
             snapshots,
             captured_at=captured_at,
-            plan_type=config.get("chatgpt_plan_type"),
+            plan_type=plan_type,
+            source=source,
         )
         if isinstance(state, dict):
             state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY] = {
                 "captured_at": isoformat_utc(captured_at),
-                "source": "x-codex-headers",
+                "source": source,
                 "snapshots": snapshots,
             }
-            if isinstance(config.get("chatgpt_plan_type"), str) and config.get(
-                "chatgpt_plan_type"
-            ):
-                state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY]["plan_type"] = (
-                    config.get("chatgpt_plan_type")
-                )
+            if isinstance(plan_type, str) and plan_type:
+                state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY]["plan_type"] = plan_type
         try:
             append_rate_limit_snapshot(
                 resolve_usage_journal_path(config),
                 snapshots=snapshots,
-                plan_type=config.get("chatgpt_plan_type"),
+                plan_type=(
+                    next_state.get("plan_type")
+                    if isinstance(next_state, dict)
+                    else plan_type
+                ),
+                source=source,
                 captured_at=captured_at,
                 session_id=session_id_from_state(state),
                 working_directory=resolve_working_directory(config),
@@ -3476,9 +3525,9 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 received = 0
                 for event in connection.stream(frame):
                     received += 1
-                    if event.get("type") == "codex.response.metadata":
-                        self._capture_chatgpt_rate_limits(
-                            cfg, event.get("headers"), state=capture_state
+                    if event.get("type") == "codex.rate_limits":
+                        self._capture_chatgpt_rate_limits_from_event(
+                            cfg, event, state=capture_state
                         )
                     if (
                         event.get("type") == "error"
