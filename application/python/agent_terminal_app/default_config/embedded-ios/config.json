@@ -127,6 +127,7 @@
     "anthropic": {
       "provider": "anthropic",
       "provider_transport": "requests",
+      "user_agent": "claude-cli/2.1.280",
       "api_key": "${env:EMBEDDED_ANTHROPIC_API_KEY}",
       "base_url": "${env:EMBEDDED_ANTHROPIC_BASE_URL}",
       "model": "${env:EMBEDDED_ANTHROPIC_MODEL}",

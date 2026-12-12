@@ -20,7 +20,6 @@ from anthropic_auth_app import (
     ANTHROPIC_SCOPES,
     ANTHROPIC_SYSTEM_IDENTITY,
     ANTHROPIC_TOKEN_ENDPOINT,
-    ANTHROPIC_USER_AGENT,
     ANTHROPIC_X_APP,
     CLAUDE_CODE_TOOL_NAMES,
     OAuthHttpResponse,
@@ -97,7 +96,6 @@ def test_approved_constants_are_exact() -> None:
     assert ANTHROPIC_CALLBACK_BIND_HOST == "127.0.0.1"
     assert ANTHROPIC_CALLBACK_PORT == 53692
     assert ANTHROPIC_CALLBACK_URI == "http://localhost:53692/callback"
-    assert ANTHROPIC_USER_AGENT == "claude-cli/2.1.251"
     assert ANTHROPIC_X_APP == "cli"
     assert ANTHROPIC_OAUTH_BETAS == (
         "claude-code-20250219",

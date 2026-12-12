@@ -671,6 +671,7 @@
       "auth_mode": "api",
       "api_key": "${env:ANTHROPIC_API_KEY}",
       "base_url": "https://api.anthropic.com",
+      "user_agent": "claude-cli/2.1.280",
       "enable_anthropic_compaction": true,
       "anthropic_compaction_trigger_tokens": 150000,
       "anthropic_thinking_retention": "all",

@@ -19,6 +19,12 @@ before that provider-to-agent merge. Model-selected variants are evaluated
 after the effective model override is known, and explicit session/request
 overrides apply last.
 
+The shipped Anthropic provider configurations for the terminal/HTTP app and
+embedded iOS runtime explicitly set `user_agent` to `claude-cli/2.1.280`.
+The provider has no built-in user-agent default. See
+[Anthropic user-agent configuration](../../../plugins/anthropic-compatible/README.md#user-agent-configuration)
+for omission and header precedence.
+
 ## Guides
 
 - [Plugin configuration](configuration-plugins.md): package specs, loading

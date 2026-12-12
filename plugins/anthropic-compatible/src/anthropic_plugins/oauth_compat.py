@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 
-OAUTH_USER_AGENT = "claude-cli/2.1.251"
 OAUTH_X_APP = "cli"
 OAUTH_BETAS = ("claude-code-20250219", "oauth-2025-04-20")
 OAUTH_SYSTEM_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
@@ -120,7 +119,6 @@ def is_unauthorized(exc: BaseException) -> bool:
 __all__ = [
     "OAUTH_BETAS",
     "OAUTH_SYSTEM_IDENTITY",
-    "OAUTH_USER_AGENT",
     "OAUTH_X_APP",
     "canonicalize_tool_name",
     "is_unauthorized",

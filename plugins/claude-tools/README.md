@@ -8,6 +8,10 @@ Claude Code's publicly visible interfaces. Raw logs live under
 implementation notes live under `investigation/fixtures/` and
 `investigation/notes/`.
 
+For repeatable inspection across Claude Code versions and models, see the
+[local fake-endpoint capture workflow](investigation/README.md#local-fake-endpoint-capture)
+and the [December 2026 comparison](investigation/notes/cli-refresh-2026-12-11.md).
+
 Claude Tools is an independent compatibility implementation. It is not
 affiliated with, sponsored by, or endorsed by Anthropic.
 

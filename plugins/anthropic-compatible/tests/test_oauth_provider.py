@@ -135,7 +135,7 @@ def _oauth_state(
     )
 
 
-def test_sdk_oauth_client_uses_bearer_and_exact_identity_headers(
+def test_sdk_oauth_client_uses_bearer_and_configured_user_agent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, Any] = {}
@@ -150,6 +150,7 @@ def test_sdk_oauth_client_uses_bearer_and_exact_identity_headers(
     AnthropicProvider()._client(
         {
             "base_url": "https://api.anthropic.com",
+            "user_agent": "custom-client/1.0",
             "headers": {
                 "Authorization": "Bearer configured",
                 "x-api-key": "configured-key",
@@ -161,7 +162,7 @@ def test_sdk_oauth_client_uses_bearer_and_exact_identity_headers(
 
     assert captured["api_key"] is None
     assert captured["auth_token"] == "oauth-access"
-    assert captured["default_headers"]["user-agent"] == "claude-cli/2.1.251"
+    assert captured["default_headers"]["User-Agent"] == "custom-client/1.0"
     assert captured["default_headers"]["x-app"] == "cli"
     assert "Authorization" not in captured["default_headers"]
     assert "x-api-key" not in captured["default_headers"]

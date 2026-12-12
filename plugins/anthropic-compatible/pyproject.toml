@@ -41,5 +41,6 @@ markers = [
   "api: hosted API integration tests requiring credentials and potentially incurring cost",
   "slow_integration: broad or multi-request integration tests run selectively",
   "anthropic: tests requiring Anthropic credentials",
+  "saved_credentials: tests requiring an explicit opt-in and saved OAuth login",
   "ollama: tests exercising local Ollama integration",
 ]

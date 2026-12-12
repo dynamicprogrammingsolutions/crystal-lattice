@@ -37,9 +37,15 @@ adapter. `AnthropicProvider` consumes the resulting private runtime object,
 performs one pre-output 401 refresh/rebuild/retry, and never persists it.
 
 Effective OAuth mode additionally owns the compatibility mechanics that must
-be applied at the provider boundary: Claude Code identity headers, required
+be applied at the provider boundary: the Claude Code `x-app` header, required
 OAuth betas, the fixed identity system block, and known-tool canonicalization.
 Those mechanics are absent from API-key and compatible-endpoint requests.
+
+The optional `user_agent` provider setting controls `User-Agent` in both auth
+modes and takes precedence over that header in `headers`. Without an explicit
+value, the provider suppresses the SDK and underlying HTTP-client defaults.
+The requests transport also suppresses requests/urllib3 defaults. No Claude
+Code version is hardcoded.
 
 The provider's content-block reducer preserves text, thinking,
 redacted-thinking, tool-use, and unknown block data. Preserving native data
@@ -119,6 +125,10 @@ anthropic_server_web_fetch
 - `test_ollama_reasoning_effort_integration.py`: slow local Granite low/high
   reasoning-size effectiveness.
 - `test_anthropic_api_integration.py`: minimal official API verification.
+- `test_anthropic_oauth_user_agent_api_integration.py`: explicitly gated saved
+  OAuth login, discovery, and ordinary/streaming Opus 5.5 acceptance with a
+  configured or omitted user-agent, plus old-version rejection through both
+  transports.
 - `test_anthropic_stage3_api_integration.py`: official capability descriptors,
   prompt caching, adaptive interleaving, authentication errors, and
   cancellation.

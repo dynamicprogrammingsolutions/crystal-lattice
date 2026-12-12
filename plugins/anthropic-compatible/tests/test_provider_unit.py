@@ -65,6 +65,7 @@ def test_provider_identity_schema_and_tags() -> None:
     assert schema["betas"]["default"] == []
     assert schema["beta_headers"]["default"] == []
     assert schema["capabilities"]["default"] == {}
+    assert schema["user_agent"] == {"type": "string", "required": False}
     assert "supports_tools" in provider.get_tags({}, [])
     assert "supports_reasoning" in provider.get_tags({}, [])
     assert "supports_usage" in provider.get_tags({}, [])
@@ -116,6 +117,12 @@ def test_provider_config_ui_uses_renderable_control_types() -> None:
         "default": "api",
     }
     assert elements[2]["type"] == "text"
+    user_agent = next(
+        element for element in elements if element.get("key") == "user_agent"
+    )
+    assert user_agent["ui_type"] == "config"
+    assert user_agent["type"] == "text"
+    assert "default" not in user_agent
 
 
 def test_provider_config_ui_limits_compatible_endpoints_to_api_auth() -> None:

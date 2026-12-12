@@ -39,7 +39,6 @@ ANTHROPIC_CALLBACK_PATH = "/callback"
 ANTHROPIC_CALLBACK_URI = (
     f"http://localhost:{ANTHROPIC_CALLBACK_PORT}{ANTHROPIC_CALLBACK_PATH}"
 )
-ANTHROPIC_USER_AGENT = "claude-cli/2.1.251"
 ANTHROPIC_X_APP = "cli"
 ANTHROPIC_OAUTH_BETAS = ("claude-code-20250219", "oauth-2025-04-20")
 ANTHROPIC_SYSTEM_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."

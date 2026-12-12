@@ -32,7 +32,9 @@ def test_default_config_codex_openai_uses_current_chatgpt_model() -> None:
     assert config["agents"]["codex-openai"]["model"] == "gpt-6.2-sol"
 
 
-def test_default_openai_responses_provider_does_not_inherit_effort_or_verbosity() -> None:
+def test_default_openai_responses_provider_does_not_inherit_effort_or_verbosity() -> (
+    None
+):
     from agent_app.config import load_resolved_config
 
     path = ROOT / "application/python/agent_terminal_app/default_config/config.json"
@@ -103,6 +105,7 @@ def test_default_config_declares_provider_qualified_claude_agents() -> None:
         "auth_mode": "api",
         "api_key": "${env:ANTHROPIC_API_KEY}",
         "base_url": "https://api.anthropic.com",
+        "user_agent": "claude-cli/2.1.280",
         "enable_anthropic_compaction": True,
         "anthropic_compaction_trigger_tokens": 150000,
         "anthropic_thinking_retention": "all",
@@ -294,6 +297,7 @@ def test_default_config_claude_anthropic_variants_follow_model_override(
     core, base_config, session = app.create_session("claude-anthropic")
     sonnet_config = app.resolve_effective_config(base_config, session)
     assert sonnet_config["model"] == "claude-sonnet-5"
+    assert sonnet_config["user_agent"] == "claude-cli/2.1.280"
     assert sonnet_config["anthropic_reasoning_mode"] == "adaptive"
     assert sonnet_config["anthropic_reasoning_display"] == "summarized"
     assert sonnet_config["anthropic_reasoning_effort"] == "high"

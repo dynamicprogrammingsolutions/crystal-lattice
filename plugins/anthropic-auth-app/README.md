@@ -21,7 +21,8 @@ The current package provides:
 - request-time `api` / `oauth` / `auto` credential resolution for the direct
   Anthropic provider;
 - preflight refresh, one provider-owned pre-output 401 refresh/retry, and
-  OAuth bearer/identity/beta/system/tool shaping.
+  OAuth bearer/identity/beta/system/tool shaping, with the Messages/discovery
+  user-agent supplied by provider configuration.
 
 The production iOS app consumes the browser-auth declaration through its
 localhost receiver and `ASWebAuthenticationSession` adapter. The macOS app
@@ -71,6 +72,12 @@ OAuth-only direct Anthropic:
 the existing API-key path only when no OAuth credential exists. A failed OAuth
 refresh or request never falls through on the same request. Explicit `oauth`
 is rejected for compatible hosts.
+
+The direct provider's optional `user_agent` setting controls the `User-Agent`
+header for model discovery and Messages requests. There is no built-in Claude
+Code version or user-agent default; an unconfigured header is omitted. See the
+[provider configuration](../anthropic-compatible/README.md#user-agent-configuration)
+for examples and precedence with explicit `headers`.
 
 ## Terminal login
 
