@@ -21,6 +21,11 @@ from agent_core.types import ProviderRequestCancelled
 import openai_responses_plugins.openai_responses_codex_models as codex_models
 import openai_responses_plugins.openai_responses_provider as provider_module
 import openai_responses_plugins.openai_responses_runtime as runtime_module
+from openai_responses_plugins.openai_responses_previous_response_extension import (
+    continuation_target,
+    history_digest,
+    response_history_digest,
+)
 from openai_responses_plugins.openai_responses_provider import OpenAIResponsesProvider
 from openai_responses_plugins.openai_responses_tools_extension import (
     OpenAIResponsesToolsExtension,
@@ -3459,6 +3464,17 @@ def test_process_chunk_uses_accumulated_output_items_when_completed_event_omits_
             "content": [{"type": "output_text", "text": "Recovered final"}],
             "_metadata": {
                 "response_id": "resp_missing_output",
+                "history_digest": history_digest(
+                    [
+                        {
+                            "type": "message",
+                            "role": "assistant",
+                            "content": [
+                                {"type": "output_text", "text": "Recovered final"}
+                            ],
+                        }
+                    ]
+                ),
                 "_openai_responses_usage_raw": {
                     "input_tokens": 1,
                     "output_tokens": 2,
@@ -4087,3 +4103,58 @@ def test_terminal_error_event_without_message_keeps_event_fields() -> None:
     assert explicit == (
         "OpenAI Responses stream failed: terminal event error code=server_error: boom"
     )
+
+
+def test_process_chunk_records_the_digest_of_the_whole_context_for_a_continuation() -> (
+    None
+):
+    # Over HTTP a continuation sends only the trailing items; the recorded
+    # digest still covers the part of the history the server already held.
+    provider = OpenAIResponsesProvider()
+    user_item = {"type": "message", "role": "user"}
+    anchor_output = {
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "a1"}],
+    }
+    anchor_digest = response_history_digest([user_item], [anchor_output])
+    anchor = {
+        **anchor_output,
+        "_metadata": {"response_id": "resp_1", "history_digest": anchor_digest},
+    }
+    history = [user_item, anchor]
+    trailing = [
+        {
+            "type": "message",
+            "role": "user",
+            "content": [{"type": "input_text", "text": "u2"}],
+        }
+    ]
+    state: Dict[str, Any] = {
+        "request": {
+            "messages": trailing,
+            "continuation_prefix_digest": anchor_digest,
+            "payload": {},
+        }
+    }
+    output_item = {
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "a2"}],
+    }
+    _partials, finals, _, _ = provider.process_chunk(
+        {
+            "type": "response.completed",
+            "response": {"id": "resp_2", "output": [output_item]},
+        },
+        history,
+        state,
+    )
+    assert finals[0]["_metadata"]["history_digest"] == response_history_digest(
+        trailing, [output_item], start=anchor_digest
+    )
+    # The full history up to the new response has exactly that digest, so the
+    # next request may continue from resp_2.
+    next_history = [*history, *trailing, finals[0]]
+    target = continuation_target(next_history)
+    assert target is not None and target.response_id == "resp_2"

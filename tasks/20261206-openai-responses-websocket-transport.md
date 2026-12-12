@@ -368,6 +368,40 @@ serves 99 % on every round; HTTP serves nothing at any prefix size. R6 met.
   (forced drops) is no longer needed for the mechanism; the 1 h+ cap test remains for the
   cache-lab suite.
 
+### Follow-up: usage, compaction and the continuation invariant (2026-12-11)
+
+- Reported: Codex usage stopped updating after the socket change. Cause: the socket never carries the
+  `x-codex-*` rate-limit headers (0 of 80 captured `codex.response.metadata` events had them); the
+  limits arrive as `codex.rate_limits` events, which were passed through but never persisted. Fix:
+  `parse_rate_limit_event` → the existing snapshot shape; captured on every response with source
+  `codex.rate_limits` (state file, request state, usage journal).
+- Automatic compaction (`context_management`) over the socket, re-measured with a realistic tool-call
+  history: the server compacts the chained context (turn input 90k → 24.9k; a second run 122k → 440
+  tokens), turns keep chaining, the compacted context is served afterwards. The earlier "nothing
+  shrinks" came from a single retained user message with nothing compactable in it. The trailing
+  compaction item (`[C m C]`) only appears when a single user message exceeds the threshold; replaying
+  it as input cost the cache for that turn → compaction items are no longer sent as input.
+- Manual partial compaction was silently ignored on the socket: the retained suffix kept its old
+  response id, the next request chained from it and the server served the pre-compaction context
+  (13.5k, uncached). Generalised per the protocol instead of per action: `previous_response_id` is
+  only valid while the history up to the response's last output item is what it was when the
+  response completed. Every response records a hash-chain digest of "request input + stored output"
+  on its output items; `continuation_target` continues only when the current history still has it.
+  Any edit before the latest response (delete prefix, modify message, compaction commit, restore)
+  → new chain with the full history on the pooled connection; appends and the last user message's
+  edit keep chaining; cancelled streams (no digest, socket dropped) are never continued. Applied to
+  the HTTP continuation as well; responses without a digest are not continued (one full-history
+  request for sessions written before this).
+- Tests: unit (+13: rate-limit event parser/capture, no compaction replay, five history mutations →
+  new chain, three negative controls, cancel + restart with/without edit, partial output without
+  digest, HTTP-path counterparts, digest composition), gated live over gpt-6-luna
+  (`test_openai_responses_websocket_history_saved_credentials.py`: deletion, modification, manual
+  partial compaction, automatic compaction shrink + chaining, cancel + restart variants). Existing
+  gated suites re-run: ChatGPT socket, compaction (3), API-key socket, HTTP continuation (its
+  deprecated `gpt-5-mini` default replaced). Real app path with the file store: turn 2 chains.
+- Fixture finding: with `system_message_as_instructions` the system prompt is not a session message,
+  so visible index 0 is the first user turn.
+
 ## Execution plan
 
 Status: Approved (2026-12-06, opt-in first; identity default follows the probe)

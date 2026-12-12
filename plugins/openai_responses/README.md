@@ -536,7 +536,24 @@ the connection: after a reconnect or a restart the provider sends the full
 history once — served from the cache through the session routing ids when the
 prefix is large enough for the model — and a continuation the backend cannot
 resolve (`Invalid previous_response_id`) is retried the same way. The session-settings
-checkbox reflects the effective default. `websocket_warmup: true` (default `false`) additionally opens a session's
+checkbox reflects the effective default.
+
+A continuation is only valid while the history up to that response is
+unchanged: `previous_response_id` makes the server rebuild the context from
+the response's own input and output, so the provider continues only when the
+client's history up to the response's last output item still is what it was
+when the response completed. Every response records a digest of that context
+on its output items; when the current history no longer matches — after
+deleting a prefix, modifying an earlier message, manual compaction, restoring
+a snapshot, any edit before the latest response — the next request starts a
+new chain with the full history on the pooled connection (served from the
+cache through the session routing id). Appending user messages or tool
+outputs keeps chaining, and so does editing the last user message, which is
+sent as input. A cancelled request drops its socket and is never continued
+from; restarting with the same or an edited message sends the full history.
+Responses without a digest (sessions written before this, output of
+cancelled streams) are not continued. The same rule applies to the HTTP
+continuation. `websocket_warmup: true` (default `false`) additionally opens a session's
 connection with a `generate: false` request that ingests the static prefix
 (one extra request per new connection, recorded as a `warmup` transport
 event). Measured on both backends, the request right after it is still not
@@ -705,8 +722,15 @@ plain turns, tools (the tool output continues from the `function_call`
 response), native compaction (compaction requests still go over HTTP; the
 next turns continue on the socket), fast mode (`service_tier` rides in the
 frame; the backend answers as over HTTP), usage journal and rate-limit
-capture (from the `codex.response.metadata` event). File uploads keep using
-HTTP; the frames carry the same attachment items as the HTTP request.
+capture (from the `codex.rate_limits` event — the socket carries no
+`x-codex-*` rate-limit headers, so the limits recorded in
+`chatgpt-rate-limits.json` and the usage journal come from that event with
+the source `codex.rate_limits`), automatic compaction (the server compacts
+the chained context itself; the usage's input drops on the following turn,
+the turns keep chaining, and the server's compaction items are never
+replayed as input) and manual compaction (which changes the history and
+therefore starts a new chain). File uploads keep using HTTP; the frames
+carry the same attachment items as the HTTP request.
 
 - `websocket_warmup`: defaults to `false`; `true` opens a session's connection
   with a `generate: false` prefix request so the first real request continues
@@ -961,6 +985,14 @@ Automatic compaction is disabled in the shipped default configuration. Session
 settings expose both its enable toggle and token threshold (default `200000`).
 Users may opt in for a selected model regardless of authentication mode; the
 provider reports an error if the upstream endpoint rejects the request.
+On the WebSocket transport the server compacts its chained context itself: once
+the context crosses the threshold the response carries a `compaction` item and
+the following turn's input drops accordingly (measured: 90k to 25k, 122k to
+440 tokens) while the turns keep chaining; the server's compaction items are
+kept in the native history and never replayed as input. Manual compaction
+rewrites the history, so the next request starts a new chain from the
+compacted history instead of continuing from a response that predates it.
+
 
 OpenAI reasoning retention is configured separately with:
 

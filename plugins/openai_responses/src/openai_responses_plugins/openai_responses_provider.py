@@ -104,7 +104,11 @@ from .openai_responses_previous_response_extension import (
     continuation_enabled as _previous_response_continuation_enabled,
 )
 from .openai_responses_previous_response_extension import (
-    continuation_point as _previous_response_continuation_point,
+    continuation_input as _continuation_input_shared,
+    continuation_target as _previous_response_continuation_target,
+    response_history_digest as _response_history_digest_shared,
+    CONTINUATION_PREFIX_DIGEST_KEY as _CONTINUATION_PREFIX_DIGEST_KEY,
+    HISTORY_DIGEST_KEY as _HISTORY_DIGEST_KEY,
 )
 from .openai_responses_websocket import (
     DEFAULT_IDLE_TIMEOUT_MS as _DEFAULT_WEBSOCKET_IDLE_TIMEOUT_MS,
@@ -2627,6 +2631,56 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
         return md
 
+    def _request_history(
+        self, native_messages: List[Dict[str, Any]], state: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """The history a request was built from, as ``stream_api`` saw it.
+
+        The request-only channel (``request["messages"]``) replaces the native
+        history when extension hooks shaped the request; the same attachment
+        expansion is applied so the digest covers the exact items the request
+        was built from.
+        """
+
+        request = state.get("request")
+        override = request.get("messages") if isinstance(request, dict) else None
+        history = override if isinstance(override, list) else native_messages
+        if isinstance(history, list):
+            history = self._expanded_request_history(
+                history, state, self._request_context(state)
+            )
+        return history if isinstance(history, list) else []
+
+    def _record_history_digest(
+        self,
+        response_md: Dict[str, Any],
+        history: List[Dict[str, Any]],
+        output_items: List[Dict[str, Any]],
+        request: Any,
+    ) -> None:
+        """Record on the response what the server now holds for it.
+
+        The digest covers the input of this request followed by the stored
+        output; a later request may continue from this response only while
+        its history up to here still has that digest (see
+        ``continuation_target``). When only the trailing items were sent, the
+        chain continues from the digest of the part the server already held.
+        """
+
+        if not response_md.get("response_id") or not output_items:
+            return
+        start = (
+            request.get(_CONTINUATION_PREFIX_DIGEST_KEY)
+            if isinstance(request, dict)
+            else None
+        )
+        try:
+            response_md[_HISTORY_DIGEST_KEY] = _response_history_digest_shared(
+                history, output_items, start=start if isinstance(start, str) else None
+            )
+        except Exception:
+            return
+
     def _attach_internal_metadata_to_output(
         self,
         output_items: List[JsonObject],
@@ -2842,6 +2896,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
         output_items = [item for item in output if isinstance(item, dict)]
 
         response_md = self._response_internal_metadata(response_obj)
+        self._record_history_digest(response_md, base_history, output_items, request)
         annotated_output = self._attach_internal_metadata_to_output(
             output_items, response_md
         )
@@ -2892,10 +2947,17 @@ class OpenAIResponsesProvider(ProviderPlugin):
         ] = None
         websocket_session_key = "default"
         if use_websocket:
+            websocket_target = None
             if self._websocket_continuation_enabled(cfg):
-                websocket_continuation = _previous_response_continuation_point(
-                    base_history
-                )
+                # The protocol precondition (history unchanged since the anchor
+                # response) is checked here; a failed check sends the full
+                # history as a new chain on the pooled connection.
+                websocket_target = _previous_response_continuation_target(base_history)
+            websocket_continuation = (
+                (websocket_target.anchor_index, websocket_target.response_id)
+                if websocket_target is not None
+                else None
+            )
             websocket_session_key = self._websocket_session_key(payload, context)
             if self._websocket_warmup_enabled(cfg):
                 websocket_warmup_split = self._websocket_warmup_split(base_history)
@@ -2973,7 +3035,9 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
         def trailing_input_factory() -> List[Dict[str, Any]]:
             assert websocket_continuation is not None
-            trailing = list(base_history[websocket_continuation[0] + 1 :])
+            trailing = _continuation_input_shared(
+                base_history, websocket_continuation[0]
+            )
             return _websocket_input(_websocket_uploaded(trailing), None)
 
         def warmup_input_factory(part: int) -> List[Dict[str, Any]]:
@@ -3669,6 +3733,12 @@ class OpenAIResponsesProvider(ProviderPlugin):
             if not output_items and output_items_state:
                 output_items = list(output_items_state)
             response_md = self._response_internal_metadata(response_obj)
+            self._record_history_digest(
+                response_md,
+                self._request_history(native_messages, new_state),
+                output_items,
+                new_state.get("request"),
+            )
             emitted_finals = self._attach_internal_metadata_to_output(
                 output_items, response_md
             )

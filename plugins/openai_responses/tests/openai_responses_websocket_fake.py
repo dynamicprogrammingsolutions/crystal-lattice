@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from typing import Any, Callable, Dict, List, Optional, Union
 
 from websockets.sync.server import Server, serve
@@ -174,6 +175,7 @@ class FakeCodexWebSocketServer:
                 close_after = False
                 event_limit: Optional[int] = None
                 raw_prefix: List[str] = []
+                pacing: Dict[str, Any] = {}
                 if isinstance(reply, dict):
                     close_after = bool(reply.get("close_after"))
                     event_limit = (
@@ -182,6 +184,7 @@ class FakeCodexWebSocketServer:
                         else None
                     )
                     raw_prefix = list(reply.get("raw_prefix") or [])
+                    pacing = reply
                     reply = reply.get("events")
                     if reply is None:
                         reply = completed_events(
@@ -189,7 +192,13 @@ class FakeCodexWebSocketServer:
                         )
                 for raw_message in raw_prefix:
                     connection.send(raw_message)
-                for event in reply[:event_limit] if event_limit is not None else reply:
+                # ``delay_after_first`` paces a reply so a test can cancel or
+                # abandon a request while the response is still streaming.
+                delay_after_first = float(pacing.get("delay_after_first") or 0)
+                sent_events = reply[:event_limit] if event_limit is not None else reply
+                for position, event in enumerate(sent_events):
+                    if position and delay_after_first:
+                        time.sleep(delay_after_first)
                     connection.send(json.dumps(event))
                 if close_after:
                     # What the backend does to an idle connection after a while.
