@@ -24,10 +24,15 @@ async function launch() {
 
 async function requestCount(port: number) {
   const entries = JSON.parse(await fixture.command("accesses")) as Array<{ port: number; path: string }>;
-  return entries.filter(entry => entry.port === port && entry.path === "/application/o/authorize/").length;
+  return entries.filter(entry => entry.port === port && ["/application/o/authorize/", "/if/flow/crystal-bridge-authentication/"].includes(entry.path)).length;
 }
 
 async function waitForAuthorization(port: number, before: number) {
+  if (device.getPlatform() === "ios" && await requestCount(port) <= before) {
+    const args = process.env.ACCOUNT_BROWSER_CONSENT_XCODE_ARGS;
+    if (!args) throw new Error("Use test:ios-ui:accounts for the native system-consent driver");
+    await execute("xcodebuild", JSON.parse(args), {timeout: 120000, maxBuffer: 8 * 1024 * 1024});
+  }
   await waitForAsync(async () => {
     if (await requestCount(port) > before) return true;
     if (device.getPlatform() !== "android") return false;

@@ -32,9 +32,9 @@ servers appear.
 If the server prints **Bridge sign-in required**, leave it running. In another
 terminal, open the same project directory and run `crystal-lattice auth login
 bridge` with the same configuration. Alternatively, connect Desktop directly
-to that server, choose **Log in to bridge** and open the login link. You can
-close the action window while the server waits for browser approval. After
-approval the server picks up the new login and
+to that server and choose **Log in to bridge** in the Sessions header or the
+**Bridge sign-in required** banner. Finish in the system browser with the
+Desktop login status window open. The server saves the new login and
 prints **Bridge reconnected**. For **Identity provider temporarily unavailable**
 or **Bridge connection unavailable**, the server retries automatically. If
 it reports that the bridge rejected a renewed login, check the bridge's issuer,

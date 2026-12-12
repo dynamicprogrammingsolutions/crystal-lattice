@@ -127,6 +127,8 @@ class BridgeClient:
         self.config = config
         self.test_mode = test_mode
 
+        self.on_login_state: Callable[[str], None] | None = None
+
         self.instance_id = str(uuid.uuid4())
 
         self._ws: Optional[websockets.WebSocketClientProtocol] = None  # type: ignore[name-defined]
@@ -138,6 +140,7 @@ class BridgeClient:
         self._mode: str | None = None
         self._failure: str | None = None
         self._ever_registered = False
+        self._credential_changed = False
 
         # For tests / observability
         self.pairing_code: Optional[str] = None
@@ -219,6 +222,7 @@ class BridgeClient:
             revision = self.config.credential_revision
             previous_revision = revision() if revision else None
             delay = 0.0
+            self._credential_changed = False
             try:
                 credentials, record = await self._registration_credentials(
                     rejected_token
@@ -238,6 +242,8 @@ class BridgeClient:
                     break
                 if self._failure:
                     self._notice("Bridge reconnected", logging.INFO)
+                if self.on_login_state:
+                    self.on_login_state("authenticated")
                 self._failure = None
                 self._ever_registered = True
                 failures = 0
@@ -248,6 +254,9 @@ class BridgeClient:
             except asyncio.CancelledError:
                 raise
             except Exception as error:
+                if self._credential_changed:
+                    # Locally requested reauthentication is an ordinary rejoin.
+                    continue
                 reason = (
                     error.reason
                     if isinstance(error, BridgeConnectionError)
@@ -325,13 +334,22 @@ class BridgeClient:
     async def _renew_while_connected(self, record: BridgeCredential) -> None:
         provider = self.config.credential_provider
         assert provider is not None
-        while record.state != "sign_in_required":
-            await asyncio.sleep(max(0.1, record.check_after))
+        connected_token = record.token
+        while record.state != "sign_in_required" and not self._stopped:
+            revision = self.config.credential_revision
+            previous_revision = revision() if revision else None
+            await self._wait_for_retry(max(0.1, record.check_after), previous_revision)
+            if self._stopped:
+                return
             record = await asyncio.to_thread(provider, None)
             if record.state == "sign_in_required":
                 self._report_failure(record.state, record.check_after)
-                # Drop the old account channel now. The reconnect loop will
-                # wait locally for login, even if Phoenix would keep it open.
+            if record.state == "sign_in_required" or (record.token and record.token != connected_token):
+                # A WebSocket keeps its joining identity. Rejoin promptly when
+                # login or refresh replaces the credential, including a fast
+                # logout/login that completes between renewal checks.
+                if record.token and record.token != connected_token:
+                    self._credential_changed = True
                 if self._ws is not None:
                     await self._ws.close()
                 return
@@ -348,6 +366,8 @@ class BridgeClient:
             return
         self._failure = reason
         if reason in {"sign_in_required", "authentication_required"}:
+            if self.on_login_state:
+                self.on_login_state("sign_in_required")
             message = "Bridge sign-in required. Run crystal-lattice auth login bridge in this server's project directory."
         else:
             messages = {

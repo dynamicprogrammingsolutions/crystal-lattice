@@ -64,6 +64,7 @@ def test_device_login_persists_credentials_and_supplies_bridge_token(
             return _Response(
                 {
                     "device_authorization_endpoint": "https://auth.example/device",
+                    "authorization_endpoint": "https://auth.example/authorize",
                     "token_endpoint": "https://auth.example/token",
                 }
             )
@@ -172,9 +173,33 @@ def test_login_actions_are_disabled_without_a_configured_bridge(tmp_path: Path) 
     try:
         elements = plugin.get_ui_elements(state)
         login_elements = [
-            item for item in elements if item["action_id"] == "login_start"
+            item
+            for item in elements
+            if item.get("action_id") == "login_start"
+            or item["ui_type"] == "application_browser_auth"
         ]
         assert login_elements
         assert all(item["disabled"] is True for item in login_elements)
+    finally:
+        plugin.close(state)
+
+
+def test_bridge_command_continuation_uses_supported_foreground_contract(tmp_path):
+    from agent_app.command_ui import normalize_command_element
+
+    plugin = BridgeAuthAppPlugin()
+    state = plugin.init(_config(tmp_path))
+    try:
+        raw = next(
+            item
+            for item in plugin.get_ui_elements(state)
+            if item["ui_type"] == "cli_command"
+        )
+        command = normalize_command_element(
+            {**raw, "plugin": plugin.name, "action_owner": "application"}
+        )
+        assert command["foreground"]["continuation"]["states"] == [
+            "confirmation_required"
+        ]
     finally:
         plugin.close(state)

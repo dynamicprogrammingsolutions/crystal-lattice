@@ -26,11 +26,17 @@ npm --prefix mobile/crystal-lattice-control-rn run detox:test:bridge-auth:ios
 ```
 
 Set `DETOX_IOS_DEVICE_ID` to an isolated simulator when another simulator is in
-use. The macOS test also logs out and starts login through the Desktop Sessions
-menu, closes the result window, and authorizes the displayed link using
-Chromium. It exercises the SDK proxy before a server restart and again after
-restart. No login status action runs between browser approval and the first
-proxy request. The test uses a packaged Release build with its own bundle identifier
+use. The macOS test signs out, starts browser login from the default-pinned
+Sessions action, then repeats from the application banner after a second logout.
+XCTest drives the system browser opened by Desktop. It checks the disposable
+issuer's origin, fills the visible username and password fields with the fixture
+account on both explicit logout/login attempts. A subsequent lost grant is
+recovered through the shared browser without typing credentials.
+Leave the Mac unlocked and let XCTest control the windows. The test handles
+credential entry and follows the real redirect to the Mac listener. It verifies
+that the banner resolves, the server registers, and the production SDK proxies
+before and after a server restart. Safari is the verified macOS browser.
+The test uses a packaged Release build with its own bundle identifier
 and does not connect to a running Metro server:
 
 ```bash
@@ -57,6 +63,32 @@ BRIDGE_AUTH_FIXTURE_DIR=/tmp/crystal-bridge-auth-check \
 .venv/bin/python test/fixture/bridge-auth/fixture.py stop \
   --directory /tmp/crystal-bridge-auth-check
 ```
+
+With a running fixture, exercise the server half independently of a graphical
+Desktop session. This uses the public action and notification APIs, Chromium,
+a real loopback redirect and bridge proxying:
+
+```bash
+.venv/bin/python test/fixture/bridge-auth/fixture.py check-browser-login --directory /tmp/crystal-bridge-auth-check
+```
+
+The broader login-policy test keeps a browser session across two invited users.
+It checks repeated fresh sign-in, ordinary SSO recovery, different-account
+confirmation and cancellation, and recovery after browser cookies are cleared.
+It also drives the actual CLI through a pseudo-terminal, completes its device
+flow in the browser, and answers the normal account-confirmation continuation.
+All account and token operations belong to the disposable fixture:
+
+```bash
+.venv/bin/python test/fixture/bridge-auth/fixture.py check-login-policy --directory /tmp/crystal-bridge-auth-check
+```
+
+The iOS account runner builds both Detox and XCTest consumers. When shared
+browser authentication presents iOS domain consent, a small XCTest driver accepts
+the actual system alert while Detox checks the issuer handoff. The full account
+XCTest then signs in through the browser, repeats explicit logout/login, and
+recovers after the issuer rejects the phone's refresh grant. No test-only login
+route or injected phone credential is used.
 
 External-fixture mode leaves teardown to its owner. The `status`,
 `expire-offline`, `recover`, `expire-provider`, `recover-provider` and
@@ -131,3 +163,8 @@ fixture=test/fixture/bridge-auth/fixture.py
 "$python" "$fixture" check-outages --directory "$fixture_dir"
 "$python" "$fixture" stop --directory "$fixture_dir"
 ```
+
+
+For a busy build host, prefix the account runner with `ACCOUNT_XCODE_JOBS=1` to
+limit Xcode build concurrency. Keep the Mac unlocked for native macOS XCTest.
+This does not change the simulator browser or application behavior under test.

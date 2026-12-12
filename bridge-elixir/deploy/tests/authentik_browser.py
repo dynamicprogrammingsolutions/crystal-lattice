@@ -47,7 +47,7 @@ def page_session(base, operation):
         )
         try:
             yield page
-        except BrowserError:
+        except BrowserError as exc:
             # Playwright call logs may include credential values and OAuth callback URLs.
             fields = (
                 page.locator("input:visible").evaluate_all(
@@ -56,8 +56,9 @@ def page_session(base, operation):
                 if not page.is_closed()
                 else []
             )
+            reason = re.sub(r"https?://[^\s]+", "[URL]", str(exc).splitlines()[0])[:200]
             raise RuntimeError(
-                f"{operation} failed at {urlsplit(page.url).path}, fields {fields}, errors {errors}"
+                f"{operation} failed at {urlsplit(page.url).path}: {reason}; fields {fields}, errors {errors}"
             ) from None
         if errors:
             raise RuntimeError(f"{operation}: {errors}")
@@ -179,7 +180,10 @@ def approve_device(base, verification, code, username, password):
         page.wait_for_url(lambda url: urlsplit(url).path.startswith("/if/user/"))
         page.wait_for_load_state("networkidle")
         page.goto(verification)
-        code_input = page.locator("input[name=code]")
+        if urlsplit(verification).path.startswith("/if/flow/"):
+            # A first login or explicit logout deliberately challenges a warm browser.
+            sign_in(page, username, password)
+        code_input = page.locator("ak-stage-prompt input[name=code]")
         finished = page.locator("ak-flow-provider-oauth2-code-finish")
         code_input.or_(finished).first.wait_for()
         if code_input.is_visible():

@@ -16,6 +16,8 @@ import type {
   StartSessionBrowserAuthOptions,
 } from '@crystal-lattice/frontend-sdk';
 import {
+  buildApplicationActionsByKey,
+  resolveApplicationBrowserAuthElement,
   SessionBrowserAuthController,
   UnavailableSessionBrowserAuthNativeAdapter,
 } from '@crystal-lattice/frontend-sdk';
@@ -36,6 +38,7 @@ interface DesktopSessionBrowserAuthContextValue {
   unavailableReason: string | null;
   snapshot: SessionBrowserAuthFlowSnapshot;
   start: (options: StartSessionBrowserAuthOptions) => Promise<void>;
+  startApplication: (connectionId: string, plugin: string, elementId: string) => Promise<boolean>;
   cancel: () => Promise<void>;
   dismiss: () => void;
 }
@@ -60,6 +63,7 @@ const DEFAULT_CONTEXT: DesktopSessionBrowserAuthContextValue = {
     'Browser login requires the macOS default-browser adapter.',
   snapshot: IDLE_SNAPSHOT,
   start: async () => {},
+  startApplication: async () => false,
   cancel: async () => {},
   dismiss: () => {},
 };
@@ -160,30 +164,48 @@ export function DesktopSessionBrowserAuthProvider({
         snapshot.status,
       )
     ) {
-      void controller.cancel();
+      if (snapshot.sessionId === null) controller.notifyConnectionUnavailable(flowConnectionId);
+      else void controller.cancel();
     }
   }, [
     connections,
     controller,
     getBackend,
     snapshot.connectionId,
+    snapshot.sessionId,
     snapshot.status,
   ]);
 
   useEffect(() => () => controller.close(), [controller]);
 
+  const statusWindowDismissedRef = useRef(false);
   const start = useCallback(
     async (options: StartSessionBrowserAuthOptions) => {
+      statusWindowDismissedRef.current = false;
       await controller.start(options);
     },
     [controller],
   );
+  const startApplication = useCallback(async (connectionId: string, plugin: string, elementId: string) => {
+    const backend = getBackendRef.current(connectionId);
+    if (!backend) return false;
+    const [elements, actions] = await Promise.all([
+      backend.listApplicationUiSchema({ pluginId: plugin }),
+      backend.listApplicationActions({ pluginId: plugin }),
+    ]);
+    if (getBackendRef.current(connectionId) !== backend) return false;
+    const element = resolveApplicationBrowserAuthElement(plugin, elementId, {
+      elements, actionsByKey: buildApplicationActionsByKey(actions),
+    });
+    if (!element) return false;
+    await start({ connectionId, sessionId: null, element });
+    return true;
+  }, [start]);
   const cancel = useCallback(async () => {
     await controller.cancel();
   }, [controller]);
   const dismiss = useCallback(() => controller.dismiss(), [controller]);
   const statusWindowOpenRef = useRef(false);
-  const statusWindowDismissedRef = useRef(false);
 
   useEffect(() => {
     const subscription = desktopWindowEvents?.addListener(
@@ -259,6 +281,7 @@ export function DesktopSessionBrowserAuthProvider({
       unavailableReason: availability.reason ?? null,
       snapshot,
       start,
+      startApplication,
       cancel,
       dismiss,
     }),
@@ -269,6 +292,7 @@ export function DesktopSessionBrowserAuthProvider({
       dismiss,
       snapshot,
       start,
+      startApplication,
     ],
   );
 

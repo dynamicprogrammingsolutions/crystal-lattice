@@ -12,6 +12,10 @@ import uuid
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from . import browser, login_policy
+from agent_app.notifications import NotificationTransitionError
+from agent_terminal_app.bridge_login_notification import publish_bridge_login_state
+
 import certifi
 import requests
 from filelock import FileLock
@@ -80,12 +84,16 @@ def _request_json(
     *,
     data: dict[str, Any] | None = None,
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
+    access_token: str | None = None,
 ) -> dict[str, Any]:
     response = requests.request(
         method,
         url,
         data=data,
-        headers={"Accept": "application/json"},
+        headers={
+            "Accept": "application/json",
+            **({"Authorization": "Bearer " + access_token} if access_token else {}),
+        },
         timeout=timeout,
         allow_redirects=False,
         verify=os.environ.get("REQUESTS_CA_BUNDLE") or certifi.where(),
@@ -126,6 +134,7 @@ class CredentialStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.pending_login = path.with_name(path.name + ".pending-login")
+        self.history_path = path.with_name(path.name + ".history")
         self._lock = FileLock(str(path) + ".lock", mode=0o600)
 
     def transaction(self):
@@ -177,10 +186,44 @@ class CredentialStore:
             finally:
                 temp_path.unlink(missing_ok=True)
 
+    def history(self, issuer: str, client_id: str) -> dict[str, Any] | None:
+        with self.transaction():
+            credential = self.read()
+            if (
+                credential
+                and credential.get("issuer") == issuer
+                and credential.get("client_id") == client_id
+            ):
+                return {
+                    "issuer": issuer,
+                    "client_id": client_id,
+                    "identity": login_policy.identity(credential),
+                }
+            try:
+                history = json.loads(self.history_path.read_text())
+                if (
+                    history.get("issuer") == issuer
+                    and history.get("client_id") == client_id
+                ):
+                    return history
+            except (FileNotFoundError, ValueError, AttributeError):
+                pass
+            return None
+
+    def save_login(self, credential: dict[str, Any]) -> None:
+        with self.transaction():
+            self.write(credential)
+            history = {
+                key: credential.get(key) for key in ("issuer", "client_id", "identity")
+            }
+            # Reuse the private, atomic writer for the token-free history sidecar.
+            CredentialStore(self.history_path).write(history)
+
     def delete(self) -> None:
         with self.transaction():
             self.pending_login.unlink(missing_ok=True)
             self.path.unlink(missing_ok=True)
+            self.history_path.unlink(missing_ok=True)
 
 
 class BridgeAuthAppPlugin:
@@ -235,7 +278,12 @@ class BridgeAuthAppPlugin:
         return state
 
     def close(self, state: dict[str, Any]) -> None:
-        self._stop_attempt(state)
+        store = state["_store"]
+        with self._lock, store.transaction():
+            self._stop_attempt(state)
+            attempt = state.get("_attempt")
+            if attempt and store.owns_login(attempt["login_id"]):
+                store.pending_login.unlink()
         provider = state.get("_provider")
         if callable(provider):
             unregister_access_token_provider(provider)
@@ -248,6 +296,35 @@ class BridgeAuthAppPlugin:
                 "label": "Log in to bridge",
                 "description": "Start bridge account device authorization.",
                 "inputs": {},
+            },
+            {
+                "id": "browser_login_start",
+                "label": "Start bridge browser login",
+                "inputs": {"redirect_uri": {"type": "string", "required": True}},
+            },
+            {
+                "id": "browser_login_callback",
+                "label": "Complete bridge browser login",
+                "inputs": {
+                    "redirect_url": {"type": "string", "required": True},
+                    "login_id": {"type": "string", "required": True},
+                },
+            },
+            {
+                "id": "confirm_login",
+                "label": "Confirm bridge account",
+                "inputs": {
+                    "login_id": {"type": "string", "required": True},
+                    "accept": {"type": "boolean", "required": True},
+                },
+            },
+            {
+                "id": "confirm_login_cli",
+                "label": "Confirm bridge account in terminal",
+                "inputs": {
+                    "login_id": {"type": "string", "required": True},
+                    "decision": {"type": "string", "required": True},
+                },
             },
             {
                 "id": "check_status",
@@ -305,9 +382,16 @@ class BridgeAuthAppPlugin:
                 "disabled": disabled,
                 "disabled_reason": reason if disabled else None,
             },
+            browser.declaration(
+                self.name,
+                self._foreground_contract(),
+                disabled,
+                reason if disabled else None,
+            ),
             {
                 "ui_type": "application_action",
                 "id": "bridge_login",
+                "browser_auth_element_id": "bridge_login",
                 "label": "Log in to bridge",
                 "icon": "log-in",
                 "order": 10,
@@ -348,9 +432,14 @@ class BridgeAuthAppPlugin:
         context: dict[str, Any] | None,
         state: dict[str, Any],
     ) -> dict[str, Any]:
-        _ = (app, context)
-        if action_id == "login_start":
-            status = self._start_login(state)
+        if action_id == "browser_login_start":
+            return self._start_browser(state, params.get("redirect_uri"), app)
+        if action_id == "browser_login_callback":
+            return self._complete_browser(state, params, app)
+        if action_id in {"confirm_login", "confirm_login_cli"}:
+            status = self._confirm_login(state, params, app)
+        elif action_id == "login_start":
+            status = self._start_login(state, app)
         elif action_id == "check_status":
             status = self._check_status(state, params.get("login_id"))
         elif action_id == "cancel_login":
@@ -365,6 +454,16 @@ class BridgeAuthAppPlugin:
                 status = {"state": "logged_out", "login_id": None, "error": None}
         else:
             raise KeyError(f"Unknown bridge auth action {action_id!r}")
+        if action_id == "logout" or (
+            action_id == "cancel_login"
+            and status.get("login_id") == (state.get("_attempt") or {}).get("login_id")
+        ):
+            publish_bridge_login_state(
+                app,
+                "authenticated"
+                if self._saved_status(state)["state"] == "authenticated"
+                else "sign_in_required",
+            )
         state["_last_status"] = status
         return {
             "status": "ok",
@@ -372,7 +471,7 @@ class BridgeAuthAppPlugin:
             "display": self._display(status),
         }
 
-    def _start_login(self, state: dict[str, Any]) -> dict[str, Any]:
+    def _discovery(self, state: dict[str, Any]) -> tuple[str, str, str, dict[str, Any]]:
         bridge_url = state.get("bridge_url")
         if not isinstance(bridge_url, str) or not bridge_url:
             raise RuntimeError("bridge_auth_bridge_url_required")
@@ -392,11 +491,131 @@ class BridgeAuthAppPlugin:
             "GET",
             issuer.rstrip("/") + "/.well-known/openid-configuration",
         )
+        scope = " ".join(item for item in scopes or [] if isinstance(item, str))
+        return issuer, client_id, scope, discovery
+
+    def _start_browser(
+        self, state: dict[str, Any], redirect_uri: str | None, app: Any
+    ) -> dict[str, Any]:
+        issuer, client_id, scope, discovery = self._discovery(state)
+        if discovery.get("issuer") != issuer or not all(
+            isinstance(discovery.get(key), str) and discovery[key]
+            for key in ("authorization_endpoint", "token_endpoint")
+        ):
+            raise ValueError("bridge_auth_invalid_discovery")
+        url, private = browser.authorization(
+            discovery["authorization_endpoint"], redirect_uri, client_id, scope
+        )
+        previous = state["_store"].history(issuer, client_id)
+        if previous is None:
+            url = login_policy.fresh_url(
+                url, discovery["authorization_endpoint"], _request_json
+            )
+        attempt = {
+            **private,
+            "previous_identity": (previous or {}).get("identity"),
+            "userinfo_endpoint": discovery.get("userinfo_endpoint"),
+            "app": app,
+            "requires_user_code": False,
+            "login_id": uuid.uuid4().hex,
+            "state": "pending",
+            "issuer": issuer,
+            "client_id": client_id,
+            "token_endpoint": discovery["token_endpoint"],
+            "expires_at": _utcnow() + timedelta(minutes=10),
+            "stop": threading.Event(),
+        }
+        store = state["_store"]
+        with self._lock, store.transaction():
+            self._stop_attempt(state)
+            store.pending_login.write_text(attempt["login_id"], encoding="ascii")
+            state["_attempt"] = attempt
+            publish_bridge_login_state(app, "pending")
+            threading.Thread(
+                target=self._expire_browser,
+                args=(state, attempt, app),
+                daemon=True,
+                name="bridge-browser-login",
+            ).start()
+            return {
+                "status": "ok",
+                "auth_status": self._public_attempt(attempt),
+                "authorization_url": url,
+            }
+
+    def _expire_browser(
+        self, state: dict[str, Any], attempt: dict[str, Any], app: Any
+    ) -> None:
+        if attempt["stop"].wait(
+            max(0, (attempt["expires_at"] - _utcnow()).total_seconds())
+        ):
+            return
+        store = state["_store"]
+        with self._lock, store.transaction():
+            if attempt["state"] == "pending" and store.owns_login(attempt["login_id"]):
+                attempt["state"] = "expired"
+                attempt.pop("staged_credential", None)
+                self._resolve_confirmation(attempt)
+                store.pending_login.unlink()
+                publish_bridge_login_state(app, "sign_in_required")
+
+    def _complete_browser(
+        self, state: dict[str, Any], params: dict[str, Any], app: Any
+    ) -> dict[str, Any]:
+        store: CredentialStore = state["_store"]
+        with self._lock, store.transaction():
+            attempt = state.get("_attempt")
+            if (
+                not attempt
+                or "verifier" not in attempt
+                or attempt["state"] != "pending"
+                or attempt["login_id"] != params.get("login_id")
+                or not store.owns_login(attempt["login_id"])
+                or attempt["expires_at"] <= _utcnow()
+            ):
+                raise ValueError("bridge_auth_inactive_attempt")
+            code = browser.callback_code(attempt, params.get("redirect_url"))
+            verifier = attempt.pop("verifier")
+        try:
+            tokens = _request_json(
+                "POST",
+                attempt["token_endpoint"],
+                data={
+                    "grant_type": "authorization_code",
+                    "client_id": attempt["client_id"],
+                    "code": code,
+                    "code_verifier": verifier,
+                    "redirect_uri": attempt["redirect_uri"],
+                },
+            )
+            credential = self._login_credential(tokens, attempt)
+        except Exception:
+            with self._lock, store.transaction():
+                if attempt["state"] == "pending" and store.owns_login(
+                    attempt["login_id"]
+                ):
+                    attempt["state"] = "failed"
+                    attempt["stop"].set()
+                    store.pending_login.unlink()
+                    publish_bridge_login_state(app, "sign_in_required")
+            raise
+        with self._lock, store.transaction():
+            # Logout, replacement and expiry can all happen during the issuer round trip.
+            if (
+                attempt["state"] != "pending"
+                or not store.owns_login(attempt["login_id"])
+                or attempt["expires_at"] <= _utcnow()
+            ):
+                raise ValueError("bridge_auth_inactive_attempt")
+            self._accept_credential(state, attempt, credential)
+            return {"status": "ok", "auth_status": self._public_attempt(attempt)}
+
+    def _start_login(self, state: dict[str, Any], app: Any = None) -> dict[str, Any]:
+        issuer, client_id, scope, discovery = self._discovery(state)
         device_endpoint = discovery.get("device_authorization_endpoint")
         token_endpoint = discovery.get("token_endpoint")
         if not isinstance(device_endpoint, str) or not isinstance(token_endpoint, str):
             raise RuntimeError("bridge_auth_device_flow_unavailable")
-        scope = " ".join(item for item in scopes or [] if isinstance(item, str))
         response = _request_json(
             "POST",
             device_endpoint,
@@ -408,6 +627,11 @@ class BridgeAuthAppPlugin:
         )
         if not isinstance(device_code, str) or not isinstance(verification_url, str):
             raise RuntimeError("bridge_auth_invalid_device_response")
+        previous = state["_store"].history(issuer, client_id)
+        if previous is None:
+            verification_url = login_policy.fresh_url(
+                verification_url, discovery["authorization_endpoint"], _request_json
+            )
         now = _utcnow()
         expires_in = self._positive_int(response.get("expires_in"), 600)
         interval = self._positive_int(response.get("interval"), 5)
@@ -415,6 +639,9 @@ class BridgeAuthAppPlugin:
             "login_id": uuid.uuid4().hex,
             "state": "pending",
             "device_code": device_code,
+            "previous_identity": (previous or {}).get("identity"),
+            "userinfo_endpoint": discovery.get("userinfo_endpoint"),
+            "app": app,
             "verification_url": verification_url,
             "user_code": response.get("user_code"),
             "requires_user_code": not bool(response.get("verification_uri_complete")),
@@ -445,6 +672,8 @@ class BridgeAuthAppPlugin:
             if attempt and attempt["state"] == "pending":
                 attempt["state"] = "canceled"
                 attempt["stop"].set()
+                attempt.pop("staged_credential", None)
+                self._resolve_confirmation(attempt)
 
     def _check_status(
         self, state: dict[str, Any], login_id: str | None = None
@@ -453,6 +682,12 @@ class BridgeAuthAppPlugin:
             attempt = state.get("_attempt")
             if login_id and (not attempt or attempt["login_id"] != login_id):
                 return {"login_id": login_id, "state": "canceled", "error": None}
+            if (
+                attempt
+                and attempt["state"] == "pending"
+                and not state["_store"].owns_login(attempt["login_id"])
+            ):
+                self._stop_attempt(state)
             if attempt and (login_id or attempt["state"] == "pending"):
                 return self._public_attempt(attempt)
             return self._saved_status(state)
@@ -465,6 +700,8 @@ class BridgeAuthAppPlugin:
                 if attempt["stop"].wait(min(attempt["interval"], max(0, remaining))):
                     return
                 if _utcnow() >= attempt["expires_at"]:
+                    attempt.pop("staged_credential", None)
+                    self._resolve_confirmation(attempt)
                     attempt.update(state="expired", error="device_code_expired")
                     return
                 if not store.owns_login(attempt["login_id"]):
@@ -478,10 +715,15 @@ class BridgeAuthAppPlugin:
             attempt.update(state="failed", error="token_exchange_failed")
         finally:
             with store.transaction():
+                if attempt["state"] != "pending":
+                    attempt.pop("staged_credential", None)
+                    self._resolve_confirmation(attempt)
                 if store.owns_login(attempt["login_id"]):
                     store.pending_login.unlink()
 
     def _poll_device(self, state: dict[str, Any], attempt: dict[str, Any]) -> None:
+        if attempt.get("staged_credential"):
+            return
         response = requests.post(
             attempt["token_endpoint"],
             data={
@@ -511,16 +753,122 @@ class BridgeAuthAppPlugin:
                 error if isinstance(error, str) else "token_exchange_failed"
             )
             return
-        credential = self._credential_from_token_response(payload, attempt)
+        credential = self._login_credential(payload, attempt)
         store: CredentialStore = state["_store"]
         with self._lock, store.transaction():
             # A different CLI can sign in or log out while the issuer responds.
             if store.owns_login(attempt["login_id"]) and attempt["state"] == "pending":
-                store.write(credential)
-                attempt["state"] = "authenticated"
+                self._accept_credential(state, attempt, credential)
             elif attempt["state"] == "pending":
                 attempt["state"] = "canceled"
             attempt["error"] = None
+
+    def _login_credential(self, payload, attempt):
+        credential = self._credential_from_token_response(payload, attempt)
+        endpoint = attempt.get("userinfo_endpoint")
+        if endpoint:
+            info = _request_json(
+                "GET", endpoint, access_token=credential["access_token"]
+            )
+            if not isinstance(info.get("sub"), str) or not info["sub"]:
+                raise ValueError("bridge_auth_identity_required")
+            credential["identity"] = {
+                "sub": info["sub"],
+                "name": info.get("name")
+                or info.get("preferred_username")
+                or info["sub"],
+            }
+        return credential
+
+    def _accept_credential(self, state, attempt, credential):
+        previous = attempt.get("previous_identity")
+        current = credential.get("identity")
+        if previous and (not current or previous["sub"] != current["sub"]):
+            if not current:
+                raise ValueError("bridge_auth_identity_required")
+            attempt["staged_credential"] = credential
+            attempt["confirmation_name"] = current["name"]
+            app = attempt.get("app")
+            if app is not None and attempt.get("redirect_uri"):
+                title = "Continue as " + current["name"] + "?"
+                notice = app.create_application_notification(
+                    {
+                        "key": "bridge_auth:account_change:" + attempt["login_id"],
+                        "source": {"plugin": self.name},
+                        "title": title,
+                        "display": {
+                            "format": "text",
+                            "presentation": "modal",
+                            "title": title,
+                            "body": "This server was signed in as "
+                            + previous["name"]
+                            + ". Confirm to use the account returned by your browser.",
+                            "actions": [
+                                {
+                                    "kind": "run_action",
+                                    "id": choice,
+                                    "label": label,
+                                    "plugin": self.name,
+                                    "action_owner": "application",
+                                    "action_id": "confirm_login",
+                                    "fixed_params": {
+                                        "login_id": attempt["login_id"],
+                                        "accept": accept,
+                                    },
+                                }
+                                for choice, label, accept in [
+                                    ("continue", title[:-1], True),
+                                    ("cancel", "Cancel", False),
+                                ]
+                            ],
+                        },
+                    }
+                )
+                attempt["confirmation_notice"] = notice["id"]
+            return
+        self._commit_login(state, attempt, credential)
+
+    def _commit_login(self, state, attempt, credential):
+        state["_store"].save_login(credential)
+        attempt.pop("staged_credential", None)
+        attempt["state"] = "authenticated"
+        attempt["stop"].set()
+        state["_store"].pending_login.unlink(missing_ok=True)
+        self._resolve_confirmation(attempt)
+        publish_bridge_login_state(attempt.get("app"), "authenticated")
+
+    @staticmethod
+    def _resolve_confirmation(attempt):
+        notice = attempt.pop("confirmation_notice", None)
+        if notice and attempt.get("app") is not None:
+            try:
+                attempt["app"].resolve_application_notification(notice)
+            except NotificationTransitionError:
+                # Dismissing a confirmation must not make cancellation or expiry fail.
+                pass
+
+    def _confirm_login(self, state, params, app):
+        store = state["_store"]
+        with self._lock, store.transaction():
+            attempt = state.get("_attempt")
+            if (
+                not attempt
+                or attempt["login_id"] != params.get("login_id")
+                or attempt["state"] != "pending"
+                or not store.owns_login(attempt["login_id"])
+                or attempt["expires_at"] <= _utcnow()
+                or not attempt.get("staged_credential")
+            ):
+                raise ValueError("bridge_auth_inactive_attempt")
+            if (
+                params.get("accept") is True
+                or params.get("decision", "").strip().lower() == "yes"
+            ):
+                self._commit_login(state, attempt, attempt["staged_credential"])
+            else:
+                self._cancel(state, attempt["login_id"])
+                publish_bridge_login_state(app, "sign_in_required")
+            return self._public_attempt(attempt)
 
     def _cancel(
         self, state: dict[str, Any], login_id: str | None = None
@@ -608,6 +956,13 @@ class BridgeAuthAppPlugin:
                     "invalid_token",
                     "access_denied",
                 }:
+                    CredentialStore(store.history_path).write(
+                        {
+                            "issuer": credential.get("issuer"),
+                            "client_id": credential.get("client_id"),
+                            "identity": login_policy.identity(credential),
+                        }
+                    )
                     store.write(
                         {
                             "version": 1,
@@ -675,6 +1030,11 @@ class BridgeAuthAppPlugin:
             raise RuntimeError("bridge_auth_token_response_incomplete")
         now = _utcnow()
         return {
+            **(
+                {"identity": previous["identity"]}
+                if previous and previous.get("identity")
+                else {}
+            ),
             "version": 1,
             "access_token": access_token,
             "refresh_token": refresh_token,
@@ -710,9 +1070,12 @@ class BridgeAuthAppPlugin:
     @staticmethod
     def _public_attempt(attempt: dict[str, Any]) -> dict[str, Any]:
         return {
-            "state": attempt.get("state"),
+            "state": "confirmation_required"
+            if attempt.get("staged_credential")
+            else attempt.get("state"),
             "login_id": attempt.get("login_id"),
             "verification_url": attempt.get("verification_url"),
+            "confirmation_name": attempt.get("confirmation_name"),
             "user_code": attempt.get("user_code"),
             "requires_user_code": attempt.get("requires_user_code", True),
             "expires_at": (
@@ -729,7 +1092,15 @@ class BridgeAuthAppPlugin:
             "attempt_id_path": "auth_status.login_id",
             "state_path": "auth_status.state",
             "expires_at_path": "auth_status.expires_at",
-            "pending_states": ["pending"],
+            "pending_states": ["pending", "confirmation_required"],
+            "continuation": {
+                "states": ["confirmation_required"],
+                "action_id": "confirm_login_cli",
+                "attempt_param": "login_id",
+                "input_param": "decision",
+                "secret": True,
+                "prompt": "Continue with the account shown above? Type yes to continue",
+            },
             "success_states": ["authenticated"],
             "failure_states": ["failed"],
             "cancelled_states": ["canceled"],
@@ -749,7 +1120,29 @@ class BridgeAuthAppPlugin:
     def _display(status: dict[str, Any]) -> dict[str, Any]:
         state = status.get("state")
         actions: list[dict[str, Any]] = []
-        if state == "pending":
+        if state == "confirmation_required":
+            title = "Continue as " + str(status.get("confirmation_name")) + "?"
+            variant = "warning"
+            body = "The browser returned a different account. Confirm before changing this server's account."
+            actions = [
+                {
+                    "kind": "run_action",
+                    "id": choice,
+                    "label": label,
+                    "plugin": "bridge_auth",
+                    "action_owner": "application",
+                    "action_id": "confirm_login",
+                    "fixed_params": {
+                        "login_id": status["login_id"],
+                        "accept": accepted,
+                    },
+                }
+                for choice, label, accepted in [
+                    ("continue", title[:-1], True),
+                    ("cancel", "Cancel", False),
+                ]
+            ]
+        elif state == "pending":
             title = "Bridge login"
             body = "Complete sign-in in the system browser."
             url = status.get("verification_url")
@@ -763,7 +1156,11 @@ class BridgeAuthAppPlugin:
                     }
                 )
             code = status.get("user_code")
-            if status.get("requires_user_code", True) and isinstance(code, str) and code:
+            if (
+                status.get("requires_user_code", True)
+                and isinstance(code, str)
+                and code
+            ):
                 body += f"\n\nDevice code: `{code}`"
                 actions.append(
                     {

@@ -360,6 +360,11 @@ async def _on_startup() -> None:
     else:
         client = None
     if client is not None:
+        from .bridge_login_notification import publish_bridge_login_state
+
+        client.on_login_state = lambda status: publish_bridge_login_state(
+            get_agent_app(), status
+        )
         _bridge_client = client
         # Run the bridge client in the background for the lifetime of the
         # FastAPI application.

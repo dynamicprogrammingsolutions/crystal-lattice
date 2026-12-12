@@ -98,6 +98,30 @@ fails. Existing two-host entry points keep their original defaults and can be
 run with the original gated command. Native browser callback delivery and
 physical device UX retain their separate manual checkpoints.
 
+## Login intent and account changes
+
+The shared bridge-auth fixture's `check-login-policy` uses two regular invited
+users and a persistent Chromium context. It completes real PKCE callbacks,
+revokes actual refresh grants, and checks server registration/proxying. It covers
+repeated explicit logout, silent recovery, different-subject confirmation with
+both decisions, and recovery after browser cookies are cleared. Its CLI consumer
+uses a PTY and the normal device-verification and foreground continuation flow.
+Identity must remain unchanged before confirmation; normal refresh-token
+rotation may still occur while the test waits.
+
+Mobile tests persist token-free profile history in the same secure-store boundary
+as credentials and check generation guards around a delayed confirmation. The
+packaged iOS account suite combines Detox entry/notification coverage with XCTest
+browser sign-in and recovery. A separate XCTest system-consent driver accepts the
+real iOS authentication alert during Detox's handoff check. The app supplies no
+test-only credentials or login route. macOS XCTest uses the packaged production
+app and default browser and requires an unlocked Mac console.
+
+Both AWS identity source archives must contain the account-switch blueprint and
+all logo variants. The local recording-AWS lifecycle test checks the actual
+uploaded archive members. Compose consumers and the real browser fixture verify
+that the blueprint and mounted media operate on the pinned Authentik version.
+
 ## Manual checkpoints
 
 Automation does not replace:
@@ -112,3 +136,10 @@ Automation does not replace:
 
 Skipped gated tests are reported as not run unless their gate is explicitly
 enabled and the scenario is collected successfully.
+
+The disposable bridge-auth fixture's `check-browser-login` exercises the
+notification and action APIs with a real Authentik account and Chromium
+loopback redirect. It checks notification revisions, resolution and proxy use.
+The packaged macOS XCTest covers both Sessions and notification entry points
+through the native receiver. Its GUI runner requires an unlocked Mac console.
+[Fixture commands](../../../../test/fixture/bridge-auth/README.md)

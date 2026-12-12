@@ -4,6 +4,7 @@ import { selectSessionScopedActionElements } from "./actionSources";
 import { buildApplicationActionsByKey } from "./applicationActions";
 import {
   normalizeSessionBrowserAuthElements,
+  resolveApplicationBrowserAuthElement,
   resolveInvokedSessionBrowserAuthElement,
 } from "./sessionBrowserAuth";
 
@@ -363,5 +364,19 @@ describe("session_browser_auth", () => {
         actionId: "missing-complete",
       },
     ]);
+  });
+});
+
+
+describe('application browser login target', () => {
+  const target = {...browserElement(), ui_type: 'application_browser_auth', callback: {plugin: 'auth', action_id: 'complete'}};
+  const resolve = (elements: typeof target[]) => resolveApplicationBrowserAuthElement('auth', target.id, {elements, actionsByKey});
+  it('resolves one available declaration and checks every action against the application', () => {
+    expect(resolve([target])).toBe(target);
+    expect(resolve([target, target])).toBeNull();
+    expect(resolve([{...target, callback: {plugin: 'other', action_id: 'complete'}}])).toBeNull();
+    expect(resolve([{...target, callback: {plugin: 'auth', action_id: 'absent'}}])).toBeNull();
+    expect(resolveApplicationBrowserAuthElement('auth', target.id, {elements: [{...target, disabled:true}], actionsByKey})).toBeNull();
+    expect(resolveApplicationBrowserAuthElement('auth', target.id, {elements: [browserElement()], actionsByKey})).toBeNull();
   });
 });

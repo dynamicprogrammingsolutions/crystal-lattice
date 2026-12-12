@@ -45,10 +45,19 @@ Refresh credentials use platform secure storage; access tokens stay in memory
 when practical and are injected into transports through an auth-session
 provider.
 
-Desktop bridge login is initiated through a directly connected local server.
-The server owns refresh and supplies only in-memory short-lived access to the
-desktop. Terminal/server login is owned by the server bridge-auth application
+Desktop starts login from the connected server's pinned Sessions header action
+or its application notification. Both open the Mac's browser after binding the
+local receiver. Desktop forwards the callback to the originating server, which
+performs the code exchange and stores the refresh credential. Terminal/server login is owned by the server bridge-auth application
 plugin.
+
+Fresh bridge sign-in asks for another account after explicit logout or switching,
+even with an active issuer browser session. Recovery after grant loss retains
+its profile history and may use that browser session without credentials. A
+returned subject that differs from the previous account requires **Continue as …?**.
+The phone uses a native confirmation; Desktop receives a standard application
+notification. Cancel keeps the previous account context. iOS shares its system
+browser session and may present its normal first-use domain-consent prompt.
 
 ## WebSocket mode
 

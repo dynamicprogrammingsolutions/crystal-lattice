@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import {
+  UnavailableSessionBrowserAuthNativeAdapter,
   FetchTransport,
   RestAgentBackend,
   emitDisplayPresentation,
@@ -26,6 +30,9 @@ jest.mock('../src/windows/desktopWindowManager', () => ({
 import { ThemeProvider } from '@crystal-lattice/frontend-rn-components';
 import { startBackendServer, type StartedServer } from '../../../packages/frontend-sdk/src/integration/harness';
 
+import { DesktopHomeView } from '../src/home/DesktopHomeView';
+import { DesktopSessionBrowserAuthProvider } from '../src/browserAuth/DesktopSessionBrowserAuthContext';
+import { getActiveBrowserAuthStatusWindow } from '../src/windows/browserAuthStatusWindowCoordinator';
 import { buildDesktopTheme } from '../src/theme/buildDesktopTheme';
 import {
   DesktopConnectionDisplayRail,
@@ -212,3 +219,44 @@ test(
   },
   60000,
 );
+
+test('Home shows the server login banner and prepares the Desktop receiver without a chat session', async () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cl-desktop-login-'));
+  try {
+    started = await startBackendServer({ config: {
+      ...CONFIG, plugins: [...CONFIG.plugins, 'path:${env:REPO_ROOT}/plugins/bridge-auth-app'],
+      application: { bridge_url: 'http://127.0.0.1:1', bridge_auth: {credentials_path: path.join(temp, 'credential')} },
+    }, startupTimeoutMs: 30000 });
+    const backend = new RestAgentBackend({ transport: new FetchTransport({baseUrl: started.baseUrl}) });
+    await backend.executeAction({pluginId: 'bridge_auth', actionId: 'logout', inputs: {}});
+    const adapter = new UnavailableSessionBrowserAuthNativeAdapter();
+    jest.spyOn(adapter, 'getAvailability').mockReturnValue({available: true});
+    const prepare = jest.spyOn(adapter, 'prepare').mockRejectedValue(new Error('ports occupied'));
+    const rendered = render(
+      <ThemeProvider theme={buildDesktopTheme(null)}>
+        <DesktopSessionBrowserAuthProvider connections={[{id:'source',name:'Server',kind:'manual',host:'127.0.0.1',port:1,lastUsedAt:0}]}
+          getBackend={id => id === 'source' ? backend : null} nativeAdapter={adapter}>
+          <DesktopGlobalDisplayLayer openConnectionsById={{source: {status:'open', baseUrl: started.baseUrl, backend}}}
+            connectionNameById={{source:'Server'}}>
+            <DesktopHomeView
+              collections={{ watchlist: [], recent: [] }}
+              statuses={{}}
+              doubleClickAction="preview"
+              onOpenSession={jest.fn()}
+              onToggleWatch={jest.fn()}
+              onEditNote={jest.fn()}
+              onMoveWatchlistItem={jest.fn()}
+            />
+          </DesktopGlobalDisplayLayer>
+        </DesktopSessionBrowserAuthProvider>
+      </ThemeProvider>
+    );
+    try {
+      fireEvent.press(await screen.findByLabelText('Log in to bridge', {}, {timeout: 10000}));
+      await waitFor(() => expect(getActiveBrowserAuthStatusWindow()?.snapshot).toMatchObject({
+        status: 'failed', errorCode: 'receiver_prepare_failed', connectionId: 'source', sessionId: null,
+      }));
+      expect(prepare).toHaveBeenCalledTimes(1);
+    } finally { rendered.unmount(); }
+  } finally { fs.rmSync(temp, {recursive:true, force:true}); }
+}, 60000);

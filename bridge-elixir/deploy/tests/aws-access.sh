@@ -11,6 +11,18 @@ cat > "$tmp/aws" <<'AWS'
 #!/usr/bin/env bash
 set -eu
 printf '%s\n' "$*" >> "$AWS_TRACE"
+if [[ $* == *'s3 cp '*authentik-source.tar.gz* ]]; then
+  for source in "$@"; do
+    [[ $source == *.tar.gz && -f $source ]] || continue
+    members=$(tar -tzf "$source")
+    for required in deploy/authentik/blueprints/crystal-lattice-login.yaml deploy/authentik/branding/wordmark-light.svg deploy/authentik/branding/wordmark-dark.svg deploy/authentik/branding/icon.svg; do
+      grep -Fxq "$required" <<< "$members" || { echo "Missing runtime branding asset: $required" >&2; exit 1; }
+    done
+    if grep -Eq '(^|/)(authentik-data|runtime.env|\.env)(/|$)' <<< "$members"; then
+      echo 'Private state appeared in identity source bundle' >&2; exit 1
+    fi
+  done
+fi
 case "$*" in
   *get-caller-identity*) echo 123456789012 ;;
   *describe-managed-prefix-lists*) echo pl-123 ;;

@@ -6,6 +6,7 @@ import type {
 import { extractByPath } from '../utils/uiSchema';
 import { SimpleSubscribable } from '../util/subscribable';
 import type {
+  ApplicationBrowserAuthElement,
   SessionBrowserAuthActionBinding,
   SessionBrowserAuthElement,
   SessionBrowserAuthLoopbackReceiver,
@@ -71,11 +72,10 @@ export interface SessionBrowserAuthFlowSnapshot {
   waitingForConnection: boolean;
 }
 
-export interface StartSessionBrowserAuthOptions {
-  connectionId: string;
-  sessionId: string;
-  element: SessionBrowserAuthElement;
-}
+export type StartSessionBrowserAuthOptions = { connectionId: string } & (
+  | { sessionId: string; element: SessionBrowserAuthElement }
+  | { sessionId: null; element: ApplicationBrowserAuthElement }
+);
 
 export interface SessionBrowserAuthControllerOptions {
   nativeAdapter: SessionBrowserAuthNativeAdapter;
@@ -89,8 +89,8 @@ export interface SessionBrowserAuthControllerOptions {
 interface ActiveBrowserAuthFlow {
   flowId: string | null;
   connectionId: string;
-  sessionId: string;
-  element: SessionBrowserAuthElement;
+  sessionId: string | null;
+  element: SessionBrowserAuthElement | ApplicationBrowserAuthElement;
   loginId: string | null;
   expiresAt: string | null;
   expiresAtMs: number | null;
@@ -306,7 +306,7 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
       await this.failFlow(flow, 'receiver_prepare_failed');
       return this.getSnapshot();
     }
-    if (!this.isCurrent(flow)) {
+    if (!this.isCurrent(flow) || terminalStatus(this.getSnapshot().status)) {
       if (prepared.flowId) {
         await this.safeCloseNative(prepared.flowId);
       }
@@ -350,10 +350,14 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
       await this.failFlow(flow, 'start_transport_failed');
       return this.getSnapshot();
     }
-    if (!this.isCurrent(flow)) {
+    const startResult = safeResponseResult(startResponse);
+    if (!this.isCurrent(flow) || terminalStatus(this.getSnapshot().status)) {
+      const abandonedId = extractByPath(startResult ?? {}, flow.element.foreground.attempt_id_path);
+      if (typeof abandonedId === 'string' && abandonedId) {
+        await this.executeAttemptAction(backend, { ...flow, loginId: abandonedId }, flow.element.foreground.cancel).catch(() => {});
+      }
       return this.getSnapshot();
     }
-    const startResult = safeResponseResult(startResponse);
     if (!startResult) {
       await this.failFlow(flow, 'start_rejected');
       return this.getSnapshot();
@@ -471,15 +475,16 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
     if (!flow || flow.connectionId !== connectionId) {
       return;
     }
-    if (flow.flowId) {
-      await this.safeCloseNative(flow.flowId);
-    }
+    const active = !terminalStatus(this.getSnapshot().status);
     flow.pendingCallbackUrl = null;
     flow.pendingCancel = false;
     flow.cancelNeedsReconcile = false;
     this.clearTimers();
-    if (!terminalStatus(this.getSnapshot().status)) {
-      this.updateFlowSnapshot(flow, 'canceled');
+    if (active) this.updateFlowSnapshot(flow, 'canceled');
+    if (flow.flowId) await this.safeCloseNative(flow.flowId);
+    const backend = this.getBackendForConnection(connectionId);
+    if (active && flow.loginId && backend && flow.element.ui_type === 'application_browser_auth') {
+      await this.executeAttemptAction(backend, flow, flow.element.foreground.cancel).catch(() => {});
     }
   }
 
@@ -496,6 +501,7 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
       void this.expireFlow(flow);
       return;
     }
+    if (terminalStatus(this.getSnapshot().status)) return;
     if (flow.pendingCancel) {
       void this.flushPendingCancel(flow);
       return;
@@ -571,15 +577,9 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
         return;
       }
       await this.safeCloseNative(event.flowId);
-      if (
-        !this.isCurrent(flow) ||
-        !callback ||
-        typeof callback.redirectUrl !== 'string' ||
-        !callback.redirectUrl
-      ) {
-        if (this.isCurrent(flow)) {
-          await this.failFlow(flow, 'callback_unavailable', true);
-        }
+      if (!this.isCurrent(flow) || flow.pendingCancel || terminalStatus(this.getSnapshot().status)) return;
+      if (!callback?.redirectUrl) {
+        await this.failFlow(flow, 'callback_unavailable', true);
         return;
       }
       flow.pendingCallbackUrl = callback.redirectUrl;
@@ -619,24 +619,32 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
       return;
     }
     const backend = this.getBackendForConnection(flow.connectionId);
-    if (
-      !backend ||
-      typeof backend.executeSessionActionCallback !== 'function'
-    ) {
+    if (!backend) {
       this.updateFlowSnapshot(flow, 'awaiting_reconnect');
       return;
     }
 
     try {
-      const response = await backend.executeSessionActionCallback({
-        sessionId: flow.sessionId,
-        pluginId: flow.element.callback.plugin,
-        callbackElementId: flow.element.callback.element_id,
-        redirectUrl: flow.pendingCallbackUrl,
-      });
-      if (!this.isCurrent(flow)) {
-        return;
+      let response: ExecuteActionResponse;
+      if (flow.element.ui_type === 'application_browser_auth') {
+        response = await backend.executeAction({
+          pluginId: flow.element.callback.plugin,
+          actionId: flow.element.callback.action_id,
+          inputs: { login_id: flow.loginId, redirect_url: flow.pendingCallbackUrl },
+        });
+      } else {
+        if (!flow.sessionId || !backend.executeSessionActionCallback) {
+          this.updateFlowSnapshot(flow, 'awaiting_reconnect');
+          return;
+        }
+        response = await backend.executeSessionActionCallback({
+          sessionId: flow.sessionId,
+          pluginId: flow.element.callback.plugin,
+          callbackElementId: flow.element.callback.element_id,
+          redirectUrl: flow.pendingCallbackUrl,
+        });
       }
+      if (!this.isCurrent(flow) || flow.pendingCancel || terminalStatus(this.getSnapshot().status)) return;
       const result = safeResponseResult(response);
       if (!result) {
         await this.reconcileAfterCallbackRejection(flow);
@@ -887,7 +895,10 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
     binding: SessionBrowserAuthActionBinding,
     inputs: Record<string, unknown>
   ): Promise<ExecuteActionResponse> {
-    if (typeof backend.executeSessionAction !== 'function') {
+    if (flow.element.ui_type === 'application_browser_auth') {
+      return backend.executeAction({ pluginId: flow.element.plugin, actionId: binding.action_id, inputs });
+    }
+    if (!flow.sessionId || typeof backend.executeSessionAction !== 'function') {
       throw new Error('session_actions_unsupported');
     }
     return backend.executeSessionAction({

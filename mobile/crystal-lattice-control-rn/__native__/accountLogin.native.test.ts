@@ -35,7 +35,7 @@ test("mobile account UI and real browser login through Detox and XCTest", async 
       },
       controlUrl: control.url, controlKey: control.key,
     }), { mode: 0o600 });
-    const env = {
+    const env: NodeJS.ProcessEnv = {
       ...process.env, FORCE_BUNDLING: "1",
       DETOX_IOS_DEVICE_ID: simulator, BRIDGE_AUTH_FIXTURE_DIR: fixture.directory,
     };
@@ -48,9 +48,12 @@ test("mobile account UI and real browser login through Detox and XCTest", async 
       "-workspace", "ios/CrystalLatticeControlRN.xcworkspace",
       "-scheme", "CrystalLatticeAccountUITests", "-configuration", "Release",
       "-destination", `platform=iOS Simulator,id=${simulator}`,
-      "-derivedDataPath", "ios/build", "-jobs", "3",
+      "-derivedDataPath", "ios/build", "-jobs", process.env.ACCOUNT_XCODE_JOBS || "3",
       "-parallel-testing-enabled", "NO",
     ];
+    env.ACCOUNT_BROWSER_CONSENT_XCODE_ARGS = JSON.stringify([
+      ...xcode, "test-without-building", "-only-testing:CrystalLatticeAccountUITests/SystemBrowserConsentUITests",
+    ]);
     const devices = JSON.parse((await execute("xcrun", ["simctl", "list", "devices", "-j"])).stdout).devices;
     const device = Object.values(devices).flat().find((item: any) => item.udid === simulator) as any;
     if (device?.state !== "Booted") await execute("xcrun", ["simctl", "boot", simulator]);

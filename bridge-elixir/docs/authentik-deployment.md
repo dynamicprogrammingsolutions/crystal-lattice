@@ -13,6 +13,28 @@ Authentik and the bridge together. To install them separately, use the
 [separate-server EC2 guide](ec2-bridge-with-user-login.md).
 For first-user setup and invitations, see [Manage bridge users](authentik-users.md).
 
+## Sign-in identity and account switching
+
+The bundled `crystal-lattice-login.yaml` blueprint selects the Crystal Lattice
+logo, title and theme variants. It creates **Crystal Lattice sign-in** and
+selects it as the default Brand's **User switch flow**. The Compose profile
+mounts the maintained branding assets into Authentik's public media directory.
+
+This flow asks for the account again after an explicit logout and lets the user
+choose another username. The ordinary OIDC authorization endpoint continues to
+support browser SSO during recovery. Crystal Lattice reads the public Brand's
+user-switch flow when it needs a fresh login; keep that selection configured.
+For Apple or Google accounts, the configured source controls its authentication
+challenge. These sources use the identification stage's source options.
+
+For an existing Docker deployment, include both bundled blueprint files and the
+`branding` directory when syncing the deployment source, then apply the updated
+Compose profile using your usual deployment command. In Authentik administration,
+open **System → Brands**, edit the active default brand, and select
+**Crystal Lattice sign-in** for **User switch flow** if that installation manages
+Brand settings independently of the bundled blueprint. Preserve its other flow
+and access settings.
+
 <a id="optional-cloudformation-identity-host"></a>
 
 ## Separate CloudFormation identity host

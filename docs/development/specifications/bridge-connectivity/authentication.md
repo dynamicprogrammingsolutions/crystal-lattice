@@ -1,6 +1,6 @@
 # Bridge authentication and pairing policy
 
-Status: Approved target; not implemented
+Status: Implementation in progress; verification is tracked in [requirements](requirements.md).
 
 ## Purpose
 
@@ -15,6 +15,35 @@ pair with, resume, and proxy through a server. It is separate from:
 
 The first deployed identity provider is Authentik through standard OIDC.
 Bridge and client contracts remain provider-neutral.
+
+## Fresh sign-in and recovery
+
+The server's private credential store and each mobile issuer/client profile
+retain token-free successful-login history across a rejected or missing grant.
+Explicit logout clears that history. First login and login after explicit
+logout require fresh identification. Ordinary recovery attempts refresh first,
+then allow the existing browser session. For older grants, locally stored issuer
+and subject claims establish the prior identity. A failed or canceled fresh
+attempt does not create successful-login history.
+
+The Authentik adapter recognizes its authorization endpoint and reads the public
+Brand's configured `flow_user_switch`. It enters that flow with a same-origin,
+relative `next` URL carrying the original PKCE or device-verification request.
+The bundled flow asks for identification, applies the existing password/source
+policy and MFA validation, then signs in. It preserves the resulting shared
+browser session. Other OIDC providers receive `prompt=login` for fresh sign-in.
+A missing Authentik user-switch flow is an actionable configuration error.
+
+Recovery compares the returned userinfo subject to the previous account within
+the issuer/client profile. Another account requires **Continue as …?** before
+persistence. Desktop uses an application notification with standard `run_action`
+follow-ups; terminal uses the existing foreground continuation protocol. The
+server holds the staged grant in attempt memory until confirmation, cancellation
+or expiry, and rechecks the pending attempt under the shared credential lock.
+The phone uses its native confirmation dialog and rechecks its profile generation
+after the decision. A late callback or decision cannot restore a logged-out or
+replaced account. The server bridge socket rejoins promptly after a changed
+credential so registration belongs to the accepted account.
 
 ## Effective profiles
 
@@ -145,8 +174,12 @@ logs, diagnostics, exceptions, event records, URLs, or backend request headers.
 - Mobile owns a global bridge-account session before server connection.
 - The Python bridge-auth application plugin owns terminal/server refresh
   credentials and supplies short-lived access to `BridgeClient`.
-- Desktop triggers login through a directly connected local server and uses
-  only in-memory short-lived access supplied by that server.
+- Desktop starts bridge login from Sessions or a connection-owned application
+  notification. Its listener binds before authorization and forwards the
+  callback to the same server and attempt. The server validates the redirect,
+  state, expiry and single use, exchanges the code with its PKCE verifier and
+  persists the grant. Desktop receives the completion status. The server updates
+  the active banner during login and resolves it after success.
 - One global mobile `Log in` action opens the Authentik-hosted source chooser;
   the hosted flow visibly offers Apple and Google.
 

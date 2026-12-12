@@ -822,6 +822,21 @@ Because callback links require a frontend connection id, link-generating
 session actions should request it through generic action context mapping, such
 as a `param_map` entry from `$context.connectionId`.
 
+#### Application browser authentication (`application_browser_auth`)
+
+Desktop supports a connection-owned browser declaration in the application UI
+schema. An `application_action` can set `browser_auth_element_id` to reference
+its browser declaration in the same plugin. An application banner references it
+through `display.actions` with `kind: "invoke_ui_element"`, `plugin`,
+`element_id` and `ui_type: "application_browser_auth"`.
+
+Use the start, foreground, loopback and presentation fields documented below.
+For this scope, `callback` declares `plugin` and `action_id`. Desktop resolves
+all bindings against the same connected application's action definitions and
+forwards `login_id` and `redirect_url` to the callback action. The server owns
+state verification, code exchange and credential persistence. The Sessions
+header and banner work before any chat session exists.
+
 #### Session browser authentication (`session_browser_auth`)
 
 An application plugin can declare a complete browser-authentication workflow

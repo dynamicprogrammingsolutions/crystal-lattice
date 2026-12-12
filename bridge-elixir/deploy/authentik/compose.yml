@@ -43,6 +43,7 @@ services:
     volumes:
       - ./authentik-data:/data
       - ./blueprints:/blueprints/custom:ro
+      - ./branding:/data/media/public/branding/crystal-lattice:ro
       - ./custom-templates:/templates
 
   authentik-worker:
@@ -68,6 +69,7 @@ services:
     volumes:
       - ./authentik-data:/data
       - ./blueprints:/blueprints/custom:ro
+      - ./branding:/data/media/public/branding/crystal-lattice:ro
       - ./certs:/certs
       - ./custom-templates:/templates
 

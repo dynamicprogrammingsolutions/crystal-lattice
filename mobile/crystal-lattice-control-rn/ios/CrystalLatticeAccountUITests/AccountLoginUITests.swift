@@ -1,5 +1,34 @@
 import XCTest
 
+private func acceptSystemAuthenticationConsent(_ test: XCTestCase, app: XCUIApplication) {
+  var approved = false
+  let monitor = test.addUIInterruptionMonitor(withDescription: "System authentication consent") { alert in
+    let button = alert.buttons["Continue"]
+    if button.exists {
+      button.tap()
+      approved = true
+      return true
+    }
+    return false
+  }
+  defer { test.removeUIInterruptionMonitor(monitor) }
+  let browsers = [app, XCUIApplication(bundleIdentifier: "com.apple.SafariViewService"),
+    XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesUI"),
+    XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")]
+  let deadline = Date().addingTimeInterval(30)
+  while Date() < deadline {
+    if approved || browsers.contains(where: { host in
+      let view = host.webViews.firstMatch
+      return view.exists && view.isHittable
+    }) { return }
+    // The session starts after the Account sheet dismisses. Keep the system
+    // interruption handler installed while requesting a real UI interaction.
+    app.tap()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+  }
+  XCTFail("The system authentication session did not become available")
+}
+
 final class AccountLoginUITests: XCTestCase {
   private let app = XCUIApplication()
 
@@ -59,16 +88,32 @@ final class AccountLoginUITests: XCTestCase {
     )
   }
 
+  private func command(_ record: [String: Any], _ action: String) throws {
+    var request = URLRequest(url: try XCTUnwrap(URL(string: try XCTUnwrap(record["controlUrl"] as? String) + "/" + action)))
+    request.httpMethod = "POST"
+    request.setValue(try XCTUnwrap(record["controlKey"] as? String), forHTTPHeaderField: "X-Fixture-Key")
+    let completed = expectation(description: "Fixture operation " + action)
+    var status = 0
+    URLSession.shared.dataTask(with: request) { _, response, _ in
+      status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      completed.fulfill()
+    }.resume()
+    wait(for: [completed], timeout: 190)
+    XCTAssertEqual(status, 200, "Fixture operation failed")
+  }
+
   private func browser() -> XCUIElement {
+    acceptSystemAuthenticationConsent(self, app: app)
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    for application in [springboard, app] {
+    for application in [springboard, app, XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesUI"), XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")] {
       let consent = application.alerts.buttons["Continue"]
       if consent.waitForExistence(timeout: 2) { consent.tap() }
     }
     let candidates = [
       app,
       XCUIApplication(bundleIdentifier: "com.apple.SafariViewService"),
-      XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesAgent")
+      XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesUI"),
+      XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     ]
     let deadline = Date().addingTimeInterval(30)
     while Date() < deadline {
@@ -150,6 +195,37 @@ final class AccountLoginUITests: XCTestCase {
     XCTAssertFalse(target("connections-bridge-login").exists)
     XCTAssertFalse(target("connections-bridge-logout").exists)
 
+    // Explicit logout must present a fresh form on every shared-browser attempt.
+    for _ in 0..<2 {
+      tap("global-account-menu")
+      tap("global-account-logout")
+      tap("global-account-menu")
+      tap("global-account-login")
+      try signIn(try XCTUnwrap(accounts["primary"]))
+      tap("global-account-menu")
+      label("global-account-state", equals: "Session owner")
+      tap("global-account-panel-close")
+    }
+    try command(record, "revoke-mobile-grants")
+    app.terminate()
+    // Reopen after the real 30-second access token expires; profile history must survive.
+    let expired = Date().addingTimeInterval(32)
+    while Date() < expired { RunLoop.current.run(until: Date().addingTimeInterval(0.5)) }
+    app.launch()
+    tap("global-account-menu")
+    label("global-account-state", equals: "Signed out")
+    tap("global-account-login")
+    // Handle OS domain consent without typing credentials during SSO recovery.
+    acceptSystemAuthenticationConsent(self, app: app)
+    let recovered = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label == %@", "Account Session owner"),
+      object: target("global-account-menu")
+    )
+    XCTAssertEqual(XCTWaiter.wait(for: [recovered], timeout: 30), .completed)
+    tap("global-account-menu")
+    label("global-account-state", equals: "Session owner")
+    tap("global-account-panel-close")
+
     for key in ["bridgeHttpUrl", "matchingBridgeHttpUrl"] {
       openBridgeAddress(try XCTUnwrap(record[key] as? String))
       tap("bridge-connect-button")
@@ -187,5 +263,17 @@ final class AccountLoginUITests: XCTestCase {
     tap("sessions-header-action-new-session")
     tap("new-session-agent-default")
     _ = wait("message-composer-input")
+  }
+}
+
+// Detox exercises the production app until the system browser handoff.
+// XCTest owns interaction with the OS permission alert outside the app process.
+final class SystemBrowserConsentUITests: XCTestCase {
+  func testApproveSystemBrowser() {
+    continueAfterFailure = false
+    let app = XCUIApplication(bundleIdentifier: "com.dynamicprogrammingsolutions.crystallatticecontrolrn")
+    acceptSystemAuthenticationConsent(self, app: app)
+    // Let the real issuer receive the browser's request before this runner exits.
+    RunLoop.current.run(until: Date().addingTimeInterval(3))
   }
 }

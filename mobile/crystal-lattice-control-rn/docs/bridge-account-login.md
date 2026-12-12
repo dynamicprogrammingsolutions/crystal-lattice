@@ -12,6 +12,14 @@ When signed in, the account menu shows your account and sign-in server. Use
 **Switch account** to sign out and open a fresh sign-in, or **Sign out** to
 remove that account's saved credential.
 
+
+Your first login and the first login after **Log out** or **Switch account** ask
+for your account again, even if Authentik is open in the browser. After ordinary
+credential expiry, the app first tries to refresh the saved login. If another
+browser sign-in is needed, it can reuse the same account's browser session.
+If the browser returns a different account, **Continue as …?** asks before
+changing the saved account. Cancel keeps the previous account context.
+
 ## Choose the main sign-in server
 
 Choose **Account settings** in the account menu, or open **Home → menu →

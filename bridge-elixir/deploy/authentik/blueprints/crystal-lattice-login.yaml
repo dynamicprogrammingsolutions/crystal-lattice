@@ -1,0 +1,73 @@
+version: 1
+metadata:
+  name: Crystal Lattice sign-in and branding
+entries:
+  - model: authentik_flows.flow
+    id: crystal-bridge-authentication
+    identifiers:
+      slug: crystal-bridge-authentication
+    attrs:
+      name: Crystal Lattice sign-in
+      title: Sign in to Crystal Lattice
+      designation: authentication
+      authentication: none
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf crystal-bridge-authentication
+      stage: !Find [authentik_stages_identification.identificationstage, [name, default-authentication-identification]]
+      order: 10
+
+  - model: authentik_flows.flowstagebinding
+    id: crystal-bridge-password-binding
+    identifiers:
+      target: !KeyOf crystal-bridge-authentication
+      stage: !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+      order: 20
+    attrs:
+      re_evaluate_policies: true
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf crystal-bridge-password-binding
+      policy: !Find [authentik_policies_expression.expressionpolicy, [name, default-authentication-flow-password-stage]]
+      order: 10
+    attrs:
+      failure_result: true
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf crystal-bridge-authentication
+      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+      order: 30
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf crystal-bridge-authentication
+      stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
+      order: 100
+
+  - model: authentik_brands.brand
+    identifiers:
+      default: true
+    attrs:
+      flow_user_switch: !KeyOf crystal-bridge-authentication
+
+  - model: authentik_flows.flow
+    identifiers:
+      slug: default-authentication-flow
+    attrs:
+      title: Sign in to Crystal Lattice
+
+  - model: authentik_brands.brand
+    identifiers:
+      default: true
+    attrs:
+      branding_custom_css: |
+        :host { --pf-c-login__header-brand--MarginBottom: 1.5rem; }
+        .pf-c-login__main-header.pf-c-brand { width: min(340px, 100%); height: auto; max-height: 76px; }
+        .pf-c-title { letter-spacing: -.015em; }
+        .pf-c-login__footer, ak-brand-links, :host(ak-brand-links) { display: none; }
+      branding_title: Crystal Lattice
+      branding_logo: branding/crystal-lattice/wordmark-%(theme)s.svg
+      branding_favicon: branding/crystal-lattice/icon.svg

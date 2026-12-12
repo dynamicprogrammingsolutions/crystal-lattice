@@ -23,6 +23,15 @@ elements. Hosts pass that element to the same controller used by ordinary
 session action rows; they do not derive or invoke `start.action_id` from the
 follow-up.
 
+For Desktop server login, `application_browser_auth` declares a connection-owned
+start, status, cancel and callback. Its `callback` names an application `plugin`
+and `action_id` accepting `login_id` and `redirect_url`. The Sessions action's
+`browser_auth_element_id` and the banner's `invoke_ui_element` reference the
+same declaration. `resolveApplicationBrowserAuthElement` validates it against
+the owning connection's current schema and action definitions. The controller
+starts with `sessionId: null` and uses application actions for the entire
+attempt, including reconnect reconciliation.
+
 `SessionBrowserAuthController` owns at most one in-memory flow. It:
 
 1. asks an injected native adapter to bind the declared receiver;
