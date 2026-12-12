@@ -1,0 +1,237 @@
+# Web connections and delivery
+
+Make the Web app a complete client: bridge login for published users, direct
+connections wherever browsers allow them, the command-line flag that serves
+the app from the local server, and delivery of the published static bundle.
+
+## Requirements checklist
+
+- [ ] The published Web app supports bridge login: it discovers bridge
+  authentication, signs in with OIDC authorization code and PKCE through the
+  browser redirect flow, stores and refreshes credentials in the browser,
+  shows account status, signs out, and lists and connects to the account's
+  servers through the HTTP bridge transport.
+- [ ] The bridge-login logic is a host-neutral shared core with host-injected
+  credential storage, PKCE state storage, redirect handling, `fetch`, and
+  clock, and the mobile application's behavior is unchanged.
+- [ ] The Web app connects directly to servers wherever browser security rules
+  allow it, the server accepts browser cross-origin requests under the
+  approved CORS policy (Q4), and a combination the browser blocks is handled
+  as approved (Q5).
+- [ ] A command-line flag makes the local server serve the Web app from its
+  own origin and open the browser, and the Web app build ships inside the
+  CLI/application distribution so the flag works from an installed CLI that
+  has no Node toolchain.
+- [ ] The published Web app is delivered through the approved delivery option
+  (Q3), and its origin is a registered login redirect target.
+- [ ] If Q9 is approved, bridge login also works in the Electron and VS Code
+  shells through their secure credential storage.
+
+Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
+
+Depends On: `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`
+
+Depends On (only for the Q9 requirement):
+`tasks/20261211-crystal-lattice-web-ui/020-electron-shell.md`,
+`tasks/20261211-crystal-lattice-web-ui/030-vscode-shell.md`
+
+## Supporting details
+
+### Bridge login today
+
+- **Fact:** The client logic is application code in the mobile app:
+  `mobile/crystal-lattice-control-rn/src/bridgeAuth/mobileBridgeAuth.ts`
+  (`MobileBridgeAuthManager`: `accountStatus`, `loginProfile`, `logoutProfile`,
+  `subscribe`; a Keychain credential store holding access token, refresh
+  token, expiry, token endpoint, client ID, and issuer),
+  `bridgeBrowser.ts` (`bridgeBrowser`, `createBridgePkce`), and
+  `accountProfileSettings.ts` (`BridgeLoginProfile`).
+- **Fact:** The SDK already provides bridge authentication discovery
+  (`discoverBridgeAuthentication`, descriptor fields `authentication.mode`,
+  `flows.authorization_code_pkce`, issuer, client ID, scopes, audience) and
+  `HttpBridgeTransport`, which takes an access-token provider and sends
+  `X-Crystal-Bridge-Access-Token` over `/bridge/v1/*` routes.
+- **Fact:** The committed identity blueprint registers strict redirect URIs
+  only: `http://localhost:1455/auth/callback`,
+  `http://localhost:1457/auth/callback`, and
+  `crystal-lattice://bridge-auth/callback`
+  (`bridge-elixir/deploy/authentik/blueprints/crystal-bridge.yaml`). Access
+  tokens are valid for ten minutes and refresh tokens for thirty days.
+- **Assumption (verify):** A browser public client exchanges the code at the
+  issuer's token endpoint cross-origin, so the issuer must allow the Web
+  app's origin there. Confirm the identity provider's CORS behavior during
+  the spike.
+
+### Server
+
+- **Fact:** `server.py` creates the FastAPI application at module level and
+  declares no root (`/`) route, so a static bundle can be served from `/`.
+  It has no CORS middleware and serves no static files. The server is started
+  with `uvicorn.run` in `server.py`.
+- **Fact:** Opening the user's browser with `webbrowser.open` is already done
+  by the terminal application (`__main__.py`, `terminal.py`).
+- **Fact:** The repository already tracks one generated artifact inside the
+  application package with a sync and check script
+  (`default_config/TASKS_v7.md`, `scripts/sync_tasks_v7.py --check`), which is
+  the precedent for shipping the built Web app with the CLI.
+
+### Browser constraints
+
+See the parent task: an HTTPS page cannot fetch a plain-HTTP address that is
+not loopback; loopback is treated as secure; Chrome adds a Local Network
+Access permission step and preflight for public-to-local requests; the
+private-IP exemption claim is an unverified assumption.
+
+### Delivery infrastructure
+
+- **Fact:** Static sites are built and deployed on push to `main` by
+  `.github/workflows/deploy-static-sites.yml` on the stacks in
+  `deploy/aws-static-sites`.
+- **Fact:** The bridge has a single-node remote Docker deployment under
+  `bridge-elixir/deploy/remote-docker/` and AWS templates that would need to
+  change if the bridge hosted or proxied the app.
+
+## Execution plan
+
+Status: Draft
+
+### Design
+
+**Step 0, feasibility spike.** Serve a small test page from a real public
+HTTPS origin (a temporary tunnel is enough) and record, per current Chrome,
+Firefox, and Safari: `fetch` to `http://127.0.0.1:<port>` and to
+`http://<LAN IP>:<port>`. Repeat from an `http://<LAN IP>` page (the
+command-line flag case) and from a loopback development page. Record console
+errors, permission prompts, and preflight headers. The result fixes the
+direct-connection matrix in the specification and the approved handling of
+blocked combinations (Q5).
+
+**Shared bridge-login core.** Lift the logic from the mobile manager into a
+framework-agnostic module in `packages/frontend-sdk` (recommended location:
+the SDK already owns bridge authentication discovery and transports). The core
+takes injected dependencies: credential store, PKCE and state storage,
+`openAuthorizationUrl` plus `completeRedirect`, `fetch`, `now`, and the bridge
+URL. It exposes account status, login, logout, a subscription, and an
+access-token provider that fits `HttpBridgeTransport` and refreshes on
+expiry. The mobile app keeps its current implementation in this delivery; its
+adoption is a follow-up.
+
+**Web implementation.** Redirect-based authorization code with PKCE: the
+app stores verifier, state, and profile, navigates to the authorization URL,
+and returns to an app route that validates state and exchanges the code.
+Account status, login, and logout are presented in the connection view.
+Credential storage in a browser is web storage; mitigations are a strict
+content security policy with no third-party scripts, ten-minute access
+tokens, and refresh-token rotation. This is inherent to a static single-page
+app (N4) and needs acknowledgment.
+
+**Server CORS.** Add an allowlist-based CORS configuration to the server:
+exact origins for the published app and the Electron origin, loopback
+development origins on any port, an option for private-network IP-literal
+origins, and a response to the private-network preflight header. No
+credential (cookie) mode is needed because the SDK authenticates with
+headers. CORS does not protect the LAN API itself (non-browser clients ignore
+it, and the API is unauthenticated on the LAN today); it stops a public site
+from driving the user's browser against local servers. Tests use a real
+server process and real HTTP requests with `Origin` headers.
+
+**Command-line flag.** `--web` serves the packaged static bundle from `/` on
+the server's own origin, prints the URL, and opens the browser; a companion
+flag suppresses opening. The page is same-origin with its own server and,
+being plain HTTP, can also reach LAN peers. The built bundle is tracked
+inside the application package and refreshed by a script with a check mode
+(recommended over building it in every CLI release matrix job).
+
+**Delivery evaluation (Q3).** Compare three options on redirect-URI
+registration, bridge CORS needs, release independence, and operational
+effort: (a) the bridge serves the bundle; (b) a static sidecar behind the
+bridge's proxy; (c) a separate static site on the CDN through the existing
+static-site workflow. Recommendation: (c) for the first delivery, because it
+reuses existing automation, releases independently, and keeps the build
+origin-agnostic, with the bridge deployment documentation listing the
+one-time configuration (redirect URI, bridge CORS for the app origin). Write
+the decision into the specification.
+
+**Electron and VS Code login (if Q9).** The shared core gets two more
+credential stores: Electron secure storage through IPC, with the redirect
+received through the already registered `crystal-lattice://` scheme; VS Code
+`SecretStorage`, with the redirect received through the extension's URI
+handler, whose redirect URI depends on the publisher identity chosen in Q6.
+
+### Steps
+
+- [ ] Run the feasibility spike and record the direct-connection matrix.
+- [ ] Resolve Q3, Q4, Q5, and Q9 with the recorded results.
+- [ ] Implement the shared bridge-login core with unit tests.
+- [ ] Implement the Web redirect flow, account UI, and bridge connection in
+  the Web app.
+- [ ] Implement server CORS and its real-HTTP tests.
+- [ ] Implement the `--web` flag, bundle shipping, and the refresh and check
+  script, with tests.
+- [ ] Present blocked direct connections as approved (Q5).
+- [ ] If Q9: implement the Electron and VS Code credential stores and redirect
+  handling.
+- [ ] Set up delivery for the chosen option and register the app origin as a
+  redirect target.
+- [ ] Run the gated bridge-auth integration suites with their gates enabled.
+- [ ] Extend the specification, the capability matrix, decision records, and
+  the server, bridge deployment, and package documentation.
+
+### Implementation decisions and open questions
+
+- **Q3, Q4, Q5, Q9 (from the parent):** decided with the spike results.
+- **Browser credential storage (security, needs acknowledgment):** tokens live
+  in web storage in a static app; mitigations as above.
+- **Core location (confirm):** `packages/frontend-sdk` versus a separate
+  package.
+- **Bundle shipping (distribution, confirm):** tracked built assets with a
+  check script versus building in the CLI release pipeline.
+- **App origin naming (part of Q3):** the static site's domain or path.
+- **Mobile adoption (exclusion):** the mobile app keeps its own bridge-login
+  code in this delivery.
+
+### Documentation
+
+- Updated: `docs/development/specifications/frontend-ui/` (connection and
+  sign-in behavior, per-host direct-connection matrix, platform capability
+  rows) and its `requirements.md`; decision records for the delivery option,
+  the CORS policy, and blocked-connection handling.
+- Updated: application documentation for the new command-line flags and CORS
+  configuration (`application/python` README and docs).
+- Updated: bridge deployment documentation for the app redirect URI, bridge
+  CORS for the app origin, and issuer token-endpoint CORS.
+- Updated: `packages/frontend-sdk` developer documentation for the shared
+  bridge-login core; `web/crystal-lattice-web/README.md`.
+
+### Task checklist
+
+- [ ] Spike recorded
+- [ ] Q3, Q4, Q5, Q9 resolved
+- [ ] Shared bridge-login core implemented and unit-tested
+- [ ] Web sign-in and bridge connection implemented
+- [ ] Server CORS implemented and tested
+- [ ] `--web` flag, bundle shipping, and refresh script implemented and tested
+- [ ] Blocked direct-connection handling implemented
+- [ ] Electron and VS Code login implemented (if Q9)
+- [ ] Delivery set up and redirect target registered
+- [ ] Gated bridge-auth suites run with gates enabled
+- [ ] Specification and documentation updated
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| Bridge login on the published Web app | The gated bridge-auth integration suites run with their gates enabled, exercising the shared core against a real bridge and identity provider; a real-browser run of the redirect flow against the test bridge completes sign-in, lists servers, and opens a session (human-verified where the provider's login page needs a person) |
+| Host-neutral core, mobile unchanged | Unit tests with injected fakes; mobile unit test suite and lint still pass without source changes |
+| Direct connections and server CORS | Spike record per browser; server tests against a real server process with real preflight and request responses for allowed and denied origins; real-browser checks for each allowed combination |
+| Command-line flag and bundle shipping | Application test starts the real server with the flag and fetches the app's index and referenced assets over HTTP; an installed CLI archive built from the tree serves the app without Node (manual check) |
+| Delivery and redirect target | The published app loads from its origin, sign-in completes, and the redirect target is present in the identity configuration |
+| Electron and VS Code login (if Q9) | Their end-to-end or manual core-loop checks extended with bridge login |
+
+### Additional implementation verification
+
+- Manual: the full direct-connection matrix on current Chrome, Firefox, and
+  Safari, including the permission prompt from the published app to a
+  loopback server.
+- Manual: an installed CLI archive serves the Web app with the flag on a
+  machine without Node.
