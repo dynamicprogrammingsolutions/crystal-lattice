@@ -27,6 +27,7 @@ import {
   usePluginActionDialog,
   useDisplayFollowupDialog,
   useSessionSettingsController,
+  type SessionSettingItem,
   type SessionSettingRenderCtx,
   type SessionSettingsRenderers,
 } from "@crystal-lattice/frontend-sdk-react";
@@ -34,6 +35,9 @@ import { ApplicationActionDialog } from "@crystal-lattice/frontend-rn-components
 import Icon from "react-native-vector-icons/Feather";
 
 import { acquireActionClientValues } from "../actionClientInputs";
+
+/** Sentinel for the "None" option of nullable selects; stored as a null override. */
+const NULL_OPTION_VALUE = "__null__";
 import OptionsPickerModal from "./OptionsPickerModal";
 import PanelModalFrame from "./PanelModalFrame";
 import ActionResultModal from "./ActionResultModal";
@@ -110,12 +114,14 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
       elements,
       overrides: settingsState?.overrides || {},
       baseConfig: settingsState?.baseConfig || {},
+      effectiveConfig: settingsState?.effectiveConfig || {},
       schemaByKey,
     });
   }, [
     elements,
     schemaByKey,
     settingsState?.baseConfig,
+    settingsState?.effectiveConfig,
     settingsState?.overrides,
   ]);
 
@@ -164,7 +170,7 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
     }
   };
 
-  const handleSelectOption = async (key: string, value: string) => {
+  const handleSelectOption = async (key: string, value: string | null) => {
     if (itemByKey[key]?.disabled) {
       return;
     }
@@ -173,7 +179,10 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
       return;
     }
     try {
-      await controller.patchOverride(key, value);
+      await controller.patchOverride(
+        key,
+        value === NULL_OPTION_VALUE ? null : value,
+      );
     } catch {
       // Controller state captures errors.
     }
@@ -194,7 +203,26 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
         ? String(currentEffective)
         : "");
     try {
-      await controller.patchOverride(key, value);
+      await controller.patchOverride(
+        key,
+        value === NULL_OPTION_VALUE ? null : value,
+      );
+    } catch {
+      // Controller state captures errors.
+    }
+  };
+
+  const handleUseDefault = async (key: string) => {
+    if (itemByKey[key]?.disabled) {
+      return;
+    }
+    if (!controller) {
+      Alert.alert("No connection", "Connect to a server to change settings.");
+      return;
+    }
+    try {
+      // A null override masks the inherited value; the plugin default applies.
+      await controller.patchOverride(key, null);
     } catch {
       // Controller state captures errors.
     }
@@ -364,6 +392,14 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
       .filter((v) => v !== null) as RichDropdownOption[];
   };
 
+  const withNullableOption = (
+    item: SessionSettingItem,
+    options: RichDropdownOption[],
+  ): RichDropdownOption[] =>
+    item.nullable
+      ? [...options, { value: NULL_OPTION_VALUE, label: "None" }]
+      : options;
+
   const renderTextLike = (ctx: SessionSettingRenderCtx) => {
     const { item } = ctx;
     const key = item.key;
@@ -395,14 +431,18 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
               {item.tagLabel && (
                 <View
                   style={
-                    item.tagLabel === "config"
+                    (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                       ? styles.tagConfig
                       : styles.tagDefault
                   }
                 >
                   <Text
                     style={
-                      item.tagLabel === "config"
+                      (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                         ? styles.tagTextConfig
                         : styles.tagTextDefault
                     }
@@ -412,13 +452,21 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 </View>
               )}
             </View>
-            {item.hasOverride && (
+            {(item.hasOverride || item.canUseDefault) && (
               <TouchableOpacity
                 style={styles.trashRightOfLabel}
-                onPress={() => ctx.actions.revertToDefault(key)}
+                onPress={() =>
+                  item.hasOverride
+                    ? ctx.actions.revertToDefault(key)
+                    : ctx.actions.useDefault(key)
+                }
                 disabled={item.disabled}
               >
-                <Icon name="trash-2" size={14} color={theme.danger} />
+                <Icon
+                    name={item.hasOverride ? "trash-2" : "rotate-ccw"}
+                    size={14}
+                    color={theme.danger}
+                  />
               </TouchableOpacity>
             )}
           </View>
@@ -494,14 +542,18 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 {item.tagLabel && (
                   <View
                     style={
-                      item.tagLabel === "config"
+                      (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                         ? styles.tagConfig
                         : styles.tagDefault
                     }
                   >
                     <Text
                       style={
-                        item.tagLabel === "config"
+                        (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                           ? styles.tagTextConfig
                           : styles.tagTextDefault
                       }
@@ -548,14 +600,18 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 {item.tagLabel && (
                   <View
                     style={
-                      item.tagLabel === "config"
+                      (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                         ? styles.tagConfig
                         : styles.tagDefault
                     }
                   >
                     <Text
                       style={
-                        item.tagLabel === "config"
+                        (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                           ? styles.tagTextConfig
                           : styles.tagTextDefault
                       }
@@ -586,13 +642,21 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 ctx.actions.toggleCheckbox(item.key, next)
               }
             />
-            {item.hasOverride && (
+            {(item.hasOverride || item.canUseDefault) && (
               <TouchableOpacity
                 style={styles.trashBeforeSwitch}
-                onPress={() => ctx.actions.revertToDefault(item.key)}
+                onPress={() =>
+                    item.hasOverride
+                      ? ctx.actions.revertToDefault(item.key)
+                      : ctx.actions.useDefault(item.key)
+                  }
                 disabled={item.disabled}
               >
-                <Icon name="trash-2" size={14} color={theme.danger} />
+                <Icon
+                    name={item.hasOverride ? "trash-2" : "rotate-ccw"}
+                    size={14}
+                    color={theme.danger}
+                  />
               </TouchableOpacity>
             )}
           </View>
@@ -601,7 +665,10 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
     },
     select: (ctx: SessionSettingRenderCtx) => {
       const { item } = ctx;
-      const options = normalizeOptions((item.element as any).options);
+      const options = withNullableOption(
+        item,
+        normalizeOptions((item.element as any).options),
+      );
       const customValue =
         (item.element as any).custom_value &&
         typeof (item.element as any).custom_value === "object"
@@ -612,9 +679,11 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
       }
 
       const selected =
-        typeof item.effectiveValue === "string"
-          ? item.effectiveValue
-          : String(item.effectiveValue ?? "");
+        item.nullable && item.effectiveValue == null
+          ? NULL_OPTION_VALUE
+          : typeof item.effectiveValue === "string"
+            ? item.effectiveValue
+            : String(item.effectiveValue ?? "");
 
       return (
         <View style={[styles.itemRow, item.disabled && styles.itemRowDisabled]}>
@@ -632,14 +701,18 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 {item.tagLabel && (
                   <View
                     style={
-                      item.tagLabel === "config"
+                      (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                         ? styles.tagConfig
                         : styles.tagDefault
                     }
                   >
                     <Text
                       style={
-                        item.tagLabel === "config"
+                        (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                           ? styles.tagTextConfig
                           : styles.tagTextDefault
                       }
@@ -649,16 +722,28 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                   </View>
                 )}
               </View>
-              {item.hasOverride && (
+              {(item.hasOverride || item.canUseDefault) && (
                 <TouchableOpacity
                   testID={`session-setting-reset-${item.key}`}
                   accessibilityRole="button"
-                  accessibilityLabel={`Reset ${item.label} to default`}
+                  accessibilityLabel={
+                    item.hasOverride
+                      ? `Reset ${item.label} to default`
+                      : `Use the default for ${item.label}`
+                  }
                   style={styles.trashRightOfLabel}
-                  onPress={() => ctx.actions.revertToDefault(item.key)}
+                  onPress={() =>
+                    item.hasOverride
+                      ? ctx.actions.revertToDefault(item.key)
+                      : ctx.actions.useDefault(item.key)
+                  }
                   disabled={item.disabled}
                 >
-                  <Icon name="trash-2" size={14} color={theme.danger} />
+                  <Icon
+                    name={item.hasOverride ? "trash-2" : "rotate-ccw"}
+                    size={14}
+                    color={theme.danger}
+                  />
                 </TouchableOpacity>
               )}
             </View>
@@ -711,7 +796,10 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
     },
     dropdown: (ctx: SessionSettingRenderCtx) => {
       const { item } = ctx;
-      const options = normalizeOptions((item.element as any).options);
+      const options = withNullableOption(
+        item,
+        normalizeOptions((item.element as any).options),
+      );
       const customValue =
         (item.element as any).custom_value &&
         typeof (item.element as any).custom_value === "object"
@@ -721,9 +809,11 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
         return null;
       }
       const selected =
-        typeof item.effectiveValue === "string"
-          ? item.effectiveValue
-          : String(item.effectiveValue ?? "");
+        item.nullable && item.effectiveValue == null
+          ? NULL_OPTION_VALUE
+          : typeof item.effectiveValue === "string"
+            ? item.effectiveValue
+            : String(item.effectiveValue ?? "");
       const selectedLabel =
         options.find((o) => o.value === selected)?.label ?? selected;
       return (
@@ -742,14 +832,18 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 {item.tagLabel && (
                   <View
                     style={
-                      item.tagLabel === "config"
+                      (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                         ? styles.tagConfig
                         : styles.tagDefault
                     }
                   >
                     <Text
                       style={
-                        item.tagLabel === "config"
+                        (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                           ? styles.tagTextConfig
                           : styles.tagTextDefault
                       }
@@ -759,16 +853,28 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                   </View>
                 )}
               </View>
-              {item.hasOverride && (
+              {(item.hasOverride || item.canUseDefault) && (
                 <TouchableOpacity
                   testID={`session-setting-reset-${item.key}`}
                   accessibilityRole="button"
-                  accessibilityLabel={`Reset ${item.label} to default`}
+                  accessibilityLabel={
+                    item.hasOverride
+                      ? `Reset ${item.label} to default`
+                      : `Use the default for ${item.label}`
+                  }
                   style={styles.trashRightOfLabel}
-                  onPress={() => ctx.actions.revertToDefault(item.key)}
+                  onPress={() =>
+                    item.hasOverride
+                      ? ctx.actions.revertToDefault(item.key)
+                      : ctx.actions.useDefault(item.key)
+                  }
                   disabled={item.disabled}
                 >
-                  <Icon name="trash-2" size={14} color={theme.danger} />
+                  <Icon
+                    name={item.hasOverride ? "trash-2" : "rotate-ccw"}
+                    size={14}
+                    color={theme.danger}
+                  />
                 </TouchableOpacity>
               )}
             </View>
@@ -817,14 +923,19 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
     },
     directory: (ctx: SessionSettingRenderCtx) => {
       const { item } = ctx;
-      const options = normalizeOptions((item.element as any).options);
+      const options = withNullableOption(
+        item,
+        normalizeOptions((item.element as any).options),
+      );
       if (!options.length) {
         return null;
       }
       const selected =
-        typeof item.effectiveValue === "string"
-          ? item.effectiveValue
-          : String(item.effectiveValue ?? "");
+        item.nullable && item.effectiveValue == null
+          ? NULL_OPTION_VALUE
+          : typeof item.effectiveValue === "string"
+            ? item.effectiveValue
+            : String(item.effectiveValue ?? "");
       const selectedLabel =
         options.find((option) => option.value === selected)?.label ??
         "Unavailable directory";
@@ -844,14 +955,18 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 {item.tagLabel && (
                   <View
                     style={
-                      item.tagLabel === "config"
+                      (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                         ? styles.tagConfig
                         : styles.tagDefault
                     }
                   >
                     <Text
                       style={
-                        item.tagLabel === "config"
+                        (item.tagLabel === "config" ||
+                       item.tagLabel === "rule" ||
+                       item.tagLabel === "session")
                           ? styles.tagTextConfig
                           : styles.tagTextDefault
                       }
@@ -861,13 +976,21 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                   </View>
                 )}
               </View>
-              {item.hasOverride && (
+              {(item.hasOverride || item.canUseDefault) && (
                 <TouchableOpacity
                   style={styles.trashRightOfLabel}
-                  onPress={() => ctx.actions.revertToDefault(item.key)}
+                  onPress={() =>
+                    item.hasOverride
+                      ? ctx.actions.revertToDefault(item.key)
+                      : ctx.actions.useDefault(item.key)
+                  }
                   disabled={item.disabled}
                 >
-                  <Icon name="trash-2" size={14} color={theme.danger} />
+                  <Icon
+                    name={item.hasOverride ? "trash-2" : "rotate-ccw"}
+                    size={14}
+                    color={theme.danger}
+                  />
                 </TouchableOpacity>
               )}
             </View>
@@ -1064,6 +1187,7 @@ const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
               selectOption: handleSelectOption,
               saveText: handleSaveText,
               revertToDefault: handleRevertToDefault,
+              useDefault: handleUseDefault,
             }}
             renderers={renderers}
             renderAfterItem={({ item }) => {

@@ -172,7 +172,7 @@ export const AttachmentMetadataPopoverContent: React.FC<{
     setOverrides((prev) => ({ ...prev, [key]: next }));
   };
 
-  const handleSelectOption = async (key: string, value: string) => {
+  const handleSelectOption = async (key: string, value: string | null) => {
     setOverrides((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -331,6 +331,7 @@ export const AttachmentMetadataPopoverContent: React.FC<{
               selectOption: handleSelectOption,
               saveText: () => {},
               revertToDefault: () => {},
+              useDefault: () => {},
             }}
             renderers={renderers}
             renderFrame={({ children }) => <ScrollView style={styles.list}>{children}</ScrollView>}

@@ -79,6 +79,13 @@ An earlier variant cannot make a later condition start matching. Changing the
 session model reevaluates the variants from the clean base, so settings from
 the previous model do not remain.
 
+Session settings UIs display the resolved result of this ordering through
+`GET /sessions/{id}/config/effective`, tagging rule-derived values as *rule*
+and plain agent config values as *config*; `GET /sessions/{id}/config/base`
+keeps returning the unresolved base config, which still carries the
+`$variants` rules. An override set to `null` masks both the base value and any
+rule-derived value for that session, so the plugin default applies.
+
 ## Merge behavior
 
 Variants default to deep merge. They support the same `$merge` language as

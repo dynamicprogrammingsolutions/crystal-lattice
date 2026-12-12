@@ -448,6 +448,7 @@ function createHarnessBackend(kind: string): AgentBackend {
             },
           ]
         : SESSION_CONFIG_SCHEMA,
+    getSessionEffectiveConfig: async () => ({}),
     getSessionBaseConfig: async () =>
       kind === "provider-settings"
         ? {

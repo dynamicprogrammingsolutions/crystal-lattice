@@ -36,6 +36,9 @@ import { MacCheckbox } from '../native/MacCheckbox';
 import { MacComboBox } from '../native/MacComboBox';
 import { MacSelect, type MacSelectOption } from '../native/MacSelect';
 
+/** Sentinel for the "None" option of nullable selects; stored as a null override. */
+const NULL_OPTION_VALUE = '__null__';
+
 export function SessionSettingsWindow(): React.JSX.Element {
   const systemTheme = useDesktopTheme();
   return (
@@ -80,12 +83,14 @@ function SessionSettingsWindowInner(): React.JSX.Element {
       elements,
       overrides: settingsState?.overrides || {},
       baseConfig: settingsState?.baseConfig || {},
+      effectiveConfig: settingsState?.effectiveConfig || {},
       schemaByKey,
     });
   }, [
     elements,
     schemaByKey,
     settingsState?.baseConfig,
+    settingsState?.effectiveConfig,
     settingsState?.overrides,
   ]);
 
@@ -152,7 +157,7 @@ function SessionSettingsWindowInner(): React.JSX.Element {
   );
 
   const handleSelectOption = useCallback(
-    async (key: string, value: string) => {
+    async (key: string, value: string | null) => {
       if (itemByKey[key]?.disabled) {
         return;
       }
@@ -209,6 +214,21 @@ function SessionSettingsWindowInner(): React.JSX.Element {
     [active, controller, itemByKey, pendingTextByKey],
   );
 
+  const handleUseDefault = useCallback(
+    async (key: string) => {
+      if (itemByKey[key]?.disabled || !active || !controller) {
+        return;
+      }
+      try {
+        // A null override masks the inherited value; the plugin default applies.
+        await controller.patchOverride(key, null);
+      } catch {
+        // Controller state captures errors.
+      }
+    },
+    [active, controller, itemByKey],
+  );
+
   const handleRevertToDefault = useCallback(
     async (key: string) => {
       if (itemByKey[key]?.disabled) {
@@ -239,14 +259,28 @@ function SessionSettingsWindowInner(): React.JSX.Element {
   );
 
   const renderers: SessionSettingsRenderers = useMemo(() => {
-    const renderTag = (tagLabel: 'config' | 'default' | null) => {
+    const renderTag = (
+      tagLabel: 'session' | 'config' | 'rule' | 'default' | null,
+    ) => {
       if (!tagLabel) {
         return null;
       }
       const tagStyle =
-        tagLabel === 'config' ? styles.tagConfig : styles.tagDefault;
+        tagLabel === 'config'
+          ? styles.tagConfig
+          : tagLabel === 'rule'
+            ? styles.tagRule
+            : tagLabel === 'session'
+              ? styles.tagSession
+              : styles.tagDefault;
       const tagTextStyle =
-        tagLabel === 'config' ? styles.tagTextConfig : styles.tagTextDefault;
+        tagLabel === 'config'
+          ? styles.tagTextConfig
+          : tagLabel === 'rule'
+            ? styles.tagTextRule
+            : tagLabel === 'session'
+              ? styles.tagTextSession
+              : styles.tagTextDefault;
       return (
         <View style={tagStyle}>
           <Text style={tagTextStyle}>{tagLabel}</Text>
@@ -443,9 +477,13 @@ function SessionSettingsWindowInner(): React.JSX.Element {
                 {renderTag(item.tagLabel)}
               </View>
               <View style={styles.itemControlsRow}>
-                {item.hasOverride ? (
+                {item.hasOverride || item.canUseDefault ? (
                   <Pressable
-                    onPress={() => actions.revertToDefault(item.key)}
+                    onPress={() =>
+                      item.hasOverride
+                        ? actions.revertToDefault(item.key)
+                        : actions.useDefault(item.key)
+                    }
                     disabled={item.disabled}
                     style={state => [
                       styles.resetButton,
@@ -457,7 +495,9 @@ function SessionSettingsWindowInner(): React.JSX.Element {
                       size={14}
                       color={theme.textSecondary}
                     />
-                    <Text style={styles.resetButtonText}>Reset</Text>
+                    <Text style={styles.resetButtonText}>
+                      {item.hasOverride ? 'Reset' : 'Use default'}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -477,15 +517,22 @@ function SessionSettingsWindowInner(): React.JSX.Element {
       },
       select: ({ item, actions, renderFallback }) => {
         const rawOptions = (item.element as any).options;
-        const options = normalizeOptions(rawOptions);
+        const baseOptions = normalizeOptions(rawOptions);
+        // A nullable key offers a real "None" option; otherwise an empty
+        // selection is only the placeholder (Reset).
+        const options = item.nullable
+          ? [...baseOptions, { value: NULL_OPTION_VALUE, label: 'None' }]
+          : baseOptions;
         if (options.length === 0) {
           return <>{renderFallback()}</>;
         }
 
         const selectedValue =
-          item.effectiveValue !== undefined && item.effectiveValue !== null
-            ? String(item.effectiveValue)
-            : '';
+          item.nullable && item.effectiveValue == null
+            ? NULL_OPTION_VALUE
+            : item.effectiveValue !== undefined && item.effectiveValue !== null
+              ? String(item.effectiveValue)
+              : '';
 
         return (
           <View
@@ -503,9 +550,13 @@ function SessionSettingsWindowInner(): React.JSX.Element {
                 </Text>
                 {renderTag(item.tagLabel)}
               </View>
-              {item.hasOverride ? (
+              {item.hasOverride || item.canUseDefault ? (
                 <Pressable
-                  onPress={() => actions.revertToDefault(item.key)}
+                  onPress={() =>
+                    item.hasOverride
+                      ? actions.revertToDefault(item.key)
+                      : actions.useDefault(item.key)
+                  }
                   disabled={item.disabled}
                   style={state => [
                     styles.resetButton,
@@ -517,7 +568,9 @@ function SessionSettingsWindowInner(): React.JSX.Element {
                     size={14}
                     color={theme.textSecondary}
                   />
-                  <Text style={styles.resetButtonText}>Reset</Text>
+                  <Text style={styles.resetButtonText}>
+                    {item.hasOverride ? 'Reset' : 'Use default'}
+                  </Text>
                 </Pressable>
               ) : null}
             </View>
@@ -532,6 +585,7 @@ function SessionSettingsWindowInner(): React.JSX.Element {
               </Text>
             ) : null}
             <MacSelect
+              testID={`session-setting-select-${item.key}`}
               style={styles.macSelect}
               options={options}
               selectedValue={selectedValue}
@@ -539,6 +593,10 @@ function SessionSettingsWindowInner(): React.JSX.Element {
               enabled={!item.disabled}
               onValueChange={value => {
                 if (item.disabled) {
+                  return;
+                }
+                if (value === NULL_OPTION_VALUE) {
+                  actions.selectOption(item.key, null);
                   return;
                 }
                 // Treat the placeholder/empty value as "no selection".
@@ -752,6 +810,7 @@ function SessionSettingsWindowInner(): React.JSX.Element {
             selectOption: handleSelectOption,
             saveText: handleSaveText,
             revertToDefault: handleRevertToDefault,
+            useDefault: handleUseDefault,
           }}
           renderers={renderers}
           renderFrame={({ children }) => (
@@ -909,12 +968,34 @@ function createStyles(theme: ReturnType<typeof useTheme>) {
       borderRadius: 8,
       backgroundColor: theme.surfaceAlt,
     },
+    tagRule: {
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 8,
+      backgroundColor: theme.primaryMuted,
+    },
+    tagSession: {
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 8,
+      backgroundColor: theme.surfaceAlt,
+    },
     tagTextConfig: {
       fontSize: 10,
       fontWeight: '700',
       color: theme.primary,
     },
     tagTextDefault: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: theme.textSecondary,
+    },
+    tagTextRule: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: theme.textSecondary,
+    },
+    tagTextSession: {
       fontSize: 10,
       fontWeight: '700',
       color: theme.textSecondary,

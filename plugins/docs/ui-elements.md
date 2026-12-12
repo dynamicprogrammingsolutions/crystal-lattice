@@ -148,7 +148,8 @@ def get_ui_elements(self, config, tags, models):
 | `description` | string | Optional help text |
 | `scope` | string | Optional setting scope; application plugins use `"server"` for server-scoped settings |
 | `options` | array | For `select`/`dropdown`: `["value", ...]` or `[{"value": "...", "label": "..."}, ...]` |
-| `default` | any | Default value shown when no override or config value exists |
+| `default` | any | The plugin's own unset-default, shown when no override, agent config value or variant rule supplies the value. Display only: the plugin keeps deciding what an unset key does. Also what a `null` override ("use default") resolves to in settings UIs |
+| `nullable` | boolean | The plugin gives `null` a meaning other than "unset" for this key. Settings UIs then show `null` as the value **None** (selects offer a real **None** option) instead of falling back to `default`. Display and controls only; it never changes what is sent |
 | `required` | boolean | Whether the field is required |
 | `placeholder` | string | Placeholder text for text inputs and searchable dropdowns |
 | `config_path` | string | Dotted path to nested config value (e.g., `"provider.api_key"`) |
@@ -160,18 +161,37 @@ def get_ui_elements(self, config, tags, models):
 
 Frontends resolve the effective value for a config element using this priority:
 
-1. **Session override**: `session.metadata.overrides[key]` (highest priority)
-2. **Base config value**: `base_config[key]`
-3. **Nested config path**: `base_config` resolved via `config_path` (e.g., `"provider.api_key"` → `base_config.provider.api_key`)
+1. **Session override**: `session.metadata.overrides[key]` (highest priority).
+   A `null` override on a key that is not `nullable` means "use the plugin
+   default for this session instead of the inherited value": the request omits
+   the key, and the UI shows the plugin default tagged *default* (Reset returns
+   to the inherited value). On a `nullable` key, `null` is the value **None**.
+2. **Server-resolved effective value**: `GET /sessions/{id}/config/effective`
+   returns exactly what a request sent now would resolve — the base config with
+   the session's current overrides as the variant selector, matching `$variants`
+   rules applied, explicit overrides last. Frontends do not resolve variants
+   themselves. `GET /sessions/{id}/config/base` still returns the unresolved base
+   config. A `null` effective value counts as unset unless the key is `nullable`.
+3. **Nested config path**: `base_config` resolved via `config_path` (e.g.,
+   `"provider.api_key"` → `base_config.provider.api_key`), for callers without
+   an effective config (server settings forms).
 4. **UI element default**: `element.default`
 5. **Schema default**: `config_schema[key].default` (lowest priority)
 
 The frontend SDK tags each setting with a source indicator:
-- `"override"`: Value comes from session overrides
-- `"config"`: Value comes from base config
+- `"override"`: Value comes from session overrides (tag *session*)
+- `"config"`: Value is the plain agent config value (tag *config*, or *default*
+  when it equals the plugin default)
+- `"rule"`: Value was produced or changed by a configuration variant rule
+  (tag *rule*)
 - `"ui_default"`: Value comes from element's `default` field
 - `"schema_default"`: Value comes from config schema default
 - `"none"`: No value found
+
+Inherited values (`config`/`rule`, not `nullable`, not already the default) offer
+a **Use default** action that stores the `null` override described above; an
+existing override offers **Reset**, which deletes it. The two never appear
+together.
 
 #### Server-scoped configuration elements
 

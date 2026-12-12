@@ -105,6 +105,7 @@ export function MobileTranscriptRangeNavigationHarness(props: {
         getSessionOverrides: async () => ({}),
         getSessionConfigSchema: async () => [],
         getSessionBaseConfig: async () => ({}),
+        getSessionEffectiveConfig: async () => ({}),
         listApplicationActions: async () => [],
         listApplicationUiSchema: async () => [],
         getLatestEventId: async () => "range-navigation:1",

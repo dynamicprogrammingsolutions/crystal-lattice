@@ -1845,11 +1845,13 @@ const SessionChatScreen: React.FC<SessionChatScreenProps> = ({
         elements: sessionSettingsState?.elements ?? [],
         overrides: sessionSettingsState?.overrides ?? {},
         baseConfig: sessionSettingsState?.baseConfig ?? {},
+        effectiveConfig: sessionSettingsState?.effectiveConfig ?? {},
         schemaByKey: configSchemaByKey,
       }),
     [
       configSchemaByKey,
       sessionSettingsState?.baseConfig,
+      sessionSettingsState?.effectiveConfig,
       sessionSettingsState?.elements,
       sessionSettingsState?.overrides,
     ]

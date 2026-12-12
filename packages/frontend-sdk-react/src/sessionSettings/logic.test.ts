@@ -69,7 +69,8 @@ describe('buildSessionSettingItems', () => {
     expect(itemA.type).toBe('checkbox');
     expect(itemA.label).toBe('A');
     expect(itemA.source).toBe('override');
-    expect(itemA.tagLabel).toBeNull();
+    expect(itemA.tagLabel).toBe('session');
+    expect(itemA.canUseDefault).toBe(false);
     expect(itemA.effectiveValue).toBe(true);
 
     const itemB = items[1];
@@ -208,7 +209,7 @@ describe('buildSessionSettingItems', () => {
     });
 
     expect(items[0].source).toBe('override');
-    expect(items[0].tagLabel).toBeNull();
+    expect(items[0].tagLabel).toBe('session');
     expect(items[0].effectiveValue).toBe('disabled');
   });
 
@@ -225,5 +226,129 @@ describe('buildSessionSettingItems', () => {
 
     expect(items[0].disabled).toBe(false);
     expect(items[1].disabled).toBe(true);
+  });
+});
+
+describe('effective config, variant rules and null overrides', () => {
+  const schemaByKey = buildConfigSchemaByKey([
+    { key: 'reasoning_effort', default: 'low' },
+  ] as ConfigSchemaEntry[]);
+  const elements = [
+    { key: 'reasoning_context', type: 'select', default: 'auto' },
+    { key: 'reasoning_effort', type: 'select' },
+    { key: 'nullable_key', type: 'select', nullable: true },
+  ] as UiSchemaElement[];
+  const baseConfig = { reasoning_effort: 'high', nullable_key: null };
+  const effectiveConfig = {
+    reasoning_context: 'all_turns',
+    reasoning_effort: 'high',
+    nullable_key: null,
+  };
+
+  it('tags rule-derived values as rule and agent config values as config', () => {
+    const [context, effort, nullable] = buildSessionSettingItems({
+      elements,
+      overrides: {},
+      baseConfig,
+      effectiveConfig,
+      schemaByKey,
+    });
+
+    expect(context.source).toBe('rule');
+    expect(context.tagLabel).toBe('rule');
+    expect(context.effectiveValue).toBe('all_turns');
+    expect(context.hasOverride).toBe(false);
+    expect(context.canUseDefault).toBe(true);
+
+    expect(effort.source).toBe('config');
+    expect(effort.tagLabel).toBe('config');
+    expect(effort.effectiveValue).toBe('high');
+    expect(effort.canUseDefault).toBe(true);
+
+    // `null` is a real value for nullable keys.
+    expect(nullable.nullable).toBe(true);
+    expect(nullable.effectiveValue).toBeNull();
+    expect(nullable.source).toBe('config');
+    expect(nullable.canUseDefault).toBe(false);
+  });
+
+  it('tags a rule that overrides an explicit base value as rule', () => {
+    const [effort] = buildSessionSettingItems({
+      elements: [elements[1]] as UiSchemaElement[],
+      overrides: {},
+      baseConfig: { reasoning_effort: 'low' },
+      effectiveConfig: { reasoning_effort: 'high' },
+      schemaByKey,
+    });
+    expect(effort.source).toBe('rule');
+    expect(effort.tagLabel).toBe('rule');
+    expect(effort.effectiveValue).toBe('high');
+  });
+
+  it('does not offer use-default when the inherited value already is the default', () => {
+    const [effort] = buildSessionSettingItems({
+      elements: [elements[1]] as UiSchemaElement[],
+      overrides: {},
+      baseConfig: { reasoning_effort: 'low' },
+      effectiveConfig: { reasoning_effort: 'low' },
+      schemaByKey,
+    });
+    expect(effort.source).toBe('config');
+    expect(effort.tagLabel).toBe('default');
+    expect(effort.canUseDefault).toBe(false);
+  });
+
+  it('a null override shows the plugin default tagged default and keeps the override', () => {
+    const [context, effort, nullable] = buildSessionSettingItems({
+      elements,
+      overrides: { reasoning_context: null, reasoning_effort: null, nullable_key: null },
+      baseConfig,
+      effectiveConfig,
+      schemaByKey,
+    });
+
+    // UI element default first.
+    expect(context.source).toBe('ui_default');
+    expect(context.tagLabel).toBe('default');
+    expect(context.effectiveValue).toBe('auto');
+    expect(context.hasOverride).toBe(true);
+    expect(context.overrideValue).toBeNull();
+    expect(context.canUseDefault).toBe(false);
+
+    // Then the schema default.
+    expect(effort.source).toBe('schema_default');
+    expect(effort.tagLabel).toBe('default');
+    expect(effort.effectiveValue).toBe('low');
+    expect(effort.hasOverride).toBe(true);
+
+    // For a nullable key the null override is the value "None", not a default.
+    expect(nullable.source).toBe('override');
+    expect(nullable.tagLabel).toBe('session');
+    expect(nullable.effectiveValue).toBeNull();
+  });
+
+  it('treats a null effective value as unset for non-nullable keys', () => {
+    const [effort] = buildSessionSettingItems({
+      elements: [elements[1]] as UiSchemaElement[],
+      overrides: {},
+      baseConfig: { reasoning_effort: null },
+      effectiveConfig: { reasoning_effort: null },
+      schemaByKey,
+    });
+    expect(effort.source).toBe('schema_default');
+    expect(effort.tagLabel).toBe('default');
+    expect(effort.effectiveValue).toBe('low');
+    expect(effort.canUseDefault).toBe(false);
+  });
+
+  it('resolves plain base values when no effective config is available', () => {
+    const [effort] = buildSessionSettingItems({
+      elements: [elements[1]] as UiSchemaElement[],
+      overrides: {},
+      baseConfig,
+      schemaByKey,
+    });
+    expect(effort.source).toBe('config');
+    expect(effort.effectiveValue).toBe('high');
   });
 });

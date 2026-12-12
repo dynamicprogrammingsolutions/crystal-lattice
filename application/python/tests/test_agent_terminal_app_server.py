@@ -1295,6 +1295,77 @@ def test_get_session_base_config_returns_mapping(tmp_path: Path) -> None:
     assert isinstance(cfg, dict)
 
 
+def test_get_session_effective_config_resolves_rules_and_overrides(
+    tmp_path: Path,
+) -> None:
+    """GET /sessions/{id}/config/effective mirrors the request-time resolution.
+
+    The default config derives ``reasoning_context`` from a model variant rule
+    for GPT-5.6-and-later models. ``codex-openai-api`` pins ``gpt-5.4``, so the
+    base config lacks the key and only a matching model override makes the
+    rule contribute ``all_turns``; explicit overrides still win last.
+    """
+
+    from agent_terminal_app import server as server_mod
+
+    base_dir = Path(server_mod.__file__).resolve().parent
+    config_path = base_dir / "default_config" / "config.json"
+    session_root = tmp_path / "sessions"
+
+    events = InMemoryEventStore()
+    app = AgentApplication(str(config_path), str(session_root), event_store=events)
+
+    create_resp = server_mod.create_session(
+        {"agent_id": "codex-openai-api"}, app_instance=app
+    )
+    session_id = create_resp["session"]["session_id"]
+
+    def effective() -> Dict[str, Any]:
+        return server_mod.get_session_effective_config(session_id, app_instance=app)[
+            "config"
+        ]
+
+    base_cfg = server_mod.get_session_base_config(session_id, app_instance=app)[
+        "config"
+    ]
+    assert "reasoning_context" not in base_cfg
+    assert base_cfg["model"] == "gpt-5.4"
+
+    # No override: the rule does not match the pinned model.
+    assert "reasoning_context" not in effective()
+    assert "$variants" not in effective()
+
+    # A model override changes the selector, so the rule now contributes.
+    server_mod.patch_session_overrides(
+        session_id, {"key": "model", "value": "gpt-6.2-sol"}, app_instance=app
+    )
+    assert effective()["reasoning_context"] == "all_turns"
+    assert (
+        "reasoning_context"
+        not in server_mod.get_session_base_config(session_id, app_instance=app)[
+            "config"
+        ]
+    )
+
+    # An explicit override wins over the rule-derived value.
+    server_mod.patch_session_overrides(
+        session_id,
+        {"key": "reasoning_context", "value": "current_turn"},
+        app_instance=app,
+    )
+    assert effective()["reasoning_context"] == "current_turn"
+
+    # A null override masks the rule-derived value; the base config is untouched.
+    server_mod.patch_session_overrides(
+        session_id, {"key": "reasoning_context", "value": None}, app_instance=app
+    )
+    assert effective()["reasoning_context"] is None
+    assert (
+        server_mod.get_session_base_config(session_id, app_instance=app)["config"]
+        == base_cfg
+    )
+
+
 @pytest.mark.integration
 def test_session_plugins_endpoints_roundtrip(tmp_path: Path) -> None:
     from agent_terminal_app import server as server_mod

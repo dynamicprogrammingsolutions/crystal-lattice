@@ -26,6 +26,7 @@ function createBackend(overrides?: Partial<AgentBackend>): AgentBackend {
     getSessionOverrides: vi.fn(async () => ({})),
     getSessionConfigSchema: vi.fn(async () => []),
     getSessionBaseConfig: vi.fn(async () => ({})),
+    getSessionEffectiveConfig: vi.fn(async () => ({})),
     patchSessionOverrides: vi.fn(async () => {}),
     deleteSessionOverride: vi.fn(async () => {}),
     ...overrides,
@@ -33,6 +34,28 @@ function createBackend(overrides?: Partial<AgentBackend>): AgentBackend {
 }
 
 describe('SessionSettingsController', () => {
+  it('loads the server-resolved effective config with the other settings data', async () => {
+    const effective = { model: 'gpt-6.2-sol', reasoning_context: 'all_turns' };
+    const backend = createBackend({
+      getSessionBaseConfig: vi.fn(async () => ({ model: 'gpt-6.2-sol' })),
+      getSessionEffectiveConfig: vi.fn(async () => effective),
+    });
+
+    const controller = new SessionSettingsController({ backend, cacheKey: 'c1', sessionId: 's1' });
+    await controller.load();
+
+    expect(backend.getSessionEffectiveConfig).toHaveBeenCalledWith('s1');
+    expect(controller.getSnapshot().baseConfig).toEqual({ model: 'gpt-6.2-sol' });
+    expect(controller.getSnapshot().effectiveConfig).toEqual(effective);
+
+    // The snapshot cache hydrates a new controller for the same session.
+    const again = new SessionSettingsController({ backend, cacheKey: 'c1', sessionId: 's1' });
+    expect(again.getSnapshot().effectiveConfig).toEqual(effective);
+
+    controller.dispose();
+    again.dispose();
+  });
+
   it('includes config elements from session application UI schema', async () => {
     const backend = createBackend({
       getSessionUiSchema: vi.fn(async () => [

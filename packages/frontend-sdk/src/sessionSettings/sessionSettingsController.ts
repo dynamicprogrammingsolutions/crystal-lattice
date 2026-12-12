@@ -16,6 +16,12 @@ export interface SessionSettingsControllerState {
   overrides: Record<string, any>;
   configSchema: ConfigSchemaEntry[];
   baseConfig: Record<string, any>;
+  /**
+   * Server-resolved configuration for the session right now (base config with
+   * the current overrides as the variant selector and explicit overrides
+   * applied last). Settings UIs display these values with their provenance.
+   */
+  effectiveConfig: Record<string, any>;
   loading: boolean;
   refreshing: boolean;
   savingKeys: string[];
@@ -32,6 +38,7 @@ interface CachedSessionSettingsSnapshot {
   overrides: Record<string, any>;
   configSchema: ConfigSchemaEntry[];
   baseConfig: Record<string, any>;
+  effectiveConfig: Record<string, any>;
   lastSavedAt: number | null;
   lastLoadedAt: number | null;
 }
@@ -44,6 +51,7 @@ const EMPTY_BASE_STATE: BaseState = {
   overrides: {},
   configSchema: [],
   baseConfig: {},
+  effectiveConfig: {},
   loading: false,
   refreshing: false,
   savingKeys: [],
@@ -182,6 +190,7 @@ export class SessionSettingsController extends SimpleSubscribable<SessionSetting
         overrides: cached.overrides,
         configSchema: cached.configSchema,
         baseConfig: cached.baseConfig,
+        effectiveConfig: cached.effectiveConfig ?? {},
         lastSavedAt: cached.lastSavedAt,
         lastLoadedAt: cached.lastLoadedAt,
       });
@@ -223,17 +232,15 @@ export class SessionSettingsController extends SimpleSubscribable<SessionSetting
 
     const promise = (async () => {
       try {
-        const applicationUiSchemaPromise =
-          typeof this.backend!.getSessionApplicationUiSchema === 'function'
-            ? this.backend!.getSessionApplicationUiSchema(this.sessionId)
-            : Promise.resolve([]);
-        const [uiSchema, applicationUiSchema, overrides, configSchema, baseConfig] = await Promise.all([
-          this.backend!.getSessionUiSchema(this.sessionId),
-          applicationUiSchemaPromise,
-          this.backend!.getSessionOverrides(this.sessionId),
-          this.backend!.getSessionConfigSchema(this.sessionId),
-          this.backend!.getSessionBaseConfig(this.sessionId),
-        ]);
+        const [uiSchema, applicationUiSchema, overrides, configSchema, baseConfig, effectiveConfig] =
+          await Promise.all([
+            this.backend!.getSessionUiSchema(this.sessionId),
+            this.backend!.getSessionApplicationUiSchema(this.sessionId),
+            this.backend!.getSessionOverrides(this.sessionId),
+            this.backend!.getSessionConfigSchema(this.sessionId),
+            this.backend!.getSessionBaseConfig(this.sessionId),
+            this.backend!.getSessionEffectiveConfig(this.sessionId),
+          ]);
 
         if (this.requestSeq !== seq) {
           return;
@@ -250,6 +257,8 @@ export class SessionSettingsController extends SimpleSubscribable<SessionSetting
           overrides: overrides && typeof overrides === 'object' ? overrides : {},
           configSchema: Array.isArray(configSchema) ? configSchema : [],
           baseConfig: baseConfig && typeof baseConfig === 'object' ? baseConfig : {},
+          effectiveConfig:
+            effectiveConfig && typeof effectiveConfig === 'object' ? effectiveConfig : {},
           loading: false,
           refreshing: false,
           error: null,
@@ -509,6 +518,7 @@ export class SessionSettingsController extends SimpleSubscribable<SessionSetting
       overrides: state.overrides,
       configSchema: state.configSchema,
       baseConfig: state.baseConfig,
+      effectiveConfig: state.effectiveConfig,
       lastSavedAt: state.lastSavedAt,
       lastLoadedAt: state.lastLoadedAt,
     });

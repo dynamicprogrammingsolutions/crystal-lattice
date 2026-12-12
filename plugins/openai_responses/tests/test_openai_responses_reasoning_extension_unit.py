@@ -105,7 +105,8 @@ def test_get_ui_elements_uses_model_efforts_and_informational_default(
     assert effort["rich_ui"]["default_pinned"] is True
     assert effort["rich_ui"]["show_icon"] is True
     assert effort["rich_ui"]["show_label"] is False
-    assert "default" not in effort
+    # Display-only default: what the provider applies when the key is unset.
+    assert effort.get("default") == default
     if default is not None:
         assert f"Codex catalog default: {default}" in effort["description"]
     assert "provider default" in effort["description"]
@@ -364,6 +365,14 @@ def test_get_ui_elements_gpt_6_astra_offers_pro_mode_and_context() -> None:
     keys = [element.get("key") for element in elements]
     assert "reasoning_mode" in keys
     assert "reasoning_context" in keys
+    context = next(e for e in elements if e.get("key") == "reasoning_context")
+    # `auto` is the plugin's unset-default (omission); no "None" option.
+    assert context["default"] == "auto"
+    assert [o["value"] for o in context["options"]] == [
+        "auto",
+        "current_turn",
+        "all_turns",
+    ]
 
 
 def test_initialize_request_preserves_unrelated_existing_reasoning_fields() -> None:

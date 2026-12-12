@@ -154,15 +154,24 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
 
         elements: List[Dict[str, Any]] = []
         if effort_options:
+            effort_element: Dict[str, Any] = {
+                "ui_type": "config",
+                "type": "select",
+                "key": "reasoning_effort",
+                "label": "Reasoning Effort",
+                "description": setting_default_description(controls.default_effort),
+                "icon": "sliders",
+                "options": effort_options,
+            }
+            if controls.default_effort is not None:
+                # Display-only: what the provider applies when the key is unset
+                # (the catalog default), so settings UIs can show what
+                # "use default" resolves to. The extension still omits
+                # ``effort`` when the key is unset.
+                effort_element["default"] = controls.default_effort
             elements.append(
                 {
-                    "ui_type": "config",
-                    "type": "select",
-                    "key": "reasoning_effort",
-                    "label": "Reasoning Effort",
-                    "description": setting_default_description(controls.default_effort),
-                    "icon": "sliders",
-                    "options": effort_options,
+                    **effort_element,
                     "rich_ui": {
                         "kind": "dropdown",
                         "label": "Reasoning effort",
@@ -206,6 +215,9 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
                     "type": "select",
                     "key": "reasoning_context",
                     "label": "Reasoning retention",
+                    # Display-only: omitting ``context`` has the same effect as
+                    # ``auto`` on the wire.
+                    "default": "auto",
                     "options": [
                         {"value": "auto", "label": "Auto"},
                         {"value": "current_turn", "label": "Current turn only"},

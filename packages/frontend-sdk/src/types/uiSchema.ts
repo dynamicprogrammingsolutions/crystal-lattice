@@ -9,6 +9,13 @@ export interface UiSchemaElement {
   /** Keep the element visible but prevent configuration changes. */
   disabled?: boolean;
   options?: any;
+  /**
+   * The plugin gives `null` a meaning other than "unset" for this key, so the
+   * settings UI shows `null` as the value "None" instead of falling back to the
+   * plugin default. Display only: what a `null` config value does is decided by
+   * the plugin's own code.
+   */
+  nullable?: boolean;
   // Footer / status bar fields
   data?: string;
   template?: string;
@@ -26,5 +33,7 @@ export interface ConfigSchemaEntry {
   type?: string;
   default?: any;
   description?: string;
+  /** Fallback for the UI element's `nullable` flag when the element omits it. */
+  nullable?: boolean;
   [k: string]: any;
 }

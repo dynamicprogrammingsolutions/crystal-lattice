@@ -136,6 +136,7 @@ function renderSettingsModal() {
         { key: 'generic_readonly', default: 'Read only value' },
         { key: 'generic_unknown', default: 'Fallback value' },
       ],
+      effectiveConfig: {},
       baseConfig: {
         generic_enabled: false,
         include_crystal_lattice_access: false,
@@ -193,6 +194,7 @@ function renderOpenAIAuthSettingsModal(
       ],
       overrides,
       configSchema: [{ key: 'auth_mode', default: 'api' }],
+      effectiveConfig: {},
       baseConfig: { auth_mode: 'chatgpt' },
       loading: false,
       refreshing: false,
@@ -217,6 +219,99 @@ function renderOpenAIAuthSettingsModal(
 
 beforeEach(() => {
   jest.clearAllMocks();
+});
+
+test('session settings show resolved provenance and offer use default', async () => {
+  mockedUseSessionSettingsController.mockReturnValue({
+    controller: {
+      patchOverride,
+      deleteOverride,
+      invalidate,
+      load,
+    } as any,
+    state: {
+      actions: [],
+      elements: [
+        {
+          ui_type: 'config',
+          key: 'reasoning_context',
+          type: 'select',
+          label: 'Reasoning retention',
+          options: [
+            { value: 'auto', label: 'Auto' },
+            { value: 'all_turns', label: 'All turns' },
+          ],
+          default: 'auto',
+        },
+        {
+          ui_type: 'config',
+          key: 'reasoning_effort',
+          type: 'select',
+          label: 'Reasoning effort',
+          options: [
+            { value: 'low', label: 'low' },
+            { value: 'high', label: 'high' },
+          ],
+        },
+        {
+          ui_type: 'config',
+          key: 'pinned_key',
+          type: 'select',
+          label: 'Pinned',
+          options: [{ value: 'x', label: 'x' }],
+        },
+      ],
+      overrides: { pinned_key: 'x' },
+      configSchema: [{ key: 'reasoning_effort', default: 'low' }],
+      baseConfig: { reasoning_effort: 'high', pinned_key: 'y' },
+      effectiveConfig: {
+        reasoning_context: 'all_turns',
+        reasoning_effort: 'high',
+        pinned_key: 'x',
+      },
+      loading: false,
+      refreshing: false,
+      savingKeys: [],
+      error: null,
+      statusMessage: null,
+      statusTone: 'idle',
+      lastSavedAt: null,
+      lastLoadedAt: 1,
+    },
+  });
+
+  renderWithMobileProviders(
+    <SessionSettingsModal
+      backend={{ kind: 'inProcess' } as any}
+      sessionId="provenance-session"
+      visible
+      onRequestClose={jest.fn()}
+    />
+  );
+
+  // Provenance tags: rule-derived, agent config, and a session override.
+  expect(screen.getByText('rule')).toBeTruthy();
+  expect(screen.getByText('config')).toBeTruthy();
+  expect(screen.getByText('session')).toBeTruthy();
+
+  // Inherited values offer "Use default", which stores a null override.
+  fireEvent.press(
+    screen.getByTestId('session-setting-reset-reasoning_effort'),
+  );
+  await waitFor(() => {
+    expect(patchOverride).toHaveBeenCalledWith('reasoning_effort', null);
+  });
+  expect(
+    screen
+      .getByTestId('session-setting-reset-reasoning_effort')
+      .props.accessibilityLabel,
+  ).toBe('Use the default for Reasoning effort');
+
+  // An explicit override keeps Reset.
+  expect(
+    screen.getByTestId('session-setting-reset-pinned_key').props
+      .accessibilityLabel,
+  ).toBe('Reset Pinned to default');
 });
 
 test('session settings modal renders generic settings control types', () => {
@@ -428,6 +523,7 @@ test('session settings renders and executes an action anchored to a field', asyn
       ],
       overrides: {},
       configSchema: [{ key: 'prompt_cache_key' }],
+      effectiveConfig: {},
       baseConfig: { prompt_cache_key: 'opcache_old' },
       loading: false,
       refreshing: false,
@@ -505,6 +601,7 @@ test('canceling a directory client input skips action execution', async () => {
       ],
       overrides: {},
       configSchema: [],
+      effectiveConfig: {},
       baseConfig: {},
       loading: false,
       refreshing: false,

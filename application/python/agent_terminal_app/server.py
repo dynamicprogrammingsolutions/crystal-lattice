@@ -1037,6 +1037,34 @@ def get_session_base_config(
     return {"config": cfg}
 
 
+@app.get("/sessions/{session_id}/config/effective")
+def get_session_effective_config(
+    session_id: str,
+    app_instance: AgentApplication = Depends(get_agent_app),
+) -> Dict[str, Any]:
+    """Return the effective configuration for the session right now.
+
+    This is exactly what a request sent now would resolve: the base config
+    with the session's current overrides as the selector, matching
+    ``$variants`` rules applied, and explicit overrides applied last.
+    ``GET /sessions/{session_id}/config/base`` keeps returning the unresolved
+    base config; settings UIs use this endpoint to display resolved values
+    and their provenance (agent config vs. variant rule vs. override).
+    """
+
+    try:
+        ctx = app_instance.load_session(session_id)
+        if ctx is None:
+            raise KeyError(f"Session {session_id!r} not found")
+
+        _core, base_config, session = ctx
+        cfg = _effective_session_config(app_instance, base_config, session)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return {"config": cfg}
+
+
 @app.post("/sessions/{session_id}/messages")
 def add_message(
     session_id: str,

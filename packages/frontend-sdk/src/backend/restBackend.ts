@@ -803,6 +803,18 @@ export class RestAgentBackend implements AgentBackend {
     return {};
   }
 
+  async getSessionEffectiveConfig(sessionId: string): Promise<Record<string, any>> {
+    const path = `/sessions/${encodeURIComponent(sessionId)}/config/effective`;
+    const resp = await this.transport.request<{ config?: Record<string, any> }>({
+      method: 'GET',
+      path,
+    });
+    if (resp.data && resp.data.config && typeof resp.data.config === 'object') {
+      return resp.data.config;
+    }
+    return {};
+  }
+
   async getServerSettings(): Promise<Record<string, any>> {
     const resp = await this.transport.request<{ settings?: Record<string, any> }>({
       method: 'GET',
