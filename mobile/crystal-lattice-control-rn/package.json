@@ -10,6 +10,8 @@
     "ios": "react-native run-ios",
     "ios:icons": "scripts/generate_ios_app_icons.sh",
     "ios-device": "react-native run-ios --device --port 8082",
+    "ios-device:build": "RCT_METRO_PORT=8082 react-native build-ios --device --scheme CrystalLatticeControlRN --mode Debug --buildFolder build-device",
+    "ios-device:install": "node scripts/install_ios_device.js",
     "lint": "eslint .",
     "ruby:check": "node scripts/run_bundled_ruby_command.js --check",
     "release:verify": "node scripts/run_bundled_ruby_command.js fastlane ios verify",

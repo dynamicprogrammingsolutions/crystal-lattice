@@ -54,6 +54,8 @@
     "mobile:start": "cd mobile/crystal-lattice-control-rn && npm run start",
     "mobile:ios": "cd mobile/crystal-lattice-control-rn && npm run ios",
     "mobile:ios-device": "cd mobile/crystal-lattice-control-rn && npm run ios-device",
+    "mobile:ios-device:build": "npm --prefix mobile/crystal-lattice-control-rn run ios-device:build --",
+    "mobile:ios-device:install": "npm --prefix mobile/crystal-lattice-control-rn run ios-device:install --",
     "mobile:android": "cd mobile/crystal-lattice-control-rn && npm run android",
     "mobile:test": "cd mobile/crystal-lattice-control-rn && npm test",
     "mobile:test:integration": "cd mobile/crystal-lattice-control-rn && npm run test:components:integration",

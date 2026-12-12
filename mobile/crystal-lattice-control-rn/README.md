@@ -165,11 +165,28 @@ proxy, build, test, persistence, background, and security details.
 - **"No profiles" error:** Ensure you selected a Team in step 3
 - **"Failed to register bundle identifier":** Change the Bundle ID in Signing & Capabilities to something unique (e.g., add your initials)
 
-**Alternative: CLI with device**
+**Alternative: npm tasks**
+
+After configuring code signing, run these from the repository root:
+
 ```bash
-npx react-native run-ios --device "Your iPhone Name"
+npm run mobile:ios-device:build
+npm run mobile:ios-device:install
 ```
-This requires code signing to be configured in Xcode first (steps 2-3 above).
+
+The build task creates a signed Debug app under `ios/build-device/` in this
+package. You can build without a device connected. The install task uses that
+app bundle and leaves it ready to open on the device. Run it again whenever
+you want to reinstall the same build.
+
+With one available iPhone or iPad, the install task selects it automatically.
+With multiple devices available, pass the name or identifier:
+
+```bash
+npm run mobile:ios-device:install -- "Your iPhone Name"
+```
+
+Use `npm run mobile:ios-device` to build, install, and launch in one step.
 
 ## TestFlight with fastlane
 
