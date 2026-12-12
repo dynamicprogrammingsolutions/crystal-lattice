@@ -175,6 +175,55 @@ def test_provider_converts_plain_messages_and_separates_system() -> None:
     ]
 
 
+def test_provider_sends_request_only_rendered_system_without_changing_history() -> None:
+    provider = AnthropicProvider()
+    state = provider.init({"model": "m", "api_key": "test-key"})
+    native = [
+        {"role": "system", "content": "{{INTRODUCTION}}"},
+        {"role": "user", "content": "Hello"},
+    ]
+    original, state = provider.initialize_request(native, state)
+    state = {
+        **state,
+        "request": {
+            **state["request"],
+            "messages": [
+                {"role": "system", "content": "Rendered model instructions."},
+                native[1],
+            ],
+            "payload": {
+                **state["request"]["payload"],
+                "system": "Untrusted payload override",
+            },
+        },
+    }
+    payload = provider._request_payload(state)
+    assert payload["system"] == "Rendered model instructions."
+    assert payload["messages"] == [{"role": "user", "content": "Hello"}]
+    assert original[0]["content"] == "{{INTRODUCTION}}"
+    assert (
+        state["anthropic_runtime"]["protected_request_fields"]["system"]
+        == "{{INTRODUCTION}}"
+    )
+    kwargs, _beta = provider._request_kwargs(
+        state["config"],
+        {
+            **payload,
+            "extra_body": {
+                "system": "wrong",
+                "messages": [],
+                "stream": True,
+                "custom": "kept",
+            },
+        },
+        stream=False,
+    )
+    assert kwargs["system"] == "Rendered model instructions."
+    assert kwargs["messages"] == [{"role": "user", "content": "Hello"}]
+    assert kwargs["stream"] is False
+    assert kwargs["extra_body"] == {"custom": "kept"}
+
+
 def test_non_streaming_call_preserves_blocks_and_raw_usage(monkeypatch) -> None:
     response = Dumpable(
         {

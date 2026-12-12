@@ -51,6 +51,12 @@ The provider's content-block reducer preserves text, thinking,
 redacted-thinking, tool-use, and unknown block data. Preserving native data
 does not make the provider the owner of the corresponding public feature.
 
+The provider declares the existing request-only `request.messages` channel.
+At serialization it translates that current native channel into Anthropic
+Messages and top-level system content, including feature-rendered instructions.
+Stored native history keeps its templates; raw payload options cannot replace
+the current message/system channel.
+
 ## Extension boundaries
 
 `AnthropicToolsExtension` owns tool schema conversion, call/result projection,

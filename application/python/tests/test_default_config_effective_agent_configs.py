@@ -80,10 +80,10 @@ def test_default_config_declares_provider_qualified_claude_agents() -> None:
     assert config["agents"]["claude-anthropic"]["model"] == "claude-sonnet-5"
     assert "claude-sonnet-anthropic" not in config["agents"]
     assert (
-        "claude_anthropic_model_variants"
-        in config["agents"]["claude-anthropic"]["mixin_refs"]
+        "claude_model_instruction_variants"
+        in config["mixins"]["claude_system_message"]["mixin_refs"]
     )
-    variants = config["mixins"]["claude_anthropic_model_variants"]["$variants"]
+    variants = [entry for entry in config["mixins"]["claude_model_instruction_variants"]["$variants"] if entry["$when"].get("provider") == "anthropic"][:-1]
     assert len(variants) == 5
     assert variants[0]["anthropic_reasoning_mode"] == "manual"
     assert variants[0]["anthropic_reasoning_budget_tokens"] == 1024

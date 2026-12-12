@@ -37,59 +37,22 @@ from web_fetch_shared import (
     is_private_url,
     normalize_github_url,
     run_prompted_summary_request,
-    truncate_content,
 )
 
+from .instructions import (
+    build_tool_schema,
+    default_tool_schema,
+    instruction_config_schema,
+)
 from .interop import claude_tool_interop_contribution
 
-
-WEB_FETCH_DESCRIPTION = (
-    "IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Before using this tool, check if the URL points to an authenticated service (e.g. Google Docs, Confluence, Jira, GitHub). If so, look for a specialized MCP tool that provides authenticated access.\n\n"
-    "- Fetches content from a specified URL and processes it using an AI model\n"
-    "- Takes a URL and a prompt as input\n"
-    "- Fetches the URL content, converts HTML to markdown\n"
-    "- Processes the content with the prompt using a small, fast model\n"
-    "- Returns the model's response about the content\n"
-    "- Use this tool when you need to retrieve and analyze web content\n\n"
-    "Usage notes:\n"
-    "  - IMPORTANT: If an MCP-provided web fetch tool is available, prefer using that tool instead of this one, as it may have fewer restrictions.\n"
-    "  - The URL must be a fully-formed valid URL\n"
-    "  - HTTP URLs will be automatically upgraded to HTTPS\n"
-    "  - The prompt should describe what information you want to extract from the page\n"
-    "  - This tool is read-only and does not modify any files\n"
-    "  - Results may be summarized if the content is very large\n"
-    "  - Includes a self-cleaning 15-minute cache for faster responses when repeatedly accessing the same URL\n"
-    "  - When a URL redirects to a different host, the tool will inform you and provide the redirect URL in a special format. You should then make a new WebFetch request with the redirect URL to fetch the content.\n"
-    "  - For GitHub URLs, prefer using the gh CLI via Bash instead (e.g., gh pr view, gh issue view, gh api).\n"
-)
-
-WEB_FETCH_SCHEMA: Dict[str, Any] = {
-    "name": "WebFetch",
-    "description": WEB_FETCH_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "prompt": {
-                "description": "The prompt to run on the fetched content",
-                "type": "string",
-            },
-            "url": {
-                "description": "The URL to fetch content from",
-                "format": "uri",
-                "type": "string",
-            },
-        },
-        "required": ["url", "prompt"],
-        "type": "object",
-    },
-}
+WEB_FETCH_SCHEMA = default_tool_schema("WebFetch")
 
 DEFAULT_TIMEOUT_MS = 60_000
 DEFAULT_CACHE_TTL_SECONDS = 15 * 60
 
 _rate_limit_cache = LRUCache(max_size=1000)
-_result_cache: Dict[Tuple[str, str], Tuple[float, bool, str]] = {}
+_result_cache: Dict[Tuple[Any, ...], Tuple[float, bool, str]] = {}
 
 
 def _tool_result_block(
@@ -124,7 +87,9 @@ def _normalize_url(raw_url: Any) -> str | None:
     return normalize_github_url(candidate)
 
 
-def _cache_get(url: str, prompt: str) -> Tuple[bool, str] | None:
+def _cache_get(
+    url: str, prompt: str, *, variant: tuple[Any, ...] = ()
+) -> Tuple[bool, str] | None:
     now = time.time()
     expired = [
         key
@@ -133,15 +98,22 @@ def _cache_get(url: str, prompt: str) -> Tuple[bool, str] | None:
     ]
     for key in expired:
         _result_cache.pop(key, None)
-    cached = _result_cache.get((url, prompt))
+    cached = _result_cache.get((url, prompt, *variant))
     if cached is None:
         return None
     _expires_at, is_error, content = cached
     return is_error, content
 
 
-def _cache_set(url: str, prompt: str, *, is_error: bool, content: str) -> None:
-    _result_cache[(url, prompt)] = (
+def _cache_set(
+    url: str,
+    prompt: str,
+    *,
+    is_error: bool,
+    content: str,
+    variant: tuple[Any, ...] = (),
+) -> None:
+    _result_cache[(url, prompt, *variant)] = (
         time.time() + DEFAULT_CACHE_TTL_SECONDS,
         is_error,
         content,
@@ -202,22 +174,26 @@ class ClaudeWebFetchTool(ToolPlugin):
 
     def get_config_schema(self) -> Dict[str, Any]:
         return {
-            "web_fetch_enabled": {
-                "type": "boolean",
-                "default": True,
-                "description": (
-                    "Enable the client-executed Claude-compatible WebFetch tool."
-                ),
-            }
+            **instruction_config_schema("WebFetch"),
+            **(
+                {
+                    "web_fetch_enabled": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": (
+                            "Enable the client-executed Claude-compatible WebFetch tool."
+                        ),
+                    }
+                }
+            ),
         }
 
     def get_ui_elements(
         self,
         config: Dict[str, Any],
-        tags: Optional[List[str]] = None,
-        models: Optional[List[Dict[str, Any]]] = None,
+        context: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
-        _ = config, tags, models
+        _ = config, context
         return [
             {
                 "ui_type": "config",
@@ -273,10 +249,12 @@ class ClaudeWebFetchTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
         if state.get("enabled", True) is False:
             return []
-        return [WEB_FETCH_SCHEMA]
+        return [build_tool_schema("WebFetch", state.get("config", {}))]
 
     def can_handle_tool_call(
         self,
@@ -314,13 +292,26 @@ class ClaudeWebFetchTool(ToolPlugin):
         prompt = payload.get("prompt")
         if not isinstance(prompt, str) or not prompt.strip():
             return False, "Invalid prompt"
+        offset = payload.get("offset", 0)
+        if type(offset) is not int or offset < 0:
+            return False, "offset must be a nonnegative integer"
+        max_chars = max(1, int(state.get("max_content_chars", DEFAULT_MAX_CHARS)))
+        variant = (
+            offset,
+            max_chars,
+            state.get("summarization_agent_id"),
+            state.get("summarization_model"),
+            state["config"].get("provider"),
+            state["config"].get("model"),
+            state.get("working_directory"),
+        )
 
         raw_url = payload.get("url")
         url = _normalize_url(raw_url)
         if url is None:
             return False, "Invalid URL"
 
-        cached = _cache_get(url, prompt.strip())
+        cached = _cache_get(url, prompt.strip(), variant=variant)
         if cached is not None:
             is_error, content = cached
             return not is_error, content
@@ -350,7 +341,13 @@ class ClaudeWebFetchTool(ToolPlugin):
             redirect_message = ""
 
         if redirected:
-            _cache_set(url, prompt.strip(), is_error=False, content=redirect_message)
+            _cache_set(
+                url,
+                prompt.strip(),
+                is_error=False,
+                content=redirect_message,
+                variant=variant,
+            )
             return True, redirect_message
 
         fetch_result = await fetch_url(
@@ -374,10 +371,14 @@ class ClaudeWebFetchTool(ToolPlugin):
         if not content.strip():
             return False, f"No text content extracted from {url}"
 
-        content = truncate_content(
-            content,
-            max_chars=int(state.get("max_content_chars", DEFAULT_MAX_CHARS)),
-        )
+        total_chars = len(content)
+        if offset >= total_chars:
+            return (
+                True,
+                f"Nothing left to read from offset {offset}: this page's text is {total_chars} characters long.",
+            )
+        end = min(offset + max_chars, total_chars)
+        content = content[offset:end]
         summary_prompt = (
             f'The user requested: "{prompt.strip()}"\n\n'
             f"I fetched content from {url}. "
@@ -395,7 +396,16 @@ class ClaudeWebFetchTool(ToolPlugin):
         result_text = (
             summary.strip() if success and isinstance(summary, str) else content
         )
-        _cache_set(url, prompt.strip(), is_error=False, content=result_text)
+        if end < total_chars:
+            result_text += (
+                f"\n\n[WebFetch note: this page's text is {total_chars} characters long "
+                f"and the answer above covers only characters {offset} to {end}; "
+                f"the final {total_chars - end} were not read — to read on, call WebFetch "
+                f"again with the same url and offset: {end}.]"
+            )
+        _cache_set(
+            url, prompt.strip(), is_error=False, content=result_text, variant=variant
+        )
         return True, result_text
 
     def execute_tool(

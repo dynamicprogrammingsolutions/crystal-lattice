@@ -25,90 +25,14 @@ from agent_core.tool_result_payloads import (
 from agent_core.types import ToolPlugin
 from tool_compat_shared.search_engine import grep_search
 
+from .instructions import (
+    build_tool_schema,
+    default_tool_schema,
+    instruction_config_schema,
+)
 from .interop import claude_tool_interop_contribution
 
-
-GREP_DESCRIPTION = (
-    "A powerful search tool built on ripgrep\n\n"
-    "  Usage:\n"
-    "  - ALWAYS use Grep for search tasks. NEVER invoke `grep` or `rg` as a Bash command. The Grep tool has been optimized for correct permissions and access.\n"
-    '  - Supports full regex syntax (e.g., "log.*Error", "function\\s+\\w+")\n'
-    '  - Filter files with glob parameter (e.g., "*.js", "**/*.tsx") or type parameter (e.g., "js", "py", "rust")\n'
-    '  - Output modes: "content" shows matching lines, "files_with_matches" shows only file paths (default), "count" shows match counts\n'
-    "  - Use Agent tool for open-ended searches requiring multiple rounds\n"
-    "  - Pattern syntax: Uses ripgrep (not grep) - literal braces need escaping (use `interface\\{\\}` to find `interface{}` in Go code)\n"
-    '  - Multiline matching: By default patterns match within single lines only. For cross-line patterns like `struct \\{[\\s\\S]*?field`, use `multiline: true`\n'
-)
-
-GREP_SCHEMA: Dict[str, Any] = {
-    "name": "Grep",
-    "description": GREP_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "-A": {
-                "description": 'Number of lines to show after each match (rg -A). Requires output_mode: "content", ignored otherwise.',
-                "type": "number",
-            },
-            "-B": {
-                "description": 'Number of lines to show before each match (rg -B). Requires output_mode: "content", ignored otherwise.',
-                "type": "number",
-            },
-            "-C": {
-                "description": "Alias for context.",
-                "type": "number",
-            },
-            "-i": {
-                "description": "Case insensitive search (rg -i)",
-                "type": "boolean",
-            },
-            "-n": {
-                "description": 'Show line numbers in output (rg -n). Requires output_mode: "content", ignored otherwise. Defaults to true.',
-                "type": "boolean",
-            },
-            "context": {
-                "description": 'Number of lines to show before and after each match (rg -C). Requires output_mode: "content", ignored otherwise.',
-                "type": "number",
-            },
-            "glob": {
-                "description": 'Glob pattern to filter files (e.g. "*.js", "*.{ts,tsx}") - maps to rg --glob',
-                "type": "string",
-            },
-            "head_limit": {
-                "description": 'Limit output to first N lines/entries, equivalent to "| head -N". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 250 when unspecified. Pass 0 for unlimited (use sparingly — large result sets waste context).',
-                "type": "number",
-            },
-            "multiline": {
-                "description": "Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false.",
-                "type": "boolean",
-            },
-            "offset": {
-                "description": 'Skip first N lines/entries before applying head_limit, equivalent to "| tail -n +N | head -N". Works across all output modes. Defaults to 0.',
-                "type": "number",
-            },
-            "output_mode": {
-                "description": 'Output mode: "content" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), "files_with_matches" shows file paths (supports head_limit), "count" shows match counts (supports head_limit). Defaults to "files_with_matches".',
-                "enum": ["content", "files_with_matches", "count"],
-                "type": "string",
-            },
-            "path": {
-                "description": "File or directory to search in (rg PATH). Defaults to current working directory.",
-                "type": "string",
-            },
-            "pattern": {
-                "description": "The regular expression pattern to search for in file contents",
-                "type": "string",
-            },
-            "type": {
-                "description": "File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than include for standard file types.",
-                "type": "string",
-            },
-        },
-        "required": ["pattern"],
-        "type": "object",
-    },
-}
+GREP_SCHEMA = default_tool_schema("Grep")
 
 DEFAULT_HEAD_LIMIT = 250
 
@@ -167,7 +91,9 @@ def _sort_paths_by_mtime_desc(paths: List[str]) -> List[str]:
     )
 
 
-def _relative_or_absolute(path_value: str, *, provided_path: bool, working_directory: str) -> str:
+def _relative_or_absolute(
+    path_value: str, *, provided_path: bool, working_directory: str
+) -> str:
     if provided_path:
         return path_value
     path = Path(path_value)
@@ -190,7 +116,9 @@ def _offset_value(value: Any) -> int:
     return 0
 
 
-def _apply_offset_and_limit(items: List[Any], *, offset: int, head_limit: int) -> List[Any]:
+def _apply_offset_and_limit(
+    items: List[Any], *, offset: int, head_limit: int
+) -> List[Any]:
     visible = items[offset:]
     if head_limit == 0:
         return visible
@@ -200,6 +128,9 @@ def _apply_offset_and_limit(items: List[Any], *, offset: int, head_limit: int) -
 class ClaudeGrepTool(ToolPlugin):
     name = "claude_grep_tool"
     version = "0.1.0"
+
+    def get_config_schema(self) -> Dict[str, Any]:
+        return instruction_config_schema("Grep")
 
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
         working_directory = str(config.get("working_directory") or os.getcwd())
@@ -214,8 +145,10 @@ class ClaudeGrepTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        return [GREP_SCHEMA]
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        return [build_tool_schema("Grep", state.get("config", {}))]
 
     def can_handle_tool_call(
         self,
@@ -280,7 +213,9 @@ class ClaudeGrepTool(ToolPlugin):
         provided_path = isinstance(raw_path, str) and bool(raw_path.strip())
         if provided_path:
             try:
-                search_path = _resolve_path(str(raw_path), working_directory=working_directory)
+                search_path = _resolve_path(
+                    str(raw_path), working_directory=working_directory
+                )
             except Exception as exc:
                 return self._error(
                     tool_use_id,
@@ -312,7 +247,11 @@ class ClaudeGrepTool(ToolPlugin):
             )
 
         output_mode = payload.get("output_mode")
-        mode = output_mode if isinstance(output_mode, str) and output_mode else "files_with_matches"
+        mode = (
+            output_mode
+            if isinstance(output_mode, str) and output_mode
+            else "files_with_matches"
+        )
         if mode not in {"files_with_matches", "content", "count"}:
             return self._error(
                 tool_use_id,
@@ -349,15 +288,24 @@ class ClaudeGrepTool(ToolPlugin):
             pattern,
             search_path=str(search_path),
             display_root=working_directory,
-            glob_pattern=payload.get("glob") if isinstance(payload.get("glob"), str) else None,
+            glob_pattern=(
+                payload.get("glob") if isinstance(payload.get("glob"), str) else None
+            ),
             names_only=mode == "files_with_matches",
             count_mode=mode == "count",
             ignore_case=bool(payload.get("-i", False)),
-            context_before=int(context_before) if isinstance(context_before, int) else None,
-            context_after=int(context_after) if isinstance(context_after, int) else None,
+            context_before=(
+                int(context_before) if isinstance(context_before, int) else None
+            ),
+            context_after=(
+                int(context_after) if isinstance(context_after, int) else None
+            ),
             show_line_numbers=show_line_numbers,
-            type_filter=payload.get("type") if isinstance(payload.get("type"), str) else None,
+            type_filter=(
+                payload.get("type") if isinstance(payload.get("type"), str) else None
+            ),
             multiline=bool(payload.get("multiline", False)),
+            only_matching=bool(payload.get("-o", False)) and mode == "content",
             respect_git_ignore=True,
         )
         if not outcome.get("ok"):
@@ -470,7 +418,7 @@ class ClaudeGrepTool(ToolPlugin):
             key=lambda item: (
                 str(item["path"]),
                 int(item.get("line_number") or 0),
-                str(item.get("line") or ""),
+                "" if payload.get("-o") else str(item.get("line") or ""),
             )
         )
         for item in sortable_results:
@@ -479,8 +427,13 @@ class ClaudeGrepTool(ToolPlugin):
                 provided_path=provided_path,
                 working_directory=working_directory,
             )
-            if show_line_numbers and isinstance(item.get("line_number"), int):
-                lines.append(f"{path_value}:{int(item['line_number'])}:{str(item.get('line') or '')}")
+            if search_path.is_file():
+                prefix = f"{int(item['line_number'])}:" if show_line_numbers else ""
+                lines.append(prefix + str(item.get("line") or ""))
+            elif show_line_numbers and isinstance(item.get("line_number"), int):
+                lines.append(
+                    f"{path_value}:{int(item['line_number'])}:{str(item.get('line') or '')}"
+                )
             else:
                 lines.append(f"{path_value}:{str(item.get('line') or '')}")
         visible_lines = _apply_offset_and_limit(

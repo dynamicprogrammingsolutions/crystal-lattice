@@ -1,0 +1,24 @@
+{
+  "case": "fetch-long-continuation",
+  "claude_version": "2.1.346 (Claude Code)",
+  "tool": "WebFetch",
+  "arguments": {
+    "url": "https://www.rfc-editor.org/rfc/rfc9110.txt",
+    "prompt": "Summarize the page.",
+    "offset": 100000
+  },
+  "results": [
+    {
+      "tool_use_id": "toolu_probe",
+      "type": "tool_result",
+      "content": "PROBE_OK\n\n[WebFetch note: this page's text is 502907 characters long and the answer above covers only characters 100000 to 200000; the final 302907 were not read \u2014 to read on, call WebFetch again with the same url and offset: 200000.]",
+      "cache_control": {
+        "type": "ephemeral"
+      }
+    }
+  ],
+  "request_count": 3,
+  "auxiliary_message_lengths": [
+    102816
+  ]
+}

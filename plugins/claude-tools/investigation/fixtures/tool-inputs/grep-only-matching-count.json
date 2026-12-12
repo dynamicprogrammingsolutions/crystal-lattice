@@ -1,0 +1,23 @@
+{
+  "case": "grep-only-matching-count",
+  "claude_version": "2.1.346 (Claude Code)",
+  "tool": "Grep",
+  "arguments": {
+    "pattern": "fox",
+    "path": "<WORKSPACE>/matches.txt",
+    "output_mode": "count",
+    "-o": true
+  },
+  "results": [
+    {
+      "tool_use_id": "toolu_probe",
+      "type": "tool_result",
+      "content": "<WORKSPACE>/matches.txt:2\n\nFound 2 total occurrences across 1 file.",
+      "cache_control": {
+        "type": "ephemeral"
+      }
+    }
+  ],
+  "request_count": 2,
+  "auxiliary_message_lengths": []
+}

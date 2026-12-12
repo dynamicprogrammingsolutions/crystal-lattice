@@ -46,7 +46,8 @@
     "integration:bridge:aws:ec2:status": "sh -c 'cd ../../bridge-elixir && ./deploy/aws-ec2/status.sh --profile secure --stack-name \"${AWS_STACK_NAME:?Set AWS_STACK_NAME}\" --region \"${AWS_REGION:-us-east-1}\"'",
     "integration:bridge:aws:ec2:down": "sh -c 'cd ../../bridge-elixir && RUN_AWS_BRIDGE_TESTS=1 ./deploy/aws-ec2/down.sh --profile secure --stack-name \"${AWS_STACK_NAME:?Set AWS_STACK_NAME}\" --region \"${AWS_REGION:-us-east-1}\"'",
     "integration:bridge:aws:ec2:down:builder": "sh -c 'stack=\"${AWS_STACK_NAME:?Set AWS_STACK_NAME}-builder\"; region=\"${AWS_REGION:-us-east-1}\"; if aws --region \"$region\" cloudformation describe-stacks --stack-name \"$stack\" >/dev/null 2>&1; then aws --region \"$region\" cloudformation delete-stack --stack-name \"$stack\" && aws --region \"$region\" cloudformation wait stack-delete-complete --stack-name \"$stack\"; else echo \"Builder stack not found: $stack\"; fi'",
-    "integration:bridge:aws:list": "sh -c 'aws --region \"${AWS_REGION:-us-east-1}\" cloudformation describe-stacks --query \"Stacks[?starts_with(StackName, '\\''crystal-lattice-bridge'\\'')].[StackName,StackStatus]\" --output table'"
+    "integration:bridge:aws:list": "sh -c 'aws --region \"${AWS_REGION:-us-east-1}\" cloudformation describe-stacks --query \"Stacks[?starts_with(StackName, '\\''crystal-lattice-bridge'\\'')].[StackName,StackStatus]\" --output table'",
+    "integration:claude-instructions": "vitest run --config vitest.integration.config.ts src/integration/__tests__/backend.claude-instructions.integration.test.ts"
   },
   "main": "src/index.ts",
   "types": "src/index.ts",

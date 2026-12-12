@@ -26,49 +26,14 @@ from agent_core.types import ToolPlugin
 from tool_compat_shared import replace_literal_text
 
 from .activity import has_read_path, record_read_path
+from .instructions import (
+    build_tool_schema,
+    default_tool_schema,
+    instruction_config_schema,
+)
 from .interop import claude_tool_interop_contribution
 
-
-EDIT_DESCRIPTION = (
-    "Performs exact string replacements in files.\n\n"
-    "Usage:\n"
-    "- You must use your `Read` tool at least once in the conversation before editing. This tool will error if you attempt an edit without reading the file.\n"
-    "- When editing text from Read tool output, ensure you preserve the exact indentation (tabs/spaces) as it appears AFTER the line number prefix. The line number prefix format is: line number + tab. Everything after that is the actual file content to match. Never include any part of the line number prefix in the old_string or new_string.\n"
-    "- ALWAYS prefer editing existing files in the codebase. NEVER write new files unless explicitly required.\n"
-    "- Only use emojis if the user explicitly requests it. Avoid adding emojis to files unless asked.\n"
-    "- The edit will FAIL if `old_string` is not unique in the file. Either provide a larger string with more surrounding context to make it unique or use `replace_all` to change every instance of `old_string`.\n"
-    "- Use `replace_all` for replacing and renaming strings across the file. This parameter is useful if you want to rename a variable for instance."
-)
-
-EDIT_SCHEMA: Dict[str, Any] = {
-    "name": "Edit",
-    "description": EDIT_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "file_path": {
-                "description": "The absolute path to the file to modify",
-                "type": "string",
-            },
-            "new_string": {
-                "description": "The text to replace it with (must be different from old_string)",
-                "type": "string",
-            },
-            "old_string": {
-                "description": "The text to replace",
-                "type": "string",
-            },
-            "replace_all": {
-                "default": False,
-                "description": "Replace all occurrences of old_string (default false)",
-                "type": "boolean",
-            },
-        },
-        "required": ["file_path", "old_string", "new_string"],
-        "type": "object",
-    },
-}
+EDIT_SCHEMA = default_tool_schema("Edit")
 
 
 def _resolve_path(raw_path: str, *, working_directory: str) -> Path:
@@ -122,6 +87,9 @@ class ClaudeEditTool(ToolPlugin):
     name = "claude_edit_tool"
     version = "0.1.0"
 
+    def get_config_schema(self) -> Dict[str, Any]:
+        return instruction_config_schema("Edit")
+
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
         working_directory = str(config.get("working_directory") or os.getcwd())
         return {
@@ -135,8 +103,10 @@ class ClaudeEditTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        return [EDIT_SCHEMA]
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        return [build_tool_schema("Edit", state.get("config", {}))]
 
     def can_handle_tool_call(
         self,
@@ -303,9 +273,7 @@ class ClaudeEditTool(ToolPlugin):
 
         record_read_path(path, context=context, state=state)
         if replace_all:
-            message = (
-                f"The file {path} has been updated. All occurrences were successfully replaced."
-            )
+            message = f"The file {path} has been updated. All occurrences were successfully replaced."
         else:
             message = f"The file {path} has been updated successfully."
         return self._result(

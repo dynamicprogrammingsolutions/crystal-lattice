@@ -26,39 +26,14 @@ from agent_core.types import ToolPlugin
 from tool_compat_shared import write_text_file
 
 from .activity import has_read_path, record_read_path
+from .instructions import (
+    build_tool_schema,
+    default_tool_schema,
+    instruction_config_schema,
+)
 from .interop import claude_tool_interop_contribution
 
-
-WRITE_DESCRIPTION = (
-    "Writes a file to the local filesystem.\n\n"
-    "Usage:\n"
-    "- This tool will overwrite the existing file if there is one at the provided path.\n"
-    "- If this is an existing file, you MUST use the Read tool first to read the file's contents. This tool will fail if you did not read the file first.\n"
-    "- Prefer the Edit tool for modifying existing files — it only sends the diff. Only use this tool to create new files or for complete rewrites.\n"
-    "- NEVER create documentation files (*.md) or README files unless explicitly requested by the User.\n"
-    "- Only use emojis if the user explicitly requests it. Avoid writing emojis to files unless asked."
-)
-
-WRITE_SCHEMA: Dict[str, Any] = {
-    "name": "Write",
-    "description": WRITE_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "content": {
-                "description": "The content to write to the file",
-                "type": "string",
-            },
-            "file_path": {
-                "description": "The absolute path to the file to write (must be absolute, not relative)",
-                "type": "string",
-            },
-        },
-        "required": ["file_path", "content"],
-        "type": "object",
-    },
-}
+WRITE_SCHEMA = default_tool_schema("Write")
 
 
 def _resolve_path(raw_path: str, *, working_directory: str) -> Path:
@@ -112,6 +87,9 @@ class ClaudeWriteTool(ToolPlugin):
     name = "claude_write_tool"
     version = "0.1.0"
 
+    def get_config_schema(self) -> Dict[str, Any]:
+        return instruction_config_schema("Write")
+
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
         working_directory = str(config.get("working_directory") or os.getcwd())
         return {
@@ -125,8 +103,10 @@ class ClaudeWriteTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        return [WRITE_SCHEMA]
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        return [build_tool_schema("Write", state.get("config", {}))]
 
     def can_handle_tool_call(
         self,
@@ -147,7 +127,9 @@ class ClaudeWriteTool(ToolPlugin):
     ) -> Dict[str, Any]:
         return {
             "success": success,
-            "anthropic_content": [_tool_result_block(tool_use_id, message, is_error=not success)],
+            "anthropic_content": [
+                _tool_result_block(tool_use_id, message, is_error=not success)
+            ],
             "text": message,
             "path": path,
         }

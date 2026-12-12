@@ -82,21 +82,20 @@ def _fixture(name: str) -> dict:
 
 
 def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
-    tool, state = _wrapper(
-        tmp_path,
-        {"web_search_enabled": True, "gemini_api_key": "gemini-test"},
-    )
-    schema = tool.get_tool_schemas(state)[0]
-
-    assert _mask_capture_time_month(schema) == _mask_capture_time_month(
-        _fixture("success-basic")["tool_schema"]
-    )
+    tool, state = _wrapper(tmp_path, {"web_search_enabled": True, "gemini_api_key": "gemini-test"})
+    actual = tool.get_tool_schemas(state)[0]
+    path = Path(__file__).resolve().parents[1] / "investigation/fixtures/cli-requests/2.1.346/standard/claude-sonnet-5-5.json"
+    observed = next(item for item in json.loads(path.read_text())["tools"] if item["name"] == "WebSearch")
+    assert actual["name"] == observed["name"]
+    assert actual["input_schema"] == observed["input_schema"]
+    assert actual["description"]
+    assert "{{" not in actual["description"]
 
 
 def test_description_states_the_month_of_the_given_time() -> None:
     description = web_search_schema(now=datetime.datetime(2026, 12, 11))["description"]
 
-    assert "  - The current month is December 2026." in description
+    assert "The current month is December 2026" in description
     assert "May 2026" not in description
 
 
@@ -112,7 +111,7 @@ def test_month_year_follows_the_given_time(
 ) -> None:
     description = web_search_schema(now=now)["description"]
 
-    assert description.count(f"The current month is {expected}.") == 1
+    assert description.count(f"The current month is {expected}") == 1
 
 
 def test_advertised_schema_uses_the_request_time_month(
@@ -132,7 +131,7 @@ def test_advertised_schema_uses_the_request_time_month(
 
     # Regression: the description used to be a frozen "May 2026" literal, which
     # made the model distrust correct search results and mis-date new work.
-    assert "  - The current month is December 2026." in description
+    assert "The current month is December 2026" in description
     assert "May 2026" not in description
 
 

@@ -1,0 +1,24 @@
+{
+  "case": "grep-only-matching-no-lines",
+  "claude_version": "2.1.346 (Claude Code)",
+  "tool": "Grep",
+  "arguments": {
+    "pattern": "fox",
+    "path": "<WORKSPACE>/matches.txt",
+    "output_mode": "content",
+    "-o": true,
+    "-n": false
+  },
+  "results": [
+    {
+      "tool_use_id": "toolu_probe",
+      "type": "tool_result",
+      "content": "fox\nfox\nfox",
+      "cache_control": {
+        "type": "ephemeral"
+      }
+    }
+  ],
+  "request_count": 2,
+  "auxiliary_message_lengths": []
+}

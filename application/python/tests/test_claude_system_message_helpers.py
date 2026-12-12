@@ -157,9 +157,8 @@ def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
     compiled = native[0]["_metadata"]["compiled_content"]
 
     assert native[0]["role"] == "system"
-    assert "# System" in compiled
+    assert "# Harness" in compiled
     assert "# Using your tools" in compiled
-    assert "# Tone and style" in compiled
     assert "# Environment" in compiled
     assert "# Context management" in compiled
     assert "Primary working directory:" in compiled
@@ -291,8 +290,8 @@ def test_default_config_claude_agent_uses_claude_tools(
         assert "claude_mcp_defaults" in claude_agent["mixin_refs"]
         assert claude_agent["plugins"] == ["path:${env:BUILTIN_PLUGINS}/claude-tools"]
     assert (
-        "claude_anthropic_model_variants"
-        in config["agents"]["claude-anthropic"]["mixin_refs"]
+        "claude_model_instruction_variants"
+        in config["mixins"]["claude_system_message"]["mixin_refs"]
     )
 
 
@@ -429,7 +428,7 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
         # The preset's own merge policy deep-merges system_message, keeping
         # the base mixin's variables and toggle while the preset overrides
         # the template variable.
-        assert agent_config["system_message"]["variables"]["TOOL_USAGE"]["files"]
+        assert agent_config["system_message"]["variables"]["TOOL_USAGE"]["code"]
         assert agent_config["system_message_enabled"] is True
 
     # The configured claude agents resolve to a coherent combination without
@@ -450,7 +449,7 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
             assert "{{TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE}}" not in template
         else:
             assert "{{TOOL_USAGE_PERMISSIVE_CD}}" not in template
-        assert agent_config["system_message"]["variables"]["TOOL_USAGE"]["files"]
+        assert agent_config["system_message"]["variables"]["TOOL_USAGE"]["code"]
         assert agent_config["system_message_enabled"] is True
 
 

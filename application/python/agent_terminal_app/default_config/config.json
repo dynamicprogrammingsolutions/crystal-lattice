@@ -499,34 +499,20 @@
         "variables": {
           "INTRODUCTION": {
             "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/introduction.md"
+              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/harness-common.md"
             ]
           },
-          "WORKFLOW": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/workflow.md"
-            ]
-          },
+          "WORKFLOW": "",
           "TOOL_USAGE": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tool-usage.md"
-            ]
+            "code": "${env:CONFIG_DIR}/system_messages/helpers/render_claude_tool_usage_section.py"
           },
           "TOOL_USAGE_PERMISSIVE_CD": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tool-usage-permissive-cd.md"
-            ]
+            "code": "${env:CONFIG_DIR}/system_messages/helpers/render_claude_tool_usage_section.py"
           },
           "TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tool-usage-permissive-cd-no-persistence.md"
-            ]
+            "code": "${env:CONFIG_DIR}/system_messages/helpers/render_claude_tool_usage_section.py"
           },
-          "TONE_AND_STYLE": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tone-and-style.md"
-            ]
-          },
+          "TONE_AND_STYLE": "",
           "MEMORY": {
             "files": [
               "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/memory.md"
@@ -537,7 +523,7 @@
           },
           "CONTEXT_MANAGEMENT": {
             "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/context-management.md"
+              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/context-management.md"
             ]
           },
           "TASKS": {
@@ -551,7 +537,27 @@
             "code": "${env:CONFIG_DIR}/system_messages/helpers/render_agents_context_section.py"
           }
         }
-      }
+      },
+      "mixin_refs": [
+        "claude_model_instruction_variants"
+      ],
+      "bash_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash.md}",
+      "read_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/read.md}",
+      "write_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/write.md}",
+      "edit_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/edit.md}",
+      "glob_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/glob.md}",
+      "grep_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/grep.md}",
+      "task_stop_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/task_stop.md}",
+      "web_fetch_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/web_fetch.md}",
+      "web_search_description_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/web_search.md}",
+      "bash_cmd_guidance": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-commands-sonnet.md}",
+      "bash_git_guidance": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-git.md}",
+      "bash_parameter_descriptions": {
+        "run_in_background": "Start a managed background command. Read its output path or use TaskStop to stop it.",
+        "timeout": "Foreground timeout in milliseconds; it does not limit the lifetime of a background command."
+      },
+      "model_catalog_instructions": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/model-catalog.md}",
+      "tool_usage_template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tool-usage-template.md}"
     },
     "claude_bash_upstream_parity": {
       "$merge": {
@@ -613,13 +619,67 @@
         }
       ]
     },
-    "claude_anthropic_model_variants": {
+    "claude_model_instruction_variants": {
       "$variants": [
         {
           "$when": {
             "model": {
-              "$matches": "^claude-(?:haiku|sonnet|opus)-4-5(?:$|-\\d{8}$)"
+              "$matches": "^(?:claude-sonnet-5-5|anthropic/claude-sonnet-5\\.5)(?::[^:]+)?$"
             }
+          },
+          "bash_cmd_guidance": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-commands-sonnet.md}",
+          "system_message": {
+            "variables": {
+              "CONTEXT_MANAGEMENT": {
+                "files": [
+                  "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/context-management.md"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "model": {
+              "$matches": "^(?:claude-opus-5-5|anthropic/claude-opus-5\\.5)(?::[^:]+)?$"
+            }
+          },
+          "bash_cmd_guidance": "",
+          "system_message": {
+            "variables": {
+              "CONTEXT_MANAGEMENT": {
+                "files": [
+                  "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/context-management.md",
+                  "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/opus-5.5-extra.md"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "model": {
+              "$matches": "^(?:claude-haiku-5-5|anthropic/claude-haiku-5\\.5)(?::[^:]+)?$"
+            }
+          },
+          "bash_cmd_guidance": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-commands-sonnet.md}",
+          "system_message": {
+            "variables": {
+              "CONTEXT_MANAGEMENT": {
+                "files": [
+                  "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/context-management.md",
+                  "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/haiku-5.5-extra.md"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "model": {
+              "$matches": "^claude-(?:haiku|sonnet|opus)-4-5(?:$|-\\d{8}$)"
+            },
+            "provider": "anthropic"
           },
           "anthropic_reasoning_mode": "manual",
           "anthropic_reasoning_budget_tokens": 1024
@@ -628,15 +688,19 @@
           "$when": {
             "model": {
               "$matches": "^claude-(?:sonnet|opus)-4-5(?:$|-\\d{8}$)"
-            }
+            },
+            "provider": "anthropic"
           },
-          "beta_headers": ["interleaved-thinking-2025-05-14"]
+          "beta_headers": [
+            "interleaved-thinking-2025-05-14"
+          ]
         },
         {
           "$when": {
             "model": {
               "$matches": "^claude-opus-4-5(?:$|-\\d{8}$)"
-            }
+            },
+            "provider": "anthropic"
           },
           "anthropic_reasoning_effort": "high"
         },
@@ -644,7 +708,8 @@
           "$when": {
             "model": {
               "$matches": "^claude-(?:(?:sonnet|opus)-4-6|sonnet-5|opus-4-(?:7|8)|opus-5|(?:fable|mythos)-5|mythos-preview)$"
-            }
+            },
+            "provider": "anthropic"
           },
           "anthropic_reasoning_mode": "adaptive",
           "anthropic_reasoning_effort": "high",
@@ -654,10 +719,21 @@
           "$when": {
             "model": {
               "$matches": "^claude-(?:sonnet-5|sonnet-4-6|opus-4-6)$"
-            }
+            },
+            "provider": "anthropic"
           },
           "anthropic_compaction_trigger_tokens": 800000,
           "anthropic_tool_use_clear_trigger_tokens": 200000
+        },
+        {
+          "$when": {
+            "provider": "anthropic",
+            "model": {
+              "$matches": "^claude-(?:sonnet|opus|haiku)-5-5$"
+            }
+          },
+          "anthropic_reasoning_mode": "adaptive",
+          "anthropic_reasoning_effort": "medium"
         }
       ]
     }
@@ -1175,7 +1251,6 @@
         "claude_system_message",
         "claude_bash_permissive",
         "claude_mcp_defaults",
-        "claude_anthropic_model_variants",
         "crystal_lattice_access"
       ],
       "provider": "anthropic",

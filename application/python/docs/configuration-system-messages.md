@@ -86,6 +86,22 @@ they need.
 Configuration-owned runtime helpers can inspect `CONFIG`, including values
 selected by mixins and variants.
 
+## Claude instruction profiles
+
+The shipped Claude-tools configuration explicitly selects Sonnet defaults,
+including for non-Claude models using those tools. Model `$variants` select
+Opus and Haiku guidance and system-message addenda. A model change reevaluates
+the configuration and the existing system-message feature renders the result.
+
+The `bash_description_template`, `bash_parameter_descriptions`, and
+`bash_*_guidance` settings control the tool's instructions. The system-message
+tool-usage variable calls the public
+`claude_tools.instructions.bash_instruction_values(CONFIG)` helper as well.
+Execution options such as `bash_cwd_persistence` still control actual behavior.
+
+See [Claude tool instruction configuration](../../../plugins/claude-tools/README.md#instruction-configuration)
+for template, parameter-description, output-limit, and pagination examples.
+
 ## Complete examples
 
 - [Bundled default configuration](../agent_terminal_app/default_config/config.json)

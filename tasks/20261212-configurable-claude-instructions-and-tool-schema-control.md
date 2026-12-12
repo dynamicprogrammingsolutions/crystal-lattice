@@ -7,23 +7,23 @@ plugin. Keep this as one task with two usable delivery stages.
 
 The user approved this task's scope, structure, and staged handoff on December
 12, 2026, then approved the execution plan and requested a commit of the session's
-work. The plan is Approved. Implementation has not started; this approval update
-and commit do not themselves execute either stage.
+work. The plan is Approved. The user authorized implementation on December 12,
+2026; Stage 1 is complete and Stage 2 contracts are ready for review.
 
 ## Requirements checklist
 
-- [ ] **R1 — Model-selected instructions.** Model-specific tool instructions
+- [x] **R1 — Model-selected instructions.** Model-specific tool instructions
   and system-message sections are selected through configuration `$variants`.
   Changing the model updates effective instructions using the existing
   system-message feature.
-- [ ] **R2 — Explicit Sonnet defaults.** Sonnet instructions are the tool
+- [x] **R2 — Explicit Sonnet defaults.** Sonnet instructions are the tool
   defaults and are also explicitly configured. Other models using the Claude
   tools receive those defaults unless configuration selects an alternative.
-- [ ] **R3 — Flat, overrideable instruction settings.** Instruction settings
+- [x] **R3 — Flat, overrideable instruction settings.** Instruction settings
   use mostly flat keys, including `bash_description_template`,
   `bash_parameter_descriptions`, and independently overrideable guidance where
   useful.
-- [ ] **R4 — Working updated tools and schemas.** The existing Claude tools
+- [x] **R4 — Working updated tools and schemas.** The existing Claude tools
   provide the updated schemas and corresponding execution behavior, including
   `Read.allow_large`, `WebFetch.offset`, and `Grep.-o`; Bash honors its configured
   model-visible output limit.
@@ -38,7 +38,7 @@ and commit do not themselves execute either stage.
   and generic overrides coexist with explicit precedence and placeholder
   handling. Literal text remains literal unless rendering or evaluation is
   explicitly requested.
-- [ ] **R8 — Existing package and data boundaries.** Use the existing Claude
+- [x] **R8 — Existing package and data boundaries.** Use the existing Claude
   tools package and shared pure helpers, preserve state/context boundaries,
   and introduce no new tool-value publication mechanism.
 - [ ] **R9 — Usable staged delivery.** Stage 1 is a working Claude tool,
@@ -129,7 +129,7 @@ preserve the maintained capture scripts and normalized evidence needed for the
 change without staging unrelated work. Raw logs remain ignored and are not
 specification or fixture sources to commit.
 
-### Current implementation
+### Implementation baseline (before execution)
 
 - Bash reads timeouts and cwd settings but does not honor `max_output_chars`.
   A probe configured `max_output_chars: 100` and received 12,000 characters in
@@ -589,7 +589,8 @@ Status: Approved
 Two end-to-end stages deliver the requirements. Stage 2 depends on Stage 1.
 Specifications, code, tests, and current documentation stay within the stage
 that owns the result. Creating specifications is not a separate delivery
-stage. The user approved this plan on December 12, 2026; execution has not started.
+stage. The user approved this plan on December 12, 2026 and subsequently
+authorized execution. Stage 1 is complete; Stage 2 implementation awaits review of its provisional public contracts.
 
 ### Stage 1 — Working Claude tools, schemas, and instruction profiles
 
@@ -777,12 +778,12 @@ sources and normal generators for publication.
 ### Task checklist
 
 - [x] Execution plan approved by the user on December 12, 2026.
-- [ ] Stage 1: draft the Claude specification and resolve its material choices.
-- [ ] Stage 1: capture required parameter behavior and implement the tools,
+- [x] Stage 1: draft the Claude specification and resolve its material choices.
+- [x] Stage 1: capture required parameter behavior and implement the tools,
   output policy, instruction assets, and pure helpers in existing packages.
-- [ ] Stage 1: deliver explicit Sonnet defaults, model-selected prompts and
+- [x] Stage 1: deliver explicit Sonnet defaults, model-selected prompts and
   schemas, and working non-Claude consumers in shipped config.
-- [ ] Stage 1: complete decisive integration/package/packaging verification,
+- [x] Stage 1: complete decisive integration/package/packaging verification,
   current documentation, and record the independently usable delivery.
 - [ ] Stage 2: draft the two generic specifications and resolve their public
   syntax, identity, inspection, and override/reset decisions.
@@ -845,3 +846,79 @@ Run relevant lint, formatting, and type checks for changed code, plus
 documentation/link/build checks for changed claims. Broaden provider checks
 when the actual change affects shared request or default-config behavior.
 Do not treat skipped tests, collection failures, or teardown errors as passes.
+
+## Implementation Notes
+
+- **Execution started December 12, 2026.** Work is isolated in
+  `/Users/ferenci84/Dev/Mine/ai-agent-platform-worktrees/claude-instructions`,
+  based on `6a684f19`, with a dedicated environment at
+  `/tmp/claude-instructions-venv`. Shared checkout changes, especially default
+  configuration and Codex model updates, must be preserved when integrating
+  this work. No implementation commit is requested at this point.
+- **Approved Bash policy:** honor `max_output_chars`, retain head and tail with
+  an omission marker, preserve exit status and cwd metadata, and introduce no
+  new persistent foreground-output artifacts. Existing background files keep
+  their lifecycle.
+
+
+### Stage 1 delivery
+
+- Implemented flat instruction/template/input-description settings and overrideable
+  guidance for all nine standard tools, explicit Sonnet defaults, and Opus/Haiku
+  profiles. Pure public helpers are used by both the tool compiler and the real
+  system-message tool-usage helper. No values registry or metadata bridge exists.
+- Added real execution for `Read.allow_large`, `WebFetch.offset`, and `Grep.-o`.
+  The existing configured `max_file_size` bounds large full reads; no new 1 MiB
+  policy was introduced. Bash returns bounded head/tail output after extracting
+  status/cwd and creates no new foreground output files.
+- Recorded 12 deterministic native CLI tool-input probes under
+  `plugins/claude-tools/investigation/fixtures/tool-inputs/`. The public capture
+  and asset generators are maintained sources for the normalized fixtures and
+  packaged defaults. Private config and credentials were not used.
+- Fixed an actual Anthropic request-boundary defect exposed by the SDK test:
+  the provider now consumes the existing rendered request-only messages channel
+  when serializing system/messages. Stored history remains a template. Reserved
+  framing fields are also protected from `extra_body` replacement. System-message
+  stability/model-switch logic was not changed.
+- Shared-engine regression checks exposed single-file count parsing and
+  case-insensitive glob-discovery defects; fixed those and covered ripgrep/Python
+  matching and the advertised multi-glob filters.
+- Verification: 223 Anthropic/auth fast tests; 197 Claude/shared-search/profile
+  tests; 25 existing application helper/config tests; one production SDK/backend
+  integration; and one real HTTP WebFetch paging/cache integration passed
+  (447 total). The SDK test covers both provider adapters, three model profiles,
+  a non-Claude default, input/guidance edits, real Read/Bash execution, and the
+  configured Bash cap. Native probes are additional evidence, not hosted model
+  tests. Installed-wheel imports and a real tool consumer pass.
+- Ruff, focused Pyright, and a focused TypeScript check of the new SDK consumer
+  plus its real production dependencies pass. The broad SDK TypeScript check
+  fails in existing unrelated test files (`restBackend.idempotency.test.ts`,
+  session contract/filter tests, `uiEffects.test.ts`, and `richUi.test.ts`);
+  no failure was reported for the new integration consumer or harness.
+- Stage 1 specifications and current documentation are delivered. The two
+  Stage 2 specifications have concrete proposed contracts at the approved paths;
+  they are explicitly not implemented. Review is needed for runtime node shapes,
+  escaping/types, schema selectors/input paths, and override/reset semantics
+  before implementing those provisional public contracts, as required by the
+  execution plan. The optional Stage 1 human usability review is not counted as
+  completed or as automated evidence.
+
+### Shared-checkout integration and review gate
+
+- Integrated Stage 1 and the proposed Stage 2 specifications into the shared
+  checkout using three-way merges against `6a684f19`. Preserved concurrent
+  Codex `gpt-6.3-astra` configuration changes and unrelated work. Only this
+  task's own earlier progress notes needed explicit reconciliation.
+- Reran the decisive SDK/backend integration and the shipped-profile config
+  test from the shared checkout; both pass. No implementation commit or live
+  personal-config rollout has been performed.
+- Normal documentation preparation/build succeeds. It reports unrelated
+  bridge/shared-plugin link warnings; none references the newly authored
+  instruction or runtime-value pages. Generated site trees were changed only
+  through the maintained build command.
+- Stage 2 review artifacts are
+  `core/python/docs/development/specifications/configuration-runtime-values.md`
+  and `plugins/tool-schema-control/docs/development/specification.md`. Their
+  review sections identify the provisional public decisions. Stage 1 is usable
+  now; Stage 2 implementation is pending that focused approval, rather than a
+  new approval of the already settled architecture.

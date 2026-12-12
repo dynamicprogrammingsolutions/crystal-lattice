@@ -1,0 +1,1 @@
+ - Claude model IDs in the configured compatibility profile: Opus 5.5 ('claude-opus-5-5'), Sonnet 5.5 ('claude-sonnet-5-5'), and Haiku 5.5 ('claude-haiku-5-5'). Check the provider's model list when choosing a model.

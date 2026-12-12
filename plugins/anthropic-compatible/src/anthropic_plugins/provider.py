@@ -641,7 +641,7 @@ class AnthropicProvider(ProviderPlugin):
             payload["system"] = system
         return list(native_messages), {
             **state,
-            "request": {"payload": payload},
+            "request": {"payload": payload, "messages": list(native_messages)},
             "accumulator": None,
             "anthropic_runtime": {
                 "raw_usage": {},
@@ -659,7 +659,31 @@ class AnthropicProvider(ProviderPlugin):
         payload = dict(request.get("payload") or {})
         runtime = state.get("anthropic_runtime") or {}
         protected = runtime.get("protected_request_fields") or {}
-        if isinstance(protected, dict):
+        rendered_messages = request.get("messages")
+        if isinstance(rendered_messages, list):
+            payload["messages"] = _merge_consecutive_messages(
+                [
+                    message
+                    for message in rendered_messages
+                    if message.get("role") != "system"
+                ]
+            )
+            system = "\n\n".join(
+                text
+                for message in rendered_messages
+                if message.get("role") == "system"
+                if (text := _content_text(message.get("content")))
+            )
+            if runtime_is_oauth(runtime_auth(state)):
+                payload["system"] = [
+                    {"type": "text", "text": OAUTH_SYSTEM_IDENTITY},
+                    *([{"type": "text", "text": system}] if system else []),
+                ]
+            elif system:
+                payload["system"] = system
+            else:
+                payload.pop("system", None)
+        elif isinstance(protected, dict):
             payload["messages"] = protected.get("messages", [])
             if "system" in protected:
                 payload["system"] = protected["system"]
@@ -780,7 +804,13 @@ class AnthropicProvider(ProviderPlugin):
         supported_keys = _BETA_MESSAGE_KEYS if use_beta else _STANDARD_MESSAGE_KEYS
         explicit_extra_body = payload.get("extra_body")
         extra_body = (
-            dict(explicit_extra_body) if isinstance(explicit_extra_body, dict) else {}
+            {
+                key: value
+                for key, value in explicit_extra_body.items()
+                if key not in _RESERVED_REQUEST_OPTION_KEYS
+            }
+            if isinstance(explicit_extra_body, dict)
+            else {}
         )
         unknown_body: dict[str, Any] = {}
         kwargs: dict[str, Any] = {}
