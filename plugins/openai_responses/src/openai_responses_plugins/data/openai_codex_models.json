@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-11-25T19:48:42+00:00",
+  "fetched_at": "2026-12-12T15:55:56+00:00",
   "models": {
     "codex-auto-review": {
       "default_reasoning_level": "medium",
@@ -346,7 +346,7 @@
     "gpt-6.2-astra": {
       "default_reasoning_level": "low",
       "default_verbosity": "low",
-      "description": "Our most capable model for complex coding and professional work.",
+      "description": "Previous generation model for complex coding and professional work.",
       "id": "gpt-6.2-astra",
       "multi_agent_reasoning_effort": "xhigh",
       "multi_agent_version": "v2",
@@ -413,6 +413,47 @@
         {
           "description": "Maximum reasoning with automatic task delegation",
           "effort": "ultra"
+        }
+      ],
+      "visibility": "list"
+    },
+    "gpt-6.3-astra": {
+      "default_reasoning_level": "low",
+      "default_verbosity": "low",
+      "description": "Our most capable and intuitive model.",
+      "id": "gpt-6.3-astra",
+      "multi_agent_reasoning_effort": "xhigh",
+      "multi_agent_version": "v2",
+      "name": "GPT-6.3-Astra",
+      "support_verbosity": true,
+      "supported_reasoning_levels": [
+        {
+          "description": "Fast responses with lighter reasoning",
+          "effort": "low"
+        },
+        {
+          "description": "Balances speed and reasoning depth for everyday tasks",
+          "effort": "medium"
+        },
+        {
+          "description": "Greater reasoning depth for complex problems",
+          "effort": "high"
+        },
+        {
+          "description": "Extra high reasoning depth for complex problems",
+          "effort": "xhigh"
+        },
+        {
+          "description": "Maximum reasoning depth for the hardest problems",
+          "effort": "max"
+        },
+        {
+          "description": "Maximum reasoning with automatic task delegation",
+          "effort": "ultra"
+        },
+        {
+          "description": "Keep working on long-running tasks",
+          "effort": "persistent"
         }
       ],
       "visibility": "list"
@@ -491,6 +532,6 @@
     }
   },
   "source_base_url": "https://raw.githubusercontent.com/openai/codex",
-  "source_commit": "586bd4b891fab95ad3abf9ff57e38746c63d7499",
+  "source_commit": "640a5d9e2442628656617620ff45059c2c2aacc2",
   "version": 2
 }

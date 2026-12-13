@@ -1,6 +1,6 @@
 # Bridge authentication and pairing policy
 
-Status: Approved target; not implemented
+Status: Implementation in progress; verification is tracked in [requirements](requirements.md).
 
 ## Purpose
 
@@ -15,6 +15,40 @@ pair with, resume, and proxy through a server. It is separate from:
 
 The first deployed identity provider is Authentik through standard OIDC.
 Bridge and client contracts remain provider-neutral.
+
+## Fresh sign-in and recovery
+
+The server's private credential store and each mobile issuer/client profile
+retain token-free successful-login history across a rejected or missing grant.
+Explicit logout clears that history. First login and login after explicit
+logout require fresh identification. Ordinary recovery attempts refresh first,
+then allow the existing browser session. For older grants, locally stored issuer
+and subject claims establish the prior identity. A failed or canceled fresh
+attempt does not create successful-login history.
+
+The Authentik adapter recognizes its authorization endpoint and reads the public
+Brand's configured `flow_user_switch`. It enters that flow with a same-origin,
+relative `next` URL carrying the original PKCE or device-verification request.
+The bundled flow asks for identification, applies the existing password/source
+policy and MFA validation, then signs in. It preserves the resulting shared
+browser session. Other OIDC providers receive `prompt=login consent` for fresh sign-in.
+A missing Authentik user-switch flow is an actionable configuration error.
+
+Every interactive authorization is gated by Authentik's provider-owned Consent
+stage in `always_require` mode. Its header policy renders **Sign in as <account
+name>?** from the authenticated user. The stage must appear for repeated login
+as the same account and for a different account, regardless of earlier consent.
+The provider cannot issue the authorization callback until the user approves.
+The heading-only policy retains the Consent stage on evaluation failure, so an
+optional title-formatting error cannot silently authorize a request. Device verification runs that same provider authorization flow. PKCE clients also
+request `prompt=consent`. Background refresh does not enter the authorization flow.
+
+The applications complete login after receiving the provider-authorized callback;
+they do not add a second, account-change-only prompt. The server validates state,
+attempt ownership, code single use and expiry before exchanging/saving tokens.
+The phone rechecks its profile generation before persistence. A late callback
+cannot restore a logged-out or replaced account. The server socket rejoins with
+a changed credential so discovery belongs to the accepted account.
 
 ## Effective profiles
 
@@ -145,8 +179,12 @@ logs, diagnostics, exceptions, event records, URLs, or backend request headers.
 - Mobile owns a global bridge-account session before server connection.
 - The Python bridge-auth application plugin owns terminal/server refresh
   credentials and supplies short-lived access to `BridgeClient`.
-- Desktop triggers login through a directly connected local server and uses
-  only in-memory short-lived access supplied by that server.
+- Desktop starts bridge login from Sessions or a connection-owned application
+  notification. Its listener binds before authorization and forwards the
+  callback to the same server and attempt. The server validates the redirect,
+  state, expiry and single use, exchanges the code with its PKCE verifier and
+  persists the grant. Desktop receives the completion status. The server updates
+  the active banner during login and resolves it after success.
 - One global mobile `Log in` action opens the Authentik-hosted source chooser;
   the hosted flow visibly offers Apple and Google.
 

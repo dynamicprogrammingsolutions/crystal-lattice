@@ -180,6 +180,112 @@ def parse_rate_limit_for_limit(
     }
 
 
+def _event_window(raw: Any) -> Optional[Dict[str, Any]]:
+    """One limit window of a ``codex.rate_limits`` event.
+
+    The WebSocket sends the limits as JSON instead of the ``x-codex-*``
+    response headers; the field names map one to one onto the header-derived
+    snapshot shape (``reset_at`` is the epoch seconds the headers call
+    ``reset-at``).
+    """
+
+    if not isinstance(raw, dict):
+        return None
+    payload: Dict[str, Any] = {}
+    for source, target in (
+        ("used_percent", "used_percent"),
+        ("window_minutes", "window_minutes"),
+        ("reset_at", "resets_at"),
+        ("reset_after_seconds", "reset_after_seconds"),
+    ):
+        value = raw.get(source)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            payload[target] = value
+    limit_reached = raw.get("limit_reached")
+    if isinstance(limit_reached, bool):
+        payload["limit_reached"] = limit_reached
+    return payload or None
+
+
+def _event_credits(raw: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    has_credits = raw.get("has_credits")
+    unlimited = raw.get("unlimited")
+    if not isinstance(has_credits, bool) or not isinstance(unlimited, bool):
+        return None
+    balance = raw.get("balance")
+    return {
+        "has_credits": has_credits,
+        "unlimited": unlimited,
+        "balance": (
+            balance.strip() if isinstance(balance, str) and balance.strip() else None
+        ),
+    }
+
+
+def _event_snapshot(
+    limit_id: str,
+    limits: Any,
+    *,
+    limit_name: Any = None,
+    credits: Any = None,
+) -> Optional[Dict[str, Any]]:
+    if not isinstance(limits, dict):
+        return None
+    primary = _event_window(limits.get("primary"))
+    secondary = _event_window(limits.get("secondary"))
+    credits = _event_credits(credits if credits is not None else limits.get("credits"))
+    if primary is None and secondary is None and credits is None:
+        return None
+    return {
+        "limit_id": _normalize_limit_id(limit_id),
+        "limit_name": (
+            limit_name.strip()
+            if isinstance(limit_name, str) and limit_name.strip()
+            else None
+        ),
+        "primary": primary,
+        "secondary": secondary,
+        "credits": credits,
+    }
+
+
+def parse_rate_limit_event(event: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Snapshots from the ``codex.rate_limits`` WebSocket event.
+
+    Mirrors :func:`parse_all_rate_limit_headers`: the default Codex limits,
+    the code-review limits and any additional named limits each become one
+    snapshot in the shape the rate-limit state and the usage journal store.
+    """
+
+    snapshots: List[Dict[str, Any]] = []
+    if not isinstance(event, Mapping):
+        return snapshots
+    # The credits balance belongs to the account, so it rides on the event.
+    default_snapshot = _event_snapshot(
+        "codex", event.get("rate_limits"), credits=event.get("credits")
+    )
+    if default_snapshot is not None:
+        snapshots.append(default_snapshot)
+    code_review = _event_snapshot(
+        "code_review", event.get("code_review_rate_limits"), limit_name="code_review"
+    )
+    if code_review is not None:
+        snapshots.append(code_review)
+    additional = event.get("additional_rate_limits")
+    if isinstance(additional, dict):
+        for limit_id in sorted(additional):
+            if not isinstance(limit_id, str) or not limit_id.strip():
+                continue
+            snapshot = _event_snapshot(
+                limit_id, additional.get(limit_id), limit_name=limit_id
+            )
+            if snapshot is not None:
+                snapshots.append(snapshot)
+    return snapshots
+
+
 def parse_all_rate_limit_headers(headers: Mapping[str, Any]) -> List[Dict[str, Any]]:
     snapshots: List[Dict[str, Any]] = []
     default_snapshot = parse_rate_limit_for_limit(headers)
@@ -288,6 +394,7 @@ __all__ = [
     "limit_snapshot_is_stale",
     "load_rate_limits_state",
     "parse_all_rate_limit_headers",
+    "parse_rate_limit_event",
     "parse_rate_limit_for_limit",
     "persist_rate_limit_snapshots",
     "resolve_rate_limits_path",

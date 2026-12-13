@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import datetime
 import json
 import os
 from typing import Any, Dict, List, Optional
@@ -35,60 +36,26 @@ from tool_compat_shared import (
 )
 from web_fetch_shared import run_prompted_summary_request
 
+from .instructions import build_tool_schema, instruction_config_schema, month_year
 from .interop import claude_tool_interop_contribution
 
+# Claude Code fills in the current month when it builds this description, so
+# the month is a template field here rather than a frozen capture-time value.
 
-WEB_SEARCH_DESCRIPTION = (
-    "\n"
-    "- Allows Claude to search the web and use the results to inform responses\n"
-    "- Provides up-to-date information for current events and recent data\n"
-    "- Returns search result information formatted as search result blocks, including links as markdown hyperlinks\n"
-    "- Use this tool for accessing information beyond Claude's knowledge cutoff\n"
-    "- Searches are performed automatically within a single API call\n\n"
-    "CRITICAL REQUIREMENT - You MUST follow this:\n"
-    '  - After answering the user\'s question, you MUST include a "Sources:" section at the end of your response\n'
-    "  - In the Sources section, list all relevant URLs from the search results as markdown hyperlinks: [Title](URL)\n"
-    "  - This is MANDATORY - never skip including sources in your response\n"
-    "  - Example format:\n\n"
-    "    [Your answer here]\n\n"
-    "    Sources:\n"
-    "    - [Source Title 1](https://example.com/1)\n"
-    "    - [Source Title 2](https://example.com/2)\n\n"
-    "Usage notes:\n"
-    "  - Domain filtering is supported to include or block specific websites\n"
-    "  - Web search is only available in the US\n\n"
-    "IMPORTANT - Use the correct year in search queries:\n"
-    "  - The current month is May 2026. You MUST use this year when searching for recent information, documentation, or current events.\n"
-    '  - Example: If the user asks for "latest React docs", search for "React documentation" with the current year, NOT last year\n'
-)
 
-WEB_SEARCH_SCHEMA: Dict[str, Any] = {
-    "name": "WebSearch",
-    "description": WEB_SEARCH_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "allowed_domains": {
-                "description": "Only include search results from these domains",
-                "items": {"type": "string"},
-                "type": "array",
-            },
-            "blocked_domains": {
-                "description": "Never include search results from these domains",
-                "items": {"type": "string"},
-                "type": "array",
-            },
-            "query": {
-                "description": "The search query to use",
-                "minLength": 2,
-                "type": "string",
-            },
-        },
-        "required": ["query"],
-        "type": "object",
-    },
-}
+def _now() -> datetime.datetime:
+    return datetime.datetime.now()
+
+
+def web_search_description(now: Optional[datetime.datetime] = None) -> str:
+    return web_search_schema(now)["description"]
+
+
+def web_search_schema(now: Optional[datetime.datetime] = None) -> Dict[str, Any]:
+    return build_tool_schema(
+        "WebSearch", {}, variables={"CURRENT_MONTH": month_year(now or _now())}
+    )
+
 
 DEFAULT_PROVIDER = "gemini_api"
 DEFAULT_MAX_RESULTS = 5
@@ -173,23 +140,27 @@ class ClaudeWebSearchTool(ToolPlugin):
 
     def get_config_schema(self) -> Dict[str, Any]:
         return {
-            "web_search_enabled": {
-                "type": "boolean",
-                "default": True,
-                "description": (
-                    "Enable the client-executed Claude-compatible WebSearch tool "
-                    "backed by Gemini or Tavily."
-                ),
-            }
+            **instruction_config_schema("WebSearch"),
+            **(
+                {
+                    "web_search_enabled": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": (
+                            "Enable the client-executed Claude-compatible WebSearch tool "
+                            "backed by Gemini or Tavily."
+                        ),
+                    }
+                }
+            ),
         }
 
     def get_ui_elements(
         self,
         config: Dict[str, Any],
-        tags: Optional[List[str]] = None,
-        models: Optional[List[Dict[str, Any]]] = None,
+        context: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
-        _ = tags, models
+        _ = context
         gemini_key = config.get("gemini_api_key") or os.environ.get("GEMINI_API_KEY")
         tavily_key = config.get("tavily_api_key") or os.environ.get("TAVILY_API_KEY")
         return [
@@ -250,10 +221,18 @@ class ClaudeWebSearchTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
         if state.get("enabled", True) is False:
             return []
-        return [WEB_SEARCH_SCHEMA]
+        return [
+            build_tool_schema(
+                "WebSearch",
+                state.get("config", {}),
+                variables={"CURRENT_MONTH": month_year(_now())},
+            )
+        ]
 
     def can_handle_tool_call(
         self,
@@ -472,4 +451,8 @@ class ClaudeWebSearchTool(ToolPlugin):
         }
 
 
-__all__ = ["ClaudeWebSearchTool", "WEB_SEARCH_SCHEMA"]
+__all__ = [
+    "ClaudeWebSearchTool",
+    "web_search_description",
+    "web_search_schema",
+]

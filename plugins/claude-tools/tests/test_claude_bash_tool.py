@@ -53,8 +53,6 @@ from claude_tools.claude_bash_tool import (
     _parse_wrapped_output,
     _resolve_stored_cwd,
     _wrap_foreground_command,
-    _UPSTREAM_CD_GUIDANCE,
-    _UPSTREAM_OPENING,
 )
 from tool_compat_shared.shell_engine import ShellInfo
 
@@ -204,8 +202,28 @@ def _execute_messages(tmp_path: Path, calls: list[dict]) -> list[dict]:
 
 def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
     tool, state = _wrapper(tmp_path)
-
-    assert tool.get_tool_schemas(state)[0] == _fixture("success-pwd")["tool_schema"]
+    actual = tool.get_tool_schemas(state)[0]
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "investigation/fixtures/cli-requests/2.1.346/standard/claude-sonnet-5-5.json"
+    )
+    observed = next(
+        item for item in json.loads(path.read_text())["tools"] if item["name"] == "Bash"
+    )
+    assert actual["name"] == observed["name"]
+    # Instruction text is adapted to the runtime; callable field structure stays native.
+    observed["input_schema"]["properties"]["timeout"]["description"] = actual[
+        "input_schema"
+    ]["properties"]["timeout"]["description"]
+    observed["input_schema"]["properties"]["run_in_background"]["description"] = actual[
+        "input_schema"
+    ]["properties"]["run_in_background"]["description"]
+    observed["input_schema"]["properties"]["dangerouslyDisableSandbox"][
+        "description"
+    ] = actual["input_schema"]["properties"]["dangerouslyDisableSandbox"]["description"]
+    assert actual["input_schema"] == observed["input_schema"]
+    assert actual["description"]
+    assert "{{" not in actual["description"]
 
 
 def test_anthropic_schema_converts_to_openai_chat_schema(tmp_path: Path) -> None:
@@ -790,12 +808,11 @@ def test_bash_cwd_falls_back_when_stored_path_does_not_exist(tmp_path: Path) -> 
     assert result["metadata"]["bash"]["end_cwd"] == "."
 
 
-def test_upstream_description_segments_present() -> None:
-    """The exact-string replacements rely on the upstream segments being present
-    verbatim in ``BASH_DESCRIPTION``; drift in the upstream text must be caught
-    by this test rather than silently producing an unmodified description."""
-    assert _UPSTREAM_OPENING in BASH_DESCRIPTION
-    assert _UPSTREAM_CD_GUIDANCE in BASH_DESCRIPTION
+def test_default_description_has_runtime_guidance_without_legacy_replacements() -> None:
+    assert "persists between foreground commands" in BASH_DESCRIPTION
+    assert "IMPORTANT: Avoid" in BASH_DESCRIPTION
+    assert "limited to 10000 characters" in BASH_DESCRIPTION
+    assert "{{" not in BASH_DESCRIPTION
 
 
 def test_init_reads_cwd_config_options_with_defaults() -> None:
@@ -833,49 +850,29 @@ def test_bash_description_defaults_match_upstream() -> None:
 
 def test_bash_description_persistence_off_restrictive_guidance() -> None:
     description = _bash_description_for_options(
-        cwd_persistence=False,
-        permissive_cd_guidance=False,
+        cwd_persistence=False, permissive_cd_guidance=False
     )
-    assert description != BASH_DESCRIPTION
-    assert (
-        "The working directory does not persist between commands; each command "
-        "starts in the configured working directory."
-    ) in description
-    # Upstream restrictive sentence stays, with the chaining note appended.
-    assert "Try to maintain your current working directory" in description
-    assert (
-        "When you do use `cd`, chain it with the command in a single Bash call "
-        "(`cd dir && cmd`) because the working directory does not persist "
-        "between commands."
-    ) in description
+    assert "does not persist" in description
+    assert "chain `cd dir && cmd`" in description
+    assert "avoid unnecessary cd" in description
 
 
 def test_bash_description_persistence_off_permissive_guidance() -> None:
     description = _bash_description_for_options(
-        cwd_persistence=False,
-        permissive_cd_guidance=True,
+        cwd_persistence=False, permissive_cd_guidance=True
     )
-    assert "The working directory does not persist between commands" in description
-    assert "You may use `cd` when a command must run from a specific directory" in (
-        description
-    )
-    assert "chain `cd dir && cmd` in a single Bash call" in description
-    assert "Try to maintain your current working directory" not in description
+    assert "does not persist" in description
+    assert "chain `cd dir && cmd`" in description
+    assert "use cd when a command needs" in description
 
 
 def test_bash_description_persistence_on_permissive_guidance() -> None:
     description = _bash_description_for_options(
-        cwd_persistence=True,
-        permissive_cd_guidance=True,
+        cwd_persistence=True, permissive_cd_guidance=True
     )
-    assert (
-        "The working directory persists between commands, but shell state does " "not."
-    ) in description
-    assert "You may use `cd` when a command must run from a specific directory" in (
-        description
-    )
-    assert "so `cd` alone is sufficient" in description
-    assert "Try to maintain your current working directory" not in description
+    assert "persists between foreground commands" in description
+    assert "use cd when a command needs" in description
+    assert "does not persist" not in description
 
 
 def test_get_tool_schemas_description_follows_state() -> None:

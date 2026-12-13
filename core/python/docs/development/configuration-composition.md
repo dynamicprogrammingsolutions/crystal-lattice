@@ -36,13 +36,17 @@ the feature runs.
 
 ## Resolution sequence
 
-1. Resolve environment and file placeholders.
-2. Expand static mixins.
-3. Compose provider defaults and the selected agent.
-4. Preview explicit overrides to create the immutable variant selector.
-5. Resolve matching variants from the unchanged base config.
-6. Apply explicit session/request overrides last.
-7. Pass the effective mapping to core/plugin resolution and UI generation.
+`load_config_documents()` in `agent_app/config.py` owns static loading for
+application startup, reload and packaging. It processes placeholders in each
+trusted document, expands includes, composes mixins and validates variants.
+`build_agent_config()` combines the provider and agent.
+
+`resolve_request_config()` owns [effective resolution](specifications/configuration-runtime-values.md#evaluation-order).
+It selects variants, delegates typed expression and template evaluation to
+`agent_app/config_runtime.py`, and applies explicit overrides as data.
+`AgentApplication.resolve_effective_config()` supplies the stored and one-off
+settings and the application's session-scoped memoization cache. Settings,
+inspection and tool-loop refresh all use this path.
 
 The base agent mapping remains cached and unchanged. Each effective resolution
 therefore starts cleanly when the session model changes.
@@ -54,7 +58,7 @@ therefore starts cleanly when the session model changes.
 - Parent `$merge` policy can assign shallow/deep behavior to individual direct
   sibling keys.
 - Nested mappings may define another policy.
-- Arrays and scalars replace and arrays are not traversed for controls.
+- Arrays and scalars replace. Merge and variant controls do not traverse arrays.
 - Inputs are not mutated.
 - Existing `mixin_merge` remains a root compatibility spelling.
 
@@ -71,6 +75,7 @@ therefore starts cleanly when the session model changes.
 
 Primary deterministic coverage:
 
+- `core/python/tests/test_config_runtime_values.py`
 - `core/python/tests/test_application_config_composition.py`;
 - `core/python/tests/test_application_layer_config.py`.
 

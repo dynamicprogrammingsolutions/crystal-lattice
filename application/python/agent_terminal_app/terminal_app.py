@@ -18,7 +18,7 @@ from typing import (
 from agent_app.application_owner import AgentApplicationOwner
 from agent_app.application_future import AgentApplication
 from agent_app.command_ui import match_command_path
-from agent_app.config import resolve_request_config
+from agent_app.config_runtime import validate_script_sources
 from agent_app.notifications import (
     is_active_notification,
     notification_revision_token,
@@ -183,10 +183,7 @@ class TerminalApplication:
         """Return cached UI schema for the active core and effective config."""
 
         core, base_config, session = self.require_session()
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        raw = metadata.get("overrides")
-        overrides = raw if isinstance(raw, dict) else {}
-        effective_config = resolve_request_config(base_config, overrides)
+        effective_config = self._app.resolve_effective_config(base_config, session)
 
         cache_key = (
             id(core),
@@ -665,12 +662,7 @@ class TerminalApplication:
             if not normalized:
                 raise TerminalUserError("no messages selected for deletion")
 
-            metadata = session.metadata if isinstance(session.metadata, dict) else {}
-            overrides_val = metadata.get("overrides")
-            overrides: Dict[str, Any] = (
-                overrides_val if isinstance(overrides_val, dict) else {}
-            )
-            config = resolve_request_config(base_config, overrides)
+            config = self._app.resolve_effective_config(base_config, session)
 
             new_session = core.slice_session(session, config, remove_indices=normalized)
             self._app.save_session(new_session)
@@ -869,12 +861,7 @@ class TerminalApplication:
                     f"run /modify {target_index} again"
                 )
 
-            metadata = session.metadata if isinstance(session.metadata, dict) else {}
-            overrides_val = metadata.get("overrides")
-            overrides: Dict[str, Any] = (
-                overrides_val if isinstance(overrides_val, dict) else {}
-            )
-            config = resolve_request_config(base_config, overrides)
+            config = self._app.resolve_effective_config(base_config, session)
 
             new_session = core.modify_message(
                 session,
@@ -1066,13 +1053,7 @@ class TerminalApplication:
 
         core, base_config, session = self.require_session()
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-
-        config = resolve_request_config(base_config, overrides)
+        config = self._app.resolve_effective_config(base_config, session)
 
         try:
             return core.get_completions(config, text)
@@ -1314,11 +1295,7 @@ class TerminalApplication:
         message_index: int | None = None,
     ) -> Dict[str, Any]:
         core, base_config, session = self.require_session()
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        config = resolve_request_config(base_config, overrides)
+        config = self._app.resolve_effective_config(base_config, session)
         try:
             summary = self._app.get_session_summary(session.session_id)
         except Exception:
@@ -2232,6 +2209,8 @@ class TerminalApplication:
         }
 
     def update_override(self, key: str, value: Any) -> Session:
+        if key == "system_message":
+            validate_script_sources(value)
         with self._active_session_update():
             session = self.session
 
@@ -2309,12 +2288,7 @@ class TerminalApplication:
             else:
                 enabled_ids = {p for p in default_ids if isinstance(p, str)}
                 source = "agent"
-
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-        config = resolve_request_config(base_config, overrides)
+        config = self._app.resolve_effective_config(base_config, session)
 
         try:
             active_by_kind = core.get_plugins_for_config(config)

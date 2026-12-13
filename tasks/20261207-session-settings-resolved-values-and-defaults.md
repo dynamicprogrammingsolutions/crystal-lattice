@@ -17,20 +17,20 @@ documentation and tests.
 
 ## Requirements checklist
 
-- [ ] R1. Every session setting shows the value a request would use when the key
+- [x] R1. Every session setting shows the value a request would use when the key
   is not explicitly overridden, taken from a server-resolved effective config
   computed with the request path's own resolver (base + the session's current
   overrides as selector + all `$variants` rules). Example: `reasoning_context`
   shows `all_turns` for gpt-5.6/6.1/6.2 agents, and after Reset returns to it.
-- [ ] R2. `GET /sessions/{id}/config/base` keeps its meaning (unresolved base
+- [x] R2. `GET /sessions/{id}/config/base` keeps its meaning (unresolved base
   config); the effective config is exposed by a separate session endpoint.
-- [ ] R3. Provenance is shown per setting: session override, agent config
+- [x] R3. Provenance is shown per setting: session override, agent config
   (explicit base value that is also the effective value), rule (effective value
   produced or changed by a `$variants` rule), default (plugin or schema default).
-- [ ] R4. No model special-casing anywhere: resolution is generic over any key a
+- [x] R4. No model special-casing anywhere: resolution is generic over any key a
   rule's `$when` references, and derived values refresh after any override change
   (the controller already reloads on `session_overrides_updated`).
-- [ ] R5. `null` handling is declared, not guessed. For keys without `nullable`,
+- [x] R5. `null` handling is declared, not guessed. For keys without `nullable`,
   a `null` base/override value is treated as unset and displayed as the plugin
   default (element `default`) → schema default → none, tagged default. A plugin
   may declare `nullable: true` on its UI element (config-schema entry as
@@ -38,21 +38,21 @@ documentation and tests.
   value, and selects offer a real "None" option. `nullable` affects display and
   controls only — never what is sent (plugin code keeps deciding what `None`
   means) and never what the server accepts.
-- [ ] R6. Non-nullable keys get a "Use default" action that stores the override
+- [x] R6. Non-nullable keys get a "Use default" action that stores the override
   `null` (masking the inherited value for this session); it is shown exactly when
   the current state is inherited (config/rule), and Reset (unchanged: deletes the
   override) is shown whenever an override exists, so the two buttons never appear
   together. Nullable keys get no "Use default".
-- [ ] R7. Plugins declare their own unset-defaults on UI elements: the OpenAI
+- [x] R7. Plugins declare their own unset-defaults on UI elements: the OpenAI
   Responses reasoning extension sets `default: "auto"` for `reasoning_context`
   and `default: <catalog default effort>` for `reasoning_effort` (so "Use
   default" on `reasoning_effort` shows e.g. `low` tagged default).
-- [ ] R8. Both runtimes that render session settings (desktop window, mobile
+- [x] R8. Both runtimes that render session settings (desktop window, mobile
   modal) get the new provenance tags, "Use default", and nullable "None" option.
-- [ ] R9. Request-time behaviour is unchanged: what is sent to providers, the
+- [x] R9. Request-time behaviour is unchanged: what is sent to providers, the
   semantics of a `null` override in `resolve_request_config`, the overrides PATCH
   API, and the terminal `/help config` output stay as they are.
-- [ ] R10. Documentation that describes effective-value resolution, UI element
+- [x] R10. Documentation that describes effective-value resolution, UI element
   fields, or the session config endpoints is updated to the new rules.
 
 ## Decisions (approved in discussion, 2026-12-07)
@@ -71,16 +71,34 @@ documentation and tests.
 
 ### Open implementation questions (local, resolve while planning/executing)
 
-- `getSessionEffectiveConfig` on the `AgentBackend` interface: optional (precedent
-  `getSessionApplicationUiSchema`, checked with `typeof === 'function'`; keeps the
-  ~12 desktop/mobile fakes compiling) vs required (forces every fake to change).
-  Recommendation: optional, controller falls back to base-config resolution when
-  absent.
 - Tag wording for the new sources (`rule`, `session`) in the desktop/mobile tag
   renderer; current labels are `config` and `default`.
 - Whether to add the plugin defaults to the config-schema entries as well (only
   affects the terminal `/help config` "schema defaults" column). Recommendation:
   yes for consistency, since schema `default` is display-only for config keys.
+
+### Interface decision (2026-12-07, user)
+
+- `getSessionEffectiveConfig` is **required** on `AgentBackend`, and
+  `getSessionApplicationUiSchema` becomes required too: the settings frontends
+  depend on both for correctness, so a backend without them must not compile
+  rather than silently render stale values. The controller drops its
+  `typeof === 'function'` fallback for the application UI schema and has no
+  fallback for the effective config (a defensive runtime error only).
+- Fact that limits what "required" buys: every settings-related fake is an
+  `as AgentBackend` **cast** (59 casts across desktop/mobile/packages vs 10
+  annotated literals, 0 `satisfies`), and casts bypass missing-property
+  checking. A required method therefore does not make the compiler find stale
+  fakes; they would fail at runtime instead. This task converts the 12
+  settings-related fakes (listed in Supporting facts) to `satisfies
+  AgentBackend` so the contract is compiler-checked where it matters, and adds
+  the two methods to them. The remaining ~47 casts are a separate cleanup.
+- One production cast exists
+  (`mobile/.../embeddedRuntime/EmbeddedRuntimeSettingsModal.tsx`); check whether
+  that object is a partial backend used by the settings modal and type it
+  properly if so.
+- No version bump: every workspace package is `0.0.0` and consumed through
+  `file:` dependencies, so the breaking change is internal to the monorepo.
 
 ## Supporting facts
 
@@ -145,9 +163,45 @@ documentation and tests.
   tests in `plugins/openai_responses/tests/` (unit files for extension UI
   elements).
 
+## Implementation Notes
+
+- 2026-12-12: plan approved. Working tree at start: 82 tracked files modified by
+  unrelated in-progress work (bridge login, Android browser auth, Claude tools
+  investigation, and a large parallel follow-up on `plugins/openai_responses/*`).
+  Overlap with this feature's files: `application/python/agent_terminal_app/server.py`
+  (+5 lines in `_on_startup`, ~line 362) and `plugins/docs/ui-elements.md` (+15
+  lines near line 805) — both far from this feature's regions (config routes
+  ~1015; "Common fields"/"Effective value resolution" 141-176), so the feature
+  can be committed separately with hunk-level staging (`git apply --cached`) or
+  after those changes are committed. None of the 12 fakes/harnesses, the other
+  feature files, or the three application docs are modified. Verification runs
+  will include the unrelated uncommitted changes; attribute failures carefully.
+- Implementation (2026-12-12): `getSessionApplicationUiSchema` was already
+  required on the interface; the controller's `typeof` guard was removed. The
+  12 fakes are partial objects cast with `as unknown as AgentBackend`, so
+  `satisfies AgentBackend` is not applicable without implementing the whole
+  interface; they gained `getSessionEffectiveConfig: async () => ({})` (with an
+  empty effective config the resolution falls back to base values, so existing
+  fixture behaviour is unchanged). The embedded-runtime modal's cast feeds
+  application actions only, not session settings — left as is. Schema-entry
+  defaults were not added (UI element defaults suffice; `/help config` unchanged).
+  `resolveValue` falls back to the plain base value when the effective config has
+  no entry for a key, which keeps server-settings forms (no effective config)
+  working. Plugin `default` values are display-only and documented as such.
+- Verification: server route test + existing base/override route tests pass;
+  frontend-sdk 437 tests, frontend-sdk-react 31 tests pass; SDK backend
+  integration test through the real `RestAgentBackend` passes against the local
+  server (exercises the new endpoint); desktop settings-window (4) and followup
+  tests, mobile settings-modal (12) and the three session tests pass;
+  `tsc --noEmit` clean for frontend-sdk-react, desktop and mobile (frontend-sdk
+  shows only pre-existing test-file typing errors, none in touched files);
+  reasoning extension unit tests 90 pass; ruff findings in `server.py` and the
+  server test file are pre-existing duplicates/E402/F401/F841; black applied to
+  the server test file only.
+
 ## Execution plan
 
-Status: Draft
+Status: Approved (2026-12-12)
 
 ### Design
 
@@ -159,11 +213,18 @@ already stripped from the result; the endpoint returns the same key set as
 `/config/base` (same exposure class).
 
 **SDK (`packages/frontend-sdk`).**
-- `AgentBackend.getSessionEffectiveConfig?(sessionId)` (optional, see open
-  question); `RestAgentBackend` implements it with `GET /sessions/{id}/config/effective`.
+- `AgentBackend.getSessionEffectiveConfig(sessionId)` — required;
+  `getSessionApplicationUiSchema` becomes required as well (Interface decision);
+  `RestAgentBackend` implements the new one with
+  `GET /sessions/{id}/config/effective`.
 - Controller state/cache gains `effectiveConfig: Record<string, unknown>`,
-  fetched in the existing `Promise.all`; absent method → `{}` (base-only
-  resolution, today's behaviour).
+  fetched in the existing `Promise.all`; no fallback branch for a missing method
+  (defensive runtime error only), and the `typeof === 'function'` check for the
+  application UI schema is removed.
+- The 12 settings-related fakes are re-typed with `satisfies AgentBackend` and
+  gain both methods. No `packages/frontend-sdk/src/index.ts` change: new fields
+  extend already-exported interfaces (`UiSchemaElement`, `ConfigSchemaEntry`,
+  `AgentBackend`).
 
 **Settings model (`packages/frontend-sdk-react`).**
 - `SessionSettingSource` adds `'rule'`; tag labels add `'rule'` and `'session'`
@@ -195,23 +256,26 @@ Reset semantics.
 
 ### Steps
 
-- [ ] Server: add the effective-config route next to `/config/base`; cover with
+- [x] Server: add the effective-config route next to `/config/base`; cover with
   route tests (fixture config with a `$variants` rule and a session override).
-- [ ] SDK: optional `getSessionEffectiveConfig`, RestAgentBackend implementation,
-  controller state/cache/load; update the controller test's fake backend and add
-  load assertions; add a RestAgentBackend test if the suite has endpoint-level
-  coverage patterns (otherwise covered by the integration test below).
-- [ ] frontend-sdk-react: types + `resolveValue` + items + `useDefault`; update
+- [x] SDK: required `getSessionEffectiveConfig` (and `getSessionApplicationUiSchema`),
+  RestAgentBackend implementation, controller state/cache/load without fallbacks;
+  update the controller test's fake backend and add load assertions; add a
+  RestAgentBackend test if the suite has endpoint-level coverage patterns
+  (otherwise covered by the integration test below).
+- [x] Fakes: convert the 12 settings-related fakes to `satisfies AgentBackend`
+  and add the two methods; check the one production cast in the mobile
+  embedded-runtime settings modal.
+- [x] frontend-sdk-react: types + `resolveValue` + items + `useDefault`; update
   `logic.test.ts` precedence cases and add new cases (rule vs config, null
   override → default, nullable, effective `null`, canUseDefault).
-- [ ] Desktop window: tags, "Use default", nullable "None"; extend
+- [x] Desktop window: tags, "Use default", nullable "None"; extend
   `SessionSettingsWindow.test.tsx`.
-- [ ] Mobile modal: same; extend `SessionSettingsModal.test.tsx`.
-- [ ] Reasoning extension: element defaults (+ schema entries); extend its unit
+- [x] Mobile modal: same; extend `SessionSettingsModal.test.tsx`.
+- [x] Reasoning extension: element defaults (+ schema entries); extend its unit
   test to assert the defaults and that the context select has no "None" option.
-- [ ] Update fakes only if the interface method is made required.
-- [ ] Documentation updates (see Documentation).
-- [ ] Full verification (see below); update checkbox states and notes.
+- [x] Documentation updates (see Documentation).
+- [x] Full verification (see below); update checkbox states and notes.
 
 ### Tests to update
 
@@ -220,8 +284,9 @@ Reset semantics.
   key, `null` override, model override changing a derived value; base endpoint
   unchanged). Do not touch the pre-existing duplicated tests.
 - `packages/frontend-sdk/src/sessionSettings/sessionSettingsController.test.ts` —
-  fake backend gains `getSessionEffectiveConfig`; assert it is loaded/cached and
-  that a backend without the method still works.
+  fake backend gains `getSessionEffectiveConfig` (typed with `satisfies`);
+  assert it is loaded/cached and that the application UI schema is fetched
+  without the `typeof` guard.
 - `packages/frontend-sdk-react/src/sessionSettings/logic.test.ts` — rewrite the
   precedence case for the new order; add rule/config distinction, explicit-null
   override → plugin default, nullable "None", effective `null` ≡ unset,
@@ -232,8 +297,10 @@ Reset semantics.
 - `mobile/.../__tests__/SessionSettingsModal.test.tsx` — same coverage for the
   modal.
 - Reasoning extension unit test — `default` on both selects.
-- `packages/frontend-sdk/src/integration/__tests__/backend.anthropic-rich-ui.integration.test.ts`
-  only if the interface method becomes required.
+- The 12 settings-related fakes (desktop/mobile tests and `src/testing`
+  harnesses) and `packages/frontend-sdk/src/integration/__tests__/backend.anthropic-rich-ui.integration.test.ts`
+  gain the required methods; converting them to `satisfies AgentBackend` makes
+  any further gap a compile error.
 
 ### New tests
 
@@ -276,11 +343,15 @@ Reset semantics.
 
 ### Implementation decisions and open questions
 
-- Optional vs required `getSessionEffectiveConfig` (recommend optional).
+- Decided: `getSessionEffectiveConfig` and `getSessionApplicationUiSchema` are
+  required on `AgentBackend`; no controller fallbacks; settings-related fakes
+  re-typed with `satisfies` (see Interface decision).
 - Tag wording (`rule`, `session`).
 - Schema-entry defaults for `/help config` (recommend yes).
 - The "Use default" button placement in the mobile modal's row layout (beside
   Reset, same slot).
+- Deferred (separate cleanup): the remaining ~47 `as AgentBackend` casts outside
+  the settings-related fakes.
 
 ### Task checklist
 
@@ -308,8 +379,44 @@ Reset semantics.
 
 - `npm --workspace @crystal-lattice/frontend-sdk test`,
   `npm --workspace @crystal-lattice/frontend-sdk-react test`, desktop and mobile
-  Jest suites for the two settings test files; `ruff`/`black` on touched Python;
-  `pyright` for the server module if types change.
+  Jest suites for the two settings test files, plus the TypeScript typecheck of
+  all three packages after the interface change (the `satisfies` conversions must
+  compile); `ruff`/`black` on touched Python; `pyright` for the server module if
+  types change.
 - Manual: desktop settings for `codex-openai` (gpt-6.2-sol) shows `all_turns`
   tagged rule; switch model override to a non-matching model → reload shows
   `auto` tagged default; Reset restores `all_turns`.
+
+## Completion Notes
+
+- Outcome: session settings display the server-resolved effective value with
+  provenance (session / config / rule / default); `GET /sessions/{id}/config/effective`
+  added next to the unchanged `/config/base`; `AgentBackend.getSessionEffectiveConfig`
+  is required and the controller loads it (no fallbacks); `null` is unset unless a
+  plugin declares `nullable`; non-nullable inherited values offer "Use default"
+  (override `null`, shown as the plugin default); desktop window and mobile modal
+  implement the tags, the button and the nullable "None" option; the reasoning
+  extension declares display-only defaults (`auto`, catalog effort).
+- Requirement evidence: R1/R2/R3/R4 — server route test
+  `test_get_session_effective_config_resolves_rules_and_overrides` (rule value
+  appears with a model override, explicit override wins, `null` masks, base
+  unchanged), `logic.test.ts` (rule/config, null override, nullable, fallback),
+  `sessionSettingsController.test.ts` (loads/caches the effective config), SDK
+  backend integration test through the real `RestAgentBackend`. R5/R6 —
+  `logic.test.ts` null/nullable/canUseDefault cases; desktop
+  `SessionSettingsWindow.test.tsx` and mobile `SessionSettingsModal.test.tsx`
+  provenance/use-default/reset tests. R7 — reasoning extension unit tests
+  (`default` on both selects, no "None" option). R8 — both runtime test files.
+  R9 — application suite 682 passed / 1 skipped (128 deselected) with the
+  request-path tests untouched; plugin reasoning tests 90 passed; frontend-sdk
+  437, frontend-sdk-react 31 passed; `tsc` clean for the React package, desktop
+  and mobile. R10 — documentation diff reviewed against the list.
+- Deviations: `satisfies AgentBackend` not applied to the fakes (they are partial
+  objects double-cast; the required method was added instead); schema-entry
+  defaults skipped; `getSessionApplicationUiSchema` was already required.
+- Human verification outstanding: the live desktop/mobile look (tag wording
+  `rule`/`session`, the "Use default" button next to Reset) and the manual
+  `codex-openai` check (`all_turns` tagged rule → `auto` after a non-matching
+  model override → Reset) were not exercised in a running app.
+- Deferred: converting the remaining ~47 `as AgentBackend` casts; a nullable
+  plugin setting does not exist yet (the control path is covered by tests only).

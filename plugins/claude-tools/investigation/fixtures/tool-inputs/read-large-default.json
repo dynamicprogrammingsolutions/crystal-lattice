@@ -1,0 +1,21 @@
+{
+  "case": "read-large-default",
+  "claude_version": "2.1.346 (Claude Code)",
+  "tool": "Read",
+  "arguments": {
+    "file_path": "<WORKSPACE>/large.txt"
+  },
+  "results": [
+    {
+      "type": "tool_result",
+      "content": "File content (492.2KB) exceeds maximum allowed size (256KB). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file. To read it anyway, up to what still fits in your context, call Read again with allow_large: true \u2014 only if you genuinely need all of it or the user asked for the whole file.",
+      "is_error": true,
+      "tool_use_id": "toolu_probe",
+      "cache_control": {
+        "type": "ephemeral"
+      }
+    }
+  ],
+  "request_count": 2,
+  "auxiliary_message_lengths": []
+}

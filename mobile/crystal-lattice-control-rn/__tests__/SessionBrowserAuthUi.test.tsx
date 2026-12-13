@@ -246,6 +246,7 @@ function makeBackend(
     getSessionOverrides: async () => ({}),
     getSessionConfigSchema: async () => [],
     getSessionBaseConfig: async () => ({}),
+    getSessionEffectiveConfig: async () => ({}),
     listApplicationActions: async () => [
       { plugin: 'chatgpt_auth', id: 'login_start', inputs: {} },
       { plugin: 'chatgpt_auth', id: 'check_status', inputs: {} },

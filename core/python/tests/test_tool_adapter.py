@@ -3,7 +3,12 @@ Unit tests for ToolWrapper (adapters removed).
 """
 
 import asyncio
+from contextvars import ContextVar
+from typing import Any
 
+import pytest
+
+from agent_app.tool_loop import RequestCancellation
 from agent_core.plugin import ToolWrapper
 from agent_core.types import ToolPlugin
 from .dummy_tool import DummyCalculator
@@ -178,3 +183,62 @@ def test_tool_wrapper_async_stream_accepts_legacy_sync_tool_signature() -> None:
     chunks = asyncio.run(collect_chunks(wrapper, state))
 
     assert chunks == [{"success": True, "result": "echo:hello"}]
+
+
+@pytest.mark.parametrize("raise_error", [False, True])
+def test_tool_wrapper_async_sync_fallback_preserves_context_and_errors(
+    raise_error: bool,
+) -> None:
+    request_context: ContextVar[str] = ContextVar("request_context")
+    cancellation = RequestCancellation()
+    context = {"session_id": "session_1"}
+    prepared = {"ready": True}
+    error = RuntimeError("tool failed")
+
+    class ContextAwareSyncTool(ToolPlugin):
+        def execute_tool(
+            self,
+            tool_name: str | None,
+            payload: Any,
+            state: dict[str, Any],
+            *,
+            cancellation: Any | None = None,
+            context: dict[str, Any] | None = None,
+            prepared: dict[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            assert request_context.get() == "request_1"
+            assert cancellation is expected_cancellation
+            assert context is expected_context
+            assert prepared is expected_prepared
+            cancellation.cancel()
+            if raise_error:
+                raise error
+            return {"success": True, "result": payload}
+
+    expected_cancellation = cancellation
+    expected_context = context
+    expected_prepared = prepared
+    wrapper = ToolWrapper(ContextAwareSyncTool)
+    state = wrapper.init({})
+
+    async def execute() -> dict[str, Any]:
+        token = request_context.set("request_1")
+        try:
+            return await wrapper.execute_tool_async(
+                "echo",
+                {"value": "hello"},
+                state,
+                cancellation=cancellation,
+                context=context,
+                prepared=prepared,
+            )
+        finally:
+            request_context.reset(token)
+
+    if raise_error:
+        with pytest.raises(RuntimeError) as exc_info:
+            asyncio.run(execute())
+        assert exc_info.value is error
+    else:
+        assert asyncio.run(execute()) == {"success": True, "result": {"value": "hello"}}
+    assert cancellation.is_cancelled()

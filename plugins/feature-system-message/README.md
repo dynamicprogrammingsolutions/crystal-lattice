@@ -12,6 +12,12 @@ Earlier features may also contribute request-scoped template variables by writin
 `initialize_request()`. Those values are merged just before template rendering and
 override config-defined variables with the same name for that request only.
 
+When using the application resolver, declare file sources and Python scripts
+in trusted configuration. Stored and one-off overrides can supply ordinary
+values. The application resolves explicit `$template` and `$code` values
+before this feature performs its own variable substitution. See the
+[runtime values guide](../../application/python/docs/configuration-placeholders.md#runtime-values).
+
 Supported variable sources:
 
 - string: direct replacement text

@@ -7,6 +7,7 @@
 - [Notification implementation](notification-implementation.md)
 - [Session-listing implementation](session-listing.md)
 - [Application configuration composition specification](specifications/application-configuration-composition/index.md)
+- [Configuration runtime values specification](specifications/configuration-runtime-values.md)
 - [Application session-listing specification](specifications/session-listing/index.md)
 
 Cross-package behavior is defined by the root

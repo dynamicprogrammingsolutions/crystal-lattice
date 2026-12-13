@@ -60,13 +60,14 @@ def test_embedded_ios_config_is_python_owned_and_secret_free() -> None:
     assert raw["providers"]["reviewer"]["base_url"] == (
         "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1"
     )
-    assert raw["providers"]["reviewer"]["model"] == "gpt-6.2-sol"
+    assert raw["providers"]["reviewer"]["model"] == "gpt-6.3-astra"
     assert raw["providers"]["reviewer"]["auth_mode_options"] == []
     assert raw["providers"]["openai"]["auth_mode_options"] == ["api", "chatgpt"]
     assert settings["profiles"]["anthropic"]["authMode"] == "api"
     assert raw["providers"]["anthropic"]["auth_mode"] == (
         "${env:EMBEDDED_ANTHROPIC_AUTH_MODE}"
     )
+    assert raw["providers"]["anthropic"]["user_agent"] == "claude-cli/2.1.280"
     assert settings["profiles"]["reviewer"]["enabledByDefault"] is False
     assert settings["profiles"]["openai"]["label"] == "OpenAI"
     assert raw["providers"]["openai"]["api_key"] == ("${env:EMBEDDED_OPENAI_API_KEY}")
@@ -93,6 +94,7 @@ def test_embedded_ios_config_resolves_selected_plugins_and_agents(
     assert resolved["agents"]["openai-codex"]["enabled"] == "true"
     assert resolved["agents"]["reviewer-codex"]["enabled"] == "false"
     assert resolved["providers"]["openai"]["api_key"] == "test-key"
+    assert resolved["providers"]["anthropic"]["user_agent"] == "claude-cli/2.1.280"
     assert resolved["agents"]["openai-codex"]["workspace_root"] == str(
         tmp_path / "workspace"
     )

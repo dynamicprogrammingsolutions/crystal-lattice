@@ -166,6 +166,10 @@
       "system_message_enabled": true,
       "codex_developer_messages": [
         {
+          "model_regex": "^(openai/)?gpt-6\\.3-astra$",
+          "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.3-astra/instructions_default.20261211.md}"
+        },
+        {
           "model_regex": "^(openai/)?gpt-6\\.2-sol$",
           "text": "${file:${env:CONFIG_DIR}/codex/gpt-6.2-sol/instructions_default.20261117.md}"
         },
@@ -526,53 +530,27 @@
       }
     },
     "claude_system_message": {
+      "mixin_refs": [
+        "claude_model_instruction_variants"
+      ],
+      "$runtime": {
+        "instructions": "${env:BUILTIN_PLUGINS}/claude-tools/src/claude_tools/instructions.py"
+      },
       "system_message_enabled": true,
       "system_message": {
-        "template": "{{INTRODUCTION}}\n\n{{WORKFLOW}}\n\n{{TOOL_USAGE_PERMISSIVE_CD}}\n\n{{TONE_AND_STYLE}}\n\n{{MEMORY}}\n\n{{ENVIRONMENT_SECTION}}\n\n{{CONTEXT_MANAGEMENT}}\n\n{{TASKS}}\n\n{{AGENTS_SECTION}}\n\n{{CRYSTAL_LATTICE_ACCESS}}\n\n{{CRYSTAL_LATTICE_CLI_ACCESS}}",
+        "template": "${file:${env:CONFIG_DIR}/system_messages/claude/template.md}",
         "runtime_code": "${env:CONFIG_DIR}/system_messages/helpers/claude_runtime.py",
         "variables": {
-          "INTRODUCTION": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/introduction.md"
-            ]
-          },
-          "WORKFLOW": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/workflow.md"
-            ]
-          },
-          "TOOL_USAGE": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tool-usage.md"
-            ]
-          },
-          "TOOL_USAGE_PERMISSIVE_CD": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tool-usage-permissive-cd.md"
-            ]
-          },
-          "TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tool-usage-permissive-cd-no-persistence.md"
-            ]
-          },
-          "TONE_AND_STYLE": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/tone-and-style.md"
-            ]
-          },
-          "MEMORY": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/memory.md"
-            ]
+          "INTRODUCTION": "{{CLAUDE_INSTRUCTIONS}}",
+          "CLAUDE_INSTRUCTIONS": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-sonnet.md}",
+            "variables": {
+              "CWD_BEHAVIOR": "The working directory persists between foreground commands. Shell environment changes do not.",
+              "CD_PREFERENCE": "Prefer absolute paths and avoid unnecessary cd."
+            }
           },
           "ENVIRONMENT_SECTION": {
             "code": "${env:CONFIG_DIR}/system_messages/helpers/render_claude_environment_section.py"
-          },
-          "CONTEXT_MANAGEMENT": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/context-management.md"
-            ]
           },
           "TASKS": {
             "text": "${file:${env:CONFIG_DIR}/TASKS_v7.md}",
@@ -583,57 +561,170 @@
           },
           "AGENTS_SECTION": {
             "code": "${env:CONFIG_DIR}/system_messages/helpers/render_agents_context_section.py"
+          },
+          "WORKFLOW": "",
+          "TOOL_USAGE": "",
+          "TOOL_USAGE_PERMISSIVE_CD": "",
+          "TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE": "",
+          "TONE_AND_STYLE": "",
+          "MEMORY": "",
+          "CONTEXT_MANAGEMENT": ""
+        }
+      },
+      "model_catalog_instructions": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/model-catalog.md}",
+      "tool_schema_defaults": {
+        "Bash": {
+          "description": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-sonnet.md}",
+            "variables": {
+              "CWD_BEHAVIOR": "The working directory persists between foreground commands. Shell environment changes do not.",
+              "CD_PREFERENCE": "Prefer absolute paths and avoid unnecessary cd.",
+              "DEFAULT_TIMEOUT_MS": {
+                "$code": "str(instructions.effective_default_timeout_ms(CONFIG))"
+              },
+              "MAX_TIMEOUT_MS": {
+                "$code": "str(instructions.effective_max_timeout_ms(CONFIG))"
+              },
+              "MAX_OUTPUT_CHARS": {
+                "$code": "str(instructions.effective_output_limit_chars(CONFIG))"
+              }
+            }
+          },
+          "parameter_descriptions": {
+            "command": "The command to execute",
+            "dangerouslyDisableSandbox": "Compatibility field. This runtime does not provide a sandbox, and this flag does not change execution.",
+            "description": "Clear, concise description of what this command does in active voice. Never use words like \"complex\" or \"risk\" in the description - just describe what it does.\n\nSay what the command does in plain words: do not echo the command's text, its flags, or file paths - the user reads this description, often without seeing the command.\n\nFor simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):\n- ls → \"List files in current directory\"\n- git status → \"Show working tree status\"\n- npm install → \"Install package dependencies\"\n\nFor commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does:\n- find . -name \"*.tmp\" -exec rm {} \\; → \"Find and delete all .tmp files recursively\"\n- git reset --hard origin/main → \"Discard all local changes and match remote main\"\n- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
+            "run_in_background": "Start a managed background command. Read its output path or use TaskStop to stop it.",
+            "timeout": "Optional foreground timeout in milliseconds. It does not limit the lifetime of a background command."
+          }
+        },
+        "Read": {
+          "description": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/read.md}",
+            "variables": {
+              "IMAGE_SUPPORT": "- Text and notebook reads are available. Direct image reads and visual PDF rendering are disabled. PDF metadata remains available.",
+              "MAX_FILE_BYTES": {
+                "$code": "str(instructions.effective_max_file_size(CONFIG))"
+              }
+            }
+          },
+          "parameter_descriptions": {
+            "allow_large": {
+              "$template": "Allow unrestricted full reads above 256KB up to the configured limit of {{MAX_FILE_BYTES}} bytes.",
+              "variables": {
+                "MAX_FILE_BYTES": {
+                  "$code": "str(instructions.effective_max_file_size(CONFIG))"
+                }
+              }
+            },
+            "file_path": "The absolute path to the file to read",
+            "limit": "The number of lines to read. Only provide if the file is too large to read at once.",
+            "offset": "The line number to start reading from. Only provide if the file is too large to read at once",
+            "pages": "Page range for PDF files (e.g., \"1-5\", \"3\", \"10-20\"). Only applicable to PDF files. Maximum 20 pages per request."
+          }
+        },
+        "Write": {
+          "description": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/write.md}",
+          "parameter_descriptions": {
+            "content": "The content to write to the file",
+            "file_path": "The absolute path to the file to write (must be absolute, not relative)"
+          }
+        },
+        "Edit": {
+          "description": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/edit.md}",
+          "parameter_descriptions": {
+            "file_path": "The absolute path to the file to modify",
+            "new_string": "The text to replace it with (must be different from old_string)",
+            "old_string": "The text to replace",
+            "replace_all": "Replace all occurrences of old_string (default false)"
+          }
+        },
+        "Glob": {
+          "description": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/glob.md}",
+          "parameter_descriptions": {
+            "path": "The directory to search in. If not specified, the current working directory will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter \"undefined\" or \"null\" - simply omit it for the default behavior. Must be a valid directory path if provided.",
+            "pattern": "The glob pattern to match files against"
+          }
+        },
+        "Grep": {
+          "description": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/grep.md}",
+          "parameter_descriptions": {
+            "-A": "Number of lines to show after each match (rg -A). Requires output_mode: \"content\", ignored otherwise.",
+            "-B": "Number of lines to show before each match (rg -B). Requires output_mode: \"content\", ignored otherwise.",
+            "-C": "Alias for context.",
+            "-i": "Case insensitive search (rg -i)",
+            "-n": "Show line numbers in output (rg -n). Requires output_mode: \"content\", ignored otherwise. Defaults to true.",
+            "-o": "Print only the matched (non-empty) parts of each matching line, one match per output line (rg -o / --only-matching). Requires output_mode: \"content\", ignored otherwise. Defaults to false.",
+            "context": "Number of lines to show before and after each match (rg -C). Requires output_mode: \"content\", ignored otherwise.",
+            "glob": "Glob pattern to filter files (e.g. \"*.js\", \"*.{ts,tsx}\") - maps to rg --glob. Spaces, and commas outside braces, separate patterns: write ? for one in a name.",
+            "head_limit": "Limit output to first N lines/entries, equivalent to \"| head -N\". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 250 when unspecified. Pass 0 for unlimited (use sparingly — large result sets waste context).",
+            "multiline": "Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false.",
+            "offset": "Skip first N lines/entries before applying head_limit, equivalent to \"| tail -n +N | head -N\". Works across all output modes. Defaults to 0.",
+            "output_mode": "Output mode: \"content\" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), \"files_with_matches\" shows file paths (supports head_limit), \"count\" shows matching lines per file, or matches if a multiline pattern can match a line break (supports head_limit). Defaults to \"files_with_matches\".",
+            "path": "File or directory to search in (rg PATH). Defaults to current working directory.",
+            "pattern": "The regular expression pattern to search for in file contents",
+            "type": "File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than glob for standard file types."
+          }
+        },
+        "TaskStop": {
+          "description": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/task_stop.md}",
+          "parameter_descriptions": {
+            "shell_id": "Deprecated: use task_id instead",
+            "task_id": "The ID of the background task to stop. Agent-team teammates and named background agents are also accepted by agent ID or name."
+          }
+        },
+        "WebFetch": {
+          "description": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/web_fetch.md}",
+            "variables": {
+              "PAGE_CHARS": {
+                "$code": "str(instructions.effective_page_chars(CONFIG))"
+              }
+            }
+          },
+          "parameter_descriptions": {
+            "offset": "Character position in the page text to start reading from. Use it to read on through a page too long for one call, with the value the previous result gave.",
+            "prompt": "The prompt to run on the fetched content",
+            "url": "The URL to fetch content from"
+          }
+        },
+        "WebSearch": {
+          "description": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/web_search.md}",
+            "variables": {
+              "CURRENT_MONTH": {
+                "$code": "instructions.month_year()"
+              }
+            }
+          },
+          "parameter_descriptions": {
+            "allowed_domains": "Only include search results from these domains",
+            "blocked_domains": "Never include search results from these domains",
+            "query": "The search query to use"
           }
         }
-      }
+      },
+      "tool_schema_overrides": {}
     },
     "claude_bash_upstream_parity": {
-      "$merge": {
-        "default": "shallow",
-        "deep": ["system_message"]
-      },
       "bash_cwd_persistence": true,
       "bash_include_cwd_in_result": false,
-      "bash_permissive_cd_guidance": false,
-      "system_message": {
-        "template": "{{INTRODUCTION}}\n\n{{WORKFLOW}}\n\n{{TOOL_USAGE}}\n\n{{TONE_AND_STYLE}}\n\n{{MEMORY}}\n\n{{ENVIRONMENT_SECTION}}\n\n{{CONTEXT_MANAGEMENT}}\n\n{{TASKS}}\n\n{{AGENTS_SECTION}}\n\n{{CRYSTAL_LATTICE_ACCESS}}\n\n{{CRYSTAL_LATTICE_CLI_ACCESS}}"
-      }
+      "bash_permissive_cd_guidance": false
     },
     "claude_bash_permissive": {
-      "$merge": {
-        "default": "shallow",
-        "deep": ["system_message"]
-      },
       "bash_cwd_persistence": true,
       "bash_include_cwd_in_result": false,
-      "bash_permissive_cd_guidance": true,
-      "system_message": {
-        "template": "{{INTRODUCTION}}\n\n{{WORKFLOW}}\n\n{{TOOL_USAGE_PERMISSIVE_CD}}\n\n{{TONE_AND_STYLE}}\n\n{{MEMORY}}\n\n{{ENVIRONMENT_SECTION}}\n\n{{CONTEXT_MANAGEMENT}}\n\n{{TASKS}}\n\n{{AGENTS_SECTION}}\n\n{{CRYSTAL_LATTICE_ACCESS}}\n\n{{CRYSTAL_LATTICE_CLI_ACCESS}}"
-      }
+      "bash_permissive_cd_guidance": true
     },
     "claude_bash_permissive_visible": {
-      "$merge": {
-        "default": "shallow",
-        "deep": ["system_message"]
-      },
       "bash_cwd_persistence": true,
       "bash_include_cwd_in_result": true,
-      "bash_permissive_cd_guidance": true,
-      "system_message": {
-        "template": "{{INTRODUCTION}}\n\n{{WORKFLOW}}\n\n{{TOOL_USAGE_PERMISSIVE_CD}}\n\n{{TONE_AND_STYLE}}\n\n{{MEMORY}}\n\n{{ENVIRONMENT_SECTION}}\n\n{{CONTEXT_MANAGEMENT}}\n\n{{TASKS}}\n\n{{AGENTS_SECTION}}\n\n{{CRYSTAL_LATTICE_ACCESS}}\n\n{{CRYSTAL_LATTICE_CLI_ACCESS}}"
-      }
+      "bash_permissive_cd_guidance": true
     },
     "claude_bash_permissive_no_persistence": {
-      "$merge": {
-        "default": "shallow",
-        "deep": ["system_message"]
-      },
       "bash_cwd_persistence": false,
       "bash_include_cwd_in_result": false,
-      "bash_permissive_cd_guidance": true,
-      "system_message": {
-        "template": "{{INTRODUCTION}}\n\n{{WORKFLOW}}\n\n{{TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE}}\n\n{{TONE_AND_STYLE}}\n\n{{MEMORY}}\n\n{{ENVIRONMENT_SECTION}}\n\n{{CONTEXT_MANAGEMENT}}\n\n{{TASKS}}\n\n{{AGENTS_SECTION}}\n\n{{CRYSTAL_LATTICE_ACCESS}}\n\n{{CRYSTAL_LATTICE_CLI_ACCESS}}"
-      }
+      "bash_permissive_cd_guidance": true
     },
     "openai_responses_model_variants": {
       "$variants": [
@@ -647,13 +738,77 @@
         }
       ]
     },
-    "claude_anthropic_model_variants": {
+    "claude_model_instruction_variants": {
       "$variants": [
         {
           "$when": {
             "model": {
-              "$matches": "^claude-(?:haiku|sonnet|opus)-4-5(?:$|-\\d{8}$)"
+              "$matches": "^(?:claude-sonnet-5-5|anthropic/claude-sonnet-5\\.5)(?::[^:]+)?$"
             }
+          },
+          "system_message": {
+            "variables": {
+              "CLAUDE_INSTRUCTIONS": {
+                "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-sonnet.md}"
+              }
+            }
+          },
+          "tool_schema_defaults": {
+            "Bash": {
+              "description": {
+                "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-sonnet.md}"
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "model": {
+              "$matches": "^(?:claude-opus-5-5|anthropic/claude-opus-5\\.5)(?::[^:]+)?$"
+            }
+          },
+          "system_message": {
+            "variables": {
+              "CLAUDE_INSTRUCTIONS": {
+                "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-opus.md}"
+              }
+            }
+          },
+          "tool_schema_defaults": {
+            "Bash": {
+              "description": {
+                "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-opus.md}"
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "model": {
+              "$matches": "^(?:claude-haiku-5-5|anthropic/claude-haiku-5\\.5)(?::[^:]+)?$"
+            }
+          },
+          "system_message": {
+            "variables": {
+              "CLAUDE_INSTRUCTIONS": {
+                "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-haiku.md}"
+              }
+            }
+          },
+          "tool_schema_defaults": {
+            "Bash": {
+              "description": {
+                "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-sonnet.md}"
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "model": {
+              "$matches": "^claude-(?:haiku|sonnet|opus)-4-5(?:$|-\\d{8}$)"
+            },
+            "provider": "anthropic"
           },
           "anthropic_reasoning_mode": "manual",
           "anthropic_reasoning_budget_tokens": 1024
@@ -662,15 +817,19 @@
           "$when": {
             "model": {
               "$matches": "^claude-(?:sonnet|opus)-4-5(?:$|-\\d{8}$)"
-            }
+            },
+            "provider": "anthropic"
           },
-          "beta_headers": ["interleaved-thinking-2025-05-14"]
+          "beta_headers": [
+            "interleaved-thinking-2025-05-14"
+          ]
         },
         {
           "$when": {
             "model": {
               "$matches": "^claude-opus-4-5(?:$|-\\d{8}$)"
-            }
+            },
+            "provider": "anthropic"
           },
           "anthropic_reasoning_effort": "high"
         },
@@ -678,7 +837,8 @@
           "$when": {
             "model": {
               "$matches": "^claude-(?:(?:sonnet|opus)-4-6|sonnet-5|opus-4-(?:7|8)|opus-5|(?:fable|mythos)-5|mythos-preview)$"
-            }
+            },
+            "provider": "anthropic"
           },
           "anthropic_reasoning_mode": "adaptive",
           "anthropic_reasoning_effort": "high",
@@ -688,10 +848,81 @@
           "$when": {
             "model": {
               "$matches": "^claude-(?:sonnet-5|sonnet-4-6|opus-4-6)$"
-            }
+            },
+            "provider": "anthropic"
           },
           "anthropic_compaction_trigger_tokens": 800000,
           "anthropic_tool_use_clear_trigger_tokens": 200000
+        },
+        {
+          "$when": {
+            "provider": "anthropic",
+            "model": {
+              "$matches": "^claude-(?:sonnet|opus|haiku)-5-5$"
+            }
+          },
+          "anthropic_reasoning_mode": "adaptive",
+          "anthropic_reasoning_effort": "medium"
+        },
+        {
+          "$when": {
+            "bash_cwd_persistence": false
+          },
+          "system_message": {
+            "variables": {
+              "CLAUDE_INSTRUCTIONS": {
+                "variables": {
+                  "CWD_BEHAVIOR": "The working directory does not persist between commands; chain `cd dir && cmd` in a single Bash call."
+                }
+              }
+            }
+          },
+          "tool_schema_defaults": {
+            "Bash": {
+              "description": {
+                "variables": {
+                  "CWD_BEHAVIOR": "The working directory does not persist between commands; chain `cd dir && cmd` in a single Bash call."
+                }
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "bash_permissive_cd_guidance": true
+          },
+          "system_message": {
+            "variables": {
+              "CLAUDE_INSTRUCTIONS": {
+                "variables": {
+                  "CD_PREFERENCE": "Prefer absolute paths; use cd when a command needs a particular directory."
+                }
+              }
+            }
+          },
+          "tool_schema_defaults": {
+            "Bash": {
+              "description": {
+                "variables": {
+                  "CD_PREFERENCE": "Prefer absolute paths; use cd when a command needs a particular directory."
+                }
+              }
+            }
+          }
+        },
+        {
+          "$when": {
+            "claude_read_images_enabled": true
+          },
+          "tool_schema_defaults": {
+            "Read": {
+              "description": {
+                "variables": {
+                  "IMAGE_SUPPORT": "- Can read images visually and PDFs via pages (maximum 20 pages per call), and notebooks as cells with outputs."
+                }
+              }
+            }
+          }
         }
       ]
     }
@@ -709,6 +940,7 @@
       "auth_mode": "api",
       "api_key": "${env:ANTHROPIC_API_KEY}",
       "base_url": "https://api.anthropic.com",
+      "user_agent": "claude-cli/2.1.280",
       "enable_anthropic_compaction": true,
       "anthropic_compaction_trigger_tokens": 150000,
       "anthropic_thinking_retention": "all",
@@ -798,6 +1030,7 @@
     "plugins.tool_gating_feature.ToolGatingFeature",
     "path:${env:BUILTIN_PLUGINS}/feature-request-options",
     "path:${env:BUILTIN_PLUGINS}/feature-system-message",
+    "path:${env:BUILTIN_PLUGINS}/tool-schema-control",
     "path:${env:BUILTIN_PLUGINS}/timestamp-extension",
     "path:${env:BUILTIN_PLUGINS}/feature-file-context",
     "path:${env:BUILTIN_PLUGINS}/feature-web-context",
@@ -1041,7 +1274,7 @@
       },
       "mixin_refs": ["codex_developer_message", "codex_mcp_defaults", "crystal_lattice_access"],
       "provider": "openai",
-      "model": "gpt-6.2-sol",
+      "model": "gpt-6.3-astra",
       "plugins": [
         "path:${env:BUILTIN_PLUGINS}/codex-tools"
       ],
@@ -1208,7 +1441,6 @@
         "claude_system_message",
         "claude_bash_permissive",
         "claude_mcp_defaults",
-        "claude_anthropic_model_variants",
         "crystal_lattice_access"
       ],
       "provider": "anthropic",

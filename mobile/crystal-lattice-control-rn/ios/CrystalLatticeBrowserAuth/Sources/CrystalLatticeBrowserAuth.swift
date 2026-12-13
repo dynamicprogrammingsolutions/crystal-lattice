@@ -139,9 +139,9 @@ final class CrystalLatticeBrowserAuth: RCTEventEmitter,
         }
       }
       session.presentationContextProvider = self
-      // Each interactive bridge login must let the user choose their account,
-      // including the second login after an Authentik reauthentication.
-      session.prefersEphemeralWebBrowserSession = true
+      // Fresh login uses the issuer's user-switch flow. Share the resulting
+      // browser session so recovery can use SSO without another password.
+      session.prefersEphemeralWebBrowserSession = false
       self.bridgeBrowserAttempt = attempt
       self.bridgeBrowserSession = session
       guard session.start() else {

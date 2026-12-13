@@ -121,23 +121,41 @@ def test_checked_in_codex_snapshot_is_structurally_valid_and_fresh() -> None:
     assert datetime.now(timezone.utc) - fetched_at < timedelta(days=200)
 
 
-def test_november_2026_release_snapshot_contains_gpt_62_family() -> None:
-    """Release regression for the 2026-11 update: the snapshot picked up the
-    three newly published models (gpt-6.1-terra, gpt-6.2-astra, gpt-6.2-sol).
-    Replaces this test at the next model release rather than editing a
-    permanent lineup assertion."""
+def test_december_2026_release_snapshot_contains_gpt_63_astra() -> None:
+    """Release regression for the 2026-12 update: the snapshot picked up the
+    newly published flagship (gpt-6.3-astra) with its catalog reasoning levels
+    and the reworded gpt-6.2-astra description. Replaces this test at the next
+    model release rather than editing a permanent lineup assertion."""
     from openai_responses_plugins.openai_responses_codex_models import (
         default_snapshot_path,
     )
 
     payload = json.loads(default_snapshot_path().read_text(encoding="utf-8"))
     models = payload["models"]
-    for model_id, name in (
-        ("gpt-6.1-terra", "GPT-6.1 Terra"),
-        ("gpt-6.2-astra", "GPT-6.2-Astra"),
-        ("gpt-6.2-sol", "GPT-6.2-Sol"),
-    ):
-        assert models[model_id]["name"] == name
+
+    astra = models["gpt-6.3-astra"]
+    assert astra["name"] == "GPT-6.3-Astra"
+    assert astra["description"] == "Our most capable and intuitive model."
+    assert astra["visibility"] == "list"
+    assert astra["default_reasoning_level"] == "low"
+    assert astra["support_verbosity"] is True
+    assert astra["default_verbosity"] == "low"
+    # The catalog lists `ultra` and the new `persistent` level; both are
+    # Codex client-side modes that this plugin never sends as an effort.
+    assert [level["effort"] for level in astra["supported_reasoning_levels"]] == [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+        "persistent",
+    ]
+
+    assert (
+        models["gpt-6.2-astra"]["description"]
+        == "Previous generation model for complex coding and professional work."
+    )
 
 
 def test_build_snapshot_payload_writes_sorted_model_mapping() -> None:

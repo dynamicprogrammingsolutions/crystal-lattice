@@ -92,6 +92,29 @@ they need.
 Configuration-owned runtime helpers can inspect `CONFIG`, including values
 selected by mixins and variants.
 
+## Claude instruction profiles
+
+The shipped Claude profiles retain a stable outer template with one
+`{{CLAUDE_INSTRUCTIONS}}` variable alongside environment, task, workspace and
+access sections. `$variants` selects a complete model instruction file and
+independent cwd and `cd` preference text. The generic
+[runtime template](configuration-placeholders.md#runtime-values) resolves
+these bindings before the system-message feature renders the outer template.
+A model change updates the selected content in an existing session. User
+system messages still take precedence.
+
+Sonnet is the explicit baseline for non-Claude models as well. Use
+`tool_schema_defaults` for configured descriptions and `tool_schema_overrides`
+for individual edits. Inspect the result with **Inspect tools**. Changing
+text leaves execution settings such as `bash_cwd_persistence` intact.
+
+Keep `runtime_code`, `code`, `inline_code`, file-backed variables and script
+conditions in trusted configuration. Session and request overrides can supply
+plain replacement text and ordinary input settings.
+
+See [Claude tool instruction configuration](../../../plugins/claude-tools/README.md#instruction-configuration)
+for template, parameter-description, output-limit, and pagination examples.
+
 ## Complete examples
 
 - [Bundled default configuration](../agent_terminal_app/default_config/config.json)

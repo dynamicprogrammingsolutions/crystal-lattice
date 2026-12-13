@@ -272,6 +272,7 @@ export type {
   ActionDeepLinkRoutingResult,
 } from "./plugins/actionDeepLinkRouting";
 export type {
+  ApplicationBrowserAuthElement,
   SessionBrowserAuthActionBinding,
   SessionBrowserAuthAttemptBinding,
   SessionBrowserAuthCallbackBinding,
@@ -286,6 +287,7 @@ export type {
 } from "./plugins/sessionBrowserAuth";
 export {
   normalizeSessionBrowserAuthElements,
+  resolveApplicationBrowserAuthElement,
   resolveInvokedSessionBrowserAuthElement,
 } from "./plugins/sessionBrowserAuth";
 export type {

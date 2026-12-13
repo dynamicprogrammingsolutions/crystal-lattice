@@ -30,7 +30,11 @@ _LIVE_REFRESH_SECONDS = 300
 _LIVE_TIMEOUT_SECONDS = 2.0
 VERBOSITY_LEVELS = ("low", "medium", "high")
 _FALLBACK_REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
-_CODEX_ONLY_EFFORTS = frozenset({"ultra", "persistent"})
+# Codex catalog "efforts" that are client-side modes (automatic task
+# delegation, persistent execution), not OpenAI Responses wire efforts. They
+# are never offered and never forwarded, even when saved in raw request
+# options.
+CODEX_ONLY_EFFORTS = frozenset({"ultra", "persistent"})
 _catalog_lock = Lock()
 _catalog_refresh_after = 0.0
 _live_catalog: Dict[str, Dict[str, Any]] | None = None
@@ -363,7 +367,7 @@ def _controls_from_metadata(metadata: Dict[str, Any]) -> ModelControls:
             dict.fromkeys(
                 level["effort"]
                 for level in raw_efforts
-                if level["effort"] not in _CODEX_ONLY_EFFORTS
+                if level["effort"] not in CODEX_ONLY_EFFORTS
             )
         )
     verbosity = () if metadata.get("support_verbosity") is False else VERBOSITY_LEVELS

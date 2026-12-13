@@ -84,3 +84,20 @@ bundle identifier. The installed or locally running Release application may
 remain open while this harness runs. The native suite covers both the one-shot
 localhost receiver and the production actions-popover-to-status-window
 transition.
+
+
+Status windows use a distinct native key for each opening. Starting another
+attempt retires the previous key even when closing and reopening are batched
+without an idle render. A delayed native-close event from an earlier window
+cannot cancel the new attempt. The status view closes its own active key.
+
+The macOS callback receiver ignores a valid localhost `GET /favicon.ico` with
+204 and keeps waiting for the declared callback path. That asset request does
+not consume the one-shot callback. Host, request-body and callback validation
+continue to apply; other invalid requests retain their rejection behavior.
+
+
+The listener enables `SO_REUSEADDR` so another interactive login can bind the
+same declared port while a completed callback is in TCP `TIME_WAIT`.
+`SO_REUSEPORT` is not enabled. Listener file descriptors are released by the
+dispatch source's cancellation handler after dispatch has finished using them.

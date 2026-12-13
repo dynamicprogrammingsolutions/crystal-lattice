@@ -1,0 +1,22 @@
+{
+  "case": "fetch-offset-large",
+  "claude_version": "2.1.346 (Claude Code)",
+  "tool": "WebFetch",
+  "arguments": {
+    "url": "https://www.rfc-editor.org/rfc/rfc2606.txt",
+    "prompt": "Summarize the page.",
+    "offset": 100000
+  },
+  "results": [
+    {
+      "tool_use_id": "toolu_probe",
+      "type": "tool_result",
+      "content": "Nothing left to read from offset 100000: this page's text is 8008 characters long.",
+      "cache_control": {
+        "type": "ephemeral"
+      }
+    }
+  ],
+  "request_count": 2,
+  "auxiliary_message_lengths": []
+}

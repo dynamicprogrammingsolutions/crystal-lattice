@@ -33,72 +33,15 @@ from agent_core.types import ToolPlugin
 from tool_compat_shared import read_file_with_encoding
 
 from .activity import record_read_path
+from .instructions import (
+    build_tool_schema,
+    default_tool_schema,
+    instruction_config_schema,
+    effective_max_file_size,
+)
 from .interop import claude_tool_interop_contribution
 
-
-READ_DESCRIPTION = (
-    "Reads a file from the local filesystem. You can access any file directly by using this tool.\n"
-    "Assume this tool is able to read all files on the machine. If the User provides a path to a file assume that path is valid. It is okay to read a file that does not exist; an error will be returned.\n\n"
-    "Usage:\n"
-    "- The file_path parameter must be an absolute path, not a relative path\n"
-    "- By default, it reads up to 2000 lines starting from the beginning of the file\n"
-    "- You can optionally specify a line offset and limit (especially handy for long files), but it's recommended to read the whole file by not providing these parameters\n"
-    "- Results are returned using cat -n format, with line numbers starting at 1\n"
-    "- This tool allows Claude Code to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as Claude Code is a multimodal LLM.\n"
-    '- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), you MUST provide the pages parameter to read specific page ranges (e.g., pages: "1-5"). Reading a large PDF without the pages parameter will fail. Maximum 20 pages per request.\n'
-    "- This tool can read Jupyter notebooks (.ipynb files) and returns all cells with their outputs, combining code, text, and visualizations.\n"
-    "- This tool can only read files, not directories. To list files in a directory, use the registered shell tool.\n"
-    "- You will regularly be asked to read screenshots. If the user provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n"
-    "- If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents."
-)
-
-READ_DESCRIPTION_WITHOUT_IMAGES = (
-    READ_DESCRIPTION.replace(
-        "- This tool allows Claude Code to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as Claude Code is a multimodal LLM.\n",
-        "",
-    )
-    .replace(
-        '- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), you MUST provide the pages parameter to read specific page ranges (e.g., pages: "1-5"). Reading a large PDF without the pages parameter will fail. Maximum 20 pages per request.\n',
-        "- This tool can inspect PDF file metadata. Visual PDF page rendering is unavailable for this agent.\n",
-    )
-    .replace(
-        "- You will regularly be asked to read screenshots. If the user provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n",
-        "",
-    )
-)
-
-READ_SCHEMA: Dict[str, Any] = {
-    "name": "Read",
-    "description": READ_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "file_path": {
-                "description": "The absolute path to the file to read",
-                "type": "string",
-            },
-            "limit": {
-                "description": "The number of lines to read. Only provide if the file is too large to read at once.",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991,
-                "type": "integer",
-            },
-            "offset": {
-                "description": "The line number to start reading from. Only provide if the file is too large to read at once",
-                "maximum": 9007199254740991,
-                "minimum": 0,
-                "type": "integer",
-            },
-            "pages": {
-                "description": 'Page range for PDF files (e.g., "1-5", "3", "10-20"). Only applicable to PDF files. Maximum 20 pages per request.',
-                "type": "string",
-            },
-        },
-        "required": ["file_path"],
-        "type": "object",
-    },
-}
+READ_SCHEMA = default_tool_schema("Read")
 
 DEFAULT_LINE_LIMIT = 2000
 MAX_FULL_READ_BYTES = 256 * 1024
@@ -268,13 +211,18 @@ class ClaudeReadTool(ToolPlugin):
 
     def get_config_schema(self) -> Dict[str, Any]:
         return {
-            "claude_read_images_enabled": {
-                "type": "boolean",
-                "default": False,
-                "description": (
-                    "Allow Read to return direct images and rendered PDF pages."
-                ),
-            }
+            **instruction_config_schema("Read"),
+            **(
+                {
+                    "claude_read_images_enabled": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": (
+                            "Allow Read to return direct images and rendered PDF pages."
+                        ),
+                    }
+                }
+            ),
         }
 
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
@@ -291,10 +239,10 @@ class ClaudeReadTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        if state.get("images_enabled") is True:
-            return [READ_SCHEMA]
-        return [{**READ_SCHEMA, "description": READ_DESCRIPTION_WITHOUT_IMAGES}]
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        return [build_tool_schema("Read", state.get("config", {}))]
 
     def can_handle_tool_call(
         self,
@@ -410,13 +358,9 @@ class ClaudeReadTool(ToolPlugin):
             message = (
                 f"PDF pages extracted: {len(images)} page(s) from {path} ({size_text})"
             )
-            content: List[Dict[str, Any]] = [
-                _tool_result_block(tool_use_id, message)
-            ]
+            content: List[Dict[str, Any]] = [_tool_result_block(tool_use_id, message)]
             for index, image_path in enumerate(images):
-                content.append(
-                    _image_block(image_path.read_bytes(), "image/jpeg")
-                )
+                content.append(_image_block(image_path.read_bytes(), "image/jpeg"))
             return self._result(
                 tool_use_id=tool_use_id,
                 content=content,
@@ -442,13 +386,27 @@ class ClaudeReadTool(ToolPlugin):
         *,
         offset: Optional[int],
         limit: Optional[int],
+        allow_large: bool = False,
+        max_file_size: int = 5242880,
     ) -> Dict[str, Any]:
         size = path.stat().st_size
-        if offset is None and limit is None and size > MAX_FULL_READ_BYTES:
+        if allow_large and size > max_file_size:
+            return self._error(
+                tool_use_id,
+                f"File content exceeds the configured max_file_size ({max_file_size} bytes). Use offset and limit without allow_large to read a smaller range.",
+                path=str(path),
+            )
+        if (
+            not allow_large
+            and offset is None
+            and limit is None
+            and size > MAX_FULL_READ_BYTES
+        ):
             message = (
                 f"File content ({_format_large_size(size)}) exceeds maximum allowed size (256KB). "
                 "Use offset and limit parameters to read specific portions of the file, "
-                "or search for specific content instead of reading the whole file."
+                "or search for specific content instead of reading the whole file. "
+                "To read it anyway, call Read with allow_large: true when you need the full file."
             )
             return self._error(tool_use_id, message, path=str(path))
 
@@ -468,7 +426,11 @@ class ClaudeReadTool(ToolPlugin):
 
         start_line = offset if isinstance(offset, int) else 1
         start_index = max(start_line - 1, 0)
-        effective_limit = limit if isinstance(limit, int) else DEFAULT_LINE_LIMIT
+        effective_limit = (
+            limit
+            if isinstance(limit, int)
+            else len(lines) if allow_large else DEFAULT_LINE_LIMIT
+        )
         selected = lines[start_index : start_index + effective_limit]
         if not selected:
             message = (
@@ -564,7 +526,8 @@ class ClaudeReadTool(ToolPlugin):
             except Exception as exc:
                 return self._error(tool_use_id, str(exc), path=str(path))
 
-        data = path.read_bytes()
+        with path.open("rb") as stream:
+            data = stream.read(32)
         if _detect_image_mime(data, path) is not None:
             if state.get("images_enabled") is not True:
                 return self._error(
@@ -584,6 +547,8 @@ class ClaudeReadTool(ToolPlugin):
             tool_use_id,
             offset=offset if isinstance(offset, int) else None,
             limit=limit if isinstance(limit, int) else None,
+            allow_large=payload.get("allow_large") is True,
+            max_file_size=effective_max_file_size(state["config"]),
         )
         if result.get("success"):
             record_read_path(path, context=context, state=state)

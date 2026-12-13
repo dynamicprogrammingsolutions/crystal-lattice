@@ -239,10 +239,11 @@ log_step "Validating GitHub download configuration (profile $PROFILE)"
 validate_github_download_config
 
 if [ "$SKIP_TESTS" -eq 0 ]; then
-  log_step "Running local fast tests"
-  run_or_print python -m pip install -e "core/python[dev]" -e application/python
+  log_step "Running unit and local authentication integration tests"
+  run_or_print python -m pip install -e "core/python[dev]" -e "application/python[dev]"
   run_or_print pytest core/python/tests -q -m "not integration"
   run_or_print pytest application/python/tests -q -m "not integration and not docker"
+  run_or_print pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py -q -m integration
 fi
 
 if [ "$PUSH_TAG" -eq 1 ]; then

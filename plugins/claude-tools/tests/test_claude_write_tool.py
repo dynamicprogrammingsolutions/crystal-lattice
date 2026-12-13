@@ -107,11 +107,13 @@ def _execute_messages(tmp_path: Path, calls: list[dict]) -> list[dict]:
 
 def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
     tool, state = _wrapper(tmp_path)
-
-    assert (
-        tool.get_tool_schemas(state)[0]
-        == _fixture("success-create-file")["tool_schema"]
-    )
+    actual = tool.get_tool_schemas(state)[0]
+    path = Path(__file__).resolve().parents[1] / "investigation/fixtures/cli-requests/2.1.346/standard/claude-sonnet-5-5.json"
+    observed = next(item for item in json.loads(path.read_text())["tools"] if item["name"] == "Write")
+    assert actual["name"] == observed["name"]
+    assert actual["input_schema"] == observed["input_schema"]
+    assert actual["description"]
+    assert "{{" not in actual["description"]
 
 
 def test_anthropic_schema_converts_to_openai_chat_schema(tmp_path: Path) -> None:

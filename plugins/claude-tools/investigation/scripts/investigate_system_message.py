@@ -161,11 +161,15 @@ def _assistant_tool_uses(body: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _primary_request(requests: list[dict[str, Any]]) -> dict[str, Any] | None:
-    for request in requests:
-        body = request.get("body") or {}
-        if any(len(text) > 1000 for text in _system_texts(body)):
-            return request
-    return requests[-1] if requests else None
+    # Auxiliary title prompts can exceed 1000 characters too. The full agent
+    # prompt is the largest system payload in these controlled investigations.
+    return max(
+        requests,
+        key=lambda request: sum(
+            len(text) for text in _system_texts(request.get("body") or {})
+        ),
+        default=None,
+    )
 
 
 def _extract_headings(text: str) -> list[str]:
@@ -280,7 +284,13 @@ def build_system_fixture(
     }
 
 
-def _run_case(case: CaseSpec, *, model: str, keep_raw: bool) -> dict[str, object]:
+def _run_case(
+    case: CaseSpec,
+    *,
+    model: str,
+    keep_raw: bool,
+    fixture_root: Path = FIXTURE_ROOT,
+) -> dict[str, object]:
     run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{case.name}"
     if keep_raw:
         raw_dir = RAW_ROOT / run_id
@@ -292,6 +302,8 @@ def _run_case(case: CaseSpec, *, model: str, keep_raw: bool) -> dict[str, object
 
     try:
         paths = _prepare_workspace(raw_dir)
+        config_dir = raw_dir / "claude-config"
+        config_dir.mkdir()
         proxy_log = raw_dir / "proxy.log"
         stdout_jsonl = raw_dir / "claude_stdout.jsonl"
         stderr_log = raw_dir / "claude_stderr.log"
@@ -310,12 +322,15 @@ def _run_case(case: CaseSpec, *, model: str, keep_raw: bool) -> dict[str, object
             _wait_for_proxy(port)
             base_url = f"http://localhost:{port}/api"
             env_settings = {
+                "CLAUDE_CONFIG_DIR": str(config_dir),
                 "ANTHROPIC_BASE_URL": base_url,
                 "ANTHROPIC_API_KEY": "ollama",
                 "ANTHROPIC_AUTH_TOKEN": "ollama",
                 "ANTHROPIC_SMALL_FAST_MODEL": model,
                 "ANTHROPIC_DEFAULT_HAIKU_MODEL": model,
                 "DISABLE_TELEMETRY": "1",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "DISABLE_AUTOUPDATER": "1",
                 "OTEL_METRICS_EXPORTER": "none",
                 "OTEL_TRACES_EXPORTER": "none",
                 "OTEL_LOGS_EXPORTER": "none",
@@ -378,7 +393,7 @@ def _run_case(case: CaseSpec, *, model: str, keep_raw: bool) -> dict[str, object
         )
         fixture["raw_artifact_dir"] = "<RAW_DIR>" if keep_raw else None
         fixture["claude_returncode"] = completed.returncode
-        fixture_path = FIXTURE_ROOT / f"{case.name}.json"
+        fixture_path = fixture_root / f"{case.name}.json"
         fixture_path.parent.mkdir(parents=True, exist_ok=True)
         fixture_path.write_text(json.dumps(fixture, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -408,6 +423,7 @@ def main() -> int:
         help="System-message investigation case to run.",
     )
     parser.add_argument("--model", default=os.environ.get("CLAUDE_INVESTIGATION_MODEL", DEFAULT_MODEL))
+    parser.add_argument("--output-dir", type=Path, default=FIXTURE_ROOT)
     parser.add_argument(
         "--discard-raw",
         action="store_true",
@@ -425,7 +441,13 @@ def main() -> int:
         raise SystemExit("Ollama is not reachable at http://localhost:11434")
 
     selected = CASES.values() if args.case == "all" else [CASES[args.case]]
-    summaries = [_run_case(case, model=args.model, keep_raw=not args.discard_raw) for case in selected]
+    summaries = [
+        _run_case(
+            case, model=args.model, keep_raw=not args.discard_raw,
+            fixture_root=args.output_dir,
+        )
+        for case in selected
+    ]
     print(json.dumps(summaries, indent=2, sort_keys=True))
     failed = [
         item

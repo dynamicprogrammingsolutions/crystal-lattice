@@ -19,19 +19,17 @@ export function loginProfileId(profile: BridgeLoginProfile): string {
   return `${profile.issuer}|${profile.clientId}`;
 }
 
-export function tokenMatchesBridgeProfile(
-  token: string, profile: BridgeLoginProfile, grantedScope?: string,
-): boolean {
+export function bridgeTokenClaims(token: string): {iss?: string; sub?: string; name?: string; preferred_username?: string; aud?: string | string[]; scope?: string} | null {
   try {
     const parts = token.split(".");
-    if (parts.length !== 3) return !profile.audience;
+    if (parts.length !== 3) return null;
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let bits = 0;
     let buffer = 0;
     let encoded = "";
     for (const character of parts[1]) {
       const value = alphabet.indexOf(character);
-      if (value < 0) return false;
+      if (value < 0) return null;
       buffer = (buffer << 6) | value;
       bits += 6;
       if (bits >= 8) {
@@ -40,9 +38,18 @@ export function tokenMatchesBridgeProfile(
         buffer &= (1 << bits) - 1;
       }
     }
-    const claims = JSON.parse(decodeURIComponent(encoded));
-    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    return JSON.parse(decodeURIComponent(encoded));
+  } catch { return null; }
+}
+
+export function tokenMatchesBridgeProfile(
+  token: string, profile: BridgeLoginProfile, grantedScope?: string,
+): boolean {
+  try {
+    const claims = bridgeTokenClaims(token);
+    if (!claims) return token.split(".").length !== 3 && !profile.audience;
     if (claims.iss !== profile.issuer) return false;
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (!profile.audience) return true;
     const scope = grantedScope ?? claims.scope;
     const scopes = new Set(typeof scope === "string" ? scope.split(/\s+/) : []);

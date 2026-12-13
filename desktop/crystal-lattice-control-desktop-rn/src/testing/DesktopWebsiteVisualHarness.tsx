@@ -377,6 +377,7 @@ function createContinuityBackend(): AgentBackend {
     deleteSessionOverride: async () => {},
     getSessionConfigSchema: async () => [],
     getSessionBaseConfig: async () => ({}),
+    getSessionEffectiveConfig: async () => ({}),
     listSessionSnapshots: async () => [],
     getSelectedSessionSnapshot: async () => null,
     listSessionNotifications: async () => [],

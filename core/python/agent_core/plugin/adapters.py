@@ -13,6 +13,7 @@ instead of performing their own hasattr checks or defaulting logic.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from typing import Any, AsyncIterator, Dict, Iterator, List, Optional, Tuple, cast
 
@@ -1531,7 +1532,9 @@ class ToolDefaultsAdapter(_BasePluginDefaults, ToolPlugin):
 
         fn = getattr(self.impl, "execute_tool", None)
         if callable(fn):
-            out = self._call_with_optional_kwargs(
+            # Synchronous tools must not occupy the application's shared async runtime.
+            out = await asyncio.to_thread(
+                self._call_with_optional_kwargs,
                 fn,
                 tool_name,
                 payload,

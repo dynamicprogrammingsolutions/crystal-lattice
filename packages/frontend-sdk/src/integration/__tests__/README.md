@@ -38,6 +38,18 @@ need keys in the shell or in the repository root `.env`, depending on the suite.
 Cloud orchestrator e2e tests intentionally let the Python backend application
 resolve provider keys through its normal dotenv path.
 
+`backend.claude-instructions.integration.test.ts` uses the shipped Claude mixins,
+a real Python backend, `FetchTransport`, and `RestAgentBackend` with local
+recording Anthropic/OpenRouter endpoints. It checks Sonnet/Opus/Haiku and
+non-Claude defaults, model changes, guidance/input overrides, real file reads,
+and bounded Bash output. Run `npm run integration:claude-instructions`; no
+provider credentials are required.
+
+`npm run integration:tool-schema-control` uses the same local recording
+endpoints to compare inspection with the advertised tools, including a
+provider-managed web tool. It covers session and request overrides, reset,
+model switches, settings resolution and non-mutating inspection.
+
 ## NPM Commands
 
 Prefer these package scripts for day-to-day use. Extra Vitest arguments are

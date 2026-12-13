@@ -1,11 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { StyleSheet, Text, TouchableOpacity } from "react-native";
 import Icon from "react-native-vector-icons/Feather";
 import { useTheme } from "../theme";
 import type { MobileBridgeAuthManager } from "./mobileBridgeAuth";
+import { useBridgeLoginAction } from "./useBridgeLoginAction";
 
 export function BridgeLoginAction({
-  manager, url, profileHint, onLogin, testID,
+  manager,
+  url,
+  profileHint,
+  onLogin,
+  testID,
 }: {
   manager: MobileBridgeAuthManager;
   url: string;
@@ -14,32 +19,24 @@ export function BridgeLoginAction({
   testID: string;
 }) {
   const theme = useTheme();
-  const [enabled, setEnabled] = useState(Boolean(profileHint?.includes("|")));
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    setEnabled(Boolean(profileHint?.includes("|")));
-    const timer = setTimeout(() => {
-      void manager.bridgeProfile(url).then(profile => {
-        if (active) setEnabled(profile !== null);
-      }).catch(() => {});
-    }, 300);
-    return () => { active = false; clearTimeout(timer); };
-  }, [manager, url, profileHint]);
-  if (!enabled) return null;
+  const login = useBridgeLoginAction({ manager, url, profileHint, onLogin });
+  if (!login.available) return null;
   return (
     <TouchableOpacity
-      testID={testID} accessibilityRole="button"
-      accessibilityLabel={`Log in to bridge ${url}`} disabled={busy}
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`Log in to bridge ${url}`}
+      disabled={login.busy}
       style={styles.button}
-      onPress={event => {
+      onPress={(event) => {
         event.stopPropagation();
-        setBusy(true);
-        void onLogin(url).finally(() => setBusy(false));
+        void login.run();
       }}
     >
       <Icon name="log-in" size={18} color={theme.primary} />
-      <Text style={{ color: theme.primary }}>{busy ? "Signing in…" : "Log in"}</Text>
+      <Text style={{ color: theme.primary }}>
+        {login.busy ? "Signing in…" : "Log in"}
+      </Text>
     </TouchableOpacity>
   );
 }

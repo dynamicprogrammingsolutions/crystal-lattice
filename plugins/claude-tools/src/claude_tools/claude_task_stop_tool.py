@@ -26,33 +26,14 @@ from agent_core.tool_result_payloads import (
 from agent_core.types import ToolPlugin
 from tool_compat_shared.background_processes import ensure_background_process_registry
 
+from .instructions import (
+    build_tool_schema,
+    default_tool_schema,
+    instruction_config_schema,
+)
 from .interop import claude_tool_interop_contribution
 
-
-TASK_STOP_SCHEMA: Dict[str, Any] = {
-    "name": "TaskStop",
-    "description": (
-        "\n- Stops a running background task by its ID\n"
-        "- Takes a task_id parameter identifying the task to stop\n"
-        "- Returns a success or failure status\n"
-        "- Use this tool when you need to terminate a long-running task\n"
-    ),
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-            "task_id": {
-                "description": "The ID of the background task to stop",
-                "type": "string",
-            },
-            "shell_id": {
-                "description": "Deprecated: use task_id instead",
-                "type": "string",
-            },
-        },
-        "additionalProperties": False,
-    },
-}
+TASK_STOP_SCHEMA = default_tool_schema("TaskStop")
 
 
 def _runtime_state_root_from_context(
@@ -93,6 +74,9 @@ class ClaudeTaskStopTool(ToolPlugin):
     name = "claude_task_stop_tool"
     version = "0.1.0"
 
+    def get_config_schema(self) -> Dict[str, Any]:
+        return instruction_config_schema("TaskStop")
+
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
         working_directory = str(config.get("working_directory") or os.getcwd())
         return {
@@ -103,8 +87,10 @@ class ClaudeTaskStopTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        return [TASK_STOP_SCHEMA]
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        return [build_tool_schema("TaskStop", state.get("config", {}))]
 
     def can_handle_tool_call(
         self,
@@ -126,7 +112,11 @@ class ClaudeTaskStopTool(ToolPlugin):
         block = _tool_result_block(
             tool_use_id,
             content,
-            is_error=(False if include_is_error and success else True if include_is_error else None),
+            is_error=(
+                False
+                if include_is_error and success
+                else True if include_is_error else None
+            ),
         )
         return {
             "success": success,
@@ -204,7 +194,11 @@ class ClaudeTaskStopTool(ToolPlugin):
             )
 
         if record.status != "running":
-            status_text = "completed" if record.status in {"succeeded", "failed"} else record.status
+            status_text = (
+                "completed"
+                if record.status in {"succeeded", "failed"}
+                else record.status
+            )
             return self._result(
                 tool_use_id=tool_use_id,
                 content=(
@@ -234,7 +228,9 @@ class ClaudeTaskStopTool(ToolPlugin):
 
     def format_tool_result(self, result: Dict[str, Any], state: Dict[str, Any]) -> Any:
         content = result.get("anthropic_content")
-        if isinstance(content, list) and all(isinstance(item, dict) for item in content):
+        if isinstance(content, list) and all(
+            isinstance(item, dict) for item in content
+        ):
             return make_provider_native_tool_result(
                 format=FORMAT_ANTHROPIC_MESSAGES,
                 content=content,

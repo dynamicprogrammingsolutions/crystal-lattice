@@ -12,9 +12,11 @@ from agent_core.types import ProviderPlugin, ProviderRequestCancelled
 from agent_core.utils import get_logger
 
 try:
-    from anthropic import Anthropic
+    from anthropic import Anthropic, DefaultHttpxClient, omit
 except ImportError:
     Anthropic = None
+    DefaultHttpxClient = None
+    omit = None
 
 from .content_blocks import (
     object_to_dict,
@@ -31,7 +33,6 @@ from .context_management import (
 from .oauth_compat import (
     OAUTH_BETAS,
     OAUTH_SYSTEM_IDENTITY,
-    OAUTH_USER_AGENT,
     OAUTH_X_APP,
     is_unauthorized,
     require_usable_runtime_auth,
@@ -294,6 +295,7 @@ class AnthropicProvider(ProviderPlugin):
             "max_retries": {"type": "integer", "default": 2},
             "max_tokens": {"type": "integer", "default": 4096},
             "headers": {"type": "object", "required": False},
+            "user_agent": {"type": "string", "required": False},
             "betas": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -376,6 +378,13 @@ class AnthropicProvider(ProviderPlugin):
             model_ui,
             auth_mode_ui,
             {"type": "text", "key": "base_url", "label": "Base URL"},
+            {
+                "ui_type": "config",
+                "type": "text",
+                "key": "user_agent",
+                "label": "User agent",
+                "description": "Optional User-Agent header. Leave empty to omit it.",
+            },
         ]
 
     def get_tags(
@@ -424,6 +433,12 @@ class AnthropicProvider(ProviderPlugin):
         api_key = _effective_api_key(config)
         headers = config.get("headers")
         default_headers = dict(headers) if isinstance(headers, dict) else {}
+        user_agent = config.get(
+            "user_agent", _header_value(default_headers, "user-agent")
+        )
+        default_headers = _without_headers(default_headers, {"user-agent"})
+        if isinstance(user_agent, str) and user_agent:
+            default_headers["User-Agent"] = user_agent
         oauth = runtime_is_oauth(oauth_runtime)
         access_token = runtime_access_token(oauth_runtime) if oauth else ""
         if oauth:
@@ -431,7 +446,6 @@ class AnthropicProvider(ProviderPlugin):
                 default_headers,
                 {"authorization", "x-api-key", "anthropic-beta"},
             )
-            default_headers["user-agent"] = OAUTH_USER_AGENT
             default_headers["x-app"] = OAUTH_X_APP
         version = config.get("anthropic_version")
         if isinstance(version, str) and version:
@@ -447,10 +461,15 @@ class AnthropicProvider(ProviderPlugin):
                 max_retries=max(0, int(config.get("max_retries") or 0)),
                 default_headers=default_headers,
             )
-        if Anthropic is None:
+        if Anthropic is None or DefaultHttpxClient is None:
             raise RuntimeError(
                 "The Anthropic SDK is required unless provider_transport is requests"
             )
+        # Suppress both the SDK and its HTTP client's automatic user agents.
+        http_client = DefaultHttpxClient()
+        http_client.headers.pop("user-agent", None)
+        if "User-Agent" not in default_headers:
+            default_headers["User-Agent"] = omit
         return Anthropic(
             api_key=None if oauth else api_key or "missing",
             auth_token=access_token if oauth else None,
@@ -458,6 +477,7 @@ class AnthropicProvider(ProviderPlugin):
             timeout=float(config.get("timeout") or 300),
             max_retries=max(0, int(config.get("max_retries") or 0)),
             default_headers=default_headers,
+            http_client=http_client,
         )
 
     def get_models(self, config: dict[str, Any]) -> list[dict[str, Any]]:
@@ -621,7 +641,7 @@ class AnthropicProvider(ProviderPlugin):
             payload["system"] = system
         return list(native_messages), {
             **state,
-            "request": {"payload": payload},
+            "request": {"payload": payload, "messages": list(native_messages)},
             "accumulator": None,
             "anthropic_runtime": {
                 "raw_usage": {},
@@ -645,9 +665,10 @@ class AnthropicProvider(ProviderPlugin):
         rendered_messages = request.get("messages")
         if isinstance(rendered_messages, list):
             system = "\n\n".join(
-                _content_text(message.get("content"))
+                text
                 for message in rendered_messages
                 if isinstance(message, dict) and message.get("role") == "system"
+                if (text := _content_text(message.get("content")))
             )
             protected = {
                 "messages": _merge_consecutive_messages(
@@ -794,7 +815,13 @@ class AnthropicProvider(ProviderPlugin):
         supported_keys = _BETA_MESSAGE_KEYS if use_beta else _STANDARD_MESSAGE_KEYS
         explicit_extra_body = payload.get("extra_body")
         extra_body = (
-            dict(explicit_extra_body) if isinstance(explicit_extra_body, dict) else {}
+            {
+                key: value
+                for key, value in explicit_extra_body.items()
+                if key not in _RESERVED_REQUEST_OPTION_KEYS
+            }
+            if isinstance(explicit_extra_body, dict)
+            else {}
         )
         unknown_body: dict[str, Any] = {}
         kwargs: dict[str, Any] = {}

@@ -10,6 +10,7 @@ import os
 import re
 from pathlib import Path
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
@@ -181,8 +182,24 @@ class Fixture:
             "CMD-SHELL",
             f"wget -qO- http://127.0.0.1:{bridge_port}/health >/dev/null",
         ]
+        # The worker reconciles managed fields from its blueprint. Keep the
+        # disposable short-token setting in that same supported config source.
+        blueprints = self.directory / "blueprints"
+        shutil.copytree(PROFILE / "blueprints", blueprints)
+        blueprint = blueprints / "crystal-bridge.yaml"
+        text = blueprint.read_text()
+        assert "access_token_validity: minutes=10" in text
+        blueprint.write_text(
+            text.replace(
+                "access_token_validity: minutes=10",
+                "access_token_validity: seconds=30",
+                1,
+            )
+        )
         for service in ("authentik-server", "authentik-worker"):
             for mount in config["services"][service]["volumes"]:
+                if mount["type"] == "bind" and mount["target"] == "/blueprints/custom":
+                    mount["source"] = str(blueprints)
                 if mount["type"] == "bind" and mount["target"] in (
                     "/data",
                     "/templates",
@@ -224,13 +241,7 @@ class Fixture:
         provider = admin(
             "GET", "providers/oauth2/", params={"client_id": "crystal-bridge-public"}
         )["results"][0]
-        admin(
-            "PATCH",
-            f"providers/oauth2/{provider['pk']}/",
-            json={
-                "access_token_validity": "seconds=30",
-            },
-        )
+        assert provider["access_token_validity"] == "seconds=30"
         group = admin("GET", "core/groups/", params={"name": "bridge-users"})[
             "results"
         ][0]
@@ -425,23 +436,118 @@ class Fixture:
         self.assert_registered()
 
     def wait_for_sign_in_required(self):
-        eventually(
-            lambda: "[bridge] Bridge sign-in required"
-            in (self.directory / "server.log").read_text(),
-            timeout=65,
-        )
+        def sign_in_required():
+            response = requests.get(
+                self.state["baseUrl"] + "/application/notifications", timeout=5
+            )
+            response.raise_for_status()
+            return any(
+                item["key"] == "bridge_auth:server_login"
+                and item["title"] == "Bridge sign-in required"
+                for item in response.json()["notifications"]
+            )
 
-    def approve_desktop_login(self):
-        # Read the URL before authorizing. No status call may drive completion.
-        pending = self.status()
-        assert pending["state"] == "pending" and not pending["requires_user_code"]
-        browser = authentik_browser()
-        account = json.loads((self.directory / "accounts/owner-login.json").read_text())
-        browser.approve_device(
-            self.state["authUrl"], pending["verification_url"], None, **account
+        eventually(sign_in_required, timeout=65)
+
+    def lose_server_grant(self):
+        from datetime import datetime, timedelta, timezone
+
+        credential = self.credential()
+        discovery = requests.get(
+            self.state["issuer"] + ".well-known/openid-configuration", timeout=10
+        ).json()
+        requests.post(
+            discovery["revocation_endpoint"],
+            data={
+                "client_id": credential["client_id"],
+                "token": credential["refresh_token"],
+                "token_type_hint": "refresh_token",
+            },
+            timeout=10,
+        ).raise_for_status()
+        credential["expires_at"] = (
+            datetime.now(timezone.utc) - timedelta(seconds=1)
+        ).isoformat()
+        save(Path(self.state["credential"]), credential)
+        eventually(lambda: self.status()["state"] == "expired", timeout=45)
+        self.wait_for_sign_in_required()
+
+    def revoke_mobile_grants(self):
+        values = dict(
+            line.split("=", 1)
+            for line in (self.directory / "runtime.env").read_text().splitlines()
+            if "=" in line
         )
-        eventually(lambda: Path(self.state["credential"]).is_file(), timeout=25)
+        admin = requests.Session()
+        admin.verify = self.state.get("caBundle") or True
+        admin.headers["Authorization"] = "Bearer " + values["AUTHENTIK_BOOTSTRAP_TOKEN"]
+        base = self.state["authUrl"] + "/api/v3/"
+        owner = json.loads((self.directory / "accounts/owner-login.json").read_text())[
+            "username"
+        ]
+        response = admin.get(
+            base + "core/users/", params={"username": owner}, timeout=20
+        )
+        response.raise_for_status()
+        user = response.json()["results"][0]["pk"]
+        grants = []
+        page = 1
+        while True:
+            response = admin.get(
+                base + "oauth2/refresh_tokens/",
+                params={"user": user, "page_size": 100, "page": page},
+                timeout=20,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            grants.extend(
+                grant
+                for grant in payload["results"]
+                if grant.get("user", {}).get("pk") == user
+            )
+            if not payload.get("pagination", {}).get("next"):
+                break
+            page += 1
+        assert grants, "The fixture owner must have a refresh grant to revoke"
+        for grant in grants:
+            response = admin.delete(
+                base + f"oauth2/refresh_tokens/{grant['pk']}/", timeout=20
+            )
+            if response.status_code != 404:
+                response.raise_for_status()
+        # Restore the server using its normal CLI flow; the phone keeps its rejected grant.
+        with environment(
+            {
+                "BRIDGE_E2E_URL": self.state["bridgeUrl"],
+                "BUILTIN_PLUGINS": self.env["BUILTIN_PLUGINS"],
+                "PYTHONPATH": self.env["PYTHONPATH"],
+                "REQUESTS_CA_BUNDLE": self.state["caBundle"],
+                "AUTHENTIK_E2E_TRUSTED_SPKI": self.state["trustedSpki"],
+            }
+        ):
+            authentik_browser().terminal_login(
+                ROOT, self.directory, self.state["authUrl"], reuse_workspace=True
+            )
         self.assert_registered()
+
+    def check_login_policy(self):
+        from browser_login import check_login_policy
+
+        values = (
+            {
+                "REQUESTS_CA_BUNDLE": self.state["caBundle"],
+                "AUTHENTIK_E2E_TRUSTED_SPKI": self.state["trustedSpki"],
+            }
+            if self.state.get("caBundle")
+            else {}
+        )
+        with environment(values):
+            check_login_policy(self)
+
+    def check_browser_login(self):
+        from browser_login import check_browser_login
+
+        check_browser_login(self)
 
     def check_recovery(self):
         from recovery import check_recovery
@@ -502,8 +608,12 @@ def main():
             "status",
             "accesses",
             "check-recovery",
+            "check-browser-login",
+            "check-login-policy",
+            "lose-server-grant",
+            "revoke-mobile-grants",
             "wait-for-sign-in-required",
-            "approve-desktop-login",
+            "wait-for-registration",
             "check-outages",
             "stop",
         ),
@@ -518,6 +628,8 @@ def main():
         if args.action == "start":
             fixture.start(metered=args.metered)
             print("Fixture start completed.")
+        elif args.action == "wait-for-registration":
+            fixture.assert_registered()
         elif args.action in ("status", "accesses"):
             print(json.dumps(getattr(fixture, args.action)()))
         else:

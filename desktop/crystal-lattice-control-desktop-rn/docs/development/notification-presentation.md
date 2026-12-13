@@ -10,7 +10,8 @@ backend connection.
 
 Connection-level notifications and application/session-list action responses
 from open connections render in one normal-flow message/detail-area rail with
-connection labels. The active `ChatPane` contributes its session notifications
+connection labels. Home mounts the connection rail above its scrollable session
+collections, including when both collections are empty. The active `ChatPane` contributes its session notifications
 and session/message action responses at the same visual location.
 
 Desktop notification modal requests use inline fallback. Direct action

@@ -42,12 +42,8 @@ _lines = [
 ]
 if _model_line:
     _lines.append(_model_line)
-_lines.extend(
-    [
-        " - The most recent Claude model family is Claude 4.X. Model IDs - Opus 4.7: 'claude-opus-4-7', Sonnet 4.6: 'claude-sonnet-4-6', Haiku 4.5: 'claude-haiku-4-5-20251001'. When building AI applications, default to the latest and most capable Claude models.",
-        " - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).",
-        " - Fast mode for Claude Code uses Claude Opus 4.6 with faster output and can be toggled with /fast.",
-    ]
-)
+_catalog = CONFIG.get("model_catalog_instructions", "")
+if isinstance(_catalog, str) and _catalog.strip():
+    _lines.append(_catalog.strip())
 
 SYSTEM_MESSAGE_VALUE = "\n".join(_lines)

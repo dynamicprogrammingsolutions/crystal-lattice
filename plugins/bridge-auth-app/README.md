@@ -16,12 +16,23 @@ Current implementation:
 - refresh and logout
 - application-level login/status/logout actions for desktop delegation
 
-When Desktop starts **Log in to bridge**, open the verification link and
-approve it in the browser. The server polls Authentik until the attempt
-finishes or expires and saves the login even if the Desktop dialog is closed.
-**Copy code** appears only when the provider requires manual code entry.
-After **Bridge reconnected** appears in the server terminal, the saved login
-is available on restart.
+On Desktop, connect directly to the running server and choose **Log in to
+bridge** in the Sessions header or the **Bridge sign-in required** banner.
+Desktop opens the system browser and receives the redirect on the Mac. Leave
+the login status window open until sign-in finishes. The server exchanges the
+code, saves the credential and reconnects. Closing the status window cancels
+that attempt. Terminal login uses device authorization and continues to offer a
+code when the provider requires manual entry.
+
+
+Your first login and the first login after **Log out** or **Switch account** ask
+for your account again, even if Authentik is open in the browser. After ordinary
+credential expiry, the server first tries to refresh the saved login. If another
+browser sign-in is needed, it can reuse the same account's browser session.
+Every interactive login stops in Authentik at **Sign in as <account name>?**,
+even when signing in again as the same user. Select **Continue** to authorize
+the login. Closing or canceling the browser before approval leaves the previous
+server account context in place. Routine background refresh does not open this page.
 
 The saved login remains usable across access-token expiry while the identity
 provider permits refresh. Both the token provider and **Bridge login status**
@@ -43,8 +54,8 @@ For a private HTTPS issuer, set `REQUESTS_CA_BUNDLE` in the server process to a
 trusted PEM CA bundle. Verification remains enabled. This affects provider
 HTTP requests, not trust settings on the phone.
 
-Browser/PKCE application-level login, mobile-owned credentials, Authentik
-deployment, and hosted provider acceptance remain part of Task 175 follow-up.
+Desktop uses browser/PKCE application login. The mobile app owns its separate
+account credential. Hosted Apple/Google acceptance remains in Task 175.
 
 The plugin is host-specific and imports the process-local token-provider
 registry from `crystal-lattice-cli`. Install the terminal application before

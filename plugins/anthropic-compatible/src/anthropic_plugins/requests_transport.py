@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any, Iterator, Mapping
 
 import requests
+from urllib3.util import SKIP_HEADER
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ class _MessagesResource:
             return self._client._request_stream(
                 "POST",
                 "/v1/messages",
-                payload=payload,
+                payload={**payload, "stream": True},
                 headers=headers,
                 timeout=timeout,
             )
@@ -176,6 +177,8 @@ class RequestsAnthropicClient:
         return {
             "Accept": "application/json",
             "Content-Type": "application/json",
+            # urllib3 otherwise adds its own user agent even if requests omits it.
+            "User-Agent": SKIP_HEADER,
             **auth_headers,
             "anthropic-version": "2023-06-01",
             **self.default_headers,

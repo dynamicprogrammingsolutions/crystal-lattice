@@ -635,10 +635,11 @@ not a callable backend procedure:
 ```
 
 The host must resolve `plugin`, `element_id`, and `ui_type` against the current
-owning UI context before invoking it. The initial supported target is
-`session_browser_auth`: mobile and desktop pass the exact normalized element
-to their existing browser-auth controller so the localhost receiver binds
-before the provider start action. A missing, disabled, ambiguous,
+owning UI context before invoking it. Mobile and Desktop resolve
+`session_browser_auth` against the originating chat session. Desktop also
+resolves `application_browser_auth` against the originating server connection,
+including when its session list is empty. Both targets prepare the native
+localhost receiver before starting authorization. A missing, disabled, ambiguous,
 wrong-context, wrong-type, or unsupported target is unavailable. It must never
 fall back to invoking the element's underlying action directly.
 

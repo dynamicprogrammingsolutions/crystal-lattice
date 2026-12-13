@@ -54,6 +54,7 @@ function makeBackend(listMessages: jest.Mock): AgentBackend {
     getSessionOverrides: async () => ({}),
     getSessionConfigSchema: async () => [],
     getSessionBaseConfig: async () => ({}),
+    getSessionEffectiveConfig: async () => ({}),
     listApplicationActions: async () => [],
     listApplicationUiSchema: async () => [],
     getLatestEventId: async () => null,

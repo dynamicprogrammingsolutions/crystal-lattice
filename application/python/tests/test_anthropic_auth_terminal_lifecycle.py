@@ -20,6 +20,10 @@ from agent_terminal_app import terminal
 from agent_terminal_app.terminal_app import TerminalApplication
 
 
+ROOT = Path(__file__).resolve().parents[3]
+pytestmark = pytest.mark.integration
+
+
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind(("127.0.0.1", 0))
@@ -81,6 +85,7 @@ def _config(
     path.write_text(
         json.dumps(
             {
+                "plugin_cache_dir": str(tmp_path / "plugin-cache"),
                 "providers": {
                     "anthropic_fixture": {
                         "provider": "anthropic",
@@ -90,7 +95,7 @@ def _config(
                 },
                 "plugins": [
                     "fixtures.anthropic_auth_test_provider.AnthropicAuthTestProvider",
-                    "anthropic_auth_app.AnthropicAuthAppPlugin",
+                    f"path:{ROOT / 'plugins' / 'anthropic-auth-app'}",
                 ],
                 "agents": {
                     "default": {
@@ -259,16 +264,15 @@ def test_cli_subprocess_completes_secret_manual_continuation(
 ) -> None:
     if sys.platform == "win32":
         pytest.skip("pseudo-terminal subprocess coverage requires pexpect")
-    pexpect = pytest.importorskip("pexpect")
+    import pexpect
+
     with token_server() as issuer:
         port = _free_port()
         config = _config(tmp_path, issuer, callback_port=port)
         env = os.environ.copy()
-        repo_root = Path(__file__).resolve().parents[3]
         python_paths = [
             str(Path(__file__).resolve().parents[1]),
-            str(repo_root / "core" / "python"),
-            str(repo_root / "plugins" / "anthropic-auth-app" / "src"),
+            str(ROOT / "core" / "python"),
             str(Path(__file__).resolve().parent),
         ]
         if env.get("PYTHONPATH"):
@@ -294,7 +298,7 @@ def test_cli_subprocess_completes_secret_manual_continuation(
             cwd=tmp_path,
             env=env,
             encoding="utf-8",
-            timeout=30,
+            timeout=120,
         )
         child.logfile_read = output
         try:

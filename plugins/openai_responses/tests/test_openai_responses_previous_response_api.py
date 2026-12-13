@@ -85,7 +85,7 @@ def test_api_key_continuation_sends_previous_response_id_with_trailing_items(
         extensions=[OpenAIResponsesPreviousResponseExtension],
     )
     config = {
-        "model": "gpt-5-mini",
+        "model": os.getenv("OPENAI_RESPONSES_API_MODEL", "gpt-6.2-sol"),
         "api_key": ensure_openai_api_key,
         "base_url": os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
         "timeout": 120,

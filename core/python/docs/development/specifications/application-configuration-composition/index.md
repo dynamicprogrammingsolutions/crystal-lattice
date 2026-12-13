@@ -17,6 +17,9 @@ It covers:
 It does not define provider wire protocols, provider model capabilities,
 plugin-specific request options, or arbitrary configuration expressions.
 
+Request-time expressions and explicit templates have a separate
+[runtime-value contract](../configuration-runtime-values.md).
+
 Specification documents:
 
 - [Product specification](product-spec.md)

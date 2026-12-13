@@ -7,10 +7,12 @@ import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from anthropic_plugins.provider import AnthropicProvider
 from anthropic_plugins.requests_transport import (
     RequestsAnthropicClient,
     RequestsTransportError,
@@ -193,7 +195,7 @@ def test_requests_transport_uses_mutually_exclusive_oauth_bearer() -> None:
         base_url="https://api.test",
         timeout=30,
         default_headers={
-            "user-agent": "claude-cli/2.1.251",
+            "user-agent": "custom-client/1.0",
             "x-app": "cli",
         },
         session=session,
@@ -204,7 +206,7 @@ def test_requests_transport_uses_mutually_exclusive_oauth_bearer() -> None:
     headers = session.requests[0]["headers"]
     assert headers["Authorization"] == "Bearer oauth-token"
     assert "x-api-key" not in headers
-    assert headers["user-agent"] == "claude-cli/2.1.251"
+    assert headers["user-agent"] == "custom-client/1.0"
     assert headers["x-app"] == "cli"
 
 
@@ -243,6 +245,20 @@ class _OAuthHTTPHandler(BaseHTTPRequestHandler):
                 "payload": payload,
             }
         )
+        if payload.get("stream"):
+            body = (
+                'event: message_start\ndata: {"type":"message_start",'
+                '"message":{"id":"msg_local","type":"message","role":"assistant",'
+                '"model":"claude-local","content":[],"usage":'
+                '{"input_tokens":1,"output_tokens":0}}}\n\n'
+                'event: message_stop\ndata: {"type":"message_stop"}\n\n'
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self._respond(
             {
                 "id": "msg_local",
@@ -273,7 +289,7 @@ def test_oauth_requests_transport_crosses_local_http_boundary() -> None:
         base_url=f"http://127.0.0.1:{server.server_port}",
         timeout=5,
         default_headers={
-            "user-agent": "claude-cli/2.1.251",
+            "user-agent": "custom-client/1.0",
             "x-app": "cli",
         },
     )
@@ -300,6 +316,95 @@ def test_oauth_requests_transport_crosses_local_http_boundary() -> None:
     assert _OAuthHTTPHandler.requests[1]["headers"]["anthropic-beta"] == (
         "claude-code-20250219,oauth-2025-04-20"
     )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("transport", ["sdk", "requests"])
+@pytest.mark.parametrize("auth_mode", ["api", "oauth"])
+@pytest.mark.parametrize(
+    ("config", "expected_user_agent"),
+    [
+        ({}, None),
+        ({"user_agent": ""}, None),
+        (
+            {"user_agent": "", "headers": {"User-Agent": "header-client/1.0"}},
+            None,
+        ),
+        ({"user_agent": "custom-client/1.0"}, "custom-client/1.0"),
+        ({"headers": {"User-Agent": "header-client/1.0"}}, "header-client/1.0"),
+        ({"headers": {"user-agent": "header-client/1.0"}}, "header-client/1.0"),
+        (
+            {
+                "user_agent": "custom-client/1.0",
+                "headers": {"User-Agent": "header-client/1.0"},
+            },
+            "custom-client/1.0",
+        ),
+    ],
+)
+def test_provider_user_agent_on_actual_http_requests(
+    transport: str,
+    auth_mode: str,
+    config: dict[str, Any],
+    expected_user_agent: str | None,
+) -> None:
+    _OAuthHTTPHandler.requests = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _OAuthHTTPHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    runtime = (
+        SimpleNamespace(effective_mode="oauth", access_token="oauth-local-token")
+        if auth_mode == "oauth"
+        else None
+    )
+    client = AnthropicProvider()._client(
+        {
+            **config,
+            "provider_transport": transport,
+            "api_key": "local-api-key",
+            "base_url": f"http://127.0.0.1:{server.server_port}",
+            "timeout": 5,
+            "max_retries": 0,
+        },
+        runtime,
+    )
+    try:
+        client.models.list()
+        client.messages.create(
+            model="claude-local",
+            max_tokens=8,
+            messages=[{"role": "user", "content": "hello"}],
+            stream=False,
+        )
+        stream = client.messages.create(
+            model="claude-local",
+            max_tokens=8,
+            messages=[{"role": "user", "content": "hello"}],
+            stream=True,
+        )
+        try:
+            assert len(list(stream)) == 2
+        finally:
+            stream.close()
+    finally:
+        client.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+    assert len(_OAuthHTTPHandler.requests) == 3
+    for request in _OAuthHTTPHandler.requests:
+        headers = {key.lower(): value for key, value in request["headers"].items()}
+        assert headers.get("user-agent") == expected_user_agent
+        if expected_user_agent is None:
+            assert "user-agent" not in headers
+        if auth_mode == "oauth":
+            assert headers["authorization"] == "Bearer oauth-local-token"
+            assert headers["x-app"] == "cli"
+            assert "x-api-key" not in headers
+        else:
+            assert headers["x-api-key"] == "local-api-key"
+            assert "x-app" not in headers
 
 
 def test_provider_requests_transport_imports_without_anthropic_sdk() -> None:

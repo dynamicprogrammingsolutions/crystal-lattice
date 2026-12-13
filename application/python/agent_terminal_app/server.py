@@ -35,7 +35,7 @@ from agent_app.application_future import (
     ReadonlySessionViewError,
     SessionConflictError,
 )
-from agent_app.config import resolve_request_config
+from agent_app.config_runtime import ConfigEvaluationError
 from agent_app.notifications import (
     NotificationOperationSupersededError,
     NotificationRevisionConflictError,
@@ -360,6 +360,11 @@ async def _on_startup() -> None:
     else:
         client = None
     if client is not None:
+        from .bridge_login_notification import publish_bridge_login_state
+
+        client.on_login_state = lambda status: publish_bridge_login_state(
+            get_agent_app(), status
+        )
         _bridge_client = client
         # Run the bridge client in the background for the lifetime of the
         # FastAPI application.
@@ -862,10 +867,7 @@ def _list_plugins_for_session(
         else:
             enabled_ids = {p for p in default_ids if isinstance(p, str)}
             source = "agent"
-
-    overrides_val = metadata.get("overrides")
-    overrides: Dict[str, Any] = overrides_val if isinstance(overrides_val, dict) else {}
-    config = resolve_request_config(base_config, overrides)
+    config = app_instance.resolve_effective_config(base_config, session)
 
     try:
         active_by_kind = core.get_plugins_for_config(config)
@@ -941,11 +943,7 @@ def get_session_ui_schema(
             raise KeyError(f"Session {session_id!r} not found")
 
         core, base_config, session = ctx
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = resolve_request_config(base_config, overrides)
+        effective_config = app_instance.resolve_effective_config(base_config, session)
 
         try:
             ui_schema = core.get_ui_schema(config=effective_config)
@@ -1025,12 +1023,34 @@ def get_session_base_config(
     """
 
     try:
-        ctx = app_instance.load_session(session_id)
-        if ctx is None:
-            raise KeyError(f"Session {session_id!r} not found")
+        cfg, _session = app_instance.session_config_inputs(session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-        _core, base_config, _session = ctx
-        cfg = base_config if isinstance(base_config, dict) else {}
+    return {"config": cfg}
+
+
+@app.get("/sessions/{session_id}/config/effective")
+def get_session_effective_config(
+    session_id: str,
+    app_instance: AgentApplication = Depends(get_agent_app),
+) -> Dict[str, Any]:
+    """Return the effective configuration for the session right now.
+
+    This is exactly what a request sent now would resolve: the base config
+    with the session's current overrides as the selector, matching
+    ``$variants`` rules applied, selected runtime values evaluated and
+    explicit data overrides applied last.
+    ``GET /sessions/{session_id}/config/base`` keeps returning the unresolved
+    base config; settings UIs use this endpoint to display resolved values
+    and their provenance (agent config vs. variant rule vs. override).
+    """
+
+    try:
+        base_config, session = app_instance.session_config_inputs(session_id)
+        cfg = _effective_session_config(app_instance, base_config, session)
+    except ConfigEvaluationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -1395,55 +1415,6 @@ def patch_server_settings(
     return response
 
 
-@app.get("/sessions/{session_id}/config/schema")
-def get_session_config_schema(
-    session_id: str,
-    app_instance: AgentApplication = Depends(get_agent_app),
-) -> Dict[str, Any]:
-    """Return flattened config schema entries for this session's agent.
-
-    The schema entries are derived from ``core.get_config_schema()`` and
-    correspond to the same data used by the terminal application's
-    ``/help config`` output.
-    """
-
-    try:
-        ctx = app_instance.load_session(session_id)
-        if ctx is None:
-            raise KeyError(f"Session {session_id!r} not found")
-        core, _base_config, _session = ctx
-        schema = core.get_config_schema()
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except Exception:  # pragma: no cover - defensive
-        schema = []
-
-    return {"schema": schema}
-
-
-@app.get("/sessions/{session_id}/config/base")
-def get_session_base_config(
-    session_id: str,
-    app_instance: AgentApplication = Depends(get_agent_app),
-) -> Dict[str, Any]:
-    """Return the base agent configuration for this session.
-
-    The returned mapping corresponds to the configuration used for this
-    session's agent before applying any per-session overrides.
-    """
-
-    try:
-        ctx = app_instance.load_session(session_id)
-        if ctx is None:
-            raise KeyError(f"Session {session_id!r} not found")
-        _core, base_config, _session = ctx
-        cfg = base_config if isinstance(base_config, dict) else {}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    return {"config": cfg}
-
-
 @app.delete("/sessions/{session_id}/overrides/{key}")
 def delete_session_override(
     session_id: str,
@@ -1553,12 +1524,7 @@ def update_message(
             except IndexError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-            metadata = session.metadata if isinstance(session.metadata, dict) else {}
-            overrides_val = metadata.get("overrides")
-            overrides: Dict[str, Any] = (
-                overrides_val if isinstance(overrides_val, dict) else {}
-            )
-            config = resolve_request_config(base_config, overrides)
+            config = app_instance.resolve_effective_config(base_config, session)
 
             new_session = core.modify_message(
                 session,
@@ -1885,12 +1851,7 @@ def delete_messages(
                 )
 
             # Perform the deletion via the core, mirroring TerminalApplication.delete_messages.
-            metadata = session.metadata if isinstance(session.metadata, dict) else {}
-            overrides_val = metadata.get("overrides")
-            overrides: Dict[str, Any] = (
-                overrides_val if isinstance(overrides_val, dict) else {}
-            )
-            config = resolve_request_config(base_config, overrides)
+            config = app_instance.resolve_effective_config(base_config, session)
 
             new_session = core.slice_session(
                 session, config, remove_indices=delete_indices

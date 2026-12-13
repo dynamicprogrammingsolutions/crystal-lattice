@@ -1,5 +1,29 @@
 # Browser authentication
 
+## Sign a server into the bridge
+
+Connect directly to the server and choose **Log in to bridge** in the Sessions
+header or in its **Bridge sign-in required** banner. The header button is pinned
+by default. If you have customized the header, you can find it in **Sessions
+actions**. This works before creating your first chat session.
+
+Complete sign-in in the Mac's default browser and leave the Desktop status
+window open until it reports completion. Desktop forwards the callback to the
+server you selected. That server saves the credential and reconnects to the
+bridge. Closing the status window during sign-in cancels the attempt.
+
+
+Your first login and the first login after **Log out** or **Switch account** ask
+for your account again, even if Authentik is open in the browser. After ordinary
+credential expiry, the app first tries to refresh the saved login. If another
+browser sign-in is needed, it can reuse the same account's browser session.
+Every interactive login stops in Authentik at **Sign in as <account name>?**,
+even when signing in again as the same user. Select **Continue** to authorize
+the login. Closing or canceling the browser before approval leaves the previous
+account context in place. Routine background refresh does not open this page.
+
+## Sign in to a session provider
+
 An applicable session can contribute a provider-owned browser login action to
 the ordinary **Session actions** menu. On macOS, selecting that action:
 

@@ -25,37 +25,14 @@ from agent_core.tool_result_payloads import (
 from agent_core.types import ToolPlugin
 from tool_compat_shared.search_engine import glob_search
 
+from .instructions import (
+    build_tool_schema,
+    default_tool_schema,
+    instruction_config_schema,
+)
 from .interop import claude_tool_interop_contribution
 
-
-GLOB_DESCRIPTION = (
-    "- Fast file pattern matching tool that works with any codebase size\n"
-    '- Supports glob patterns like "**/*.js" or "src/**/*.ts"\n'
-    "- Returns matching file paths sorted by modification time\n"
-    "- Use this tool when you need to find files by name patterns\n"
-    "- When you are doing an open ended search that may require multiple rounds of globbing and grepping, use the Agent tool instead"
-)
-
-GLOB_SCHEMA: Dict[str, Any] = {
-    "name": "Glob",
-    "description": GLOB_DESCRIPTION,
-    "input_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": False,
-        "properties": {
-            "path": {
-                "description": 'The directory to search in. If not specified, the current working directory will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter "undefined" or "null" - simply omit it for the default behavior. Must be a valid directory path if provided.',
-                "type": "string",
-            },
-            "pattern": {
-                "description": "The glob pattern to match files against",
-                "type": "string",
-            },
-        },
-        "required": ["pattern"],
-        "type": "object",
-    },
-}
+GLOB_SCHEMA = default_tool_schema("Glob")
 
 MAX_RESULTS = 100
 TRUNCATION_MESSAGE = (
@@ -114,6 +91,9 @@ class ClaudeGlobTool(ToolPlugin):
     name = "claude_glob_tool"
     version = "0.1.0"
 
+    def get_config_schema(self) -> Dict[str, Any]:
+        return instruction_config_schema("Glob")
+
     def init(self, config: Dict[str, Any]) -> Dict[str, Any]:
         working_directory = str(config.get("working_directory") or os.getcwd())
         return {
@@ -127,8 +107,10 @@ class ClaudeGlobTool(ToolPlugin):
     def get_tool_interop_contribution(self, state: Dict[str, Any]):
         return claude_tool_interop_contribution()
 
-    def get_tool_schemas(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        return [GLOB_SCHEMA]
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        return [build_tool_schema("Glob", state.get("config", {}))]
 
     def can_handle_tool_call(
         self,
@@ -192,7 +174,9 @@ class ClaudeGlobTool(ToolPlugin):
         raw_path = payload.get("path")
         if isinstance(raw_path, str) and raw_path.strip():
             try:
-                search_root = _resolve_path(raw_path, working_directory=working_directory)
+                search_root = _resolve_path(
+                    raw_path, working_directory=working_directory
+                )
             except Exception as exc:
                 return self._error(
                     tool_use_id,

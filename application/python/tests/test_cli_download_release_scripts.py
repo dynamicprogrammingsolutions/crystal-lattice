@@ -779,8 +779,12 @@ def test_release_script_install_line_avoids_plugin_packages(tmp_path: Path) -> N
     ]
     assert install_lines == [
         "DRY RUN: python -m pip install -e core/python\\[dev\\] "
-        "-e application/python"
+        "-e application/python\\[dev\\]"
     ]
+    assert (
+        "DRY RUN: pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py "
+        "-q -m integration" in result.stdout
+    )
 
 
 def test_release_workflows_install_only_core_and_application() -> None:
@@ -792,19 +796,23 @@ def test_release_workflows_install_only_core_and_application() -> None:
         assert "plugins/tool-compat-shared" not in workflow
         assert "plugins/mcp-shared" not in workflow
         assert "plugins/web-fetch-shared" not in workflow
-        assert "-e application/python" in workflow
+        assert '-e "application/python[dev]"' in workflow
+        assert (
+            "pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py "
+            "-q -m integration" in workflow
+        )
 
-    # The gate suites collect and pass without any plugin dependency, so
-    # the workflows must not install the openai SDK (or any plugin dep).
+    # Test setup installs no plugin package or SDK. Local auth integration
+    # resolves the real plugin and its dependencies through the normal loader.
     assert "openai" not in release_workflow
     assert (
-        'python -m pip install -e "core/python[dev]" -e application/python\n'
+        'python -m pip install -e "core/python[dev]" -e "application/python[dev]"\n'
         in release_workflow
     )
     assert (
         "python -m pip install \\\n"
         '            -e "core/python[dev]" \\\n'
-        "            -e application/python\n" in public_ci_workflow
+        '            -e "application/python[dev]"\n' in public_ci_workflow
     )
 
 

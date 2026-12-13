@@ -10,6 +10,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 
 from openai_responses_plugins.openai_responses_provider import OpenAIResponsesProvider
+from openai_responses_plugins.openai_responses_provider import (
+    _CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY,
+)
+from openai_responses_plugins.chatgpt_rate_limits import parse_rate_limit_event
 from openai_responses_plugins.openai_responses_runtime import (
     _SESSION_ID_NAMESPACE,
 )
@@ -869,3 +873,319 @@ def test_http_chatgpt_requests_carry_the_routing_ids_as_a_hint(
     )
     schema = provider.get_config_schema()
     assert schema["chatgpt_session_headers"]["default"] is True
+
+
+# --- rate limits on the socket -------------------------------------------------
+
+
+def _rate_limit_event() -> Dict[str, Any]:
+    """What the server sends instead of the x-codex-* headers."""
+    return {
+        "type": "codex.rate_limits",
+        "plan_type": "pro",
+        "rate_limits": {
+            "allowed": True,
+            "limit_reached": False,
+            "primary": {
+                "used_percent": 62,
+                "window_minutes": 10080,
+                "reset_after_seconds": 80551,
+                "reset_at": 1796888596,
+            },
+            "secondary": None,
+        },
+        "code_review_rate_limits": None,
+        "additional_rate_limits": None,
+        "credits": {"has_credits": False, "unlimited": False, "balance": "0"},
+        "promo": None,
+    }
+
+
+def test_websocket_rate_limits_come_from_the_codex_event(
+    server: FakeCodexWebSocketServer, tmp_path
+) -> None:
+    server.replies = [
+        {
+            "events": [
+                _rate_limit_event(),
+                *completed_events("ok", response_id="resp_0001"),
+            ]
+        }
+    ]
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    _, state, _ = _run(
+        provider,
+        _history("Turn 0"),
+        store=store,
+        chatgpt_credentials_path=str(tmp_path / "auth" / "chatgpt-auth.json"),
+        chatgpt_usage_journal_path=str(tmp_path / "usage.ndjson"),
+    )
+    saved = json.loads((tmp_path / "auth" / "chatgpt-rate-limits.json").read_text())
+    assert saved["source"] == "codex.rate_limits"
+    assert saved["plan_type"] == "pro"
+    [snapshot] = saved["snapshots"]
+    assert snapshot["limit_id"] == "codex"
+    assert snapshot["primary"] == {
+        "used_percent": 62,
+        "window_minutes": 10080,
+        "resets_at": 1796888596,
+        "reset_after_seconds": 80551,
+    }
+    assert snapshot["credits"] == {
+        "has_credits": False,
+        "unlimited": False,
+        "balance": "0",
+    }
+    shared = state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY]
+    assert shared["source"] == "codex.rate_limits"
+    assert shared["plan_type"] == "pro"
+    assert shared["snapshots"][0]["primary"]["used_percent"] == 62
+    records = [
+        json.loads(line)
+        for line in (tmp_path / "usage.ndjson").read_text().splitlines()
+        if line.strip()
+    ]
+    journal = next(r for r in records if r.get("type") == "rate_limit_snapshot")
+    assert journal["source"] == "codex.rate_limits"
+    assert journal["snapshots"][0]["primary"]["used_percent"] == 62
+    assert journal["plan_type"] == "pro"
+
+
+def test_rate_limit_event_parser_covers_every_limit() -> None:
+    snapshots = parse_rate_limit_event(
+        {
+            "type": "codex.rate_limits",
+            "rate_limits": {"primary": {"used_percent": 3}},
+            "code_review_rate_limits": {
+                "primary": {"used_percent": 40, "window_minutes": 60}
+            },
+            "additional_rate_limits": {"beta_tools": {"primary": {"used_percent": 9}}},
+            "credits": {"has_credits": True, "unlimited": True, "balance": " 12 "},
+        }
+    )
+    assert [s["limit_id"] for s in snapshots] == ["codex", "code_review", "beta_tools"]
+    assert snapshots[0]["credits"] == {
+        "has_credits": True,
+        "unlimited": True,
+        "balance": "12",
+    }
+    assert snapshots[1]["limit_name"] == "code_review"
+    assert snapshots[2]["primary"] == {"used_percent": 9}
+    assert parse_rate_limit_event({"type": "codex.rate_limits"}) == []
+
+
+# --- automatic compaction: never replay the server's compaction items ----------
+
+
+def _assistant_item(text: str, item_id: str) -> Dict[str, Any]:
+    return {
+        "type": "message",
+        "id": item_id,
+        "role": "assistant",
+        "status": "completed",
+        "content": [{"type": "output_text", "text": text, "annotations": []}],
+    }
+
+
+def _compaction_item(item_id: str) -> Dict[str, Any]:
+    return {"type": "compaction", "id": item_id, "encrypted_content": f"enc-{item_id}"}
+
+
+def test_websocket_continuation_does_not_replay_compaction_items(
+    server: FakeCodexWebSocketServer,
+) -> None:
+    server.replies = [
+        {
+            "events": completed_events(
+                "a1",
+                response_id="resp_0001",
+                output_items=[
+                    _compaction_item("cmp_1"),
+                    _assistant_item("a1", "msg_1"),
+                    _compaction_item("cmp_2"),
+                ],
+            )
+        },
+        None,
+    ]
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    finals, _, _ = _run(provider, _history("Turn 0"), store=store)
+    assert [item["type"] for item in finals] == ["compaction", "message", "compaction"]
+    history = [*_history("Turn 0"), *finals, _message("user", "Turn 1")]
+    _run(provider, history, store=store)
+    chained = server.frames[1]
+    assert chained["previous_response_id"] == "resp_0001"
+    # The trailing compaction item is the server's own output; only the new
+    # user message is input.
+    assert [item.get("type") for item in chained["input"]] == ["message"]
+    assert chained["input"][0]["content"][0]["text"] == "Turn 1"
+
+
+# --- the protocol precondition: history unchanged since the anchor response ----
+
+
+def _two_turn_history(provider: OpenAIResponsesProvider, store: _Store):
+    first, _, _ = _run(provider, _history("Turn 0"), store=store)
+    history = [*_history("Turn 0"), first[0], _message("user", "Turn 1")]
+    second, _, _ = _run(provider, history, store=store)
+    assert server_frames_last(store)["previous_response_id"] == "resp_0001"
+    return [
+        *_history("Turn 0"),
+        first[0],
+        _message("user", "Turn 1"),
+        second[0],
+        _message("user", "Turn 2"),
+    ]
+
+
+def server_frames_last(store: _Store) -> Dict[str, Any]:
+    return _server_of(store).frames[-1]
+
+
+def _edited(item: Dict[str, Any], text: str) -> Dict[str, Any]:
+    return {**item, "content": [{"type": "input_text", "text": text}]}
+
+
+def _mutate(history: List[Dict[str, Any]], mutation: str) -> List[Dict[str, Any]]:
+    if mutation == "modify_older_user_message":
+        return [_edited(history[1], "Turn 0 (edited)"), *history[2:]]
+    if mutation == "delete_prefix":
+        return history[2:]
+    if mutation == "delete_middle_turn":
+        return [*history[:2], *history[4:]]
+    if mutation == "manual_compaction_with_suffix":
+        # What a partial compaction commit leaves: retained items, the
+        # compaction item, then the untouched suffix with its old response id.
+        return [
+            history[0],
+            _edited(history[1], "Turn 0"),
+            _compaction_item("cmp_9"),
+            *history[4:],
+        ]
+    if mutation == "restore_other_content":
+        return [_edited(history[0], "Other instructions."), *history[1:]]
+    raise AssertionError(mutation)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "modify_older_user_message",
+        "delete_prefix",
+        "delete_middle_turn",
+        "manual_compaction_with_suffix",
+        "restore_other_content",
+    ],
+)
+def test_websocket_history_change_starts_a_new_chain_on_the_same_connection(
+    server: FakeCodexWebSocketServer, mutation: str
+) -> None:
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    history = _mutate(_two_turn_history(provider, store), mutation)
+    _, state, _ = _run(provider, history, store=store)
+    frame = server.frames[2]
+    assert "previous_response_id" not in frame
+    # The full, edited history goes out as a new chain on the pooled socket.
+    assert len(frame["input"]) == len(history)
+    assert server.connections == 1
+    event = state["request"]["transport_events"][0]
+    assert event["continuation"] is False
+    assert event["reused"] is True
+    # The new response records the digest of the edited history, so the
+    # session chains again from here.
+    assert event["input_items"] == len(history)
+
+
+@pytest.mark.parametrize(
+    "mutation", ["append_user_message", "metadata_only", "edit_last_user_message"]
+)
+def test_websocket_unchanged_prefix_keeps_chaining(
+    server: FakeCodexWebSocketServer, mutation: str
+) -> None:
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    history = _two_turn_history(provider, store)
+    if mutation == "append_user_message":
+        history = [*history, _message("user", "Turn 3")]
+    elif mutation == "metadata_only":
+        history[0] = {**history[0], "_metadata": {"touched": True}}
+        history[2] = {**history[2], "_metadata": {**history[2]["_metadata"], "x": 1}}
+    else:
+        history[-1] = _edited(history[-1], "Turn 2 (edited)")
+    _, state, _ = _run(provider, history, store=store)
+    frame = server.frames[2]
+    assert frame["previous_response_id"] == "resp_0002"
+    sent = [
+        item["content"][0]["text"]
+        for item in frame["input"]
+        if item.get("type") == "message"
+    ]
+    assert sent == (
+        ["Turn 2 (edited)"]
+        if mutation == "edit_last_user_message"
+        else ["Turn 2", "Turn 3"][: len(sent)]
+    )
+    assert state["request"]["transport_events"][0]["continuation"] is True
+
+
+def test_websocket_cancelled_stream_restarts_with_full_history_on_a_new_connection(
+    server: FakeCodexWebSocketServer,
+) -> None:
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    server.replies = [
+        {
+            "events": completed_events("slow", response_id="resp_0001"),
+            "delay_after_first": 0.3,
+        },
+        None,
+        None,
+    ]
+    state: Dict[str, Any] = {
+        "config": _config(server),
+        "_request_context": {"runtime_store": store},
+    }
+    native, state = provider.initialize_request(_history("Turn 0"), state)
+    stream = provider.stream_api(native, state, request_id="req-cancel")
+    assert next(stream)["type"] == "response.created"
+    assert provider.cancel_request("req-cancel") is True
+    with pytest.raises(Exception, match="cancel"):
+        list(stream)
+    time.sleep(0.1)
+    # The cancelled request dropped its socket: the server may still be
+    # generating on it, so it cannot be continued from.
+    assert store.values[POOL_STORE_KEY].size == 0
+    for restart_edit in (None, "Turn 0 (edited)"):
+        history = _history("Turn 0")
+        if restart_edit is not None:
+            history[-1] = _edited(history[-1], restart_edit)
+        _, state, _ = _run(provider, history, store=store)
+        frame = server.frames[-1]
+        assert "previous_response_id" not in frame
+        texts = [item["content"][0]["text"] for item in frame["input"]]
+        assert texts == ["You are precise.", restart_edit or "Turn 0"]
+        event = state["request"]["transport_events"][0]
+        assert event["continuation"] is False
+    # The first restart opened a new connection; the second one reused it for
+    # its own new chain (a cancelled response is never continued).
+    assert server.connections == 2
+
+
+def test_websocket_partial_output_without_digest_is_not_continued(
+    server: FakeCodexWebSocketServer,
+) -> None:
+    # A cancelled stream can leave a partial assistant item that carries the
+    # response id but no recorded digest; the next request must not chain.
+    provider = OpenAIResponsesProvider()
+    store = _store(server)
+    partial = {
+        **_assistant_item("partial ans", "msg_p"),
+        "_metadata": {"response_id": "resp_partial"},
+    }
+    history = [*_history("Turn 0"), partial, _message("user", "again")]
+    _, state, _ = _run(provider, history, store=store)
+    assert "previous_response_id" not in server.frames[0]
+    assert state["request"]["transport_events"][0]["continuation"] is False

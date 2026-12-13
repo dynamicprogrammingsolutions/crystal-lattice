@@ -79,6 +79,7 @@ test.each(['sessions', 'chat'])('%s host uses the existing native dialog coordin
     getSessionOverrides: async () => ({}),
     getSessionConfigSchema: async () => [],
     getSessionBaseConfig: async () => ({}),
+    getSessionEffectiveConfig: async () => ({}),
     listApplicationActions: async () => [
       { plugin: 'fixture', id: 'show', inputs: {} }, { plugin: 'fixture', id: 'save', inputs: {} },
     ],
