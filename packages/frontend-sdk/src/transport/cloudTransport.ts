@@ -5,6 +5,7 @@ import type {
   TransportTimeoutRule,
 } from './transport';
 import { resolveTransportTimeoutMs } from './transport';
+import { globalFetch } from './globalFetch';
 
 export interface CloudConnectionLink {
   orchestratorUrl: string;
@@ -93,7 +94,7 @@ export class CloudTransport implements Transport {
     this.connectionId = options.connectionId;
     this.instanceId = options.instanceId;
     this.token = options.token;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? globalFetch;
     this.defaultRequestTimeoutMs = options.defaultRequestTimeoutMs;
     this.timeoutRules = options.timeoutRules ?? [];
     this.timeoutMsByPathPrefix = options.timeoutMsByPathPrefix ?? [];

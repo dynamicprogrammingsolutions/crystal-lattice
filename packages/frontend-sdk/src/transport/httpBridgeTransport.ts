@@ -5,6 +5,7 @@ import type {
 } from './bridgeConnectionTransport';
 import type { HttpMethod, TransportTimeoutRule } from './transport';
 import { resolveTransportTimeoutMs } from './transport';
+import { globalFetch } from './globalFetch';
 import { normalizeBridgeAddress } from './bridgeAddress';
 
 function generateUuid(): string {
@@ -102,7 +103,7 @@ export class HttpBridgeTransport {
     this.bridgeHttpBaseUrl = (
       options.bridgeHttpBaseUrl ?? deriveBridgeHttpBaseUrl(options.bridgeUrl)
     ).replace(/\/$/, '');
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? globalFetch;
     this.clientId = options.clientId ?? generateUuid();
     this.serverId = options.serverId ?? null;
     this.pairingToken = options.pairingToken ?? null;

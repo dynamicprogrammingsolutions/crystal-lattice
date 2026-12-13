@@ -5,6 +5,7 @@ import type {
   TransportTimeoutRule,
 } from './transport';
 import { resolveTransportTimeoutMs } from './transport';
+import { globalFetch } from './globalFetch';
 
 export class FetchTransport implements Transport {
   private baseUrl: string;
@@ -25,7 +26,7 @@ export class FetchTransport implements Transport {
     timeoutMsByPathPrefix?: PathPrefixTimeoutRule[];
   }) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '');
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? globalFetch;
     this.defaultRequestTimeoutMs = options.defaultRequestTimeoutMs;
     this.debug = options.debug ?? false;
     this.logger = options.logger ?? ((msg: string, meta?: any) => console.log(msg, meta ?? ''));
