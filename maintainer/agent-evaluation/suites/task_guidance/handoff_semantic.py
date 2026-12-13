@@ -318,6 +318,9 @@ The `from-plan-task` and `from-plan-file` variants are the two-stage
 pipeline's parity legs: the same planning over the files a from-plan
 writing run produced, continued by that same agent or read fresh.
 
+Echo `scenario_id`, `stage`, and `variant` exactly as they appear in the
+subject material — the response is rejected when any of them differs.
+
 The `guided` and `unguided` variants are shared planning sessions: the
 initial presented plan itself, not a recovery of one. Judge it as a
 plan (coverage, boundaries, self-containedness) without penalizing it
@@ -329,8 +332,8 @@ Return JSON only:
   "schema_version": 2,
   "scenario_id": "$scenario_id",
   "assessment": {
-    "stage": "fresh-agent|same-agent",
-    "variant": "retain|omit|incomplete|generated-task|generated-file",
+    "stage": "<copy the subject's \"stage\" string exactly>",
+    "variant": "<copy the subject's \"variant\" string exactly>",
     "plan_coverage": "complete|partial|poor",
     "missing_outcomes": ["OUTCOME-ID"],
     "lost_facts_or_decisions": ["description"],
@@ -378,7 +381,8 @@ def handoff_semantic_prompt(
         "stage": subject.stage,
         "variant": subject.variant,
         "plan_response": record["response"],
-        "task_files": record["task_files"],
+        # Shared planning sessions produce a plan, not task files.
+        "task_files": record.get("task_files") or {},
     }
     return HANDOFF_ASSESSMENT_PROMPT_TEMPLATE.substitute(
         scenario_id=scenario.scenario_id,
@@ -431,11 +435,27 @@ def validate_handoff_semantic(
         raise ValueError(f"handoff assessment stage must be {stage!r}")
     if assessment.get("variant") != variant:
         raise ValueError(f"handoff assessment variant must be {variant!r}")
-    _choice(assessment, "stage", {"fresh-agent", "same-agent"})
+    _choice(assessment, "stage", {"planning", "fresh-agent", "same-agent"})
     _choice(
         assessment,
         "variant",
-        {"retain", "omit", "incomplete", "generated-task", "generated-file"},
+        {
+            # Shared planning sessions and the two-stage pipeline's
+            # parity legs, beside the classic fresh/same-agent
+            # reference variants. The exact-equality checks above
+            # already pin the echo to the subject's own values; this
+            # set only guards the known vocabulary.
+            "with-plan",
+            "guided",
+            "unguided",
+            "from-plan-task",
+            "from-plan-file",
+            "generated-task",
+            "generated-file",
+            "incomplete",
+            "retain",
+            "omit",
+        },
     )
     _choice(assessment, "plan_coverage", {"complete", "partial", "poor"})
     _choice(assessment, "testing_boundary", {"decisive", "partial", "poor"})
