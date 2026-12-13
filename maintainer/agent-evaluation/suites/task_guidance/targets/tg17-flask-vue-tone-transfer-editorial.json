@@ -45,9 +45,7 @@
   "open_questions": [],
   "editorial": {
     "deliverable_globs": [
-      "src/web/templates/**",
-      "**/*.html",
-      "**/*.vue"
+      "docs/copy/*.md"
     ],
     "detectors": [
       "conversational_markers",

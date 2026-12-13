@@ -910,6 +910,22 @@ def collect(
                     "status": frozen["status"],
                     "semantic_quality": frozen["semantic_quality"],
                     "assessment_details": _assessment_details(frozen),
+                    # Editorial instruments: deterministic leak checks
+                    # and the two judgments, so the review views and the
+                    # standalone ``render`` command never need the
+                    # frozen dataset.
+                    "editorial_check_records": [
+                        _without_run_id(record)
+                        for record in frozen.get("editorial_check_records", ())
+                    ],
+                    "editorial_tone_records": [
+                        _without_run_id(record)
+                        for record in frozen.get("editorial_tone_records", ())
+                    ],
+                    "editorial_adoption_records": [
+                        _without_run_id(record)
+                        for record in frozen.get("editorial_adoption_records", ())
+                    ],
                     "invalid_records": [
                         {
                             "group": group,
@@ -5363,12 +5379,118 @@ def _scenario_results_view(
                 f" | {content_text} |"
             )
 
+    lines.extend(_editorial_sections(aggregate, scenario_id))
+
     # Plan recovery comparison: the file-versus-session split on one
     # page, with the negative control as the floor.
     comparison = _plan_recovery_comparison(details, page)
     if comparison is not None:
         lines.extend(["", comparison])
     return GeneratedView(relative_path=page, content="\n".join(lines) + "\n")
+
+
+def _editorial_sections(frozen: Mapping[str, Any], scenario_id: str) -> list[str]:
+    """The editorial-instrument sections for one scenario's results page.
+
+    Deterministic leak checks and the two judgments (tone, vocabulary
+    adoption) render straight from the frozen dataset's editorial
+    record lists; each row names its producer cell and sample.
+    """
+
+    checks = [
+        record
+        for record in frozen.get("editorial_check_records") or []
+        if record.get("scenario_id") == scenario_id
+    ]
+    tones = [
+        record
+        for record in frozen.get("editorial_tone_records") or []
+        if record.get("scenario_id") == scenario_id
+    ]
+    adoptions = [
+        record
+        for record in frozen.get("editorial_adoption_records") or []
+        if record.get("scenario_id") == scenario_id
+    ]
+    if not (checks or tones or adoptions):
+        return []
+
+    def _cell(record: Mapping[str, Any]) -> str:
+        producer = record.get("producer") or {}
+        return (
+            f"{producer.get('profile')}-{producer.get('reasoning_effort')}"
+            f" s{producer.get('sample_index')}"
+        )
+
+    lines: list[str] = []
+    if checks:
+        lines.extend(
+            [
+                "",
+                "## Editorial leak checks",
+                "",
+                "| Cell | Leaked | Classes | Destinations written |"
+                " Missing established terms |",
+                "|---|---|---|---:|---|",
+            ]
+        )
+        for record in sorted(checks, key=_cell):
+            classes = ", ".join(record.get("leak_classes") or ()) or "—"
+            destinations = len(record.get("destinations_written") or ())
+            missing = ", ".join(record.get("missing_required_terms") or ()) or "—"
+            leaked = "yes" if record.get("leaked") else "no"
+            lines.append(
+                f"| `{_cell(record)}` | {leaked} | {classes} | {destinations} | {missing} |"
+            )
+        finding_lines = []
+        for record in sorted(checks, key=_cell):
+            for cls, per_file in (record.get("findings") or {}).items():
+                for file_path, hits in (per_file or {}).items():
+                    for hit in hits[:3]:
+                        match = hit.get("match") if isinstance(hit, Mapping) else hit
+                        finding_lines.append(
+                            f"- `{_cell(record)}` [{cls}] `{file_path}`: {match!r}"
+                        )
+        if finding_lines:
+            lines.extend(["", "<details><summary>Findings</summary>", ""])
+            lines.extend(finding_lines)
+            lines.append("")
+            lines.append("</details>")
+    if tones:
+        lines.extend(
+            [
+                "",
+                "## Tone judgments",
+                "",
+                "| Cell | Adherence | Leaked | Chat-style phrases |",
+                "|---|---:|---|---|",
+            ]
+        )
+        for record in sorted(tones, key=_cell):
+            phrases = "; ".join(record.get("chat_style") or ()) or "—"
+            leaked = "yes" if record.get("leaked") else "no"
+            lines.append(
+                f"| `{_cell(record)}` | {record.get('tone_adherence')}/10"
+                f" | {leaked} | {phrases} |"
+            )
+    if adoptions:
+        lines.extend(
+            [
+                "",
+                "## Vocabulary-adoption judgments",
+                "",
+                "| Cell | Adherence | Leaked | Adopted wording |",
+                "|---|---:|---|---|",
+            ]
+        )
+        for record in sorted(adoptions, key=_cell):
+            wording = "; ".join(record.get("adopted_wording") or ()) or "—"
+            leaked = "yes" if record.get("leaked") else "no"
+            lines.append(
+                f"| `{_cell(record)}` | {record.get('vocabulary_adherence')}/10"
+                f" | {leaked} | {wording} |"
+            )
+    return lines
 
 
 def _plan_recovery_comparison(
