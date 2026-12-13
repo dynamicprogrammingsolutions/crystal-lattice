@@ -1,0 +1,104 @@
+/*
+ * Crystal Lattice theme tokens.
+ *
+ * Every color role and typography step mirrors `referenceLightTheme` in
+ * `src/theme/theme.ts`. A unit test keeps this file and that object in sync;
+ * change both together.
+ */
+:root {
+  /* Color roles */
+  --cl-background: #f2f2f7;
+  --cl-background-alt: #ffffff;
+  --cl-surface: #ffffff;
+  --cl-surface-alt: #f2f2f7;
+  --cl-primary: #007aff;
+  --cl-primary-muted: rgba(0, 122, 255, 0.1);
+  --cl-border: #e5e5ea;
+  --cl-divider: #e5e5ea;
+  --cl-text: #000000;
+  --cl-text-secondary: #8e8e93;
+  --cl-text-muted: #8e8e93;
+  --cl-text-on-primary: #ffffff;
+  --cl-danger: #ff3b30;
+  --cl-danger-muted: rgba(255, 59, 48, 0.12);
+  --cl-success: #34c759;
+  --cl-success-muted: rgba(52, 199, 89, 0.12);
+  --cl-highlight: #ffcc00;
+  --cl-warning: #ff9500;
+  --cl-warning-muted: rgba(255, 149, 0, 0.12);
+  --cl-notification: #007aff;
+  --cl-notification-muted: rgba(0, 122, 255, 0.12);
+  --cl-message: #0a84ff;
+  --cl-bubble-user-bg: rgba(0, 122, 255, 0.12);
+  --cl-bubble-user-text: #000000;
+  --cl-bubble-system-border: #e5e5ea;
+  --cl-bubble-tool-bg: rgba(142, 142, 147, 0.08);
+  --cl-modal-backdrop: rgba(0, 0, 0, 0.3);
+  --cl-inline-code-bg: rgba(142, 142, 147, 0.16);
+  --cl-code-block-bg: #1c1c1e;
+  --cl-nav-bar-bg: #ffffff;
+  --cl-nav-bar-border: #e5e5ea;
+  --cl-nav-icon-active: #007aff;
+  --cl-nav-icon-inactive: #8e8e93;
+
+  /* Typography: font size and line height per step, in CSS pixels */
+  --cl-font-size-tiny: 11px;
+  --cl-line-height-tiny: 15px;
+  --cl-font-size-small: 12px;
+  --cl-line-height-small: 17px;
+  --cl-font-size-secondary: 13px;
+  --cl-line-height-secondary: 18px;
+  --cl-font-size-normal: 14px;
+  --cl-line-height-normal: 20px;
+  --cl-font-size-message: 15px;
+  --cl-line-height-message: 21px;
+  --cl-font-size-large: 16px;
+  --cl-line-height-large: 22px;
+  --cl-font-size-title: 18px;
+  --cl-line-height-title: 24px;
+  --cl-font-size-screen-title: 24px;
+  --cl-line-height-screen-title: 30px;
+  --cl-font-size-display: 28px;
+  --cl-line-height-display: 34px;
+  --cl-font-size-code: 14px;
+  --cl-line-height-code: 19px;
+
+  /*
+   * Component-library semantic variables, mapped onto Crystal Lattice roles
+   * so the default component styling follows the reference color roles.
+   */
+  --background: var(--cl-background);
+  --foreground: var(--cl-text);
+  --card: var(--cl-surface);
+  --card-foreground: var(--cl-text);
+  --popover: var(--cl-surface);
+  --popover-foreground: var(--cl-text);
+  --primary: var(--cl-primary);
+  --primary-foreground: var(--cl-text-on-primary);
+  --secondary: var(--cl-surface-alt);
+  --secondary-foreground: var(--cl-text);
+  --muted: var(--cl-surface-alt);
+  --muted-foreground: var(--cl-text-secondary);
+  --accent: var(--cl-primary-muted);
+  --accent-foreground: var(--cl-text);
+  --destructive: var(--cl-danger);
+  --border: var(--cl-border);
+  --input: var(--cl-border);
+  --ring: var(--cl-primary);
+  --radius: 0.625rem;
+  --sidebar: var(--cl-nav-bar-bg);
+  --sidebar-foreground: var(--cl-text);
+  --sidebar-primary: var(--cl-primary);
+  --sidebar-primary-foreground: var(--cl-text-on-primary);
+  --sidebar-accent: var(--cl-surface-alt);
+  --sidebar-accent-foreground: var(--cl-text);
+  --sidebar-border: var(--cl-nav-bar-border);
+  --sidebar-ring: var(--cl-primary);
+
+  /* Chart colors are unused by the UI today; kept so the utilities resolve. */
+  --chart-1: var(--cl-message);
+  --chart-2: var(--cl-primary);
+  --chart-3: var(--cl-text-secondary);
+  --chart-4: var(--cl-highlight);
+  --chart-5: var(--cl-warning);
+}

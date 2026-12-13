@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  loadConnections,
+  saveConnections,
+  type AgentBackend,
+  type ConnectionRecord,
+  type ManualConnectionRecord,
+} from '@crystal-lattice/frontend-sdk';
+
+import type { PlatformAdapters } from '../../platform/platformAdapters';
+
+/** The server address form defaults, matching the mobile application. */
+export const DEFAULT_HOST = 'localhost';
+export const DEFAULT_PORT = '8080';
+
+/** A server address as the connect form shows it: text, because it is what the user types. */
+export interface ConnectionAddress {
+  host: string;
+  port: string;
+}
+
+export function manualConnectionId(host: string, port: number): string {
+  return `manual-${host}:${port}`;
+}
+
+export function baseUrlFor(connection: { host: string; port: number }): string {
+  return `http://${connection.host}:${connection.port}`;
+}
+
+function isManualConnection(record: ConnectionRecord): record is ManualConnectionRecord {
+  return (
+    record.kind === 'manual' && typeof record.host === 'string' && typeof record.port === 'number'
+  );
+}
+
+function upsertConnection(
+  connections: readonly ManualConnectionRecord[],
+  connection: ManualConnectionRecord,
+): ManualConnectionRecord[] {
+  const others = connections.filter((entry) => entry.id !== connection.id);
+  return [connection, ...others];
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error && error.message
+    ? error.message
+    : 'Could not connect to the server.';
+}
+
+export interface UseConnectionResult {
+  /** True once saved connections have been read from storage. */
+  hydrated: boolean;
+  /** Saved direct connections, most recently used first. */
+  connections: readonly ManualConnectionRecord[];
+  activeConnection: ManualConnectionRecord | null;
+  /** The active backend, or null while disconnected. */
+  backend: AgentBackend | null;
+  connecting: boolean;
+  error: string | null;
+  /** Validates a server address and, on success, makes it the active connection. */
+  connectAddress: (host: string, port: number) => Promise<boolean>;
+  /** Validates a saved connection and, on success, makes it the active connection. */
+  connectSaved: (connection: ManualConnectionRecord) => Promise<boolean>;
+  disconnect: () => void;
+  removeConnection: (id: string) => Promise<void>;
+}
+
+/**
+ * Owns the active connection for the application.
+ *
+ * A new connection is validated before it replaces the current one, so a
+ * failed attempt leaves the user connected to the previous server, and a
+ * superseded attempt cannot take over. This follows the connection setup of
+ * the mobile application.
+ */
+export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
+  const [connections, setConnections] = useState<ManualConnectionRecord[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [backend, setBackend] = useState<AgentBackend | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const connectionsRef = useRef<readonly ManualConnectionRecord[]>(connections);
+  const attemptRef = useRef(0);
+
+  useEffect(() => {
+    connectionsRef.current = connections;
+  }, [connections]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadConnections(adapters.storage)
+      .then((records) => {
+        if (cancelled) {
+          return;
+        }
+        setConnections(records.filter(isManualConnection));
+      })
+      .catch(() => {
+        // Unreadable saved connections are treated as none; the user can connect again.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setHydrated(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adapters]);
+
+  const activate = useCallback(
+    async (candidate: ManualConnectionRecord): Promise<boolean> => {
+      const attempt = ++attemptRef.current;
+      setConnecting(true);
+      setError(null);
+
+      const nextBackend = adapters.createDirectBackend(baseUrlFor(candidate));
+      try {
+        await nextBackend.listAgents();
+      } catch (err) {
+        if (attempt === attemptRef.current) {
+          setConnecting(false);
+          setError(describeError(err));
+        }
+        return false;
+      }
+
+      if (attempt !== attemptRef.current) {
+        return false;
+      }
+
+      const activated: ManualConnectionRecord = { ...candidate, lastUsedAt: Date.now() };
+      const next = upsertConnection(connectionsRef.current, activated);
+      connectionsRef.current = next;
+      setConnections(next);
+      setActiveId(activated.id);
+      setBackend(nextBackend);
+      setConnecting(false);
+      saveConnections(adapters.storage, next).catch(() => {
+        // The connection works even when it could not be saved.
+      });
+      return true;
+    },
+    [adapters],
+  );
+
+  const connectAddress = useCallback(
+    async (host: string, port: number): Promise<boolean> => {
+      const trimmedHost = host.trim();
+      if (!trimmedHost || !Number.isInteger(port) || port <= 0 || port > 65535) {
+        setError('Enter a server host and a port between 1 and 65535.');
+        return false;
+      }
+      return activate({
+        id: manualConnectionId(trimmedHost, port),
+        kind: 'manual',
+        name: `${trimmedHost}:${port}`,
+        host: trimmedHost,
+        port,
+        lastUsedAt: Date.now(),
+      });
+    },
+    [activate],
+  );
+
+  const connectSaved = useCallback(
+    async (connection: ManualConnectionRecord): Promise<boolean> => activate(connection),
+    [activate],
+  );
+
+  const disconnect = useCallback(() => {
+    attemptRef.current += 1;
+    setActiveId(null);
+    setBackend(null);
+    setConnecting(false);
+    setError(null);
+  }, []);
+
+  const removeConnection = useCallback(
+    async (id: string): Promise<void> => {
+      const next = connectionsRef.current.filter((entry) => entry.id !== id);
+      connectionsRef.current = next;
+      setConnections(next);
+      if (id === activeId) {
+        disconnect();
+      }
+      await saveConnections(adapters.storage, next);
+    },
+    [disconnect, adapters, activeId],
+  );
+
+  const activeConnection = connections.find((entry) => entry.id === activeId) ?? null;
+
+  return {
+    hydrated,
+    connections,
+    activeConnection,
+    backend,
+    connecting,
+    error,
+    connectAddress,
+    connectSaved,
+    disconnect,
+    removeConnection,
+  };
+}

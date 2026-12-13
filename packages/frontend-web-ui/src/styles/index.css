@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import './tokens.css';
+
+/*
+ * This package is source-only, so a consuming application's automatic class
+ * detection does not see it. This stylesheet declares the package's own
+ * sources; an application imports this one file to get both the tokens and
+ * the utilities its components use.
+ */
+@source '..';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+
+  /* Typography steps; the `text-cl-*` utilities carry their line heights. */
+  --text-cl-tiny: var(--cl-font-size-tiny);
+  --text-cl-tiny--line-height: var(--cl-line-height-tiny);
+  --text-cl-small: var(--cl-font-size-small);
+  --text-cl-small--line-height: var(--cl-line-height-small);
+  --text-cl-secondary: var(--cl-font-size-secondary);
+  --text-cl-secondary--line-height: var(--cl-line-height-secondary);
+  --text-cl-normal: var(--cl-font-size-normal);
+  --text-cl-normal--line-height: var(--cl-line-height-normal);
+  --text-cl-message: var(--cl-font-size-message);
+  --text-cl-message--line-height: var(--cl-line-height-message);
+  --text-cl-large: var(--cl-font-size-large);
+  --text-cl-large--line-height: var(--cl-line-height-large);
+  --text-cl-title: var(--cl-font-size-title);
+  --text-cl-title--line-height: var(--cl-line-height-title);
+  --text-cl-screen-title: var(--cl-font-size-screen-title);
+  --text-cl-screen-title--line-height: var(--cl-line-height-screen-title);
+  --text-cl-display: var(--cl-font-size-display);
+  --text-cl-display--line-height: var(--cl-line-height-display);
+  --text-cl-code: var(--cl-font-size-code);
+  --text-cl-code--line-height: var(--cl-line-height-code);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}

@@ -1,0 +1,158 @@
+import { useState, type FormEvent } from 'react';
+import { ChevronRight, Trash2Icon, UnplugIcon } from 'lucide-react';
+import { cn } from 'cn';
+
+import { Alert, AlertDescription } from '../../ui/alert';
+import { Badge } from '../../ui/badge';
+import { Button } from '../../ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible';
+import { Input } from '../../ui/input';
+import { Spinner } from '../../ui/spinner';
+import {
+  DEFAULT_HOST,
+  DEFAULT_PORT,
+  type ConnectionAddress,
+  type UseConnectionResult,
+} from './useConnection';
+
+export interface ConnectionViewProps {
+  connection: UseConnectionResult;
+  /** The address the form starts with. */
+  defaultAddress?: ConnectionAddress;
+}
+
+/** Connection status, the connect form, and saved direct connections. */
+export function ConnectionView({ connection, defaultAddress }: ConnectionViewProps) {
+  const { activeConnection, connections, connecting, error } = connection;
+  const [host, setHost] = useState(defaultAddress?.host ?? DEFAULT_HOST);
+  const [port, setPort] = useState(defaultAddress?.port ?? DEFAULT_PORT);
+  const [formOpen, setFormOpen] = useState(!activeConnection);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void connection.connectAddress(host, Number.parseInt(port, 10));
+  };
+
+  const saved = connections.filter((entry) => entry.id !== activeConnection?.id);
+
+  return (
+    <section
+      data-testid="connection-view"
+      aria-label="Connection"
+      className="flex flex-col gap-2 p-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-cl-title font-semibold">Crystal Lattice</span>
+        <Badge data-testid="connection-status" variant={activeConnection ? 'secondary' : 'outline'}>
+          {activeConnection ? 'Connected' : 'Not connected'}
+        </Badge>
+      </div>
+
+      {activeConnection && (
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            data-testid={`connection-active-${activeConnection.id}`}
+            className="min-w-0 truncate text-left text-cl-normal text-(--cl-text) hover:underline"
+            title={activeConnection.name}
+          >
+            {activeConnection.name}
+          </button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            data-testid="connection-disconnect"
+            aria-label="Disconnect"
+            onClick={connection.disconnect}
+          >
+            <UnplugIcon />
+          </Button>
+        </div>
+      )}
+
+      <Collapsible open={formOpen} onOpenChange={setFormOpen} data-testid="connection-form">
+        <CollapsibleTrigger
+          data-testid="connection-form-toggle"
+          className="flex w-full items-center gap-1 rounded text-left text-cl-small text-(--cl-text-secondary) hover:text-(--cl-text) focus-visible:outline-2 focus-visible:outline-(--cl-ring)"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn('size-3.5 transition-transform', formOpen && 'rotate-90')}
+          />
+          <span>Connect to a server</span>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <form onSubmit={submit} className="mt-2 flex flex-col gap-2">
+            <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
+              <span>Server host</span>
+              <Input
+                data-testid="connection-host"
+                value={host}
+                onChange={(event) => setHost(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
+              <span>Server port</span>
+              <Input
+                data-testid="connection-port"
+                inputMode="numeric"
+                value={port}
+                onChange={(event) => setPort(event.target.value)}
+                autoComplete="off"
+              />
+            </label>
+            <Button type="submit" data-testid="connection-connect" disabled={connecting}>
+              {connecting ? (
+                <>
+                  <Spinner className="size-3" />
+                  Connecting…
+                </>
+              ) : (
+                'Connect'
+              )}
+            </Button>
+          </form>
+        </CollapsibleContent>
+      </Collapsible>
+
+      {error && (
+        <Alert variant="destructive" data-testid="connection-error">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {saved.length > 0 && (
+        <div className="flex flex-col gap-1" aria-label="Saved connections">
+          <span className="text-cl-tiny tracking-wide text-(--cl-text-muted) uppercase">Saved</span>
+          {saved.map((entry) => (
+            <div key={entry.id} className="flex items-center justify-between gap-1">
+              <button
+                type="button"
+                data-testid={`connection-saved-${entry.id}`}
+                className="min-w-0 truncate rounded text-left text-cl-normal text-(--cl-text) hover:underline disabled:opacity-50"
+                title={entry.name}
+                disabled={connecting}
+                onClick={() => void connection.connectSaved(entry)}
+              >
+                {entry.name}
+              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-testid={`connection-remove-${entry.id}`}
+                aria-label={`Remove ${entry.name}`}
+                onClick={() => void connection.removeConnection(entry.id)}
+              >
+                <Trash2Icon />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,282 @@
+# Web UI technical specification
+
+This is the technical contract of `@crystal-lattice/frontend-web-ui`, the
+shared DOM UI, and of the shells that mount it. It describes the current
+implementation. Behavior that any Crystal Lattice UI shares is specified in
+the portable frontend UI specification under
+`docs/development/specifications/frontend-ui/`; this document does not
+repeat it.
+
+The document is written in step with the implementation. Its first version
+covers the package layout, shell composition, the platform adapter contract,
+styling and build, and the layout model. It is extended as more is built.
+
+## Package responsibilities
+
+| Location                                 | Responsibility                                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `packages/frontend-web-ui/src/ui/`       | Component-library sources on Base UI primitives, styled with Tailwind utilities over the theme tokens   |
+| `packages/frontend-web-ui/src/theme/`    | Theme roles, the reference light values, and the React context that exposes them                        |
+| `packages/frontend-web-ui/src/platform/` | The `PlatformAdapters` contract and the web implementation of it                                        |
+| `packages/frontend-web-ui/src/app/`      | The application shell: connection, sessions, conversation, message rendering, the composer, and layouts |
+| `packages/frontend-web-ui/src/styles/`   | The Tailwind entry and the token stylesheet                                                             |
+| `web/crystal-lattice-web/`               | The Web shell: a Vite application that mounts the shared UI with the web adapters                       |
+
+`packages/frontend-web-ui` is a private, source-only workspace package, like
+the other workspace packages: its `main` and `types` point at `src/index.ts`
+and it has no build step. The Web shell is a second workspace, declared by the
+`web/*` entry of the root `package.json`.
+
+## Shell composition
+
+A shell mounts one component and supplies three things:
+
+```tsx
+<CrystalLatticeApp
+  adapters={createWebPlatformAdapters()} // storage, link opening, direct backends
+  layout={DesktopLayout} // optional; this is the default
+  defaultAddress={{ host, port }} // optional; the connect form's initial value
+/>
+```
+
+The application package never reads `window`, `navigator`, or another host
+global at its module top level. The only place browser APIs are used is the
+web implementation under `src/platform/`. A shell that cannot reach servers
+with `fetch`, such as the VS Code webview, supplies its own
+`createDirectBackend`; everything else in the package stays unchanged.
+
+## Platform adapter contract
+
+```ts
+interface PlatformAdapters {
+  readonly storage: KeyValueStore; // get, set, delete
+  readonly openExternalUrl: (url: string) => Promise<void>;
+  readonly createDirectBackend: (baseUrl: string) => AgentBackend;
+}
+```
+
+- `storage` is the shared SDK's three-method `KeyValueStore`. It holds saved
+  connections and preferences.
+- `openExternalUrl` opens a URL outside the application.
+- `createDirectBackend` returns a backend that talks to one server by its base
+  URL. The default uses the shared SDK's `FetchTransport` and
+  `RestAgentBackend`.
+
+The web implementation (`createWebPlatformAdapters`) provides:
+
+- **Storage.** IndexedDB, falling back to localStorage when IndexedDB cannot be
+  opened, and to memory for the lifetime of the page when neither is usable.
+  The choice is made once, on first use. A write resolves when its transaction
+  completes.
+- **Direct backend.** `FetchTransport` and `RestAgentBackend` with their
+  defaults. The SDK's transports call the global `fetch` through a function, so
+  they run in a browser as well as in Node and React Native.
+
+## Connection handling
+
+- A direct connection is a `ManualConnectionRecord` from the shared SDK
+  (`id`, `kind: 'manual'`, `name`, `host`, `port`, `lastUsedAt`), stored
+  through the SDK's `loadConnections` and `saveConnections` in the
+  `clc_connections_v1` key. Records of other kinds are left in storage
+  untouched; the UI lists and opens manual records only.
+- The base URL is `http://<host>:<port>`, as in the mobile application.
+- A new connection is a candidate until `listAgents()` succeeds on it. Only
+  then does it become the active backend, replace the previous connection, and
+  get its `lastUsedAt` updated. A failed attempt shows the error and leaves the
+  current connection active. Each attempt carries a number, so a superseded
+  attempt cannot take over.
+- An address entered in the form gets the id `manual-<host>:<port>`, so the
+  same address is saved once.
+- Saved connections are read when the application mounts. Nothing connects
+  automatically.
+- The form starts at `localhost:8080`, the mobile application's default, unless
+  the shell passes `defaultAddress`.
+
+## Conversation data flow
+
+The conversation view composes the shared SDK hooks and follows the reference
+applications:
+
+1. `useChatController({ backend, sessionId, eventsEnabled: true })`.
+2. On each new controller: set the history range to `DEFAULT_HISTORY_RANGE`
+   (the last fifty messages), call `loadMessages()`, then
+   `ensureEventStreamingStarted()` from the loaded cursor.
+3. Rendering reads `state.messages` and `state.streamingRow`. The streaming row
+   is shown as an in-progress assistant row after the last message once it has
+   content or reasoning.
+4. `state.activeRequestId` drives the busy state and the request indicator;
+   `state.requestError` is shown as an error.
+
+Composer actions:
+
+| Action | SDK calls                                                         | Notes                                                  |
+| ------ | ----------------------------------------------------------------- | ------------------------------------------------------ |
+| Send   | `clearRequestState()`, `sendMessage({ message, idempotencyKey })` | Enter sends; Shift+Enter adds a line                   |
+| Append | `appendMessage({ role: 'user', content })`                        | Adds a message without starting a request              |
+| Resend | `clearRequestState()`, `send({ idempotencyKey })`                 | Starts a request on the existing history               |
+| Cancel | `cancelActiveRequest()`                                           | Shown while a request is active; this is a hard cancel |
+
+Every submission carries a fresh `generateIdempotencyKey()` from the SDK. The
+draft clears only when the text was consumed. Values that belong to one session
+(the submit error, the busy flag, the agent label) are stored with the session
+they belong to, so they do not carry over to another session.
+
+When a request in the open session finishes, is cancelled, or fails, the
+application reloads the session list, so titles and previews stay current.
+
+## Message rendering
+
+`MessageBubble` dispatches on the message role and uses the SDK's
+`selectDisplayContent` and `selectSingleLineContent` for display text.
+
+| Role        | Rendering                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`      | Compact bubble in the user-bubble background and text roles                                                                           |
+| `system`    | Transparent bubble with the system-bubble border, smaller italic text                                                                 |
+| `tool`      | Bordered bubble in the tool-bubble background; header `[index] Tool`; the body is collapsed by default and shows the single-line hint |
+| `assistant` | Content always shown; `metadata.reasoning`, when present, is a separate block that is collapsed by default                            |
+| other       | Plain bubble                                                                                                                          |
+
+All message text is monospace. An expanded block is height-limited to 14rem and
+scrolls inside. Markdown is not rendered in this version; content is plain text
+with preserved line breaks.
+
+## Transcript scrolling
+
+The transcript is a native scroll container with the newest content at the
+bottom. It follows new content only while the view is within 80 pixels of the
+bottom. Scrolling away stops the following and shows a "Latest" button that
+returns to the bottom and resumes following. A newly opened transcript starts
+at the bottom.
+
+## Layout model
+
+The views are built once; a layout decides how they are arranged and where the
+important actions sit, and the host selects the layout.
+
+```ts
+interface LayoutSlots {
+  connection: ReactNode; // status, connect form, saved connections
+  sessions: ReactNode; // the session list
+  conversation: ReactNode; // transcript and composer of the selected session
+}
+type LayoutComponent = ComponentType<LayoutSlots>;
+```
+
+The **desktop layout** is the only layout in this version. A 18rem sidebar
+holds the connection area above the session list, beside the conversation.
+There are no session tabs and no history or watchlist rail. The Web shell uses
+it by default. The narrow layout that VS Code needs, with the important actions
+at the top, is designed in the VS Code subtask against this boundary.
+
+## Theme tokens
+
+- `src/theme/theme.ts` declares the roles. Their names are identical to the
+  React Native `Theme` in `packages/frontend-rn-components`; that package has
+  a React Native peer dependency, so the roles are declared again here. The
+  role and step lists are checked to be exhaustive at compile time.
+- `referenceLightTheme` holds the default light values of the reference
+  applications.
+- `src/styles/tokens.css` declares one custom property per role
+  (`--cl-primary`, `--cl-bubble-user-bg`, …) and per typography step
+  (`--cl-font-size-message`, `--cl-line-height-message`, …), with the same
+  values.
+- The component library's semantic variables (`--background`, `--primary`,
+  `--border`, …) are mapped onto those roles, so default component styling
+  follows the reference colors.
+- Components read the theme through `useTheme()`. The default theme is
+  `cssVariableTheme`, whose values are `var(...)` references, so overriding the
+  custom properties restyles every consumer.
+- Tailwind exposes the typography steps as `text-cl-<step>` utilities, each
+  with its line height.
+
+Dark mode is not implemented: no dark values are mapped.
+
+## Styling and build
+
+- **Tailwind CSS 4** is configured in CSS. The package stylesheet,
+  `src/styles/index.css`, imports Tailwind, `tw-animate-css`,
+  `shadcn/tailwind.css`, and the tokens, and declares the package's own
+  sources with `@source`. A shell imports this one stylesheet and gets the
+  tokens and every utility the package's components use; no shared preset is
+  needed.
+- **Components** are shadcn/ui sources in the `base-nova` style on Base UI
+  (`@base-ui/react`). They are added with the shadcn CLI from the package
+  directory; `components.json` maps the `ui` alias to `src/ui`. The CLI's
+  `init` requires a framework and does not recognize a source-only package, so
+  it was run once with a temporary `vite.config.ts` that was removed afterwards;
+  `add` works without it. After adding components, run `format:write`.
+- **Imports inside the package are relative.** The `@/` alias in
+  `tsconfig.json` exists for the shadcn CLI and TypeScript only: a shell's own
+  `@` alias points at the shell's sources, so package code cannot rely on it
+  at bundle time.
+- **No web font is bundled.** The interface uses the system font stack.
+- **Web shell.** Vite with `base: './'`, so the built bundle can be served from
+  any origin or path. The first build is about 322 kB of JavaScript (100 kB
+  gzipped) and 32 kB of CSS (6.5 kB gzipped).
+- **Development proxy.** The server sends no CORS headers, so a page served by
+  the dev server cannot call a server on another origin. In development the
+  dev server proxies the SDK's API path prefixes (`/agents`, `/application`,
+  `/events`, `/server`, `/sessions`, `/api`) to `CRYSTAL_LATTICE_DEV_API`
+  (default `http://127.0.0.1:8080`). The shell then prefills the connect form
+  with the page's own address, so the UI connects to the dev server, which
+  keeps requests same-origin. A built bundle is served statically and keeps the
+  shared default address.
+
+## Toolchain
+
+| Tool                | Version | Note                                                                                                  |
+| ------------------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| Node                | 20.19.5 | The version in use on the development machine; the repository pins none                               |
+| Vite                | 8.4     | Requires Node 20.19 or newer                                                                          |
+| TypeScript          | 5.9     | The line the mobile and desktop applications use; typescript-eslint does not support TypeScript 7 yet |
+| Tailwind CSS        | 4.3     |                                                                                                       |
+| React and React DOM | 19.2    | The version already resolved at the repository root                                                   |
+| Vitest              | 4.1     | The current major, 5, requires Node 22                                                                |
+| jsdom               | 26      | The current major, 31, requires Node 22                                                               |
+| ESLint              | 10      | With typescript-eslint 8 and eslint-plugin-react-hooks 7                                              |
+| Prettier            | 3       |                                                                                                       |
+
+## Quality gates
+
+From the repository root:
+
+| Command                                   | Checks                                                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `npm run ui:tsc`                          | Type-check of the package                                                                             |
+| `npm run ui:lint`                         | ESLint, warnings fail                                                                                 |
+| `npm run ui:test`                         | Component and real-backend tests (none exist yet in this version)                                     |
+| `npm run web:tsc`                         | Type-check of the Web shell, which includes the package sources and the shared SDK sources it imports |
+| `npm run web:lint`                        | ESLint, warnings fail                                                                                 |
+| `npm run web:build`                       | Production build                                                                                      |
+| `npm run ui:format`, `npm run web:format` | Prettier check (run `format:write` in a package to fix)                                               |
+
+`noUnusedLocals` and `noUnusedParameters` are deliberately off in both
+`tsconfig.json` files: the type-check includes shared SDK sources, which do not
+follow those flags. Unused variables are an ESLint concern instead.
+
+## Verification boundaries
+
+- Type-check, lint, format, and the production build pass for both packages.
+- A one-off run in headless Chrome on 2026-12-13 completed the core loop
+  through the dev-server proxy against a server running the deterministic
+  stream provider: connect, list sessions, create a session, send a message,
+  and observe the streamed reply become a message. It is not a retained
+  automated test.
+- Tool results, reasoning blocks, Resend, Append, and Cancel were not exercised
+  by that run.
+- The shared SDK keeps a regression test for the default `fetch` of its
+  transports (`packages/frontend-sdk/src/transport/globalFetch.test.ts`). The
+  real-browser run showed that a stored, detached `fetch` reference fails in a
+  browser; the test reproduces that rule.
+
+## Known limitations and follow-ups
+
+- **Direct connections from another origin.** A page that is not served by the
+  server it calls needs either the development proxy, server CORS support, or
+  to be served by the server itself. Only the first exists in this version.
+- **Plain text.** Markdown is not rendered.
+- **Session list currency.** The list reloads on connect, on manual refresh,
+  after creating a session, and when a request settles; it does not update live.
+- **Hard cancel only.** The composer's Cancel calls `cancelActiveRequest()`.
+  Soft cancellation is not exposed.

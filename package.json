@@ -3,7 +3,8 @@
   "private": true,
   "license": "Apache-2.0",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "web/*"
   ],
   "scripts": {
     "test:core": "python scripts/repo_run.py pytest core/python/tests -q",
@@ -100,6 +101,14 @@
     "site:build": "cd landing_page && npm run build",
     "site:dev": "cd landing_page && npm run dev",
     "site:preview": "cd landing_page && npm run preview",
+    "ui:test": "npm --workspace @crystal-lattice/frontend-web-ui test",
+    "ui:tsc": "npm --workspace @crystal-lattice/frontend-web-ui run tsc",
+    "ui:lint": "npm --workspace @crystal-lattice/frontend-web-ui run lint",
+    "web:dev": "npm --workspace @crystal-lattice/crystal-lattice-web run dev",
+    "web:build": "npm --workspace @crystal-lattice/crystal-lattice-web run build",
+    "web:preview": "npm --workspace @crystal-lattice/crystal-lattice-web run preview",
+    "web:tsc": "npm --workspace @crystal-lattice/crystal-lattice-web run tsc",
+    "web:lint": "npm --workspace @crystal-lattice/crystal-lattice-web run lint",
     "roadmap:release:generate": "python roadmaps/generate.py release",
     "roadmap:release:check": "python roadmaps/generate.py --check release",
     "roadmap:release:test": "python -m unittest discover -s roadmaps/tests -p 'test_*.py'",
