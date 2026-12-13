@@ -57,6 +57,22 @@ Depends On (only for the Q9 requirement):
   `crystal-lattice://bridge-auth/callback`
   (`bridge-elixir/deploy/authentik/blueprints/crystal-bridge.yaml`). Access
   tokens are valid for ten minutes and refresh tokens for thirty days.
+- **Fact (2026-12-13):** The bridge HTTP router already answers the CORS
+  preflight for `/bridge/v1/*` with 204 and sends
+  `access-control-allow-origin: *` with the bridge token headers allowed
+  (`bridge-elixir/lib/bridge/http_router.ex`). The published app can call the
+  versioned HTTP routes from its own origin without bridge changes; it uses
+  headers, not cookies.
+- **Fact:** Mobile uses the HTTP bridge mode for all bridge records by
+  default; WebSocket and hybrid modes exist only behind a development
+  preference, and there is no automatic fallback between them
+  (`bridge-elixir/AGENTS.md` section 3.3). Its default bridge URL is
+  `https://bridgedemo.crystallattice.dev`; the Web app needs its own
+  configurable default.
+- **Coordination risk:** In-progress bridge-login and branding work edits
+  `server.py`, the Authentik blueprint, and bridge deployment documents. This
+  subtask edits the same files: re-read them when it starts and expect to
+  reconcile with `develop`.
 - **Assumption (verify):** A browser public client exchanges the code at the
   issuer's token endpoint cross-origin, so the issuer must allow the Web
   app's origin there. Confirm the identity provider's CORS behavior during
@@ -74,6 +90,11 @@ Depends On (only for the Q9 requirement):
   application package with a sync and check script
   (`default_config/TASKS_v7.md`, `scripts/sync_tasks_v7.py --check`), which is
   the precedent for shipping the built Web app with the CLI.
+- **Assumption (verify):** The private-network preflight sends the request
+  header `Access-Control-Request-Private-Network` and expects the response
+  header `Access-Control-Allow-Private-Network: true`. Whether the server
+  framework's CORS middleware emits that response header is unknown; a small
+  custom middleware may be needed.
 
 ### Browser constraints
 
@@ -143,14 +164,15 @@ inside the application package and refreshed by a script with a check mode
 (recommended over building it in every CLI release matrix job).
 
 **Delivery evaluation (Q3).** Compare three options on redirect-URI
-registration, bridge CORS needs, release independence, and operational
+registration, issuer CORS needs, release independence, and operational
 effort: (a) the bridge serves the bundle; (b) a static sidecar behind the
 bridge's proxy; (c) a separate static site on the CDN through the existing
 static-site workflow. Recommendation: (c) for the first delivery, because it
 reuses existing automation, releases independently, and keeps the build
-origin-agnostic, with the bridge deployment documentation listing the
-one-time configuration (redirect URI, bridge CORS for the app origin). Write
-the decision into the web UI specification.
+origin-agnostic. The bridge already admits browser callers on its versioned
+HTTP routes, so the one-time configuration is the app's redirect URI and, if
+the issuer requires it, the app origin on the token endpoint. Write the
+decision into the web UI specification.
 
 **Electron and VS Code login (if Q9).** The shared core gets two more
 credential stores: Electron secure storage through IPC, with the redirect
@@ -204,8 +226,8 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
   delivery option, the CORS policy, and blocked-connection handling.
 - Updated: application documentation for the new command-line flags and CORS
   configuration (`application/python` README and docs).
-- Updated: bridge deployment documentation for the app redirect URI, bridge
-  CORS for the app origin, and issuer token-endpoint CORS.
+- Updated: bridge deployment documentation for the app redirect URI and
+  issuer token-endpoint CORS.
 - Updated: `packages/frontend-sdk` developer documentation for the shared
   bridge-login core; `web/crystal-lattice-web/README.md`.
 

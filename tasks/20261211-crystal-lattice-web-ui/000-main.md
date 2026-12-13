@@ -125,6 +125,29 @@ first, desktop second) in small steps together with the implementation.
   dependency or ownership. A requirement may appear in both or in only one,
   because the task and the specification have different responsibilities and
   scope.
+- **2026-12-13 — Layout:** a host selects its layout, and views are shared
+  across layouts. The first layout is the desktop layout, with the session
+  list beside the conversation and no session tabs. The Web and Electron
+  shells use it. VS Code gets a narrow layout with the important actions at
+  the top, designed in 030. A narrow layout for small browser windows is a
+  later addition.
+- **2026-12-13 — Markdown:** plain text initially; basic Markdown is the
+  first follow-up after the walking skeleton.
+- **2026-12-13 — Names:** `packages/frontend-web-ui`
+  (`@crystal-lattice/frontend-web-ui`) and `web/crystal-lattice-web`. The
+  Electron and VS Code shell names stay proposals until their plans are
+  approved.
+- **2026-12-13 — Specification locations:** capability name `frontend-ui` for
+  both specifications, at `docs/development/specifications/frontend-ui/` and
+  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`.
+- **2026-12-13 — Lint and format:** `tsc --noEmit`, Prettier, and ESLint, with
+  configuration committed for the new web package and shell.
+- **2026-12-13 — Technical specification:** the web UI specification includes
+  a technical specification, first written as soon as the platform boundary
+  exists (010 step 6) and extended as the work proceeds.
+- **2026-12-13 — SDK browser fix:** the shared SDK's transports default to a
+  function that calls the global `fetch`, so they run in a browser. Approved
+  after a real-browser run showed that the detached default fails there.
 
 ## Supporting details
 
@@ -147,9 +170,27 @@ first, desktop second) in small steps together with the implementation.
 - **Fact:** Root npm workspaces cover `packages/*` only. The mobile and
   desktop applications are separate installs that consume the packages through
   `file:` dependencies. Root scripts live in the root `package.json`; release
-  tasks live in `.vscode/tasks.json`. `.nvmrc` pins Node `v20.19.5`.
+  tasks live in `.vscode/tasks.json`. No Node version is pinned in the
+  repository (corrected 2026-12-13: an earlier note claiming an `.nvmrc` was
+  wrong); the mobile application requires Node 20 or newer, and the
+  development machine runs Node `v20.19.5` through nvm.
 - **Fact:** No workspace package or application uses Vite, Tailwind, Electron,
   or shadcn/ui today; only `landing_page` uses Tailwind.
+- **Fact (2026-12-13):** Workspace packages define no lint, format, or
+  typecheck scripts. Applications run `eslint .` and `tsc --noEmit`, and no
+  ESLint or Prettier configuration is committed in the repository.
+- **Fact (2026-12-13):** The shared SDK sources have no Node-only imports,
+  `process`, `Buffer`, or `require` outside the integration tests. They have
+  only been bundled by Metro and run in Node, not yet by a browser bundler.
+- **Fact:** This work runs on branch `task/20261211-crystal-lattice-web-ui` in
+  the worktree `ai-agent-platform-worktrees/20261211-crystal-lattice-web-ui`,
+  cut from `develop` (the integration branch; `main` is the release branch),
+  until the branch merges. The main checkout and other worktrees hold
+  unrelated in-progress work.
+- **Coordination risk:** In-progress bridge-login and branding work also edits
+  `server.py`, the Authentik blueprint, and bridge deployment documents. 040
+  edits the same files, so it must re-read them when it starts and expect to
+  reconcile with `develop`.
 
 ### Platform seams a new UI must fill
 
@@ -173,6 +214,20 @@ first, desktop second) in small steps together with the implementation.
   an access-token provider over versioned `/bridge/v1/*` routes. Bridge
   deployments with Authentik are documented in
   `bridge-elixir/docs/ec2-bridge-with-user-login.md`.
+- **Fact (2026-12-13):** The bridge HTTP router already answers the CORS
+  preflight for `/bridge/v1/*` (204) and sends
+  `access-control-allow-origin: *` with the bridge token headers allowed
+  (`bridge-elixir/lib/bridge/http_router.ex`). A browser on another origin can
+  therefore call the versioned HTTP routes without bridge changes; it uses
+  headers, not cookies. Whether the identity provider's token endpoint admits
+  the Web app's origin is still unverified (040).
+- **Fact:** Mobile uses the HTTP bridge mode for all bridge records by
+  default; WebSocket and hybrid modes exist only behind a development
+  preference, and there is no automatic fallback between them
+  (`bridge-elixir/AGENTS.md` section 3.3). Its default bridge URL is
+  `https://bridgedemo.crystallattice.dev`.
+- **Fact:** The server's `/__test/*` routes are registered only when it runs
+  with `--enable-test-control`.
 
 ### Browser security constraints
 
@@ -209,6 +264,11 @@ first, desktop second) in small steps together with the implementation.
   specification does this with mobile and desktop refinement directories; its
   cross-package requirements table does track implementation state, a practice
   this task deliberately does not follow.
+- **Fact (2026-12-13):** The documentation site is built from maintained
+  sources: `docs_site/packages.toml` registers each documented package and
+  `docs_site/mkdocs.yml` lists specification pages in its navigation
+  explicitly. A new page needs both. Never edit `docs_site/prepared` or
+  `docs_site/dist`; `npm run docs:build` builds the site.
 - **Constraint:** Task requirements and specification requirements are
   independent. This task requires the specifications to exist, reviews them,
   and may link their requirement IDs; its checklists are not templates for
@@ -219,17 +279,23 @@ first, desktop second) in small steps together with the implementation.
   for new projects and still supports Radix. Base UI is at a stable 1.x.
   Verify package names and CLI flags at scaffolding time.
 
-### Proposed names (recommendation, confirm with the 010 plan)
+### Names
+
+Approved 2026-12-13:
 
 - `packages/frontend-web-ui` — `@crystal-lattice/frontend-web-ui`
 - `web/crystal-lattice-web`
+
+Proposed, confirm with the 020 and 030 plans:
+
 - `desktop/crystal-lattice-desktop-electron`
 - `vscode/crystal-lattice-vscode`
-- `docs/development/specifications/frontend-ui/` with portable requirement
-  IDs `FUI-###` and no completion state
-- `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
-  (the web UI specification, including its platform-specific sections) with
-  requirement IDs `WUI-###` and completion state
+
+Requirement IDs:
+
+- `FUI-###` for the portable specification, with no completion state
+- `WUI-###` for the web UI specification, including its platform-specific
+  sections, with completion state
 
 ## Subtasks
 

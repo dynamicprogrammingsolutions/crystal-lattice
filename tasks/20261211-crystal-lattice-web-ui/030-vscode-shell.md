@@ -12,6 +12,8 @@ transport approach (Q2).
   approach (Q2), implemented against the shared SDK `Transport` contract.
 - [ ] The webview loads only the extension's own scripts and styles under a
   content security policy, with assets resolved through webview URIs.
+- [ ] The VS Code shell uses a narrow layout suited to a side panel, with the
+  important actions at the top.
 - [ ] The extension contributes a command that opens the UI, and activates on
   that command.
 - [ ] The extension can be packaged into a VSIX that installs into VS Code and
@@ -47,7 +49,7 @@ Status: Draft
 
 ### Design
 
-**Layout.** `vscode/crystal-lattice-vscode/` with:
+**Package layout.** `vscode/crystal-lattice-vscode/` with:
 
 - `src/extension.ts`: activation, the open command, and the webview panel
   provider that generates the webview HTML with a nonce and resolved URIs.
@@ -69,6 +71,13 @@ allowlist impractical. That is the main reason for the recommendation.
 **Theme.** The webview maps the shared CSS-variable tokens to VS Code theme
 variables so the UI follows the user's color theme.
 
+**Narrow layout.** The extension selects VS Code's narrow layout on the
+layout boundary from 010: one column with the conversation as the main
+content and the important actions (send, new session, connection) in a bar at
+the top, because a side panel has no room for a sidebar beside the
+conversation. The session list and the connection view are reached from that
+bar. The views themselves are the ones built in 010.
+
 **Tests.** A Vitest suite drives the real host-bridge module with a simulated
 webview message channel against a server started by the shared harness: a
 request/response round trip, an HTTP error, a timeout, and an abort. An
@@ -87,6 +96,8 @@ manual check because no maintained tool drives real webview content here.
   asset URIs) and the open command.
 - [ ] Implement the VS Code adapters (`VsCodeMessageTransport`, host-backed
   storage, theme mapping) and the renderer entry.
+- [ ] Design and implement the narrow layout on the layout boundary from 010,
+  with its component tests.
 - [ ] Add the extension-host test that opens the panel.
 - [ ] Package a VSIX and verify it installs and runs.
 - [ ] Add the VS Code capability row to the portable specification; record the
@@ -101,9 +112,12 @@ manual check because no maintained tool drives real webview content here.
   bridge.
 - **Theme (user-visible, confirm):** follow the VS Code color theme through
   variable mapping (recommended) versus fixed default tokens.
-- **Placement (user-visible, confirm):** the UI opens as an editor-area
-  panel through a command (recommended for the first delivery). A sidebar
-  session tree and other entry points are deferred to parity.
+- **Narrow layout (decided 2026-12-13; arrangement designed here):** the
+  arrangement described in Design is confirmed when this plan is approved.
+- **Placement (user-visible, confirm):** the UI opens through a command. A
+  narrow layout suits a sidebar view, an editor-area panel, or both; the
+  recommended first delivery is an editor-area panel, with a sidebar entry
+  point added later.
 - **Keyboard (risk to verify):** confirm that composer shortcuts are not
   captured by VS Code inside the webview; record any limitation.
 - **Exclusions (confirm):** no sidebar view, status-bar item, or
@@ -128,6 +142,7 @@ manual check because no maintained tool drives real webview content here.
 - [ ] Host bridge implemented and tested against a real server
 - [ ] Panel provider and open command implemented
 - [ ] VS Code adapters and renderer entry implemented
+- [ ] Narrow layout implemented with its component tests
 - [ ] Extension-host test passing
 - [ ] VSIX packaged and verified
 - [ ] Portable and web UI specifications, README, and agent guidance updated
@@ -138,6 +153,7 @@ manual check because no maintained tool drives real webview content here.
 | --- | --- |
 | Hosts the shared UI and completes the core loop | Manual check in the Extension Development Host: open the panel, connect to a harness-started or local server, send a message, observe the streamed reply; inspection shows the renderer entry differs from the Web shell only by adapters |
 | Requests use the approved transport | Host-bridge tests: request and response round trip, error, timeout, and abort against a real server started by the harness |
+| Narrow layout with the important actions at the top | Component tests render the shared views under the narrow layout and assert that the action bar precedes the main content; the manual core-loop check confirms it is usable at side-panel width |
 | Content security policy and webview URIs | Extension-host test asserts the generated HTML references only webview URIs and a nonce-based policy; the manual check confirms the panel renders with the policy enforced |
 | Open command and activation | Extension-host test runs the registered command and asserts the panel opens |
 | Packageable VSIX that installs and runs | Packaged VSIX installed into VS Code; the manual core-loop check repeated on the installed extension |
