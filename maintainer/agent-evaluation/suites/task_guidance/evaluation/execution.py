@@ -1247,6 +1247,11 @@ def execute_plan_content_assessment(
     reason = subjects_block_reason(subjects)
     if reason is not None:
         raise CaseSkipped(reason)
+    # Mixed-validity cells judge their valid samples only; an invalid
+    # sample is already recorded as such by its own stage.
+    subjects = [
+        subject for subject in subjects if subject.record.get("valid") is True
+    ]
     fresh, samples = _options(options)
     for subject in subjects:
         prompt = plan_content_prompt(scenario, subject.record)
