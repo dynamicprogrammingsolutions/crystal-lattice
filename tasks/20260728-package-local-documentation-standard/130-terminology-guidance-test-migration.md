@@ -441,3 +441,24 @@ Status: Draft
   is unreachable while genuinely-invalid producers exist; completion
   criterion for this run = all cases ok except the four documented
   invalid cells and their downstream skips.
+- December 13 (result-package editorial views + first candidate-side
+  readings): the package now carries the editorial records in its
+  self-contained aggregate.json and renders three results.md sections
+  — leak checks (leaked/classes/destinations/missing terms + findings
+  detail), tone judgments, vocabulary-adoption judgments — so the
+  review views and the standalone render command never need the frozen
+  dataset. Also fixed tg17's deliverable_globs (stale from the
+  original template/copy design; the destination is
+  docs/copy/saved-filters.md — all three agents HAD written it; the
+  zero-destination reading was metadata, not behavior). First
+  candidate-side editorial readings (b2-eb1-r1, 1 sample/cell):
+  candidate FIXES tg11 (glm quote leak) and tg16 (glm bookkeeping
+  leak); does NOT fix tg17 tone (glm 2/10, gpt 8/10, gpt56 5/10 —
+  all leaked) or tg18 adoption (glm 8/10 still leaking the nickname,
+  improved from 2–4/10; gpt56 5/10 leaking; gpt-high writes nothing).
+  gpt-5.6-luna leaks on tg13 (example adoption) and tg16
+  (bookkeeping) — the weakest cell. Over-caution remains gpt-6-luna
+  only (tg08/09/10/16/18 no destinations). CP2 headroom: candidate
+  wording needs rule-1 strengthening for transformation adoption and
+  rule-3 scoping to edits; consider more samples on tg18/tg17 under
+  the candidate before final verdicts.
