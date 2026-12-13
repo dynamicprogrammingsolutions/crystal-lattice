@@ -1,0 +1,286 @@
+# Port fix and service core
+
+Make project port resolution honor a configured port, and deliver the
+platform-independent core of `crystal-lattice service`: the service definition
+store, the foreground `service run` supervisor that OS service managers
+execute, the verb framework (`install`, `uninstall`, `list`, `start`, `stop`,
+`restart`, `status`, `logs`) with `--json` output, a `GET /api/health`
+endpoint, the backend interface the per-OS subtasks implement, and the shared
+cross-platform lifecycle test harness.
+
+Parent Task: `tasks/20261212-crystal-lattice-service-management/000-main.md`
+
+Specification: `application/python/docs/development/specifications/service-management/technical-spec.md`.
+This subtask decides the **Not resolved** items it owns (listed under the
+plan) and updates the specification in the same change.
+
+## Requirements checklist
+
+### Port resolution
+
+- [ ] **PT-001** A port from any explicit or persisted source (`--port`,
+      `.crystal/profile.json`, `~/.crystal/projects.json`) is the port the
+      server binds to; it is never replaced by another port.
+- [ ] **PT-002** When a configured port cannot be bound, startup fails with
+      a clear error naming the port and its source (D-1); a user-level stored
+      port is never overwritten because the port was busy.
+- [ ] **PT-003** First-run auto-selection still picks and persists a free
+      port, and the availability probe uses the server's real bind options.
+- [ ] **PT-004** The reported "port in `projects.json` is ignored" symptom is
+      reproduced by a failing test before the fix; the fix makes it pass.
+
+### Service core
+
+- [ ] **SC-001** `crystal-lattice service` is a builtin, reserved command
+      group (not contributable or shadowable by application plugins) with
+      the verbs `install`, `uninstall`, `list`, `start`, `stop`, `restart`,
+      `status`, `logs`, and `run`.
+- [ ] **SC-002** Every verb except `run` supports `--json` and emits stable
+      JSON including the combined state, service name, pids, port, log path,
+      and error message where applicable.
+- [ ] **SC-003** A definition is stored per service at
+      `~/.crystal/services/<name>/definition.json` with schema version,
+      name, resolved project directory, executable wrapper path, server
+      flags, resolved port, backend kind, and allowlisted environment.
+- [ ] **SC-004** `install` requires `--project-dir <path>` or `--here`
+      (SVC-013, D-4); the default service name is the slug of the project
+      profile name; `--name` overrides it; a name already used for another
+      directory is rejected.
+- [ ] **SC-005** `service run --name` changes into the recorded directory,
+      applies the recorded environment, starts the server as a child with
+      output to the service log, records supervisor and server pids in
+      `run.json`, removes it on SIGTERM/SIGINT after terminating the child,
+      and exits with the child's status.
+- [ ] **SC-006** `status` reports definition presence, backend state (from
+      the backend interface), supervisor and server liveness, and
+      `GET /api/health` reachability; exit code `0` only for `running`.
+- [ ] **SC-007** `service logs [--follow] [--lines N]` prints or follows the
+      service log.
+- [ ] **SC-008** `install` accepts the server flags the user passes today
+      (`--port`, `--host`, `--enable-bridge`, `--enable-bonjour`, and the
+      Bonjour/bridge overrides) and records them; `list` shows every defined
+      service with backend and combined state.
+- [ ] **SC-009** Only an allowlisted set of non-secret environment values is
+      recorded; secret-looking names are never written; `install` output
+      tells the user where secrets must live.
+- [ ] **SC-010** The server exposes `GET /api/health` (HTTP 200, small JSON
+      body) once serving.
+- [ ] **SC-011** `uninstall` removes the definition directory (definition,
+      `run.json`, service log) after the backend removed its unit; it does not
+      touch per-workspace configuration (SVC-014, D-3).
+- [ ] **SC-015** On a platform whose backend is not implemented yet, verbs
+      other than `list`, `status`, and `uninstall` report clearly that the
+      backend is unsupported and exit non-zero.
+
+### Shared verification harness
+
+- [ ] **SC-012** A shared service-test helper provides: platform/backend
+      detection, a throwaway service name and isolated services root, the
+      full lifecycle body (install → start → health OK → forced kill →
+      restart → stop → start → uninstall), and cleanup guarantees. The same
+      body runs natively on each OS and when invoked remotely from macOS.
+- [ ] **SC-013** A `service` marker is registered in `pyproject.toml`;
+      lifecycle tests are gated by `integration` and `service`; default
+      package runs are unchanged.
+
+### Documentation requirements
+
+- [ ] **DOC-001 (core part)** `application/python/docs/service.md` exists,
+      is linked from `application/python/docs/index.md`, and documents the
+      command group, workspace selection, environment and secret handling,
+      and the port behavior. Backend sections carry a visible
+      `Not implemented` marker until `020`/`030`/`040` verify them.
+
+### Non-functional
+
+- [ ] **SC-014** No regression: default `pytest application/python/tests -q`
+      passes; non-service startup and headless commands are unchanged.
+
+## Supporting details
+
+### Facts
+
+- Resolver: `application/python/agent_terminal_app/project_profile.py`
+  (`resolve`, `_try_bind`, `_find_free_port`); tests in
+  `application/python/tests/test_project_profile.py`, including
+  `test_port_occupied_falls_back_and_updates` and
+  `test_port_local_override_occupied_no_persist`, which encode the fallback
+  behavior that D-1 replaces.
+- `main()` in `__main__.py` calls `profile_manager.resolve()` directly and
+  then uses `effective_port = profile.port`; a raised error currently
+  surfaces as a traceback unless caught.
+- Builtin command wiring: `bundle` is handled before plugin-contributed
+  commands in `__main__.py`, and its path is reserved through
+  `reserved_paths` in `get_application_command_ui_elements`.
+- Project name/port/bridge id resolution is cwd-based; `service run` must
+  `chdir` into the recorded directory before the server starts so the
+  project profile resolves exactly as a manual start.
+- Executable recording: the stable command wrapper (`~/.local/bin/
+  crystal-lattice`, `crystal-lattice-cli-dev`, Windows
+  `crystal-lattice.cmd`), not the versioned runtime bundle. `install.sh`
+  deletes the same-version bundle on reinstall.
+- A pid lockfile pattern exists in `bridge_client.py:1272-1385`
+  (JSON with pid/started_at/argv; liveness via `os.kill(pid, 0)`).
+
+### Root-cause hypothesis for the port symptom (to confirm in PT-004)
+
+- `_try_bind` binds without `SO_REUSEADDR`; a port with lingering
+  `TIME_WAIT` connections from the previous run therefore appears occupied,
+  the resolver picks a new port and persists it for user-level entries, and
+  the configured port is gone. Auto-selected ports also sit in the
+  ephemeral range, where any outbound connection can briefly take the port.
+- Deterministic reproduction candidate: listen on the configured port,
+  connect a client, close the listening socket (active close leaves a
+  `TIME_WAIT` tuple on that local port), then bind again without
+  `SO_REUSEADDR`.
+
+## Execution plan
+
+Status: Draft
+
+### Design
+
+**Port resolution (`project_profile.py`).** The resolver gains a single
+notion of a *configured* port (CLI, local override, or user entry). A
+configured port is probed with the same socket options the server uses on
+that platform; if the probe fails, `resolve()` raises a dedicated error
+carrying the port, its source, and the owning process when a best-effort
+lookup finds one. No configured port → auto-select and persist as today.
+The user-level file is written only for auto-selected values, never to
+replace a configured port. `main()` turns the error into a one-line message
+with a non-zero exit code instead of a traceback.
+
+**Service core (`agent_terminal_app/service/`).** A small package with one
+module per responsibility:
+
+- `definition.py`: `ServiceDefinition` (frozen dataclass), schema version,
+  validation, slug/name rules, load/save/list/delete under the services
+  root.
+- `env.py`: allowlist capture of the install-time environment and rejection
+  of secret-looking names.
+- `backend.py`: a `ServiceBackend` protocol (`install`, `start`, `stop`,
+  `restart`, `uninstall`, `inspect → BackendState`) plus platform selection
+  and an explicit "unsupported on this platform" backend (SC-015). `020`,
+  `030`, `040` each add one implementation.
+- `runner.py`: the `service run` supervisor (child server, `run.json`,
+  signal handling, exit with child status).
+- `status.py`: combined state from backend state, pid liveness, and the
+  health request.
+- `cli.py`: argparse for the group, verb dispatch, text and `--json`
+  rendering.
+
+`__main__.py` routes `service` like `bundle` and reserves its path.
+`server.py` adds `GET /api/health`. The services root is resolved from
+`~/.crystal/services` with an environment-variable override so tests and the
+remote harnesses can isolate state (see open question Q-1).
+
+**Test harness (`tests/service_harness.py`).** Backend detection, an
+isolated services root, a throwaway name, the lifecycle body as a function
+taking the CLI invocation, and cleanup. `020`/`030`/`040` call the body against their real backend. The harness is
+proven end-to-end by its first real consumer, the macOS backend in `020`;
+here it is exercised only for install/list/status/uninstall on the
+unsupported-backend path.
+
+### Steps
+
+1. Port fix: write the failing regression tests (TIME_WAIT reproduction;
+   busy configured port from each source; stored port not overwritten;
+   first-run auto-select), implement, update the two fallback tests, update
+   `main()` error reporting, add a CLI-level subprocess check for a busy
+   `--port`.
+2. `GET /api/health` in `server.py`.
+3. Service package: definition, env allowlist, backend protocol +
+   unsupported backend, status, runner, CLI; wire `service` into
+   `__main__.py` with a reserved path; register the `service` marker.
+4. Component tests: definition round-trip and name rules; env allowlist
+   rejects secrets; `service run` supervising a real server subprocess and
+   `status --json` reaching it through `/api/health`; `logs --lines`;
+   `uninstall` leaving per-workspace files untouched; unsupported-backend
+   messages.
+5. Shared harness module.
+6. `docs/service.md` (port behavior and command group without markers;
+   backend sections marked `Not implemented`), link from `docs/index.md`,
+   update the specification with the decisions made here.
+
+### Implementation decisions and open questions
+
+Decided by the parent: D-1 (fail on busy port), D-3 (uninstall scope), D-4
+(explicit project directory).
+
+Open, to decide at the start of execution (recommendation in parentheses):
+
+- **Q-1 Services-root override.** Which override lets tests and remote
+  harnesses isolate `~/.crystal/services` (recommendation: a documented
+  `CRYSTAL_SERVICES_DIR` environment variable, like the existing
+  `CRYSTAL_RUNTIME_LAYOUT` override).
+- **Q-2 Reinstall over an existing definition.** Error or replace
+  (recommendation: error and point to `uninstall`; no `--replace` in v1).
+- **Q-3 Proxy and TLS variables.** Whether `HTTP_PROXY`/`HTTPS_PROXY`/
+  `NO_PROXY` and `SSL_CERT_FILE`/`SSL_CERT_DIR` are recorded
+  (recommendation: record TLS variables and `NO_PROXY`; record proxies only
+  when the value has no embedded credentials).
+- **Q-4 `status` without `--name`.** Error or list all (recommendation:
+  behave like `list`).
+- **Q-5 Occupying-process lookup.** Which best-effort lookup identifies the
+  holder of a busy port on each OS (recommendation: `lsof` on macOS/Linux
+  when present, `netstat -ano` on Windows; omitted when unavailable).
+- **Q-6 Health body.** Exact JSON fields (recommendation: `{"status": "ok"}`).
+
+### Documentation
+
+- `application/python/docs/service.md` (new) + link in
+  `application/python/docs/index.md`.
+- Specification: decide Q-1…Q-6 and remove them from **Not resolved**;
+  keep the backend sections as targets.
+- `application/python/docs/development/index.md` already links the
+  specification.
+
+### Task checklist
+
+- [ ] Decide Q-1…Q-6; record in Implementation Notes and the specification
+- [ ] PT-004 failing regression tests first
+- [ ] Port fix in `project_profile.py` and `main()`; PT-001…PT-003 tests
+- [ ] `/api/health`
+- [ ] Service package (definition, env, backend protocol, status, runner, CLI)
+- [ ] `service` wiring in `__main__.py`, reserved path, `service` marker
+- [ ] Component tests
+- [ ] Shared harness module
+- [ ] `docs/service.md` + index link; specification update
+- [ ] `ruff check`, `black`, `pyright` on touched code; full default test run
+
+### Requirement verification
+
+- **PT-001, PT-002, PT-003, PT-004**: unit tests in
+  `test_project_profile.py` with real sockets: the TIME_WAIT reproduction
+  (fails before the fix), a listening socket on a configured port from each
+  source → error names port and source and the user file is unchanged, and
+  no-source auto-selection persists. Plus one CLI subprocess test:
+  `crystal-lattice --server --port <busy>` exits non-zero with the message
+  and no traceback.
+- **SC-001, SC-002, SC-004, SC-008, SC-009, SC-011, SC-015**: CLI tests
+  invoking the `service` group in-process (argparse wiring) and as a
+  subprocess with an isolated services root: install requires
+  `--project-dir`/`--here`; default name is the slug; duplicate name for a
+  different directory rejected; `--json` parses and contains the documented
+  keys; env allowlist drops secret-looking values; uninstall removes the
+  definition directory and leaves `.crystal/profile.json` and the
+  `projects.json` entry; unsupported backend message on a non-backend
+  platform (asserted by forcing the platform selector, since the real
+  backend lands in `020`).
+- **SC-005, SC-006, SC-007, SC-010**: a component test that runs
+  `service run` as a subprocess against a definition pointing at a temporary
+  project directory, then asserts `run.json` pids, `GET /api/health` on the
+  recorded port from a real HTTP client, `status --json` = `running`,
+  `logs --lines`, and clean `run.json` removal on SIGTERM. The health
+  endpoint is proven by this real request, not by a route-function call.
+- **SC-012, SC-013**: the harness module is exercised by the unsupported
+  backend path here and proven end-to-end by its first consumer in `020`;
+  marker registration verified by `pytest -m "service" --collect-only`.
+- **SC-014, DOC-001**: `pytest application/python/tests -q`; documentation
+  reviewed against the implemented behavior.
+
+### Additional implementation verification
+
+- Port probe parity: one test binds with the probe and then starts a real
+  uvicorn server on the same port to show the probe does not reject a port
+  the server can use (and vice versa on the busy case).

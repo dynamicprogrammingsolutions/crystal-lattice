@@ -1,0 +1,154 @@
+# macOS launchd backend
+
+Implement the macOS backend of `crystal-lattice service` on launchd: a
+per-service LaunchAgent that starts at login, is kept alive after crashes,
+and is controlled through the `service` verbs. Prove the full lifecycle with
+a native macOS integration test against the real `launchd` domain of the
+current user, and prove the start-at-login behavior with a manual reboot
+check.
+
+Parent Task: `tasks/20261212-crystal-lattice-service-management/000-main.md`
+Depends On: `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-service-core.md`
+
+## Requirements checklist
+
+- [ ] **MA-001** `service install` on macOS writes a LaunchAgent plist at
+      `~/Library/LaunchAgents/dev.crystallattice.server.<name>.plist` with
+      absolute paths only, `WorkingDirectory` set to the recorded project
+      directory, `ProgramArguments` running the recorded executable with
+      `service run --name <name>`, `RunAtLoad`, `KeepAlive`, a restart
+      throttle, and `StandardOutPath`/`StandardErrorPath` pointing at the
+      service log; it then loads the agent (`launchctl bootstrap gui/<uid>`)
+      and the server answers `GET /api/health`.
+- [ ] **MA-002** `start`, `stop`, and `restart` map to
+      `launchctl kickstart`/`bootout` + `bootstrap`/`kickstart -k`; `stop`
+      terminates the server process and `start` brings it back without a
+      reload of the definition file.
+- [ ] **MA-003** `status` combines `launchctl print`/`list` state with the
+      shared pid and health checks; `--json` reports the launchd state,
+      last exit status, and pid.
+- [ ] **MA-004** `uninstall` boots the agent out, removes the plist, and
+      stops the server; the definition and service-owned files are deleted,
+      per-workspace configuration is kept (SVC-014, D-3).
+- [ ] **MA-005** The server is restarted by launchd after an abnormal exit
+      (for example `kill -9` of the server pid) and serves again on the
+      recorded port.
+- [ ] **MA-006** The agent starts at login after a reboot (launchd
+      `RunAtLoad` in the user's `gui` domain).
+- [ ] **MA-007** Bonjour and bridge integrations work from the service
+      session when enabled in the definition (Bonjour advertisement visible
+      on the LAN; bridge registration succeeds when a bridge URL is
+      configured).
+- [ ] **MA-008** User documentation has a macOS section: install, login
+      start, logs, environment/secret handling, upgrade note (restart the
+      service after a CLI upgrade), uninstall.
+- [ ] **MA-009** No regression: default `pytest application/python/tests -q`
+      stays green; the lifecycle test is gated by `integration` and
+      `service` and cleans up its launchd label, plist, and files on
+      failure.
+
+## Supporting details
+
+### Facts
+
+- launchd user domain: `launchctl bootstrap gui/$(id -u) <plist>`,
+  `launchctl bootout gui/$(id -u)/<label>`, `launchctl print
+  gui/$(id -u)/<label>`, `launchctl kickstart [-k] gui/$(id -u)/<label>`,
+  `launchctl list <label>`. `launchctl load/unload` are legacy.
+- Plists do not expand `~` or `$HOME`; `WorkingDirectory` and all paths must
+  be absolute. launchd sends SIGTERM on `bootout`; uvicorn shuts down
+  gracefully on SIGTERM.
+- launchd agents get a minimal environment (no shell profile). PATH for
+  Node/Bash tools must come from the recorded environment (see `010`).
+- Host is macOS 26 arm64; Homebrew-style `homebrew.mxcl.*` LaunchAgents are
+  present on the machine as reference examples.
+- The native lifecycle test registers a real agent in the developer's
+  launchd domain; it must use a unique label prefix and remove it in
+  `finally`/fixture teardown.
+
+## Execution plan
+
+Status: Draft
+
+### Design
+
+`agent_terminal_app/service/backends/launchd.py` implements the
+`ServiceBackend` protocol from `010`:
+
+- `install` writes the plist to `~/Library/LaunchAgents/<label>.plist` with
+  `plistlib` (absolute paths, `WorkingDirectory`, `ProgramArguments` =
+  `[executable, service, run, --name, <name>]`, `RunAtLoad`, `KeepAlive`,
+  `ThrottleInterval`, `StandardOutPath`/`StandardErrorPath` = service log),
+  then `launchctl bootstrap gui/<uid> <plist>` and waits for health.
+- `start` = `launchctl bootstrap` (plist still present after `stop`);
+  `stop` = `launchctl bootout gui/<uid>/<label>`; `restart` =
+  `launchctl kickstart -k gui/<uid>/<label>` when loaded, otherwise
+  `bootstrap`.
+- `inspect` parses `launchctl print gui/<uid>/<label>` (state, pid, last
+  exit status) and falls back to `launchctl list <label>` to tell
+  not-loaded from running.
+- `uninstall` = `bootout` (ignore "not loaded") and delete the plist.
+
+`launchctl` is invoked through a small injectable runner so unit tests use
+recorded output; the integration test uses the real binary.
+
+### Steps
+
+1. Backend module with plist generation and command construction; unit
+   tests on plist content (parse with `plistlib`) and on command vectors.
+2. `inspect` parser against captured `launchctl print` output samples.
+3. Native integration test using the shared lifecycle body; run it on the
+   host; fix product issues it exposes (do not weaken the test).
+4. Documentation: verify and unmark the macOS section of `docs/service.md`;
+   update the specification (macOS **Not resolved** items: none expected).
+5. Human verification pass for MA-006 and MA-007; record results.
+
+### Implementation decisions and open questions
+
+- `ThrottleInterval` value (recommendation: 5 seconds).
+- Whether `install` fails or rolls back when the server does not become
+  healthy within the wait window (recommendation: roll back the launchd
+  registration, keep the definition and log, and report the log path).
+- Wait window for health after `install`/`start` (recommendation: 30 s).
+
+### Documentation
+
+- `application/python/docs/service.md` macOS section (remove
+  `Not implemented`).
+- Specification `technical-spec.md`: macOS subsection marked as current.
+
+### Task checklist
+
+- [ ] launchd backend module + unit tests
+- [ ] `inspect` parser tests
+- [ ] `test_service_macos_integration.py` with shared lifecycle body
+- [ ] Run lifecycle test natively; resolve findings
+- [ ] `docs/service.md` macOS section; specification update
+- [ ] Human verification MA-006 (reboot) and MA-007 (Bonjour/bridge)
+
+### Requirement verification
+
+- **MA-001, MA-002, MA-003, MA-004, MA-005, MA-009**: one native macOS
+  integration test (`application/python/tests/
+  test_service_macos_integration.py`, markers `integration`, `service`) that
+  runs the shared lifecycle body from `010` against the real `launchctl` of
+  the current user with a throwaway service name and a temporary project
+  directory: install → plist content asserted → health OK → `status --json`
+  running → `kill -9` the server pid → health OK again with a new pid →
+  `stop` → health refused → `start` → health OK → `uninstall` → plist gone,
+  process gone, definition directory gone, project `.crystal/profile.json`
+  and `projects.json` entry untouched. Cleanup of label, plist, and files in
+  teardown even on failure.
+- **MA-006**: plist content asserted in the test (`RunAtLoad`, `KeepAlive`,
+  `gui` domain registration); actual login start is **human verification**:
+  reboot, log in, run `crystal-lattice service status --name <name>` and
+  `curl http://127.0.0.1:<port>/api/health`. Record in completion notes.
+- **MA-007**: manual check with `--enable-bonjour` (discover from another
+  device or the mobile app) and `--enable-bridge` (server appears in the
+  bridge). Human verification; record in completion notes.
+- **MA-008**: documentation review against the implemented behavior.
+
+### Additional implementation verification
+
+- `launchctl print` output differs between macOS versions; capture samples
+  on the current host and keep the parser tolerant of missing keys.

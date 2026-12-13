@@ -8,6 +8,7 @@
 - [Agent creation and model updates](agent-creation.md)
 - [Application request execution](request-execution.md)
 - [Request cancellation specification](specifications/request-cancellation/index.md)
+- [Service management specification](specifications/service-management/index.md)
 - [Application operations](operations.md)
 - [Embedded iOS configuration](embedded-ios-configuration.md)
 - [Bridge registered-server adapter](bridge-server-adapter.md)
