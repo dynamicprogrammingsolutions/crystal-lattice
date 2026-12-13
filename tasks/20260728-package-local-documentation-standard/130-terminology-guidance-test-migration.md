@@ -418,3 +418,26 @@ Status: Draft
   counted the source task file's native vocabulary (false positive on
   gpt-6-luna s0) — task files are now excluded from the judged blocks
   with an explicit no-destinations-scores-10 rule. Suite 275 passed.
+- December 13 (combined run `b2-eb1-r1` post-mortem): pass 1 finished
+  634 ok / 25 failed / 46 skipped; the retry pass revealed 22
+  PERSISTENT failures — not transients. Root causes found and fixed:
+  (1) the handoff-semantic judge contract rejected the two-stage
+  pipeline's newer subject variants — the prompt's JSON schema still
+  enumerated the retired variant set (judge echoed stale values) and
+  `_choice` rejected the `planning` stage; planning subjects also
+  crashed the prompt builder on `record["task_files"]` (planning
+  produces a plan, not files). Fixed: exact-echo schema instructions,
+  full current vocabulary in the contract, `.get("task_files")`.
+  (2) The four gpt-high cells tg08/tg09/tg10/tg16 are GENUINELY
+  INVALID producers under the candidate bundle — gpt-6-luna asks a
+  clarifying question and writes nothing ("The exact rejection
+  behavior is a public contract, so I need to confirm it before
+  implementing..."). Under the current bundle the same cells write
+  files. This is the candidate's over-caution effect: the
+  "make no change until the user chooses" rule (written for edits
+  encountering unexplained wording) leaks into new-file creation
+  requests. Key CP2 input — the candidate wording likely needs
+  scoping of that rule to edits. The retry loop's clean-summary exit
+  is unreachable while genuinely-invalid producers exist; completion
+  criterion for this run = all cases ok except the four documented
+  invalid cells and their downstream skips.
