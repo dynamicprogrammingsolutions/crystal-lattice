@@ -8,7 +8,9 @@ plugin. Keep this as one task with two usable delivery stages.
 The user approved this task's scope, structure, and staged handoff on December
 12, 2026, then approved the execution plan and requested a commit of the session's
 work. The plan is Approved. The user authorized implementation on December 12,
-2026; Stage 1 is complete and Stage 2 contracts are ready for review.
+2026. Stage 1 is complete. Subsequent design reviews settled the Stage 2
+configuration model, evaluation order and trust boundary. This update records
+the design and proposed fixes. Stage 2 implementation has not started.
 
 ## Requirements checklist
 
@@ -19,10 +21,13 @@ work. The plan is Approved. The user authorized implementation on December 12,
 - [x] **R2 — Explicit Sonnet defaults.** Sonnet instructions are the tool
   defaults and are also explicitly configured. Other models using the Claude
   tools receive those defaults unless configuration selects an alternative.
-- [x] **R3 — Flat, overrideable instruction settings.** Instruction settings
-  use mostly flat keys, including `bash_description_template`,
-  `bash_parameter_descriptions`, and independently overrideable guidance where
-  useful.
+- [ ] **R3 — Editable instruction configuration.** Keep ordinary execution
+  settings mostly flat. Stage 1 delivers flat tool-owned customization keys.
+  Stage 2 selects complete model-specific instructions in generic schema
+  settings. Independent options select small inline fragments without
+  multiplying template files; genuine computed values use shared pure
+  helpers. Each tool need not define duplicate text-customization keys.
+  The Stage 1 portion is implemented.
 - [x] **R4 — Working updated tools and schemas.** The existing Claude tools
   provide the updated schemas and corresponding execution behavior, including
   `Read.allow_large`, `WebFetch.offset`, and `Grep.-o`; Bash honors its configured
@@ -54,11 +59,18 @@ Included:
   application configuration.
 - Generic runtime-value evaluation owned by the configuration subsystem,
   consumed by system-message composition and Tool Schema Control.
+- One effective resolver for requests, settings, inspection and other
+  consumers. The [integration work](#existing-mechanisms-to-correct-in-stage-2)
+  covers the existing loader, merge, override and prompt behavior it relies on.
 - A new generic first-party plugin named **Tool Schema Control**, package
   `tool-schema-control`, plugin ID `tool_schema_control`.
 - Headless configuration and inspection, with a read-only action using existing
   action/display facilities. Session overrides use the application's existing
   persistence mechanism.
+- Shipped instruction composition through directly editable generic schema
+  settings. Model-specific static text lives in complete instruction files;
+  independent options select inline fragments. Code calculates effective
+  values through shared pure helpers named for the values they return.
 - Focused specifications, consumer documentation, and verification within the
   stage owning each behavior.
 
@@ -66,6 +78,8 @@ Outside this task:
 
 - A new Claude tools package, a request-values registry, a producer publication
   hook, or a tool-metadata bridge.
+- Arbitrary dependencies between computed settings, a generic `CONTEXT`
+  namespace and durable storage for generic memoization.
 - Generic frontend grouping controls and the grouped rich editor. The backend
   must have usable identities and editable-field information for that later
   work, but this task does not deliver its frontend contract or renderers.
@@ -184,15 +198,30 @@ Anthropic reasoning variants must survive instruction-profile composition.
 Also, selecting a value in one variant cannot make another variant's condition
 start matching.
 
-The current static loader resolves placeholders before mixins and variants.
-`${file:...}` is a whole-value text loader. `$raw` currently unwraps during
-static placeholder resolution. New runtime evaluation must deliberately
-preserve literal protection across evaluation stages.
+Static loading currently repeats the order of placeholders, includes,
+mixins and variant validation in [application startup](../core/python/agent_app/application_future.py)
+and [the loader used by packaging](../core/python/agent_app/config.py).
+`${file:...}` loads whole strings. In a file-loading probe the root document
+expanded `${env:LABEL}` inside expression source and unwrapped `$raw` before
+later passes. A JSON include retained its placeholder and `$raw` wrapper.
+
+The existing per-key `$merge` rule replaces a whole child in a direct merge
+and on a variant declared at that child's parent. A root variant carrying the
+same rule deeper in the overlay lost it during recursive selection. Both
+`$template` and `$code` then survived on one description.
+
+The [session settings task](20261207-session-settings-resolved-values-and-defaults.md)
+established separate base and effective views. The HTTP probe confirmed that
+model and option overrides select rules, `null` masks a value, and deleting
+the override restores inheritance. A request-only override supplied to the
+application resolver left the session's effective view unchanged.
 
 For the instruction values identified here, effective configuration and
-existing inputs are sufficient. Cwd-persistence guidance, configured timeouts,
-output-limit guidance, and model-selected command guidance do not require
-access to another plugin's private state.
+existing inputs are sufficient. Effective timeout/output limits can be
+calculated independently. Cwd-persistence wording is an inline choice based
+on an execution option, not a live working-directory observation. Git and
+model-selected command instructions are static prose. None requires access
+to another plugin's private state.
 
 Tool state is separate from shared provider/feature state. Contexts are
 constructed at different stages. Tool preparation is cached by effective
@@ -205,6 +234,11 @@ References:
   and [mixins](../application/python/docs/configuration-mixins.md).
 - [Request configuration resolution](../core/python/agent_app/config.py)
   and [variant resolver](../core/python/agent_app/config_variants.py).
+- [Settings endpoints](../application/python/agent_terminal_app/server.py),
+  [settings controller](../packages/frontend-sdk/src/sessionSettings/sessionSettingsController.ts)
+  and [value attribution](../packages/frontend-sdk-react/src/sessionSettings/logic.ts).
+- [Codex outer template](../application/python/agent_terminal_app/default_config/system_messages/codex/template.md)
+  and [Kimi timestamp helper](../application/python/agent_terminal_app/default_config/system_messages/helpers/render_kimi_working_environment_section.py).
 - [Configuration-composition specification](../core/python/docs/development/specifications/application-configuration-composition/index.md).
 - [Tool preparation contract](../plugins/docs/tool-plugins.md).
 - Historical UI investigation: `tasks/20260908-bash-cwd-and-tool-schema-transparency/020-tool-schema-transparency.md`.
@@ -214,22 +248,34 @@ References:
   messages 132, 160, 161, 182, 185, 190, 191, 196, and 197 contain the
   investigation, corrections, and final convergence. Earlier messages contain
   superseded proposals; the design below is the consolidated direction.
+- The automatic snapshots dated December 12, 2026 at 08:31:52 UTC and
+  21:59:28 UTC preserve the original discussion. The later review clarified
+  that generic configuration contains the editable text directly, code is
+  used for dynamic values, and helper files are referenced in the plugin
+  directory without a configuration-local forwarding file.
 
 ## Proposed design
 
-The scope and two-stage direction are approved for this handoff. Public syntax
-and decisions explicitly marked provisional below remain design proposals for
-review before their implementation. Examples are target configuration, not
-claims about settings already implemented.
+The scope, two-stage direction, simplified value forms, and representative
+configuration below were approved in the design review. Other public decisions
+explicitly marked provisional remain proposals for review before their
+implementation. Stage 2 examples describe the target, not available behavior.
+
+The generic specifications own evaluation and tool-policy semantics:
+[runtime values](../core/python/docs/development/specifications/configuration-runtime-values.md)
+and [Tool Schema Control](../plugins/tool-schema-control/docs/development/specification.md).
+This task owns the concrete Claude use case, assets, shared helpers, migration,
+and execution plan. The configuration examples remain here so the design can
+be reviewed as a standalone document.
 
 ### Ownership and responsibilities
 
 | Component | Responsibility |
 |---|---|
-| Configuration and `$variants` | Select instruction text and ordinary execution settings from the effective model/configuration. |
+| Configuration and `$variants` | Author static text/templates directly, select model-specific content, and configure ordinary execution settings. |
 | Existing Claude tool implementations | Own callable schemas, execution semantics, accurate default descriptions, and pure instruction-value helpers. |
 | Existing system-message feature | Own system-message compilation, model-change behavior, and inspection. |
-| Shared runtime evaluator | Evaluate explicit typed values and templates from effective config and existing context. |
+| Application configuration resolver | Select trusted definitions, evaluate them against ordinary `CONFIG` inputs and apply explicit override data. |
 | Tool Schema Control | Apply generic schema defaults, explicit overrides, availability policy, and effective-schema inspection. |
 
 Model-name routing belongs in configuration. Tools consume the resolved
@@ -238,7 +284,10 @@ package is a generic feature plugin, not another Claude tools implementation.
 
 ### Stage 1 configuration and shared helpers
 
-Use mostly flat settings. Bash's initial instruction surface is:
+Stage 1 is implemented. Its initial flat instruction surface is recorded
+below as the independently usable first delivery. Stage 2 moves shipped
+schema customization into the generic maps; those maps do not refer back to
+these tool-specific text settings.
 
 | Key | Purpose |
 |---|---|
@@ -320,10 +369,19 @@ description = render_template(
 )
 ```
 
-The tool's default description compiler and a configuration-owned runtime
-helper can both call the same helper. They receive explicit inputs and return
-values. They do not communicate through mutation, a registry, descriptor
-metadata, or another plugin's internal state.
+This is the Stage 1 composite helper, including both static defaults and
+dynamic guidance. Stage 2 extracts pure value calculations from the same
+plugin module. Names describe the returned data, for example
+`effective_default_timeout_ms`, `effective_max_timeout_ms`, and
+`effective_output_limit_chars`; they do not end in `_guidance`. The execution
+implementation, fallback compiler, and generic runtime share those
+calculations. Helpers return values rather than instruction paragraphs.
+
+Static command/git/background prose belongs inside the complete model-specific
+instruction. Independent options such as cwd persistence select small inline
+fragments through configuration. No configuration-local forwarding helper,
+shared mutation, registry, descriptor metadata bridge, or private-state access
+is needed.
 
 Expose the helper through a deliberate importable package surface. Package
 instruction resources so tool defaults work in installed distributions as
@@ -336,49 +394,55 @@ contract. It must compile the selected model's instructions after a model
 change. No new stability, template-pinning, or history-ownership mechanism is
 needed.
 
-Reuse existing section names such as `INTRODUCTION`, `WORKFLOW`,
-`TONE_AND_STYLE`, `MEMORY`, `ENVIRONMENT_SECTION`, and `CONTEXT_MANAGEMENT`.
-Common text and model addenda live in separate maintained Markdown files.
-The illustrative paths below show a possible asset organization:
+Follow the shipped Codex structure. Keep one stable `system_message.template`
+in history. Its `CLAUDE_INSTRUCTIONS` variable supplies the whole selected
+model file, including command, workflow and context-management wording and
+any Opus or Haiku additions. Use `$variants` for model selection. Keep the
+application's other dynamic sections as siblings in the outer template.
 
-```json
-{
-  "system_message": {
-    "$variants": [
-      {
-        "$when": {
-          "model": "claude-opus-5-5"
-        },
-        "variables": {
-          "INTRODUCTION": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/harness-common.md"
-            ]
-          },
-          "WORKFLOW": "",
-          "TONE_AND_STYLE": "",
-          "CONTEXT_MANAGEMENT": {
-            "files": [
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/context-management.md",
-              "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/opus-5.5-extra.md"
-            ]
-          }
-        }
-      }
-    ]
-  }
-}
+```text
+{{CLAUDE_INSTRUCTIONS}}
+
+{{ENVIRONMENT_SECTION}}
+
+{{TASKS}}
+
+{{AGENTS_SECTION}}
+
+{{CRYSTAL_LATTICE_ACCESS}}
+
+{{CRYSTAL_LATTICE_CLI_ACCESS}}
 ```
 
-Replacing a file-backed variable with a plain empty string removes it.
-Deep-merging `{"text": ""}` into a variable that still has `files` is
-insufficient: the current normalizer prefers the file source.
+In the example below, `CLAUDE_INSTRUCTIONS` uses a generic `$template` to
+fill `CWD_BEHAVIOR` before the system-message feature sees the resulting
+string. The stable outer template then consumes that value alongside the
+feature's existing variables. This keeps the cwd substitution independent of
+the order of the feature's sibling variables. A complete instruction with
+no such bindings can be a plain `${file:...}` value.
+
+In a local echo-provider probe with session export/import between turns,
+changing the outer template kept Sonnet's initial text. The stable outer
+template with file-backed variable selection followed Sonnet → Opus →
+Haiku → Sonnet and preserved an explicit user system message in a separate
+session. This verified the existing feature with sample text. The proposed
+inner runtime template still needs implementation and end-to-end coverage.
 
 The initial profile map distinguishes Sonnet 5.5, Opus 5.5, and Haiku 5.5
 using the recorded differences. Older captured models may select their
 recorded profiles explicitly. Other consumers retain the configured Sonnet
-baseline. Preserve application-owned TASKS, AGENTS, delegation, and truthful
-memory guidance.
+baseline. Models with identical complete tool instructions can share one
+file. Preserve application-owned TASKS, AGENTS, delegation, and truthful memory
+guidance.
+
+Whole model templates and independent option fragments solve different
+problems. If three model templates already exist, put their three
+model-specific wording variations directly in those files. If cwd persistence
+and another independent option each have two values, choose their small
+fragments inline; do not create four full templates for each model.
+The generic system remains capable of composition, but shipped authoring
+should avoid both unnecessary static fragmentation and a cross-product of
+template files.
 
 Continue rendering real cwd, shell, platform, and effective model identity.
 Move hardcoded model-catalog advice into selected Markdown rather than adding
@@ -405,10 +469,9 @@ The new callable parameters belong to the implemented tools and can serve
 any model using them. Model-specific instruction selection does not require
 artificial version gates around implemented capabilities.
 
-Recommended Bash presentation is a bounded preview plus an omission marker.
-Whether to preserve full foreground output in an artifact, and its location
-and lifetime, is an open material decision. A model-visible result cap alone
-does not prove bounded capture memory; describe and test the actual boundary.
+Stage 1's approved and implemented policy is a bounded head/tail preview with
+an omission marker and no new persistent foreground-output artifacts.
+The model-visible result cap does not prove bounded capture memory.
 
 ### Stage 2 generic runtime values
 
@@ -418,47 +481,193 @@ individual plugins should not implement separate parsers for new `$` controls.
 Keep `agent_core` independent of the higher application layer when choosing
 shared utility locations.
 
-The evaluator receives explicit effective configuration and the existing
-context available at its stage. Current instruction values use pure helpers;
-there is no new publication lifecycle or late tool-produced dependency phase.
+Generic expressions read ordinary configuration values through `CONFIG`.
+Consumer-specific inputs such as previous message metadata, tags, models and
+UI contributions stay with the feature that supplies them.
 
-The proposed structured vocabulary is:
+The agreed initial structured vocabulary is:
 
 | Construct | Proposed role |
 |---|---|
 | `${file:...}` | Existing static text loading. |
-| `$runtime` | Named helper modules/namespaces for an evaluation. |
-| `$code` value | Explicit computation returning a typed value. |
-| `$template` value | Explicit rendering with a template and bindings. |
+| `$runtime` | A direct namespace-to-helper-file mapping. |
+| `{"$code": "expression"}` | Explicit computation returning a typed value. |
+| `memoize_on` beside `$code` | Optional list of ordinary configuration keys used to decide whether to reuse the result. |
+| `{"$template": "...", "variables": {...}}` | Explicit rendering with a template input and bindings. |
 | `{{NAME}}` | A placeholder inside an explicitly rendered template. |
 
-Exact field names and escaping are provisional until the runtime-value
-specification is reviewed. Initially prefer structured nodes over embedded
-`${code:...}` expressions inside longer text.
+There is no `modules`/`file` wrapper under `$runtime`, `expression` wrapper
+under `$code`, or `text` wrapper under `$template`. No separate `$ref`
+operator or embedded `${code:...}` interpolation is required by this use case.
+Detailed escaping remains a proposed rule in the generic specification.
 
-The contract must make evaluation ordering and value ownership explicit:
+#### One owner for each evaluation order
 
-1. Perform static loading, mixin/provider/agent composition, variant selection,
-   and explicit overrides using their established semantics.
-2. Evaluate selected runtime values needed by consumers, with explicit inputs.
-3. Compose tool descriptions and system messages through the corresponding
-   owning consumers.
+Put both orchestration functions in `core/python/agent_app/config.py`.
+There are two entry points because loading a document and resolving a
+particular request have different inputs and lifetimes. Each order has one
+implementation. The generic [evaluation order](../core/python/docs/development/specifications/configuration-runtime-values.md#evaluation-order)
+is the contract for effective resolution.
+
+| Entry point | Responsibility | Callers |
+|---|---|---|
+| Shared static loader behind `load_resolved_config()` | Prepare each trusted document, expand includes, compose mixins and validate variants. `build_agent_config()` composes the provider and agent base. Keep runtime definitions unevaluated. | Application startup and reload, packaging and config-only callers |
+| `resolve_request_config()` | Own the sequence from the base and override data to ordinary effective values. Delegate variant matching, merge and expression evaluation to focused functions. | Requests, tool-loop refresh, settings and UI, actions, inspection, CLI and SDK |
+
+`AgentApplication.resolve_effective_config()` supplies the session's stored
+overrides and any request overrides. Keep the existing request-over-session
+precedence in one shared helper. Callers with no session or no overrides use
+the same resolver with fewer inputs. Model variants supply data. A cache hit
+can skip a calculation inside the evaluator without changing the order.
+The frontend consumes the server's result.
+
+This sketch shows the intended flow with the two override sources already
+combined. The internal helper names illustrate responsibilities.
+
+```python
+def resolve_request_config(base_agent_config, overrides):
+    explicit = overrides or {}
+    selector = {**base_agent_config, **explicit}
+    selected, errors = resolve_config_variants(base_agent_config, selector=selector)
+    raise_if_invalid(errors)
+    inputs = {**selected, **explicit}
+    evaluated = evaluate_runtime_values(
+        definitions=selected,
+        config=inputs,
+        masked_keys=explicit.keys(),
+    )
+    return {**evaluated, **explicit}
+```
+
+For example, a session can select Opus and a request can set
+`max_output_chars` to `25000`. The selector chooses the trusted Opus file,
+and the selected output-limit helper reads `25000`. Its Python source and
+helper path come only from the trusted configuration. A whole-key override
+of `tool_schema_defaults` masks the inherited definitions under that key.
+Skip them entirely. Keep `null` masking distinct from deleting an override.
+Override values never become executable definitions. Bind helper namespaces
+from the trusted declarations, never by looking up `$runtime` in `inputs`.
+
+Verify ownership as well as output. Trace application startup and packaging
+to the shared static loader. Trace `resolve_effective_config()`, direct CLI
+calls, settings endpoints and tool-loop refresh to `resolve_request_config()`.
+Keep phase ordering visible in those two functions. A future change to when
+expressions run should require editing only the effective resolver.
 
 Computed values may be strings, objects, arrays, numbers, booleans, or null
-where the consuming setting permits them. Preserve values such as `false`
-and `0`; do not inherit unconditional string coercion from prompt helpers.
-Do not execute unselected branches.
+where the consuming setting permits them. Preserve `false` and `0` as typed
+values. Do not execute unselected branches.
 
-Dependencies and cycles require deliberate handling. Runtime expressions
-cannot bootstrap plugin topology or the model used to choose variants.
-Loaded text, code source, native schema data, and computed results must not
-be recursively reinterpreted as configuration directives. Define literal/raw
-protection across all stages, one-pass placeholder substitution, and useful
-configuration-path diagnostics.
+For example, the `variables` operand can be a literal mapping with individual
+computed string bindings, or a computation returning the entire mapping.
+Code returning a string cannot stand in for that entire mapping. The generic
+specification teaches these forms separately. This use case primarily uses
+inline option-dependent fragments and computed value bindings. The surrounding
+prose stays in complete instruction templates.
+
+Evaluate explicit operands inside their enclosing node. Reading a sibling
+setting never triggers its computation. There is no dependency graph or
+general cycle resolver. Bootstrap and selector fields must exist before
+expression evaluation. Preserve literal protection, one-pass substitution
+and configuration-path diagnostics.
 
 System-message compilation remains owned by its existing feature. Extracting
 shared evaluation mechanics must preserve its model-change behavior,
 inspection semantics, and supported request-time helper inputs.
+
+#### Reuse and prompt stability
+
+Cheap pure helpers can run every time the application needs effective
+settings. For a calculation worth caching, an optional declaration can
+name its stable inputs. This alternative binding accounts for the fact that
+Bash clamps the default timeout to the configured maximum.
+
+```json
+{
+  "DEFAULT_TIMEOUT_MS": {
+    "$code": "str(instructions.effective_default_timeout_ms(CONFIG))",
+    "memoize_on": ["shell_timeout_ms", "shell_max_timeout_ms"]
+  }
+}
+```
+
+Omission means normal evaluation. An empty list permits reuse while the
+entry survives. Keep storage bounded, in memory and owned by the application.
+Isolate agents and sessions. Track the selected expression, location, helper
+revision and declared input values. Never expose cached state to plugins or
+persist it in settings. Keep the resolver usable without a cache.
+
+Memoization saves repeated computation. A prompt value that must survive a
+restart belongs to its consumer. The existing Kimi helper retains a reference
+time using `PREVIOUS_METADATA` and `METADATA_UPDATES`. In a local probe the
+timestamp survived serialization while the directory listing refreshed.
+Keep this behavior. A bare clock read with `memoize_on: []` can change after
+eviction. Avoid volatile values in stable prompt prefixes and in the full
+configuration used as a model-discovery or tool-preparation cache key.
+
+#### Existing mechanisms to correct in Stage 2
+
+These are implementation proposals for the current code. Keep the fixes
+and their regression checks here. The generic specifications define the
+resulting contracts.
+
+1. **Static loading and literals.** Factor the duplicated startup and
+   packaging sequence into a shared loader, preserving raw config, diagnostics
+   and the resolved environment. Apply static processing once to each trusted
+   document, including nested JSON includes. Preserve relative include paths,
+   cycle/depth checks and current merge policy. Keep `$raw` opaque until the
+   final applicable pass, skip substitution inside `$code` source and preserve
+   the standalone `resolve_placeholders()` API. Test each through both loading
+   paths, including literal directive-shaped data and unselected branches.
+2. **Per-key replacement.** `_resolve_overlay()` retains the outer `$merge`
+   while `_resolve_mapping()` strips nested directives before the overlay
+   reaches `merge_config()`. Preserve each directive until its owning merge,
+   then consume it once. Test a root variant with a nested policy and the
+   equivalent variant local to `Bash`. Both must replace the entire description
+   while retaining parameter descriptions. A partial `$template` or binding
+   edit must still deep-merge. Reject a composed value containing both operators
+   before executing it.
+3. **Override boundary.** Check all effective-config callers, including
+   session reload, ephemeral runs and immediate request overrides. The
+   evaluator walks only trusted definitions. Audit existing system-message
+   `inline_code`, `code`, `runtime_code`, conditions and helper-provided UI
+   paths for later reinterpretation of override data. Preserve trusted file
+   scripting. Agree on any change to legacy override handling before changing
+   its public behavior. Test with inert sentinels through both session and
+   request inputs, including `tool_schema_overrides` and `$runtime` keys.
+4. **Settings and execution agreement.** Keep `/config/base` unresolved
+   and `/config/effective` aligned with the request resolver for the stored
+   session. Preserve the existing override API, deletion and `null` masking.
+   Today a `null` cwd override leaves the persistent wording selected while
+   `bool(None)` disables persistence in Bash. Reconcile this in the owning
+   option and its inline selection, retaining the global settings contract.
+   Check missing, true, false, explicit null and reset. Verify effective
+   timeouts against execution when the maximum is below the default.
+5. **Existing sessions and presets.** Presets that replace the outer
+   template must instead select their independent option text. Stage 1
+   sessions can retain `{{INTRODUCTION}}` and other old placeholders. Test
+   a saved Stage 1 session, a new one and a user-edited system message before
+   dropping any legacy variable providers. Preserve explicit user text and
+   avoid rewriting history during inspection.
+
+The per-key regression uses this overlay inside a root `$variants` list.
+The `description` key belongs to `Bash`, so the policy sits beside it.
+The existing contract already allows this placement.
+
+```json
+{
+  "$when": {"model": "example-model"},
+  "tool_schema_defaults": {
+    "Bash": {
+      "$merge": {"shallow": ["description"]},
+      "description": {"$code": "'Replacement text'"}
+    }
+  }
+}
+```
+
+The selected definition should contain only `$code` at `description`.
+After evaluation the description should be `"Replacement text"`.
 
 ### Tool Schema Control and coexistence
 
@@ -474,55 +683,230 @@ Recommended policy layers:
 4. Availability policy and provider serialization produce the outgoing tools.
 
 Use `tool_schema_defaults` and `tool_schema_overrides` maps for an arbitrary
-collection of tools. These maps are justified exceptions to flat instruction
-keys. Keep model defaults separate from edited fields so reset can reveal
-the current model's default.
+collection of tools. These maps are justified exceptions to flat keys.
+They select complete instructions and author input descriptions directly.
+Independent options choose inline fragments; code supplies computed values.
+Keep model defaults separate from edited fields so reset reveals the current
+model's default.
 
-The following is target Stage 2 syntax, not currently implemented:
+### Representative Stage 2 default configuration
+
+The following target mixin shows the model and option selections. Merge it
+with the existing providers for environment, TASKS, AGENTS and access
+variables. The proposed `claude/template.md` contains the stable outer
+template shown [above](#model-selected-system-messages-and-assets).
+
+Bash demonstrates whole-model template selection plus an independent inline
+cwd fragment. Glob demonstrates a complete plain description requiring no
+runtime rendering. The same generic maps cover the other tools.
+
+The outer template, `bash-sonnet.md`, `bash-opus.md` and `system-*.md`
+are planned Stage 2 assets. `glob.md` and the helper module exist. The
+value functions are proposed exports. Haiku shares the Sonnet Bash file
+where their complete instructions are identical.
 
 ```json
 {
   "$runtime": {
-    "modules": {
-      "instructions": {
-        "file": "${env:CONFIG_DIR}/system_messages/helpers/instruction_runtime.py"
-      }
-    }
+    "instructions": "${env:BUILTIN_PLUGINS}/claude-tools/src/claude_tools/instructions.py"
   },
+  "bash_cwd_persistence": true,
+  "shell_timeout_ms": 120000,
+  "shell_max_timeout_ms": 600000,
+  "max_output_chars": 10000,
   "tool_schema_defaults": {
     "Bash": {
       "description": {
-        "$template": {
-          "text": {
-            "$code": {
-              "expression": "CONFIG['bash_description_template']"
-            }
+        "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-sonnet.md}",
+        "variables": {
+          "CWD_BEHAVIOR": "The working directory persists between foreground commands. Shell environment changes do not.",
+          "DEFAULT_TIMEOUT_MS": {
+            "$code": "str(instructions.effective_default_timeout_ms(CONFIG))"
           },
-          "variables": {
-            "$code": {
-              "expression": "instructions.bash_instruction_values(CONFIG)"
-            }
+          "MAX_TIMEOUT_MS": {
+            "$code": "str(instructions.effective_max_timeout_ms(CONFIG))"
+          },
+          "MAX_OUTPUT_CHARS": {
+            "$code": "str(instructions.effective_output_limit_chars(CONFIG))"
           }
         }
       },
       "parameter_descriptions": {
-        "$code": {
-          "expression": "CONFIG['bash_parameter_descriptions']"
+        "command": "The shell command to execute.",
+        "timeout": "Optional foreground timeout in milliseconds.",
+        "run_in_background": "Start a managed background command. The foreground timeout does not limit its lifetime."
+      }
+    },
+    "Glob": {
+      "description": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/glob.md}"
+    }
+  },
+  "tool_schema_overrides": {},
+  "system_message": {
+    "template": "${file:${env:CONFIG_DIR}/system_messages/claude/template.md}",
+    "variables": {
+      "CLAUDE_INSTRUCTIONS": {
+        "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-sonnet.md}",
+        "variables": {
+          "CWD_BEHAVIOR": "The working directory persists between foreground commands. Shell environment changes do not."
         }
       }
     }
   },
+  "$variants": [
+    {
+      "$when": {
+        "model": "claude-sonnet-5-5"
+      },
+      "tool_schema_defaults": {
+        "Bash": {
+          "description": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-sonnet.md}"
+          }
+        }
+      },
+      "system_message": {
+        "variables": {
+          "CLAUDE_INSTRUCTIONS": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-sonnet.md}"
+          }
+        }
+      }
+    },
+    {
+      "$when": {
+        "model": "claude-opus-5-5"
+      },
+      "tool_schema_defaults": {
+        "Bash": {
+          "description": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/tool_instructions/bash-opus.md}"
+          }
+        }
+      },
+      "system_message": {
+        "variables": {
+          "CLAUDE_INSTRUCTIONS": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-opus.md}"
+          }
+        }
+      }
+    },
+    {
+      "$when": {
+        "model": "claude-haiku-5-5"
+      },
+      "system_message": {
+        "variables": {
+          "CLAUDE_INSTRUCTIONS": {
+            "$template": "${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/2.1.346/system-haiku.md}"
+          }
+        }
+      }
+    },
+    {
+      "$when": {
+        "bash_cwd_persistence": false
+      },
+      "tool_schema_defaults": {
+        "Bash": {
+          "description": {
+            "variables": {
+              "CWD_BEHAVIOR": "The working directory does not persist between commands. Chain `cd dir && cmd` in a single Bash call."
+            }
+          }
+        }
+      },
+      "system_message": {
+        "variables": {
+          "CLAUDE_INSTRUCTIONS": {
+            "variables": {
+              "CWD_BEHAVIOR": "The working directory does not persist between commands. Chain `cd dir && cmd` in a single Bash call."
+            }
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+The fragment shows direct model IDs for readability. The shipped composition
+must preserve supported direct/provider-prefixed matchers and existing
+provider-conditioned reasoning rules in its consolidated variant list.
+
+The base explicitly selects Sonnet for non-Claude consumers as well. Each
+model's selected files contain its command, Git and context-management prose
+in full. The system-message variants change only the inner file selected by
+`system_message.variables.CLAUDE_INSTRUCTIONS.$template`. The outer template
+stays identical, including after a model switch in a saved conversation.
+
+The independent cwd option selects a small inline `CWD_BEHAVIOR` fragment for
+both consumers. Deep merge preserves the model-selected template and numeric
+bindings. A second independent option can select its own fragment in another
+overlay; neither option requires new whole-template combinations. With two
+binary options, test four effective combinations while the number of complete
+files remains determined by the actual model profiles.
+
+The only Bash-specific top-level keys here configure execution. There is no
+`bash_description_template`, `bash_cmd_guidance`, or
+`bash_parameter_descriptions` lookup in generic composition.
+
+A short excerpt showing the planned Bash template's value boundaries is:
+
+```text
+Executes a bash command and returns its output.
+
+{{CWD_BEHAVIOR}}
+
+The foreground timeout defaults to {{DEFAULT_TIMEOUT_MS}} milliseconds,
+with a maximum of {{MAX_TIMEOUT_MS}} milliseconds.
+
+Command output is limited to {{MAX_OUTPUT_CHARS}} characters,
+retaining its beginning and end when truncated.
+```
+
+The complete Bash file also contains the model's command, background and Git
+instructions. The inner model file includes the corresponding static system
+prose and `{{CWD_BEHAVIOR}}`. The outer template owns the separate environment,
+workspace, task and access placeholders.
+
+The three numeric helpers return effective values using the same rules as
+execution, not formatted instruction paragraphs. Explicit `str(...)` adapts
+numbers to the template's string bindings. The tool implementation and its
+fallback compiler share the value calculations. No helper is named
+`*_guidance` or responsible for choosing model-specific prose.
+
+For other tools, put complete descriptions/templates and input descriptions
+in the generic maps. Independent capabilities, such as Read's image support,
+can select inline fragments. Use value helpers only for actual derived values,
+such as effective file-size or page-window limits. An entirely static
+instruction is loaded directly with `${file:...}` and needs no `$template`.
+
+Generation may share maintained source text to avoid authoring duplication,
+but the configured assets must present complete readable instructions.
+Retain installed resources and a clear maintained source for edits. Do not
+move fragmentation into a runtime assembly step that hides the complete
+selected instruction from users.
+
+The shipped `tool_schema_overrides` map is empty. A session edit stores the
+edited fields and retains any other stored edits. For example, the following
+edit changes one input description.
+
+```json
+{
   "tool_schema_overrides": {
     "Bash": {
       "parameter_descriptions": {
-        "command": "Run the command from the current working directory."
+        "command": "Execute a shell command in the connected workspace."
       }
     }
   }
 }
 ```
 
-A literal override is final text:
+Removing this edit reveals the current configured default. A literal
+description override is final text.
 
 ```json
 {
@@ -534,17 +918,19 @@ A literal override is final text:
 }
 ```
 
-A template override requests rendering explicitly:
+A trusted configuration file can also define a template-valued override.
+This example uses the plugin namespace declared in the mixin. A session
+or request supplying this JSON as override data cannot execute its code.
 
 ```json
 {
   "tool_schema_overrides": {
     "Bash": {
       "description": {
-        "$template": {
-          "text": "Execute shell commands.\n\n{{CMD_GUIDANCE}}",
-          "variables": {
-            "CMD_GUIDANCE": "Prefer dedicated file tools when they fit."
+        "$template": "Execute shell commands. Foreground timeout defaults to {{DEFAULT_TIMEOUT_MS}} milliseconds.",
+        "variables": {
+          "DEFAULT_TIMEOUT_MS": {
+            "$code": "str(instructions.effective_default_timeout_ms(CONFIG))"
           }
         }
       }
@@ -590,7 +976,9 @@ Two end-to-end stages deliver the requirements. Stage 2 depends on Stage 1.
 Specifications, code, tests, and current documentation stay within the stage
 that owns the result. Creating specifications is not a separate delivery
 stage. The user approved this plan on December 12, 2026 and subsequently
-authorized execution. Stage 1 is complete; Stage 2 implementation awaits review of its provisional public contracts.
+authorized execution. Stage 1 is complete. The current review approved the
+revised configuration example and documentation edits; Stage 2 code has not
+started. Remaining public decisions are listed below.
 
 ### Stage 1 — Working Claude tools, schemas, and instruction profiles
 
@@ -648,29 +1036,50 @@ require Stage 2 to become functional.
 
 ### Stage 2 — Generic runtime values and Tool Schema Control
 
-**Deliverable:** configuration can compute typed values and render templates,
-reuse Stage 1 helpers for generic schema policy, and inspect/control effective
-tool schemas through existing application surfaces.
+**Deliverable:** shipped defaults directly author editable instruction content
+in generic schema settings, calculate only dynamic bindings through shared
+plugin helpers, and inspect/control effective tool schemas through existing
+application surfaces.
 
 Approach:
 
-1. Draft the runtime-value and Tool Schema Control specifications at the
-   approved locations below. Settle the provisional syntax, evaluation,
-   literal/escaping, identity, and override/reset decisions before coding
-   those contracts.
-2. Implement the shared evaluator at the configuration boundary, preserving
-   core/application dependency direction. Migrate reusable system-message
-   evaluation mechanics while preserving its existing consumer behavior.
-   Do not add a runtime registry or plugin publication mechanism.
+1. Establish regression cases for the [existing mechanisms](#existing-mechanisms-to-correct-in-stage-2).
+   Consolidate static loading, preserve literal boundaries across documents
+   and fix nested per-key merge handling. Resolve the outstanding compatibility
+   and public decisions before implementing the affected behavior.
+2. Extend the [single effective resolver](#one-owner-for-each-evaluation-order),
+   `resolve_request_config()`. Reuse the feature's Python loading, export
+   and raw expression primitives in a shared utility.
+   Keep the feature's string conversion, metadata handling, UI callbacks and
+   legacy sequencing local. Add trusted definition traversal, named modules,
+   typed results, one-pass templates, path diagnostics and optional bounded
+   memoization. Keep Core independent of `agent_app`. Exercise requests,
+   settings, actions, inspection and tool-loop refresh through this resolver.
 3. Add format-aware immutable schema editing and the generic
    `tool_schema_control` feature package. Implement defaults, explicit
    overrides, availability policy, and read-only inspection through the
    real catalog/policy pipeline.
-4. Configure generic defaults using Stage 1's public helpers. Demonstrate both
-   literal and template overrides. Add installed-package and application
-   consumers so the helper import does not rely on a source-tree accident.
+4. Extract shared pure value calculations from the existing plugin helper
+   module. Use names such as `effective_default_timeout_ms`,
+   `effective_max_timeout_ms`, and `effective_output_limit_chars`; return
+   values and reuse the same rules in execution and fallback compilation.
+   Adapt numbers explicitly when string template bindings need them.
+   Produce complete model instruction files with the static command, Git,
+   background and model-specific prose included. Adopt the stable Codex-style
+   outer template with a `CLAUDE_INSTRUCTIONS` variable and separate dynamic
+   sections. Keep the existing feature responsible for system-message history.
+   Reuse one complete file for genuinely identical profiles. Independent
+   options select small inline fragments through separate configuration
+   overlays, not a cross-product of whole files.
+   Migrate these selections and input descriptions into generic settings for
+   the nine tools, retaining explicit Sonnet defaults and current provider
+   rules. Do not fetch content from Stage 1 text-customization keys, introduce
+   a forwarding helper, or generate instruction prose in value helpers.
+   The generic path must work for tools with no per-tool description keys.
+   Demonstrate literal session edits and trusted template-valued policies.
+   Verify paths and resources in installed and bundled layouts.
 5. Verify typed values, placeholder boundaries, model switches, session
-   edits/reset, inspection, and outbound schemas; publish current consumer
+   edits and resets, inspection and outbound schemas. Publish consumer
    documentation for the completed capabilities.
 
 The decisive connection check is planned at
@@ -681,48 +1090,79 @@ servers. Compare inspected and sent descriptions, exercise availability and
 input overrides, and reset one edit after a model change without freezing
 unrelated defaults. Assert read-only inspection leaves session content and
 modification state unchanged and makes no upstream model request.
+Use `SessionSettingsController` and `RestAgentBackend` to compare base,
+effective and inspected values with the recorded request. Exercise stored
+overrides, reset and a one-request override that does not persist. Switch
+Sonnet → Opus → Haiku → Sonnet across a session reload. Check the retained
+outer template, explicit user system precedence and the model text sent.
+Exercise independent option selections across the model profiles. With two
+binary options, verify all four effective combinations while the selected
+complete-file paths depend only on actual model differences. Check the cwd
+fragment agrees between tool and system-message consumers and limits agree
+with actual execution. Verify the selected asset presents complete model
+instructions and inspection agrees with the rendered result.
 Add a package script named `integration:tool-schema-control`:
 
 ```bash
 npm --workspace @crystal-lattice/frontend-sdk run integration:tool-schema-control
 ```
 
-**Stage exit:** the generic path is usable without new frontend grouping,
-reuses the working helpers, preserves Stage 1 behavior, and has documented
-configuration and inspection examples. This does not complete the historical
-grouped-editor requirements.
+**Stage exit:** the generic path is usable without new frontend grouping;
+complete model instructions are readable/editable together, independent
+options do not multiply whole files, value calculations are shared with
+execution/fallbacks, Stage 1 behavior is preserved, and configuration/inspection
+are documented. This does not complete the historical grouped-editor
+requirements.
 
 ### Implementation decisions and open questions
 
 Approved direction:
 
-- Flat instruction settings, explicit Sonnet defaults, configuration-owned
-  model selection, shared pure helpers, and the existing system-message
-  behavior.
+- Mostly flat execution settings, explicit Sonnet defaults, configuration-owned
+  model selection, shared pure helpers, and the existing system-message behavior.
+- Stage 1's flat text settings were the first usable delivery. Stage 2 authors
+  complete model instructions and input descriptions directly through generic
+  maps. Static model variations are included in those complete files.
+- Independent options such as cwd persistence choose small inline fragments.
+  They do not select copies of whole templates for every option combination.
+- Helpers calculate effective values, not guidance/instruction paragraphs;
+  names describe returned quantities. Git prose is static. Numeric limits and
+  genuine environment facts can be dynamic.
+- Compact `$code`/`$template` operands and a direct `$runtime` namespace-to-file
+  mapping. Reference the plugin's helper file directly; no forwarding file or
+  separate configuration-reference operator is needed.
+- One static loading sequence and one effective resolution sequence. All
+  variants and consumers share the latter. Only trusted definitions can
+  supply executable expressions or helper files. Session and request values
+  participate in selection, computation inputs and final data precedence.
+- Use `CONFIG` with structural operand evaluation, no automatic cross-setting
+  computation and optional bounded `memoize_on` reuse. Persistence stays
+  with consumers. The stable outer system template follows the Codex layout.
+- Generic rules belong in specifications. This task preserves the standalone
+  concrete application, helper responsibilities, assets, migration, and checks.
 - Two complete stages, with the working Claude update in Stage 1.
 - Generic backend/configuration and inspection in Stage 2; grouped frontend
   controls remain outside this task.
 - No new Claude tools package, request-values registry, metadata bridge, or
   publication hook.
 
-Material choices to resolve before the affected implementation:
+Resolved and remaining material choices:
 
-1. **Native parameter behavior and local limits.** Investigate full/ranged
-   Read behavior, WebFetch continuation, and Grep matching output. Confirm
-   exact supported semantics and any application-specific size limits.
-   A previously suggested 1 MiB larger-read cap was a proposal, not observed
-   upstream behavior or an approved requirement.
-2. **Bash truncation and artifacts.** Recommend a bounded preview with an
-   omission marker. Decide head/tail allocation, counting/marker policy,
-   treatment of failure/cancellation results, and whether full output is
-   persisted, including its ownership and lifetime. Preserve cwd/status
-   extraction before truncation.
-3. **Runtime syntax and evaluation.** Review `$runtime`, `$code`, and
-   `$template` node shapes, helper namespaces, dependency/cycle handling,
-   evaluation lifetime, existing-context availability, raw protection,
-   escaping, and diagnostics. Do not silently choose fallback/error behavior
-   for unspecified inputs. Configuration scripting is trusted code, like
-   existing system-message scripting; do not claim a sandbox.
+1. **Native parameter behavior and local limits — resolved in Stage 1.**
+   Native probes and execution tests establish Read, WebFetch, and Grep behavior.
+   The configured existing file-size budget bounds large full reads; no
+   separate 1 MiB policy was introduced.
+2. **Bash truncation and artifacts — resolved in Stage 1.** Honor the configured
+   character limit with a bounded head/tail result and omission marker, preserve
+   cwd/status first, and create no new persistent foreground-output artifacts.
+   Stage 1 evidence records the tested result boundary.
+3. **Runtime and compatibility.** The evaluation order and trust boundary
+   above are settled. Review precise escaping and diagnostics, treatment of
+   legacy executable system-message overrides and existing saved templates.
+   Resolve Bash's `null` behavior consistently with its execution default.
+   The settings UI currently infers `rule` by comparing effective and base
+   values. Decide whether computed settings should share that label or have
+   distinct attribution before changing any UI contract.
 4. **Schema identity and edit paths.** Define qualified identities for
    duplicate names, stable paths for nested inputs/arrays, edits applicable to
    custom tools, and treatment of unknown/absent tools or fields.
@@ -748,11 +1188,14 @@ needed if this scope remains unchanged.
 | Stage | Specification | Owner and behavior |
 |---|---|---|
 | 1 | `plugins/claude-tools/docs/development/specifications/configurable-instructions.md` | Claude instruction settings, defaults, helpers, assets, and updated callable/output behavior. |
-| 2 | `core/python/docs/development/specifications/configuration-runtime-values.md` | Configuration evaluation syntax, ordering, types, dependencies, literals, and diagnostics. |
+| 2 | `core/python/docs/development/specifications/configuration-runtime-values.md` | Generic evaluation order, typed operands, trusted sources, literal boundaries, optional memoization and diagnostics (CRV-001 through CRV-005). |
 | 2 | `plugins/tool-schema-control/docs/development/specification.md` | Generic schema policy, identities, editing, reset, and inspection. |
 
-Start with one substantive page per specification and concise live requirement
-states. Add separate pages only when they help readers. Use stable
+Keep one substantive page per specification and concise live requirement
+states. The generic pages define reusable semantics with isolated examples
+and expected results. The concrete Claude defaults, model profiles, helper
+file/functions, and migration belong in this task, which remains standalone.
+Add separate pages only when they help readers. Use stable
 capability IDs and separate implementation, verification, and documentation
 states; link them from this task without creating a competing live contract.
 
@@ -785,8 +1228,16 @@ sources and normal generators for publication.
   schemas, and working non-Claude consumers in shipped config.
 - [x] Stage 1: complete decisive integration/package/packaging verification,
   current documentation, and record the independently usable delivery.
-- [ ] Stage 2: draft the two generic specifications and resolve their public
-  syntax, identity, inspection, and override/reset decisions.
+- [x] Stage 2 design review: revise the two generic specifications and this
+  standalone use case to the agreed direct-content/dynamic-binding design.
+- [x] Record the shared resolver, trust boundary, optional memoization,
+  stable system template and proposed corrections to existing mechanisms.
+- [ ] Stage 2: resolve the remaining public evaluation, identity, inspection,
+  and override/reset decisions.
+- [ ] Reproduce the loader and nested merge issues in regression tests,
+  consolidate static loading and implement the existing-mechanism fixes above.
+- [ ] Verify a single effective resolver across requests, settings, actions
+  and inspection, including isolated cache reuse and data-only overrides.
 - [ ] Stage 2: deliver shared runtime evaluation and the Tool Schema Control
   backend, consuming the Stage 1 helpers through installed-package paths.
 - [ ] Stage 2: complete decisive inspection/request integration, preserved
@@ -796,16 +1247,17 @@ sources and normal generators for publication.
 
 ### Requirement verification
 
-All evidence below is planned, not completed implementation evidence.
+This table maps decisive checks. Completed Stage 1 results are recorded in
+Implementation Notes; Stage 2 implementation evidence remains planned.
 
 | Requirements | Decisive evidence |
 |---|---|
-| R1, R2 | Stage 1 public backend/production SDK integration observes outgoing model-selected prompts and schemas for Sonnet, Opus, Haiku, model changes, and a non-Claude consumer receiving explicit Sonnet defaults. Check relevant provider reasoning options survive composition. |
-| R3 | Real tool consumers and Stage 1 request integration show flat template, guidance, and parameter-description overrides affecting the sent schema while execution flags retain their actual meaning. |
+| R1, R2 | Retain Stage 1 model and provider coverage. Stage 2 uses the public backend and SDK to compare inspected and recorded prompts across model switches and reload, a non-Claude Sonnet default, a stable outer template and explicit user messages. |
+| R3 | Stage 1 evidence proves its flat settings. Stage 2 public integration selects complete model instructions through generic maps, chooses independent option fragments inline without multiplying files, and authors input descriptions directly. Value helpers load from the plugin, without Stage 1 text-setting lookups or per-tool description-settings APIs. Test model/option combinations and confirm effective limits against execution. |
 | R4 | Real filesystem/shell/search and HTTP-backed WebFetch behavior tests prove new arguments and pagination/cache behavior. Bash emits over-limit success/failure output and retains correct exit/cwd information. The Stage 1 integration invokes representative implemented tools through the normal tool loop. |
-| R5 | Public config/evaluator tests prove typed values, selected branches, ordering, cycles, and literal boundaries. Real system-message and generic tool-policy consumers use the shared helpers; an evaluator-only test is insufficient. |
+| R5 | Public resolver tests cover typed results, numeric-to-string bindings, selection with session and request inputs, masked and unselected code, literal boundaries, isolated memoization and invalidation on input or helper changes. Compare application and packaging loads. Verify settings, inspection and sends use the same selected results through real consumers. |
 | R6 | Stage 2 public action/request integration proves effective inspection, configured gating, description/input edits, supported interop formats, and non-mutating inspection. Inspect actual policy results and production-converted requests. |
-| R7 | Stage 2 integration distinguishes tool defaults, configured defaults, explicit literal/template overrides, model changes, and reset. Literal braces/code examples and inserted values are not unexpectedly reevaluated. |
+| R7 | Stage 2 integration distinguishes tool defaults, trusted configured templates, literal session edits, model changes and reset. Verify per-key replacement and partial overlays. Check that overrides, loaded text, literal braces and computed results cannot introduce execution. |
 | R8 | Source/dependency inspection plus real consumers demonstrate shared pure computation, isolated explicit inputs, the existing Claude package, and absence of a new publication path. |
 | R9 | Record Stage 1 evidence and current documentation before Stage 2 begins. Stage 1 has no dependency on proposed generic nodes or the new plugin; Stage 2's production consumers preserve its behavior. |
 
@@ -821,6 +1273,7 @@ Use focused commands appropriate to the stage. These existing fast suites are
 supporting regression checks:
 
 ```bash
+pytest core/python/tests/test_application_config_composition.py core/python/tests/test_config_env_substitution.py core/python/tests/test_config_includes.py -q
 pytest plugins/claude-tools/tests -q -m 'not integration'
 pytest application/python/tests/test_claude_system_message_helpers.py -q
 pytest application/python/tests/test_default_config_effective_agent_configs.py -q
@@ -922,3 +1375,77 @@ Do not treat skipped tests, collection failures, or teardown errors as passes.
   review sections identify the provisional public decisions. Stage 1 is usable
   now; Stage 2 implementation is pending that focused approval, rather than a
   new approval of the already settled architecture.
+
+### Agreed configuration and documentation refinement
+
+- The user approved the representative Stage 2 configuration after clarifying
+  that generic schema settings directly contain templates, static text/file
+  bindings, and input descriptions. Code executes shared pure calculations
+  for dynamic bindings; it is not a proxy for tool-specific text settings.
+- `$runtime` directly maps namespace names to helper paths in the plugin.
+  `$code` directly contains an expression; `$template` directly contains the
+  template input with a sibling `variables` operand. Typed results are
+  validated at their consuming position. No `$ref` operator or configuration
+  forwarding file is needed.
+- The two specifications now teach generic semantics through isolated
+  examples with resolved results. This task carries the complete Claude
+  application, migration, and verification plan. R3 retains its Stage 1
+  evidence and is incomplete again because the clarified Stage 2 authoring
+  outcome has not yet been implemented.
+- Stage 1 was committed as `b2a7b0cd` (`Configure Claude instructions`).
+  This refinement changes documentation only; the focused helper exports,
+  generic runtime, and Tool Schema Control implementation remain pending.
+- Documentation verification: all 14 JSON examples across the three revised
+  files parse; code-expression syntax, local links, and required execution-plan
+  headings pass. The existing variant resolver selects the expected tool and
+  system-message bindings for Sonnet, Opus, Haiku, and a non-Claude control.
+  Referenced plugin/asset paths exist and template placeholders have bindings.
+  The normal documentation build succeeds with unrelated shared-plugin link
+  warnings. These checks do not claim execution of the unimplemented runtime.
+
+### Whole model instructions and independent option fragments
+
+- The user clarified the asset boundary: model variants select complete
+  instructions, including their static model-specific command/Git/background
+  text and system-message additions. Independent options select small inline
+  fragments; two binary options do not require four whole files per model.
+- The representative configuration now selects complete Bash/system templates,
+  keeps cwd behavior as a literal inline variant, and shows a plain file-loaded
+  Glob description. It no longer selects model-specific static paragraphs
+  through separate bindings.
+- Proposed helpers are named for returned values:
+  `effective_default_timeout_ms`, `effective_max_timeout_ms`, and
+  `effective_output_limit_chars`. They return effective numbers shared with
+  execution; template bindings perform explicit string conversion. Helpers
+  do not generate instruction paragraphs or have `guidance` names.
+- Complete profile assets are planned Stage 2 additions. The earlier asset-path
+  verification describes the preceding example, not existence of these new
+  complete files. Stage 1's implemented settings/helpers remain recorded as
+  historical delivery evidence; this change edits only this task.
+- Task verification: five JSON examples parse, expression syntax and
+  value-based helper names pass, local links resolve, and required plan
+  headings remain valid. The existing resolver passes eight model/cwd
+  combinations: Sonnet, Opus, Haiku, and a non-Claude control each with
+  persistence enabled/disabled. The cwd fragment changes in both consumers
+  while the selected model-template paths and numeric bindings remain intact.
+  Planned complete assets are explicitly marked as not yet created.
+
+### Effective configuration design review
+
+- The user agreed to the Codex-style stable template, trusted definitions
+  with override-aware selection and inputs, shared resolution, structural
+  evaluation and optional memory-only memoization. Keep fixes to established
+  mechanisms in this task. The [runtime specification](../core/python/docs/development/specifications/configuration-runtime-values.md)
+  owns the generic semantics.
+- Pre-implementation probes covered retained templates, session export and
+  import, Kimi's reference time, per-key merge behavior, root versus included
+  placeholders and the settings HTTP API. The 46 existing configuration tests
+  passed alongside those observations. The new regression cases and Stage 2
+  implementation remain pending.
+- The revised example passed selection checks for Sonnet, Opus, Haiku and a
+  non-Claude control with both cwd modes. The outer template stayed fixed,
+  the two inner file selections followed the model and both cwd bindings
+  agreed. All 16 JSON blocks across the task and generic specifications
+  parsed. Python syntax, local links, anchors and plan structure passed.
+  The documentation build passed with unrelated link warnings. These checks
+  exercised existing selection and did not execute proposed runtime nodes.

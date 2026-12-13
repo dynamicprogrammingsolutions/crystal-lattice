@@ -12,37 +12,57 @@ Execution behavior and callable schemas remain owned by the tools.
 ```json
 {
   "tool_schema_defaults": {
-    "Bash": {
-      "description": {
-        "$template": {
-          "text": {
-            "$code": {
-              "expression": "CONFIG['bash_description_template']"
-            }
-          },
-          "variables": {
-            "$code": {
-              "expression": "instructions.bash_instruction_values(CONFIG)"
-            }
-          }
-        }
+    "ExampleTool": {
+      "description": "Search an index.",
+      "parameter_descriptions": {
+        "query": "The text to search for."
       }
     }
   },
   "tool_schema_overrides": {
-    "Bash": {
+    "ExampleTool": {
       "parameter_descriptions": {
-        "command": "The command to execute."
+        "query": "An exact phrase to search for."
       }
     }
   }
 }
 ```
 
+The effective description is `"Search an index."` and the effective `query`
+description is `"An exact phrase to search for."`.
+
 Values use the proposed
 [runtime-value contract](../../../../core/python/docs/development/specifications/configuration-runtime-values.md).
-The helper is shared with the existing Bash compiler; no publication mechanism
-or access to another plugin's state is needed.
+Trusted configuration can author templates, file inputs and parameter
+descriptions directly in either map. The name `tool_schema_overrides`
+describes the policy layer. It does not grant permission to execute JSON
+submitted as session or request data. The plugin receives resolved values
+and never interprets those inputs as code. A tool needs no custom description
+settings for generic editing.
+
+For example, a description can explicitly request rendering:
+
+```json
+{
+  "tool_schema_defaults": {
+    "ExampleTool": {
+      "description": {
+        "$template": "Search the {{INDEX}} index.",
+        "variables": {
+          "INDEX": "catalog"
+        }
+      }
+    }
+  }
+}
+```
+
+The description resolves to `"Search the catalog index."`. Bindings can also
+use computed values under the runtime-value contract. Helper selection and
+domain-specific binding logic are supplied by configuration; this plugin
+does not interpret helper names or individual placeholders. Concrete consumer
+configuration belongs in the delivery task.
 
 Apply these layers:
 
@@ -61,16 +81,16 @@ not editable through description settings.
 
 ## Identity and fields
 
-An unqualified policy key such as `Bash` selects that semantic tool name when
-unambiguous. Proposed qualification uses an explicit selector:
+An unqualified policy key such as `ExampleTool` selects that semantic tool name
+when unambiguous. Proposed qualification uses an explicit selector:
 
 ```json
 {
   "tool_schema_overrides": {
-    "selected-shell": {
+    "selected-example": {
       "selector": {
-        "plugin_name": "claude_bash_tool",
-        "tool_name": "Bash"
+        "plugin_name": "example_tools",
+        "tool_name": "ExampleTool"
       },
       "enabled": false
     }
@@ -85,7 +105,10 @@ unambiguous semantic name in that request.
 
 Policy fields are `selector`, `enabled`, `description`, and
 `parameter_descriptions`. Description values resolve to strings; `enabled`
-resolves to a boolean.
+resolves to a boolean. `parameter_descriptions` resolves to a mapping of
+existing input paths to strings. Individual descriptions may use explicit
+templates or computations under the runtime-value contract, with validation
+of their resolved values.
 
 For parameter descriptions, a simple key selects a top-level property
 literally. A key beginning with `/` is a JSON Pointer relative to the input
@@ -109,10 +132,10 @@ field edit reads the stored explicit map, changes that field, and writes the
 map back, retaining other stored entries. It does not merge an effective
 rendered schema into that map.
 
-Removing one description edit exposes the current corresponding default;
-deleting the last stored entry deletes the setting override and restores the
-configured base value. Model changes reevaluate defaults and template-valued
-edits; plain explicit description strings stay explicit.
+Removing one description edit exposes the current corresponding default.
+Deleting the last stored entry deletes the setting override and restores the
+configured base value. Model changes reevaluate selected templates in trusted
+configuration. Plain session description strings stay explicit.
 
 There is no implicit deep merge of separate authored/session/request override
 objects. Permanent model-sensitive policies belong in `tool_schema_defaults`.
