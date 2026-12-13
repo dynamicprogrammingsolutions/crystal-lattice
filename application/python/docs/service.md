@@ -1,0 +1,211 @@
+# Running the server as a service
+
+`crystal-lattice service` registers a project's HTTP server with the
+operating system's service manager so it starts at login or boot, restarts
+after a crash, and can be controlled from the command line. One project
+directory is one service; several projects can run at the same time.
+
+> **Not implemented per platform yet.** The command group, the service
+> definition, the `run` supervisor, and `list`, `status`, and `uninstall`
+> work on every platform. `install`, `start`, `stop`, and `restart` need the
+> platform's service-manager backend: macOS (launchd), Linux (systemd), and
+> Windows (Task Scheduler) sections below describe the target behavior and
+> are marked `Not implemented` until the backend ships.
+
+## Project ports are honored
+
+A port you configure is the port the server binds to. The server picks the
+port from the first of these that provides one:
+
+1. `--port` on the command line;
+2. `port` in the project's `.crystal/profile.json`;
+3. `port` in `~/.crystal/projects.json` for the project directory;
+4. otherwise a free port is selected and stored in `~/.crystal/projects.json`.
+
+If a configured port is already in use, startup fails instead of switching
+to another port:
+
+```console
+$ crystal-lattice --server --port 9000
+[crystal-lattice] Port 9000 configured in --port is already in use (held by pid 4242). Stop the process using it or configure a different port.
+```
+
+The exit code is `2`. Sockets left over from a previous run of the same
+server (`TIME_WAIT` state after closing connections) do not count as "in
+use", so restarting shortly after stopping works on the same port.
+
+## Register a project
+
+Run `install` from anywhere and name the project directory explicitly. The
+directory is the project: its profile (name, port, bridge id) is resolved
+exactly as when you start the server there.
+
+```console
+$ crystal-lattice service install --project-dir ~/Dev/iocharts --enable-bridge --port 8123
+name: iocharts
+state: running
+detail: HTTP health check passed
+...
+```
+
+`--here` registers the current directory instead:
+
+```console
+$ cd ~/Dev/iocharts
+$ crystal-lattice service install --here --enable-bonjour
+```
+
+One of `--project-dir` or `--here` is required; the current directory is
+never assumed, so an accidental `install` cannot register a project you did
+not mean.
+
+`install` accepts the same server flags as a manual start: `--host`,
+`--port`, `--enable-bonjour`, `--bonjour-port`, `--bonjour-service-name`,
+`--enable-bridge`, `--bridge-url`, `--bridge-display-name`,
+`--bridge-location`, `--bridge-local-http-base`, `--bridge-http-base`,
+`--bridge-server-id`, `--bridge-exit-on-superseded`, `--bridge-local-guard`,
+and `--bridge-takeover-local`. Only the flags you pass are recorded.
+
+### Service names
+
+The default service name is the project profile name as a slug (`Crystal
+Lattice` becomes `crystal-lattice`). Pass `--name` to choose another. Names
+are 1–64 lowercase letters, digits, dots, or hyphens, and must start and end
+with a letter or digit. A name already used for another directory is
+rejected. To register the same directory again, `uninstall` it first.
+
+## Control a service
+
+```console
+$ crystal-lattice service status --name iocharts
+$ crystal-lattice service stop --name iocharts
+$ crystal-lattice service start --name iocharts
+$ crystal-lattice service restart --name iocharts
+$ crystal-lattice service logs --name iocharts --follow
+$ crystal-lattice service list
+```
+
+`status` without `--name` lists every service. Its exit code is `0` only
+when the service is `running`; `start` and `restart` wait until the server
+answers `GET /api/health` (30 seconds) and exit non-zero otherwise.
+
+States reported by `status`:
+
+| State | Meaning |
+|---|---|
+| `running` | The server answers `GET /api/health` on its port. |
+| `starting` | Processes are up but health does not answer yet (first 30 seconds). |
+| `degraded` | Processes are up but health does not answer. See the service log. |
+| `stopped` | Installed, no process running. |
+| `failed` | The last run exited with an error. See the service log. |
+| `not_installed` | No service definition exists. |
+
+### Machine-readable output
+
+Add `--json` to any verb except `run` for a stable document:
+
+```console
+$ crystal-lattice service status --name iocharts --json
+```
+
+```json
+{
+  "action": "status",
+  "backend": "launchd",
+  "backend_installed": true,
+  "backend_running": true,
+  "detail": "HTTP health check passed",
+  "healthy": true,
+  "last_exit_status": null,
+  "log_file": "/Users/me/.crystal/services/iocharts/service.log",
+  "name": "iocharts",
+  "pid": 51234,
+  "port": 8123,
+  "project_dir": "/Users/me/Dev/iocharts",
+  "services_root": "/Users/me/.crystal/services",
+  "state": "running",
+  "success": true,
+  "supervisor_pid": 51233
+}
+```
+
+Failures use `"success": false` with an `"error"` message and exit code `1`
+(`2` for invalid usage or a busy configured port).
+
+## What is stored
+
+Each service lives in `~/.crystal/services/<name>/`:
+
+| File | Content |
+|---|---|
+| `definition.json` | Project directory, launch command, recorded server flags, port, backend, allowlisted environment. |
+| `run.json` | Supervisor and server pids while running. |
+| `service.log` | Supervisor and server output. `service logs` reads this file. |
+
+The directory defaults to `~/.crystal/services` and can be moved with the
+`CRYSTAL_SERVICES_DIR` environment variable.
+
+### Environment and secrets
+
+Service managers start the server without your shell profile. The
+definition therefore records the values the server and its tools need:
+`PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `SSL_CERT_FILE`,
+`SSL_CERT_DIR`, `NO_PROXY`, proxy variables without embedded credentials,
+and the launcher variables (`PYTHONPATH`, `CRYSTAL_RUNTIME_LAYOUT`,
+`CRYSTAL_PLUGIN_PYTHON`, …) that reproduce your installation.
+
+Secrets are never recorded: variables whose names contain `KEY`, `TOKEN`,
+`SECRET`, `PASSWORD`, `CREDENTIAL`, `AUTH`, or `PRIVATE` are skipped, and so
+are proxy URLs with a username or password. Put API keys in a `.env` file
+the application already loads: `.crystal/.env` in the project, the config
+directory's `.env`, or `~/.crystal/.env`.
+
+## Remove a service
+
+```console
+$ crystal-lattice service uninstall --name iocharts
+```
+
+`uninstall` stops the service, removes it from the service manager, and
+deletes `~/.crystal/services/<name>/` including its log. The project's own
+configuration is untouched: `.crystal/` in the project,
+`.crystal/profile.json`, and the project's entry in
+`~/.crystal/projects.json` stay as they are.
+
+## Health endpoint
+
+The server answers `GET /api/health` with `200` and `{"status": "ok"}` once
+it is serving. Frontends and `service status` use it as a liveness check.
+
+## Platform notes
+
+### macOS (launchd)
+
+Not implemented.
+
+Target: `install` creates a LaunchAgent in `~/Library/LaunchAgents/` that
+starts at login and is kept alive; `stop` and `start` unload and reload the
+agent; after upgrading the CLI, restart services to run the new version.
+
+### Linux (systemd user units)
+
+Not implemented.
+
+Target: `install` creates and enables a user unit in
+`~/.config/systemd/user/` with `Restart=on-failure` and enables lingering so
+the unit starts at boot without a login.
+
+### Windows (Task Scheduler)
+
+Not implemented.
+
+Target: `install` creates a per-user scheduled task that runs at logon with
+restart-on-failure. A task cannot start before sign-in.
+
+## Upgrades
+
+The definition stores the launch command of the installation that ran
+`install` (`python -m agent_terminal_app`). Upgrading the CLI does not
+change existing definitions; restart a service to run the upgraded code. If
+you reinstall the CLI into a different location, `uninstall` and `install`
+the service again.

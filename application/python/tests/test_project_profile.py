@@ -9,16 +9,20 @@ and error handling for corrupt files.
 from __future__ import annotations
 
 import json
+import os
+import socket
 import uuid
 from pathlib import Path
 
 import pytest
 
 from agent_terminal_app.project_profile import (
+    ProjectPortUnavailableError,
     ProjectProfileManager,
+    _find_listening_pid,
     _generate_unique_name,
+    _try_bind,
 )
-
 
 # ---------------------------------------------------------------------------
 # Name generation tests
@@ -127,26 +131,25 @@ def test_port_second_run_reuses_persisted(tmp_path: Path, monkeypatch) -> None:
     assert data["projects"][project_key]["port"] == 8090
 
 
-def test_port_occupied_falls_back_and_updates(tmp_path: Path, monkeypatch) -> None:
+def test_port_occupied_user_level_raises_and_keeps_stored_port(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A busy stored port is a clear failure; the stored port is never replaced."""
     user_file = tmp_path / "projects.json"
     project_dir = tmp_path / "myproject"
     project_dir.mkdir()
     project_key = str(project_dir.resolve())
 
-    user_file.write_text(
-        json.dumps(
-            {
-                "projects": {
-                    project_key: {
-                        "name": "myproject",
-                        "port": 8090,
-                        "bridge_server_id": "test-id",
-                    }
-                }
-            },
-            indent=2,
-        )
-    )
+    original = {
+        "projects": {
+            project_key: {
+                "name": "myproject",
+                "port": 8090,
+                "bridge_server_id": "test-id",
+            }
+        }
+    }
+    user_file.write_text(json.dumps(original, indent=2))
 
     monkeypatch.setattr(
         "agent_terminal_app.project_profile._try_bind", lambda port: False
@@ -156,26 +159,44 @@ def test_port_occupied_falls_back_and_updates(tmp_path: Path, monkeypatch) -> No
     )
 
     manager = ProjectProfileManager(user_file=user_file, project_dir=project_dir)
-    profile = manager.resolve()
+    with pytest.raises(ProjectPortUnavailableError) as excinfo:
+        manager.resolve()
 
-    assert profile.port == 9090
-    data = json.loads(user_file.read_text())
-    assert data["projects"][project_key]["port"] == 9090
+    assert excinfo.value.port == 8090
+    assert "8090" in str(excinfo.value)
+    # The user-level file is byte-for-byte unchanged.
+    assert json.loads(user_file.read_text()) == original
 
 
-def test_port_local_override_occupied_no_persist(tmp_path: Path, monkeypatch) -> None:
+def test_busy_cli_port_names_the_cli_source(tmp_path: Path, monkeypatch) -> None:
+    user_file = tmp_path / "projects.json"
+    project_dir = tmp_path / "myproject"
+    project_dir.mkdir()
+    monkeypatch.setattr(
+        "agent_terminal_app.project_profile._try_bind", lambda port: False
+    )
+
+    manager = ProjectProfileManager(user_file=user_file, project_dir=project_dir)
+    with pytest.raises(ProjectPortUnavailableError) as excinfo:
+        manager.resolve(cli_port=8123)
+
+    assert excinfo.value.port == 8123
+    assert excinfo.value.source == "--port"
+    assert "--port" in str(excinfo.value)
+    assert not user_file.exists()
+
+
+def test_busy_port_error_names_the_local_override_source(
+    tmp_path: Path, monkeypatch
+) -> None:
     user_file = tmp_path / "projects.json"
     project_dir = tmp_path / "myproject"
     project_dir.mkdir()
     local_override = project_dir / ".crystal" / "profile.json"
     local_override.parent.mkdir()
     local_override.write_text(json.dumps({"port": 7000}))
-
     monkeypatch.setattr(
         "agent_terminal_app.project_profile._try_bind", lambda port: False
-    )
-    monkeypatch.setattr(
-        "agent_terminal_app.project_profile._find_free_port", lambda: 9090
     )
 
     manager = ProjectProfileManager(
@@ -183,17 +204,180 @@ def test_port_local_override_occupied_no_persist(tmp_path: Path, monkeypatch) ->
         project_dir=project_dir,
         local_override_file=local_override,
     )
+    with pytest.raises(ProjectPortUnavailableError) as excinfo:
+        manager.resolve()
+
+    assert excinfo.value.source == str(local_override)
+    assert str(local_override) in str(excinfo.value)
+    assert json.loads(local_override.read_text())["port"] == 7000
+    assert not user_file.exists()
+
+
+def test_busy_port_error_includes_holder_when_discovered(
+    tmp_path: Path, monkeypatch
+) -> None:
+    user_file = tmp_path / "projects.json"
+    project_dir = tmp_path / "myproject"
+    project_dir.mkdir()
+    monkeypatch.setattr(
+        "agent_terminal_app.project_profile._try_bind", lambda port: False
+    )
+    monkeypatch.setattr(
+        "agent_terminal_app.project_profile._find_listening_pid",
+        lambda port: 4242,
+    )
+
+    manager = ProjectProfileManager(user_file=user_file, project_dir=project_dir)
+    with pytest.raises(ProjectPortUnavailableError) as excinfo:
+        manager.resolve(cli_port=8123)
+
+    assert excinfo.value.holder_pid == 4242
+    assert "4242" in str(excinfo.value)
+
+
+def test_busy_port_error_without_holder_is_still_clear(
+    tmp_path: Path, monkeypatch
+) -> None:
+    user_file = tmp_path / "projects.json"
+    project_dir = tmp_path / "myproject"
+    project_dir.mkdir()
+    monkeypatch.setattr(
+        "agent_terminal_app.project_profile._try_bind", lambda port: False
+    )
+    monkeypatch.setattr(
+        "agent_terminal_app.project_profile._find_listening_pid",
+        lambda port: None,
+    )
+
+    manager = ProjectProfileManager(user_file=user_file, project_dir=project_dir)
+    with pytest.raises(ProjectPortUnavailableError) as excinfo:
+        manager.resolve(cli_port=8123)
+
+    assert excinfo.value.holder_pid is None
+
+
+# ---------------------------------------------------------------------------
+# Port availability probe (real sockets, no monkeypatching)
+# ---------------------------------------------------------------------------
+
+
+def _reserve_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def _listen(address: str, port: int) -> socket.socket:
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind((address, port))
+    server.listen(1)
+    return server
+
+
+def _leave_time_wait_on(port: int) -> None:
+    """Leave a server-side ``TIME_WAIT`` tuple on *port*.
+
+    A listener on the loopback address accepts one connection and then
+    closes it actively, exactly like an HTTP server closing a keep-alive
+    connection at shutdown.
+    """
+    server = _listen("127.0.0.1", port)
+    client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    client.connect(("127.0.0.1", port))
+    connection, _ = server.accept()
+    server.close()
+    connection.close()
+    client.close()
+
+
+def test_probe_accepts_port_with_only_time_wait_sockets() -> None:
+    """Regression: lingering ``TIME_WAIT`` sockets must not look like a busy port.
+
+    Before the fix the probe bound without ``SO_REUSEADDR`` and reported the
+    port busy, so a configured port was silently replaced on the next start.
+    """
+    port = _reserve_port()
+    _leave_time_wait_on(port)
+
+    # The condition really is TIME_WAIT-only: no listener exists.
+    assert _find_listening_pid(port) is None
+    assert _try_bind(port) is True
+
+
+def test_probe_rejects_port_with_wildcard_listener() -> None:
+    port = _reserve_port()
+    listener = _listen("0.0.0.0", port)
+    try:
+        assert _try_bind(port) is False
+    finally:
+        listener.close()
+
+
+def test_probe_rejects_port_with_loopback_listener() -> None:
+    """A loopback-only listener must be detected even though a wildcard bind
+    with ``SO_REUSEADDR`` would succeed next to it on macOS."""
+    port = _reserve_port()
+    listener = _listen("127.0.0.1", port)
+    try:
+        assert _try_bind(port) is False
+    finally:
+        listener.close()
+
+
+def test_probe_accepts_free_port() -> None:
+    port = _reserve_port()
+    assert _try_bind(port) is True
+
+
+def test_configured_port_survives_time_wait_from_previous_run(
+    tmp_path: Path,
+) -> None:
+    """End-to-end regression through the resolver with real sockets."""
+    port = _reserve_port()
+    user_file = tmp_path / "projects.json"
+    project_dir = tmp_path / "myproject"
+    project_dir.mkdir()
+    project_key = str(project_dir.resolve())
+    user_file.write_text(
+        json.dumps(
+            {
+                "projects": {
+                    project_key: {
+                        "name": "myproject",
+                        "port": port,
+                        "bridge_server_id": "test-id",
+                    }
+                }
+            },
+            indent=2,
+        )
+    )
+    _leave_time_wait_on(port)
+
+    manager = ProjectProfileManager(user_file=user_file, project_dir=project_dir)
     profile = manager.resolve()
 
-    assert profile.port == 9090
+    assert profile.port == port
+    assert json.loads(user_file.read_text())["projects"][project_key]["port"] == port
 
-    # Local override file should be unchanged.
-    assert json.loads(local_override.read_text())["port"] == 7000
 
-    # User-level entry should not have the fallback port.
-    data = json.loads(user_file.read_text())
-    entry = data["projects"][str(project_dir.resolve())]
-    assert entry.get("port") != 9090
+def test_find_listening_pid_reports_the_listener() -> None:
+    port = _reserve_port()
+    listener = _listen("0.0.0.0", port)
+    try:
+        assert _find_listening_pid(port) == os.getpid()
+    finally:
+        listener.close()
+    listener = _listen("127.0.0.1", port)
+    try:
+        assert _find_listening_pid(port) == os.getpid()
+    finally:
+        listener.close()
+
+
+def test_find_listening_pid_is_none_without_listener() -> None:
+    assert _find_listening_pid(_reserve_port()) is None
 
 
 # ---------------------------------------------------------------------------
@@ -450,12 +634,12 @@ def test_cli_values_not_persisted(tmp_path: Path, monkeypatch) -> None:
     manager = ProjectProfileManager(user_file=user_file, project_dir=project_dir)
     profile = manager.resolve(
         cli_name="cli-name",
-        cli_port=7000,
+        cli_port=_reserve_port(),
         cli_bridge_server_id="cli-id",
     )
 
     assert profile.name == "cli-name"
-    assert profile.port == 7000
+    assert profile.port > 0
     assert profile.bridge_server_id == "cli-id"
     assert not user_file.is_file()
 

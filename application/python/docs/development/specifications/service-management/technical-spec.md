@@ -31,29 +31,28 @@ Sources and priority are unchanged: `--port` > project
 | Rule | Behavior |
 |---|---|
 | Configured port is honored | A port from any explicit or persisted source is the port the server binds to. |
-| Busy configured port fails | When a configured port cannot be bound, startup fails with an error that names the port, its source (`--port`, `.crystal/profile.json`, or `projects.json`), and the occupying process when it can be identified. No other port is chosen. |
+| Busy configured port fails | When a configured port cannot be bound, startup fails with exit code `2` and an error that names the port, its source (`--port`, `.crystal/profile.json`, or the `projects.json` path), and the occupying pid when a best-effort lookup (`lsof` on macOS/Linux, `netstat -ano` on Windows) finds one. No other port is chosen. |
 | Stored port is never overwritten | A user-level stored port is not replaced because it was busy. |
 | First run still auto-selects | When no source provides a port, a free port is selected and persisted as today. |
-| Probe matches the real server | The availability probe uses the same socket options as the server's actual bind on that platform, so a port the server could bind is not reported as busy. |
+| Probe matches the real server | The availability probe binds the wildcard **and** the loopback address. On POSIX it sets `SO_REUSEADDR` like asyncio/uvicorn do, so lingering `TIME_WAIT` tuples do not count as busy; on Windows the option is not set because it has different semantics there. A listener on either address is detected. |
+| Same check at `service install` | `install` resolves the project profile for the directory it registers, so a busy configured port fails the install the same way before anything is written. |
 
 ### Not resolved
 
 - Whether automatic selection should prefer ports outside the OS ephemeral
   range to reduce collisions with outbound connections.
-- How the occupying process is identified on each OS (`lsof`, `fuser`,
-  Windows APIs) and what is shown when it cannot be identified.
-- Whether `service install` performs the probe itself or only `service run`.
 
-### Root-cause note for the reported symptom
+### Root-cause note for the reported symptom (confirmed)
 
 The port in `~/.crystal/projects.json` was observed to be "ignored". The
-resolver honors a configured port whenever its probe succeeds. The probe
-binds without `SO_REUSEADDR` while the server binds with it, and every
-auto-selected port lies in the OS ephemeral range. A port with lingering
-`TIME_WAIT` sockets or a transient ephemeral user therefore appears busy, a
-new port is selected, and for user-level entries the new port is persisted
-over the configured one. This hypothesis is confirmed by a failing
-regression test before the fix (PT-004).
+resolver honored a configured port whenever its probe succeeded, but the
+probe bound `0.0.0.0` without `SO_REUSEADDR` while the server binds with it,
+and every auto-selected port lies in the OS ephemeral range. A port with
+lingering `TIME_WAIT` sockets from the previous run therefore looked busy,
+a new port was selected, and for user-level entries the new port was
+persisted over the configured one. The regression tests in
+`application/python/tests/test_project_profile.py` and
+`test_cli_port_resolution.py` reproduce this and fail without the fix.
 
 ## Command group
 
@@ -103,14 +102,19 @@ Common options: `--json` on every verb except `run`.
 
 1. Resolve the project directory and the project profile (name, port).
 2. Validate the port (see port rules) and the server flags.
-3. Record the definition (see below).
-4. Create the backend unit and register it with the backend.
-5. Start the service and wait until `GET /api/health` answers or report
-   the failure with the service log location.
+3. Reject a name that is already used: by the same directory (point to
+   `uninstall`; there is no replace in this version) or by another directory
+   (ask for `--name`).
+4. Record the definition (see below).
+5. Create the backend unit and register it with the backend, start it, and
+   wait up to 30 seconds for `GET /api/health`. If health is not reached,
+   the definition and log are kept and the command exits `1` with the log
+   path.
+6. On a platform without a backend, fail before anything is written.
 
-Not resolved: behavior when a definition with the same name already exists
-for the same directory (replace versus error), and whether `install` may
-change the server flags of an existing service.
+`install` does not accept `--config` or `--sessions-dir`; the supervised
+server resolves its configuration from the project directory exactly as a
+manual start there would.
 
 ### `status`
 
@@ -123,12 +127,18 @@ Reports, in text and as JSON:
 - whether `GET /api/health` answers on the recorded port;
 - the project directory, port, log path, and a combined state.
 
-Combined state values: `not_installed`, `stopped`, `starting`, `running`,
-`degraded` (backend says running but health fails), `failed`. Exit code is
-`0` for `running`, non-zero otherwise.
+Combined state values: `not_installed`, `stopped`, `starting` (processes up
+for less than 30 seconds without health), `degraded` (processes up, no
+health), `failed` (last exit status non-zero), `running`. Exit code is `0`
+for `running`, `1` otherwise.
 
-Not resolved: whether `status` without `--name` lists all services or is an
-error; the exact JSON field names.
+Without `--name`, `status` lists every installed service like `list`.
+
+JSON keys (every verb): `success`, `error` (on failure), `name`, `state`,
+`detail`, `backend`, `backend_installed`, `backend_running`,
+`last_exit_status`, `supervisor_pid`, `pid` (the server), `healthy`, `port`,
+`project_dir`, `log_file`, `services_root`, and `action` for the verb that
+produced the document.
 
 ### `logs`
 
@@ -146,71 +156,85 @@ project's `.crystal/` directory, `.crystal/profile.json`, the entry in
 
 ## Service definition
 
-Stored at `~/.crystal/services/<name>/definition.json`. Known fields:
+Stored at `~/.crystal/services/<name>/definition.json`. The services root
+defaults to `~/.crystal/services` and is overridden by the
+`CRYSTAL_SERVICES_DIR` environment variable (used by tests and the remote
+verification harnesses).
 
 | Field | Content |
 |---|---|
-| `schema_version` | Integer, starting at `1`. |
+| `schema_version` | Integer, currently `1`; other values are rejected. |
 | `name` | Service name. |
 | `project_dir` | Absolute, resolved project directory. |
-| `executable` | Absolute path of the `crystal-lattice` command wrapper that was used to install. |
-| `server_args` | Server-mode flags and values: `--port`, `--host`, `--enable-bridge`, `--enable-bonjour`, and the Bonjour/bridge overrides given at install. |
+| `launch_command` | Argument list that starts the Crystal Lattice command of the installing installation: the absolute `sys.executable`, `-m`, `agent_terminal_app`. Together with the recorded launcher variables this reproduces a source, development, or bundled-runtime installation without pointing at a versioned runtime directory. |
+| `server_args` | Server-mode flags and values in canonical order: `--host`, `--port`, `--enable-bonjour`, `--bonjour-port`, `--bonjour-service-name`, `--enable-bridge`, `--bridge-url`, `--bridge-display-name`, `--bridge-location`, `--bridge-local-http-base`, `--bridge-http-base`, `--bridge-server-id`, `--bridge-exit-on-superseded`, `--bridge-local-guard`, `--bridge-takeover-local`. Only flags given at install are present. |
 | `port` | The resolved port. |
-| `backend` | `launchd`, `systemd`, or `task-scheduler`. |
-| `created_at` | Install time. |
+| `backend` | `launchd`, `systemd`, or `task_scheduler`. |
+| `created_at` | Install time (Unix seconds). |
+| `environment` | Allowlisted non-secret environment values (below). |
 
-Not resolved: the full field list, whether `argv` is stored as a list or a
-string, and whether the definition stores the backend identifier or only
-derives it.
+The backend identifier (label, unit name, task path) is derived from the
+name, not stored.
 
 ### Environment (resolved)
 
-- The definition records only an allowlisted set of non-secret environment
-  values needed by the server and the tools it runs: at least `PATH`,
-  `LANG`, `LC_ALL`, `LC_CTYPE`, and `TMPDIR`.
-- Values whose variable name matches secret patterns (`KEY`, `TOKEN`,
-  `SECRET`, `PASSWORD`, `CREDENTIAL`, `AUTH`, `PRIVATE`) are never recorded.
+- The definition records an allowlist: `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`,
+  `TMPDIR`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NO_PROXY`/`no_proxy`, the
+  proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and lowercase
+  forms) **only when the value has no embedded credentials**, and the
+  launcher variables `PYTHONPATH`, `CRYSTAL_RUNTIME_LAYOUT`,
+  `CRYSTAL_PLUGIN_PYTHON`, `CRYSTAL_PREINSTALLED_PLUGIN_MANIFEST`,
+  `CRYSTAL_PIP_CONSTRAINT`, and `CRYSTAL_SERVICES_DIR`.
+- Values whose variable name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`,
+  `CREDENTIAL`, `AUTH`, or `PRIVATE` are never recorded, allowlist or not.
 - Secrets come from the existing dotenv chain (`.crystal/.env` in the
   project, the config directory `.env`, `~/.crystal/.env`), which the
   application already loads. User documentation states this.
-- `service run` applies the recorded environment before starting the server.
-
-Not resolved: whether proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`) and TLS
-variables (`SSL_CERT_FILE`, `SSL_CERT_DIR`) are recorded; proxy values may
-embed credentials.
+- `service run` applies the recorded environment over the process
+  environment before starting the server.
 
 ## `service run`
 
-`service run --name <name>` is the program the backend unit executes.
+`service run --name <name>` is the program the backend unit executes; the
+process is called the *supervisor*.
 
-1. Load the definition.
+1. Load the definition; exit `1` when it is missing and `2` when the project
+   directory no longer exists.
 2. Change into `project_dir`, apply the recorded environment.
-3. Start `executable --server <server_args>` as a child process with stdout
-   and stderr redirected to the service log.
-4. Write `~/.crystal/services/<name>/run.json` with the supervisor pid, the
+3. If a server from a previous supervisor is still alive (that supervisor
+   was killed without cleaning up), terminate it first so the port is free.
+   A previous supervisor that is still alive is left alone.
+4. Start `<launch_command> --server <server_args>` as a child process with
+   stdout and stderr appended to the service log.
+5. Write `~/.crystal/services/<name>/run.json` with the supervisor pid, the
    server pid, and the start time.
-5. Wait for the child. On `SIGTERM`/`SIGINT` (or the Windows equivalent),
-   terminate the child, wait for it, remove `run.json`, and exit.
-6. Exit with the child's exit status so the backend's restart policy sees
-   abnormal exits. A child that exits abnormally is therefore restarted by
-   the backend, together with a fresh supervisor.
+6. Wait for the child. On `SIGTERM`/`SIGINT` terminate the child (`SIGTERM`,
+   then `SIGKILL` after 10 seconds), remove `run.json`, and exit `0`.
+7. Otherwise exit with the child's status (a child killed by a signal maps
+   to `128 + signal`, for example `137` for `SIGKILL`) so the backend's
+   restart policy sees abnormal exits. A child that exits abnormally is
+   therefore restarted by the backend, together with a fresh supervisor.
 
 The server resolves its configuration exactly as a manual start in that
-directory would: `service run` does not pass `--config` or `--sessions-dir`
-unless the user gave them at install.
+directory would.
 
 Not resolved: Windows termination details (how `schtasks /end` and
 `taskkill` reach the supervisor and child, and whether `/end` ends the whole
-process tree); whether the server flags may include `--config` and
-`--sessions-dir`.
+process tree).
 
 ## Health endpoint
 
-`GET /api/health` on the main server returns HTTP `200` with a small JSON
-body once the application is serving. It does not require authentication
-beyond what the server already applies to its routes.
+`GET /api/health` on the main server returns HTTP `200` with
+`{"status": "ok"}` once the application is serving. It has no side effects
+and requires nothing beyond what the server already applies to its routes.
 
-Not resolved: the body fields beyond a status field.
+## Implementation note
+
+The port rules, the command group, the definition store, the `run`
+supervisor, `/api/health`, and the `list`, `status`, `logs`, and `uninstall`
+verbs are implemented and verified on macOS; `install`, `start`, `stop`, and
+`restart` report "not yet available" until the platform backend exists. See
+[requirements.md](requirements.md) for the current state.
 
 ## Backends
 

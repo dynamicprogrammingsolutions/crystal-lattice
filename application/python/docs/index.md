@@ -15,6 +15,9 @@ terminal interface, HTTP API, local discovery, and bridge connectivity.
   optionally place a release archive on PATH.
 - [Quickstart](quickstart.md): install the command, start the local server, and
   verify its HTTP endpoint.
+- [Running the server as a service](service.md): honor configured ports,
+  register a project with `crystal-lattice service`, control it from the
+  command line, and read its status and logs.
 - [Local headless agent runs](headless-agent-runs.md): call configured agents
   from Python or one-shot CLI commands, observe progress, continue sessions,
   and load compact history.

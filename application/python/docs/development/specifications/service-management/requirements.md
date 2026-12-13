@@ -15,28 +15,30 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| PT-001 | A port from `--port`, `.crystal/profile.json`, or `~/.crystal/projects.json` is the port the server binds to; it is never replaced. | Not started | Unverified | Pending | — |
-| PT-002 | A busy configured port is a clear failure naming the port and its source; a stored user-level port is never overwritten because it was busy. | Not started | Unverified | Pending | — |
-| PT-003 | First-run auto-selection still picks and persists a free port; the availability probe uses the server's real bind options. | Not started | Unverified | Pending | — |
-| PT-004 | The reported "stored port is ignored" symptom is reproduced by a failing regression test before the fix. | Not started | Unverified | Not applicable | — |
+| PT-001 | A port from `--port`, `.crystal/profile.json`, or `~/.crystal/projects.json` is the port the server binds to; it is never replaced. | Implemented | Automated | Documented | `application/python/tests/test_project_profile.py`, `application/python/tests/test_cli_port_resolution.py` |
+| PT-002 | A busy configured port is a clear failure naming the port and its source; a stored user-level port is never overwritten because it was busy. | Implemented | Automated | Documented | `test_busy_*` in `application/python/tests/test_project_profile.py`; `application/python/tests/test_cli_port_resolution.py` |
+| PT-003 | First-run auto-selection still picks and persists a free port; the availability probe uses the server's real bind options. | Implemented | Automated | Documented | `test_probe_*` in `application/python/tests/test_project_profile.py` |
+| PT-004 | The reported "stored port is ignored" symptom is reproduced by a failing regression test before the fix. | Implemented | Automated | Not applicable | `test_configured_port_with_only_time_wait_sockets_from_previous_run` |
 
 ## Service core (SC)
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| SC-001 | `crystal-lattice service` is a builtin, reserved command group with `install`, `uninstall`, `list`, `start`, `stop`, `restart`, `status`, `logs`, and `run`. | Not started | Unverified | Pending | — |
-| SC-002 | Every verb except `run` supports `--json` with stable output. | Not started | Unverified | Pending | — |
-| SC-003 | A definition is stored per service under `~/.crystal/services/<name>/definition.json` with name, project directory, executable, server flags, port, backend, and allowlisted environment. | Not started | Unverified | Pending | — |
-| SC-004 | `install` requires `--project-dir <path>` or `--here`; the project directory is never assumed. The default service name is the slug of the project profile name; names are unique across services. | Not started | Unverified | Pending | — |
-| SC-005 | `service run --name` supervises the server in the recorded directory and environment, records pids, removes them on termination, and exits with the server's status. | Not started | Unverified | Pending | — |
-| SC-006 | `status` reports definition, backend state, process liveness, and health reachability, and sets its exit code from the combined state. | Not started | Unverified | Pending | — |
-| SC-007 | `service logs [--follow] [--lines N]` prints or follows the service log. | Not started | Unverified | Pending | — |
-| SC-008 | `install` accepts the server integration flags and records them; `list` shows every defined service with backend and state. | Not started | Unverified | Pending | — |
-| SC-009 | Only allowlisted non-secret environment values are recorded; secret-looking values are never written; secrets come from the dotenv chain. | Not started | Unverified | Pending | — |
-| SC-010 | The server exposes `GET /api/health` returning HTTP 200 with a small JSON body once serving. | Not started | Unverified | Pending | — |
-| SC-011 | `uninstall` stops the service, removes the backend unit and the service directory, and leaves per-workspace configuration untouched. | Not started | Unverified | Pending | — |
-| SC-012 | A shared lifecycle test body runs natively on each OS and when invoked remotely from macOS. | Not started | Unverified | Pending | — |
-| SC-013 | Service lifecycle tests are gated by `integration` and `service` (plus `docker` or the VM harness where used); default package runs are unchanged. | Not started | Unverified | Pending | — |
+| SC-001 | `crystal-lattice service` is a builtin, reserved command group with `install`, `uninstall`, `list`, `start`, `stop`, `restart`, `status`, `logs`, and `run`. | Implemented | Automated | Documented | `application/python/tests/test_service_core.py` parser tests; `service` wiring in `__main__.py` |
+| SC-002 | Every verb except `run` supports `--json` with stable output. | Implemented | Automated | Documented | `application/python/tests/test_service_core.py` (every verb emits JSON) |
+| SC-003 | A definition is stored per service under `~/.crystal/services/<name>/definition.json` with name, project directory, executable, server flags, port, backend, and allowlisted environment. | Implemented | Automated | Documented | `test_definition_round_trip`, install tests in `application/python/tests/test_service_core.py` |
+| SC-004 | `install` requires `--project-dir <path>` or `--here`; the project directory is never assumed. The default service name is the slug of the project profile name; names are unique across services. | Implemented | Automated | Documented | `test_install_requires_explicit_project_directory`, name tests in `application/python/tests/test_service_core.py` |
+| SC-005 | `service run --name` supervises the server in the recorded directory and environment, records pids, removes them on termination, and exits with the server's status. | Implemented | Automated | Documented | `application/python/tests/test_service_runner.py` |
+| SC-006 | `status` reports definition, backend state, process liveness, and health reachability, and sets its exit code from the combined state. | Implemented | Automated | Documented | `test_state_*` in `application/python/tests/test_service_core.py`; `application/python/tests/test_service_runner.py` |
+| SC-007 | `service logs [--follow] [--lines N]` prints or follows the service log. | Implemented | Automated | Documented | `test_logs_requires_definition_and_log_file`; `application/python/tests/test_service_runner.py` |
+| SC-008 | `install` accepts the server integration flags and records them; `list` shows every defined service with backend and state. | Implemented | Automated | Documented | `test_server_args_from_namespace_records_only_explicit_flags`, `test_install_with_name_override_and_server_flags` |
+| SC-009 | Only allowlisted non-secret environment values are recorded; secret-looking values are never written; secrets come from the dotenv chain. | Implemented | Automated | Documented | `test_capture_environment_*` |
+| SC-010 | The server exposes `GET /api/health` returning HTTP 200 with a small JSON body once serving. | Implemented | Automated | Documented | `test_check_health_against_real_http_server`; real request in `application/python/tests/test_service_runner.py` |
+| SC-011 | `uninstall` stops the service, removes the backend unit and the service directory, and leaves per-workspace configuration untouched. | Implemented | Automated | Documented | `test_uninstall_removes_definition_and_keeps_workspace_configuration`; `application/python/tests/test_service_runner.py` |
+| SC-012 | A shared lifecycle test body runs natively on each OS and when invoked remotely from macOS. | In progress | Unverified | Pending | `application/python/tests/service_harness.py`; lifecycle body first run by `020` |
+| SC-013 | Service lifecycle tests are gated by `integration` and `service` (plus `docker` or the VM harness where used); default package runs are unchanged. | Implemented | Automated | Not applicable | `service` marker in `pyproject.toml`; `test_service_runner.py` gated |
+| SC-014 | No regression: the default package test run passes and non-service startup and headless commands are unchanged. | Implemented | Automated | Not applicable | `pytest application/python/tests -q`: 759 passed; 6 pre-existing failures unrelated |
+| SC-015 | On a platform whose backend is not implemented, verbs other than `list`, `status`, and `uninstall` report clearly that the backend is unsupported and exit non-zero. | Implemented | Automated | Documented | `test_unknown_platform_is_unsupported`, `test_unsupported_backend_is_reported_before_anything_is_written` |
 
 ## macOS launchd backend (MA)
 
@@ -78,7 +80,7 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| DOC-001 | `application/python/docs/service.md` documents the command group, workspace selection, environment and secret handling, port behavior, and one section per OS; it is linked from `application/python/docs/index.md`. | Not started | Unverified | Pending | — |
+| DOC-001 | `application/python/docs/service.md` documents the command group, workspace selection, environment and secret handling, port behavior, and one section per OS; it is linked from `application/python/docs/index.md`. | In progress | Unverified | Pending | `application/python/docs/service.md` (core documented; OS sections `Not implemented`) |
 | DOC-002 | The development documentation describes the native, Docker, and VM verification routes. | Not started | Unverified | Pending | — |
 
 ## Optional: Windows pre-logon service (WO)

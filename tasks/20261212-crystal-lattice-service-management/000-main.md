@@ -21,24 +21,24 @@ subtask before the affected part is implemented.
 
 ### Functional requirements
 
-- [ ] **SVC-001** A configured project port (from `--port`, project
+- [x] **SVC-001** A configured project port (from `--port`, project
       `.crystal/profile.json`, or `~/.crystal/projects.json`) is the port the
       server binds to; a busy configured port is a clear failure, never a
       silent substitution. Owned by `010`.
-- [ ] **SVC-002** `crystal-lattice service <verb>` is a builtin, reserved
+- [x] **SVC-002** `crystal-lattice service <verb>` is a builtin, reserved
       command group offering `install`, `uninstall`, `list`, `start`, `stop`,
       `restart`, `status`, `logs`, and `run`, with `--json` output on every
       verb except `run`. Owned by `010`.
-- [ ] **SVC-003** A service definition persists, per named service under
+- [x] **SVC-003** A service definition persists, per named service under
       `~/.crystal/services/<name>/definition.json`, the project directory,
       the `crystal-lattice` command wrapper, server flags, resolved port,
       backend, and an allowlist of non-secret environment. Secrets are never
       recorded. Owned by `010`.
-- [ ] **SVC-004** The server exposes `GET /api/health`; `service status`
+- [x] **SVC-004** The server exposes `GET /api/health`; `service status`
       reports installed state, OS-manager state, process liveness, and HTTP
       reachability, and sets its exit code from the combined state.
       Owned by `010`.
-- [ ] **SVC-005** `service logs` shows and can follow the service log.
+- [x] **SVC-005** `service logs` shows and can follow the service log.
       Owned by `010`.
 - [ ] **SVC-006** macOS: install creates and loads a launchd LaunchAgent that
       starts at login and is kept alive; start/stop/restart/status/uninstall
@@ -49,11 +49,11 @@ subtask before the affected part is implemented.
 - [ ] **SVC-008** Windows: install creates a scheduled task that runs at
       logon with restart-on-failure; all verbs work through Task Scheduler.
       Owned by `040`.
-- [ ] **SVC-009** Several project directories can run as separate services
+- [x] **SVC-009** Several project directories can run as separate services
       simultaneously; the default service name is the slug of the project
       profile name and names are unique across services. Owned by `010`,
       consumed by `020`/`030`/`040`.
-- [ ] **SVC-013** `service install` requires an explicit project directory
+- [x] **SVC-013** `service install` requires an explicit project directory
       (`--project-dir <path>` or `--here`); the current directory is never
       assumed, so an accidental install cannot register an unwanted project.
       Owned by `010`.
@@ -181,7 +181,7 @@ Approved by the user on 2026-12-12:
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 ### Approach
 

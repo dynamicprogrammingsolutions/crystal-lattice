@@ -600,6 +600,17 @@ def put_api_data(
     return response
 
 
+@app.get("/api/health")
+def get_api_health() -> Dict[str, Any]:
+    """Report that the HTTP API is serving.
+
+    Service management and frontends use this as a liveness check; it must
+    stay cheap and free of side effects.
+    """
+
+    return {"status": "ok"}
+
+
 @app.get("/api/hello")
 def get_api_hello() -> Dict[str, Any]:
     """Return a static greeting payload matching the Bonjour example."""

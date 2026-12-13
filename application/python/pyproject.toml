@@ -71,4 +71,5 @@ markers = [
     "zai: tests requiring Z.ai credentials",
     "saved_credentials: tests requiring locally saved login credential files",
     "terminal_ui: deterministic pseudo-terminal UI tests",
+    "service: OS service lifecycle tests (launchd, systemd, Task Scheduler)",
 ]

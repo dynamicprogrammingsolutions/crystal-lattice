@@ -8,9 +8,12 @@ Settings are resolved with the following priority::
 
     CLI flag  >  .crystal/profile.json  >  ~/.crystal/projects.json  >  built-in default
 
-Auto-generated or updated values are persisted to the user-level file
-(``~/.crystal/projects.json``).  CLI-provided and local-override values
-are never persisted — they are explicit choices for the current run.
+Auto-generated values (a free port on first use, a bridge server id) are
+persisted to the user-level file (``~/.crystal/projects.json``). CLI-provided
+and local-override values are never persisted — they are explicit choices
+for the current run. A port from any source is honored as configured: when
+it is already in use the resolution raises ``ProjectPortUnavailableError``
+instead of silently selecting another port.
 
 If a profile file exists but contains invalid JSON, a clear
 ``RuntimeError`` is raised so the user can fix the file rather than
@@ -20,7 +23,11 @@ silently losing their settings.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import socket
+import subprocess
+import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,16 +71,100 @@ def _find_free_port() -> int:
         return sock.getsockname()[1]
 
 
+# A port is probed on the wildcard and the loopback address: on macOS a
+# wildcard bind with ``SO_REUSEADDR`` succeeds next to a loopback-only
+# listener, so the wildcard probe alone would miss that listener.
+_PROBE_ADDRESSES = ("0.0.0.0", "127.0.0.1")
+
+
+def _probe_bind(address: str, port: int) -> bool:
+    """Try to bind *address*:*port* the way the HTTP server does.
+
+    On POSIX the socket sets ``SO_REUSEADDR`` like asyncio/uvicorn do, so
+    lingering ``TIME_WAIT`` tuples from a previous run do not count as a
+    busy port. Windows already allows that without the option, and the
+    option has different (unsafe) semantics there, so it is not set.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if os.name == "posix":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((address, port))
+        except OSError:
+            return False
+        return True
+
+
 def _try_bind(port: int) -> bool:
-    """Attempt to bind to *port*; return ``True`` if the port is available."""
+    """Return ``True`` when the HTTP server could bind *port*."""
     if not _is_valid_port(port):
         return False
+    return all(_probe_bind(address, port) for address in _PROBE_ADDRESSES)
+
+
+def _find_listening_pid(port: int) -> int | None:
+    """Best-effort pid of the process listening on TCP *port*.
+
+    Returns ``None`` when nothing listens on the port or when the lookup
+    tool is unavailable or cannot be parsed. The result is only used to
+    make a busy-port error more helpful; it never decides availability.
+    """
+    if not _is_valid_port(port):
+        return None
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.bind(("0.0.0.0", port))
-            return True
-    except OSError:
-        return False
+        if sys.platform == "win32":
+            output = subprocess.run(
+                ["netstat", "-ano", "-p", "TCP"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            ).stdout
+            for line in output.splitlines():
+                parts = line.split()
+                if (
+                    len(parts) >= 5
+                    and parts[0].upper() == "TCP"
+                    and parts[1].rsplit(":", 1)[-1] == str(port)
+                    and parts[3].upper() == "LISTENING"
+                ):
+                    return int(parts[4])
+            return None
+        if shutil.which("lsof") is None:
+            return None
+        output = subprocess.run(
+            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout
+        for line in output.splitlines():
+            line = line.strip()
+            if line.isdigit():
+                return int(line)
+        return None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+class ProjectPortUnavailableError(RuntimeError):
+    """A configured project port cannot be bound.
+
+    The port is never replaced by another one: the server could not serve
+    on the configured port anyway, and silently switching ports would hide
+    the configuration the user chose.
+    """
+
+    def __init__(self, port: int, source: str, holder_pid: int | None = None) -> None:
+        self.port = port
+        self.source = source
+        self.holder_pid = holder_pid
+        holder = f" (held by pid {holder_pid})" if holder_pid is not None else ""
+        super().__init__(
+            f"Port {port} configured in {source} is already in use{holder}. "
+            "Stop the process using it or configure a different port."
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -284,26 +375,33 @@ class ProjectProfileManager:
             persist_bridge_id = True
 
         # --- Resolve port ---
+        # A configured port (CLI, local override, user entry) is honored as
+        # is; when it is busy the resolution fails instead of switching to
+        # another port. Only an auto-selected port is persisted.
+        port_source: str | None
         if cli_port is not None:
             port = cli_port
+            port_source = "--port"
             persist_port = False
         elif _is_valid_port(local_override.get("port")):
             port = local_override["port"]
-            if _try_bind(port):
-                persist_port = False
-            else:
-                port = _find_free_port()
-                persist_port = False
+            port_source = str(self._local_override_file)
+            persist_port = False
         elif _is_valid_port(entry.get("port")):
             port = entry["port"]
-            if _try_bind(port):
-                persist_port = False
-            else:
-                port = _find_free_port()
-                persist_port = True
+            port_source = str(self._user_file)
+            persist_port = False
         else:
             port = _find_free_port()
+            port_source = None
             persist_port = True
+
+        if port_source is not None and not _try_bind(port):
+            raise ProjectPortUnavailableError(
+                port,
+                port_source,
+                _find_listening_pid(port),
+            )
 
         # --- Resolve bridge_url (never auto-generated, never persisted) ---
         if cli_bridge_url is not None:
@@ -338,3 +436,33 @@ class ProjectProfileManager:
             bridge_server_id=bridge_server_id,
             bridge_url=bridge_url,
         )
+
+
+def default_user_projects_file() -> Path:
+    """Return the user-level projects file (``~/.crystal/projects.json``)."""
+    return Path.home() / ".crystal" / "projects.json"
+
+
+def resolve_project_profile(
+    project_dir: Path,
+    *,
+    cli_name: str | None = None,
+    cli_port: int | None = None,
+    cli_bridge_server_id: str | None = None,
+    cli_bridge_url: str | None = None,
+    user_projects_file: Path | None = None,
+) -> ProjectProfile:
+    """Resolve the profile for *project_dir* without going through argparse.
+
+    Raises ``ProjectPortUnavailableError`` when a configured port is busy.
+    """
+    manager = ProjectProfileManager(
+        user_file=user_projects_file or default_user_projects_file(),
+        project_dir=project_dir,
+    )
+    return manager.resolve(
+        cli_name=cli_name,
+        cli_port=cli_port,
+        cli_bridge_server_id=cli_bridge_server_id,
+        cli_bridge_url=cli_bridge_url,
+    )

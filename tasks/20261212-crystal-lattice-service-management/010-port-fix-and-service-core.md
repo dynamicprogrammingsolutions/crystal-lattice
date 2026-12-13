@@ -18,57 +18,57 @@ plan) and updates the specification in the same change.
 
 ### Port resolution
 
-- [ ] **PT-001** A port from any explicit or persisted source (`--port`,
+- [x] **PT-001** A port from any explicit or persisted source (`--port`,
       `.crystal/profile.json`, `~/.crystal/projects.json`) is the port the
       server binds to; it is never replaced by another port.
-- [ ] **PT-002** When a configured port cannot be bound, startup fails with
+- [x] **PT-002** When a configured port cannot be bound, startup fails with
       a clear error naming the port and its source (D-1); a user-level stored
       port is never overwritten because the port was busy.
-- [ ] **PT-003** First-run auto-selection still picks and persists a free
+- [x] **PT-003** First-run auto-selection still picks and persists a free
       port, and the availability probe uses the server's real bind options.
-- [ ] **PT-004** The reported "port in `projects.json` is ignored" symptom is
+- [x] **PT-004** The reported "port in `projects.json` is ignored" symptom is
       reproduced by a failing test before the fix; the fix makes it pass.
 
 ### Service core
 
-- [ ] **SC-001** `crystal-lattice service` is a builtin, reserved command
+- [x] **SC-001** `crystal-lattice service` is a builtin, reserved command
       group (not contributable or shadowable by application plugins) with
       the verbs `install`, `uninstall`, `list`, `start`, `stop`, `restart`,
       `status`, `logs`, and `run`.
-- [ ] **SC-002** Every verb except `run` supports `--json` and emits stable
+- [x] **SC-002** Every verb except `run` supports `--json` and emits stable
       JSON including the combined state, service name, pids, port, log path,
       and error message where applicable.
-- [ ] **SC-003** A definition is stored per service at
+- [x] **SC-003** A definition is stored per service at
       `~/.crystal/services/<name>/definition.json` with schema version,
       name, resolved project directory, executable wrapper path, server
       flags, resolved port, backend kind, and allowlisted environment.
-- [ ] **SC-004** `install` requires `--project-dir <path>` or `--here`
+- [x] **SC-004** `install` requires `--project-dir <path>` or `--here`
       (SVC-013, D-4); the default service name is the slug of the project
       profile name; `--name` overrides it; a name already used for another
       directory is rejected.
-- [ ] **SC-005** `service run --name` changes into the recorded directory,
+- [x] **SC-005** `service run --name` changes into the recorded directory,
       applies the recorded environment, starts the server as a child with
       output to the service log, records supervisor and server pids in
       `run.json`, removes it on SIGTERM/SIGINT after terminating the child,
       and exits with the child's status.
-- [ ] **SC-006** `status` reports definition presence, backend state (from
+- [x] **SC-006** `status` reports definition presence, backend state (from
       the backend interface), supervisor and server liveness, and
       `GET /api/health` reachability; exit code `0` only for `running`.
-- [ ] **SC-007** `service logs [--follow] [--lines N]` prints or follows the
+- [x] **SC-007** `service logs [--follow] [--lines N]` prints or follows the
       service log.
-- [ ] **SC-008** `install` accepts the server flags the user passes today
+- [x] **SC-008** `install` accepts the server flags the user passes today
       (`--port`, `--host`, `--enable-bridge`, `--enable-bonjour`, and the
       Bonjour/bridge overrides) and records them; `list` shows every defined
       service with backend and combined state.
-- [ ] **SC-009** Only an allowlisted set of non-secret environment values is
+- [x] **SC-009** Only an allowlisted set of non-secret environment values is
       recorded; secret-looking names are never written; `install` output
       tells the user where secrets must live.
-- [ ] **SC-010** The server exposes `GET /api/health` (HTTP 200, small JSON
+- [x] **SC-010** The server exposes `GET /api/health` (HTTP 200, small JSON
       body) once serving.
-- [ ] **SC-011** `uninstall` removes the definition directory (definition,
+- [x] **SC-011** `uninstall` removes the definition directory (definition,
       `run.json`, service log) after the backend removed its unit; it does not
       touch per-workspace configuration (SVC-014, D-3).
-- [ ] **SC-015** On a platform whose backend is not implemented yet, verbs
+- [x] **SC-015** On a platform whose backend is not implemented yet, verbs
       other than `list`, `status`, and `uninstall` report clearly that the
       backend is unsupported and exit non-zero.
 
@@ -79,13 +79,13 @@ plan) and updates the specification in the same change.
       full lifecycle body (install → start → health OK → forced kill →
       restart → stop → start → uninstall), and cleanup guarantees. The same
       body runs natively on each OS and when invoked remotely from macOS.
-- [ ] **SC-013** A `service` marker is registered in `pyproject.toml`;
+- [x] **SC-013** A `service` marker is registered in `pyproject.toml`;
       lifecycle tests are gated by `integration` and `service`; default
       package runs are unchanged.
 
 ### Documentation requirements
 
-- [ ] **DOC-001 (core part)** `application/python/docs/service.md` exists,
+- [x] **DOC-001 (core part)** `application/python/docs/service.md` exists,
       is linked from `application/python/docs/index.md`, and documents the
       command group, workspace selection, environment and secret handling,
       and the port behavior. Backend sections carry a visible
@@ -93,7 +93,7 @@ plan) and updates the specification in the same change.
 
 ### Non-functional
 
-- [ ] **SC-014** No regression: default `pytest application/python/tests -q`
+- [x] **SC-014** No regression: default `pytest application/python/tests -q`
       passes; non-service startup and headless commands are unchanged.
 
 ## Supporting details
@@ -136,7 +136,7 @@ plan) and updates the specification in the same change.
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 ### Design
 
@@ -237,16 +237,16 @@ Open, to decide at the start of execution (recommendation in parentheses):
 
 ### Task checklist
 
-- [ ] Decide Q-1…Q-6; record in Implementation Notes and the specification
-- [ ] PT-004 failing regression tests first
-- [ ] Port fix in `project_profile.py` and `main()`; PT-001…PT-003 tests
-- [ ] `/api/health`
-- [ ] Service package (definition, env, backend protocol, status, runner, CLI)
-- [ ] `service` wiring in `__main__.py`, reserved path, `service` marker
-- [ ] Component tests
+- [x] Decide Q-1…Q-6; record in Implementation Notes and the specification
+- [x] PT-004 failing regression tests first
+- [x] Port fix in `project_profile.py` and `main()`; PT-001…PT-003 tests
+- [x] `/api/health`
+- [x] Service package (definition, env, backend protocol, status, runner, CLI)
+- [x] `service` wiring in `__main__.py`, reserved path, `service` marker
+- [x] Component tests
 - [ ] Shared harness module
-- [ ] `docs/service.md` + index link; specification update
-- [ ] `ruff check`, `black`, `pyright` on touched code; full default test run
+- [x] `docs/service.md` + index link; specification update
+- [x] `ruff check`, `black`, `pyright` on touched code; full default test run
 
 ### Requirement verification
 
@@ -284,3 +284,64 @@ Open, to decide at the start of execution (recommendation in parentheses):
 - Port probe parity: one test binds with the probe and then starts a real
   uvicorn server on the same port to show the probe does not reject a port
   the server can use (and vice versa on the busy case).
+
+## Implementation Notes
+
+Started 2026-12-12 in worktree
+`/Users/ferenci84/Dev/Mine/ai-agent-platform-worktrees/20261212-service-management`
+(branch `task/20261212-service-management`, based on `develop` `11b5d09d`).
+
+### Decisions (Q-1 … Q-6, recommendations adopted)
+
+- **Q-1** `CRYSTAL_SERVICES_DIR` overrides the services root (also recorded in
+  the definition so the supervised process resolves the same directory).
+- **Q-2** Installing over an existing definition for the same directory is an
+  error that points to `uninstall`; no `--replace` in this version.
+- **Q-3** `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NO_PROXY` are recorded; proxy
+  variables only when the value has no embedded credentials.
+- **Q-4** `status` without `--name` lists every service like `list`.
+- **Q-5** `lsof -nP -iTCP:<port> -sTCP:LISTEN -t` on macOS/Linux,
+  `netstat -ano -p TCP` on Windows; omitted when unavailable.
+- **Q-6** Health body is `{"status": "ok"}`.
+
+### Findings
+
+- **Port probe (confirms the root cause and changes the fix).** A `TIME_WAIT`
+  port fails the old probe (errno 48) but binds with `SO_REUSEADDR`, and
+  `asyncio.start_server` binds it too. On macOS, however, a wildcard bind
+  with `SO_REUSEADDR` succeeds next to a loopback-only listener, so a probe
+  with `SO_REUSEADDR` alone would miss that listener. The probe therefore
+  binds `0.0.0.0` **and** `127.0.0.1`; both must succeed. Windows does not set
+  the option (different semantics there). Existing test
+  `test_cli_values_not_persisted` used the literal port 7000, which is
+  occupied on the developer's Mac (Control Center); it now reserves a port.
+- **Definition stores a launch command, not a wrapper path.** When the CLI
+  runs through `python -m agent_terminal_app` the wrapper path is unknown,
+  and a dev wrapper (`crystal-lattice-cli-dev`) must not resolve to the
+  release wrapper. The definition records `[sys.executable, -m,
+  agent_terminal_app]` plus the launcher variables the wrapper exported
+  (`PYTHONPATH`, `CRYSTAL_RUNTIME_LAYOUT`, `CRYSTAL_PLUGIN_PYTHON`, …),
+  which reproduces the installing installation exactly. The specification's
+  `executable` field became `launch_command`.
+- **`--cloud-orchestrator-url/--cloud-orchestrator-token`** were initially
+  swept into the shared server-flag module when the flag definitions were
+  extracted from `__main__`; the token is a secret, so both were moved back
+  to the main parser and are never recorded.
+- **Supervisor robustness.** A supervisor that is `SIGKILL`ed leaves its
+  server running; the next supervisor terminates such a stale server before
+  starting (proved by `test_supervisor_replaces_stale_server_from_killed_supervisor`).
+  The signal handler must accept `(signum, frame)`; the first version raised
+  inside the handler and the supervisor exited `1` on `SIGTERM`.
+- **`os.kill(pid, 0)` terminates the process on Windows**; `pid_alive` uses
+  the Win32 API there.
+- Pre-existing, unrelated: `test_cli_e2e.py::
+  test_server_only_startup_and_profile_persistence` assumes the real
+  `~/.crystal/projects.json` has exactly one entry (it has 258 on this
+  machine) and fails on `develop` too.
+
+### Verification environment
+
+- Worktree venv `.venv` (Python 3.11.12) with editable `core/python`,
+  `application/python`, and all `plugins/*` (`--no-deps`), plus the main
+  checkout venv's third-party packages. Tests that spawn `python` literally
+  need `PATH="$WT/.venv/bin:$PATH"`.

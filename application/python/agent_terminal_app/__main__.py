@@ -23,8 +23,13 @@ from .runtime_layout import RuntimeLayout, load_runtime_layout
 from .runtime_environment import (
     collect_additional_dotenv_values as _collect_additional_dotenv_values,
 )
-from .project_profile import ProjectProfile, ProjectProfileManager
+from .project_profile import (
+    ProjectProfile,
+    ProjectPortUnavailableError,
+    resolve_project_profile,
+)
 from .bonjour import get_local_ip
+from .server_flags import add_server_arguments
 from .server_integration_settings import (
     BridgeApplicationSettings,
     parse_bridge_application_settings,
@@ -1612,6 +1617,31 @@ def _run_local_headless_command(
     raise ValueError(f"Unknown local headless command: {command}")
 
 
+def _resolve_project_profile(
+    args: argparse.Namespace,
+    project_dir: Path,
+    *,
+    user_projects_file: Path | None = None,
+) -> ProjectProfile:
+    """Resolve the project profile for *project_dir* from the CLI args.
+
+    A configured port that is already in use is reported as a one-line
+    error with exit code 2 instead of a traceback.
+    """
+    try:
+        return resolve_project_profile(
+            project_dir,
+            cli_name=args.bonjour_service_name or args.bridge_display_name,
+            cli_port=args.port,
+            cli_bridge_server_id=args.bridge_server_id,
+            cli_bridge_url=args.bridge_url,
+            user_projects_file=user_projects_file,
+        )
+    except ProjectPortUnavailableError as exc:
+        print(f"[crystal-lattice] {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
+
+
 def main() -> None:  # pragma: no cover - manual execution only
     parser = argparse.ArgumentParser(
         description="Agent Terminal App: FastAPI API + prompt_toolkit console",
@@ -1626,16 +1656,24 @@ def main() -> None:  # pragma: no cover - manual execution only
         action="store_true",
         help="run the API server (default when no flags are given)",
     )
+    add_server_arguments(parser)
     parser.add_argument(
-        "--host",
+        "--cloud-orchestrator-url",
+        type=str,
         default=None,
-        help="host to bind the API server to (default: 0.0.0.0 with --enable-bonjour, else 127.0.0.1)",
+        help=(
+            "Cloud orchestrator HTTP base URL. Config files can reference this "
+            "as ${env:CLOUD_ORCHESTRATOR_URL}."
+        ),
     )
     parser.add_argument(
-        "--port",
-        type=int,
+        "--cloud-orchestrator-token",
+        type=str,
         default=None,
-        help="port to bind the API server to (default: auto-selected and persisted)",
+        help=(
+            "Optional cloud orchestrator bearer token/secret. Config files can "
+            "reference this as ${env:CLOUD_ORCHESTRATOR_TOKEN}."
+        ),
     )
     parser.add_argument(
         "--log-file",
@@ -1710,130 +1748,6 @@ def main() -> None:  # pragma: no cover - manual execution only
         help="print resolved Crystal Lattice runtime layout paths as JSON and exit",
     )
 
-    # Optional integrations: Bonjour and bridge
-    parser.add_argument(
-        "--enable-bonjour",
-        action="store_true",
-        help="advertise the HTTP API via Bonjour/mDNS (uses zeroconf)",
-    )
-    parser.add_argument(
-        "--bonjour-port",
-        type=int,
-        default=None,
-        help=("port to advertise over Bonjour (default: server port or 8000)"),
-    )
-    parser.add_argument(
-        "--bonjour-service-name",
-        type=str,
-        default=None,
-        help=(
-            "Bonjour service name to advertise as " "(default: 'Agent Terminal App')"
-        ),
-    )
-
-    parser.add_argument(
-        "--bridge-url",
-        type=str,
-        default=None,
-        help=(
-            "Bridge WebSocket URL (e.g. ws://localhost:4000/ws/websocket). "
-            "When provided, the server registers itself with the bridge "
-            "and accepts proxied HTTP requests from paired clients."
-        ),
-    )
-    parser.add_argument(
-        "--enable-bridge",
-        action="store_true",
-        help=(
-            "Enable bridge registration. The bridge URL is resolved from "
-            "--bridge-url, .crystal/profile.json, ~/.crystal/projects.json, "
-            "or application.bridge_url in config.json."
-        ),
-    )
-    parser.add_argument(
-        "--bridge-display-name",
-        type=str,
-        default=None,
-        help=(
-            "Human-friendly name for this server when registering with "
-            "the bridge (default: 'Agent Terminal App')."
-        ),
-    )
-    parser.add_argument(
-        "--bridge-location",
-        type=str,
-        default=None,
-        help="Optional location string reported to the bridge (e.g. 'Office')",
-    )
-    parser.add_argument(
-        "--bridge-local-http-base",
-        type=str,
-        default=None,
-        help=(
-            "Base URL of the local HTTP server as seen from the bridge "
-            "(default: the effective --host and --port)."
-        ),
-    )
-    parser.add_argument(
-        "--bridge-http-base",
-        type=str,
-        default=None,
-        help=(
-            "Public HTTP origin used by the server for bridge v2 body "
-            "downloads/uploads (default: derived from --bridge-url)."
-        ),
-    )
-    parser.add_argument(
-        "--bridge-server-id",
-        type=str,
-        default=None,
-        help=(
-            "Optional stable server_id for this process when registering "
-            "with the bridge (default: random UUID)."
-        ),
-    )
-    parser.add_argument(
-        "--cloud-orchestrator-url",
-        type=str,
-        default=None,
-        help=(
-            "Cloud orchestrator HTTP base URL. Config files can reference this "
-            "as ${env:CLOUD_ORCHESTRATOR_URL}."
-        ),
-    )
-    parser.add_argument(
-        "--cloud-orchestrator-token",
-        type=str,
-        default=None,
-        help=(
-            "Optional cloud orchestrator bearer token/secret. Config files can "
-            "reference this as ${env:CLOUD_ORCHESTRATOR_TOKEN}."
-        ),
-    )
-    parser.add_argument(
-        "--bridge-exit-on-superseded",
-        action="store_true",
-        help=(
-            "Exit the current process if the bridge indicates this server was "
-            "superseded by a newer connection."
-        ),
-    )
-    parser.add_argument(
-        "--bridge-local-guard",
-        action="store_true",
-        help=(
-            "Opt-in local single-instance guard for the bridge server_id "
-            "(lockfile under ~/.crystal/bridge_locks)."
-        ),
-    )
-    parser.add_argument(
-        "--bridge-takeover-local",
-        action="store_true",
-        help=(
-            "When --bridge-local-guard is enabled, attempt to SIGTERM the "
-            "existing local process holding the lock and take over."
-        ),
-    )
     parser.add_argument(
         "command",
         nargs="?",
@@ -1854,6 +1768,16 @@ def main() -> None:  # pragma: no cover - manual execution only
     if args.command == "bundle":
         _run_builtin_bundle_command(args, runtime_layout, parser)
         return
+
+    if args.command == "service":
+        if args.console or args.server:
+            parser.error(
+                "service is a standalone command and cannot be combined "
+                "with --console or --server"
+            )
+        from .service.cli import run_service_command
+
+        raise SystemExit(run_service_command(list(args.command_args or [])))
 
     if args.runtime_layout_json:
         print(json.dumps(runtime_layout.to_resolved_dict(), indent=2, sort_keys=True))
@@ -1901,17 +1825,7 @@ def main() -> None:  # pragma: no cover - manual execution only
     run_console = args.console
 
     # --- Resolve project profile (port, name, bridge-server-id, bridge-url) ---
-    user_projects_file = Path.home() / ".crystal" / "projects.json"
-    profile_manager = ProjectProfileManager(
-        user_file=user_projects_file,
-        project_dir=Path.cwd(),
-    )
-    profile = profile_manager.resolve(
-        cli_name=args.bonjour_service_name or args.bridge_display_name,
-        cli_port=args.port,
-        cli_bridge_server_id=args.bridge_server_id,
-        cli_bridge_url=args.bridge_url,
-    )
+    profile = _resolve_project_profile(args, Path.cwd())
 
     # --- Resolve effective host and port ---
     effective_host = _resolve_effective_host(args)
@@ -2080,7 +1994,8 @@ def main() -> None:  # pragma: no cover - manual execution only
             commands = command_app.get_application_command_ui_elements(
                 "cli_command",
                 reserved_paths=[
-                    (name,) for name in sorted({*_LOCAL_HEADLESS_COMMANDS, "bundle"})
+                    (name,)
+                    for name in sorted({*_LOCAL_HEADLESS_COMMANDS, "bundle", "service"})
                 ],
             )
             command_def, command_argv = match_command_path(
