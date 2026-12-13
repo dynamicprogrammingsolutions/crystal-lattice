@@ -31,19 +31,24 @@ Brand's configured `flow_user_switch`. It enters that flow with a same-origin,
 relative `next` URL carrying the original PKCE or device-verification request.
 The bundled flow asks for identification, applies the existing password/source
 policy and MFA validation, then signs in. It preserves the resulting shared
-browser session. Other OIDC providers receive `prompt=login` for fresh sign-in.
+browser session. Other OIDC providers receive `prompt=login consent` for fresh sign-in.
 A missing Authentik user-switch flow is an actionable configuration error.
 
-Recovery compares the returned userinfo subject to the previous account within
-the issuer/client profile. Another account requires **Continue as …?** before
-persistence. Desktop uses an application notification with standard `run_action`
-follow-ups; terminal uses the existing foreground continuation protocol. The
-server holds the staged grant in attempt memory until confirmation, cancellation
-or expiry, and rechecks the pending attempt under the shared credential lock.
-The phone uses its native confirmation dialog and rechecks its profile generation
-after the decision. A late callback or decision cannot restore a logged-out or
-replaced account. The server bridge socket rejoins promptly after a changed
-credential so registration belongs to the accepted account.
+Every interactive authorization is gated by Authentik's provider-owned Consent
+stage in `always_require` mode. Its header policy renders **Sign in as <account
+name>?** from the authenticated user. The stage must appear for repeated login
+as the same account and for a different account, regardless of earlier consent.
+The provider cannot issue the authorization callback until the user approves.
+The heading-only policy retains the Consent stage on evaluation failure, so an
+optional title-formatting error cannot silently authorize a request. Device verification runs that same provider authorization flow. PKCE clients also
+request `prompt=consent`. Background refresh does not enter the authorization flow.
+
+The applications complete login after receiving the provider-authorized callback;
+they do not add a second, account-change-only prompt. The server validates state,
+attempt ownership, code single use and expiry before exchanging/saving tokens.
+The phone rechecks its profile generation before persistence. A late callback
+cannot restore a logged-out or replaced account. The server socket rejoins with
+a changed credential so discovery belongs to the accepted account.
 
 ## Effective profiles
 

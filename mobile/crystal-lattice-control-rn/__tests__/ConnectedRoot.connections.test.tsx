@@ -2,7 +2,7 @@ import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import type { ConnectionRecord, Transport } from '@crystal-lattice/frontend-sdk';
 
 import ConnectedRoot from '../src/ConnectedRoot';
@@ -43,6 +43,7 @@ function renderRoot(
       lastLoadedAt: 1,
     },
   },
+  overrides: Partial<React.ComponentProps<typeof ConnectedRoot>> = {},
 ) {
   const screen = render(
     <SafeAreaProvider>
@@ -70,6 +71,7 @@ function renderRoot(
             onSaveMessagesHistoryRange={() => {}}
             debugTimeline={[]}
             onAppendDebugTimelineEntry={() => {}}
+            {...overrides}
           />
         </HomeWorkspaceProvider>
         </PinnedActionsProvider>
@@ -180,4 +182,72 @@ test('a failed connection does not show the New session picker', async () => {
   await waitFor(() => expect(openConnection).toHaveBeenCalledWith(records[1]));
   expect(isHidden(screen.getByTestId('home-tab-content').props.style)).toBe(false);
   expect(screen.queryByText('Choose an agent to start a new session.')).toBeNull();
+});
+
+const bridge = {
+  id: 'active', kind: 'bridge', name: 'Work server', lastUsedAt: 3,
+  bridgeUrl: 'https://work.example', pairingToken: null,
+  serverId: 'work', serverName: 'Work server',
+  authenticationProfileId: 'https://auth.work.example/|public',
+} as const;
+
+function bridgeProps() {
+  return {
+    connections: [bridge, records[1]],
+    bridgeAuthManager: {
+      bridgeProfile: jest.fn().mockResolvedValue({issuer: 'https://auth.work.example/'}),
+    } as unknown as React.ComponentProps<typeof ConnectedRoot>['bridgeAuthManager'],
+    transport: null,
+    onBridgeLoginRequested: jest.fn(async (_url: string) => {}),
+  };
+}
+
+test('disconnected Sessions uses its real bar for login, independently of Home, even without a cache', async () => {
+  const props = bridgeProps();
+  const { screen } = renderRoot(undefined, {}, props);
+  await screen.findByTestId('connection-bridge-login-active');
+  fireEvent.press(screen.getByTestId('sessions-tab'));
+  const bar = within(screen.getByTestId('sessions-screen-header')).getByTestId('actions-menu-pinned-viewport');
+  const login = await within(bar).findByTestId('sessions-bridge-login');
+  expect(login).toBeEnabled();
+  expect(within(bar).getByTestId('sessions-header-action-new-session')).toBeDisabled();
+  await act(async () => fireEvent.press(login));
+  expect(props.onBridgeLoginRequested).toHaveBeenCalledWith(bridge.bridgeUrl);
+  fireEvent.press(screen.getByTestId('sessions-actions-menu'));
+  fireEvent.press(screen.getByLabelText('Unpin Log in'));
+  fireEvent.press(screen.getByTestId('actions-menu-close'));
+  expect(screen.queryByTestId('sessions-bridge-login')).toBeNull();
+  fireEvent.press(screen.getByTestId('home-tab'));
+  expect(screen.getByTestId('connection-bridge-login-active')).toBeTruthy();
+  screen.unmount();
+
+  const { screen: reopened } = renderRoot(undefined, {}, props);
+  fireEvent.press(reopened.getByTestId('sessions-tab'));
+  await reopened.findByTestId('sessions-header-action-new-session');
+  expect(reopened.queryByTestId('sessions-bridge-login')).toBeNull();
+  fireEvent.press(reopened.getByTestId('sessions-actions-menu'));
+  expect(reopened.getByTestId('actions-menu-action-newSession')).toBeDisabled();
+  await act(async () => fireEvent.press(reopened.getByTestId('actions-menu-action-bridgeLogin')));
+  expect(props.onBridgeLoginRequested).toHaveBeenNthCalledWith(2, bridge.bridgeUrl);
+  fireEvent.press(reopened.getByTestId('sessions-actions-menu'));
+  fireEvent.press(reopened.getByLabelText('Pin Log in'));
+  fireEvent.press(reopened.getByTestId('actions-menu-close'));
+  expect(reopened.getByTestId('sessions-bridge-login')).toBeEnabled();
+});
+
+test('Sessions respects empty pins for a cached connection, including late login discovery', async () => {
+  await AsyncStorage.setItem('clc_pinned_sessions_header_actions_v1:active', '[]');
+  const props = bridgeProps();
+  const { screen } = renderRoot(undefined, undefined, {
+    ...props, connections: [{ ...bridge, authenticationProfileId: undefined }],
+  });
+  fireEvent.press(screen.getByTestId('sessions-tab'));
+  fireEvent.press(screen.getByTestId('sessions-actions-menu'));
+  await screen.findByTestId('actions-menu-action-bridgeLogin');
+  expect(screen.getByLabelText('Pin New session')).toBeTruthy();
+  expect(screen.getByLabelText('Pin Log in')).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByTestId('actions-menu-action-bridgeLogin')));
+  expect(props.onBridgeLoginRequested).toHaveBeenCalledWith(bridge.bridgeUrl);
+  expect(screen.queryByTestId('sessions-bridge-login')).toBeNull();
+  expect(screen.queryByTestId('sessions-header-action-new-session')).toBeNull();
 });

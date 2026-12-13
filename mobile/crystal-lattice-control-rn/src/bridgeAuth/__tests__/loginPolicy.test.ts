@@ -37,14 +37,12 @@ function setup() {
     build('crystal-lattice://bridge-auth/callback');
     return {redirect: 'crystal-lattice://bridge-auth/callback', callback: 'crystal-lattice://bridge-auth/callback?state=attempt&code=code'};
   });
-  const confirm = jest.fn(async () => true);
   const create = () => new MobileBridgeAuthManager({store, fetchImpl: fetchImpl as typeof fetch, browser,
     pkce: async () => ({verifier: 'private', challenge: 'challenge', state: 'attempt'}),
-    confirmAccountChange: confirm,
   });
   const entry = () => new URL(browser.mock.calls.at(-1)![0]('crystal-lattice://bridge-auth/callback'));
   const expire = () => { rejectRefresh = true; for (const grant of grants.values()) grant.expiresAtMs = 0; };
-  return {create, grants, histories, browser, confirm, entry, expire, setUser: (name: string) => { who = name; }};
+  return {create, grants, histories, browser, entry, expire, setUser: (name: string) => { who = name; }};
 }
 
 test('first sign-in, explicit logout and canceled retry use the discovered fresh flow', async () => {
@@ -65,34 +63,23 @@ test('grant loss and app restart preserve sign-in history for SSO recovery', asy
   expect(s.grants.size).toBe(0); expect(s.histories.size).toBe(1);
   await s.create().loginProfile(profile);
   expect(s.entry().pathname).toBe('/application/o/authorize/');
-  expect(s.entry().searchParams.has('prompt')).toBe(false);
-  expect(s.confirm).not.toHaveBeenCalled();
+  expect(s.entry().searchParams.get('prompt')).toBe('consent');
 });
 
-test('different-account recovery is held until accepted and cancel preserves the previous identity', async () => {
+test('a provider-authorized account is saved without an app confirmation dialog', async () => {
   const s = setup(); const manager = s.create(); await manager.loginProfile(profile);
   s.expire(); await manager.getProfileAccessToken(profile); s.setUser('Bob');
-  s.confirm.mockResolvedValueOnce(false);
-  await expect(manager.loginProfile(profile)).rejects.toThrow('canceled');
-  expect(s.grants.size).toBe(0);
-  expect([...s.histories.values()][0].subject).toBe('Alice');
-  expect(s.confirm).toHaveBeenLastCalledWith('Bob', 'Alice');
   await manager.loginProfile(profile);
   expect([...s.grants.values()][0].subject).toBe('Bob');
+  expect(s.entry().searchParams.get('prompt')).toBe('consent');
 });
 
-test('logout during account confirmation prevents a late acceptance from restoring login', async () => {
+test('canceling the browser leaves the previous account intact', async () => {
   const s = setup(); const manager = s.create(); await manager.loginProfile(profile);
-  s.expire(); await manager.getProfileAccessToken(profile); s.setUser('Bob');
-  let finish!: (value: boolean) => void;
-  let started!: () => void;
-  const ready = new Promise<void>(resolve => { started = resolve; });
-  s.confirm.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; started(); }));
-  const pending = manager.loginProfile(profile);
-  await ready;
-  await manager.logoutProfile(profile); finish(true);
-  await expect(pending).rejects.toThrow('canceled');
-  expect(s.grants.size).toBe(0); expect(s.histories.size).toBe(0);
+  s.setUser('Bob');
+  s.browser.mockRejectedValueOnce(new Error('bridge_auth_login_canceled'));
+  await expect(manager.loginProfile(profile)).rejects.toThrow('canceled');
+  expect([...s.grants.values()][0].subject).toBe('Alice');
 });
 
 test('another client profile still starts with fresh login', async () => {

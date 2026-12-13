@@ -184,7 +184,7 @@ def test_login_actions_are_disabled_without_a_configured_bridge(tmp_path: Path) 
         plugin.close(state)
 
 
-def test_bridge_command_continuation_uses_supported_foreground_contract(tmp_path):
+def test_bridge_command_uses_provider_consent_without_app_continuation(tmp_path):
     from agent_app.command_ui import normalize_command_element
 
     plugin = BridgeAuthAppPlugin()
@@ -198,8 +198,7 @@ def test_bridge_command_continuation_uses_supported_foreground_contract(tmp_path
         command = normalize_command_element(
             {**raw, "plugin": plugin.name, "action_owner": "application"}
         )
-        assert command["foreground"]["continuation"]["states"] == [
-            "confirmation_required"
-        ]
+        assert not command["foreground"].get("continuation")
+        assert command["foreground"]["pending_states"] == ["pending"]
     finally:
         plugin.close(state)

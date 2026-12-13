@@ -34,12 +34,60 @@ entries:
       expression: |
         return ak_is_group_member(request.user, name="bridge-users")
 
+  - model: authentik_flows.flow
+    id: crystal-bridge-authorization
+    identifiers:
+      slug: crystal-bridge-authorization
+    attrs:
+      name: Confirm Crystal Lattice sign-in
+      title: Sign in to Crystal Lattice
+      designation: authorization
+      authentication: require_authenticated
+
+  - model: authentik_stages_consent.consentstage
+    id: crystal-bridge-browser-consent
+    identifiers:
+      name: crystal-bridge-browser-consent
+    attrs:
+      mode: always_require
+
+  - model: authentik_flows.flowstagebinding
+    id: crystal-bridge-consent-binding
+    identifiers:
+      target: !KeyOf crystal-bridge-authorization
+      stage: !KeyOf crystal-bridge-browser-consent
+      order: 10
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+
+  - model: authentik_policies_expression.expressionpolicy
+    id: crystal-bridge-consent-heading
+    identifiers:
+      name: Crystal Lattice sign-in confirmation heading
+    attrs:
+      expression: |
+        user = request.user
+        request.context["flow_plan"].context["consent_header"] = (
+            f"Sign in as {user.name or user.username}?"
+        )
+        return True
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf crystal-bridge-consent-binding
+      policy: !KeyOf crystal-bridge-consent-heading
+      order: 10
+    attrs:
+      # A heading-policy failure must not omit mandatory consent.
+      failure_result: true
+
   - model: authentik_providers_oauth2.oauth2provider
     id: crystal-bridge-provider
     identifiers:
       name: Crystal Bridge
     attrs:
-      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      authorization_flow: !KeyOf crystal-bridge-authorization
       invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
       client_type: public
       client_id: !Env [BRIDGE_OIDC_CLIENT_ID, crystal-bridge-public]

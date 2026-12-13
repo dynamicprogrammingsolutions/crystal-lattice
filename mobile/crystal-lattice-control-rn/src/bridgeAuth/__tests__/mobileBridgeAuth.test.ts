@@ -143,7 +143,7 @@ test.each(["ios", "android"] as const)(
 
       const buildUrl = browser.mock.calls[1][0];
       expect(new URL(buildUrl(redirect)).searchParams.get("prompt")).toBe(
-        "login"
+        "login consent"
       );
     } finally {
       Platform.OS = originalPlatform;
