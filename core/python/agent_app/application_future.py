@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, urlparse
 from agent_core import AgentCore, Message, ModelDiscoveryCache, Session
 from agent_core.plugin.loader import validate_plugin_for_kind
 from .app_context import ApplicationContext
+from .config_runtime import RuntimeValueCache, validate_script_sources
 
 from .app_plugins import ApplicationPluginWrapper
 from .command_ui import (
@@ -47,15 +48,10 @@ from .application_notifications import (
 )
 from .application_owner import ApplicationControl
 from .config import (
-    build_config_resolution_env,
+    load_config_documents,
     build_runtime_overlay_env,
     build_agent_config,
-    load_raw_config,
-    resolve_config_includes,
-    resolve_config_mixins,
-    resolve_placeholders,
     resolve_request_config,
-    validate_resolved_config_variants,
 )
 from .events import EventStore, InMemoryEventStore
 from .history_projection import (
@@ -413,29 +409,15 @@ class AgentApplication:
 
         config_path_resolved = Path(config_path).resolve()
         self._config_path = config_path_resolved
-        raw_config = load_raw_config(config_path_resolved)
-        self._raw_config: Dict[str, Any] = raw_config
         config_base_dir = str(config_path_resolved.parent)
-        resolution_env = build_config_resolution_env(
-            config_path,
-            env_overrides=env_overrides,
-            config_env=config_env,
+        (
+            self._raw_config,
+            self._config,
+            self._config_errors,
+            self._resolved_env,
+        ) = load_config_documents(
+            config_path_resolved, env_overrides=env_overrides, config_env=config_env
         )
-        resolved_config, placeholder_errors = resolve_placeholders(
-            raw_config, env=resolution_env
-        )
-        include_resolved_config, include_errors = resolve_config_includes(
-            resolved_config, config_dir=config_path_resolved.parent
-        )
-        mixin_resolved_config, mixin_errors = resolve_config_mixins(
-            include_resolved_config
-        )
-        variant_errors = validate_resolved_config_variants(mixin_resolved_config)
-        self._config: Dict[str, Any] = mixin_resolved_config
-        self._config_errors: List[Dict[str, Any]] = (
-            placeholder_errors + include_errors + mixin_errors + variant_errors
-        )
-        self._resolved_env: Dict[str, str] = dict(resolution_env)
         self._runtime_env_overlay = RuntimeEnvOverlay(
             build_runtime_overlay_env(config_path, env_overrides=env_overrides)
         )
@@ -715,6 +697,7 @@ class AgentApplication:
 
         # Cache per-agent base configs and plugin catalogs to avoid recomputing
         # on every call.
+        self._runtime_value_cache = RuntimeValueCache()
         self._agent_base_configs: Dict[str, Dict[str, Any]] = {}
         self._agent_plugin_ids: Dict[str, Optional[List[str]]] = {}
         self._agent_plugin_runtimes: Dict[str, _AgentPluginRuntime] = {}
@@ -1309,8 +1292,7 @@ class AgentApplication:
         base_cfg = self._get_agent_base_config(agent_id)
         plugin_runtime = self._get_agent_plugin_runtime(agent_id)
         enabled_ids = self._enabled_plugin_ids_for_session(agent_id, metadata)
-        effective_overrides = self._effective_overrides(metadata, overrides)
-        effective_config = resolve_request_config(base_cfg, effective_overrides)
+        effective_config = self.resolve_effective_config(base_cfg, session, overrides)
         core = self._build_core_with_enabled_ids(
             enabled_ids,
             selected_provider_config=effective_config,
@@ -1326,7 +1308,12 @@ class AgentApplication:
     ) -> Dict[str, Any]:
         metadata = session.metadata if isinstance(session.metadata, dict) else {}
         effective_overrides = self._effective_overrides(metadata, overrides)
-        return resolve_request_config(base_config, effective_overrides)
+        return resolve_request_config(
+            base_config,
+            effective_overrides,
+            cache=self._runtime_value_cache,
+            scope=(str(metadata.get("agent_id", "")), session.session_id),
+        )
 
     @staticmethod
     def _session_messages_digest(session: Session) -> str:
@@ -2000,11 +1987,18 @@ class AgentApplication:
             },
         )
 
-    def get_session_settings(self, session_id: str) -> Dict[str, Any]:
-        ctx = self.load_session(session_id)
-        if ctx is None:
+    def session_config_inputs(self, session_id: str) -> tuple[Dict[str, Any], Session]:
+        """Load settings inputs without running code, including for override recovery."""
+        session = self.load_session_record(session_id)
+        if session is None:
             raise KeyError(f"Session {session_id!r} not found")
-        _core, _base_config, session = ctx
+        agent_id = (session.metadata or {}).get("agent_id")
+        if not isinstance(agent_id, str) or not agent_id:
+            raise RuntimeError("session.metadata must contain non-empty 'agent_id'")
+        return self._get_agent_base_config(agent_id), session
+
+    def get_session_settings(self, session_id: str) -> Dict[str, Any]:
+        _, session = self.session_config_inputs(session_id)
         metadata = session.metadata if isinstance(session.metadata, dict) else {}
         return dict(self._normalized_settings(metadata.get("overrides")))
 
@@ -2016,12 +2010,9 @@ class AgentApplication:
         source: str = "api",
     ) -> Session:
         normalized_updates = self._validate_settings_updates(updates)
+        validate_script_sources(normalized_updates.get("system_message"))
         with self.acquire_session_lock(session_id):
-            ctx = self.load_session(session_id)
-            if ctx is None:
-                raise KeyError(f"Session {session_id!r} not found")
-
-            core, base_config, session = ctx
+            base_config, session = self.session_config_inputs(session_id)
             normalized_updates = self._validate_workspace_session_updates(
                 base_config,
                 session_id,
@@ -2039,6 +2030,7 @@ class AgentApplication:
                 messages=session.messages,
                 metadata={**metadata, "overrides": new_settings},
             )
+            core, base_config, _ = self._resolve_runtime_for_session(updated)
             saved = self.save_session(updated)
             core, base_config, saved, _results = self.run_session_lifecycle(
                 "session_settings_changed",
@@ -2065,11 +2057,7 @@ class AgentApplication:
         if not isinstance(key, str) or not key:
             raise ValueError("key must be a non-empty string")
         with self.acquire_session_lock(session_id):
-            ctx = self.load_session(session_id)
-            if ctx is None:
-                raise KeyError(f"Session {session_id!r} not found")
-
-            core, base_config, session = ctx
+            base_config, session = self.session_config_inputs(session_id)
             metadata = session.metadata if isinstance(session.metadata, dict) else {}
             old_settings = dict(self._normalized_settings(metadata.get("overrides")))
             if key not in old_settings:
@@ -2088,6 +2076,7 @@ class AgentApplication:
                 messages=session.messages,
                 metadata=new_metadata,
             )
+            core, base_config, _ = self._resolve_runtime_for_session(updated)
             saved = self.save_session(updated)
             core, base_config, saved, _results = self.run_session_lifecycle(
                 "session_settings_changed",
@@ -3483,11 +3472,7 @@ class AgentApplication:
     ) -> List[Dict[str, Any]]:
         """Return application UI schema for an already-loaded session."""
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = resolve_request_config(base_config, overrides)
+        effective_config = self.resolve_effective_config(base_config, session)
         tags, models = self._resolve_ui_tags_and_models(core, effective_config)
 
         try:
@@ -4985,12 +4970,7 @@ class AgentApplication:
         if not isinstance(upto_index, int):
             raise TypeError("upto_index must be an integer")
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-        config = resolve_request_config(base_config, overrides)
+        config = self.resolve_effective_config(base_config, session)
 
         fork_id = new_session_id or str(uuid.uuid4())
         new_session = core.fork_session(

@@ -1,6 +1,6 @@
 # Configuration runtime values
 
-Status: **Stage 2 design. Not implemented.**
+Status: **Implemented**
 
 This specification defines computed values in effective configuration and
 explicit template rendering. The existing
@@ -226,7 +226,7 @@ Inside an explicit template, placeholder names refer only to declared bindings.
 Substitute in one pass, without scanning inserted values again. Unrecognized
 brace text stays literal.
 
-Proposed escaping for a literal declared placeholder is `\{{NAME}}` in template
+Escape a literal declared placeholder with `\{{NAME}}` in template
 text (written `"\\{{NAME}}"` in JSON). It renders `{{NAME}}` literally.
 Other backslashes and shell `${VAR}` examples are not code interpolation.
 Invalid binding types or failed value references produce a configuration-path
@@ -257,20 +257,15 @@ configuration and private runtime state out of diagnostics.
 
 | ID | Outcome | Implementation | Verification | Documentation |
 |---|---|---|---|---|
-| CRV-001 | Explicit typed values and named helper namespaces | Not started | Unverified | Pending |
-| CRV-002 | Shared resolution order, trusted definitions, masked values and override precedence | Not started | Unverified | Pending |
-| CRV-003 | Literal protection and explicit one-pass templates | Not started | Unverified | Pending |
-| CRV-004 | Real consumer integrations preserve types and owning contracts | Not started | Unverified | Pending |
-| CRV-005 | Optional input-based memoization with bounded, isolated reuse | Not started | Unverified | Pending |
+| CRV-001 | Explicit typed values and named helper namespaces | Implemented | Automated | Documented |
+| CRV-002 | Shared resolution order, trusted definitions, masked values and override precedence | Implemented | Automated | Documented |
+| CRV-003 | Literal protection and explicit one-pass templates | Implemented | Automated | Documented |
+| CRV-004 | Real consumer integrations preserve types and owning contracts | Implemented | Automated | Documented |
+| CRV-005 | Optional input-based memoization with bounded, isolated reuse | Implemented | Automated | Documented |
 
-Conformance evidence uses the public evaluator to prove result types,
-operand validation, selection, masked definitions, literal boundaries,
-cache isolation and invalidation. At least one real consumer must exercise
-the shared utilities through its public path. Concrete integration scenarios and
-consumer migration checks belong in the delivery task.
-
-## Review decisions
-
-The value forms, trusted sources, shared evaluation order and optional
-in-memory memoization reflect the agreed direction. Exact escaping and
-diagnostic details remain proposed.
+`core/python/tests/test_config_runtime_values.py` covers loading, trusted
+selection, masked code, result types, literals, invalid definitions and cache
+isolation. `application/python/tests/test_claude_instruction_profiles.py` and
+`backend.tool-schema-control.integration.test.ts` exercise real consumers.
+The [configuration guide](../../../../../application/python/docs/configuration-placeholders.md#runtime-values)
+shows how to author runtime values.

@@ -43,6 +43,7 @@ from .instructions import (
     build_tool_schema,
     default_tool_schema,
     instruction_config_schema,
+    effective_page_chars,
 )
 from .interop import claude_tool_interop_contribution
 
@@ -237,9 +238,7 @@ class ClaudeWebFetchTool(ToolPlugin):
             ),
             "enabled": config.get("web_fetch_enabled", True),
             "timeout_ms": int(config.get("web_fetch_timeout_ms", DEFAULT_TIMEOUT_MS)),
-            "max_content_chars": int(
-                config.get("web_fetch_max_content_chars", DEFAULT_MAX_CHARS)
-            ),
+            "max_content_chars": effective_page_chars(config),
             "rate_limit_requests": int(config.get("web_fetch_rate_limit_requests", 10)),
             "rate_limit_window": int(config.get("web_fetch_rate_limit_window", 60)),
             "summarization_agent_id": config.get("web_fetch_summarization_agent_id"),

@@ -120,6 +120,68 @@ def main() -> None:
         "('claude-haiku-5-5'). Check the provider's model list when choosing a model.\n"
     )
 
+    generate_profiles(directory, public)
+
+
+def generate_profiles(directory: Path, public: Path) -> None:
+    """Publish complete model files. Keep only independent options and actual values dynamic."""
+
+    def read(path: Path) -> str:
+        return path.read_text(encoding="utf-8").strip()
+
+    commands = read(OUTPUT / "bash-commands-sonnet.md")
+    cwd = "- {{CWD_BEHAVIOR}} {{CD_PREFERENCE}}"
+    shell = (
+        read(OUTPUT / "bash.md")
+        .replace("{{CWD_GUIDANCE}}", cwd)
+        .replace(
+            "{{TIMEOUT_GUIDANCE}}",
+            "- timeout is in milliseconds: default {{DEFAULT_TIMEOUT_MS}}, max {{MAX_TIMEOUT_MS}} for a foreground command.",
+        )
+        .replace(
+            "{{BACKGROUND_GUIDANCE}}",
+            "- run_in_background starts a managed background command. Use Read on its output path. Use TaskStop to stop it. Foreground timeout does not limit its lifetime.",
+        )
+        .replace(
+            "{{OUTPUT_GUIDANCE}}",
+            "- Command output is limited to {{MAX_OUTPUT_CHARS}} characters, retaining its beginning and end when truncated.",
+        )
+        .replace("{{GIT_GUIDANCE}}", read(OUTPUT / "bash-git.md"))
+    )
+    usage = read(directory.parent / "tool-usage-template.md").replace(
+        "{{CWD_GUIDANCE}}", cwd
+    )
+    for profile in ("sonnet", "opus", "haiku"):
+        command_text = "" if profile == "opus" else commands
+        if profile != "haiku":
+            text = shell.replace("{{CMD_GUIDANCE}}", command_text)
+            (public / f"bash-{profile}.md").write_text(text + "\n", encoding="utf-8")
+        parts = [
+            read(directory / "harness-common.md"),
+            usage.replace("{{CMD_GUIDANCE}}", command_text),
+            read(directory.parent / "memory.md"),
+            read(directory / "context-management.md"),
+        ]
+        if profile != "sonnet":
+            parts.append(read(directory / f"{profile}-5.5-extra.md"))
+        (directory / f"system-{profile}.md").write_text(
+            "\n\n".join(parts) + "\n", encoding="utf-8"
+        )
+
+    read_text = read(OUTPUT / "read.md").replace(
+        "{{IMAGE_GUIDANCE}}", "{{IMAGE_SUPPORT}}"
+    )
+    read_text = read_text.replace(
+        "{{SIZE_GUIDANCE}}",
+        "- Unrestricted full reads above 256KB require allow_large: true. Larger reads are bounded by max_file_size ({{MAX_FILE_BYTES}} bytes).",
+    )
+    (public / "read.md").write_text(read_text + "\n", encoding="utf-8")
+    fetch = read(OUTPUT / "web_fetch.md").replace(
+        "{{PAGINATION_GUIDANCE}}",
+        "- offset is a character position in extracted page text. Each call processes up to {{PAGE_CHARS}} characters and reports the next offset when more remains.",
+    )
+    (public / "web_fetch.md").write_text(fetch + "\n", encoding="utf-8")
+
 
 if __name__ == "__main__":
     main()

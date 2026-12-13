@@ -412,11 +412,15 @@ def test_default_config_claude_anthropic_variants_follow_model_override(
         sonnet_ui_by_key["enable_anthropic_server_web_fetch"]["label"]
         == "Enable Anthropic server web fetch"
     )
-    assert (
-        sonnet_ui_by_key["web_search_enabled"]["label"]
-        == "Enable client web search (Gemini/Tavily)"
-    )
-    assert sonnet_ui_by_key["web_fetch_enabled"]["label"] == "Enable client web fetch"
+    # Client web tools are opt-in. The shipped native profile exposes server tools.
+    assert "web_search_enabled" not in sonnet_ui_by_key
+    assert "web_fetch_enabled" not in sonnet_ui_by_key
+    assert any(element.get("action_id") == "inspect_tools" for element in sonnet_ui)
+    router, router_base, router_session = app.create_session("claude-openrouter")
+    router_ui = router.get_ui_schema(config=app.resolve_effective_config(router_base, router_session))
+    client_labels = {element.get("key"): element.get("label") for element in router_ui}
+    assert client_labels["web_search_enabled"] == "Enable client web search (Gemini/Tavily)"
+    assert client_labels["web_fetch_enabled"] == "Enable client web fetch"
     assert "anthropic_server_web_search_max_results" not in sonnet_ui_by_key
     assert "anthropic_compaction_instructions" not in sonnet_ui_by_key
     assert "anthropic_thinking_turns_to_keep" not in sonnet_ui_by_key
@@ -504,7 +508,8 @@ def test_default_config_openai_context_maintenance_variants_and_ui(
     assert auto_config["chatgpt_originator"] == "crystal_lattice_control"
     assert auto_config["enable_openai_automatic_compaction"] is False
     assert auto_config["openai_compaction_trigger_tokens"] == 200000
-    assert "reasoning_context" not in auto_config
+    assert "reasoning_context" not in api_config
+    assert auto_config["reasoning_context"] == "all_turns"
 
     gpt56_session = auto_session.__class__(
         session_id=auto_session.session_id,
@@ -624,8 +629,7 @@ def test_default_config_effective_agent_configs_stay_intact(
         "session_first_message_search",
     ]
     assert search_elements[0]["main_search"] is True
-    assert search_elements[1]["main_search"] is False
-    assert search_elements[2]["main_search"] is False
+    assert [element["id"] for element in search_elements if element.get("main_search", False)] == ["session_search"]
     assert (
         app.get_application_config()["session_status_show_in_session_list_footer"]
         is True
@@ -646,7 +650,7 @@ def test_default_config_effective_agent_configs_stay_intact(
     )
     assert pin_action["ui_type"] == "session_list_action"
     assert pin_action["rich_ui"]["value_path"] == "metadata.pinned"
-    assert pin_action["rich_ui"]["default_pinned"] is True
+    assert pin_action["rich_ui"]["default_pinned"] is False
     assert pin_action["rich_ui"]["placements"] == [
         "header_trailing",
         "actions_bar",
@@ -705,14 +709,14 @@ def test_default_config_effective_agent_configs_stay_intact(
         "missing_value": "todo",
         "default": [],
         "options": [
-            {"value": "todo", "label": "To do", "tone": "muted"},
+            {"value": "todo", "icon": "circle", "label": "To do", "tone": "muted"},
             {
-                "value": "in_progress",
+                "value": "in_progress", "icon": "clock",
                 "label": "In progress",
                 "tone": "primary",
             },
-            {"value": "blocked", "label": "Blocked", "tone": "danger"},
-            {"value": "done", "label": "Done", "tone": "success"},
+            {"value": "blocked", "icon": "alert-circle", "label": "Blocked", "tone": "danger"},
+            {"value": "done", "icon": "check-circle", "label": "Done", "tone": "success"},
         ],
         "plugin": "session_status",
     }

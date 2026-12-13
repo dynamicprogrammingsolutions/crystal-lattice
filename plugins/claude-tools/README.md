@@ -23,40 +23,38 @@ Claude and non-Claude consumers, with `$variants` selecting model-specific
 differences. The instruction text is adapted to Crystal Lattice's actual
 capabilities; it does not claim native agent scheduling or automatic resumption.
 
-Each tool accepts `<tool>_description_template` and
-`<tool>_parameter_descriptions`, using prefixes such as `bash`, `read`, `grep`,
-`task_stop`, `web_fetch`, and `web_search`. Input descriptions change supported
-fields' text, not their types or execution behavior.
+In the shipped configuration, use [Tool Schema Control](../tool-schema-control/README.md)
+to inspect the prepared tools or edit individual fields. For example, this
+session setting changes only the Bash `command` description.
 
 ```json
 {
-  "bash_description_template": "Execute a shell command.\n\n{{CWD_GUIDANCE}}\n{{CMD_GUIDANCE}}",
-  "bash_cmd_guidance": "Prefer a dedicated file tool where it fits.",
-  "bash_parameter_descriptions": {
-    "command": "The shell command to execute."
-  },
-  "max_output_chars": 10000
+  "tool_schema_overrides": {
+    "Bash": {
+      "parameter_descriptions": {"command": "Execute a command in the workspace."}
+    }
+  }
 }
 ```
 
-Bash's independently overrideable guidance keys are `bash_cmd_guidance`,
-`bash_cwd_guidance`, `bash_timeout_guidance`, `bash_background_guidance`,
-`bash_output_guidance`, and `bash_git_guidance`. Empty guidance removes that
-section. Default guidance reflects cwd, timeout, and output settings.
-Read's `read_image_guidance`/`read_size_guidance` and WebFetch's
-`web_fetch_pagination_guidance` are overrideable in the same way.
+The `claude_system_message` mixin declares `tool_schema_defaults` for all
+nine tools. `bash-sonnet.md` and `bash-opus.md` contain complete descriptions.
+The corresponding system instruction files are under
+`system_messages/claude/2.1.346/`. The `CLAUDE_INSTRUCTIONS` variable selects
+one complete file within a stable outer template. Independent options change
+small inline bindings. Numeric helpers in `claude_tools.instructions` share
+the timeout, output, file size and page limits used during execution.
 
-`claude_tools.instructions.bash_instruction_values(config)` and
-`render_template(template, variables)` are public helpers for configuration
-consumers. Declared uppercase `{{NAME}}` bindings are substituted once; inserted
-text is not rescanned and other text is preserved. The system-message tool-usage
-section uses the same helper. No shared mutable request-value registry is used.
+If you use these tools without generic policy, the contributed schemas still
+support `<tool>_description_template`, `<tool>_parameter_descriptions` and
+individual guidance keys. A configured generic field takes precedence over
+its tool-owned fallback. The fallback compiler uses packaged resources and
+`render_template` with one-pass substitution.
 
-Packaged defaults live under `src/claude_tools/instruction_assets/`; the
-generated Markdown copies in `tool_instructions/` support `${file:...}` config
-references. Regenerate them from the maintained capture baseline using
-`python plugins/claude-tools/investigation/scripts/generate_instruction_assets.py`.
-See the [instruction specification](docs/development/specifications/configurable-instructions.md).
+Regenerate the public instruction files and packaged fallbacks from the
+maintained captures with `python plugins/claude-tools/investigation/scripts/generate_instruction_assets.py`.
+For local customizations, select your own files in trusted configuration so
+regeneration preserves your edits. See the [instruction specification](docs/development/specifications/configurable-instructions.md).
 
 ## Large reads, page continuation, and output bounds
 
@@ -129,18 +127,16 @@ Bash working-directory configuration keys:
 - `bash_include_cwd_in_result`: surface the working directory in Bash tool results (default `false`). When `true`, the initial working directory appears as a `[cwd: ...]` first line, and the end working directory is noted as a last line when a command changed it and persistence is enabled.
 - `bash_permissive_cd_guidance`: use permissive `cd` guidance in the Bash tool description instead of the upstream restrictive wording (default `false`). Default wording follows the captured Sonnet profile and describes the configured execution behavior.
 
-Working combinations (preset mixins):
+The default config ships four presets. Place a preset after
+`claude_system_message` in the agent's `mixin_refs`. The model variants keep
+the tool and system wording aligned with the two independent options.
 
-The three keys must stay coherent with the system message's tool-usage section, which must state the same persistence behavior the Bash tool actually applies. The default config ships four preset mixins — pure deltas defined in its `mixins` section that set the three keys plus the matching `system_message.template` tool-usage variable:
-
-| Preset mixin | `bash_cwd_persistence` | `bash_include_cwd_in_result` | `bash_permissive_cd_guidance` | Tool-usage variable |
-|---|---|---|---|---|
-| `claude_bash_upstream_parity` | `true` | `false` | `false` | `{{TOOL_USAGE}}` |
-| `claude_bash_permissive` | `true` | `false` | `true` | `{{TOOL_USAGE_PERMISSIVE_CD}}` |
-| `claude_bash_permissive_visible` | `true` | `true` | `true` | `{{TOOL_USAGE_PERMISSIVE_CD}}` |
-| `claude_bash_permissive_no_persistence` | `false` | `false` | `true` | `{{TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE}}` |
-
-Each preset carries its own per-key merge policy, so applying one needs no merge configuration on the agent — just list it right after `claude_system_message` in the agent's `mixin_refs`:
+| Preset | Persist cwd | Show cwd in results | Permissive cd wording |
+|---|---|---|---|
+| `claude_bash_upstream_parity` | Yes | No | No |
+| `claude_bash_permissive` | Yes | No | Yes |
+| `claude_bash_permissive_visible` | Yes | Yes | Yes |
+| `claude_bash_permissive_no_persistence` | No | No | Yes |
 
 ```json
 {
@@ -155,8 +151,6 @@ Each preset carries its own per-key merge policy, so applying one needs no merge
   }
 }
 ```
-
-The interpreter applies a referenced mixin's own root `$merge` to that mixin's merge action and then consumes it: the policy deep-merges only `system_message` (keeping the base mixin's variables and toggle while the preset overrides the template variable), leaves everything else shallow, and neither the root nor any nested directive persists into the agent's resolved configuration. `$merge` is parent-scoped (a mapping's `$merge` controls how its sibling keys merge), so a `$merge` nested inside the preset's `system_message` would instead govern `template` — a plain string — which is why the policy sits at the preset root naming `system_message` as a deep key. References without their own directive use the referencing node's root policy.
 
 The shipped default config uses `claude_bash_permissive` for the Claude and Ollama-backed Claude-tools agents, and `claude_bash_permissive_visible` for the Z.ai agent so its Bash results also report the working directory. In both cases, the tool description and system message give coherent permissive `cd` guidance. Switch an agent to `claude_bash_upstream_parity` for restrictive cd guidance in both places.
 
@@ -177,10 +171,9 @@ Agent-local keys still win over preset values, so a single tweak does not need a
 }
 ```
 
-For custom templates, `{{TOOL_USAGE}}`, `{{TOOL_USAGE_PERMISSIVE_CD}}`, and
-`{{TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE}}` resolve through the same shared
-helper using the effective Bash settings. Select behavior through the preset
-or execution keys; override guidance through the flat `bash_*_guidance` keys.
+`bash_cwd_persistence: null` uses the tool default of `true`. Reset removes
+the override and restores the configured preset. The system prompt and Bash
+use the same `CWD_BEHAVIOR` and `CD_PREFERENCE` text selections.
 
 `TaskStop` currently supports stopping running background Bash tasks by the background ID returned from `Bash`. `Read` remains the primary Claude-shaped way to inspect Bash background output via the returned output path.
 

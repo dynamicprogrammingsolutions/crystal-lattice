@@ -1,0 +1,49 @@
+# Tool Schema Control
+
+Inspect the tools advertised to a model and edit descriptions or availability.
+The feature ID is `tool_schema_control`. Load the package with
+`path:${env:BUILTIN_PLUGINS}/tool-schema-control` or register
+`tool_schema_control.ToolSchemaControl` in an SDK application.
+
+## Configure a tool
+
+```json
+{
+  "tool_schema_defaults": {
+    "Search": {
+      "description": "Search the workspace.",
+      "parameter_descriptions": {"query": "Search text"}
+    }
+  },
+  "tool_schema_overrides": {
+    "Search": {"parameter_descriptions": {"query": "An exact phrase"}},
+    "Upload": {"enabled": false}
+  }
+}
+```
+
+The tool supplies the callable schema. The configured defaults replace specific
+fields, then explicit edits win. In this example `Search` keeps its default
+description and advertises `An exact phrase` for `query`. `Upload` is hidden.
+Tool execution permissions are unchanged. `disable_all_tools` takes precedence.
+
+Use a tool name when it is unique. For a qualified entry, give it a unique
+label and add `"selector": {"plugin_name": "files", "tool_name": "Search"}`.
+A simple input name selects a top-level property. A JSON Pointer such as
+`/properties/files/items/properties/path` selects an existing nested field.
+Only description text changes. A grammar tool supports its own description.
+Provider-managed tools can be hidden but have read-only definitions.
+
+## Inspect and reset
+
+Run **Inspect tools** in the session actions or call `inspect_tools` on
+`tool_schema_control`. The read-only action returns a display and structured
+`data.tools`, `data.provider_tools` and `data.inactive` fields. The provider
+view uses request preparation without sending an inference request.
+
+Keep permanent model-specific settings in `tool_schema_defaults`. In trusted
+configuration, a description can use a runtime template. Session and request
+overrides are data. Updating `tool_schema_overrides` replaces the whole map.
+Read the existing stored edits, keep unrelated entries and remove just the
+field being reset. Delete the setting override when the map is empty to
+restore the current configured value.

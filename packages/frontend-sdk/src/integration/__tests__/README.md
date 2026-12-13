@@ -45,6 +45,11 @@ non-Claude defaults, model changes, guidance/input overrides, real file reads,
 and bounded Bash output. Run `npm run integration:claude-instructions`; no
 provider credentials are required.
 
+`npm run integration:tool-schema-control` uses the same local recording
+endpoints to compare inspection with the advertised tools, including a
+provider-managed web tool. It covers session and request overrides, reset,
+model switches, settings resolution and non-mutating inspection.
+
 ## NPM Commands
 
 Prefer these package scripts for day-to-day use. Extra Vitest arguments are

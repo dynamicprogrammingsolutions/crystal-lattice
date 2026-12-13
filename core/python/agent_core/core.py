@@ -3394,12 +3394,15 @@ class AgentCore:
         state: Dict[str, Any],
         request_runtime: Dict[str, Any],
         request_context: Dict[str, Any],
+        *,
+        prepare: bool = False,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """Apply request-time initialization to session-action inputs.
 
         Session actions should see the same request-time state that normal
         provider requests see, including feature/provider `initialize_request`
-        changes such as compiled top-level instructions.
+        changes such as compiled top-level instructions. Set prepare=True to
+        include request-only shaping for an outbound preview, without sending.
         """
         if not isinstance(native_messages, list):
             raise TypeError("native_messages must be a list")
@@ -3441,6 +3444,10 @@ class AgentCore:
                 initialized_native = next_native_messages
             provider.set_state(initialized_state)
 
+        if prepare:
+            return self._apply_prepare_request_hooks(
+                provider, features, initialized_native, initialized_state, context=request_context
+            )
         return initialized_native, initialized_state
 
     def _collect_core_session_actions(

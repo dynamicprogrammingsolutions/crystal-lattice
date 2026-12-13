@@ -94,10 +94,15 @@ helpers such as ``cwd`` or ``is_git_repo()`` entirely in configuration.
 from __future__ import annotations
 
 import os
-import runpy
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
+from agent_core.config_scripts import (
+    compile_expression,
+    evaluate_expression,
+    load_script,
+    public_exports,
+)
 from agent_core.types import FeaturePlugin
 
 
@@ -238,9 +243,17 @@ class SystemMessageFeature(FeaturePlugin):
     def get_ui_elements(
         self,
         config: Optional[Dict[str, Any]] = None,
-        tags: Optional[List[str]] = None,
+        context: Dict[str, Any] | List[str] | None = None,
         models: Optional[List[Dict[str, Any]]] = None,
+        *,
+        tags: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
+        # Direct callers historically passed (config, tags, models).
+        if isinstance(context, list):
+            tags = context
+        elif isinstance(context, dict):
+            tags = context.get("tags", tags)
+            models = context.get("models", models)
         elements: List[Dict[str, Any]] = [
             {
                 "ui_type": "session_action",
@@ -364,6 +377,7 @@ class SystemMessageFeature(FeaturePlugin):
             return {"kind": "text", "value": raw}
 
         if isinstance(raw, dict):
+            spec: Dict[str, Any]
             condition = SystemMessageFeature._normalize_condition(raw.get("condition"))
             variable_runtime = raw.get("runtime_code")
             runtime_code = (
@@ -502,22 +516,6 @@ class SystemMessageFeature(FeaturePlugin):
         return "\n\n".join(contents)
 
     @staticmethod
-    def _export_runtime_context(namespace: Dict[str, Any]) -> Dict[str, Any]:
-        """Return exported names from a runtime namespace.
-
-        All non-underscore globals are exported. This keeps the contract simple
-        and lets config authors decide which imports, helpers, or constants are
-        part of the runtime context.
-        """
-
-        exported: Dict[str, Any] = {}
-        for name, value in namespace.items():
-            if name == "__builtins__" or name.startswith("_"):
-                continue
-            exported[name] = value
-        return exported
-
-    @staticmethod
     def _build_base_runtime_context(
         config: Dict[str, Any] | None = None,
         tags: List[str] | None = None,
@@ -545,14 +543,14 @@ class SystemMessageFeature(FeaturePlugin):
             return dict(base_context or {})
 
         try:
-            namespace = runpy.run_path(
-                os.path.expanduser(path),
-                init_globals=cls._build_exec_globals(base_context),
+            namespace = load_script(
+                path,
+                cls._build_exec_globals(base_context),
             )
         except Exception:
             return dict(base_context or {})
 
-        return cls._export_runtime_context(namespace)
+        return public_exports(namespace)
 
     @classmethod
     def _merge_runtime_contexts(
@@ -609,9 +607,9 @@ class SystemMessageFeature(FeaturePlugin):
         """Execute a Python file and return its raw extracted result."""
 
         try:
-            namespace = runpy.run_path(
-                os.path.expanduser(path),
-                init_globals=dict(runtime_context or {}),
+            namespace = load_script(
+                path,
+                dict(runtime_context or {}),
             )
         except Exception:
             return None
@@ -646,9 +644,9 @@ class SystemMessageFeature(FeaturePlugin):
             Tuple of (string value, metadata updates dict)
         """
         try:
-            namespace = runpy.run_path(
-                os.path.expanduser(path),
-                init_globals=cls._build_exec_globals(runtime_context),
+            namespace = load_script(
+                path,
+                cls._build_exec_globals(runtime_context),
             )
         except Exception:
             return "", {}
@@ -672,7 +670,7 @@ class SystemMessageFeature(FeaturePlugin):
             return None
 
         try:
-            compiled = compile(source, "<system_message:inline_code>", "eval")
+            compiled = compile_expression(source, "<system_message:inline_code>")
         except SyntaxError:
             try:
                 namespace = {
@@ -686,7 +684,7 @@ class SystemMessageFeature(FeaturePlugin):
 
         try:
             namespace = cls._build_exec_globals(runtime_context)
-            return eval(compiled, namespace)
+            return evaluate_expression(compiled, namespace)
         except Exception:
             return None
 
@@ -913,7 +911,12 @@ class SystemMessageFeature(FeaturePlugin):
 
     # ---- Stateless transforms (native side) ----
     def to_native_messages(
-        self, messages: List[Dict[str, Any]], native_messages: List[Dict[str, Any]]
+        self,
+        messages: List[Dict[str, Any]],
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any] | None = None,
+        *,
+        context: Dict[str, Any] | None = None,
     ) -> List[Dict[str, Any]]:
         """Leave provider-native messages unchanged.
 
@@ -925,7 +928,12 @@ class SystemMessageFeature(FeaturePlugin):
         return native_messages
 
     def from_native_messages(
-        self, native_messages: List[Dict[str, Any]], messages: List[Dict[str, Any]]
+        self,
+        native_messages: List[Dict[str, Any]],
+        messages: List[Dict[str, Any]],
+        state: Dict[str, Any] | None = None,
+        *,
+        context: Dict[str, Any] | None = None,
     ) -> List[Dict[str, Any]]:
         # Do not alter core messages on the way back; the history should
         # remain as the application created it.
@@ -935,6 +943,7 @@ class SystemMessageFeature(FeaturePlugin):
         self,
         native_messages: List[Dict[str, Any]],
         state: Dict[str, Any],
+        *,
         context: Optional[Dict[str, Any]] = None,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """Insert permanent template system (when missing) and render per-request.
@@ -1279,6 +1288,8 @@ class SystemMessageFeature(FeaturePlugin):
         final_messages: List[Dict[str, Any]],
         native_messages: List[Dict[str, Any]],
         state: Dict[str, Any],
+        *,
+        context: Dict[str, Any] | None = None,
     ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
         # System prompting only affects inputs; responses are unchanged.
         return final_messages, native_messages, state
