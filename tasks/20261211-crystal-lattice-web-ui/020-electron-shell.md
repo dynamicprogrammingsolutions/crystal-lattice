@@ -86,7 +86,8 @@ address. Primary approach if blocked: enable Chromium's allow-insecure-content
 behavior for this application, which loads only its own content. Fallback: a
 main-process `Transport` proxy reached over IPC, which also keeps the server
 origin allowlist unnecessary for Electron. Record the outcome in the portable
-specification's capability matrix and in the UI's own specification.
+specification's capability matrix and in the web UI specification's Electron
+platform section.
 
 **Exclusions for this subtask.** Secondary windows (the reference desktop
 opens many separate windows), automatic updates, tray integration, and the
@@ -114,7 +115,8 @@ the runner allows it, otherwise by the named manual check.
 - [ ] Add the Electron capability row and portable direct-connection behavior
   to the portable specification; record the renderer origin, how the portable
   requirements apply to Electron, platform-specific requirements, and state in
-  the UI's own specification; write package README and agent guidance.
+  the web UI specification's Electron platform section; write package README
+  and agent guidance.
 
 ### Implementation decisions and open questions
 
@@ -133,7 +135,7 @@ the runner allows it, otherwise by the named manual check.
   `AGENTS.md`.
 - Updated, portable: `docs/development/specifications/frontend-ui/`
   (Electron capability row and portable behavior notes; no completion state).
-- Updated, the UI's own:
+- Updated, the web UI specification's Electron platform section:
   `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
   (how the portable requirements apply to Electron, the renderer origin, and
   platform-specific requirements with completion state).
@@ -147,7 +149,7 @@ the runner allows it, otherwise by the named manual check.
 - [ ] Window, menu, renderer loading, and adapters implemented
 - [ ] Unsigned packaged build produced per platform
 - [ ] End-to-end test on the application binary passing
-- [ ] Both specifications, README, and agent guidance updated
+- [ ] Portable and web UI specifications, README, and agent guidance updated
 
 ### Requirement verification
 

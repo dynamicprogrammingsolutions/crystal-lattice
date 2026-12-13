@@ -150,7 +150,7 @@ static-site workflow. Recommendation: (c) for the first delivery, because it
 reuses existing automation, releases independently, and keeps the build
 origin-agnostic, with the bridge deployment documentation listing the
 one-time configuration (redirect URI, bridge CORS for the app origin). Write
-the decision into the UI's own specification.
+the decision into the web UI specification.
 
 **Electron and VS Code login (if Q9).** The shared core gets two more
 credential stores: Electron secure storage through IPC, with the redirect
@@ -176,8 +176,8 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 - [ ] Run the gated bridge-auth integration suites with their gates enabled.
 - [ ] Add the portable behavior to the portable specification; record how it
   applies to each shell, platform-specific requirements, state, and decision
-  records in the UI's own specification; update the server, bridge deployment,
-  and package documentation.
+  records in the web UI specification and its platform sections; update the
+  server, bridge deployment, and package documentation.
 
 ### Implementation decisions and open questions
 
@@ -197,7 +197,7 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 - Updated, portable: `docs/development/specifications/frontend-ui/`
   (connection and sign-in behavior, the per-host direct-connection matrix,
   and platform capability rows; no completion state).
-- Updated, the UI's own:
+- Updated, the web UI specification and its platform sections:
   `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
   (how the portable requirements apply to each shell and platform-specific
   requirements with completion state) and its decision records for the
@@ -221,7 +221,7 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 - [ ] Electron and VS Code login implemented (if Q9)
 - [ ] Delivery set up and redirect target registered
 - [ ] Gated bridge-auth suites run with gates enabled
-- [ ] Both specifications and documentation updated
+- [ ] Portable and web UI specifications and documentation updated
 
 ### Requirement verification
 

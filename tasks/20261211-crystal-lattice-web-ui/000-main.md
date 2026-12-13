@@ -35,9 +35,12 @@ first, desktop second) in small steps together with the implementation.
   new UI, stays accurate to the reference implementations, and grows with the
   implementation instead of being written in one pass. It states portable
   requirements only and carries no completion state.
-- [ ] **F9** — The web-based UI has its own specification that records how
-  each portable requirement applies to it, its technical details, and its
-  platform-specific requirements, with completion state.
+- [ ] **F9** — The shared UI package holds the specifications for the
+  web-based UI frontends: a web UI specification that records how the
+  portable requirements apply to it, its technical details, and its
+  platform-specific requirements, with completion state. Platform specifics
+  are a clearly separated layer inside it (separate sections, or separate
+  pages when they grow large) that can be split out later.
 
 ### Non-functional requirements
 
@@ -112,6 +115,16 @@ first, desktop second) in small steps together with the implementation.
   implement it. Completion is tracked in each UI's own specification, which
   records the application of the common requirements, technical details, and
   platform-specific requirements.
+- **2026-12-11 — Specification layers:** three layers. (1) The generic
+  frontend UI specification is portable and carries no completion state.
+  (2) The web UI specification is held by `packages/frontend-web-ui` and
+  tracks completion. (3) The platform-specific specification stays inside the
+  web UI specification as clearly separated sections, or separate pages when
+  they grow large, with a later option to split it out.
+- **2026-12-11 — Task and specification requirements:** the two have no hard
+  dependency or ownership. A requirement may appear in both or in only one,
+  because the task and the specification have different responsibilities and
+  scope.
 
 ## Supporting details
 
@@ -196,6 +209,12 @@ first, desktop second) in small steps together with the implementation.
   specification does this with mobile and desktop refinement directories; its
   cross-package requirements table does track implementation state, a practice
   this task deliberately does not follow.
+- **Constraint:** Task requirements and specification requirements are
+  independent. This task requires the specifications to exist, reviews them,
+  and may link their requirement IDs; its checklists are not templates for
+  their requirement sets. This follows the repository rule that a task links
+  relevant requirement IDs without becoming a second specification
+  (`docs/development/crystal-lattice-documentation.md`).
 - **Fact (secondary sources, December 2026):** shadcn/ui defaults to Base UI
   for new projects and still supports Radix. Base UI is at a stable 1.x.
   Verify package names and CLI flags at scaffolding time.
@@ -209,7 +228,8 @@ first, desktop second) in small steps together with the implementation.
 - `docs/development/specifications/frontend-ui/` with portable requirement
   IDs `FUI-###` and no completion state
 - `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
-  with requirement IDs `WUI-###` and completion state
+  (the web UI specification, including its platform-specific sections) with
+  requirement IDs `WUI-###` and completion state
 
 ## Subtasks
 
@@ -233,7 +253,7 @@ first, desktop second) in small steps together with the implementation.
 | F6 | 030; transport from Q2 |
 | F7 | 050 |
 | F8 | 010 creates version 1 of the portable specification; 020, 030, and 040 each add portable behavior |
-| F9 | 010 creates the UI's own specification; 020, 030, 040, and 050 each record their application, platform requirements, and state in it |
+| F9 | 010 creates the web UI specification; 020, 030, 040, and 050 each record their application, platform requirements, and state in it |
 | N1, N2, N4 | 010 |
 | N3 | All subtasks |
 | N5 | All subtasks |
@@ -242,8 +262,9 @@ first, desktop second) in small steps together with the implementation.
 
 The shared DOM UI package, the three shells, server CORS and the command-line
 flag that serves the Web app, the shared bridge-login core, the portable UI
-specification, the web-based UI's own specification, and the release
-workflows, scripts, tasks, and release documentation for the three shells.
+specification, the web UI specification with its platform-specific layer, and
+the release workflows, scripts, tasks, and release documentation for the
+three shells.
 
 ### Deferred (not part of this task's completion)
 

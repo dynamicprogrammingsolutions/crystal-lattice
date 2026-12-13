@@ -142,8 +142,8 @@ credentials (reuse), and a marketplace token if Q6 chooses the Marketplace.
 - [ ] Publish one release per shell after human acceptance, and verify the
   public results.
 - [ ] Update release documentation (root quick reference and package-owned
-  pages) and record the release requirements and state in the UI's own
-  specification.
+  pages) and record the release requirements and state in the web UI
+  specification's platform sections.
 
 ### Implementation decisions and open questions
 
@@ -175,11 +175,11 @@ credentials (reuse), and a marketplace token if Q6 chooses the Marketplace.
   reference.
 - Updated: `deploy/aws-desktop-downloads/README.md` (or a sibling page) for
   the new download prefix.
-- Updated, the UI's own:
+- Updated, the web UI specification:
   `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
-  (release requirements for each shell with completion state). Release
-  lifecycles are specific to this UI's shells, so the portable specification
-  is not changed.
+  (release requirements for each shell in its platform sections, with
+  completion state). Release lifecycles are specific to this UI's shells, so
+  the portable specification is not changed.
 
 ### Task checklist
 

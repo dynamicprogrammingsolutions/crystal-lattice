@@ -91,8 +91,9 @@ manual check because no maintained tool drives real webview content here.
 - [ ] Package a VSIX and verify it installs and runs.
 - [ ] Add the VS Code capability row to the portable specification; record the
   transport approach, theme mapping, how the portable requirements apply to
-  VS Code, platform-specific requirements, and state in the UI's own
-  specification; write package README and agent guidance.
+  VS Code, platform-specific requirements, and state in the web UI
+  specification's VS Code platform section; write package README and agent
+  guidance.
 
 ### Implementation decisions and open questions
 
@@ -113,7 +114,7 @@ manual check because no maintained tool drives real webview content here.
 - New: `vscode/crystal-lattice-vscode/README.md` and `AGENTS.md`.
 - Updated, portable: `docs/development/specifications/frontend-ui/`
   (VS Code capability row and portable behavior notes; no completion state).
-- Updated, the UI's own:
+- Updated, the web UI specification's VS Code platform section:
   `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
   (how the portable requirements apply to VS Code, the transport approach,
   and platform-specific requirements with completion state).
@@ -129,7 +130,7 @@ manual check because no maintained tool drives real webview content here.
 - [ ] VS Code adapters and renderer entry implemented
 - [ ] Extension-host test passing
 - [ ] VSIX packaged and verified
-- [ ] Both specifications, README, and agent guidance updated
+- [ ] Portable and web UI specifications, README, and agent guidance updated
 
 ### Requirement verification
 
