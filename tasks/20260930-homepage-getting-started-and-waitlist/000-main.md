@@ -113,8 +113,12 @@ No actual AWS/site/source publication is authorized by this tracking approval.
 - The mobile app exists, has successful internal TestFlight history, and can
   be run from source, but public App Store and Google Play distribution are
   not currently available.
-- The landing package has no current waitlist API, database, mailing-list
-  provider, consent flow, or email-subscription storage.
+- The Oregon waitlist backend completed deployment on December 4, 2026.
+  On December 13, task `020` verified the reviewed stack, all 23 resources
+  and staging settings. On December 14 the scoped SES role and Lambda update
+  completed. After individual sender verification, both simulator suppression
+  tests passed and SES accepted a controlled receipt. Inbox confirmation,
+  website activation and hosted withdrawal verification remain open.
 - The landing package already maintains reviewed light/dark product captures
   and a visual-asset lifecycle. Several approved images can be reused, but the
   revised themes require new proof for the configured-agent, cross-device, and
@@ -136,11 +140,20 @@ No actual AWS/site/source publication is authorized by this tracking approval.
   owns sender-authentication preflight and a waitlist-specific configuration
   set without changing shared sending defaults. Public task text contains
   only non-sensitive configuration and authenticated discovery instructions.
+- On November 5, 2026, read-only SES inspection confirmed production sending,
+  domain verification, and successful DKIM for both the domain and support
+  identity. The support address is verified for sending even though its
+  separate email-identity verification status remains failed. Current SES
+  sending is working; subtask `020` needs a controlled waitlist-specific
+  configuration-set/event-path test, not a speculative DNS or DKIM repair.
+- The production/staging channel task is deployed and the waitlist branch has
+  been reconciled with its dual build/deployment workflow. Staging and
+  production can receive separate non-secret endpoint variables.
 
 ## Subtasks
 
-- [ ] `tasks/20261024-production-staging-website-channels.md`
-      — PRIORITY BLOCKER for `019` continuation and website integration.
+- [x] `tasks/20261024-production-staging-website-channels.md`
+      — production/staging channels deployed and the blocker cleared.
 - [ ] `tasks/20260930-homepage-getting-started-and-waitlist/001-publication-sequence.md`
 - [x] `tasks/20260930-homepage-getting-started-and-waitlist/010-homepage-structure-prototype.md`
 - [ ] `tasks/20260930-homepage-getting-started-and-waitlist/015-homepage-content-assets-layout.md`
@@ -152,10 +165,10 @@ No actual AWS/site/source publication is authorized by this tracking approval.
 
 Status: Draft
 
-Tracking reconciliation on October 7: 010 is done; 015's original copy
-delivery is complete but its remaining Getting Started requirement is in
-review; 018 is in progress; 020 remains pending with a Draft plan. The original
-015 Completion Notes remain intact and its follow-up is recorded separately.
+Tracking reconciliation on November 5: 010 is done; production/staging
+channels are deployed; 019 and website 030 are unblocked at their recorded
+checkpoints; and 020 has a committed local implementation reconciled with
+current `main`. Its real AWS/email/integrated-publication gates remain.
 
 The structure and integration slot already exist. Under the October 5, 2026
 instruction, service/form work in `020` can proceed alongside remaining
@@ -238,8 +251,9 @@ repository files, or application logs.
   pixels, custom email analytics, segmentation, names, company fields, or
   free-form profile data.
 - Sender/SES region selected: `support@dynamicprogrammingsolutions.com`,
-  `us-west-2`. Remaining human decisions owned by subtask `020`: waitlist
-  data location, consent wording, and retention/deletion period.
+  `us-west-2`. Oregon data location, consent wording, and retention/deletion
+  policy are approved in subtask `020`; concrete AWS/test-email and
+  publication approvals remain.
 
 ### Documentation
 
@@ -275,8 +289,10 @@ repository files, or application logs.
       ordering, and visual layout.
 - [ ] **AGENT:** Complete and verify the AWS service plus integrated form in
       subtask `020`.
-- [ ] **AGENT + HUMAN if needed:** Complete effective SES sender verification
-      and DKIM preflight; production access is already enabled and is rechecked.
+- [x] **AGENT:** Recheck effective SES sending and DKIM state; production
+      access, sending, domain verification and DKIM are working.
+- [ ] **AGENT + HUMAN:** Prove support-address sending and event publishing
+      through the waitlist-specific configuration set.
 - [ ] **HUMAN JUDGMENT:** Approve waitlist data location, consent copy,
       retention, and final integrated website presentation.
 - [ ] **HUMAN — MANDATORY:** Approve AWS and production website publication.

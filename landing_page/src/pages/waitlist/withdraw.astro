@@ -1,0 +1,71 @@
+---
+import "../../styles/global.css";
+import { loadWaitlist } from "../../content/loadWaitlist";
+import { resolveWaitlistApiUrl } from "../../config/waitlist.mjs";
+import { isStagingSite } from "../../../site-variant.mjs";
+import StagingBanner from "../../components/StagingBanner.astro";
+const content = loadWaitlist();
+const words = content.withdraw;
+const apiUrl = resolveWaitlistApiUrl(
+  import.meta.env.PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL,
+  process.env.CRYSTAL_WAITLIST_LOCAL_PREVIEW === "1",
+);
+const policy = `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; connect-src 'self' ${apiUrl}; object-src 'none'; base-uri 'none'; form-action 'none'`;
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content={isStagingSite ? "noindex, nofollow, noarchive, nosnippet" : "noindex"} />
+    {isStagingSite && <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />}
+    <meta http-equiv="Content-Security-Policy" content={policy} />
+    <title>{words.title} — Crystal Lattice</title>
+    <script is:inline>
+      (() => {
+        let token = location.hash.slice(1);
+        history.replaceState(null, "", location.pathname);
+        window.addEventListener("waitlist:withdrawal-ready", (event) => {
+          event.detail(token);
+          token = "";
+        }, { once: true });
+      })();
+    </script>
+  </head>
+  <body>
+    {isStagingSite && <StagingBanner />}
+    <main class="mx-auto flex max-w-2xl flex-col gap-6 px-6 py-16">
+      <a href="/" class="text-sm text-fg-3">Crystal Lattice</a>
+      <h1 class="text-3xl font-bold text-fg">{words.title}</h1>
+      <p class="text-fg-3">{words.description}</p>
+      <form
+        data-withdrawal-form data-api-url={apiUrl}
+        data-pending={words.pending} data-accepted={words.accepted}
+        data-invalid={apiUrl ? words.invalid : words.unavailable}
+        data-capacity_reached={content.capacity_reached}
+        data-service_unavailable={content.service_unavailable}
+        class="flex flex-col gap-4"
+      >
+        <button type="submit" disabled={!apiUrl} class="min-h-11 self-start rounded-lg bg-accent px-5 py-3 text-white disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          {words.submit}
+        </button>
+        <p data-waitlist-status role="status" aria-live="polite" aria-atomic="true" class="min-h-6 text-fg-3"></p>
+      </form>
+      <p class="text-sm text-fg-3">
+        <a href={`mailto:${words.contact}`} class="underline">{words.contact}</a>
+        · <a href="/privacy/" class="underline">{content.privacyLabel}</a>
+      </p>
+    </main>
+    <script>
+      import { bindWithdrawal } from "../../waitlist/client.mjs";
+      const form = document.querySelector("[data-withdrawal-form]");
+      if (form) {
+        window.dispatchEvent(new CustomEvent("waitlist:withdrawal-ready", {
+          detail: (token: string) => bindWithdrawal(form, token),
+        }));
+      }
+    </script>
+  </body>
+</html>

@@ -8,8 +8,9 @@ Depends On:
 
 Previously Paused By:
 `tasks/20261024-production-staging-website-channels.md` — the channel blocker
-is cleared, but this task remains pending its own unresolved decisions and the
-accepted task `019` integration handoff.
+is cleared. Backend and disabled-by-default frontend work may continue, while
+final website integration still consumes task `019`'s accepted staging
+homepage.
 
 Deploy a small AWS service that accepts mobile-release waitlist email
 submissions, stores minimal consent evidence safely, sends a confirmation
@@ -27,15 +28,21 @@ actual working form to the homepage mobile-download step.
       oversized, automated-honeypot, or throttled submissions, and handles
       duplicate addresses idempotently.
 - [ ] Records are stored in a non-public encrypted DynamoDB table with
-      least-privilege access and without raw email values in logs.
+      least-privilege access and without raw email values in logs. Original
+      signup records and the separate withdrawal/suppression list are retained
+      until an authenticated operator explicitly removes them; no automatic
+      expiry deletion or database TTL is enabled.
 - [ ] Amazon SES sends a plain confirmation message identifying the purpose,
       privacy route, and withdrawal method without tracking pixels.
 - [ ] A recipient can withdraw through an opaque token flow, and withdrawn,
       bounced, or complained addresses are excluded from active-list export.
-- [ ] SES bounce and complaint notifications update suppression state or
+      The existing 12-month/post-launch deadline automatically withdraws an
+      entry without deleting or stripping the original record.
+- [x] SES bounce and complaint notifications update suppression state or
       produce an equivalent bounded operator-visible outcome.
 - [ ] Authenticated operator commands support exporting the active list and
-      deleting one address without exposing a public read/admin API.
+      the separate withdrawn/suppressed list, and explicitly deleting one
+      address or a reviewed set without exposing a public read/admin API.
 - [ ] The public privacy policy explains the waitlist purpose, fields,
       processor/storage location, retention, withdrawal/deletion route, and
       contact path in approved language.
@@ -45,662 +52,938 @@ actual working form to the homepage mobile-download step.
 - [ ] AWS and website production deployment require explicit human approval
       and are followed by a real public-path signup, confirmation, storage,
       withdrawal, and production-page verification.
-- [ ] The initial service does not implement bulk campaigns, segmentation,
+- [x] The initial service does not implement bulk campaigns, segmentation,
       custom tracking, a public admin UI, or unrelated customer-profile data.
 
-## Coordination and execution boundary
+## Approved scope and remaining human gates
 
-- **User instruction, October 5, 2026:** Nothing remaining in `015` or `018`
-  blocks planning or execution of this task. Their completion is not a
-  dependency of the service or form implementation.
-- `tasks/20260930-homepage-getting-started-and-waitlist/015-homepage-content-assets-layout.md`
-  owns homepage content and layout.
-- `tasks/20260930-homepage-getting-started-and-waitlist/018-homepage-visuals-product-improvements.md`
-  owns product changes and proof assets. Do not change its pending work,
-  merge product changes, promote captures, or resolve visual decisions here.
-- Work in the existing `main` worktree. Preserve concurrent changes.
-  Coordinate edits to the mobile step in `home.yaml` with the other agent;
-  keep the form in its own component.
-- This pass is planning only. Plan approval permits local implementation and
-  credential-free verification; AWS mutations, actual test email sending,
-  commits/pushes, and production publication require their explicit gates.
-- **Public handoff boundary, October 6, 2026:** Keep this task self-contained
-  and suitable for a public repository. Include public sender/domain/region
-  values and authenticated AWS discovery commands only. Exclude personal
-  addresses, machine-specific paths, local profile names, account IDs,
-  private resource identifiers, credentials, and references or copied content
-  from other repositories.
-- Final website publication reviews the actual integrated homepage, including
-  concurrent changes. This release gate does not prevent building the service
-  or testing the form now.
-- The waitlist backend/form plan remains valid, but implementation, website
-  integration, and publication are paused while
-  `tasks/20261024-production-staging-website-channels.md` establishes separate
-  production and staging variants. Resume only after the target production
-  content source and dual deployment workflow are approved.
-- **Channel update, November 4, 2026:** Production and staging are now
-  separately deployed and verified, so this channel dependency is satisfied.
-  Do not start website integration yet: task `019` must still provide its
-  accepted staging homepage and this task's remaining material decisions and
-  AWS/email gates still apply.
+- `015`/`018` have no remaining dependency that blocks this task. They retain
+  ownership of homepage layout/product/proof work; final publication reviews
+  the integrated site.
+- The user approved execution on October 7, 2026 after reviewing this task's
+  SES revision and implementation/worktree summary.
+- The implementation is preserved on `task/20261007-aws-email-waitlist` and
+  reconciled with current `main`'s production/staging source and deployment
+  architecture. Integrate back into `main` only through a reviewed,
+  authorized change.
+- Production and public no-index staging channels are deployed separately.
+  Endpoint activation must therefore be environment-scoped and may be
+  reviewed on staging before production publication.
+- Use `support@dynamicprogrammingsolutions.com` for sender and replies, and
+  SES `us-west-2` (Oregon). Use Oregon for the whole waitlist stack.
+- Approved consent version: `mobile-release-v1`; consent is unchecked and
+  required. Signup activates the record immediately; the receipt is not
+  double opt-in.
+- User-corrected retention: the earlier of 12 months after signup or 30 days
+  after the mobile launch announcement is an automatic **withdrawal**, never
+  deletion. Keep the original signup/email/consent record and a separate
+  withdrawal/suppression entry until explicit operator deletion. Recipient
+  withdrawal, bounce and complaint also preserve the original record.
+  Database TTL and automatic deletion are disabled.
+- Successful receipts are not resent. Suppressed addresses cannot publicly
+  reactivate. Known failed sends have a 24-hour retry cooldown; ambiguous
+  acceptance requires intentional operator recovery.
+- Maintain a public, self-contained handoff: no personal addresses,
+  machine-specific paths, local profile names, private AWS identifiers,
+  credentials, or references/content from other repositories.
 
-Coordinates With:
-`tasks/20260825-crystal-lattice-product-positioning-and-website/030-release-safe-early-user-website.md`
+Remaining gates after the staging backend deployment:
 
-## Approved shared publication checkpoint — October 7, 2026
+1. **AGENT:** Verify the deployed service and complete the hosted concurrency
+   check and approved tests. Keep all controlled recipient details private.
+2. **AGENT:** Confirm the selected support sender works with the new
+   waitlist-specific configuration set during the controlled deployed test.
+3. **HUMAN JUDGMENT:** Review the actual receipt, consent/privacy text, form,
+   and integrated website preview.
+4. **HUMAN — MANDATORY:** Approve commit/push and production website publication.
+5. **HUMAN — MANDATORY:** Authorize destructive record cleanup/purge or teardown
+   after a bounded affected-data review.
 
-Website 030 owns the three-table compatibility catalogue, integrated content
-acceptance and live website checks. Homepage task 019 owns the accepted
-first-user homepage and selected visual proof. This task retains the
-service/form and single integrated website publishing push.
+## Completion readiness review — November 12, 2026
 
-Before the publishing step, obtain 030's accepted content candidate as well as
-this task's verified backend/form and approved privacy policy. 030 need not be
-marked done at that point: its live checks follow this same push. Afterward,
-run this task's production signup/receipt/withdrawal checks and 030's public
-website checks against the identical artifact, then record both outcomes.
+The branch is clean at merge commit `51c99b08`; local `main` at `88d1ce24`
+is included. The preserved implementation is `608635b3`. The later user
+correction changes retention/deletion as recorded above; approved sender,
+region, consent and activation policies remain unchanged.
 
-There is no mutual whole-task completion dependency. Final content readiness
-does not gate service/form implementation or isolated deployed-API tests.
-The approved checkpoint does not resolve pending data-policy decisions or
-authorize AWS mutations, email sending, commits/pushes or publication.
+Read-only AWS checks on November 12 recorded the following state.
 
-## Human decisions and actions required
+- production access and sending remain enabled in `us-west-2`;
+- the domain and support address are verified for sending, with DKIM
+  `SUCCESS`;
+- the separate support identity still reports `VerificationStatus = FAILED`;
+- the proposed stack was absent at that point. See the December deployment checkpoint below.
 
-The sender and SES region are already selected by the user. Remaining
-recommendations are proposals, not approved requirements or policies; resolve
-those material decisions before dependent implementation.
+At this review the configuration-set test had not yet run. See the December
+14 checkpoint for the subsequent authorization denial.
 
-| Decision | Recommendation | Why it needs a human decision |
-|---|---|---|
-| SES sending — selected by the user | Reuse `support@dynamicprogrammingsolutions.com` through SES in `us-west-2` (Oregon); use the same address for replies | No new sender, mailbox, domain identity, or production-access request is planned. Recheck effective identity/authentication before attaching the waitlist's configuration set. |
-| Waitlist service and storage region | `us-west-2` for API, Lambda, DynamoDB, and SNS as well | Keeps one regional stack. Approval must explicitly accept Oregon storage and email processing rather than the earlier Ireland proposal. |
-| Consent and confirmation | The exact proposed wording below; consent version `mobile-release-v1` | Defines the purpose for which addresses may be used. |
-| Retention | Active records expire at the earlier of 12 months after signup or 30 days after the mobile launch announcement. Withdrawal removes the readable email immediately; retain only a suppression hash/state until the same expiry. | Defines storage/deletion commitments, treatment of uncertain launch dates, and suppression duration. |
-| Duplicate/suppressed addresses and mail failure | No repeat receipt after a successful send; no public reactivation of suppressed addresses; recovery rules below | Determines public behavior, email-abuse exposure, and possible ambiguous delivery. |
-| Integration | Use the current mobile-download slot, proposed form states, and a separate withdrawal route | Approves the form/API and withdrawal contracts without reopening homepage layout. |
+Repository findings to resolve before deployment:
 
-Separate actions during execution:
+- The parallel same-revision claim test has a recorded intermittent failure.
+  Passing isolated reruns do not settle whether the cause is the product or
+  the simulator. Preserve the one-winner assertion and obtain authoritative
+  DynamoDB evidence before enabling real-user collection.
+- `PreviewOrigin` currently accepts only localhost/loopback, so it rejects
+  `https://staging.crystallattice.dev` despite the follow-up's staging plan.
+- The receipt's withdrawal/privacy links use the backend `SiteUrl`, which
+  currently defaults to production and is not exposed by the deployment
+  script. Merely setting the staging frontend endpoint would send recipients
+  to a disabled production withdrawal page.
+- The standalone withdrawal page bypasses the common layout and therefore
+  needs an explicit staging review for the channel's full no-index metadata,
+  identity and analytics rules.
+- GitHub environment endpoint variables are already separate. The workflow
+  still publishes from `main`; a task-branch staging review needs the existing
+  approved staging-only publisher or an explicitly approved earlier source
+  integration. Do not silently widen deployment branch trust.
+- Task `019` has no accepted final homepage recorded yet. Backend work can
+  continue; final website integration consumes its H8 handoff and the
+  compatibility task's accepted content checkpoint.
 
-- **AGENT:** Recheck SES production access and sender verification in
-  `us-west-2` using authorized AWS credentials. Production access is already
-  enabled in the inspected account; do not request it again by default.
-- **HUMAN — CONDITIONAL:** If explicit support-address verification is
-  required for configuration-set sending, approve resending that verification
-  and complete its mailbox link. Domain verification for ordinary sending
-  does not by itself prove configuration-set sending is ready.
-- **HUMAN — MANDATORY:** Choose a controlled recipient mailbox for test
-  signup/confirmation/withdrawal and authorize sending to it. Provide the
-  address through local test configuration, not a tracked file.
-- **AGENT + HUMAN:** Verify the existing identity/DKIM status. Propose a
-  change only if it is actually needed, and obtain explicit approval before
-  changing shared SES identity or DNS settings. Do not recreate the domain
-  or overwrite existing mail records.
-- **HUMAN JUDGMENT:** Approve a concrete AWS change summary before deployment,
-  then review the real confirmation and integrated form preview.
-- **HUMAN — MANDATORY:** Approve final website production publication. A
-  landing-page push automatically starts the existing deployment workflow.
-- **HUMAN — MANDATORY:** Authorize any permanent record deletion, teardown, or
-  retention purge after reviewing the affected data scope. No list data is
-  printed in a permission request.
+The continuation plan was approved on November 12, 2026. Historical policy and
+implementation approvals remain recorded. AWS mutation, messages, staging
+publication, source publication and production activation retain their
+explicit gates.
 
-### Proposed public wording
+## Live verification — December 14, 2026
 
-Form label: **Email address**
+**Sender verified and live suppression passed.** The mailbox owner completed
+verification. Both SES APIs now report success for the individual support
+identity and its domain in Oregon. The deployed signup API accepted fresh
+bounce and complaint simulator requests. Both events produced separate
+suppression records, preserved the originals and excluded the test addresses
+from the active export. SES then accepted one controlled receipt at 14:29 UTC.
 
-Required unchecked consent checkbox:
+**Next human action** — confirm receipt and review the message privately.
+Keep its withdrawal URL out of chat and Git. The staging website still has
+no active signup form and its withdrawal page returned HTTP 403. Publish the
+reviewed staging site only after approval. Reuse the received link for the
+withdrawal check after publication. A fresh public browser signup needs a
+distinct approved address or approved cleanup. Preserve the earlier failed
+and ambiguous simulator records until separately authorized cleanup.
 
-> Email me when the Crystal Lattice mobile apps become publicly available.
-> I can withdraw at any time.
+## Deployment checkpoint — Oregon staging backend deployed
 
-Place a visible **Privacy policy** link beside the consent text.
+CloudFormation completed the corrected stack on December 4, 2026 at 07:44 UTC.
+Read-only inspection on December 13 verified the stack's recorded change-set
+ID fingerprint, all 23 resource statuses, the original template and every
+staging parameter. `waitlist-staging-review-v2` is no longer available as a
+pending change set. The December 14 update finished `UPDATE_COMPLETE`. Do not rerun creation.
 
-Submit label: **Join the mobile release waitlist**
+From the waitlist checkout, use `bash deploy/aws-waitlist/deploy.sh status`
+for the current stack, site and pending reviews. For authorized routine code
+updates run `bash deploy/aws-waitlist/deploy.sh update`. It exits without
+AWS writes if the template already matches. With changes it asks for
+`PREPARE` and then `EXECUTE` after review. The one-off creation and promotion
+inputs are documented in `deploy/aws-waitlist/README.md`.
 
-Accepted state:
+The deployed API accepts requests independently of website publication.
+Hosted acceptance, inbox verification, staging publication, production
+promotion and destructive cleanup remain separate steps.
 
-> Thanks. If this address is eligible, we’ll email a receipt with a withdrawal
-> link.
+The December 14 recheck supersedes the earlier failed individual identity
+status. The verified sender and domain both report successful DKIM. Production
+access and sending remain enabled. No further sender changes are needed for
+the tested path.
 
-Confirmation subject:
+The following records the deployed scope and the remaining acceptance steps.
 
-> You joined the Crystal Lattice mobile release waitlist
+1. The reviewed package and change set were prepared and verified in Oregon.
 
-Plain-text message:
+2. The stack contains 23 CloudFormation resources: one table, two Lambda functions
+   with separate roles/log groups, HTTP API with two routes/integration/stage,
+   explicit waitlist SES configuration set/event destination, SNS
+   topic/policy/subscription, invocation permissions, bounded asynchronous
+   retries, one suppression processing/delivery alarm, and a daily EventBridge
+   automatic-withdrawal rule with its scoped invocation permission.
 
-> You asked to be notified when the Crystal Lattice mobile apps become
-> publicly available. Your address has been added to the mobile release
-> waitlist.
->
-> This is a receipt, not an email-verification step. No further action is
-> needed.
->
-> Withdraw from the waitlist: [recipient-only withdrawal link]
->
-> Privacy policy: https://crystallattice.dev/privacy/
->
-> If you did not request this, withdraw using the link above or contact
-> support@dynamicprogrammingsolutions.com.
->
-> Dynamic Programming Solutions Kft.
+   The deployed template sets 100 send reservations/day, gateway target 1 request/sec
+   with burst 5, API concurrency 2, timeout 15 seconds, 14-day non-PII logs.
+   The separate event-processing function has a 900-second ceiling so a
+   paginated deadline sweep can process retained records; it sends no mail
+   and has no deletion permission. The table has no TTL.
+   All valid signup requests receive the same throttled response when the
+   global budget is exhausted; withdrawal does not use that budget.
+   Usage-based charges apply; these controls are not an account-wide spend cap.
 
-The message must not imply double opt-in or add general product marketing.
-Final privacy wording must name the approved region, retention period,
-controller/contact, and AWS/SES processing accurately. Draft it during
-implementation; do not publish a policy for an undeployed service.
+3. **AGENT:** Use the authorized private recipient for the controlled receipt. Use
+   SES mailbox-simulator addresses for deployed bounce/complaint evidence.
+   The ceiling is 3,000 receipts over 30 days. Include email data and
+   API Gateway, Lambda, DynamoDB, SNS and CloudWatch in usage estimates.
+   Assume no free-tier credit or hard account-wide spending cap.
+
+4. Verify the public HTTPS signup, stored state, actual receipt, recipient
+   withdrawal, active-export exclusion, and simulator bounce/complaint paths.
+
+5. Configure the non-secret endpoint first for staging and publish only the
+   reviewed staging artifact after its explicit approval. Verify the exact
+   links in received mail there. Separately approve the production backend
+   URL/CORS promotion, `production-sites` endpoint variable, source integration
+   and production publication.
+
+These approvals do not publish the website, authorize commit/push, change
+shared identity defaults, or authorize unknown DNS changes. Final publication
+still requires integrated-site/receipt/privacy review.
 
 ## Supporting facts and research
 
-### Repository inspection — October 5, 2026
+- The current homepage has a disabled mobile waitlist slot and tests proving
+  it collects no email. The new form stays disabled without a verified public
+  endpoint configured at build time.
+- A landing-page push to `main` triggers the static-site deployment workflow.
+  Local implementation and previews do not authorize publication.
+- Read-only AWS inspection on October 6, 2026 found production sending enabled
+  in `us-west-2`, the domain `dynamicprogrammingsolutions.com` verified,
+  and the separate support-address identity and DKIM reporting failed
+  verification. All three expected domain DKIM CNAMEs resolve correctly.
+- Read-only inspection on November 5, 2026 supersedes the old DKIM concern:
+  the domain and support identity now both report DKIM `SUCCESS`, the domain
+  remains verified, and the support address remains verified for sending.
+  The separate support email identity still reports `VerificationStatus =
+  FAILED`; treat that as an identity-status inconsistency to observe during the
+  controlled configuration-set send, not as evidence that current SES sending
+  is broken.
+- Existing sending has no explicit configuration set; no configuration sets
+  or bounce/complaint SNS destinations were found in that region. Existing
+  feedback forwarding is enabled.
+- Domain verification supports ordinary sending; SES documents explicit
+  email verification for advanced sending/configuration sets. Verify
+  effective sender authentication rather than assuming the existing basic
+  sender proves event publishing is ready.
+- Do not recreate the identity/DNS, retry DKIM, or request production access.
+  Current sending and DKIM are working; only propose shared SES changes if the
+  controlled waitlist-specific send produces new evidence that requires them.
+- API Gateway throttling is best effort. Add non-identifying aggregate
+  sending limits, strict body validation, honeypot and conditional writes.
+- The corrected model disables DynamoDB TTL. A deadline excludes an address
+  from active sending/export and the scheduled worker persists withdrawal.
+  Only explicit operator deletion removes signup/suppression records.
 
-- The homepage already has `get-mobile`, a `mobile-download` step, a typed
-  `waitlist` field, and a disabled `[data-waitlist-slot]` in
-  `GettingStarted.astro`. The current contract renders no form or email input.
-- Current content/browser tests explicitly assert the disabled slot. This
-  task owns updating those assertions when the real form is integrated.
-- No waitlist deployment package, SES application, signup endpoint, or
-  list-storage implementation was found under the relevant deployment and
-  landing sources.
-- The static-site workflow builds Astro and docs, uses the existing
-  `production-sites` environment and AWS OIDC role, and deploys on pushes
-  touching `landing_page/**`. It has no waitlist endpoint variable yet.
-- The public privacy source is
-  `landing_page/src/content/markdown/privacy.md`; the existing contact is
-  `support@dynamicprogrammingsolutions.com`. It describes website analytics
-  separately from app data and needs an explicit waitlist section.
-- There are pending `015`/`018` website changes in the `main` worktree.
-  Planning did not modify or commit them.
-
-### Existing SES sending and read-only AWS inspection — October 6, 2026
-
-- The selected receipt sender is `support@dynamicprogrammingsolutions.com`;
-  the selected SES region is `us-west-2`. Existing ordinary sending uses the
-  SES `SendEmail` API with no explicit configuration set or Reply-To.
-- Read-only inspection using authenticated operator credentials found:
-  - `ProductionAccessEnabled = true` and `SendingEnabled = true`;
-  - `dynamicprogrammingsolutions.com` is verified for sending;
-  - the separate `support@dynamicprogrammingsolutions.com` email identity
-    reports failed verification;
-  - DKIM is enabled but reports failed verification;
-  - all three current SES DKIM CNAMEs resolve to their expected targets;
-  - no default identity configuration set, SES configuration sets, or
-    bounce/complaint SNS destinations are configured in the inspected region;
-  - feedback forwarding is enabled, and no account suppression settings are
-    returned.
-- Ordinary sending may inherit the verified domain identity. SES documents
-  explicit email-address verification for advanced sending, including use
-  with configuration sets. The waitlist needs this preflight; do not treat
-  either the failed address status as proof all existing sending is broken
-  or the verified domain as proof that event publishing is ready.
-- The reason for the failed DKIM state is not established. Recheck provider
-  status and effective signing before deployment; the matching DNS records
-  do not justify blindly replacing DNS or generating new DKIM tokens.
-- Do not assume a credential file or a locally named profile identifies the
-  correct account. Resolve the selected identity under current authorized
-  credentials, compare the intended sending account privately, and discover
-  its ARN for IAM at deploy time. Never write account IDs, ARNs, credentials,
-  or local configuration history into this task.
-- These checks did not create resources, change DNS, request production
-  access, send mail, or change existing delivery behavior.
-
-Reproduce the non-sensitive account/identity checks after setting
-`AWS_PROFILE` locally to an authorized operator profile. The task does not
-prescribe or record the profile's local name:
+Public discovery commands (set `AWS_PROFILE` locally to an authorized profile):
 
 ```bash
 aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-account \
-  --query '{ProductionAccessEnabled:ProductionAccessEnabled,SendingEnabled:SendingEnabled,SendQuota:SendQuota,SuppressionAttributes:SuppressionAttributes}'
-
+  --query '{ProductionAccessEnabled:ProductionAccessEnabled,SendingEnabled:SendingEnabled,SendQuota:SendQuota}'
 aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-email-identity \
   --email-identity dynamicprogrammingsolutions.com \
-  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status,ConfigurationSetName:ConfigurationSetName}'
-
+  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
 aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-email-identity \
   --email-identity support@dynamicprogrammingsolutions.com \
-  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status,ConfigurationSetName:ConfigurationSetName}'
-
-aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 list-configuration-sets
+  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
 ```
 
-Inspect resource identifiers privately when needed for deployment. Do not
-paste complete AWS responses or private diagnostic exports into this task.
+Discover identity ARNs/stack outputs privately under deployment credentials.
+Never paste complete responses or account identifiers into this task.
 
-### Service facts and limits to verify during implementation
+Primary references:
 
-- SES identities, sandbox status, and production access are region-specific.
-  Sandbox testing uses verified controlled recipients or the SES mailbox
-  simulator; arbitrary public recipients require production access.
-- DynamoDB encryption at rest is the initial storage protection. A custom
-  KMS key or application-level encryption is not required by the existing
-  task; neither removes the need for restricted operator access.
-- API Gateway throttling is best effort, so CORS, throttling, and a honeypot
-  alone cannot prove absence of email bombing or bounded cost.
-- DynamoDB TTL is asynchronous cleanup. Expiry must immediately exclude a
-  record from sending/export; an explicit purge verifies permanent deletion
-  when the approved retention deadline requires it.
-- Provider transport necessarily processes request routing information and
-  recipient addresses. The collection constraint concerns application
-  records, exports, and logs; do not promise that AWS never transiently
-  processes an IP or a recipient.
-- The recipient-only token necessarily travels in the email and the
-  withdrawal request. It must never appear in public static content, build
-  assets, logs, analytics, exports, or API responses. Browser handling is
-  transient and only on the recipient's withdrawal page.
-- Withdrawal and suppression must remain terminal for ordinary signup
-  retries. A late mail-send result or delayed SES event must not recreate a
-  deleted record or reactivate a withdrawn recipient.
-- Official AWS documentation confirms regional identity/access behavior,
-  domain-verification inheritance and advanced-sending limitations,
-  best-effort HTTP API throttling, delayed DynamoDB TTL cleanup, and SES
-  configuration-set publishing to SNS. Account findings above come from
-  the actual AWS API, not assumed defaults. References:
-  - https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html
-  - https://docs.aws.amazon.com/ses/latest/dg/send-email-authentication-dkim.html
-  - https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html
-  - https://docs.aws.amazon.com/ses/latest/dg/monitor-using-event-publishing.html
-  - https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html
-  - https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html
+- https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html
+- https://docs.aws.amazon.com/ses/latest/dg/send-email-authentication-dkim.html
+- https://docs.aws.amazon.com/ses/latest/dg/monitor-using-event-publishing.html
+- https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html
+- https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-events-rule.html
+- https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html
+- https://aws.amazon.com/ses/pricing/
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
+
+This continuation plan supersedes the pre-reconciliation execution order.
+It retains the completed local foundation, with the user's correction to
+operator-only deletion and separate withdrawal storage applied below.
+Approval starts the remaining local work; AWS mutations, actual messages,
+staging publication, source publication, production activation and destructive
+cleanup retain their explicit checkpoints.
 
 ### Design and ownership
 
-Implement one small deployment package, `deploy/aws-waitlist/`, with a
-CloudFormation template, Python Lambda handlers, tests, deploy/inspect scripts,
-operator commands, and README. Send through SES in `us-west-2` from
-`support@dynamicprogrammingsolutions.com`. Recommend the same region for the
-whole waitlist stack, subject to explicit data-location approval. Use an
-authorized operator profile without embedding account-specific values.
-The serverless package owns validation, storage, sending, withdrawal,
-suppression, retention, and operator access. The landing package owns authored
-copy, form rendering, its small browser client, and the withdrawal page.
+`deploy/aws-waitlist/` owns a CloudFormation template, Python handlers,
+deployment/inspection/packaging commands, authenticated operations, tests and
+README. The landing package owns maintained form wording, its small browser
+client, withdrawal route, endpoint configuration and privacy text.
 
 ```text
-homepage step 5 -> HTTPS HTTP API -> signup/withdrawal Lambda
-                                       |-> private DynamoDB table
-                                       |-> SES receipt + configuration set
+homepage -> HTTPS HTTP API -> signup/withdrawal Lambda
+                                -> private DynamoDB table
+                                -> SES receipt + explicit configuration set
 SES bounce/complaint -> SNS -> suppression Lambda -> same table
-local authenticated operator -> export / delete / expiry purge
+daily EventBridge rule -> same suppression Lambda -> separate withdrawal entries
+authenticated operator -> status / private export / confirmed delete/purge
 ```
 
-Use API Gateway's generated HTTPS hostname initially. A custom API domain,
-certificate, dedicated CloudFront distribution, VPC, queue, CAPTCHA, WAF,
-custom KMS key, and bulk-mail service are not initial deliverables. Use
-standard SDK role credentials; no browser or Lambda static AWS keys.
+Use a generated API HTTPS hostname and one private on-demand table. No
+custom API domain, VPC, WAF, CAPTCHA, custom KMS key, queue, bulk campaigns,
+tracking or public administration. Use SDK role credentials, never copied
+static access keys.
 
-CloudFormation owns only the new waitlist resources: its configuration set,
-SNS topic, table/index, Lambda roles/functions/permissions, API routes,
-throttling, and bounded operational metrics. Reference the existing sending
-identity; do not import, recreate, or take ownership of shared SES identities
-or DNS records.
+CloudFormation owns only new waitlist resources. Reference the existing SES
+identity and select a waitlist-specific configuration set on each send.
+Preserve shared identity defaults, feedback forwarding, account suppression,
+quotas and DNS. Any necessary verification/DKIM change is separately reviewed.
 
-The new configuration set is selected explicitly on waitlist `SendEmail`
-requests. Its bounce/complaint destination affects those messages only.
-Do not set it as the shared identity default, redirect existing feedback
-forwarding, change account-wide suppression, or alter existing sending quotas.
-Application suppression remains authoritative for waitlist exports/sending;
-any SES suppression override is scoped to the waitlist configuration set.
+Proposed rollout design:
 
-The Lambda uses its own narrowly scoped execution role and the ordinary SDK
-credential chain, not copied static access keys. Discover the existing
-identity ARN under the deployment credentials and restrict sending to
-`support@dynamicprogrammingsolutions.com`. Keep account/resource identifiers
-in deployment inputs and private outputs.
+- Keep one backend stack and one table with separate recipient and suppression
+  item collections. Configure its
+  initial `SiteUrl` for staging so controlled receipts link to the deployed
+  staging privacy/withdrawal pages. Expose that existing template parameter
+  through a validated deployment input; do not accept arbitrary return URLs
+  in public signup requests.
+- Explicitly allow the reviewed staging origin in API Gateway and Lambda
+  validation. Preserve the production origin for the later promotion and keep
+  localhost allowances opt-in. Do not use wildcard/reflected origins.
+- Promote `SiteUrl` to production only at the production approval checkpoint.
+  Preserve an allowed, functioning staging withdrawal route for already issued
+  staging links until the corresponding controlled records are removed. Any
+  unnecessary temporary origin can then be removed. Do not invalidate live
+  withdrawal links merely to finish a CORS cleanup.
+- Keep production's endpoint variable unset during staging review. Build
+  production and staging separately and verify that enabling staging does not
+  enable production.
+- Prefer the existing `deploy/aws-static-sites/sync-staging.sh` for the approved
+  task-branch review, so final branch integration can remain after staging
+  acceptance. It targets only staging resources and needs its own publication
+  authorization. Coordinate the exact artifact with task `019`, retain a
+  rollback copy, and check that another `main` deployment has not overwritten
+  the artifact under review.
+- At final publication, consume only owner-accepted homepage, compatibility
+  and visual inputs. Promote approved content/assets into production-owned
+  sources without making production load the staging tree.
 
-Confirm exact resource support against official documentation before coding.
-Any actual sender-verification or DKIM repair is a separately reviewed change
-to the existing setup. Preserve MX/SPF/DMARC and existing DKIM records unless
-the approved fix specifically needs them changed.
+### Public API and state contract
 
-Initially deploy infrastructure from a reviewed local command using the
-existing AWS deployment opt-in pattern. Do not add a new infrastructure CI
-workflow or broaden the static-site deploy role. Add only the public API
-base URL to the existing static-site build configuration.
+- `POST /waitlist`: JSON `email`, `consent: true`, `consentVersion`, empty
+  `website` honeypot. Generic 202 for accepted/duplicate/suppressed/bot
+  submissions; 400 invalid input, 413 oversize, 415 unsupported content type,
+  429 capacity limit, 503 unavailable storage/sending.
+- `POST /waitlist/unsubscribe`: opaque token only; generic 202 without any
+  recipient information. Opening a link performs no mutation.
+- At most 2 KiB decoded body, no unknown keys, consistent ASCII email
+  normalization with surrounding whitespace trimmed and case folded.
+  Maximum 254 characters; do not fold provider aliases or accept unsupported
+  internationalized/quoted mailbox forms silently.
+- Responses never echo input, email, token, or distinguish recipient state.
 
-### Proposed API and persisted contract
+Store normalized email/hash, consent version, signup/withdrawal-deadline
+timestamps, token hash/lookup, and bounded confirmation state in the original
+recipient item. Store withdrawal, automatic withdrawal, bounce and complaint
+timestamps in a separate hash-keyed suppression item referencing the recipient.
+Withdrawal does not mutate or remove the original signup/email/consent record.
+Tokens contain at least 256 random bits. Hashes remain restricted data.
+Non-identifying capacity/index records contain no readable recipient data.
 
-The public surface is exactly:
+Create recipients conditionally. Atomically claim sending and token lookup;
+duplicates cannot rotate a successful token, extend the active window, or send twice.
+Known SES rejection preserves bounded failed state and cooldown. Unknown
+acceptance or failure after SES acceptance does not retry automatically.
+Send claim/completion transactions check that no separate suppression item
+exists. Suppression/withdrawal wins over late completion and stale events.
 
-| Route | Request | Result |
-|---|---|---|
-| `POST /waitlist` | `email`, `consent: true`, current `consentVersion`, empty `website` honeypot | Generic accepted result, bounded validation error, or retryable service/throttle error |
-| `POST /waitlist/unsubscribe` | Recipient's opaque `token` | Generic withdrawal result without returning an address or record |
+The receipt is plain text, from
+`Crystal Lattice <support@dynamicprogrammingsolutions.com>`, with purpose,
+privacy URL, withdrawal link, and the existing support contact. No tracking.
 
-Proposed validation: JSON only, at most 2 KiB after decoding, no unknown keys,
-trim surrounding whitespace, normalize the supported ordinary email syntax
-consistently, limit to 254 characters, and require current explicit consent.
-Do not implement provider-specific alias removal or infer that two different
-addresses belong to one person. Document any unsupported internationalized or
-quoted-mailbox syntax before approval of the final contract.
+### Withdrawal, retention and operators
 
-Select exact status/error codes and normalization rules in the reviewed
-contract before tests or frontend behavior depend on them. Responses never
-distinguish a new address from active, withdrawn, bounced, or complained.
-Honeypot handling cannot send mail or write a recipient record.
+Use `/waitlist/withdraw/#<token>`; remove the fragment immediately, retain the
+token in memory, and POST only on explicit **Withdraw**. Use a standalone
+page without analytics/third-party resources and with no-referrer policy.
 
-One private on-demand DynamoDB table holds:
+SNS invocation is restricted to the owned topic. Repeated/out-of-order
+bounce/complaint events cannot recreate deleted records or reactivate anyone.
+Preserve the original readable email/consent record on every suppression or
+withdrawal. A separate suppression item records the cause/time without
+duplicating the readable email. Active export and sending always check that
+item and the automatic-withdrawal deadline.
 
-- normalized email hash key and readable email while active;
-- status: `active`, `withdrawn`, `bounced`, or `complained`;
-- consent version and signup/updated timestamps;
-- approved expiry timestamp;
-- hashed withdrawal token and an index for lookup by that hash;
-- bounded confirmation state, attempt/lease time, and sent time needed for
-  duplicate/concurrent sending control;
-- bounded suppression type/time where applicable.
+Disable database TTL for all records. A daily EventBridge rule invokes the
+existing suppression function to materialize overdue automatic withdrawals,
+without sending or deleting anything. Deadline exclusion is immediate even
+before that sweep; the persisted entry can follow within the daily interval.
+The function uses paginated reads, bounded conditional retries and a
+900-second ceiling to handle a launch-wide withdrawal. Existing error
+monitoring/retry settings cover this path too. No third Lambda is added.
 
-Use SHA-256 for normalized-email deduplication, but treat hashes as restricted
-data, not anonymized information. Generate at least 256 random token bits;
-persist only the token hash. Operational rate counters, if used, contain no
-recipient, IP, user-agent, or other identifying fields and are excluded from
-operator recipient exports.
+Operator commands require explicit profile/region and support counts, private
+0600 active/suppressed exports outside the repository, confirmed single-address
+deletion and an explicitly confirmed withdrawn-record purge. Deletion removes
+the selected recipient, suppression and current token lookup atomically.
+Read recipient input through a protected prompt,
+not shell arguments. No default list output or routine resend command.
 
-### Sending, duplicates, and failures
+Retain the table on stack deletion, use bounded non-PII logs, and no routine
+personal-data backups initially. Document deletion implications and recovery.
 
-Submission activates the record immediately; the receipt is not an
-activation link. Keep this existing task boundary.
+### Integration and ordered execution
 
-Conditional writes create a single record. An atomic send claim prevents
-concurrent requests from sending two receipts. Successful sending marks the
-confirmation complete; duplicates do not resend, rotate a valid token,
-update consent evidence, or extend retention.
+1. **AGENT — settle send-claim concurrency.** Reproduce the recorded
+   same-revision failure and inspect transaction/fixture behavior without
+   logging recipients or tokens. Distinguish a product defect from simulator
+   behavior. Keep concurrent attempts and the one-winner assertion. If the
+   simulator is the cause, move decisive concurrent-storage evidence to the
+   official isolated DynamoDB Local service rather than serializing the
+   calls, adding a production process lock, or ignoring the failure. Preserve
+   fast deterministic coverage and repeat the same condition against AWS
+   DynamoDB after deployment, before receipt testing/real-user activation.
 
-Storage and SES are not one transaction. Distinguish:
+2. **AGENT — finish channel integration.** Add the explicit staging-origin
+   allowance, validated `SiteUrl` deployment input and the staged link
+   promotion described above. Verify the withdrawal route's complete staging
+   no-index/identity/no-analytics behavior. Exercise the production component
+   and browser adapter in both variants; the current local browser command
+   defaults to production and is not staging evidence by itself.
 
-1. Storage fails: no SES send, return a retryable error.
-2. SES definitely rejects before accepting the message: preserve bounded
-   failure state, return a retryable result; a later eligible attempt after
-   cooldown may claim sending and create a replacement token.
-3. SES accepts: persist the send result; later ordinary duplicates do not
-   send again.
-4. Delivery is ambiguous, or SES accepted but recording the result fails:
-   record/emit only a bounded diagnostic where possible; do not automatically
-   resend after an expired lease. Operator recovery must inspect the state
-   and explicitly authorize any resend.
+3. **AGENT — refresh the merged-source evidence.** Run the complete backend
+   suite, concurrency check, Ruff, client/content/analytics tests, both builds,
+   production browser suite and active staging browser suite. Run opt-in
+   source-preview checks only when their assets/behavior are affected and
+   record them separately as not run otherwise. Rebuild the inline Lambda
+   package, record a fresh hash/size, run `cfn-lint`, workflow parsing/security
+   checks, shell checks and read-only regional template validation.
+   Verify an unset endpoint leaves both variants disabled, staging-only
+   configuration leaves production disabled, and neither artifact leaks
+   credentials, recipient data, tokens or private AWS configuration.
 
-The fourth case prevents an automatic email-bomb loop at the cost of possible
-manual recovery. Approval must accept this tradeoff. Never claim exactly-once
-email delivery. Do not add an encrypted token outbox or queue solely to hide
-this limitation.
+4. **HUMAN — approve the concrete AWS/test plan.** Present the fresh local
+   resource diff, IAM scope, URL/origin settings, capacity, charges,
+   deletion-protected/retained-table behavior, rollback and controlled
+   recipient plan. Request any needed change-set preparation permission,
+   create/inspect it, then obtain execution and actual-send authorization.
+   Reuse the working support sender; no speculative SES/DNS repair.
+   Agree distinct controlled addresses for staging and production, or authorize
+   bounded removal of the staging test record before reusing its address.
+   Do not bypass suppression/duplicate rules to make a later test pass.
 
-Proposed initial resend cooldown is 24 hours for definitely failed eligible
-attempts. Global send-attempt limits and Lambda concurrency must bound cost
-independently of best-effort gateway throttling, without persisting IPs.
-Before deployment, propose concrete daily/rate limits from expected traffic
-and inspected SES quota, and obtain human approval of the capacity tradeoff.
+5. **AGENT — provision and prove the hosted backend.** Deploy only the
+   approved resources. Verify table encryption, IAM, route surface, CORS,
+   limits, retained-table settings, logs and alarm configuration. Run the
+   authoritative same-revision storage test with bounded synthetic records,
+   then controlled public HTTPS signup and configuration-set receipt sending.
+   Prove SES simulator bounce/complaint events traverse the configuration set,
+   SNS and suppression Lambda into actual state/export exclusion.
+   Also prove the actual EventBridge rule invokes the scheduled worker for a
+   controlled due record: original retained, separate withdrawal persisted and
+   active export excluded. A direct handler invocation is local supporting
+   evidence, not proof of that AWS connection. Schedule this check around the
+   real daily invocation; an accelerated test schedule needs explicit approval
+   and restoration before public activation.
+   Direct Lambda invocation or a simulated SES event alone is not proof.
+   Pre-staging API/sender checks do not establish a usable received web link.
 
-Only the existing selected SES identity and the waitlist configuration set
-can be used by the signup Lambda. Send as
-`Crystal Lattice <support@dynamicprogrammingsolutions.com>` and set replies
-to the same address. Disable open/click tracking. Do not log SES request
-bodies, addresses, tokens, or raw exception/event objects.
+6. **AGENT + HUMAN — complete the real staging flow.** Consume task `019`'s
+   accepted homepage and the compatibility handoff; do not redesign their
+   content here. Integrate the real form and approved privacy text. After
+   staging-publication authorization, configure the `staging-sites` endpoint
+   and publish the reviewed staging artifact through the approved path.
+   Use the production browser adapter on public staging to submit a fresh
+   controlled address. Privately verify the same record, receive the actual
+   receipt, follow its exact staging withdrawal URL, explicitly withdraw and
+   prove active-export exclusion. Check keyboard/mobile/light/dark behavior,
+   token removal/referrer/analytics boundaries, no-index controls and current
+   downloads. Keep production disabled.
+   **HUMAN JUDGMENT:** Approve the real receipt, consent/privacy wording and
+   complete integrated staging page. Staging is public; no-index is not
+   authentication or permission to expose test data.
 
-### Withdrawal, suppression, retention, and operations
+7. **HUMAN + AGENT — promote and verify production.** Obtain explicit
+   approval of the backend URL/CORS promotion, accepted production content cut,
+   production endpoint variable, commit/merge/push and website publication.
+   Preserve any still-needed staging withdrawal path. Integrate the approved
+   branch into current `main`, use the existing environment-scoped workflow
+   and monitor both jobs. Run the real production page -> public API -> stored
+   record -> received receipt -> exact production withdrawal URL -> export
+   exclusion flow with a fresh controlled recipient. Verify privacy,
+   downloads and production/staging output/configuration separation. Coordinate
+   the same publishing artifact with the compatibility task's live checks.
 
-The email links to `/waitlist/withdraw/#<opaque-token>`. Fragments avoid
-putting the token in the server request URL. The dedicated page has no
-analytics or third-party content, uses a no-referrer policy, removes the
-fragment from browser history immediately, keeps the token only in memory,
-and submits it only after the user chooses **Withdraw**.
-
-Opening a link performs no state change; mail-scanner GET requests must not
-unsubscribe. The API hashes the submitted token, finds its private record,
-and conditionally suppresses it. Repeating withdrawal cannot reactivate or
-send. Define expired/invalid-token wording in the contract without exposing
-an email. A support contact covers missing-link/manual deletion requests.
-
-The separate SNS handler accepts SES notifications only through a
-topic-scoped Lambda permission; the public API cannot submit suppression
-events. Handle SES bounce/complaint fixtures and repeated/out-of-order events
-idempotently. Do not recreate unknown/deleted records. A complaint cannot
-be undone by a later bounce or confirmation completion.
-
-On withdrawal or suppression, remove the readable address and retain only
-the deduplication/suppression state, timestamps, and any hashed token needed
-for idempotence until approved expiry. State transitions and sends always
-exclude expired or suppressed records.
-
-Operator commands require an explicit authenticated profile/region:
-
-- status: aggregate counts, no address output;
-- export: only unexpired active readable addresses, to a selected private
-  file outside the repository with mode 0600;
-- delete: read the selected address from a protected local prompt/input,
-  show bounded target/count information, obtain deletion confirmation;
-- purge expired: preview affected counts, obtain authorization, delete, and
-  verify completion;
-- retire list: after the approved launch period, preview and authorize the
-  final purge, including suppression hashes.
-
-Do not create a permanent operator resend feature in the first release.
-Document an intentional, reviewed recovery procedure for ambiguous send
-states. Prevent shell-history/process-list exposure of recipient arguments.
-
-Table retention on stack deletion and bounded CloudWatch log retention must
-be explicit. Recommend retaining the table on teardown with no routine
-personal-data backup initially; backups complicate promised deletion. If
-backup/PITR is selected, disclose its actual retention and restore handling
-before production. No automatic destructive down script.
-
-### Form and website integration
-
-`GettingStarted.astro` renders a small independent `WaitlistForm.astro` in the
-existing mobile slot. Authored consent/labels belong in maintained content,
-not duplicated browser strings. Preserve store-coming-soon controls and
-verified CLI/Desktop links.
-
-Add `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` to the website build. It is a
-public generated HTTPS endpoint, not a credential. During development with
-no configured endpoint, preserve the disabled slot. Once the slot is marked
-active, missing/invalid endpoint configuration must fail the production build
-rather than ship a collecting form with no backend.
-
-The form uses a labeled email input, unchecked required consent checkbox,
-privacy link, noninteractive honeypot, keyboard submit, bounded error
-messages, and a live status region. Sending disables duplicate submission
-and announces progress; errors permit a retry. Clear the email input after
-accepted submission. Do not persist it in browser storage, URLs, analytics,
-DOM attributes, or console output.
-
-Use a small production browser client shared with the integration tests,
-not a mocked replacement. Catch transient failures without reflecting raw
-server details. Do not show a fake success if networking or consent fails.
-The withdrawal page uses the same API base configuration but no tracking.
-
-Only enable real form rendering after the deployed contract is verified.
-Local request mocks may prove visual/error states; they never prove
-deployed storage or email delivery.
-
-### Ordered execution and approval stops
-
-1. **HUMAN JUDGMENT:** Approve the draft plan, Oregon data-location
-   recommendation, wording, retention, and failure/reactivation policy.
-   Sender and SES region are already selected. Implementation waits.
-2. **AGENT:** Recheck concurrent integration changes and approved public
-   contract; implement package, frontend client contract, unit tests, and
-   template/build validation locally. No deployment or email sending.
-3. **AGENT:** Recheck the selected account's SES identity, DKIM, quota and
-   IAM. Prepare the exact new-resource CloudFormation diff, capacity proposal,
-   deletion/backup behavior, costs/resources, and commands. Propose any
-   shared-identity/DNS correction separately only if the checks require it.
-4. **HUMAN JUDGMENT:** Approve those AWS changes and controlled test-email
-   use. **HUMAN — CONDITIONAL:** Complete explicit support-address
-   verification if configuration-set sending requires it. SES production
-   access is already enabled; request it only if a later authorized account
-   check contradicts that result.
-5. **AGENT:** Deploy the approved waitlist resources and only separately
-   authorized identity/DNS corrections. Verify sender authentication, routes,
-   policy scopes, table encryption, notification permissions, and generated
-   endpoint. Verify existing identity defaults/feedback settings are
-   unchanged; stop if unexpected account or DNS conflicts appear.
-6. **AGENT + HUMAN:** Exercise signup and withdrawal through public HTTPS,
-   inspect the same record privately, receive/review the receipt, and test
-   suppression using the SES mailbox simulator. Suppression cannot remain a
-   skipped “where practical” test.
-7. **AGENT:** Integrate the real form and withdrawal page; update privacy,
-   build variable wiring, docs, and changed slot assertions. Reconcile only
-   the owned mobile-step hunks with `015`/`018`.
-8. **AGENT:** Run the public-backend browser integration and isolated local
-   preview at phone/desktop widths. Keep artifacts/screenshots free of
-   recipient data and tokens.
-9. **HUMAN JUDGMENT:** Review confirmation, consent/privacy text, capacity
-   behavior, withdrawal, and actual integrated page. Confirm SES production
-   access and sender verification are complete. Require website 030's accepted
-   content candidate with task 019's selected visual proof, three compatibility
-   tables and reviewed launch positioning; do not require its post-publication
-   checks to be complete before this push.
-10. **HUMAN — MANDATORY:** Authorize the specific commit/push and production
-    website publication, including concurrent homepage changes in that
-    release. Do not push during the earlier local review.
-11. **AGENT:** Set the approved non-secret endpoint variable, publish through
-    the existing site workflow once, and run the decisive production browser
-    flow. Coordinate 030's live page/asset/table checks on the same artifact.
-12. **AGENT + HUMAN:** Authorize and delete controlled test records; verify
-    active export exclusion and no remaining test PII in application logs,
-    artifacts, or exports. Record evidence and unresolved items in this task
-    and keep the parent status current.
+8. **AGENT + HUMAN — cleanup and close.** Preview bounded controlled-record
+   counts and obtain deletion approval unless the exact cleanup scope was
+   already authorized. Remove only those records and private test material;
+   retain unrelated data. Remove obsolete temporary origins only after their
+   receipt links are no longer needed. Verify counts/state after cleanup,
+   document ordinary monitoring/retention/rollback operations, update requirement
+   evidence and the parent/publication tracker, then append Completion Notes.
+   Do not close with hosted tests or required human acceptance outstanding.
 
 ### Implementation decisions and open questions
 
-Preserved scope: immediate activation; confirmation receipt only; minimal
-email/consent data; encrypted DynamoDB; SES; opaque hashed withdrawal token;
-no public administration, bulk campaigns, tracking, or extra profile data.
-
-Approved publication ownership: this task owns the single integrated push;
-website 030 supplies content acceptance before it and public checks after it.
-Backend work remains independent of that publishing-stage gate.
-
-Selected by the user on October 6, 2026: reuse
-`support@dynamicprogrammingsolutions.com` through SES in `us-west-2`.
-No new sender/domain identity or routine SES production-access request.
-
-Recommendations awaiting approval:
-
-- The entire waitlist stack in `us-west-2` (Oregon), with the corresponding
-  US data-location disclosure, `mobile-release-v1` copy, and retention proposal.
-- Separate topic-only suppression handler, generated API hostname, no new
-  infrastructure CI role, ordinary one-table conditional state transitions.
-- No silent public reactivation and no automatic retry after ambiguous
-  SES acceptance; failed known sends alone use a 24-hour cooldown.
-- Fragment-token withdrawal page with explicit user action and no analytics.
-- Table retained on teardown; no routine data backup for this small list.
-
-Resolve before dependent implementation: exact email normalization,
-status/error codes, and permitted-origin list. Recommend production origin
-`https://crystallattice.dev` only; add a temporary isolated preview origin
-solely for the approved deployed browser test and remove it afterward.
-Never allow wildcard, `null`, or arbitrary reflected origins.
-
-Resolve before deployment: concrete rate/daily caps, Lambda concurrency,
-recipient choice, effective sender verification for configuration-set
-sending, and the DKIM status mismatch. Verify the intended account using
-current authorized credentials. Production access is a read-only preflight,
-not an unconditionally required account-owner action. These checks do not
-block credential-free implementation after plan approval.
-
-If the user chooses double opt-in, bulk launch sending, public rejoin, or a
-different collection/retention policy, ask about the requirement change and
-revise this Draft before implementing that behavior.
+- Approved: Oregon stack, existing support sender, immediate activation,
+  `mobile-release-v1`, automatic withdrawal at the existing deadline with
+  operator-only deletion and separate suppression storage, no public
+  reactivation, no repeat successful receipt, 24-hour known-failure cooldown.
+- Approved consent: “Email me when the Crystal Lattice mobile apps become
+  publicly available. I can withdraw at any time.”
+- Accepted response: “Thanks. If this address is eligible, we’ll email a
+  receipt with a withdrawal link.”
+- Resolve at deployment gate: actual daily/rate limits, Lambda concurrency,
+  controlled recipient, and effective sender/configuration-set event
+  publishing. The domain has working DKIM. The December 14 denial warrants
+  reviewing the existing address verification separately.
+- Policy changes such as double opt-in, public rejoin or campaigns require
+  a separately approved scope change.
+- Approved material rollout decisions:
+  one backend stack with staging `SiteUrl` first and production promotion
+  later; temporary retention of needed staging withdrawal/CORS support; and
+  use of the existing staging-only publisher before final `main` integration.
+- The cause of the recorded concurrency failure is unresolved. Simulator
+  behavior is a hypothesis, not proof that the production transaction is
+  correct. Resolve it using the production adapter and authoritative storage.
+- Homepage/compatibility acceptance belongs to task `019` and the accepted
+  compatibility checkpoint. Their missing handoff blocks final integrated
+  publication, not independent backend fixes/validation.
 
 ### Documentation
 
-- `deploy/aws-waitlist/README.md`: service contract, minimal fields, region,
-  existing-identity discovery/verification, DKIM preflight, limits, exact
-  commands, deployment gates,
-  suppression, controlled public tests, private export/delete, retention,
-  ambiguous-mail recovery, and safe rollback/teardown.
-- `landing_page/README.md` and current content-system docs: endpoint build
-  variable, disabled-to-active slot, production client, isolated preview,
-  withdrawal privacy, and integration verification.
-- Public privacy source: approved purpose/consent, controller/contact,
-  fields, AWS/SES/region, retention and backups if selected, withdrawal and
-  deletion. Update the policy effective date when this behavior goes live.
-- Use the existing page/index structure; no new cross-project specification
-  or placeholder documentation tree. Keep operational account configuration
-  out of public docs and generated assets.
+- `deploy/aws-waitlist/README.md`: API/state schema, existing identity
+  discovery, prerequisites, exact local checks/deployment/operations,
+  capacity, suppression, retention, ambiguous-send recovery and safe teardown.
+- Landing README/content-system: endpoint activation, production client,
+  disabled default, withdrawal privacy and isolated test configuration.
+- Draft the public privacy addition separately until real deployment; do not
+  publish a claim that an undeployed service collects data.
+- Keep account identifiers, real recipients, tokens, external repository
+  references and machine-specific paths out of maintained files.
+- Update the deployment guide for explicit `SiteUrl`, exact origin changes,
+  change-set preparation/execution, staged receipt links, temporary-link
+  retirement, current costs and the concurrency check. Update landing channel
+  docs and actual public privacy sources in the reviewed integration change;
+  retain the unpublished marker until behavior is deployed.
 
 ### Task checklist
 
-- [ ] **HUMAN JUDGMENT:** Approve the plan and material selections above.
-- [ ] **AGENT:** Finalize the approved API/state contract and local package.
-- [ ] **AGENT:** Implement/test validation, state transitions, SES failure
-      boundaries, withdrawal, suppression, retention, and private operations.
-- [ ] **AGENT:** Validate templates and prepare reviewed AWS/capacity diff;
-      propose identity/DNS fixes separately only when actually needed.
-- [ ] **HUMAN — MANDATORY:** Approve AWS mutations and test recipients/sending.
-- [ ] **AGENT:** Recheck existing SES production access in `us-west-2`.
-- [ ] **AGENT + HUMAN if needed:** Resolve explicit sender verification and
-      DKIM preflight; complete a mailbox verification link only if required.
-- [ ] **AGENT:** Deploy and verify sender, API, table, IAM, and SES/SNS path.
-- [ ] **AGENT + HUMAN:** Receive and review real receipt; pass public API and
-      simulator suppression checks.
-- [ ] **AGENT:** Integrate the real form/withdrawal client and approved copy.
-- [ ] **AGENT:** Update privacy, landing, deployment, and operation docs.
-- [ ] **AGENT:** Pass isolated browser tests against the deployed API.
-- [ ] **HUMAN JUDGMENT:** Approve final integrated website and privacy copy.
-- [ ] **AGENT + HUMAN:** Confirm website 030's accepted complete content
-      candidate at the publishing checkpoint.
+- [x] **HUMAN JUDGMENT:** Approve plan, policies and isolated implementation.
+- [x] **AGENT:** Restore approved plan and establish isolated workspace.
+- [x] **AGENT:** Implement/test backend and private operations.
+- [x] **AGENT:** Validate template/package and prepare AWS/capacity proposal.
+- [x] **AGENT:** Implement/test disabled-by-default frontend integration.
+- [x] **AGENT:** Update package docs and draft privacy wording.
+- [x] **HUMAN JUDGMENT:** Approve this continuation plan and proposed rollout
+      decisions; prior policy/implementation approvals remain recorded.
+- [x] **HUMAN:** Correct retention: automatic withdrawal, preserved originals,
+      separate withdrawal/suppression entries and operator-only deletion.
+- [x] **AGENT:** Implement and verify the corrected storage, scheduled
+      withdrawal, private exports/deletion and revised 23-resource template.
+- [x] **AGENT:** Resolve concurrency and prove one-winner behavior through the
+      production adapter with authoritative storage.
+- [x] **AGENT:** Complete staging CORS, receipt URL and withdrawal-channel
+      integration without enabling production.
+- [x] **AGENT:** Refresh all affected post-merge tests, both variants, package,
+      current template/security checks and deployment/cost proposal.
+- [x] **HUMAN — MANDATORY:** Authorize preparation of the exact AWS change set.
+- [x] **HUMAN — MANDATORY:** Authorize staging AWS changes and controlled test sending.
+- [x] **HUMAN:** Confirm the initial reviewed execution and conditional live test commands.
+- [x] **HUMAN:** Approve removal of the empty rolled-back stack record and preparation of a corrected change set.
+- [x] **AGENT:** Remove the verified empty failed stack record and inspect the actual replacement.
+- [x] **AGENT:** Verify completed deployment of the fingerprint-matched replacement in AWS.
+- [x] **AGENT:** Simplify routine updates and check the deployed stack without replaying the old review.
+- [x] **AGENT:** Recheck current SES production access, sending, and DKIM.
+- [x] **AGENT:** Check deployed API preflights, negative requests, operator
+      counts and the initial duplicate simulator submission. See failure below.
+- [x] **AGENT:** Reproduce the scoped SES permission gap and test the local fix.
+- [x] **HUMAN:** Request the scoped role and handler update and continued testing.
+- [x] **AGENT:** Inspect and execute the reviewed UPDATE and test a fresh
+      simulator signup. SES authorization still failed.
+- [x] **HUMAN:** Complete individual sender verification in the shared support mailbox.
+- [x] **AGENT:** Prove support-address sending with the waitlist configuration
+      set and owned event destination.
+- [ ] **AGENT:** Deploy and pass actual public service/suppression checks.
+- [ ] **AGENT + HUMAN:** Verify received receipt and withdrawal.
+- [ ] **HUMAN — MANDATORY:** Approve staging endpoint configuration and the
+      exact staging publication.
+- [ ] **AGENT:** Activate verified endpoint and reconcile final website.
+- [ ] **HUMAN JUDGMENT:** Review integrated form/privacy/site.
 - [ ] **HUMAN — MANDATORY:** Approve commit/push and production publication.
-- [ ] **AGENT:** Publish and verify the production browser/email/data flow.
-- [ ] **AGENT:** Record the same publishing artifact and coordinate website
-      030's live checks.
-- [ ] **AGENT + HUMAN:** Authorize cleanup; verify private test-record removal.
-- [ ] **AGENT:** Record completion evidence and update parent status.
+- [ ] **AGENT:** Publish and verify full production flow.
+- [ ] **AGENT + HUMAN:** Approve/remove test records and finish evidence.
 
 ### Requirement verification
 
-| Requirements | Decisive evidence |
-|---|---|
-| Real accessible form, HTTPS API, validation and idempotence | `WAITLIST_PUBLIC_TEST=1 PLAYWRIGHT_PORT=4186 PLAYWRIGHT_REUSE_EXISTING_SERVER=false yarn --cwd landing_page playwright test tests/visual/waitlist-public.spec.mjs --config=playwright.waitlist.config.mjs` with stack outputs and protected controlled-recipient config. Isolated preview renders the production component/client and posts to the deployed API. The same transaction is inspected privately in DynamoDB. Repeat/concurrent submission yields one record and bounded sending. |
-| Minimal collection, encrypted private storage, restricted access | Inspect actual table/index schema, encryption, Lambda/operator IAM and API route surface; inspect the controlled signup record privately. No public read/admin routes. Tests prove exact stored field set and absence of IP/user-agent/profiles. |
-| Receipt purpose, consent, privacy, withdrawal, no tracking | Actual recipient inbox inspection, approved human wording review, SES response/event evidence, and raw-message inspection kept outside repo/artifacts. A mock mail client or accepted SES send alone does not prove receipt. |
-| Withdrawal, suppression, export exclusion | Use the received fragment link and real withdrawal page/client against public API; inspect suppressed state and privately verify export exclusion. Signup retries/late events cannot reactivate it. SES mailbox-simulator bounce and complaint traverse SES configuration set -> SNS -> deployed handler -> stored state. |
-| Private operator export/delete and retention | Authenticated commands prove 0600 external output, only active/unexpired records, and confirmed deletion/purge. Clock-controlled tests prove expiry exclusion before delayed TTL cleanup. Test address values do not appear in command logs or output. |
-| Accurate privacy and no exposure | Human policy approval plus built HTML/client inspection; actual log/config review with bounded metrics; browser request and analytics inspection. Token appears only in recipient email/in-memory withdrawal request, never static assets, responses, access logs or analytics. |
-| Explicit deployment approvals and full production path | Record the concrete approvals and workflow result. Repeat the same browser integration with `WAITLIST_SITE_URL=https://crystallattice.dev`, no local server reuse, and controlled mailbox config; verify receipt, storage, public withdrawal and private export exclusion, then approved cleanup. |
-| Scope exclusions | Inspect public routes, data schema, SES configuration, UI and operator surface for absence of profile fields, campaigns, segmentation, tracking or a public admin UI. |
+- Production-client browser -> deployed HTTPS -> DynamoDB -> SES -> received
+  receipt -> real withdrawal -> active-export exclusion is the decisive
+  connection. Local deterministic/cloud-simulated checks support implementation
+  but do not replace it. Hosted gates remain incomplete until enabled and run.
+- Use controlled recipients supplied privately; disable screenshots/traces
+  and keep raw mail/tokens outside repository and test logs.
+- Inspect deployed IAM, table encryption/schema, API routes, logs, client
+  assets/responses and analytics to verify collection/privacy boundaries.
+- SES mailbox simulator must cross SES configuration set -> SNS -> deployed
+  suppression handler -> actual stored state for bounce and complaint.
+- Operator evidence covers 0600 external active/suppressed exports, deadline
+  exclusion, preserved original records, separate suppression entries,
+  authorized deletion/purge and no public read/admin operation.
+- Verify TTL is absent and automatic withdrawal does not remove or alter the
+  original signup/email/consent record, including well after the deadline.
+  Prove both explicit withdrawal and the actual deployed daily schedule write
+  the separate list. Only an approved operator deletion removes the selected
+  recipient, suppression and current token lookup.
+- Human review confirms wording, receipt and integrated presentation.
+- Record exact commands/results and current requirement evidence during work.
+- Concurrency: the same original recipient revision is claimed in parallel
+  through `AwsStore.claim`; exactly one claim/token association succeeds.
+  Obtain official-local-service evidence during repair and actual AWS
+  evidence before activation. Also repeat concurrent/duplicate public HTTP
+  submissions and prove at most one actual receipt; repeated isolated Moto
+  passes alone are insufficient.
+- Staging decisive invocation, with a protected fresh-recipient config:
 
-The public test file and `playwright.waitlist.config.mjs` above are planned
-interfaces to implement. Its dedicated config selects the isolated local
-production build or `WAITLIST_SITE_URL` for the actual production page and
-disables PII-bearing screenshots/traces/error artifacts. Share the existing
-visual-config port conventions without changing unrelated visual tests.
-Store exact working invocation and gate names during implementation. No
-unavailable harness or skipped gate counts as decisive evidence.
+  ```bash
+  WAITLIST_PUBLIC_TEST=1 WAITLIST_PUBLIC_PHASE=signup \
+  WAITLIST_SITE_URL=https://staging.crystallattice.dev \
+  WAITLIST_PRIVATE_TEST_CONFIG="$WAITLIST_PRIVATE_CONFIG" \
+  yarn --cwd landing_page test:waitlist:browser
+  ```
 
-The public suite owns the entire form -> API -> table -> receipt -> withdrawal
-connection. Deterministic local HTTP/SNS fixtures support failure testing, but
-do not replace deployed evidence. Production access in `us-west-2` is already
-enabled and must be rechecked, along with sender authentication, before
-sending. Use disposable controlled test records; never scan or export real
-recipients to prove a test.
+  Inspect the actual received email and use its exact URL, then rerun the
+  withdrawal phase against staging. Extend the hosted harness to validate the
+  received-link host rather than reconstructing any host that happens to pass.
+  Repeat both phases with `WAITLIST_SITE_URL=https://crystallattice.dev`
+  after the separately approved production publication. Receipt-only SES
+  acceptance or a locally reconstructed alternate URL is not decisive evidence.
 
 ### Additional implementation verification
 
-- Cover malformed JSON, unknown keys, body bounds including decoded payloads,
-  required consent/version, supported address normalization, honeypot and
-  throttled requests without invoking SES.
-- Cover parallel send claims, known reject/retry, ambiguous send, failure
-  after SES acceptance, suppression during send, stale events and delete races.
-- Verify scanner GETs cannot mutate state, repeated/unknown withdrawal is
-  bounded, token fragments are removed before analytics could run, and no
-  recipient input persists in browser storage or error reporting.
-- Exercise SNS source permissions and real event schema; use synthetic
-  recipient data only in deterministic fixtures.
-- Verify waitlist messages select their configuration set and that the
-  existing identity default, feedback forwarding, account-wide suppression,
-  and shared sending behavior are unchanged. Inspect real receipt headers for
-  effective sender authentication without publishing private message data.
-- Verify aggregate limit behavior without persisting source IPs. Never load
-  test public SES with uncontrolled recipients.
-- Run content/analytics tests, warning-free Astro build, owned backend tests,
-  relevant workflow security validation, shell/template checks, and isolated
-  320/390/768/1440-pixel keyboard/browser checks. Preserve existing previews.
-- Inspect the final change set before any commit: concurrent `015`/`018`
-  changes require their own review; do not stage them automatically.
-- Inspect the task and maintained sources for personal addresses,
-  machine-specific paths, local profile names, private AWS identifiers,
-  credentials, and references/content from other repositories. Public
-  sender/domain/region and authenticated discovery commands are permitted.
+- Malformed/unknown/oversized/incorrect-consent/honeypot requests cannot send.
+- Cover concurrent claims, known and ambiguous SES failures, completion
+  failure, immediate withdrawal, suppressed-send races and stale events.
+- Explicit withdrawal action, transient token handling, analytics-free route,
+  permitted-origin enforcement and bounded aggregate capacity.
+- Current content/analytics/build checks and isolated phone/desktop keyboard
+  tests; preserve unrelated previews and shared identity settings.
+- Scan maintained changes for private/personal/cross-repository information.
+- Before/after staging publication, compare the reviewed artifact with the
+  hosted pages so a concurrent `main` deployment cannot silently replace the
+  candidate under test. Reverify the CI-produced production artifact after
+  final merge instead of assuming the staging upload proves production.
+
+## Reconciliation follow-up
+
+The implementation was preserved in commit `608635b3` and current `main` was
+merged into the task branch on November 5, 2026. The merge retains the
+production/staging website split and adds the disabled-by-default waitlist
+configuration and client tests to both environment-scoped landing builds.
+
+November 5 reconciliation handoff, superseded by the current deployment checkpoint and checklist:
+
+- Investigate the intermittent
+  `test_same_revision_can_be_claimed_only_once` result. The pre-reconciliation
+  status audit produced one full-suite failure (`51 passed, 1 failed`) where
+  both concurrent claims succeeded; five immediate isolated reruns and the
+  reconciled full suite passed. Do not weaken this test because it protects
+  the one-receipt send-claim boundary.
+- Rerun the complete backend, client, browser, content, analytics, production
+  and staging build suites after reconciliation. Rebuild the packaged Lambda
+  source and revalidate the generated CloudFormation template in
+  `us-west-2`; do not reuse the October package hash as current evidence.
+- Reconcile the final form slot and privacy wording with task `019`'s accepted
+  staging homepage. Keep production disabled until the real hosted contract
+  and integrated staging review pass.
+- Present the exact current CloudFormation change set, capacity controls,
+  retained-table behavior, expected charges, and controlled-recipient plan for
+  explicit approval. The stack was absent at reconciliation.
+- Deploy only after that approval; then verify public signup, DynamoDB state,
+  actual receipt, explicit withdrawal, export exclusion, IAM/log boundaries,
+  and SES simulator bounce/complaint delivery through the owned configuration
+  set, SNS topic, and suppression Lambda.
+- Set `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` in `staging-sites` first and
+  include `https://staging.crystallattice.dev` as the temporary reviewed
+  preview origin. Remove any temporary preview allowance that is not needed
+  after review.
+- After human review of the real receipt, form, privacy text and staging
+  presentation, obtain separate approval for the `production-sites` endpoint
+  variable, branch integration into `main`, and production publication.
+- Obtain bounded cleanup approval, remove controlled recipient records, and
+  record final hosted evidence and any remaining operational follow-up.
+
+## Implementation Notes
+
+- October 7, 2026: Execution approved in the conversation. Established an
+  isolated task branch from `main`; the checked-in task contained the older
+  draft, so restored the reviewed decisions from the approved conversation
+  without changing its requirements. Local work is authorized; AWS mutation,
+  email sending, commit/push and publication still have explicit gates.
+- October 8, 2026 (local time): Implemented the backend, private operations,
+  inline-source packaging/template, deployment guards, form/client and
+  analytics-free withdrawal route. Restored the approved plan in this branch
+  because the checked-in file had reverted to the older draft. The main
+  worktree and concurrent `015`/`018` product/layout changes were not modified.
+- Token lookup uses a strongly consistent auxiliary item in the same table
+  rather than an eventually consistent GSI. Claim/index writes are atomic,
+  preserving the approved opaque hashed-token contract while proving immediate
+  withdrawal through the actual SDK adapter.
+- Operators discover the current table/launch cutoff from the stack. Exports
+  are 0600, outside any Git checkout, and exclude expired/suppressed entries.
+  Aggregate counts make ambiguous receipts visible without addresses.
+- Final local verification:
+  - `.venv/bin/python -m pytest deploy/aws-waitlist/tests -q`: **52 passed**.
+  - `.venv/bin/ruff check deploy/aws-waitlist`: passed.
+  - `build.py`, regional `cfn-lint`, and read-only AWS
+    `cloudformation validate-template`: passed; `CAPABILITY_IAM` expected.
+    Packaged source SHA-256:
+    `84447524eb3854caa3c790167c084096a711056d9418f0670935711bd09253e1`;
+    generated template **41,340 bytes**, within the direct-upload limit.
+  - `yarn --cwd landing_page test:content`: **8 passed**.
+  - `yarn --cwd landing_page test:analytics`: **4 passed**.
+  - `yarn --cwd landing_page test:waitlist`: **3 passed**.
+  - `yarn --cwd landing_page test:waitlist:browser`: **10 passed** through
+    production frontend/HTTP/Lambda/SDK components with simulated AWS. Widths
+    320/390/768/1440, consent/keyboard/loading/duplicate/error/withdrawal
+    boundaries covered. This is not deployed acceptance.
+  - Final normal Astro build passed; built HTML inspection proves disabled
+    collection, no local test endpoint, and no withdrawal analytics.
+- Broader website regression did not finish cleanly: **26 passed, 1 failed**
+  (unchanged carousel touch-swipe check), **11 optional source-preview checks
+  not run**. The same touch check passed **3/3 isolated reruns**. No carousel
+  code/test was changed or weakened; retain the intermittent full-suite
+  concern for final integrated-site verification. An earlier foreground run
+  was interrupted by the command timeout and is not counted as a pass.
+- Rechecked sender readiness without mutation: production sending enabled,
+  support identity still unverified, DKIM still failed. All three DNS targets
+  match the API's actual `SigningHostedZone` and serve public keys. No DNS
+  correction is justified by these reads; the exact retry/verification proposal
+  above needs approval.
+- November 5, 2026: A later read-only recheck superseded that old DKIM result.
+  The domain and support identity report DKIM `SUCCESS`; the domain is verified
+  and the support address is verified for sending. Its separate email identity
+  still reports failed verification, so retain one controlled
+  configuration-set send/event-path check, but do not plan a DKIM retry, DNS
+  change, new identity, or production-access request.
+- November 5, 2026: Preserved the complete prior implementation as
+  `608635b3` (`Implement email waitlist`), then merged current `main`. The
+  reconciliation keeps production/staging source and output isolation, adds
+  environment-scoped waitlist endpoint variables and client tests to both
+  landing jobs, and leaves both public channels disabled until their own
+  endpoint variables are configured.
+- Post-merge verification passed:
+  - backend: **52 passed**; Ruff passed;
+  - analytics: **4 passed**;
+  - variant/content: **13 passed**;
+  - waitlist client: **3 passed**;
+  - waitlist production-client/local-HTTP browser path: **10 passed**;
+  - focused production browser: **5 passed**;
+  - active staging browser coverage: **28 passed**, with **68** intentional
+    opt-in preview skips;
+  - production and staging builds passed with the waitlist disabled;
+  - GitHub Actions security validation, workflow parsing, shell syntax,
+    package generation, `cfn-lint`, and regional CloudFormation template
+    validation passed.
+- The generated package remains 41,340 bytes with source SHA-256
+  `84447524eb3854caa3c790167c084096a711056d9418f0670935711bd09253e1`.
+  Regenerate and revalidate it again before the eventual AWS change set.
+- Hosted signup/inbox/withdrawal, actual SES/SNS suppression and deployed
+  IAM/log inspection are **not run**, not skipped successes. Privacy addition
+  stays visibly unpublished in the deployment package. No commit, push,
+  website publication, identity/DNS mutation or actual mail occurred.
+- November 12, 2026: The user approved the continuation plan. Completed the
+  remaining local fixes and checks on the task branch. This approval covers
+  local work; AWS mutations, actual mail and publication remain gated.
+- Reproduced invalid concurrent outcomes in Moto 5.2.3: 98/100 synchronized
+  two-worker attempts returned no winner. Inspection showed independent
+  snapshot/rollback operations against shared state. Moved the unchanged
+  one-winner concurrency assertion to official DynamoDB Local 3.3.2, through
+  the production adapter, with 20 rounds at two workers and 20 at eight workers
+  (200 claim attempts). All 40 rounds had exactly one winning revision/token
+  association and no losing token index. A sequential Moto regression still
+  verifies stale rejection cannot roll back a completed winner. No production
+  process lock or weaker concurrency assertion was added.
+- Added validated staging/production receipt origins and explicit preview
+  selection. Template/handler CORS accept the reviewed staging host; the
+  initial stack defaults to staging. UPDATE preparation preserves existing
+  retention/daily/route limits unless explicitly changed. Preparation and
+  execution are separate actions; execution uses the reviewed change set
+  without rebuilding it.
+- The standalone withdrawal route now shares the staging banner and supplies
+  the complete staging robots/Googlebot metadata without analytics/router.
+  Hosted acceptance requires the full received `withdrawalUrl`, validates
+  its actual published host/path, and opens it unchanged.
+- Fresh verification on the reconciled source:
+  - backend: **77 passed**, including the official-local-service integration
+    cases and deployment CLI tests; no hosted AWS writes or emails;
+  - Ruff, shell syntax, package build, `cfn-lint`, read-only regional
+    CloudFormation template validation, and all five active workflow security
+    checks passed;
+  - content/variant: **13 passed**; analytics: **4 passed**; client/link
+    validation: **4 passed**;
+  - waitlist browser path: **10 passed in production and 10 in staging**;
+    these use local HTTP and simulated AWS and are not hosted acceptance;
+  - production browser: **5 passed**; active staging browser: **28 passed**;
+    **68** opt-in/source-preview or other-variant cases were not run;
+  - both normal builds passed disabled; staging-only endpoint configuration
+    was built and inspected without changing/activating production. Final
+    artifacts were restored with both channels disabled and no test endpoint.
+- Current packaged source SHA-256:
+  `79d098cfca8c089fa342c43cb9a1da4a2f912c1ef3213251e793ff0b6e647db0`;
+  generated template **42,886 bytes**. The October/November 5 hash is historical
+  only. No change set, resource deployment, actual email, DNS/identity change,
+  commit, push or website publication has been performed by this continuation.
+- November 13, 2026 — user-approved policy correction: automatic withdrawal
+  replaces automatic deletion at the existing deadline. The user's instruction
+  authorizes this local correction; AWS/site/source publication remains gated.
+  All earlier expiry-and-removal implementation notes describe the superseded
+  model and are not current retention instructions.
+- Implemented separate `suppression#` items in the existing table, preserving
+  the original normalized email, consent, signup time and receipt record.
+  Explicit withdrawal and bounce/complaint handling add their own timestamps;
+  repeated/out-of-order events preserve existing evidence. Claims and late
+  completion use transaction conditions against this separate item.
+- Removed table TTL and expiry fields. The existing 12-calendar-month or
+  configured post-launch deadline now ends active eligibility without
+  deletion. A daily EventBridge rule records automatic withdrawal through the
+  existing suppression function; its permission is scoped to the owned rule.
+  This adds two resources, for **23** total. The worker can scan with a
+  900-second ceiling and cannot send or delete; public API timeout remains
+  15 seconds and it cannot scan.
+- Added a separate private suppression export and replaced expiry purge with
+  explicitly confirmed `purge-withdrawn`. Only operator deletion removes
+  original/suppression/current-token records. Updated the deployment parameter
+  to `LaunchWithdrawAt`, the guide, browser evidence and unpublished privacy
+  draft. The original deployment never occurred, so no deployed data or schema
+  migration is needed.
+- Correction verification: **83 backend tests passed**, including official
+  DynamoDB Local claims/suppression tests; **10 browser tests passed on each
+  variant** and **4 client tests passed**. Tests preserve exact original
+  records, separate timestamps, deadline exclusion before the daily sweep,
+  idempotent scheduled processing, old links after deadlines, private exports,
+  operator-confirmation boundaries and associated-record removal. Ruff,
+  shell syntax, build, `cfn-lint`, read-only regional template validation and
+  workflow security checks passed. Both normal site builds were restored
+  disabled with no local test endpoint.
+- Current package after the correction: **47,033 bytes**, source SHA-256
+  `f523ba7e639781ff523c6e82bb7da1d958ee8a82695bd5c01f37d103dd14a659`.
+  Actual AWS scheduled invocation, hosted mail/suppression and real public
+  acceptance remain **not run**. No AWS mutation, actual mail, commit, push
+  or publication occurred.
+- November 19, 2026: created and inspected `waitlist-staging-review` in Oregon.
+  `CREATE_COMPLETE` / `AVAILABLE`; 23 Add, zero Modify or Remove. Both logical
+  IDs and resource types, IAM capability, staging origin, empty preview origin,
+  100/day, route rate 1/burst 5 and unscheduled launch withdrawal matched.
+  Full generated template SHA-256 `09ae2435b8bbe15236d01822b88011b1167ac3a9a79d19300ac187a82a239477`;
+  immutable change-set ID fingerprint `6962e7d09e064b918afa675999e18d1ad0a924fe6b33792cbad85279fbf8ea9f`.
+  Verify that identifier before execution. No application resource, test
+  record or message created. Keep controlled mailbox details private.
+- November 19, 2026: executed the fingerprint-verified first change set.
+  CloudFormation reported `HttpApi CREATE_FAILED` (invalid API name) and
+  `ROLLBACK_COMPLETE`. Remaining resource entries were `DELETE_COMPLETE`,
+  except `Table DELETE_SKIPPED` under its retain policy. DynamoDB returned
+  `ResourceNotFoundException` for the recorded physical table ID; an independent
+  table-name inventory found no matches and a stack-tag inventory returned
+  no resources. There were no stack outputs. No test send was attempted.
+- Added the missing `HttpApi.Name` (the stack-name reference); this is the only
+  difference in the generated template. Added a regression against the AWS SDK
+  `CreateApi` required-input model; it failed before the fix and passed after.
+  **84 backend tests passed**, Ruff, cfn-lint and read-only regional template
+  validation passed. Corrected template: 47,096 bytes, SHA-256
+  `1a6d60f6ce84b04e56dda396f7db3e52b799d8f11e1d6802ad1bf6463a499bd3`.
+  The Lambda source is unchanged. No cleanup, replacement execution, test
+  records, mail, website publication, commit or push followed the rollback.
+- November 19, 2026, 15:33 UTC: after the authorized recovery, compared AWS's
+  prepared v2 template and each logical ID/type to the 23-resource local
+  template (SHA-256 `1a6d60f6ce84b04e56dda396f7db3e52b799d8f11e1d6802ad1bf6463a499bd3`).
+  Confirmed staging only, no additional origin, the existing same-account
+  sender, 100/day, rate 1/burst 5, no scheduled launch cutoff and no table TTL.
+  The replacement was not executed. No signup, simulator request, email,
+  website publication or recipient deletion occurred during recovery.
+- December 13, 2026: reproduced `ChangeSetNotFound` on the November review.
+  The stack event records completion on December 4 at 07:44 UTC. Its
+  `ChangeSetId` SHA-256 matches the reviewed v2 fingerprint
+  `906313fc1dd6921df50492aa409a327bd1cc57eda3cb91e240a68873d9cfc520`.
+  `CREATE_COMPLETE` on all 23 resources, matching resource types, original
+  template and seven parameters. No pending change sets. No new deployment
+  was needed. The API has the two intended routes, staging origin, active
+  handlers and 14-day log retention. DynamoDB reports encryption and deletion
+  protection enabled and TTL disabled. The SES destination targets the owned
+  SNS topic, the schedule is enabled and the alarm reported OK. These are
+  configuration checks, not end-to-end sending or withdrawal results.
+- Added `status` and interactive `update` to the deployment driver with
+  explicit one-off commands retained. Ran both short commands against the
+  deployed stack with execution disabled by closed input. The identical
+  template exited without AWS writes. The local AWS CLI recorder covers
+  pending review, approval, cancellation, stale reviews, parameter preservation
+  and execution by immutable ID. All 99 backend tests passed, including the
+  deployment driver cases. Ruff, shell syntax, ShellCheck, `git diff --check`
+  and the maintained-file privacy check passed. The generated AWS package
+  digest remains unchanged. No AWS update, message or website publication
+  was made during this deployment diagnosis.
+- December 13, 2026 — live backend verification. The approved recipient and
+  both SES simulator addresses were initially absent. The API's staging
+  preflights returned 204 on both POST routes. The gateway limits were 1/sec
+  with burst 5 and API concurrency 2. SES sending, the owned configuration set
+  and the support address were enabled for sending. EventBridge reported three
+  invocations over the preceding 72 hours with no failed-invocation data.
+  This does not establish automatic withdrawal of an overdue record.
+- Two synchronized HTTPS signup requests to the bounce simulator returned
+  202 and 503. Confirmed one original, one linked hashed token, two budget
+  reservations, revision 2 and `confirmationState=ambiguous`. No suppression
+  item or associated send/bounce/SNS metric was observed in the test window.
+  The active export included this single test recipient and the suppression
+  export was empty. Verified mode 0600 outside Git and removed both local
+  exports. No live entries were deleted. No controlled inbox or complaint
+  submission followed this result. A public duplicate request pair does not
+  establish the separate same-revision storage test.
+- Unapproved origin returned 403. Invalid email, missing consent and malformed
+  withdrawal returned 400. Honeypot and unknown well-formed withdrawal token
+  returned generic 202. Storage and budget were unchanged. The production
+  client also returned `invalid_request` for both live negative requests.
+  No address or raw token pattern appeared in the sampled handler logs. The
+  staging homepage returned 200 with no active form. The withdrawal route
+  returned 403. No website publication or production promotion occurred.
+- IAM simulation using the deployed API role allowed the support identity and
+  implicitly denied the waitlist configuration set. Simulation of the packaged
+  local grant allowed both specific resources while an unrelated configuration
+  set and a different sender were denied. No original authorization error is
+  available in the private logs. No changes were made to AWS permissions.
+- Three regression cases failed on the old package. The local template now
+  scopes sending to the identity and the exact stack-owned configuration set.
+  Explicit access denials use the known failure cooldown and emit only a fixed
+  diagnostic. Existing ambiguous records remain untouched. All 102 backend
+  tests passed, including DynamoDB Local. Ruff, cfn-lint and read-only regional
+  template validation passed. Local template 47,661 bytes, SHA-256
+  `7500561af979eb670630513b4a0a99218b13b0a61fa964885bf1bba6b007410d`.
+  No UPDATE was prepared or executed. The deployed package remains the
+  December 4 version. IAM simulation does not establish actual mail delivery.
+- December 14, 2026: prepared and executed the authorized staging update via
+  `./deploy/aws-waitlist/deploy.sh update`. The reviewed change-set ID
+  fingerprint was `e1cc02025691c4c59c1ee938c84eecb08b9169c8138352f9209fa332e0808ce8`.
+  The stored template matched the December 13 local correction. Seven proposed
+  modifications included four dependent references. The only resources with
+  `UPDATE_COMPLETE` were the API role and both Lambda functions. All 23
+  resources were healthy, all seven parameters were preserved, and no pending
+  change set remained. Confirmed the live SES destination, SNS subscription,
+  schedule target and staging origin. Deployed-role simulation allowed the
+  exact address and configuration set and denied an unrelated configuration set.
+- At 06:11 UTC a fresh labeled bounce simulator signup returned HTTP 503.
+  The deployed log recorded one fixed authorization-denied message. The new
+  `failed` record had the expected 24-hour cooldown. The previous `ambiguous`
+  record stayed unchanged. Active export contained just these two simulator
+  records and the suppression export was empty. Verified mode 0600 and removed
+  the temporary local exports. No live data was deleted. No recipient or token
+  pattern matched the sampled logs. No complaint or personal inbox submission
+  was made. Both SES API versions reported a verified domain and failed
+  individual support verification. No role-scoped SendEmail event was available
+  to identify the specific denied resource. Domain ARN simulation would allow
+  the support address under the existing From condition, but that is not proof
+  of successful configuration-set sending. No further grant was made.
+- Six negative and neutral public HTTPS tests passed without changing records
+  or budget. The shipped frontend adapter returned the expected invalid-request
+  result on both routes. The separate staging browser suite passed all ten
+  tests with simulated AWS and email. A phone-sized browser also submitted the
+  manual local preview successfully and verified the form reset. Normal staging
+  output was rebuilt disabled. Hosted staging still returned 200 without a form
+  and 403 on the withdrawal page. No staging or production site was published.
+- December 14, 2026, 14:28 UTC — after the operator verified the mailbox,
+  both SES APIs reported success for the support address and domain. DKIM
+  succeeded for both. The reviewed UPDATE was still deployed. Fresh public
+  bounce and complaint simulator signups each returned 202 and stored `sent`.
+  The respective suppression markers appeared 9 and 3 seconds after signup.
+  Each duplicate returned generic acceptance without changing the original,
+  token, send state or marker. The private active export contained only the
+  two earlier simulator attempts. The suppression export contained the new
+  bounced and complained entries. Both temporary files had mode 0600 and were
+  removed. The prior failed and ambiguous records were unchanged.
+- At 14:29:21 UTC the authorized controlled signup returned 202 and recorded
+  `sent`, active status, the expected consent and deadline, and a linked
+  hashed token. The alarm was OK. Neither an authorization denial nor an
+  address or raw token pattern appeared in the sampled handler logs. The
+  inbox and real-link withdrawal remain unconfirmed. The public staging
+  homepage had no configured form and the withdrawal page returned 403.
+  No further deployment, live deletion or publication occurred.

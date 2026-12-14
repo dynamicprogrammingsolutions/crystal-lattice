@@ -95,6 +95,40 @@ release-backed Desktop download, Desktop connection, mobile availability, and
 mobile connection. The Desktop download reads maintained release metadata
 rather than embedding a second artifact URL.
 
+The mobile waitlist slot renders `WaitlistForm.astro`. Its labels, consent
+version and accessible status text come from `src/content/waitlist.yaml`.
+The default build remains disabled without a verified
+`PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL`; invalid configured origins fail
+the build. The endpoint is public configuration, never an AWS credential.
+The staging and production GitHub environments own this variable separately,
+so a deployed endpoint can be enabled for staging review without activating
+production.
+
+The production browser adapter posts only the agreed email/consent/honeypot
+fields, omits cookies/referrer, bounds errors, prevents duplicate submission,
+and clears accepted input without browser storage or analytics. The standalone
+withdrawal route has no analytics/client router, strips its fragment before
+explicit action, and keeps the token only in memory. Endpoint activation and
+privacy publication remain gated by deployed acceptance.
+
+Withdrawal records a separate suppression entry and preserves the original
+signup/email/consent data. Active-list eligibility ends immediately; permanent
+removal is an explicit authenticated operator action. The unpublished privacy
+draft explains automatic time-based withdrawal and operator-only deletion.
+
+The shared `StagingBanner.astro` is rendered by both the normal layout and
+the standalone withdrawal page. Staging withdrawal also supplies full
+no-index/no-follow robots/Googlebot metadata without adding analytics or the
+client router. It remains no-index on production for recipient privacy.
+The browser suite explicitly selects both variants and checks the actual
+receipt link's configured host; hosted acceptance opens the exact received
+URL rather than reconstructing a convenient host from its token.
+
+Local browser integration starts isolated HTTP and Astro servers using the
+production handlers/adapters with simulated AWS and an external private
+fixture inbox. Hosted acceptance uses the real API, controlled receipt and
+private state inspection; local checks do not substitute for it.
+
 Feature-showcase sections may opt into card or editorial presentation and
 attach review status to the section or individual items. The homepage
 uses prominent, unframed feature titles attached directly to the hero.

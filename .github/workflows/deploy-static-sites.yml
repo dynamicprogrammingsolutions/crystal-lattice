@@ -32,6 +32,7 @@ jobs:
     env:
       PUBLIC_CRYSTAL_LATTICE_SITE_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_SITE_URL }}
       PUBLIC_CRYSTAL_LATTICE_DOCS_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_DOCS_URL }}
+      PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL }}
       PUBLIC_CRYSTAL_LATTICE_UMAMI_SCRIPT_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_UMAMI_SCRIPT_URL }}
       PUBLIC_CRYSTAL_LATTICE_UMAMI_LANDING_ID: ${{ vars.PUBLIC_CRYSTAL_LATTICE_UMAMI_LANDING_ID }}
       PUBLIC_CRYSTAL_LATTICE_UMAMI_DOCS_ID: ${{ vars.PUBLIC_CRYSTAL_LATTICE_UMAMI_DOCS_ID }}
@@ -54,6 +55,7 @@ jobs:
           yarn --cwd landing_page install --frozen-lockfile
           yarn --cwd landing_page test:analytics
           yarn --cwd landing_page test:content
+          yarn --cwd landing_page test:waitlist
           yarn --cwd landing_page build:production
 
       - name: Set Up Python
@@ -145,6 +147,7 @@ jobs:
     env:
       PUBLIC_CRYSTAL_LATTICE_SITE_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_SITE_URL }}
       PUBLIC_CRYSTAL_LATTICE_DOCS_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_DOCS_URL }}
+      PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL }}
 
     steps:
       - name: Checkout
@@ -163,6 +166,7 @@ jobs:
         run: |
           yarn --cwd landing_page install --frozen-lockfile
           yarn --cwd landing_page test:content
+          yarn --cwd landing_page test:waitlist
           yarn --cwd landing_page build:staging
 
       - name: Validate Staging Deployment Configuration

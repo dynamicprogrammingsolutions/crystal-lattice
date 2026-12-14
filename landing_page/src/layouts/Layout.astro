@@ -1,6 +1,7 @@
 ---
 import { ViewTransitions } from 'astro:transitions';
 import UmamiAnalytics from '../components/UmamiAnalytics.astro';
+import StagingBanner from '../components/StagingBanner.astro';
 import { isStagingSite } from '../../site-variant.mjs';
 import '../styles/global.css';
 
@@ -69,14 +70,7 @@ const {
   </script>
 </head>
 <body>
-  {isStagingSite && (
-    <div
-      class="bg-amber-400 px-4 py-2 text-center text-xs font-semibold uppercase tracking-[0.08em] text-slate-950"
-      data-staging-banner
-    >
-      Staging preview · Work in progress
-    </div>
-  )}
+  {isStagingSite && <StagingBanner />}
   <slot />
 </body>
 </html>
