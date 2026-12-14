@@ -15,7 +15,19 @@ $ErrorActionPreference = "Stop"
 $PublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBN9hPqpyAqgin8wbHPuxoAGY1vI82r/U8+h9aFVr+xv qsevenn@DESKTOP-2AQ33O1"
 
 Write-Host "[1/4] Enabling OpenSSH Server"
-Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null
+# OpenSSH Server is a Feature on Demand: Windows downloads it from Windows
+# Update. This can take 3-15 minutes on a fresh VM and prints little; the
+# progress bar is intentionally not suppressed. Already installed -> skip.
+$sshCapability = Get-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+if ($sshCapability.State -ne "Installed") {
+    Write-Host "      downloading from Windows Update; this can take several minutes..."
+    $ProgressPreference = "SilentlyContinue"   # keeps the progress bar from slowing the download
+    $result = Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+    $ProgressPreference = "Continue"
+    if ($result.RestartNeeded) { Write-Warning "Windows asks for a restart before OpenSSH is fully available." }
+} else {
+    Write-Host "      already installed"
+}
 Start-Service sshd
 Set-Service -Name sshd -StartupType Automatic
 if (-not (Get-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -ErrorAction SilentlyContinue)) {
@@ -39,7 +51,11 @@ icacls $adminKeys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F" | O
 Restart-Service sshd
 
 Write-Host "[3/4] Installing Python (winget)"
+# winget's progress bar repaints the whole window; on a VM that is slower
+# than the download itself.
+$ProgressPreference = "SilentlyContinue"
 winget install --id Python.Python.3.12 --exact --silent --accept-package-agreements --accept-source-agreements
+$ProgressPreference = "Continue"
 # Make python visible to new SSH sessions (the installer edits the user PATH).
 $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
