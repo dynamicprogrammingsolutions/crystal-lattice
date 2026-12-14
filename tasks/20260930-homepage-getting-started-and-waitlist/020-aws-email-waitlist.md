@@ -62,10 +62,9 @@ actual working form to the homepage mobile-download step.
   the integrated site.
 - The user approved execution on October 7, 2026 after reviewing this task's
   SES revision and implementation/worktree summary.
-- The implementation is preserved on `task/20261007-aws-email-waitlist` and
-  reconciled with current `main`'s production/staging source and deployment
-  architecture. Integrate back into `main` only through a reviewed,
-  authorized change.
+- On December 14 the user authorized a local commit, main merge, removal of
+  the task worktree and staging-only deployment. The local merge and staging
+  deployment are complete. Production activation and pushing main remain open.
 - Production and public no-index staging channels are deployed separately.
   Endpoint activation must therefore be environment-scoped and may be
   reviewed on staging before production publication.
@@ -87,15 +86,16 @@ actual working form to the homepage mobile-download step.
   machine-specific paths, local profile names, private AWS identifiers,
   credentials, or references/content from other repositories.
 
-Remaining gates after the staging backend deployment:
+Remaining gates after staging publication:
 
 1. **AGENT:** Verify the deployed service and complete the hosted concurrency
    check and approved tests. Keep all controlled recipient details private.
-2. **AGENT:** Confirm the selected support sender works with the new
-   waitlist-specific configuration set during the controlled deployed test.
+2. **AGENT + HUMAN:** Confirm inbox receipt and withdrawal. After the user
+   withdraws, verify the retained signup, separate marker and active export
+   exclusion privately.
 3. **HUMAN JUDGMENT:** Review the actual receipt, consent/privacy text, form,
    and integrated website preview.
-4. **HUMAN — MANDATORY:** Approve commit/push and production website publication.
+4. **HUMAN — MANDATORY:** Approve production promotion, push and publication.
 5. **HUMAN — MANDATORY:** Authorize destructive record cleanup/purge or teardown
    after a bounded affected-data review.
 
@@ -154,13 +154,17 @@ bounce and complaint simulator requests. Both events produced separate
 suppression records, preserved the originals and excluded the test addresses
 from the active export. SES then accepted one controlled receipt at 14:29 UTC.
 
-**Next human action** — confirm receipt and review the message privately.
-Keep its withdrawal URL out of chat and Git. The staging website still has
-no active signup form and its withdrawal page returned HTTP 403. Publish the
-reviewed staging site only after approval. Reuse the received link for the
-withdrawal check after publication. A fresh public browser signup needs a
-distinct approved address or approved cleanup. Preserve the earlier failed
-and ambiguous simulator records until separately authorized cleanup.
+**Staging is live** at `https://staging.crystallattice.dev/#get-mobile`.
+The waitlist disclosure is at `https://staging.crystallattice.dev/privacy/`.
+The public withdrawal page now returns 200. The staging form uses the real
+Oregon backend and can send mail. The production endpoint remains unset.
+
+**Next human action** — check the form and privacy text, confirm the controlled
+receipt arrived, and open the exact withdrawal URL in the message. Opening
+alone leaves the signup active. Choose **Withdraw** to test withdrawal and
+report the result privately without sharing the link. To test a fresh signup,
+use another controlled address. Duplicate submissions do not resend a receipt.
+Do not remove earlier simulator records without separate cleanup approval.
 
 ## Deployment checkpoint — Oregon staging backend deployed
 
@@ -170,7 +174,7 @@ ID fingerprint, all 23 resource statuses, the original template and every
 staging parameter. `waitlist-staging-review-v2` is no longer available as a
 pending change set. The December 14 update finished `UPDATE_COMPLETE`. Do not rerun creation.
 
-From the waitlist checkout, use `bash deploy/aws-waitlist/deploy.sh status`
+From the main checkout, use `bash deploy/aws-waitlist/deploy.sh status`
 for the current stack, site and pending reviews. For authorized routine code
 updates run `bash deploy/aws-waitlist/deploy.sh update`. It exits without
 AWS writes if the template already matches. With changes it asks for
@@ -178,8 +182,8 @@ AWS writes if the template already matches. With changes it asks for
 inputs are documented in `deploy/aws-waitlist/README.md`.
 
 The deployed API accepts requests independently of website publication.
-Hosted acceptance, inbox verification, staging publication, production
-promotion and destructive cleanup remain separate steps.
+Staging publication is complete. Inbox review, production promotion and
+destructive cleanup remain separate steps.
 
 The December 14 recheck supersedes the earlier failed individual identity
 status. The verified sender and domain both report successful DKIM. Production
@@ -215,15 +219,10 @@ The following records the deployed scope and the remaining acceptance steps.
 4. Verify the public HTTPS signup, stored state, actual receipt, recipient
    withdrawal, active-export exclusion, and simulator bounce/complaint paths.
 
-5. Configure the non-secret endpoint first for staging and publish only the
-   reviewed staging artifact after its explicit approval. Verify the exact
-   links in received mail there. Separately approve the production backend
-   URL/CORS promotion, `production-sites` endpoint variable, source integration
-   and production publication.
-
-These approvals do not publish the website, authorize commit/push, change
-shared identity defaults, or authorize unknown DNS changes. Final publication
-still requires integrated-site/receipt/privacy review.
+5. The non-secret endpoint is configured only for `staging-sites`.
+   Verify the received link there. Separately approve production backend
+   URL/CORS promotion, the `production-sites` endpoint and the publishing push.
+   Preserve the staging withdrawal origin while issued links still need it.
 
 ## Supporting facts and research
 
@@ -589,11 +588,12 @@ personal-data backups initially. Document deletion implications and recovery.
       set and owned event destination.
 - [ ] **AGENT:** Deploy and pass actual public service/suppression checks.
 - [ ] **AGENT + HUMAN:** Verify received receipt and withdrawal.
-- [ ] **HUMAN — MANDATORY:** Approve staging endpoint configuration and the
-      exact staging publication.
-- [ ] **AGENT:** Activate verified endpoint and reconcile final website.
+- [x] **HUMAN:** Authorize the main merge, worktree removal and staging publication.
+- [x] **AGENT:** Integrate the form, withdrawal and privacy disclosure into
+      staging and verify the live browser-to-SES simulator path.
+- [ ] **AGENT:** Reconcile the accepted final website inputs for production.
 - [ ] **HUMAN JUDGMENT:** Review integrated form/privacy/site.
-- [ ] **HUMAN — MANDATORY:** Approve commit/push and production publication.
+- [ ] **HUMAN — MANDATORY:** Approve production promotion, push and publication.
 - [ ] **AGENT:** Publish and verify full production flow.
 - [ ] **AGENT + HUMAN:** Approve/remove test records and finish evidence.
 
@@ -987,3 +987,35 @@ November 5 reconciliation handoff, superseded by the current deployment checkpoi
   inbox and real-link withdrawal remain unconfirmed. The public staging
   homepage had no configured form and the withdrawal page returned 403.
   No further deployment, live deletion or publication occurred.
+- December 14, 2026 — committed the tested waitlist work at `21e057913`,
+  merged into local main at `17df38a8c` and integrated staging at `540e54e28`.
+  The user moved the local merge ahead of staging review. The task worktree
+  was removed after confirming it was clean and merged. The branch remains.
+  No push was made because the main workflow also publishes production.
+- The active form now has matching release copy, an endpoint-dependent privacy
+  supplement and disabled controls until the submit handler is attached.
+  Local checks passed: 102 backend, 13 content, 4 analytics, 4 client, 12
+  waitlist browser tests per variant, 5 production browser tests and 28 active
+  staging browser tests. The 68 other-variant and opt-in cases were not run in
+  the staging suite. The previous staging artifact and the candidate both
+  snapped back on a near-half-width swipe. The browser test now swipes 75%
+  of the card width and waits for resize handling before keyboard input. Both
+  interactions passed three repetitions. Workflow security checks passed.
+- Verified the staging-only bucket and distribution, saved a private rollback
+  snapshot, set the API variable only in `staging-sites`, then uploaded six
+  new and five changed objects with conditional writes. Kept the previous
+  hashed stylesheet for cached HTML. After staging invalidation, all six HTML
+  pages, robots and five new assets matched local bytes. Staging homepage
+  SHA-256 `a175ded4c98d1d95c93076b8cd5164b2ad92ce22f0aa106c8b534d666f612ab4`.
+  No repository-wide or production endpoint variable, production publication,
+  or backend setting change was made.
+- Live Chromium checks at 390 and 1440 pixels verified the staging banner,
+  no-index directives, no analytics, consent validation, policy and withdrawal
+  route. A random unrecognized token was cleared from the URL before action
+  and returned generic 202 on explicit submission. No personal signup was
+  withdrawn. A mobile-sized browser submitted one fresh SES bounce simulator
+  signup using the actual staging form. It received 202, reset and showed
+  success. The backend stored `sent` and recorded the bounce eight seconds
+  later. Active-list eligibility ended with the original intact. Prior
+  recipients were unchanged and the alarm was OK. A real received-link
+  withdrawal, final human review and production approval are still open.

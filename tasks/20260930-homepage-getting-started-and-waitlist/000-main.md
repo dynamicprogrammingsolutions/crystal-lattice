@@ -117,8 +117,10 @@ No actual AWS/site/source publication is authorized by this tracking approval.
   On December 13, task `020` verified the reviewed stack, all 23 resources
   and staging settings. On December 14 the scoped SES role and Lambda update
   completed. After individual sender verification, both simulator suppression
-  tests passed and SES accepted a controlled receipt. Inbox confirmation,
-  website activation and hosted withdrawal verification remain open.
+  tests passed and SES accepted a controlled receipt. On December 14 task
+  `020` merged into local main, deployed the working form and disclosure to
+  staging and verified a fresh browser-to-SES simulator signup. Inbox review,
+  received-link withdrawal and production activation remain open.
 - The landing package already maintains reviewed light/dark product captures
   and a visual-asset lifecycle. Several approved images can be reused, but the
   revised themes require new proof for the configured-agent, cross-device, and
