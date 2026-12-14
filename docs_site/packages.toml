@@ -111,6 +111,17 @@ include_docs = true
 publish_development = true
 
 [[package]]
+id = "bridge-admin"
+title = "Bridge Administration"
+group = "Services and integrations"
+summary = "Review the planned hosted portal, enrollment and approval workflows for bridge administrators."
+source = "bridge-admin"
+destination = "packages/bridge-admin"
+include_readme = false
+include_docs = true
+publish_development = true
+
+[[package]]
 id = "cloud-orchestrator"
 title = "Cloud Orchestrator"
 group = "Services and integrations"

@@ -27,6 +27,10 @@ The default instance is `t3.small` with 2 GiB RAM and a 24 GB EBS disk. Choose
 an instance type before deploying; this profile uses x86_64 images and an
 x86_64 Amazon Linux AMI. For example, choose `t3.medium` for 4 GiB RAM.
 
+For a new Authentik host, allow `ec2:DescribeInstanceTypeOfferings` so the
+installer can choose an availability zone offering the selected instance type.
+Updates keep the existing placement.
+
 Your AWS identity needs permissions for CloudFormation, EC2/VPC networking,
 IAM roles, Systems Manager associations and commands, CloudFront, S3, ECR,
 CodeBuild and Secrets Manager. Budget for the instance, its disk and public

@@ -76,6 +76,11 @@ ALLOW_AWS_DEPLOY=1 deploy/aws-fargate/stop.sh \
   --region us-east-1
 ```
 
+Each new origin uses its VPC ID for the private Cloud Map namespace so that
+cluster discovery follows the new tasks after a restart. The first update
+from a stack using the older stack-name namespace replaces the private
+namespace and discovery service. Schedule a maintenance window for that change.
+
 Restart with the same CloudFront domain:
 
 ```bash

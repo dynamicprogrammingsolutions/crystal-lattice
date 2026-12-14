@@ -25,3 +25,16 @@ standard input. It saves the previous Brand settings and default flow title in
 `/data/backups/crystal-lattice-branding/` before applying the identity. Treat those
 backups as private operational files. The separate sign-in blueprint configures
 the account-switch flow.
+
+## Check the social sign-in chooser
+
+From the repository root with Docker Compose, Python `requests` and Playwright
+Chromium installed, run the disposable browser test.
+
+```bash
+.venv/bin/python bridge-elixir/deploy/tests/social_chooser.py
+```
+
+It imports the optional source example with dummy values, selects both
+sources on the identification stage and checks both sign-in screens and
+local password login. It does not authenticate with Apple or Google.

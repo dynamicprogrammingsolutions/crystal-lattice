@@ -9,6 +9,9 @@ Parameters:
   OriginPrefixListId:
     Type: String
     AllowedPattern: pl-[0-9a-f]+
+  HostAvailabilityZone:
+    Type: String
+    Default: ''
   InstanceType:
     Type: String
     Default: t3.small
@@ -20,6 +23,9 @@ Parameters:
     Type: String
     Default: disabled
     AllowedValues: [disabled, required]
+
+Conditions:
+  HasHostZone: !Not [!Equals [!Ref HostAvailabilityZone, '']]
 
 Resources:
   DatabasePassword:
@@ -63,6 +69,7 @@ Resources:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref Vpc
+      AvailabilityZone: !If [HasHostZone, !Ref HostAvailabilityZone, !Ref 'AWS::NoValue']
       CidrBlock: 10.46.1.0/24
       MapPublicIpOnLaunch: true
   RouteTable:

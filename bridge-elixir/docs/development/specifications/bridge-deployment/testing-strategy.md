@@ -1,0 +1,75 @@
+# Bridge deployment acceptance
+
+Verify the public boundary of each topology. Confirm TLS, WebSocket upgrade,
+HTTP/2 where promised, uncached responses, forwarding and redaction. Pair a
+real server and client and exercise a proxied request across restart. Use the
+[connectivity matrix](../../../../../docs/development/specifications/bridge-connectivity/testing-strategy.md#compatibility-matrix)
+and [account checks](../../../../../docs/development/specifications/bridge-account-authentication/testing-strategy.md) for the actual client
+behavior. Keep automation, isolated fixtures and physical acceptance distinct.
+
+- Cover single-node Compose, a cluster without affinity, and managed Authentik
+  with each supported pairing policy.
+- Check the separate EC2 and combined EC2 paths independently. Exercise both
+  image builds and the protected orchestrator endpoint on the combined host.
+- Exercise the applicable public Fargate cases and both secure Fargate domain
+  options. Verify a new network and discovery namespace on origin replacement
+  and repeat login and SDK proxying after stop/start.
+- Retain public HTTPS/WSS, relay visibility, revocation-bound, signing-key
+  rotation and isolated restore checks. A successful restart does not prove a
+  backup can restore identity. Verify test resource cleanup after failures.
+
+## Prepared remote-host acceptance
+
+Prepared remote-host deployment has separate coverage:
+`bridge-elixir/deploy/tests/test_remote_compose.py` exercises real Git/rsync and
+local filesystem state through an SSH-command adapter, with recorded Docker
+and HTTP boundaries. It proves source/private-state separation, ownership
+checks and no replacement after a failed build. It also checks that the bridge
+sync preserves watched files, the Authentik target backs up the two managed
+files once, and unsafe targets, missing mounts, unrecognized edits, worker
+failures and issuer mismatches fail the operation. For a real Compose upgrade,
+start with the previous sign-in files, run the Authentik command twice, verify
+the worker's applied hashes and one backup, compare all container IDs and
+start times, then complete a browser login. A local SSH adapter leaves the
+network SSH boundary untested.
+The `integration:bridge:remote-auth` command uses a deployed public issuer and
+bridge, real browser/terminal login and production SDK proxying, including a
+reviewed project-only restart script. It removes only its disposable account/
+invitation fixtures and does not provision infrastructure or reboot the host.
+The real remote deployment and this hosted run have passed together. Native
+OS callback/desktop/device UI acceptance remains separate; the test does not
+claim those boundaries.
+
+## Single-host AWS acceptance
+
+The single-host deployment uses `integration:bridge:aws:single-host` to
+provision fresh runtime/build resources and run the same real Authentik browser,
+terminal device login, saved-credential CLI registration and production SDK
+account-isolation checks used for hosted acceptance. All auth/client traffic
+uses the generated public endpoints. A whole-instance reboot exercises both
+identity persistence and relay reconnection together.
+
+Capacity evidence records the actual one-instance topology, available host
+memory, container cgroup memory peaks and zero kernel OOM kills before and
+after reboot on the selected 2 GiB instance. A 2 MiB public API upload and
+concurrent downloads exercise the new reverse proxy beyond its ordinary small
+request path. These checkpoints are not a continuous aggregate-memory profile
+or a load/capacity guarantee for larger installations. Other instance sizes
+remain selectable; untested smaller sizes are not qualified by this run.
+
+The fixture checks test-owned stack/runtime/build cleanup even when setup
+fails. Existing two-host entry points keep their original defaults and can be
+run with the original gated command. Native browser callback delivery and
+physical device UX retain their separate manual checkpoints.
+
+## Identity assets and portal
+
+Both AWS identity source archives must contain the account-switch blueprint and
+all logo variants. The local recording-AWS lifecycle test checks the actual
+uploaded archive members. Compose consumers and the real browser fixture verify
+that the blueprint and mounted media operate on the pinned Authentik version.
+
+The [portal acceptance test](../../../../../bridge-admin/docs/development/specifications/administration/testing-strategy.md) includes
+mail capture, verification, enrollment and approval. Measure the additional
+service on the selected host and prove restricted credentials, restart and
+rollback before extending capacity claims to a five-service deployment.

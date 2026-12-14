@@ -2,54 +2,16 @@
 
 ## Architecture
 
-The bridge carries two related transport families over one server control
-connection:
+The frontend chooses HTTP or a legacy WebSocket path. Both reach the same
+registered server through its persistent control WebSocket. The HTTP path
+carries body bytes on separate transfer endpoints. The server forwards the
+assembled request to the local application. The [wire protocol](protocol.md)
+defines the messages and HTTP routes.
 
-```text
-Frontend
-├── legacy WebSocket ── AppChannel ── PubSub ── ServerChannel ── Python server
-└── HTTP v1 proxy ───── HttpRouter ── HttpTransfer ──────────────┤
-                                                                └── local HTTP app
-
-Server control and metadata always use ServerChannel WebSocket messages.
-HTTP v1 request and response bodies use bridge transfer endpoints.
-```
-
-The Elixir application supervises:
-
-- Phoenix PubSub;
-- legacy response-waiter tasks;
-- temporary HTTP transfer coordinators;
-- cluster formation;
-- the server registry;
-- pairing, persistent-pairing compatibility, and session managers;
-- effective access policy and OIDC discovery/JWKS cache when authentication is
-  enabled;
-- the Phoenix endpoint.
-
-The HTTP router runs before `Plug.Parsers` so proxy and transfer routes can read
-raw body bytes. The health router runs after JSON parsing.
-
-## Python server integration configuration
-
-The Python FastAPI startup lifecycle creates bridge and Bonjour integrations
-only from an explicit process-local `ServerIntegrationRuntimeConfig`. The
-normal CLI assembles this value from CLI arguments, project/profile data,
-resolved application configuration, the effective server address, and
-documented defaults. An absent bridge or Bonjour member means that integration
-is disabled.
-
-Ambient process variables do not activate or configure the Python bridge
-client or Bonjour advertising. This prevents a tool-launched child server from
-inheriting the parent server's bridge identity and superseding its connection.
-Direct FastAPI embedders use the same explicit configuration API.
-
-The Python bridge transport settings are configured under
-`application.bridge`. They cover WebSocket maximum message size, HTTP transfer
-timeout, legacy response chunk size and threshold, legacy request-body maximum,
-and bridge debug output. Invalid types or non-positive limits are rejected
-with a field-specific startup error. These settings are process-start
-configuration; application reload does not restart network integrations.
+See [relay internals](../../../../bridge-elixir/docs/development/architecture.md) for process supervision,
+node-local state and replication, and the [Python adapter](../../../../application/python/docs/development/bridge-server-adapter.md) for
+startup configuration and shutdown. [Account authentication](../bridge-account-authentication/index.md)
+supplies short-lived access credentials to both sides of the connection.
 
 ## State and authority
 
@@ -68,30 +30,17 @@ Unknown profiles, missing required values, open/static plus disabled pairing,
 empty production secrets, and unsupported algorithm configuration fail
 startup.
 
-`Bridge.Identity` is the provider-neutral verification boundary. Its OIDC
-implementation returns normalized issuer/subject/audience/expiry identity
-without exposing Authentik-specific administration objects to channels,
-registry, pairing, or proxy code.
-
-OIDC discovery and JWKS are cached under supervision. Unknown `kid` triggers
-one bounded refresh before rejection. Refresh outage does not permit an unknown
-key; cached known keys remain usable within their configured cache lifetime.
+The [verifier](authentication.md#normalized-verified-identity) returns the
+normalized subject, issuer, audience and expiry to the connection handlers.
+Token verification is independent of provider-specific account management.
 
 ### Active server records
 
-Each bridge node maintains an ETS view of active servers. A local registration
-adds:
-
-- stable `server_id`;
-- normalized authentication profile/issuer/subject when authenticated;
-- display name, computer name, and optional location;
-- owning channel PID and node;
-- connection timestamp.
-
-Registration and unregistration are broadcast over `servers:registry`, so
-every connected node converges on the current record. The owning node monitors
-the channel PID and removes the record if it dies. Remote records contain the
-remote PID, which remains a routable Erlang PID while the cluster is connected.
+Registration binds the stable `server_id`, display name, computer name,
+optional location and connection time to the active channel and, when required,
+its verified subject and issuer. Nodes converge on one current record. The
+record disappears when the channel dies. Discovery never reveals internal
+ownership metadata.
 
 By default, a duplicate `server_id` replaces the old registration and sends it
 `superseded`. With the reject policy, the new registration receives
@@ -99,15 +48,10 @@ By default, a duplicate `server_id` replaces the old registration and sends it
 
 ### Pairing codes
 
-Pending six-digit codes are ETS state on the node that created them, keyed by
-`{server_id, client_id}`. A request records an expiration and failed-attempt
-count and sends the code to the current server channel.
-
-Legacy pairing remains on one app channel node. HTTP pairing returns a signed
-opaque request handle containing the server, client, owner-node name, expiry,
-and unique ID. Confirmation resolves the owner only from the current finite
-cluster-node set and validates the code there with `:erpc`; it never creates an
-atom from untrusted input.
+Pending codes are scoped to a server and client with an expiry and attempt
+limit. Only the registered server receives the code. HTTP confirmation can
+arrive on another node. Its signed opaque handle binds the server, client,
+owner, expiry and unique request identity.
 
 If the owner node is unavailable, HTTP confirmation fails and the frontend
 must request a new code.
@@ -127,8 +71,8 @@ salt. No bridge-side credential record is required.
 
 ### Legacy sessions
 
-A successful legacy pairing or resume creates a fresh UUID session in the
-`SessionManager` on the app channel's node. The session identifies server,
+A successful legacy pairing or resume creates a fresh UUID session on the
+app channel’s node. The session identifies server,
 client, owning nodes, creation time, and last activity. Legacy requests update
 activity; an inactivity cleanup removes expired sessions.
 
@@ -140,7 +84,7 @@ connection/resume or proxy operation.
 ### Pairing-disabled authorization
 
 The automatic authorization path uses the same registry and signed credential
-boundary as six-digit pairing. It does not create `PairingManager` state.
+boundary as six-digit pairing. It creates no pending code.
 Legacy WebSocket mode creates the normal ephemeral session after subject/server
 authorization; HTTP mode returns the signed credential and validates it on
 resume/proxy.
@@ -157,10 +101,9 @@ body, the frontend sends:
 2. ordered `http_request_chunk` events;
 3. `http_request_end`.
 
-The app channel validates the session, resolves the active server, and sends
-the corresponding event to that server PID. A supervised waiter subscribes to
-`tunnel:request:<request_id>` before notifying the server, so one slow request
-does not block later channel messages.
+The app channel validates the session, resolves the active server and prepares
+to receive replies before forwarding the event. Slow requests do not block
+later channel messages.
 
 The Python server forwards the assembled request to its local HTTP application.
 Small text responses use `http_response`. Large text responses use
@@ -192,11 +135,11 @@ The SDK never opens a frontend WebSocket in HTTP mode.
 
 For each authenticated proxy request:
 
-1. `HttpRouter` verifies current account authorization when required, verifies
+1. The bridge verifies current account authorization when required, verifies
    the pairing/connection credential, checks matching subject/server
    ownership, and resolves the active server.
 2. It creates a request ID, direction-scoped transfer credentials, and a
-   temporary `HttpTransfer` coordinator.
+   temporary transfer coordinator.
 3. It sends `http_request_v2` metadata to the server WebSocket.
 4. If a body is present, the Python server attaches to the request-body
    endpoint and downloads raw chunks while forwarding them into the local HTTP
@@ -212,10 +155,9 @@ small and large bodies.
 
 ### Transfer coordination
 
-The coordinator subscribes to `http_transfer:<request_id>` before the server is
-notified. Request download and response upload handlers attach through PubSub,
-so they may reach different bridge nodes from the frontend request and server
-channel.
+Transfer coordination starts before notifying the registered server. Request
+download and response upload may reach different healthy nodes from each
+other, the frontend request and the server channel.
 
 Exactly one request consumer and one response uploader may attach. Transfer
 credentials bind request ID, server ID, direction, and expiry. The coordinator
@@ -236,7 +178,7 @@ This bounds in-flight chunk data while preserving raw bytes across nodes.
 
 ### Terminal behavior
 
-The coordinator monitors the frontend process, registered server PID, request
+The coordinator monitors the frontend process, registered server connection, request
 consumer, and response uploader. It has one overall timeout and byte counters
 for each direction.
 
@@ -249,10 +191,8 @@ The Python adapter tracks each v2 request by request ID. A repeated request ID
 cancels the earlier task. Explicit cancel, WebSocket disconnect, server
 supersession, or shutdown cancels tracked work.
 
-The transfer DynamicSupervisor applies the configured limit through
-`max_children`, making concurrent admission atomic. Transfer start translates
-the supervisor's saturation result to the stable `too_many_transfers` outcome
-used by the HTTP router's `429` response.
+Admission enforces the active-transfer limit atomically. Saturation returns
+HTTP `429` with `too_many_transfers`.
 
 ## Header and encoding boundaries
 
@@ -272,7 +212,7 @@ response.
 
 ## Connection recovery
 
-The Python server obtains/refreshed a current access token, reconnects its
+The Python server obtains a current access token when required, reconnects its
 control WebSocket after transient closure, rejoins, and registers the same
 configured `server_id`. Takeover makes one connection the active target.
 Authenticated sockets close or reauthenticate no later than account-token
@@ -299,5 +239,5 @@ The frontend does not replay a failed request through another transport.
 - One secure hosted edge owns real TLS/HTTP2 and edge configuration evidence.
 - Native tests own mobile mode selection and rollback, not protocol payload
   duplication.
-- Authentication tests follow `testing-strategy.md`; two-subject production
-  adapter E2E is decisive for account isolation.
+- The [authorization tests](testing-strategy.md) exercise account isolation
+  with two subjects through production adapters.

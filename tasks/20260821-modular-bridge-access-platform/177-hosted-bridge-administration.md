@@ -1,0 +1,252 @@
+# Hosted bridge administration and enrollment
+
+Give bridge administrators a hosted Crystal Lattice page for inviting people,
+reviewing registrations and managing bridge access. Authentik owns enrollment,
+identity and email delivery. This is a specification handoff. Implementation
+and deployment have not started.
+
+## Requirements checklist
+
+- [ ] **BRG-028** — A restricted administrator can use the hosted portal as
+  the primary entry point without local tooling or full Authentik privileges.
+- [ ] **BRG-029** — Invite by email, manage single-use links and guide invited
+  users from completed registration to their first bridge connection.
+- [ ] **BRG-030** — When registration is open, confirm receipt, alert reviewers
+  and keep access pending until approval. Support approval and decline.
+- [ ] **BRG-031** — List users and manage bridge access independently of
+  whole-account status and unrelated permissions.
+- [ ] **BRG-032** — Configure and deliver the required email through Authentik.
+
+Parent Task: tasks/20260821-modular-bridge-access-platform/000-main.md
+
+Depends On: tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md
+for its deployed Authentik, group policy, enrollment and deployment baseline.
+That baseline is available. The portal can progress alongside provider setup.
+Push delivery and physical Android acceptance are independent.
+
+## Scope and decisions
+
+On December 14, 2026 the owner chose the hosted portal as the goal of this
+update. Include the hosted UI, administrator sign-in, invitation and review
+workflows, completion pages and Authentik mail from the first delivery.
+Deploy one additional web container alongside the existing identity services.
+The local-only UI proposal is superseded. The original CLI notes below remain
+available for a separate interface decision. They do not gate the portal.
+
+The [administration specification](../../bridge-admin/docs/development/specifications/administration/index.md) owns the portal. The bridge
+package owns deployment, including the identity services' SMTP settings.
+The [account specification](../../docs/development/specifications/bridge-account-authentication/index.md) covers end-user sign-in.
+
+- [Product experience](../../bridge-admin/docs/development/specifications/administration/product-spec.md)
+- [Technical design](../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
+- [Deployment and SMTP](../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#hosted-portal-and-authentik-email)
+- [Requirements and status](../../bridge-admin/docs/development/specifications/administration/requirements.md)
+- [Hosted acceptance](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md)
+
+## Decisions to review before implementation
+
+- Choose the public portal address and deployment targets. Proposed layout
+  serves `/` on a dedicated HTTPS origin and keeps `AuthentikUrl`, OIDC,
+  bridge and Apple/Google callback addresses stable. Keep the existing
+  Authentik admin site for superuser recovery and diagnosis.
+- Confirm configurable seven-day unused invitations, whether decline sends
+  mail, and when a declined applicant can reapply. Decide whether direct
+  account creation, password recovery, account-wide deactivation and a
+  self-registration toggle belong on the first operator surface. Explicit
+  approval and decline of pending registrations are already in scope.
+- Validate the proposed restricted service identity, first human operator
+  bootstrap and approval email trigger on pinned Authentik. Require denial
+  of out-of-scope actions at the issuer and in the portal. Keep the bootstrap
+  credential separate. Agree how existing outstanding invitations migrate.
+- Collect the approved sender, SMTP relay settings, private credentials and
+  reviewer mailbox through operator configuration. Decide how to expose
+  failures and reissue mail without retaining a second user directory.
+- Decide whether to retain a CLI for automation later. The previous CLI scope
+  and AWS-specific discovery details are preserved below.
+
+## Suggested delivery order
+
+1. Prove restricted operator permissions, invitation consumption, verified
+   enrollment, targeted approval mail and isolated real SMTP capture against
+   the pinned Authentik release. Start with the hosted topology in Compose.
+2. Connect portal sign-in, Invite and the welcome page end to end. Add open
+   registration, pending review and user access actions. Preserve normal app
+   login and public identity URLs. No CLI-first milestone is needed.
+3. Exercise the approved hosted deployment path, migration, capacity and
+   rollback. Run the planned `bridge-admin-hosted-e2e` through browser,
+   Authentik, inbox, real server and SDK. Verify receipt with an approved
+   mailbox separately. Update user and operator guides with verified behavior.
+
+This sequence informs the future execution plan. The owner has requested the
+specification only. No external actions or invitation emails are authorized
+by this handoff.
+
+## Supporting facts and existing evidence
+
+- `bridge-elixir/deploy/aws-ec2-single-host/single-host.env.example` currently
+  exports `BRIDGE_STACK_NAME`, `AWS_REGION`, `ALLOW_AWS_DEPLOY` and
+  `BRIDGE_SINGLE_HOST_INSTANCE_TYPE`. The user's private copy is normally
+  `$HOME/.config/crystal-lattice/single-host-bridge.env`.
+- `bridge-elixir/deploy/aws-ec2-single-host/host.yaml` publishes
+  `AuthentikUrl` and `AdminApiTokenSecretArn` on the runtime stack
+  `${BRIDGE_STACK_NAME}-single-host`. The latter identifies a Secrets Manager
+  secret, not the token value.
+- The existing `deploy.sh admin-token` action retrieves that secret and
+  intentionally prints it. Ordinary CLI administration should retrieve the
+  value into memory without relying on the operator to run/re-export this
+  secret-revealing command.
+- `bridge-elixir/deploy/tests/authentik-accounts.py` already exercises public
+  user creation, password setting, invitation creation/enrollment, group
+  approval and real PKCE grants. It is a disposable test fixture, not a
+  production administration tool. Its synthetic-account group replacement
+  and manifest cleanup must not become arbitrary real-user behavior.
+- `packages/frontend-sdk/src/integration/__tests__/bridge.aws-auth.e2e.integration.test.ts`
+  and `bridge-elixir/deploy/tests/hosted_auth_aws.py` provide the real AWS,
+  Chromium, CLI and SDK boundary used by the current deployment acceptance.
+- The managed bridge policy requires an active account with `bridge-users`
+  membership. The invitation flow
+  `crystal-bridge-invitation-enrollment` creates that membership.
+  Ordinary bridge access does not confer Authentik administration privileges.
+- Current access tokens last ten minutes. Removing membership/deactivating
+  an account must retain the documented expiry-based revocation semantics;
+  immediate disconnection cannot be promised.
+
+- The successful Stage D owner enrollment invitation used an explicit 24-hour
+  expiry. The pinned API accepts an `expires` timestamp and a slug-style
+  `name`. Creation with a space-containing name or an `expiring` field was
+  rejected during Stage D preparation.
+
+### Verified Authentik constraints
+
+- Authentik 2026.8.5 `authentik/stages/invitation/api.py` supports
+  `POST /api/v3/stages/invitation/invitations/{uuid}/send_email/` with
+  `email_addresses`. It builds the link from the request scheme, host and
+  flow, queues email and returns 204. Use the public HTTPS identity origin.
+  Configure outbound mail on both services and test delivery with a private
+  mailbox or mail capture before real invites. No SMTP settings are passed
+  by the current base Compose file.
+- Its invitation stage deletes single-use invitations when the stage runs.
+  The current blueprint runs that stage before credential entry and asks for
+  an editable, unverified email. A safe design needs an intentional continue
+  step before consumption, recipient validation, and an interrupted-enrollment
+  recovery path. Exercise link preview, reuse, expiration, revocation, retries,
+  email delivery failure, approval and denial with a real issuer and bridge.
+- Authentik's [access requests](https://docs.goauthentik.io/add-secure-apps/access-requests/)
+  are an Enterprise preview for time-limited grants. For the community
+  deployment, pending group membership and explicit approval fit the existing
+  access policy. Keep the pending group independent from `bridge-users`.
+- Authentik documents the external-user landing error and the Brand's default
+  application setting. Prefer explicit completion redirects for each standalone
+  enrollment outcome. Do not send pending users into a protected application.
+- References include [invitations](https://docs.goauthentik.io/users-sources/user/invitations/),
+  [email API](https://api.goauthentik.io/reference/stages-invitation-invitations-send-email-create/),
+  [redirect stage](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/redirect/)
+  and [notification rules](https://docs.goauthentik.io/sys-mgmt/events/notifications).
+
+## Retained CLI proposal
+
+The original CLI outcomes below preserve earlier requirements and examples for
+review. They apply to the CLI alone. Its no-extra-container constraint has no
+bearing on the hosted portal. Decide the CLI entry point and any dedicated
+registration commands separately if this direction proceeds.
+
+- **CLI-001** — An operator can target the single-server AWS deployment
+  using the existing sourced settings and configured AWS identity. The CLI
+  discovers its Authentik address and retrieves its administration credential
+  privately, without requiring the operator to copy the API token into the
+  settings file.
+- **CLI-002** — The CLI supports listing regular users and their access
+  state, creating regular accounts, setting/resetting passwords, granting and
+  revoking bridge access, and activating/deactivating an account. Bridge
+  access and whole-account activation are distinct operations; membership
+  changes preserve unrelated groups.
+- **CLI-003** — The CLI supports listing invitations, creating an expiring
+  single-use invitation and returning its enrollment link, and withdrawing
+  an unused invitation. Invitation enrollment uses the existing managed flow
+  and its bridge-access grant.
+- **CLI-004** — The CLI uses Authentik's public HTTPS administration API
+  with normal certificate verification. API credentials and passwords stay
+  out of shell arguments, ordinary logs and public configuration. Enrollment
+  links are revealed only as intentional operator output.
+- **CLI-005** — Operators can use the CLI without opening the Authentik
+  administration UI or adding another server/container. Existing manual user
+  administration, deployment helpers, bridge login and policy enforcement
+  remain usable. This is an operator tool, not a new bridge relay endpoint or
+  an agent-visible administration action.
+
+### CLI connection details
+
+The CLI proposal uses the existing AWS deployment metadata.
+
+1. The operator sources the settings file. Read `BRIDGE_STACK_NAME` and
+   `AWS_REGION` from that environment. Use the normal AWS credential chain;
+   the operator may select an already configured named profile with
+   `AWS_PROFILE`. Adding a profile name to the file selects credentials,
+   not permissions.
+2. Call CloudFormation `DescribeStacks` for
+   `${BRIDGE_STACK_NAME}-single-host`. Read `AuthentikUrl` and
+   `AdminApiTokenSecretArn` from the returned outputs.
+3. Call Secrets Manager `GetSecretValue` for that exact ARN and obtain the
+   `SecretString` privately in the CLI process.
+4. Call Authentik directly at its public HTTPS API base, currently
+   `${AuthentikUrl}/api/v3/`, using `Authorization: Bearer <API token>`.
+   Construct paths relative to the configured Authentik base address, rather
+   than assuming that a future administrator portal URL is the API origin.
+5. Resolve user IDs, the `bridge-users` group ID and invitation flow ID through
+   the API, then invoke the requested administration operation.
+
+The CLI does not need to connect through the bridge proxy, register a local
+server, pair, SSH into EC2 or run SSM host commands. A normal user's bridge
+OIDC access token is not the administration credential.
+
+At the AWS boundary, the operator needs `cloudformation:DescribeStacks` for
+the target stack and `secretsmanager:GetSecretValue` for its administration
+secret. A customer-managed KMS key would additionally need the appropriate
+decrypt permission; the current template uses the default secret encryption.
+At the Authentik boundary, the token's principal needs the API permissions
+for the requested operations. `ALLOW_AWS_DEPLOY=1` is an infrastructure-helper
+gate, not an Authentik authorization grant.
+
+The existing AWS CLI can be invoked with structured argument arrays, or an
+AWS SDK can perform the lookups. Keep secret-bearing subprocess output out
+of exception/log dumps. An implementation should account for the existing
+deployment prerequisites before adding a new SDK dependency.
+
+Relevant API surfaces already used or applicable to the managed deployment:
+
+| Purpose | Public API surface |
+|---|---|
+| Find/create users | `/api/v3/core/users/` |
+| Set a user's password | `/api/v3/core/users/{id}/set_password/` |
+| Activate/deactivate an account | Update `is_active` on `/api/v3/core/users/{id}/` |
+| Resolve bridge group and change membership | `/api/v3/core/groups/` and its membership actions |
+| Resolve enrollment flow | `/api/v3/flows/instances/`, using the managed invitation slug |
+| List/create/withdraw invitations | `/api/v3/stages/invitation/invitations/` and the selected invitation resource |
+
+Confirm the membership-action and invitation schemas against the pinned
+Authentik version before implementation. Prefer targeted membership actions
+over replacing all of a user's groups.
+
+Passwords should be read with a hidden prompt or a deliberate protected input
+mechanism, rather than a `--password` value in shell history. Invitation
+creation can return a link for operator sharing. Authentik email delivery
+is part of the hosted portal regardless of the CLI decision.
+
+Illustrative usage only:
+
+```bash
+source "$HOME/.config/crystal-lattice/single-host-bridge.env"
+bridge-admin users list
+bridge-admin users create alice --grant-access
+bridge-admin users set-password alice
+bridge-admin access grant alice
+bridge-admin access revoke alice
+bridge-admin users deactivate alice
+bridge-admin invites create --expires 7d
+bridge-admin invites list
+bridge-admin invites revoke INVITATION_ID
+```
+
+Keep command parsing separate from reusable administration operations. If the
+CLI proceeds, verify actual AWS lookup, the restricted API and resulting
+bridge access in addition to the hosted browser acceptance.
