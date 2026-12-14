@@ -30,9 +30,13 @@ if ($sshCapability.State -ne "Installed") {
 }
 Start-Service sshd
 Set-Service -Name sshd -StartupType Automatic
+# Windows 11 scopes the rule the capability creates to the Private profile; a
+# VM network is usually classified Public, which would still block SSH.
 if (-not (Get-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -DisplayName "OpenSSH Server (sshd)" `
-        -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
+        -Enabled True -Profile Any -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
+} else {
+    Set-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -Profile Any
 }
 
 Write-Host "[2/4] Authorizing the SSH key for $($env:USERNAME)"
@@ -54,13 +58,18 @@ Write-Host "[3/4] Installing Python (winget)"
 # winget's progress bar repaints the whole window; on a VM that is slower
 # than the download itself.
 $ProgressPreference = "SilentlyContinue"
-winget install --id Python.Python.3.12 --exact --silent --accept-package-agreements --accept-source-agreements
+winget install --id Python.Python.3.12 --exact --silent --scope user `
+    --accept-package-agreements --accept-source-agreements --disable-interactivity
 $ProgressPreference = "Continue"
+# PowerShell does not stop on a native command's exit code: check it.
+if ($LASTEXITCODE -ne 0) { throw "winget failed to install Python (exit $LASTEXITCODE). See Settings > Apps > Installed apps." }
 # Make python visible to new SSH sessions (the installer edits the user PATH).
 $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-$pythonDirs = Get-ChildItem "$env:LOCALAPPDATA\Programs\Python" -Directory -ErrorAction SilentlyContinue |
-    ForEach-Object { $_.FullName; Join-Path $_.FullName "Scripts" }
+$pythonDirs = @(Get-ChildItem "$env:LOCALAPPDATA\Programs\Python" -Directory -ErrorAction SilentlyContinue) +
+    @(Get-ChildItem "$env:LOCALAPPDATA\Programs\Python" -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { Join-Path $_.FullName "Scripts" }) |
+    ForEach-Object { if ($_ -is [System.IO.DirectoryInfo]) { $_.FullName } else { $_ } }
 foreach ($dir in $pythonDirs) { if ($userPath -notlike "*$dir*") { $userPath = "$userPath;$dir" } }
 [Environment]::SetEnvironmentVariable("Path", $userPath, "User")
 
