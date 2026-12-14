@@ -152,7 +152,11 @@ def test_action_through_real_core_preserves_session_and_inspects_inputs():
     row = result["data"]["tools"][0]
     assert row["contributed"] == SCHEMA and row["effective"]["description"] == "Default"
     assert row["sources"]["parameter_descriptions.query"] == "tool_schema_overrides"
-    assert "Nested" in result["display"]["body"]
+    assert any(item["description"] == "Nested" for item in row["inputs"])
+    # The echo provider does not advertise any tools in its payload.
+    assert result["data"]["provider_tools"] == []
+    assert "unavailable_tools:" in result["display"]["body"]
+    assert "Nested" not in result["display"]["body"]
 
 
 def test_provider_options_are_not_exposed_in_inspection():
@@ -231,3 +235,49 @@ def test_qualified_edit_of_one_duplicate_preserves_the_other_in_conversion():
         "Original",
         "Second only",
     ]
+
+
+def test_display_uses_converted_schemas_and_only_public_provider_fields():
+    import yaml
+    from tool_schema_control.display import format_inspection
+
+    function = {
+        "type": "function",
+        "function": {"name": "Search", "parameters": PARAMS, "strict": True},
+    }
+    custom = {
+        "name": "Patch",
+        "type": "custom",
+        "format": {"type": "grammar", "definition": "start: 'é'\n  | 'x'"},
+    }
+    builtin = {"type": "web_search", "user_location": {"city": "PRIVATE"}}
+    text = "Line one\n# Literal Markdown\n```\n{{NAME}}"
+    config = {
+        "tool_schema_overrides": {
+            "Search": {"description": text},
+            "Absent": {"enabled": False},
+        }
+    }
+    _, data = prepare_payload(
+        config, {"tools": [function, custom, builtin]}, [D], [D], inspect=True
+    )
+    body = format_inspection(data)
+    assert "description: |" in body
+    assert "PRIVATE" not in body and "Original" not in body
+    report = yaml.safe_load(body)
+    assert report["inactive_settings"] == ["Absent"]
+    tools = {item["name"]: item for item in report["tools"]}
+    assert tools["Search"]["plugin"] == "provider_a"
+    assert tools["Search"]["format"] == ToolSchema(function).format_id
+    assert tools["Search"]["schema"] == data["provider_tools"][0]
+    assert tools["Search"]["schema"]["function"]["description"] == text
+    assert tools["Patch"]["schema"] == custom
+    assert tools["web_search"]["schema"] == {"type": "web_search"}
+    assert "plugin" not in tools["web_search"]
+    _, disabled = prepare_payload(
+        {"disable_all_tools": True}, {}, [D], [], inspect=True
+    )
+    assert yaml.safe_load(format_inspection(disabled)) == {
+        "tools": [],
+        "unavailable_tools": [{"name": "Search", "plugin": "provider_a"}],
+    }

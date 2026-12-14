@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from agent_core.types import FeaturePlugin, Session, ToolDescriptor
+from .display import format_inspection
 from .policy import prepare, prepare_payload
 
 
@@ -119,19 +119,6 @@ class ToolSchemaControl(FeaturePlugin):
             prepare=True,
         )
         data = prepared["tool_schema_inspection"]
-        lines = []
-        for row in data["tools"]:
-            label = "advertised" if row["advertised"] else "unavailable"
-            lines.append(
-                f"{row['tool_name']} ({label})\n"
-                + json.dumps(
-                    row.get("provider_schema") or row["effective"],
-                    indent=2,
-                    ensure_ascii=False,
-                )
-            )
-        if data["inactive"]:
-            lines.append("Inactive settings: " + ", ".join(data["inactive"]))
         return {
             "status": "ok",
             "data": data,
@@ -139,7 +126,7 @@ class ToolSchemaControl(FeaturePlugin):
                 "display_id": "tool-schemas",
                 "title": "Tool schemas",
                 "format": "text",
-                "body": "\n\n".join(lines) or "No tools available.",
+                "body": format_inspection(data),
                 "presentation": "modal",
                 "variant": "info",
                 "dismissible": True,

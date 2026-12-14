@@ -1544,7 +1544,7 @@ request.
 - [x] **F1.** Separate Claude system and tool mixins with defaults beside
   their variants. Configure only fields that vary by model and retain the
   existing Anthropic settings and all five agent profiles.
-- [ ] **F2.** Show the selected session's effective schemas as readable YAML-style
+- [x] **F2.** Show the selected session's effective schemas as readable YAML-style
   text through the existing read-only action on mobile and desktop.
 - [ ] **F3.** Expose that same inspection through `tools --session ID` with
   text and JSON output, and `/tools` in the terminal, including a new unsaved
@@ -1567,3 +1567,18 @@ provider rules and staged bundle, nine instruction asset checks, and both
 SDK integrations against local recording endpoints. A model change selected
 the expected Bash text while Read retained its contributed schema and no
 policy attribution. The personal configuration remains unchanged.
+
+### Follow-up stage 2 — Inspect effective schemas
+
+Stage 1 landed in `5801fa7af`. The `inspect_tools` session action now uses
+PyYAML's safe dumper with literal multiline text and no cross-tool aliases.
+Each advertised tool has a nested `schema` to keep provider definitions
+separate from name, plugin and format metadata. Only compact unavailable and
+inactive lists accompany the schemas. The structured response stays intact.
+
+F2 passed 12 plugin tests and the local HTTP SDK integration. The latter
+discovers the action through the shared mobile and desktop action selector,
+checks both host display policies, and compares the provider view to recorded
+requests. This exercises the shared frontend contract, without native visual
+testing. Focused Python and TypeScript checks passed. The full SDK type check
+reports errors in unrelated files including `restBackend.idempotency.test.ts`.

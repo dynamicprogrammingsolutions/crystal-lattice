@@ -41,6 +41,14 @@ Run **Inspect tools** in the session actions or call `inspect_tools` on
 `data.tools`, `data.provider_tools` and `data.inactive` fields. The provider
 view uses request preparation without sending an inference request.
 
+The mobile and desktop action opens a text display. Each entry under `tools`
+shows its name, contributing plugin when known, provider format and `schema`.
+The YAML display preserves multiline descriptions and nested constraints.
+`unavailable_tools` lists names and owners separately. `inactive_settings`
+identifies configured entries with no matching tool. An empty `tools: []`
+means the prepared request advertises no tools. The provider view omits
+private options.
+
 Keep permanent model-specific settings in `tool_schema_defaults`. In trusted
 configuration, a description can use a runtime template. Session and request
 overrides are data. Updating `tool_schema_overrides` replaces the whole map.

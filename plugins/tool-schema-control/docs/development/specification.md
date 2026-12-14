@@ -185,6 +185,12 @@ For each available or policy-gated tool, report:
 - final advertised availability and policy diagnostics;
 - a clearly labeled provider-converted view when available.
 
+The text modal renders YAML from the filtered provider schemas. Each
+advertised entry contains its semantic name, optional plugin, provider
+format and nested schema. Separate compact lists identify unavailable tools
+and inactive settings. Full attribution and contributed definitions remain in
+the structured result. The display never serializes the underlying request.
+
 Unknown/opaque formats remain inspectable with honest read-only limitations.
 Invalid policy must be shown as invalid, not as a fabricated successful wire
 preview. Do not expose complete configuration, credentials, or internal state

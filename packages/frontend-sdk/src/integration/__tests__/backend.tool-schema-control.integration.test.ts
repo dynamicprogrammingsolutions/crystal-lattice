@@ -1,18 +1,43 @@
 import { expect, it } from 'vitest';
 import { SessionSettingsController } from '../../sessionSettings/sessionSettingsController';
+import { mergeSessionScopedActionElements } from '../../plugins/actionSources';
+import { normalizeActionDisplayForSurface } from '../../plugins/actionDisplayPolicy';
+import type { ActionUiElement } from '../../types/plugins';
 import { withClaudeBackend } from '../claudeBackend';
 
 it('inspects the actual native and converted tools without saving or making an inference request', async () => {
   await withClaudeBackend(async ({ backend, id, agent, requests, send }) => {
     const model = (name: string) => agent === 'native' ? `claude-${name}-5-5` : `anthropic/claude-${name}-5.5`;
+    const actions = mergeSessionScopedActionElements({
+      applicationActions: (await backend.getSessionApplicationUiSchema(id)).filter(
+        (el): el is ActionUiElement => el.ui_type === 'session_action',
+      ),
+      uiSchemaElements: await backend.getSessionUiSchema(id),
+      uiType: 'session_action',
+    });
+    const action = actions.find(el => el.id === 'inspect_tools');
+    if (!action) throw new Error('Missing Inspect tools session action');
+    expect(action).toMatchObject({ plugin: 'tool_schema_control', action_owner: 'feature' });
     const inspect = async () => {
       const before = await backend.getSessionSummary(id);
       const history = (await backend.listMessages(id)).messages;
       const count = requests.length;
       const reply = await backend.executeSessionAction({
-        sessionId: id, pluginId: 'tool_schema_control', actionId: 'inspect_tools', inputs: {},
+        sessionId: id, pluginId: action.plugin, actionId: action.action_id, actionOwner: action.action_owner, inputs: {},
       });
       if (reply.status !== 'ok') throw new Error(JSON.stringify(reply));
+      for (const host of ['mobile', 'desktop'] as const) {
+        const display = normalizeActionDisplayForSurface({ display: reply.result.display, host, surface: 'session_action' });
+        expect(display).toMatchObject({ presentation: 'modal', format: 'text', title: 'Tool schemas' });
+        expect(display?.body).toMatch(/^tools:/);
+        if (reply.result.data.provider_tools.length) {
+          expect(display?.body).toContain('name: Bash');
+          expect(display?.body).toContain('description: |');
+          expect(display?.body).toContain(agent === 'native' ? 'input_schema:' : 'parameters:');
+        } else {
+          expect(display?.body).toContain('tools: []');
+        }
+      }
       expect(requests.length).toBe(count);
       expect((await backend.getSessionSummary(id)).modified).toBe(before.modified);
       expect((await backend.listMessages(id)).messages).toEqual(history);
