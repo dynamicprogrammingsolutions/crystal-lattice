@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """Terminal rendering integration test with Ollama tools and timestamp footer.
 
 This test mirrors the core application-layer Ollama tools integration but
@@ -17,19 +15,20 @@ The test is marked `@pytest.mark.ollama` and skips gracefully when the
 prerequisites are not met.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import shutil
 import subprocess
-import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
+from agent_terminal_app.event_rendering import TerminalRenderContext
+from agent_terminal_app.terminal_app import TerminalApplication
 
-
-# Reduce noisy structlog output during tests unless explicitly overridden.
-os.environ.setdefault("LOG_LEVEL", "WARNING")
 pytestmark = pytest.mark.integration
 
 
@@ -129,59 +128,6 @@ def _assert_events_within_single_message_budget(
     assert not failures, "\n".join(failures[:10])
 
 
-ROOT = Path(__file__).resolve().parents[3]
-REPO_TMP_DIR = ROOT / "tmp"
-REPO_TMP_DIR.mkdir(parents=True, exist_ok=True)
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-
-# Fallback imports using explicit file paths so that the test
-# can run even when the application and core packages are not
-# installed in the runtime environment.
-import importlib.util
-
-# AgentApplication
-_app_path = Path(CORE_PY) / "agent_app" / "application_future.py"
-_app_spec = importlib.util.spec_from_file_location(
-    "agent_app.application_future", str(_app_path)
-)
-if _app_spec is None or _app_spec.loader is None:  # pragma: no cover - defensive
-    raise ImportError("cannot load AgentApplication module")
-_app_mod = importlib.util.module_from_spec(_app_spec)
-_app_spec.loader.exec_module(_app_mod)
-AgentApplication = getattr(_app_mod, "AgentApplication")
-
-# TerminalApplication
-_term_app_path = Path(APP_PY) / "agent_terminal_app" / "terminal_app.py"
-_term_app_spec = importlib.util.spec_from_file_location(
-    "agent_terminal_app.terminal_app", str(_term_app_path)
-)
-if (
-    _term_app_spec is None or _term_app_spec.loader is None
-):  # pragma: no cover - defensive
-    raise ImportError("cannot load TerminalApplication module")
-_term_app_mod = importlib.util.module_from_spec(_term_app_spec)
-_term_app_spec.loader.exec_module(_term_app_mod)
-TerminalApplication = getattr(_term_app_mod, "TerminalApplication")
-
-# TerminalRenderContext
-_event_render_path = Path(APP_PY) / "agent_terminal_app" / "event_rendering.py"
-_event_spec = importlib.util.spec_from_file_location(
-    "agent_terminal_app.event_rendering", str(_event_render_path)
-)
-if _event_spec is None or _event_spec.loader is None:  # pragma: no cover - defensive
-    raise ImportError("cannot load event_rendering module")
-_event_mod = importlib.util.module_from_spec(_event_spec)
-_event_spec.loader.exec_module(_event_mod)
-TerminalRenderContext = getattr(_event_mod, "TerminalRenderContext")
-
-
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
 OPENAI_BASE_URL = f"{OLLAMA_HOST}/v1"
 MODEL_TOOLS = os.getenv("OLLAMA_MODEL_QWEN3", "qwen3:0.6b")
@@ -254,9 +200,27 @@ def _make_terminal_app_config(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture
+def terminal_app(
+    tmp_path: Path, ensure_model: None, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TerminalApplication]:
+    if "LOG_LEVEL" not in os.environ:
+        monkeypatch.setenv("LOG_LEVEL", "WARNING")
+    # Keep tool paths under the usual allowed root (the working directory).
+    monkeypatch.chdir(tmp_path)
+    app = TerminalApplication(
+        config_path=_make_terminal_app_config(tmp_path),
+        session_root=tmp_path / "sessions",
+    )
+    try:
+        yield app
+    finally:
+        app.close()
+
+
 @pytest.mark.ollama
 def test_terminal_rendering_with_ollama_tools_and_timestamp(
-    tmp_path: Path, ensure_model: None
+    tmp_path: Path, terminal_app: TerminalApplication
 ) -> None:
     """End-to-end smoke test for TerminalRenderContext with Ollama tools.
 
@@ -268,46 +232,21 @@ def test_terminal_rendering_with_ollama_tools_and_timestamp(
       footer helpers (either directly or via the message_footer UI schema).
     """
 
-    config_path = _make_terminal_app_config(tmp_path)
-    session_root = tmp_path / "sessions"
+    term_app = terminal_app
+    file_path = tmp_path / "input.txt"
+    file_path.write_text("hello from tools via terminal test", encoding="utf-8")
 
-    app = AgentApplication(str(config_path), str(session_root))
-    term_app = TerminalApplication(
-        config_path=str(config_path), session_root=str(session_root), agent_app=app
+    # Start a session and append a user message that should trigger tools.
+    session = term_app.start_new_session(agent_id="default")
+    term_app.append_user_message(
+        f"Use read_file to read the contents of this file and summarise it: {file_path}",
+        metadata=None,
     )
 
-    # Create a temporary file to exercise FileReaderTool via tools extension.
-    # Use a repository-local temporary directory (under ROOT / "tmp") so that
-    # paths remain within the default allowed_paths configuration (["."]).
-    import tempfile
-
-    file_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w+", delete=False, dir=str(REPO_TMP_DIR)
-        ) as tf:
-            tf.write("hello from tools via terminal test")
-            tf.flush()
-            file_path = tf.name
-
-        # Start a session and append a user message that should trigger tools.
-        session = term_app.start_new_session(agent_id="default")
-        term_app.append_user_message(
-            f"Use read_file to read the contents of this file and summarise it: {file_path}",
-            metadata=None,
-        )
-
-        # Run a streaming request; this will publish events into the shared event store.
-        final_session, final_messages, request_id = term_app.send_request(stream=True)
-        assert final_session is not None
-        assert request_id is not None
-
-    finally:
-        if file_path is not None:
-            try:
-                os.unlink(file_path)
-            except Exception:
-                pass
+    # Run a streaming request; this will publish events into the shared event store.
+    final_session, final_messages, request_id = term_app.send_request(stream=True)
+    assert final_session is not None
+    assert request_id is not None
 
     # Collect all events for this session.
     events = term_app.list_events(session_id=session.session_id, limit=1000)
@@ -370,7 +309,7 @@ def test_terminal_rendering_with_ollama_tools_and_timestamp(
 
 @pytest.mark.ollama
 def test_events_are_lean_in_tool_loop_session(
-    tmp_path: Path, ensure_model: None
+    tmp_path: Path, terminal_app: TerminalApplication
 ) -> None:
     """Guard against embedding full sessions in published events.
 
@@ -380,75 +319,41 @@ def test_events_are_lean_in_tool_loop_session(
     session history is large.
     """
 
-    config_path = _make_terminal_app_config(tmp_path)
-    session_root = tmp_path / "sessions"
+    term_app = terminal_app
+    file_a = tmp_path / "input.txt"
+    file_out = tmp_path / "output.txt"
+    file_a.write_text("file A\n" + "A" * 4096, encoding="utf-8")
+    file_out.write_text("placeholder", encoding="utf-8")
 
-    app = AgentApplication(str(config_path), str(session_root))
-    term_app = TerminalApplication(
-        config_path=str(config_path),
-        session_root=str(session_root),
-        agent_app=app,
+    session = term_app.start_new_session(agent_id="default")
+
+    system_message = (
+        "You are a helpful assistant. When asked about file operations, ALWAYS use the tools. "
+        "Do not answer without using the tools first."
+    )
+    term_app.add_message(
+        session.session_id,
+        role="system",
+        content=system_message,
+        metadata=None,
     )
 
-    import tempfile
+    term_app.append_user_message(
+        "Follow these steps exactly:\n"
+        f"1) Use read_file to read this file: {file_a}\n"
+        f"2) Use write_file to write 'ok' into this file: {file_out}\n"
+        "3) Reply with the exact contents of file (1) only.",
+        metadata=None,
+    )
 
-    file_a = None
-    file_out = None
-    try:
-        big_payload = "A" * 4096
+    _final_session, _final_messages, request_id = term_app.send_request(stream=True)
+    assert request_id is not None
 
-        with tempfile.NamedTemporaryFile(
-            "w+", delete=False, dir=str(REPO_TMP_DIR)
-        ) as tf_a:
-            tf_a.write("file A\n" + big_payload)
-            tf_a.flush()
-            file_a = tf_a.name
-
-        with tempfile.NamedTemporaryFile(
-            "w+", delete=False, dir=str(REPO_TMP_DIR)
-        ) as tf_out:
-            tf_out.write("placeholder")
-            tf_out.flush()
-            file_out = tf_out.name
-
-        session = term_app.start_new_session(agent_id="default")
-
-        system_message = (
-            "You are a helpful assistant. When asked about file operations, ALWAYS use the tools. "
-            "Do not answer without using the tools first."
-        )
-        term_app.add_message(
-            session.session_id,
-            role="system",
-            content=system_message,
-            metadata=None,
-        )
-
-        term_app.append_user_message(
-            "Follow these steps exactly:\n"
-            f"1) Use read_file to read this file: {file_a}\n"
-            f"2) Use write_file to write 'ok' into this file: {file_out}\n"
-            "3) Reply with the exact contents of file (1) only.",
-            metadata=None,
-        )
-
-        _final_session, _final_messages, request_id = term_app.send_request(stream=True)
-        assert request_id is not None
-
-        # Append one more message so we exercise post-tool-loop event publishing.
-        term_app.append_user_message("thanks", metadata=None)
-
-    finally:
-        for path in (file_a, file_out):
-            if path is None:
-                continue
-            try:
-                os.unlink(path)
-            except Exception:
-                pass
+    # Append one more message so we exercise post-tool-loop event publishing.
+    term_app.append_user_message("thanks", metadata=None)
 
     events = term_app.list_events(session_id=session.session_id, limit=20000)
     assert any(ev.get("type") == "tool_results" for ev in events)
     assert any(ev.get("type") == "final" for ev in events)
 
-    _assert_events_within_single_message_budget(events=events, app=app)
+    _assert_events_within_single_message_budget(events=events, app=term_app.agent_app)

@@ -1,17 +1,27 @@
+from itertools import product
 from pathlib import Path
 
+import pytest
 from agent_app.config import (
     build_agent_config,
     load_resolved_config,
     resolve_request_config,
 )
-from feature_system_message.system_message_feature import SystemMessageFeature
+from fixtures.plugin_sources import (
+    claude_bash_plugin as claude_bash_plugin,
+)
+from fixtures.plugin_sources import (
+    system_message_plugin as system_message_plugin,
+)
 
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@pytest.mark.usefixtures("system_message_plugin")
 def test_shipped_profiles_recompute_without_losing_provider_rules() -> None:
+    from feature_system_message.system_message_feature import SystemMessageFeature
+
     config_path = (
         ROOT / "application/python/agent_terminal_app/default_config/config.json"
     )
@@ -48,9 +58,10 @@ def test_shipped_profiles_recompute_without_losing_provider_rules() -> None:
         assert "bash_cmd_guidance" not in effective
 
 
+@pytest.mark.usefixtures("system_message_plugin", "claude_bash_plugin")
 def test_model_and_independent_overrides_match_runtime_and_saved_templates() -> None:
     from claude_tools import ClaudeBashTool
-    from itertools import product
+    from feature_system_message.system_message_feature import SystemMessageFeature
 
     path = ROOT / "application/python/agent_terminal_app/default_config/config.json"
     resolved, errors, _ = load_resolved_config(path, env={})

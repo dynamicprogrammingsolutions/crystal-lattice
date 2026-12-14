@@ -130,6 +130,7 @@
     "build:cli:archive": "python scripts/repo_run.py python application/python/scripts/build_runtime_archive.py",
     "build:cli:optimized": "python scripts/repo_run.py python application/python/scripts/build_optimized_archive.py",
     "deploy:bridge": "bash bridge-elixir/deploy/remote-docker/deploy.sh --local-config",
+    "deploy:authentik": "bash bridge-elixir/deploy/remote-docker/deploy.sh --local-config --authentik",
     "deploy:cloud": "bash .crystal/deploy-cloud-orchestrator-ireland.sh",
     "ssh:ireland": "ssh irelandsrv@ireland-s1.dynamicprogrammingsolutions.com",
     "release:cli": "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh --profile prod --push-tag --watch",

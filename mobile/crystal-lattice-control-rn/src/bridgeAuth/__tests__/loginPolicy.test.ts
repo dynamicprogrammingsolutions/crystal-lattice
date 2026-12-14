@@ -49,7 +49,9 @@ test('first sign-in, explicit logout and canceled retry use the discovered fresh
   const s = setup(); const manager = s.create();
   await manager.loginProfile(profile);
   expect(s.entry().pathname).toBe('/if/flow/crystal-bridge-authentication/');
-  expect(s.entry().searchParams.get('next')).toMatch(/^\/application\/o\/authorize\/\?/);
+  const next = new URL(s.entry().searchParams.get('next')!, s.entry().origin);
+  expect(next.pathname).toBe('/application/o/authorize/');
+  expect(next.searchParams.has('prompt')).toBe(false);
   await manager.logoutProfile(profile);
   s.browser.mockRejectedValueOnce(new Error('bridge_auth_login_canceled'));
   await expect(manager.loginProfile(profile)).rejects.toThrow('canceled');
@@ -63,7 +65,7 @@ test('grant loss and app restart preserve sign-in history for SSO recovery', asy
   expect(s.grants.size).toBe(0); expect(s.histories.size).toBe(1);
   await s.create().loginProfile(profile);
   expect(s.entry().pathname).toBe('/application/o/authorize/');
-  expect(s.entry().searchParams.get('prompt')).toBe('consent');
+  expect(s.entry().searchParams.has('prompt')).toBe(false);
 });
 
 test('a provider-authorized account is saved without an app confirmation dialog', async () => {
@@ -71,7 +73,7 @@ test('a provider-authorized account is saved without an app confirmation dialog'
   s.expire(); await manager.getProfileAccessToken(profile); s.setUser('Bob');
   await manager.loginProfile(profile);
   expect([...s.grants.values()][0].subject).toBe('Bob');
-  expect(s.entry().searchParams.get('prompt')).toBe('consent');
+  expect(s.entry().searchParams.has('prompt')).toBe(false);
 });
 
 test('canceling the browser leaves the previous account intact', async () => {

@@ -36,3 +36,20 @@ entries:
       enrollment_flow: !Find [authentik_flows.flow, [slug, default-source-enrollment]]
       promoted: true
       enabled: true
+
+  # Both source flows preserve the original authorization URL in context.redirect.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_policies.policybindingmodel, [flowstagebinding__target__slug, default-source-authentication], [flowstagebinding__stage__name, default-source-authentication-login]]
+      policy: !Find [authentik_policies_expression.expressionpolicy, [name, Crystal Lattice fresh sign-in]]
+      order: 10
+    attrs:
+      failure_result: true
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_policies.policybindingmodel, [flowstagebinding__target__slug, default-source-enrollment], [flowstagebinding__stage__name, default-source-enrollment-login]]
+      policy: !Find [authentik_policies_expression.expressionpolicy, [name, Crystal Lattice fresh sign-in]]
+      order: 10
+    attrs:
+      failure_result: true

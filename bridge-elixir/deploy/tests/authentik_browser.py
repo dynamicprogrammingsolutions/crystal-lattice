@@ -73,20 +73,28 @@ def sign_in(page, username, password):
     password_stage.locator("button[type=submit]:visible").click()
 
 
-def consent_name(page):
+def consent_name(page, *, device=False):
     """Require the real account confirmation, never an already-issued callback."""
     stage = page.locator("ak-stage-consent")
     stage.wait_for(state="visible")
     heading = stage.locator('[data-test-id="stage-heading"]')
     heading.wait_for(state="visible")
-    match = re.fullmatch(r"Sign in as (.+)\?", heading.inner_text().strip())
+    if (
+        stage.locator("#permissions, [data-permission-code]").count()
+        or stage.get_by_text(
+            re.compile(r"application requires .*permissions", re.I)
+        ).count()
+    ):
+        raise RuntimeError("The first-party sign-in showed a permissions list")
+    prefix = "Authorize this device as" if device else "Continue as"
+    match = re.fullmatch(prefix + r" (.+)\?", heading.inner_text().strip())
     if not match:
         raise RuntimeError("The provider did not identify the account being confirmed")
     return match[1]
 
 
-def approve_consent(page):
-    name = consent_name(page)
+def approve_consent(page, *, device=False):
+    name = consent_name(page, device=device)
     page.locator('ak-stage-consent button[name="continue"]').click()
     return name
 
@@ -166,7 +174,6 @@ def grant(base, client, username, password, *, denied=False):
                     )
                 ).first.wait_for()
                 return None
-            approve_consent(page)
             page.wait_for_url(redirect + "?**")
             query = parse_qs(urlsplit(page.url).query)
             if query.get("state") != [state] or len(query.get("code", [])) != 1:
@@ -213,7 +220,7 @@ def approve_device(base, verification, code, username, password):
                     "The provider requested a code but did not prefill it"
                 )
             page.locator("button[type=submit]:visible").click()
-        approve_consent(page)
+        approve_consent(page, device=True)
         finished.wait_for()
 
 

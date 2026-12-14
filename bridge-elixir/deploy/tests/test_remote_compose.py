@@ -14,6 +14,7 @@ import pytest
 
 
 DEPLOY = Path(__file__).parents[1] / "remote-docker"
+MANAGED = ("crystal-lattice-login.yaml", "crystal-bridge.yaml")
 
 
 def executable(path, text):
@@ -28,15 +29,26 @@ def deployment(tmp_path):
     scripts.mkdir(parents=True)
     for name in ("deploy.sh", "sync-compose.sh"):
         shutil.copyfile(DEPLOY / name, scripts / name)
-    npm_script = json.loads((DEPLOY.parents[2] / "package.json").read_text())["scripts"]["deploy:bridge"]
-    (repo / "package.json").write_text(json.dumps({"scripts": {"deploy:bridge": npm_script}}))
+    scripts_map = json.loads((DEPLOY.parents[2] / "package.json").read_text())["scripts"]
+    (repo / "package.json").write_text(json.dumps({"scripts": scripts_map}))
+    blueprints = repo / "bridge-elixir/deploy/authentik/blueprints"
+    blueprints.mkdir(parents=True)
+    for name in MANAGED:
+        (blueprints / name).write_text("previous " + name)
     (repo / "bridge-elixir/compose.yml").write_text("services: {}\n")
     (repo / "bridge-elixir/source.txt").write_text("committed")
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "add", "bridge-elixir/compose.yml", "bridge-elixir/source.txt"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "bridge-elixir"], check=True)
     subprocess.run(
         ["git", "-C", str(repo), "-c", "user.name=Fixture", "-c",
          "user.email=fixture@example.invalid", "commit", "-qm", "Fixture"],
+        check=True,
+    )
+    for name in MANAGED:
+        (blueprints / name).write_text(f"committed {name}\n")
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=Fixture", "-c",
+         "user.email=fixture@example.invalid", "commit", "-qam", "Updated login"],
         check=True,
     )
     (repo / "bridge-elixir/.env").write_text("LOCAL_SECRET=never-upload")
@@ -51,6 +63,7 @@ def deployment(tmp_path):
     binaries.mkdir()
     executable(binaries / "ssh", """
 import os,subprocess,sys
+assert sys.argv[-2] == 'fixture'
 raise SystemExit(subprocess.run(['bash','-c',sys.argv[-1]],env=os.environ).returncode)
 """)
     executable(binaries / "rsync", f"""
@@ -67,10 +80,21 @@ print(Path(sys.argv[-1]).resolve())
     executable(binaries / "docker", """
 import json,os,sys
 with open(os.environ['COMMAND_LOG'],'a') as f: f.write(json.dumps(sys.argv[1:])+'\\n')
+if 'sha512sum' in sys.argv and os.environ.get('WRONG_MOUNT'): raise SystemExit(1)
+if 'exec' in sys.argv and 'ak' in sys.argv:
+    if os.environ.get('FAIL_APPLY'): raise SystemExit(1)
+    print('AUTHENTIK_BLUEPRINTS_APPLIED')
 raise SystemExit(1 if os.environ.get('FAIL_BUILD') and 'build' in sys.argv else 0)
 """)
     executable(binaries / "curl", """
-print('{"protocol_version":1}')
+import json,os,sys
+issuer = 'https://auth.example.invalid/application/o/crystal-bridge/'
+if sys.argv[-1].endswith('/bridge/v1/authentication'):
+    print(json.dumps({'authentication':{'mode':'oidc','issuer':issuer}}))
+elif sys.argv[-1].endswith('/.well-known/openid-configuration'):
+    print(json.dumps({'issuer':'wrong' if os.environ.get('WRONG_ISSUER') else issuer}))
+else:
+    print('{"protocol_version":1}')
 """)
     env = {
         **os.environ,
@@ -87,8 +111,8 @@ print('{"protocol_version":1}')
     for name in ("BRIDGE_COMPOSE_OVERRIDE", "SSH_OPTS", "RSYNC_OPTS"):
         env.pop(name, None)
 
-    def run(args=(), *, npm=False, **overrides):
-        prefix = ["npm", "run", "deploy:bridge", "--"] if npm else ["bash", str(scripts / "deploy.sh")]
+    def run(args=(), *, npm=False, target="bridge", **overrides):
+        prefix = ["npm", "run", f"deploy:{target}", "--"] if npm else ["bash", str(scripts / "deploy.sh")]
         return subprocess.run(
             [*prefix, *args], cwd=repo,
             env={**env, **overrides}, capture_output=True, text=True,
@@ -176,6 +200,8 @@ def test_npm_loads_checkout_configuration(deployment):
 
     assert result.returncode == 0, result.stderr
     assert (remote / "source/source.txt").read_text() == "committed"
+    for name in MANAGED:
+        assert (remote / "source/deploy/authentik/blueprints" / name).read_text() == f"committed {name}\n"
     assert not (remote / "source/.crystal").exists()
 
 
@@ -200,3 +226,130 @@ def test_npm_does_not_inherit_target_when_checkout_config_has_no_target(deployme
     assert result.returncode == 2
     assert "Set BRIDGE_REMOTE in .crystal/bridge-deploy.env" in result.stderr
     assert not (remote / "source").exists()
+
+
+@pytest.fixture
+def prepared(deployment):
+    run, env, remote = deployment
+    checkout = Path(env["CHECKOUT"])
+    settings = checkout / ".crystal/bridge-deploy.env"
+    settings.parent.mkdir()
+    override = remote / "site settings.yml"
+    override.write_text("services: {}\n")
+    keys = (
+        "BRIDGE_REMOTE",
+        "BRIDGE_REMOTE_DIR",
+        "BRIDGE_COMPOSE_PROJECT",
+        "BRIDGE_REMOTE_ENV_FILE",
+        "BRIDGE_PUBLIC_URL",
+        "BRIDGE_COMPOSE_FILE",
+    )
+    settings.write_text(
+        "".join(f"{key}={shlex.quote(env[key])}\n" for key in keys)
+        + f"BRIDGE_COMPOSE_OVERRIDE={shlex.quote(str(override))}\n"
+    )
+    live = remote / "source/deploy/authentik/blueprints"
+    live.mkdir(parents=True)
+    (remote / "source/.bridge-sync-source").write_text("fixture\n")
+    (remote / "source/compose.yml").write_text("services: {}\n")
+    for name in MANAGED:
+        (live / name).write_text("previous " + name)
+    (live / "social-sources.yaml").write_text("operator-managed")
+    return run, env, remote, live
+
+
+def test_bridge_sync_preserves_watched_blueprints(prepared):
+    run, _, _, live = prepared
+    result = run(npm=True)
+    assert result.returncode == 0, result.stderr
+    for name in MANAGED:
+        assert (live / name).read_text() == "previous " + name
+    assert (live / "social-sources.yaml").read_text() == "operator-managed"
+
+
+def test_authentik_update_backs_up_only_managed_files_and_checks_application(prepared):
+    run, env, remote, live = prepared
+    (remote / "source/unrelated").write_text("stay")
+    for _ in range(2):
+        result = run(npm=True, target="authentik", BRIDGE_REMOTE="wrong-host")
+        assert result.returncode == 0, result.stderr
+        assert "preserve-this-private-value" not in result.stdout + result.stderr
+    [backup] = remote.glob("authentik-blueprints.*")
+    assert set(p.name for p in backup.iterdir()) == set(MANAGED)
+    for name in MANAGED:
+        assert (backup / name).read_text() == "previous " + name
+        assert (live / name).read_text() == f"committed {name}\n"
+    assert (live / "social-sources.yaml").read_text() == "operator-managed"
+    assert (remote / "source/unrelated").read_text() == "stay"
+    assert (
+        remote / "runtime.env"
+    ).read_text() == "PG_PASS=preserve-this-private-value\n"
+    commands = [
+        json.loads(line) for line in Path(env["COMMAND_LOG"]).read_text().splitlines()
+    ]
+    assert sum("ak" in command for command in commands) == 2
+    assert all(str(remote / "site settings.yml") in cmd for cmd in commands)
+    assert all(not {"build", "up", "down", "restart"} & set(cmd) for cmd in commands)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "missing",
+        "other-project",
+        "symlink",
+        "dirty",
+        "legacy",
+        "unknown-option",
+        "wrong-mount",
+        "local-edit",
+        "unowned",
+    ],
+)
+def test_authentik_refuses_unprepared_or_unsafe_updates(prepared, kind):
+    run, env, remote, live = prepared
+    checkout = Path(env["CHECKOUT"])
+    settings = checkout / ".crystal/bridge-deploy.env"
+    if kind == "missing":
+        settings.unlink()
+    if kind == "unowned":
+        (remote / "source/.bridge-sync-source").unlink()
+    if kind == "other-project":
+        (remote / "source/.bridge-sync-source").write_text("other")
+    if kind == "local-edit":
+        (live / MANAGED[1]).write_text("operator change")
+    if kind == "symlink":
+        (live / MANAGED[1]).unlink()
+        (live / MANAGED[1]).symlink_to(remote / "runtime.env")
+    if kind == "dirty":
+        (
+            checkout / "bridge-elixir/deploy/authentik/blueprints" / MANAGED[0]
+        ).write_text("pending change")
+    if kind == "legacy":
+        settings.write_text("BRIDGE_REMOTE=fixture\n")
+    args = ["--unknown"] if kind == "unknown-option" else []
+    result = run(
+        args=args,
+        npm=True,
+        target="authentik",
+        WRONG_MOUNT="1" if kind == "wrong-mount" else "",
+    )
+    assert result.returncode != 0
+    if kind == "local-edit":
+        assert "Unrecognized remote" in result.stderr
+        assert (live / MANAGED[1]).read_text() == "operator change"
+    assert (live / MANAGED[0]).read_text() == "previous " + MANAGED[0]
+    assert (
+        remote / "runtime.env"
+    ).read_text() == "PG_PASS=preserve-this-private-value\n"
+    assert not list(remote.glob("authentik-blueprints.*"))
+
+
+@pytest.mark.parametrize("failure", ["FAIL_APPLY", "WRONG_ISSUER"])
+def test_authentik_verification_failure_cannot_report_success(prepared, failure):
+    run, _, remote, _ = prepared
+    result = run(npm=True, target="authentik", **{failure: "1"})
+    assert result.returncode != 0
+    assert "Authentik blueprints verified" not in result.stdout
+    [backup] = remote.glob("authentik-blueprints.*")
+    assert (backup / MANAGED[0]).read_text() == "previous " + MANAGED[0]

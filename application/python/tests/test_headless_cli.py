@@ -329,6 +329,7 @@ def _env(home: Path) -> dict[str, str]:
                 str(ROOT / "core" / "python"),
                 str(ROOT / "application" / "python"),
                 str(ROOT / "application" / "python" / "tests" / "fixtures"),
+                str(ROOT),
             ]
         ),
         "PYTHONUNBUFFERED": "1",

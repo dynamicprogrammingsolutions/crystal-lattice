@@ -1,18 +1,22 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-
 from agent_terminal_app import AgentRunInspection, open_runtime
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
+
 from application.python.tests.fixtures.headless_runtime_plugins import (
     write_instruction_config,
 )
+
+
+pytestmark = pytest.mark.usefixtures("isolated_plugin_installs")
 
 
 @pytest.mark.parametrize("as_instructions", [False, True])

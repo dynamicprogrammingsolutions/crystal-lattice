@@ -71,7 +71,7 @@ class InstructionEchoProvider(EchoOpenAILikeProvider):
 def write_instruction_config(path: Path, *, as_instructions: bool = False) -> Path:
     config = {
         "plugins": [
-            "headless_runtime_plugins.InstructionEchoProvider",
+            f"{InstructionEchoProvider.__module__}.InstructionEchoProvider",
             "path:${env:BUILTIN_PLUGINS}/feature-system-message",
             "path:${env:BUILTIN_PLUGINS}/feature-request-options",
         ],

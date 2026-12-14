@@ -8,42 +8,28 @@ of going through the HTTP layer.
 
 from __future__ import annotations
 
-import os
-import sys
 import json
-from pathlib import Path
-
+import os
 import threading
 import time
-
-import pytest
-from fastapi.testclient import TestClient
-from fastapi import HTTPException
-
-
-ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-
+from pathlib import Path
 from typing import Any, Dict, Optional
 
+import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.events import InMemoryEventStore
 from agent_app.sessions import FilesystemSnapshotSelectionStore
 from agent_core import Message, Session
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
 
 # Make dotted-path test plugins available to the application plugin loader.
 from plugins.echo_openai_like_provider import EchoOpenAILikeProvider  # noqa: F401
-from tests.dummy_provider import (
+from tests.dummy_provider import (  # noqa: F401
     CancellableBlockingProvider,
     DummyProvider,
-)  # noqa: F401
+)
 from tests.dummy_tool import DummyCalculator  # noqa: F401
 
 
@@ -1295,8 +1281,10 @@ def test_get_session_base_config_returns_mapping(tmp_path: Path) -> None:
     assert isinstance(cfg, dict)
 
 
+@pytest.mark.usefixtures("isolated_plugin_installs")
 def test_get_session_effective_config_resolves_rules_and_overrides(
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     """GET /sessions/{id}/config/effective mirrors the request-time resolution.
 
@@ -1313,7 +1301,13 @@ def test_get_session_effective_config_resolves_rules_and_overrides(
     session_root = tmp_path / "sessions"
 
     events = InMemoryEventStore()
-    app = AgentApplication(str(config_path), str(session_root), event_store=events)
+    app = AgentApplication(
+        str(config_path),
+        str(session_root),
+        event_store=events,
+        env_overrides={"CONFIG_DIR": str(config_path.parent)},
+    )
+    request.addfinalizer(app.close)
 
     create_resp = server_mod.create_session(
         {"agent_id": "codex-openai-api"}, app_instance=app

@@ -101,7 +101,13 @@ final class BridgeAuthSessionUITests: XCTestCase {
     secret.click()
     secret.typeKey("a", modifierFlags: .command)
     secret.typeText(password + "\n")
-    try confirmBrowserAccount(record, app: app)
+    let completed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      try? self.dismissPasswordOffer(browser)
+      return self.element(app, "desktop-session-browser-auth-close").exists
+    }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 30), .completed,
+                   "Fresh credentials should complete login without another approval")
+    try dismissPasswordOffer(browser)
   }
 
   private func dismissPasswordOffer(_ browser: XCUIApplication) throws {
@@ -131,7 +137,7 @@ final class BridgeAuthSessionUITests: XCTestCase {
     let browser = XCUIApplication(bundleIdentifier: try XCTUnwrap(Bundle(url: handler)?.bundleIdentifier))
     let page = browser.windows.firstMatch.webViews.firstMatch
     browser.activate()
-    let heading = page.staticTexts.matching(NSPredicate(format: "title == %@ OR label == %@", "Sign in as Session owner?", "Sign in as Session owner?")).firstMatch
+    let heading = page.staticTexts.matching(NSPredicate(format: "title == %@ OR label == %@", "Continue as Session owner?", "Continue as Session owner?")).firstMatch
     var panelError: Error?
     let available = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
       do { try self.dismissPasswordOffer(browser) } catch { panelError = error; return true }

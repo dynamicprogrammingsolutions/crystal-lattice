@@ -749,7 +749,7 @@ class BridgeAuthAppPlugin:
         return credential
 
     def _accept_credential(self, state, attempt, credential):
-        # Authentik's authorization flow has already required browser consent.
+        # The provider has already completed its sign-in and approval flow.
         state["_store"].save_login(credential)
         attempt["state"] = "authenticated"
         attempt["stop"].set()

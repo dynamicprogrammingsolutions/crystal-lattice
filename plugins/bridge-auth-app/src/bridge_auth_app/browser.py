@@ -68,7 +68,12 @@ def authorization(
         + urlencode(
             {
                 "response_type": "code",
-                "prompt": "consent",
+                # Authentik decides whether this request reused a browser session.
+                **(
+                    {}
+                    if urlsplit(endpoint).path == "/application/o/authorize/"
+                    else {"prompt": "consent"}
+                ),
                 "client_id": client_id,
                 "scope": scope,
                 "redirect_uri": redirect_uri,

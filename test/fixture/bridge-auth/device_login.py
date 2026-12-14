@@ -89,7 +89,7 @@ def check_device_login(fixture, page, owner, other):
                     "Complete verification link must preserve its device code"
                 )
                 page.locator("ak-stage-prompt button[type=submit]:visible").click()
-            authentik_browser().consent_name(page)
+            authentik_browser().consent_name(page, device=True)
             # The normal CLI must still be waiting for the browser's approval.
             read()
             assert process.poll() is None
@@ -104,7 +104,7 @@ def check_device_login(fixture, page, owner, other):
                 process.wait(timeout=10)
                 page.goto("about:blank")
                 return
-            authentik_browser().approve_consent(page)
+            authentik_browser().approve_consent(page, device=True)
             finished.wait_for()
             while time.monotonic() < deadline:
                 read()
