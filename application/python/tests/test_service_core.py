@@ -885,3 +885,31 @@ def test_logs_requires_definition_and_log_file(isolated: dict[str, Path]) -> Non
 
 def test_port_error_type_is_importable_from_profile_module() -> None:
     assert issubclass(ProjectPortUnavailableError, RuntimeError)
+
+
+def test_run_without_streams_reports_early_failure_to_launcher_log(
+    isolated: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Under Task Scheduler the supervisor is pythonw.exe: no stdout/stderr."""
+    import sys
+
+    with capsys.disabled():
+        monkeypatch.setattr(sys, "stdout", None)
+        monkeypatch.setattr(sys, "stderr", None)
+        code = run_service_command(
+            ["run", "--name", "ghost", "--services-dir", str(isolated["services"])]
+        )
+    assert code == 1
+    log = isolated["services"] / "ghost" / "launcher.log"
+    assert "No service named 'ghost'" in log.read_text()
+
+
+def test_run_with_streams_reports_early_failure_on_stderr(
+    isolated: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = run_service_command(["run", "--name", "ghost"])
+    assert code == 1
+    assert "No service named 'ghost'" in capsys.readouterr().err
+    assert not (isolated["services"] / "ghost").exists()

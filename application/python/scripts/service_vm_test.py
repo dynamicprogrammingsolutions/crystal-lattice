@@ -188,9 +188,11 @@ def run_tests(args: argparse.Namespace) -> int:
         f"set PYTHONPATH={args.workspace}\\core\\python;{args.workspace}\\application\\python&& "
         f"set PYTHONUNBUFFERED=1&& "
     )
+    # SSH sessions start in the user's home directory; run from the workspace.
     command = (
-        env_prefix
-        + f'"{args.venv}\\Scripts\\python.exe" -m pytest {INNER_TEST} -q -p no:warnings '
+        f'cd /d "{args.workspace}" && '
+        + env_prefix
+        + f'"{args.venv}\\Scripts\\python.exe" -m pytest {INNER_TEST} -q -p no:warnings -rs '
         '-m "integration and service" -x'
     )
     result = subprocess.run(

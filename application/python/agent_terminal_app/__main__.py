@@ -23,6 +23,7 @@ from .runtime_layout import RuntimeLayout, load_runtime_layout
 from .runtime_environment import (
     collect_additional_dotenv_values as _collect_additional_dotenv_values,
 )
+from .service.runner import SUPERVISOR_PID_ENV
 from .project_profile import (
     ProjectProfile,
     ProjectPortUnavailableError,
@@ -2009,6 +2010,34 @@ def _run_local_headless_command(
     raise ValueError(f"Unknown local headless command: {command}")
 
 
+def _start_supervisor_watchdog() -> None:
+    """Exit the server when the ``service run`` supervisor that started it is gone.
+
+    Started only when the server runs under a supervisor (the supervisor sets
+    the pid in the environment). Without this, a supervisor that is killed
+    without cleaning up (``schtasks /end`` on Windows terminates only the
+    action process) leaves the server running as an orphan.
+    """
+    raw_pid = os.environ.get(SUPERVISOR_PID_ENV)
+    if not raw_pid or not raw_pid.isdigit():
+        return
+    supervisor_pid = int(raw_pid)
+    from .service.status import pid_alive
+
+    def watch() -> None:
+        while True:
+            time.sleep(2.0)
+            if not pid_alive(supervisor_pid):
+                # Nothing left to serve for: leave immediately, without
+                # waiting for in-flight work the supervisor no longer tracks.
+                os._exit(0)
+
+    thread = threading.Thread(
+        target=watch, name="agent_terminal_app.service-watchdog", daemon=True
+    )
+    thread.start()
+
+
 def _resolve_project_profile(
     args: argparse.Namespace,
     project_dir: Path,
@@ -2555,6 +2584,7 @@ def main() -> None:  # pragma: no cover - manual execution only
                 session_root / ".snapshots"
             ),
         )
+        _start_supervisor_watchdog()
         try:
             run_api(
                 host=effective_host,

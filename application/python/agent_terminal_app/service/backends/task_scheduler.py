@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..backend import BackendOperationError, BackendState
-from ..definition import ServiceDefinition
+from ..definition import ServiceDefinition, service_dir, supervisor_command
 
 TASK_FOLDER = "Crystal Lattice"
 RESTART_INTERVAL = "PT1M"
@@ -64,6 +64,26 @@ def task_path(name: str) -> str:
 
 
 def user_id() -> str:
+    """The exact ``MACHINE\\user`` account name the task must run as.
+
+    ``whoami`` reports it the way Task Scheduler expects it. ``USERDOMAIN`` is
+    not reliable for this (it can be ``WORKGROUP`` for a local account, which
+    Task Scheduler rejects with ``(2,403):UserId``).
+    """
+    try:
+        result = subprocess.run(
+            ["whoami"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        name = result.stdout.strip()
+        if result.returncode == 0 and "\\" in name:
+            return name
+    except (OSError, subprocess.SubprocessError):
+        pass
     domain = os.environ.get("USERDOMAIN") or os.environ.get("COMPUTERNAME") or ""
     user = os.environ.get("USERNAME") or getpass.getuser()
     return f"{domain}\\{user}" if domain else user
@@ -115,15 +135,53 @@ def build_task_xml(definition: ServiceDefinition) -> str:
     ET.SubElement(restart, tag("Count")).text = str(RESTART_COUNT)
     actions = ET.SubElement(root, tag("Actions"), {"Context": "Author"})
     exec_element = ET.SubElement(actions, tag("Exec"))
-    ET.SubElement(exec_element, tag("Command")).text = "cmd.exe"
-    words = [*definition.launch_command, "service", "run", "--name", definition.name]
-    ET.SubElement(exec_element, tag("Arguments")).text = "/c " + " ".join(
-        _cmd_quote(part, always=index == 0) for index, part in enumerate(words)
-    )
+    command, arguments = action_command(definition)
+    ET.SubElement(exec_element, tag("Command")).text = command
+    ET.SubElement(exec_element, tag("Arguments")).text = arguments
     ET.SubElement(exec_element, tag("WorkingDirectory")).text = str(
         definition.project_dir
     )
-    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+    # schtasks requires the declared encoding to match the file: the file is
+    # written as UTF-16 with a BOM, so the declaration must say UTF-16 (the
+    # default declaration ElementTree emits for text says utf-8, which
+    # schtasks rejects with "(1,40):: unable to switch the encoding").
+    body = ET.tostring(root, encoding="unicode")
+    return '<?xml version="1.0" encoding="UTF-16"?>\n' + body
+
+
+def action_command(definition: ServiceDefinition) -> tuple[str, str]:
+    """The task's ``Command`` and ``Arguments`` for *definition*.
+
+    Preferred: ``pythonw.exe`` next to the recorded interpreter, directly.
+    An interactive task that runs a console program (``cmd.exe`` or
+    ``python.exe``) makes Task Scheduler create a console in the user's
+    desktop session, which shows a window at logon and was measured to
+    delay the action by 30-45 s in a VM. ``pythonw.exe`` has no console and
+    started in under a second. The supervisor writes its own log, including
+    failures before the service log exists (see ``service run``).
+
+    Fallback when there is no ``pythonw.exe``: ``cmd.exe /s /c "<command>"``,
+    which strips only the outer quotes (cmd's legacy rule rewrites a line
+    with more than two quotes, and both the program path and
+    ``--services-dir`` are quoted when they contain spaces).
+    """
+    # Task Scheduler's RestartOnFailure covers launch failures only, not a
+    # non-zero action exit, so the supervisor restarts the server itself.
+    words = supervisor_command(definition, restart_on_failure=True)
+    pythonw = Path(words[0]).with_name("pythonw.exe")
+    if pythonw.is_file():
+        # The program is the Command; Arguments start at the module.
+        arguments = " ".join(_cmd_quote(part) for part in words[1:])
+        return str(pythonw), arguments
+    quoted = " ".join(
+        _cmd_quote(part, always=index == 0) for index, part in enumerate(words)
+    )
+    return "cmd.exe", f'/s /c "{quoted} >> "{launcher_log_path(definition.name)}" 2>&1"'
+
+
+def launcher_log_path(name: str) -> Path:
+    """Log of the task action itself (``<service>/launcher.log``)."""
+    return service_dir(name) / "launcher.log"
 
 
 def _cmd_quote(part: str, *, always: bool = False) -> str:
@@ -227,7 +285,9 @@ class TaskSchedulerBackend:
         """State from PowerShell (locale-independent enum names)."""
         script = (
             "$ErrorActionPreference='Stop';"
-            f"$t = Get-ScheduledTask -TaskName '{definition.name}' -TaskPath '{TASK_FOLDER}\\' ;"
+            # Task paths are rooted: "\Crystal Lattice\" (without the leading
+            # backslash Get-ScheduledTask reports the task as not found).
+            f"$t = Get-ScheduledTask -TaskName '{definition.name}' -TaskPath '\\{TASK_FOLDER}\\' ;"
             "$i = $t | Get-ScheduledTaskInfo;"
             "Write-Output ('STATE=' + $t.State);"
             "Write-Output ('RESULT=' + $i.LastTaskResult)"

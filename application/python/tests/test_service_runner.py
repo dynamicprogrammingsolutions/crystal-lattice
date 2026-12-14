@@ -351,3 +351,90 @@ def test_supervisor_requires_definition_and_project_directory(
 def services_log(workspace: dict[str, Any], name: str) -> str:
     path = workspace["services"] / name / "service.log"
     return path.read_text(errors="replace") if path.exists() else "(no log yet)"
+
+
+def _failing_definition(name: str, workspace: dict[str, Any]) -> ServiceDefinition:
+    return ServiceDefinition(
+        name=name,
+        project_dir=workspace["project"],
+        launch_command=(
+            str(Path(sys.executable).absolute()),
+            "-c",
+            "import sys; sys.exit(3)",
+        ),
+        server_args=(),
+        port=harness.reserve_port(),
+        backend="test",
+        created_at=time.time(),
+        environment={"CRYSTAL_SERVICES_DIR": workspace["env"]["CRYSTAL_SERVICES_DIR"]},
+    )
+
+
+def test_supervisor_restarts_failing_server_when_asked(
+    workspace: dict[str, Any],
+) -> None:
+    """``--restart-on-failure``: the supervisor restarts an abnormal server
+    itself (for service managers that do not), and records the restart."""
+    save_definition(_failing_definition("loop", workspace))
+    supervisor = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "agent_terminal_app",
+            "service",
+            "run",
+            "--name",
+            "loop",
+            "--restart-on-failure",
+        ],
+        cwd=str(harness.ROOT),
+        env=workspace["env"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    log = workspace["services"] / "loop" / "service.log"
+
+    def text() -> str:
+        return log.read_text(errors="replace") if log.exists() else ""
+
+    try:
+        # The first failure is reported, then the server is started again.
+        assert harness.wait_until(
+            lambda: "restarting in 3s" in text() and text().count("starting [") >= 2,
+            timeout=30,
+        ), text()
+        os.kill(supervisor.pid, signal.SIGTERM)
+        assert supervisor.wait(timeout=30) == 0
+    finally:
+        if supervisor.poll() is None:
+            supervisor.kill()
+            supervisor.wait(timeout=10)
+    assert not read_run_state("loop")
+
+
+def test_supervisor_exits_with_failing_server_by_default(
+    workspace: dict[str, Any],
+) -> None:
+    """Without the flag the supervisor exits with the server's status so the
+    service manager's own restart policy fires."""
+    save_definition(_failing_definition("fail", workspace))
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "agent_terminal_app",
+            "service",
+            "run",
+            "--name",
+            "fail",
+        ],
+        cwd=str(harness.ROOT),
+        env=workspace["env"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 3
+    assert not read_run_state("fail")

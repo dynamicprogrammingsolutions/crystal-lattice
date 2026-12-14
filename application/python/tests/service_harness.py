@@ -175,6 +175,16 @@ def wait_for_no_health(port: int, timeout: float = 30.0) -> bool:
     return wait_until(lambda: not is_healthy(port, timeout=0.5), timeout=timeout)
 
 
+def kill_pid(pid: int) -> None:
+    """Kill *pid* without giving it a chance to clean up (a crash)."""
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/F"], capture_output=True, check=False
+        )
+        return
+    os.kill(pid, signal.SIGKILL)
+
+
 def terminate_pid(pid: int) -> None:
     try:
         os.kill(pid, signal.SIGTERM)
@@ -250,10 +260,14 @@ def run_lifecycle(
     first_pid = document["pid"]
     assert isinstance(first_pid, int) and first_pid > 0, document
 
-    # forced crash → backend restarts the server with a new pid
-    os.kill(first_pid, signal.SIGKILL)
+    # forced crash → backend restarts the server with a new pid. Task
+    # Scheduler restarts a failed task on a one-minute interval, so allow
+    # for that on Windows.
+    kill_pid(first_pid)
+    restart_timeout = 150.0 if sys.platform == "win32" else 90.0
     restarted = wait_until(
-        lambda: _restarted_with_new_pid(status, first_pid, port), timeout=90.0
+        lambda: _restarted_with_new_pid(status, first_pid, port),
+        timeout=restart_timeout,
     )
     assert restarted, status()
 
@@ -315,6 +329,7 @@ __all__ = [
     "make_env",
     "make_project_dir",
     "is_healthy",
+    "kill_pid",
     "reserve_port",
     "run_lifecycle",
     "subprocess_runner",

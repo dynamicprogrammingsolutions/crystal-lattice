@@ -104,9 +104,11 @@ def test_task_scheduler_service_lifecycle(workspace: dict[str, Path | str]) -> N
         assert exported.returncode == 0, exported.stdout + exported.stderr
         root = ET.fromstring(exported.stdout.lstrip("\ufeff"))
         # Logon trigger for this user, restart on failure, runs the supervisor.
-        assert (
-            root.findtext("t:Triggers/t:LogonTrigger/t:Enabled", namespaces=NS)
-            == "true"
+        assert root.find("t:Triggers/t:LogonTrigger", NS) is not None
+        # The export omits <Enabled> when it has the default value (true).
+        assert root.findtext("t:Triggers/t:LogonTrigger/t:Enabled", namespaces=NS) in (
+            None,
+            "true",
         )
         assert root.findtext("t:Settings/t:RestartOnFailure/t:Interval", namespaces=NS)
         arguments = root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS) or ""

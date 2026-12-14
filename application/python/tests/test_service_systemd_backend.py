@@ -101,9 +101,10 @@ def test_build_unit(tmp_path: Path, definition: ServiceDefinition) -> None:
     assert "Description=Crystal Lattice server for demo" in unit
     assert "Type=simple" in unit
     assert f"WorkingDirectory={definition.project_dir}" in unit
+    services_root = definition.run_state_file.parent.parent
     assert (
-        "ExecStart=/opt/app/bin/python3 -m agent_terminal_app service run --name demo"
-        in unit
+        "ExecStart=/opt/app/bin/python3 -m agent_terminal_app service run --name demo "
+        f"--services-dir {services_root}" in unit
     )
     # Recorded environment becomes Environment= lines, sorted and quoted.
     assert 'Environment=GREETING="say \\"hi\\"\\\\"' in unit

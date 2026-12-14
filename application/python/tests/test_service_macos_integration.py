@@ -112,13 +112,11 @@ def test_launchd_service_lifecycle(workspace: dict[str, Path | str]) -> None:
         assert plist["KeepAlive"] is True
         assert plist["ThrottleInterval"] == THROTTLE_INTERVAL_SECONDS
         assert plist["WorkingDirectory"] == str(workspace["project"])  # type: ignore[arg-type]
-        assert plist["ProgramArguments"][-2:] == ["--name", name]
-        assert plist["ProgramArguments"][2:6] == [
-            "agent_terminal_app",
-            "service",
-            "run",
-            "--name",
-        ]
+        arguments = plist["ProgramArguments"]
+        assert arguments[2:6] == ["agent_terminal_app", "service", "run", "--name"]
+        assert arguments[6] == name
+        # The services root travels in the unit, not only the environment.
+        assert arguments[7:] == ["--services-dir", str(workspace["services"])]
         # launchd gives agents no shell environment: the recorded one is in the unit.
         environment = plist["EnvironmentVariables"]
         assert environment["CRYSTAL_SERVICES_DIR"] == str(workspace["services"])

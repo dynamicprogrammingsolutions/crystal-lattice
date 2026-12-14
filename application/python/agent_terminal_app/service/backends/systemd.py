@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..backend import BackendOperationError, BackendState
-from ..definition import ServiceDefinition, service_dir
+from ..definition import ServiceDefinition, service_dir, supervisor_command
 from ..status import pid_alive
 
 RESTART_SECONDS = 3
@@ -121,16 +121,7 @@ class SystemdBackend:
             "Type=simple",
             f"WorkingDirectory={definition.project_dir}",
             "ExecStart="
-            + " ".join(
-                _quote_exec(part)
-                for part in (
-                    *definition.launch_command,
-                    "service",
-                    "run",
-                    "--name",
-                    definition.name,
-                )
-            ),
+            + " ".join(_quote_exec(part) for part in supervisor_command(definition)),
         ]
         for key in sorted(definition.environment):
             lines.append(

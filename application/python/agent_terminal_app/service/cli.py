@@ -27,6 +27,7 @@ from .backend import (
 from .definition import (
     ServiceDefinition,
     ServiceDefinitionError,
+    ServiceNotFoundError,
     ServiceNameError,
     delete_definition,
     find_name_conflict,
@@ -140,6 +141,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="run a service in the foreground (the OS service manager starts this)",
     )
     run.add_argument("--name", required=True)
+    run.add_argument(
+        "--services-dir",
+        default=None,
+        help=argparse.SUPPRESS,  # set by the OS unit; overrides CRYSTAL_SERVICES_DIR
+    )
+    run.add_argument(
+        "--restart-on-failure",
+        action="store_true",
+        help=argparse.SUPPRESS,  # set by backends whose manager does not restart
+    )
     return parser
 
 
@@ -176,6 +187,27 @@ def run_service_command(
 
 def _print_stdout(line: str) -> None:
     print(line)
+
+
+def _report_early_failure(args: argparse.Namespace, exc: Exception) -> None:
+    """Report a ``run`` failure that happened before the service log exists.
+
+    Under Task Scheduler on Windows the supervisor runs as ``pythonw.exe``
+    without standard streams, so a missing definition would otherwise be
+    invisible. Write it to ``<services root>/<name>/launcher.log``.
+    """
+    message = f"service run --name {args.name}: {exc}\n"
+    if sys.stdout is not None:
+        print(f"error: {exc}", file=sys.stderr)
+        return
+    root = Path(args.services_dir) if args.services_dir else services_root()
+    try:
+        path = root / args.name / "launcher.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(message)
+    except OSError:
+        pass
 
 
 def _emit(args: argparse.Namespace, emit: Callable[[str], None], document: Any) -> None:
@@ -244,7 +276,15 @@ def _dispatch(
     if verb == "logs":
         return _logs(args, emit)
     if verb == "run":
-        return run_service(args.name)
+        try:
+            return run_service(
+                args.name,
+                services_dir=args.services_dir,
+                restart_on_failure=args.restart_on_failure,
+            )
+        except ServiceNotFoundError as exc:
+            _report_early_failure(args, exc)
+            return 1
     raise AssertionError(f"unknown service verb {verb!r}")
 
 
