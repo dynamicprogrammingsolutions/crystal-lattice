@@ -12,18 +12,18 @@ When signed in, the account menu shows your account and sign-in server. Use
 **Switch account** to sign out and open a fresh sign-in, or **Sign out** to
 remove that account's saved credential.
 
-Your first login and the first login after **Log out** or **Switch account** ask
-for your account again, even if Authentik is open in the browser. After ordinary
-credential expiry, the app first tries to refresh the saved login. If another
-browser sign-in is needed, it can reuse the same account's browser session.
-Every interactive login stops in Authentik at **Sign in as <account name>?**,
-even when signing in again as the same user. Select **Continue** to authorize
-the login. Closing or canceling the browser before approval leaves the previous
-account context in place. Routine background refresh does not open this page.
+On first login or after **Sign out** or **Switch account**, enter your credentials in the
+browser. A fresh sign-in returns directly to Crystal Lattice. Your phone
+saves a credential to keep you signed in and renews it automatically while
+the provider allows it.
 
-On iOS, the system may separately ask permission to use the sign-in website.
-That OS prompt is followed by Authentik's account-confirmation page; approve
-the account shown there to complete the app login.
+If the browser already has a signed-in account during recovery, check the
+address or username on **Continue as …?**. Choose **Continue** to use that
+account, or **Not you?** to sign in with another one. Canceling before approval
+keeps the previous account unchanged.
+
+iOS may also ask permission to open the sign-in website. That system prompt
+is separate from account confirmation.
 
 ## Choose the main sign-in server
 

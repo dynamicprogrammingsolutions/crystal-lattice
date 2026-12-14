@@ -29,7 +29,11 @@ def _sign_in(
     prompt=True,
     cancel=False,
     expected_name=None,
-    omit_prompt_hint=False,
+    explicit_consent=False,
+    change_state=False,
+    delay_return=False,
+    replay=False,
+    switch_to=None,
     heading_fallback=False,
 ):
     base = fixture.state["baseUrl"]
@@ -129,20 +133,57 @@ def _sign_in(
 
             def complete(page):
                 target = started["authorization_url"]
-                if omit_prompt_hint:
-                    parts = urlsplit(target)
-                    query = [
-                        (key, value)
-                        for key, value in parse_qsl(parts.query)
-                        if key != "prompt"
-                    ]
+                parts = urlsplit(target)
+                query = dict(parse_qsl(parts.query))
+                authorization = query.get("next", target)
+                assert "prompt" not in dict(parse_qsl(urlsplit(authorization).query))
+                if explicit_consent:
+                    query["next"] = authorization + "&prompt=consent"
                     target = urlunsplit(parts._replace(query=urlencode(query)))
+                if change_state or delay_return:
+                    # Intercept the redirect after a real password login. The
+                    # issuer still handles the entire authorization request.
+                    from playwright.sync_api import Route
+
+                    def intercept_return(route: Route):
+                        if delay_return:
+                            import time
+
+                            time.sleep(62)  # Outlive the 60-second marker.
+                            route.continue_()
+                            return
+                        original = urlsplit(route.request.url)
+                        fields = dict(parse_qsl(original.query))
+                        fields["state"] = "another-attempt"
+                        route.fulfill(
+                            response=route.fetch(
+                                url=urlunsplit(
+                                    original._replace(query=urlencode(fields))
+                                ),
+                                max_redirects=0,
+                            )
+                        )
+
+                    page.route(
+                        "**/application/o/authorize/**", intercept_return, times=1
+                    )
                 page.goto(target)
                 if prompt:
                     credentials = account or json.loads(
                         (fixture.directory / "accounts/owner-login.json").read_text()
                     )
                     browser.sign_in(page, **credentials)
+                    if not (explicit_consent or change_state or delay_return):
+                        # No clicks after the password. A second question would stall here.
+                        page.wait_for_url(authority + receiver["path"] + "?**")
+                        if replay:
+                            page.goto(fixture.state["authUrl"] + authorization)
+                            browser.consent_name(page)
+                            assert len(callbacks) == 1, (
+                                "Fresh-login evidence was reusable"
+                            )
+                            page.goto("about:blank")
+                        return
                 if heading_fallback:
                     stage = page.locator("ak-stage-consent")
                     stage.wait_for(state="visible")
@@ -151,17 +192,24 @@ def _sign_in(
                         .inner_text()
                         .strip()
                     )
-                    assert not heading.startswith("Sign in as "), (
+                    assert not heading.startswith("Continue as "), (
                         "The injected heading failure was not exercised"
                     )
                 else:
                     name = browser.consent_name(page)
                     if expected_name:
                         assert name == expected_name
+                    if expected_name == "Bob":
+                        page.get_by_text("bob@example.invalid", exact=True).wait_for()
                 page.wait_for_load_state("networkidle")
                 assert not callbacks, (
                     "Authorization returned before browser confirmation"
                 )
+                if switch_to:
+                    page.get_by_role("link", name="Not you?").click()
+                    browser.sign_in(page, **switch_to)
+                    page.wait_for_url(authority + receiver["path"] + "?**")
+                    return
                 if cancel:
                     result = action(
                         "cancel_login", login_id=started["auth_status"]["login_id"]
@@ -238,6 +286,7 @@ def check_login_policy(fixture):
         json={
             "username": account["username"],
             "name": "Bob",
+            "email": "bob@example.invalid",
             "is_active": True,
             "groups": [group["pk"]],
         },
@@ -275,11 +324,26 @@ def check_login_policy(fixture):
         base, "persistent browser login policy"
     ) as page:
         _sign_in(fixture, page=page, account=account)
+        assert fixture.credential()["identity"]["name"] == "Bob"
+        _sign_in(fixture, page=page, account=owner, replay=True)
+        assert fixture.credential()["identity"]["name"] == "Session owner"
+        _sign_in(fixture, page=page, account=owner, change_state=True, cancel=True)
+        page.set_default_timeout(100_000)
+        try:
+            _sign_in(fixture, page=page, account=owner, delay_return=True, cancel=True)
+        finally:
+            page.set_default_timeout(30_000)
+        print("Replayed, altered and expired PKCE requests required approval.")
         _sign_in(fixture, page=page, account=owner)
-        _sign_in(fixture, page=page, account=owner)
-        print(
-            "Repeated explicit logout and account switching required credentials and browser consent."
+        print("Fresh sign-in and account switches returned directly after credentials.")
+        _sign_in(
+            fixture,
+            page=page,
+            account=owner,
+            explicit_consent=True,
+            expected_name="Session owner",
         )
+        print("An older client requesting explicit consent still waited for approval.")
         for _ in range(3):
             _sign_in(
                 fixture,
@@ -287,7 +351,6 @@ def check_login_policy(fixture):
                 logout=False,
                 prompt=False,
                 expected_name="Session owner",
-                omit_prompt_hint=True,
             )
         print("Three same-account SSO logins each required browser confirmation.")
         lose_grant()
@@ -313,6 +376,16 @@ def check_login_policy(fixture):
         print(
             "Browser cancellation preserved the previous account; approving browser consent adopted the selected account."
         )
+        _sign_in(
+            fixture,
+            page=page,
+            logout=False,
+            prompt=False,
+            expected_name="Bob",
+            switch_to=owner,
+        )
+        assert fixture.credential()["identity"]["name"] == "Session owner"
+        print("Not you? switched accounts within the original PKCE attempt.")
         page.context.clear_cookies()
         lose_grant()
         _sign_in(fixture, page=page, account=account, logout=False)
@@ -349,7 +422,6 @@ def check_login_policy(fixture):
                 page=page,
                 logout=False,
                 prompt=False,
-                omit_prompt_hint=True,
                 heading_fallback=True,
             )
         finally:

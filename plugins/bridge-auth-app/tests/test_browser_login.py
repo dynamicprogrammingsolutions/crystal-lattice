@@ -136,6 +136,18 @@ def test_retired_browser_attempt_cannot_write_after_exchange(
         assert state["_store"].owns_login(replacement)
 
 
+def test_authentik_leaves_confirmation_to_the_provider():
+    from bridge_auth_app.browser import authorization
+
+    url, _ = authorization(
+        "https://auth.example/application/o/authorize/",
+        "http://localhost:1457/auth/callback",
+        "bridge-client",
+        "openid profile email offline_access",
+    )
+    assert "prompt" not in parse_qs(urlsplit(url).query)
+
+
 def test_first_sign_in_and_logout_require_fresh_authorization(login):
     action, state, _ = login
     _, query, _ = start(action)

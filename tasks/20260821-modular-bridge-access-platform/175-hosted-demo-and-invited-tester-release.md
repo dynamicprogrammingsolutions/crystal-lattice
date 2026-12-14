@@ -54,10 +54,10 @@ allowances, quotas, billing, and push delivery are outside this task.
 
 - [ ] **P1** — First bridge login and login after explicit logout or account
   switching permit another username and require fresh local-account credentials.
-  Every interactive login requires an Authentik-hosted **Sign in as …?**
-  confirmation before returning authorization to the app, including repeated
-  login as the same user. Recovery may reuse browser SSO without a password;
-  background token refresh remains automatic.
+  A fresh sign-in returns directly to the app. Reusing an existing browser
+  session requires **Continue as <account name>?**, even for the same account.
+  Omit the generic permissions list for the bundled first-party login. Keep
+  explicit approval for terminal device authorization and silent token refresh.
 - [x] **P1** — The deployed authentication sign-in uses the repository's Crystal
   Lattice logo and title with usable light, dark and phone layouts.
 - [ ] **P1** — Server registration requires the credential selected by the
@@ -123,6 +123,8 @@ allowances, quotas, billing, and push delivery are outside this task.
   and private environment references are parameters; replace the hardcoded
   `deploy:bridge` npm command. DNS/Nginx/TLS and host administration can be
   one-time setup, not a generalized deployment framework.
+- [x] **P1** — Update the managed Authentik sign-in configuration through a
+  reusable npm command with checkout-local settings on the prepared host.
 - [x] **P1** — Deploy on the existing instance capacity without resizing it.
   Ensure adequate active, persistent swap and observe performance during build,
   startup and real login/proxy use. Retire the old hostname without an alias,
@@ -567,7 +569,7 @@ present the same sign-in-required state through its standard notification.
 works. These adjustments precede 12.4 in the approved order. The earlier 12.2
 automated result and the Step 7 physical-device observations remain recorded.
 
-**12.2a — Bridge sign-in and browser confirmation.** First login and login
+**12.2a — Bridge sign-in and browser confirmation (original approved scope, refined below).** First login and login
 after explicit logout still permit another username and require fresh local
 credentials. Recovery may reuse an active browser session. In every case,
 Authentik must then show **Sign in as <account name>?** and wait for approval,
@@ -622,6 +624,38 @@ apply the same flow to the existing Authentik instance, and verify public browse
 rendering. This is an update inside the existing Authentik deployment; it needs
 no extra service, domain, image capacity or Nginx change. Keep 12.2b unstarted
 until the owner's corrected 12.2a acceptance.
+
+#### Owner-approved 12.2a refinement — confirm browser reuse only
+
+Approved December 13, 2026 after the original browser flow and 12.2b automated
+checks. This supersedes the every-login rule above. Keep the prior approvals
+and results as historical evidence. This change precedes 12.4.
+
+Use Authentik policies and the existing authorization flow. A fresh password
+or configured Apple/Google sign-in for this exact PKCE request can finish
+without a second question. Bind the evidence to the session, user and request,
+consume it once, and show confirmation when unsure. A reused browser session
+always asks **Continue as <account name>?**. Device authorization always
+requires separate approval. Keep the existing account switch, cancellation,
+access checks and silent refresh. Only simplify presentation of the standard
+first-party scopes. Explain persistent access in the sign-in guidance.
+
+Let Authentik decide when to prompt on updated clients. Preserve other issuers'
+behavior and honor explicit consent requests from old clients. Verify fresh,
+warm, canceled, mismatched and repeated logins on disposable Authentik before
+updating the hosted configuration with backup and public checks. No extra
+service or proxy changes. Retain the Apple/Google owner setup and acceptance
+checkpoints and the outstanding 12.2b phone check.
+
+**Reusable deployment refinement, December 14.** The owner requested a
+repository command for the Authentik update. Use `npm run deploy:authentik`
+with the existing `.crystal/bridge-deploy.env` and prepared Compose project.
+Share the deployment entry point with `deploy:bridge`. Transfer only the two
+committed managed blueprints, back up changed files outside the synced source,
+verify Authentik applied both, and preserve local operator files. Isolate routine
+bridge sync from the watched blueprint directory. This replaces the one-off
+payload proposed for the hosted refinement. The live update remains a separate
+checkpoint.
 
 **12.2b — Mobile Connections and Sessions actions.** Move **Log in** and
 **New session** into each connection card's existing `ActionsMenuBar`. Replace
@@ -986,6 +1020,10 @@ under [Stage C](#stage-c--deployment-acceptance).
        - **12.2b** Integrate the two mobile card actions and Sessions login.
          Verify both bars, independent pins and action targets. Pause for the
          owner's phone check before 12.4.
+       - **12.2a refinement** Apply the approved conditional confirmation
+         flow, run automated checks, verify the reusable deployment command
+         and update hosted Authentik. Verify the
+         updated client behavior with the owner before 12.4.
     5. **12.4 — Local-account product checkpoint.** Once automated coverage
        passes, use [Build and test Desktop](#build-and-test-desktop) and the
        physical-mobile flow to accept expiry recovery, session-list sign-in,
@@ -1478,6 +1516,18 @@ in the implementation order govern any new actions outside the recorded scope.
   card and in Sessions to pin, unpin and invoke Log in and New session.
   Check the selected bridge account and session destination, then relaunch
   and confirm the two layouts are remembered independently.
+- [x] **Owner approval · 12.2a refinement:** Confirm browser reuse only,
+  simplify first-party account confirmation and retain device approval.
+- [x] **12.2a refinement · implementation:** Update Authentik, clients and guides.
+- [x] **Automated gate · 12.2a refinement:** Check fresh and reused sessions,
+  device approval, safe fallback and iOS/macOS browser handoffs.
+- [x] **12.2a refinement · reusable deployment:** Implement and exercise both
+  npm targets and document the Authentik update before changing the host.
+- [x] **Owner approval · hosted 12.2a refinement:** The owner confirmed the
+  commit and `npm run deploy:authentik` for the two managed blueprints.
+- [ ] **Hosted update · 12.2a refinement:** Back up, apply and verify Authentik.
+- [ ] **Owner verification · 12.2a refinement:** On updated Desktop/server and
+  phone, verify fresh login, shared-session confirmation and account identity.
 - [ ] **Human setup · step 12.4, Apple agreement:** Team Account Holder accepts
   the pending agreement, then rebuild the signed Desktop acceptance bundle.
 - [ ] **Human test · step 12.4, desktop:** Complete
@@ -1602,6 +1652,10 @@ in the implementation order govern any new actions outside the recorded scope.
   mobile global and bridge-specific login with Detox and the iOS browser XCTest,
   Android recovery and fresh sign-in with its actual browser, and CLI device
   verification with real Authentik and a persistent browser context.
+  For the refinement, assert direct return after fresh sign-in, a named
+  confirmation on each reused session, no standard permissions paragraph,
+  unchanged token/profile use, mandatory device approval, and a prompt for
+  missing, stale or mismatched evidence or policy error.
 - 12.2b: use mobile Detox on the actual cards, Sessions header and overflow
   menus to check defaults, independent pin persistence after relaunch, OIDC
   versus static/open eligibility, login for the selected bridge and session
@@ -3671,3 +3725,90 @@ Verification on December 13, 2026 used disposable local services.
 
 The next checkpoint is the owner's 12.2b phone check with an updated mobile
 build. Leave 12.4 pending until that check.
+
+### Step 12.2a refinement — conditional account confirmation
+
+Work continues on `task/20261213-bridge-sign-in` from `595cd978`. The original
+browser/CLI policy suite passed against a disposable deployment before changes.
+
+December 13–14, 2026. Updated the two managed Authentik blueprints, optional
+source template, server and mobile authorization requests, browser and native
+tests, guides and bridge specifications. The new tests failed against the
+previous forced `prompt=consent` requests before the client changes. Desktop
+uses the Python server's authorization URL. A mobile rebuild and updated
+server plugin are needed. Old clients explicitly requesting consent keep it.
+
+The login-stage policy records a one-use marker for 60 seconds. A new login
+event for that user and matching S256 request must be present to skip approval.
+The authorization stage keeps `always_require` and `failure_result: true`.
+Standard profile/email/offline scopes remain intact. A reused browser session
+shows **Continue as …?** and its address or username. **Not you?** reuses the
+original validated PKCE request after fresh identification. Terminal device
+login always asks **Authorize this device as …?**.
+
+Verification used local disposable Authentik 2026.8.5 and real client paths.
+
+- Chromium and the Python API/CLI covered direct return, repeated logout,
+  expired cookies, shared-session recovery, repeated same-account approval,
+  identity changes, email display, missing permissions list, cancellation,
+  **Not you?**, old clients, replay, state change, a 62-second delay, a policy
+  exception and device approval. A separate browser grant check issued access
+  and refresh tokens for a member and denied a non-member. Discovery and
+  proxying used the registered server. The first fixture startup encountered
+  a missing user-switch flow. It now waits for the separately reconciled Brand.
+- iOS XCTest and both Detox phases passed in the full 1,507-second account run.
+  The initial build failed to spawn Clang during process pressure. A single-job
+  prebuild and the rerun succeeded. XCTest evidence is in
+  `mobile/crystal-lattice-control-rn/ios/build/Logs/Test/Test-CrystalLatticeAccountUITests-2026.12.13_22-15-08-+0100.xcresult`.
+- After an interrupted prebuild, the isolated macOS Release build and Safari
+  XCTest passed, including both login entry points, SSO, expiry, outage,
+  restart and SDK proxying. The 571-second runner produced
+  `desktop/crystal-lattice-control-desktop-rn/build/bridge-auth-session/Logs/Test/Test-CrystalLatticeControlDesktopRN-macOS-2026.12.14_06-38-12-+0100.xcresult`.
+- 22 plugin, 37 mobile and 7 Desktop tests passed. Both app TypeScript checks,
+  both Swift test type checks, scoped Ruff and whitespace checks passed.
+- Rehearsed the two-file upgrade from `595cd978` with the original 10-minute
+  access and 30-day refresh settings. The worker picked up the files without
+  restarting. Repeated imports initially failed on a duplicate binding.
+  Lookup now uses the parent policy binding ID. All three blueprints imported
+  twice with stable binding counts, including the optional source template
+  with disposable placeholders under rollback. No real Apple or Google login,
+  Android browser or owner physical-device acceptance is claimed. Disposable
+  stacks and credentials were removed. Ignored phone and desktop screenshots
+  are in `artifacts/sign-in/`.
+
+Read-only hosted inspection found both active file hashes matched `595cd978`,
+the prior heading policy and user-switch flow were active, and all four
+services were healthy. Production still has the previous behavior. Back up the
+two active YAML files outside the watched directory, check the old and new
+hashes, replace each file atomically and verify the worker's applied policies,
+Brand, issuer and bridge health after confirmation. Keep 12.4 pending.
+
+
+### Step 12.2a refinement — reusable Authentik update
+
+December 14, 2026. `npm run deploy:authentik` uses the existing `deploy.sh`
+entry point and ignored `.crystal/bridge-deploy.env`. It targets the running
+Compose project, checks ownership and mounts, backs up the two managed YAML
+files beside the synced source, replaces each atomically and checks the applied
+hashes and public issuer. Routine `deploy:bridge` now preserves the watched
+blueprint directory after the initial sync. The original command overwrote it
+in the new regression test. The Authentik command uses committed files and
+refuses uncommitted changes or remote versions absent from local Git history.
+The local deployment settings were prepared in the new worktree. No
+host-specific values were added to tracked deployment files.
+
+The npm regression suite passed 22 cases through its local SSH adapter with
+recorded Docker and HTTP boundaries. A separate disposable Compose project
+used a temporary Git checkout, the same SSH adapter approach, real PostgreSQL,
+Authentik 2026.8.5 server and worker, the bridge, public HTTP routes on loopback
+and Chromium. A run from the previous blueprints and a repeat produced one
+verified backup, unchanged container IDs/start times, successful application
+of both current policies and a working fresh browser login with a refresh grant.
+The test stack, volumes, local image and credentials were removed. The remote
+SSH path for this new target and live deployment remain unverified. Use the
+committed command after owner approval instead of the temporary upload script.
+
+December 14, 2026. The owner confirmed committing this refinement and deploying
+with `npm run deploy:authentik`. A read-only check matched the project marker
+and both baseline YAML hashes from `595cd978`. All four containers were healthy.
+All 27 deployment tests and ShellCheck passed again before the update.

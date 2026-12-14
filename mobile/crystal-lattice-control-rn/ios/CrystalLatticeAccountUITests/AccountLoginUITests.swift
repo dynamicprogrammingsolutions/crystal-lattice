@@ -148,7 +148,7 @@ final class AccountLoginUITests: XCTestCase {
     button.tap()
   }
 
-  private func signIn(_ account: [String: String], name: String) throws {
+  private func signIn(_ account: [String: String]) throws {
     var view = browser()
     let username = try visible(view.textFields.matching(
       NSPredicate(format: "label IN %@", ["Email or Username", "Username", "Email"])
@@ -160,14 +160,18 @@ final class AccountLoginUITests: XCTestCase {
       NSPredicate(format: "label != %@", "")
     ), name: "Provider password field")
     password.typeText(try XCTUnwrap(account["password"]) + "\n")
-    try confirmBrowserAccount(name)
+    waitForBrowserReturn(view)
   }
 
   private func confirmBrowserAccount(_ name: String) throws {
     let view = browser()
-    _ = try visible(view.staticTexts.matching(NSPredicate(format: "label == %@", "Sign in as \(name)?")), name: "Browser account confirmation")
+    _ = try visible(view.staticTexts.matching(NSPredicate(format: "label == %@", "Continue as \(name)?")), name: "Browser account confirmation")
     let approve = try visible(view.buttons.matching(NSPredicate(format: "label == %@", "Continue")), name: "Browser confirmation button")
     approve.tap()
+    waitForBrowserReturn(view)
+  }
+
+  private func waitForBrowserReturn(_ view: XCUIElement) {
     let closed = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in !view.exists || !view.isHittable }, object: nil
     )
@@ -203,7 +207,7 @@ final class AccountLoginUITests: XCTestCase {
     app.launch()
     tap("global-account-menu")
     tap("global-account-login")
-    try signIn(try XCTUnwrap(accounts["primary"]), name: "Session owner")
+    try signIn(try XCTUnwrap(accounts["primary"]))
     tap("global-account-menu")
     label("global-account-state", equals: "Session owner")
     label("global-account-issuer", equals: try XCTUnwrap(URL(string: issuer)?.port.map { "127.0.0.1:\($0)" }))
@@ -217,7 +221,7 @@ final class AccountLoginUITests: XCTestCase {
       tap("global-account-logout")
       tap("global-account-menu")
       tap("global-account-login")
-      try signIn(try XCTUnwrap(accounts["primary"]), name: "Session owner")
+      try signIn(try XCTUnwrap(accounts["primary"]))
       tap("global-account-menu")
       label("global-account-state", equals: "Session owner")
       tap("global-account-panel-close")
@@ -263,7 +267,7 @@ final class AccountLoginUITests: XCTestCase {
 
     openBridgeAddress(try XCTUnwrap(secondary["bridgeHttpUrl"] as? String))
     tap("bridge-address-login")
-    try signIn(try XCTUnwrap(accounts["secondary"]), name: "Bridge visitor")
+    try signIn(try XCTUnwrap(accounts["secondary"]))
     tap("bridge-connect-button")
     tap("bridge-server-\(try XCTUnwrap(secondary["serverId"] as? String))")
     let connected = XCTNSPredicateExpectation(

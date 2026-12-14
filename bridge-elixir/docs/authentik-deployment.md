@@ -20,31 +20,44 @@ logo, title and theme variants. It creates **Crystal Lattice sign-in** and
 selects it as the default Brand's **User switch flow**. The Compose profile
 mounts the maintained branding assets into Authentik's public media directory.
 
-The core bridge blueprint also creates **Confirm Crystal Lattice sign-in**, an
-authorization flow with a Consent stage set to **Always require consent**. The
-Crystal Bridge OAuth provider uses that flow for browser and device login.
-The page displays **Sign in as <account name>?** and waits for **Continue** on
-every interactive login, including repeated login as the same user. A live
-browser session can skip passwords during recovery but still shows this page.
-Background token refresh remains automatic.
+The `crystal-bridge.yaml` blueprint selects **Confirm Crystal Lattice sign-in**
+as the provider's authorization flow. Install it together with
+`crystal-lattice-login.yaml`. The two flows distinguish a new sign-in from
+an existing browser session.
+
+- A fresh password login returns to the app after authentication. A browser
+  session that is already signed in shows **Continue as …?** with the email
+  address or username. **Not you?** opens sign-in for another account.
+- Terminal device login always asks for approval. Approve only a device login
+  you started.
+- Crystal Lattice uses your profile and email to identify your account and
+  saves a refresh credential to stay signed in. These standard permissions are
+  unchanged. The account screen omits the generic permissions list. The
+  provider still checks `bridge-users` membership.
+
+Update both the Python server and mobile app to use conditional confirmation.
+Older clients that explicitly request consent still receive a confirmation after
+entering credentials. Keep the provider's approval stage enabled during upgrades.
 
 When managing provider settings manually, open **Applications → Providers →
 Crystal Bridge**, edit **Authorization flow**, and select **Confirm Crystal
 Lattice sign-in**. In **Flows and Stages → Stages**, the
 `crystal-bridge-browser-consent` stage must use **Always require consent**.
-The default explicit-consent flow stores consent temporarily and therefore does
-not provide this per-login behavior.
+Keep the bundled policies on the user login and consent stages. The policy
+skips the consent stage only for the matching fresh sign-in. A temporary or
+permanent consent record could suppress a later account check.
 
-This flow asks for the account again after an explicit logout and lets the user
-choose another username. The ordinary OIDC authorization endpoint continues to
-support browser SSO during recovery. Crystal Lattice reads the public Brand's
-user-switch flow when it needs a fresh login; keep that selection configured.
+Crystal Lattice reads the public Brand's user-switch flow when it needs a
+fresh login. Keep that selection configured.
+
 For Apple or Google accounts, the configured source controls its authentication
 challenge. These sources use the identification stage's source options.
 
-For an existing Docker deployment, include both bundled blueprint files and the
-`branding` directory when syncing the deployment source, then apply the updated
-Compose profile using your usual deployment command. In Authentik administration,
+On a prepared remote Docker host, use [npm run deploy:authentik](remote-docker-deployment.md#update-authentik-sign-in)
+to update the managed sign-in blueprints. `npm run deploy:bridge` preserves the
+existing blueprint directory. For a manually managed installation, sync both
+blueprints and the `branding` directory when upgrading the Compose profile.
+In Authentik administration,
 open **System → Brands**, edit the active default brand, and select
 **Crystal Lattice sign-in** for **User switch flow** if that installation manages
 Brand settings independently of the bundled blueprint. Preserve its other flow

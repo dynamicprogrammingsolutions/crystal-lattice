@@ -24,15 +24,18 @@ code, saves the credential and reconnects. Closing the status window cancels
 that attempt. Terminal login uses device authorization and continues to offer a
 code when the provider requires manual entry.
 
+On first login or after **Log out of bridge**, enter your credentials in the
+browser. A fresh sign-in returns directly to Crystal Lattice. Your server
+saves a credential to keep you signed in and renews it automatically while
+the provider allows it.
 
-Your first login and the first login after **Log out** or **Switch account** ask
-for your account again, even if Authentik is open in the browser. After ordinary
-credential expiry, the server first tries to refresh the saved login. If another
-browser sign-in is needed, it can reuse the same account's browser session.
-Every interactive login stops in Authentik at **Sign in as <account name>?**,
-even when signing in again as the same user. Select **Continue** to authorize
-the login. Closing or canceling the browser before approval leaves the previous
-server account context in place. Routine background refresh does not open this page.
+If the browser already has a signed-in account during recovery, check the
+address or username on **Continue as …?**. Choose **Continue** to use that
+account, or **Not you?** to sign in with another one. Canceling before approval
+keeps the previous account unchanged.
+
+Terminal device login always asks you to authorize the requesting device,
+even immediately after entering credentials. Only approve a login you started.
 
 The saved login remains usable across access-token expiry while the identity
 provider permits refresh. Both the token provider and **Bridge login status**

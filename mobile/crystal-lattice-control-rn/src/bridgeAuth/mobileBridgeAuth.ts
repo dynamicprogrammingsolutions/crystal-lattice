@@ -297,9 +297,13 @@ export class MobileBridgeAuthManager {
     // Build the provider entry point before presenting the native browser.
     for (const [key, value] of Object.entries({
       client_id: authentication.client_id, scope: authentication.scopes.join(" "),
-      response_type: "code", prompt: "consent", state, code_challenge: challenge, code_challenge_method: "S256",
+      response_type: "code", state, code_challenge: challenge, code_challenge_method: "S256",
       redirect_uri: "crystal-lattice://bridge-auth/callback",
     })) authorizationUrl.searchParams.set(key, value);
+    // Authentik decides whether this request reused a browser session.
+    if (authorizationUrl.pathname !== "/application/o/authorize/") {
+      authorizationUrl.searchParams.set("prompt", "consent");
+    }
     const entry = previous ? authorizationUrl.href : await this.freshUrl(authorizationUrl);
     const { redirect, callback } = await this.browser(redirectUri => {
       if (redirectUri !== authorizationUrl.searchParams.get("redirect_uri")) throw new Error("bridge_auth_invalid_callback");

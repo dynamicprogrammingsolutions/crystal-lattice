@@ -34,14 +34,25 @@ policy and MFA validation, then signs in. It preserves the resulting shared
 browser session. Other OIDC providers receive `prompt=login consent` for fresh sign-in.
 A missing Authentik user-switch flow is an actionable configuration error.
 
-Every interactive authorization is gated by Authentik's provider-owned Consent
-stage in `always_require` mode. Its header policy renders **Sign in as <account
-name>?** from the authenticated user. The stage must appear for repeated login
-as the same account and for a different account, regardless of earlier consent.
-The provider cannot issue the authorization callback until the user approves.
-The heading-only policy retains the Consent stage on evaluation failure, so an
-optional title-formatting error cannot silently authorize a request. Device verification runs that same provider authorization flow. PKCE clients also
-request `prompt=consent`. Background refresh does not enter the authorization flow.
+For the bundled Authentik endpoint, PKCE clients leave the confirmation decision
+to the provider. Other issuers retain their explicit consent prompt. Authentik
+checks application access independently of the confirmation stage.
+
+At the login stage, after credentials and applicable MFA, the authentication
+policy records a short-lived marker in the browser's server-side session for
+an S256 code request. The authorization policy consumes it once. Skipping the
+question requires a new successful login event for the same user within 60
+seconds and the same client, redirect URI, state, challenge and scopes. A
+missing or mismatched marker, explicit consent request or policy failure keeps
+approval mandatory. The optional Apple and Google template attaches the same
+policy to source login and enrollment. Background refresh never enters this flow.
+
+The `always_require` stage asks **Continue as <account name>?** for an existing
+session. **Not you?** starts fresh authentication with the original PKCE
+request. Terminal device grants always require explicit device approval. For
+Crystal Bridge's standard `openid`, `email`, `profile` and `offline_access`
+scopes the flow clears only the presentation list, preserving actual scopes,
+claims and refresh grants. Additional scopes retain the provider's normal UI.
 
 The applications complete login after receiving the provider-authorized callback;
 they do not add a second, account-change-only prompt. The server validates state,

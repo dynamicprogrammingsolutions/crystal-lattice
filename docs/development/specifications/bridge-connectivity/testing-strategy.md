@@ -67,7 +67,14 @@ Prepared remote-host deployment has separate coverage:
 `bridge-elixir/deploy/tests/test_remote_compose.py` exercises real Git/rsync and
 local filesystem state through an SSH-command adapter, with recorded Docker
 and HTTP boundaries. It proves source/private-state separation, ownership
-checks and no replacement after a failed build; it is not remote/network E2E.
+checks and no replacement after a failed build. It also checks that the bridge
+sync preserves watched files, the Authentik target backs up the two managed
+files once, and unsafe targets, missing mounts, unrecognized edits, worker
+failures and issuer mismatches fail the operation. For a real Compose upgrade,
+start with the previous sign-in files, run the Authentik command twice, verify
+the worker's applied hashes and one backup, compare all container IDs and
+start times, then complete a browser login. A local SSH adapter leaves the
+network SSH boundary untested.
 The `integration:bridge:remote-auth` command uses a deployed public issuer and
 bridge, real browser/terminal login and production SDK proxying, including a
 reviewed project-only restart script. It removes only its disposable account/
@@ -103,13 +110,14 @@ physical device UX retain their separate manual checkpoints.
 The shared bridge-auth fixture's `check-login-policy` uses two regular invited
 users and a persistent Chromium context. It completes real PKCE callbacks,
 revokes actual refresh grants, and checks server registration/proxying. It covers
-repeated explicit logout, SSO recovery without credentials, three successive
-same-account confirmations, changed-account confirmation, cancellation before
-approval, and recovery after browser cookies are cleared. Its CLI consumer
-uses a PTY and the normal device-verification flow, approving consent in the
-browser. No terminal account-change continuation is involved.
-Identity must remain unchanged before confirmation; normal refresh-token
-rotation may still occur while the test waits.
+direct callback after fresh login and explicit logout, browser recovery with
+and without cookies, changed and replayed PKCE requests, explicit consent from
+older clients, three successive same-account confirmations, **Not you?**,
+cancellation, and a policy exception. The standard approval screens must omit
+the permissions list. For reused sessions, no callback may arrive before
+approval. The CLI test drives device verification through a PTY and waits for
+browser approval even on fresh sign-in. The saved identity must remain unchanged
+until approval. Refresh-token rotation can still occur while the test waits.
 
 Mobile tests persist token-free profile history in the same secure-store boundary
 as credentials and check generation guards around browser completion. The

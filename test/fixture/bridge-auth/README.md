@@ -30,7 +30,8 @@ use. The macOS test signs out, starts browser login from the default-pinned
 Sessions action, then repeats from the application banner after a second logout.
 XCTest drives the system browser opened by Desktop. It checks the disposable
 issuer's origin, fills the visible username and password fields with the fixture
-account on both explicit logout/login attempts. A subsequent lost grant is
+account on both explicit logout/login attempts and waits for the callback
+without clicking another approval. A subsequent lost grant is
 recovered through the shared browser without typing credentials, while explicitly
 approving Authentik's account-confirmation page. Repeated same-account login
 also must wait on that page.
@@ -75,11 +76,13 @@ a real loopback redirect and bridge proxying:
 ```
 
 The broader login-policy test keeps a browser session across two invited users.
-It checks repeated fresh sign-in, three same-account SSO approvals, changed-account
-confirmation and cancellation, and recovery after browser cookies are cleared.
-It also drives the actual CLI through a pseudo-terminal, completes its device
-flow and always-required confirmation in the browser. The callback listener
-asserts that no authorization arrives before browser approval.
+It expects a direct return after a fresh password login and approval on each
+reused browser session. It checks account switching through **Not you?**, old
+clients requesting consent, cancellation, cleared cookies, replay, changed
+state, expiration after a 62-second delay and policy failure. It checks that standard first-party approval pages
+omit the permissions list. A real CLI running under a pseudo-terminal must still
+wait for device approval after a fresh login and during recovery.
+
 All account and token operations belong to the disposable fixture:
 
 ```bash

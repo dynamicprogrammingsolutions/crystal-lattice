@@ -56,13 +56,13 @@ local receiver. Desktop forwards the callback to the originating server, which
 performs the code exchange and stores the refresh credential. Terminal/server login is owned by the server bridge-auth application
 plugin.
 
-Fresh bridge sign-in asks for another account after explicit logout or switching,
-even with an active issuer browser session. Recovery after grant loss retains
-its profile history and may use that browser session without credentials. Every interactive login displays **Sign in as <account name>?** in Authentik and
-requires browser approval before completing the callback, including login as the
-same account. The phone and Desktop do not add a second confirmation afterward.
-Closing the browser before approval keeps the old account context. iOS shares
-its system browser session and may separately present the OS domain-consent prompt.
+First login and explicit logout or switching start fresh authentication. After
+credentials the browser returns directly to the app. A recovery that reuses a
+signed-in browser account displays **Continue as <account name>?**, even for
+the same account. **Not you?** permits a fresh sign-in in the same attempt.
+Canceling before approval keeps the old account context. Desktop and mobile
+complete the callback without a second prompt. iOS may separately present the
+system domain-consent prompt.
 
 ## WebSocket mode
 

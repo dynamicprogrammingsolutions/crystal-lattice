@@ -5,7 +5,9 @@ usage() {
   cat <<'USAGE'
 Deploy the Bridge service to a remote single-node Docker host.
 
-Use npm run deploy:bridge to load .crystal/bridge-deploy.env from the checkout.
+npm run deploy:bridge builds and redeploys the bridge.
+npm run deploy:authentik updates only the two managed Authentik blueprints.
+Both load .crystal/bridge-deploy.env from the checkout.
 Direct invocations can also supply settings through the environment.
 
 Required environment:
@@ -14,7 +16,7 @@ Required environment:
   BRIDGE_TOKEN_SECRET       Stable pairing-token signing secret (legacy setup)
 
 For an already configured Compose project, set BRIDGE_REMOTE_ENV_FILE instead
-of BRIDGE_TOKEN_SECRET. This mode syncs committed source and redeploys only bridge:
+of BRIDGE_TOKEN_SECRET. Prepared projects use committed source for both targets:
   BRIDGE_REMOTE_DIR         Absolute dedicated source-only destination
   BRIDGE_COMPOSE_PROJECT    Existing Compose project identity
   BRIDGE_REMOTE_ENV_FILE    Absolute private environment file outside source
@@ -53,6 +55,11 @@ if [[ "${1:-}" == "--local-config" ]]; then
   use_local_config=1
   shift
 fi
+target=bridge
+if [[ "${1:-}" == "--authentik" ]]; then
+  target=authentik
+  shift
+fi
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   usage
   exit 0
@@ -70,6 +77,9 @@ if [[ "$use_local_config" == 1 ]]; then
     exit 2
   fi
   unset BRIDGE_REMOTE
+  if [[ "$target" == authentik ]]; then
+    unset BRIDGE_REMOTE_DIR BRIDGE_REMOTE_ENV_FILE BRIDGE_COMPOSE_PROJECT BRIDGE_COMPOSE_FILE BRIDGE_COMPOSE_OVERRIDE BRIDGE_PUBLIC_URL
+  fi
   set -a
   # shellcheck source=/dev/null
   source "$config"
@@ -80,8 +90,8 @@ if [[ "$use_local_config" == 1 ]]; then
   fi
 fi
 
-if [[ -n "${BRIDGE_REMOTE_ENV_FILE:-}" ]]; then
-  exec bash "$(dirname "${BASH_SOURCE[0]}")/sync-compose.sh"
+if [[ "$target" == authentik || -n "${BRIDGE_REMOTE_ENV_FILE:-}" ]]; then
+  exec bash "$(dirname "${BASH_SOURCE[0]}")/sync-compose.sh" "$target"
 fi
 
 require_env() {

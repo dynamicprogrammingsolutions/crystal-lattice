@@ -227,6 +227,21 @@ class Fixture:
             ).ok,
             timeout=360,
         )
+
+        # The login/Brand blueprint is reconciled separately from the issuer.
+        def login_ready():
+            response = requests.get(
+                base + "/api/v3/core/brands/current/",
+                timeout=5,
+                verify=self.state.get("caBundle") or True,
+            )
+            response.raise_for_status()
+            return (
+                response.json().get("flow_user_switch")
+                == "crystal-bridge-authentication"
+            )
+
+        eventually(login_ready, timeout=360)
         api = requests.Session()
         api.verify = self.state.get("caBundle") or True
         api.headers["Authorization"] = "Bearer " + values["AUTHENTIK_BOOTSTRAP_TOKEN"]
