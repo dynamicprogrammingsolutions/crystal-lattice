@@ -55,9 +55,11 @@ SYNC_EXCLUDES = (
     "dist",
     ".crystal",
 )
+# utmctl ships inside the app bundle and is not added to PATH by the
+# download from getutm.app; Homebrew links it.
 UTMCTL_CANDIDATES = (
-    "/Applications/UTM.app/Contents/MacOS/xpc/utmctl",
     "/Applications/UTM.app/Contents/MacOS/utmctl",
+    "/Applications/UTM.app/Contents/MacOS/xpc/utmctl",
 )
 
 
@@ -262,7 +264,10 @@ def main(argv: list[str] | None = None) -> int:
         print("VM started but no IP address yet", file=sys.stderr)
         return 1
     if args.verb == "vm-down":
-        result = utm(args, "stop", args.vm, "--force")
+        # Ask the guest to shut down; fall back to a power-off event.
+        result = utm(args, "stop", args.vm, "--request")
+        if result.returncode != 0:
+            result = utm(args, "stop", args.vm, "--force")
         return result.returncode
     if args.verb == "vm-ip":
         ip = utm(args, "ip-address", args.vm).stdout.strip().splitlines()

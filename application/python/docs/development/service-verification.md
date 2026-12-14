@@ -64,19 +64,21 @@ Why the fixture needs what it needs:
 
 ## Windows from macOS or Linux: a Windows VM
 
-One-time setup (manual):
+One-time setup:
 
-1. Install UTM (`brew install --cask utm`) and create a Windows 11 ARM VM
-   from the evaluation ISO.
-2. In the VM: Settings → System → Optional Features → add OpenSSH Server;
-   start the service and set it to start automatically
-   (`Start-Service sshd; Set-Service sshd -StartupType Automatic`).
-3. Allow key login for your user: put your public key in
-   `C:\Users\<user>\.ssh\authorized_keys` (for administrators in
-   `C:\ProgramData\ssh\administrators_authorized_keys`, depending on the
-   `sshd_config` default), and open TCP 22 in the VM.
-4. Install Python for Windows (python.org) if the venv should be built from
-   the source tree, or rely on `--python` pointing at a bundled runtime.
+1. Create the VM in UTM: *Create a New Virtual Machine* → *Virtualize* →
+   *Windows* → *Install Windows 10 or higher* with a Windows 11 ARM ISO
+   (Microsoft's evaluation ISO; UTM links it from the wizard), shared
+   networking (the default), at least 4 GB of memory and 40 GB of disk.
+   Complete the Windows installation and sign in. `utmctl` (inside
+   `/Applications/UTM.app`, not on PATH when UTM was downloaded from
+   getutm.app) cannot create VMs, so this step is manual.
+2. In the VM, run `tests/fixtures/service-vm/setup-windows-vm.ps1` in an
+   elevated PowerShell. It enables the OpenSSH server with key login for the
+   current user (the script embeds the maintainer's `~/.ssh/id_ed25519.pub`;
+   paste your own key if another machine drives the harness), opens the
+   firewall for SSH, and installs Python 3.12 through `winget`. The script
+   prints the VM's IP address at the end.
 
 Then, from the repository root:
 
