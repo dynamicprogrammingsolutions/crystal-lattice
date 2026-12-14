@@ -108,8 +108,9 @@ Common options: `--json` on every verb except `run`.
 4. Record the definition (see below).
 5. Create the backend unit and register it with the backend, start it, and
    wait up to 30 seconds for `GET /api/health`. If health is not reached,
-   the definition and log are kept and the command exits `1` with the log
-   path.
+   the backend's registration is removed again (otherwise the service
+   manager would keep restarting a service that never came up); the
+   definition and log are kept for inspection and the command exits `1`.
 6. On a platform without a backend, fail before anything is written.
 
 `install` does not accept `--config` or `--sessions-dir`; the supervised
@@ -178,7 +179,8 @@ name, not stored.
 
 ### Environment (resolved)
 
-- The definition records an allowlist: `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`,
+- The definition records an allowlist: `HOME`/`USERPROFILE` (the service
+  runs as the installing user), `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`,
   `TMPDIR`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NO_PROXY`/`no_proxy`, the
   proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and lowercase
   forms) **only when the value has no embedded credentials**, and the
@@ -231,9 +233,9 @@ and requires nothing beyond what the server already applies to its routes.
 ## Implementation note
 
 The port rules, the command group, the definition store, the `run`
-supervisor, `/api/health`, and the `list`, `status`, `logs`, and `uninstall`
-verbs are implemented and verified on macOS; `install`, `start`, `stop`, and
-`restart` report "not yet available" until the platform backend exists. See
+supervisor, `/api/health`, and the macOS launchd backend are implemented and
+verified; on Linux and Windows, `install`, `start`, `stop`, and `restart`
+report "not yet available" until those backends exist. See
 [requirements.md](requirements.md) for the current state.
 
 ## Backends
@@ -242,16 +244,30 @@ verbs are implemented and verified on macOS; `install`, `start`, `stop`, and
 
 - LaunchAgent in the user's `gui` domain; it starts at login, not before
   login.
-- Plist: `ProgramArguments` = `[executable, service, run, --name, <name>]`,
-  `WorkingDirectory` = `project_dir`, `RunAtLoad`, `KeepAlive`,
-  `ThrottleInterval`, `StandardOutPath`/`StandardErrorPath` = service log.
-  All paths absolute.
+- Plist (`plistlib`) at `~/Library/LaunchAgents/<label>.plist`:
+  `Label`, `ProgramArguments` = `[<launch_command>, service, run, --name,
+  <name>]`, `WorkingDirectory` = `project_dir`,
+  `EnvironmentVariables` = the recorded environment (launchd starts agents
+  without the shell profile; without `PYTHONPATH`/`CRYSTAL_RUNTIME_LAYOUT`
+  the supervisor could not even import the application in a bundled
+  runtime), `RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5 s,
+  `StandardOutPath`/`StandardErrorPath` = service log. All paths absolute.
 - Control: `launchctl bootstrap gui/<uid> <plist>`,
   `launchctl bootout gui/<uid>/<label>`,
-  `launchctl kickstart [-k] gui/<uid>/<label>`, `launchctl print`,
-  `launchctl list`.
-- `stop` boots the agent out without deleting the plist; `start` bootstraps
-  it again; `restart` is `kickstart -k`.
+  `launchctl kickstart [-k] gui/<uid>/<label>`, `launchctl print
+  gui/<uid>/<label>`.
+- `start` bootstraps a loaded-out agent or kicks a loaded one; `stop` boots
+  the agent out without deleting the plist and **waits until launchd has
+  dropped it** (`bootout` returns while the agent is still listed as
+  `SIGTERMed`); `restart` is `kickstart -k` when loaded, otherwise
+  `bootstrap`; `uninstall` is `bootout` plus plist removal.
+- `inspect`: `launchctl print` failing means not loaded; top-level
+  `state`/`pid`/`last exit code` are parsed (nested sections repeat
+  `state` and are ignored). Only `state = running` counts as running; a
+  terminating agent listed with `state = SIGTERMed` is not running.
+- A failed manager command (non-zero `launchctl` exit that leaves the agent
+  in the unexpected state) is an error whose message carries the last line
+  of `launchctl` output and the service log path.
 
 ### Linux systemd (resolved)
 

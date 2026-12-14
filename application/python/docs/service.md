@@ -5,12 +5,11 @@ operating system's service manager so it starts at login or boot, restarts
 after a crash, and can be controlled from the command line. One project
 directory is one service; several projects can run at the same time.
 
-> **Not implemented per platform yet.** The command group, the service
-> definition, the `run` supervisor, and `list`, `status`, and `uninstall`
-> work on every platform. `install`, `start`, `stop`, and `restart` need the
-> platform's service-manager backend: macOS (launchd), Linux (systemd), and
-> Windows (Task Scheduler) sections below describe the target behavior and
-> are marked `Not implemented` until the backend ships.
+The command group, the service definition, the `run` supervisor, and
+`list`, `status`, and `uninstall` work on every platform. `install`, `start`,
+`stop`, and `restart` use the platform's service manager: macOS (launchd) is
+available; the Linux (systemd) and Windows (Task Scheduler) sections below
+are marked `Not implemented` until those backends ship.
 
 ## Project ports are honored
 
@@ -86,8 +85,10 @@ $ crystal-lattice service list
 ```
 
 `status` without `--name` lists every service. Its exit code is `0` only
-when the service is `running`; `start` and `restart` wait until the server
-answers `GET /api/health` (30 seconds) and exit non-zero otherwise.
+when the service is `running`. `install`, `start`, and `restart` wait until
+the server answers `GET /api/health` (30 seconds) and exit non-zero
+otherwise; a failed `install` also removes what it registered with the
+service manager, so nothing keeps retrying in the background.
 
 States reported by `status`:
 
@@ -149,7 +150,7 @@ The directory defaults to `~/.crystal/services` and can be moved with the
 
 Service managers start the server without your shell profile. The
 definition therefore records the values the server and its tools need:
-`PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `SSL_CERT_FILE`,
+`HOME`, `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `SSL_CERT_FILE`,
 `SSL_CERT_DIR`, `NO_PROXY`, proxy variables without embedded credentials,
 and the launcher variables (`PYTHONPATH`, `CRYSTAL_RUNTIME_LAYOUT`,
 `CRYSTAL_PLUGIN_PYTHON`, …) that reproduce your installation.
@@ -181,11 +182,33 @@ it is serving. Frontends and `service status` use it as a liveness check.
 
 ### macOS (launchd)
 
-Not implemented.
+`install` creates a LaunchAgent at
+`~/Library/LaunchAgents/dev.crystallattice.server.<name>.plist` and loads it
+in your `gui` launchd domain. The agent starts at login (`RunAtLoad`) and is
+restarted by launchd whenever it exits (`KeepAlive`, at most every 5
+seconds). The recorded environment is written to the plist, because launchd
+does not load your shell profile.
 
-Target: `install` creates a LaunchAgent in `~/Library/LaunchAgents/` that
-starts at login and is kept alive; `stop` and `start` unload and reload the
-agent; after upgrading the CLI, restart services to run the new version.
+`stop` unloads the agent and waits until its processes are gone; the plist
+stays, so `start` simply loads it again. `restart` tells launchd to kill and
+restart the agent. `uninstall` unloads it and removes the plist.
+
+The service starts when you log in, not before: the server runs with your
+user account and your `~/.crystal`. After upgrading the CLI, run
+`crystal-lattice service restart --name <name>` so the service runs the new
+version.
+
+If the server does not answer `GET /api/health` within 30 seconds after
+`install`, the agent is unloaded again (otherwise launchd would keep
+retrying) and the definition and log are kept:
+
+```console
+$ crystal-lattice service install --project-dir ~/Dev/broken --json
+{
+  "error": "the service did not become healthy within 30s; the launchd unit was removed and the definition kept; see /Users/me/.crystal/services/broken/service.log",
+  ...
+}
+```
 
 ### Linux (systemd user units)
 

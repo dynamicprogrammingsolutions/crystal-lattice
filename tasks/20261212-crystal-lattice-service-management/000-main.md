@@ -80,7 +80,7 @@ subtask before the affected part is implemented.
 
 ## Subtasks
 
-- [ ] `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-service-core.md`
+- [x] `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-service-core.md`
 - [ ] `tasks/20261212-crystal-lattice-service-management/020-macos-launchd-backend.md`
 - [ ] `tasks/20261212-crystal-lattice-service-management/030-linux-systemd-backend.md`
 - [ ] `tasks/20261212-crystal-lattice-service-management/040-windows-task-scheduler-backend.md`
@@ -212,7 +212,7 @@ subtask's plan and mirrored as **Not resolved** in the specification.
 
 ### Task checklist
 
-- [ ] `010` port fix and service core
+- [x] `010` port fix and service core
 - [ ] `020` macOS launchd backend
 - [ ] `030` Linux systemd backend
 - [ ] `040` Windows Task Scheduler backend

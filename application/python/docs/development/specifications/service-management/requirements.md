@@ -35,7 +35,7 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 | SC-009 | Only allowlisted non-secret environment values are recorded; secret-looking values are never written; secrets come from the dotenv chain. | Implemented | Automated | Documented | `test_capture_environment_*` |
 | SC-010 | The server exposes `GET /api/health` returning HTTP 200 with a small JSON body once serving. | Implemented | Automated | Documented | `test_check_health_against_real_http_server`; real request in `application/python/tests/test_service_runner.py` |
 | SC-011 | `uninstall` stops the service, removes the backend unit and the service directory, and leaves per-workspace configuration untouched. | Implemented | Automated | Documented | `test_uninstall_removes_definition_and_keeps_workspace_configuration`; `application/python/tests/test_service_runner.py` |
-| SC-012 | A shared lifecycle test body runs natively on each OS and when invoked remotely from macOS. | In progress | Unverified | Pending | `application/python/tests/service_harness.py`; lifecycle body first run by `020` |
+| SC-012 | A shared lifecycle test body runs natively on each OS and when invoked remotely from macOS. | Implemented | Automated | Documented | `application/python/tests/service_harness.py`; first consumer `test_launchd_service_lifecycle` |
 | SC-013 | Service lifecycle tests are gated by `integration` and `service` (plus `docker` or the VM harness where used); default package runs are unchanged. | Implemented | Automated | Not applicable | `service` marker in `pyproject.toml`; `test_service_runner.py` gated |
 | SC-014 | No regression: the default package test run passes and non-service startup and headless commands are unchanged. | Implemented | Automated | Not applicable | `pytest application/python/tests -q`: 759 passed; 6 pre-existing failures unrelated |
 | SC-015 | On a platform whose backend is not implemented, verbs other than `list`, `status`, and `uninstall` report clearly that the backend is unsupported and exit non-zero. | Implemented | Automated | Documented | `test_unknown_platform_is_unsupported`, `test_unsupported_backend_is_reported_before_anything_is_written` |
@@ -44,13 +44,15 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| MA-001 | `install` creates and loads a LaunchAgent that starts the server in the recorded directory with `RunAtLoad`, `KeepAlive`, throttle, and log paths. | Not started | Unverified | Pending | — |
-| MA-002 | `start`, `stop`, and `restart` work through launchd without rewriting the plist. | Not started | Unverified | Pending | — |
-| MA-003 | `status` includes the launchd state, last exit status, and pid. | Not started | Unverified | Pending | — |
-| MA-004 | `uninstall` boots the agent out and removes the plist. | Not started | Unverified | Pending | — |
-| MA-005 | launchd restarts the server after an abnormal exit. | Not started | Unverified | Pending | — |
-| MA-006 | The agent starts at login after a reboot. | Not started | Unverified | Pending | — |
-| MA-007 | Bonjour and bridge integrations work from the service session when enabled. | Not started | Unverified | Pending | — |
+| MA-001 | `install` creates and loads a LaunchAgent that starts the server in the recorded directory with `RunAtLoad`, `KeepAlive`, throttle, and log paths. | Implemented | Automated | Documented | `test_launchd_service_lifecycle` in `application/python/tests/test_service_macos_integration.py` (plist asserted after install) |
+| MA-002 | `start`, `stop`, and `restart` work through launchd without rewriting the plist. | Implemented | Automated | Documented | `test_launchd_service_lifecycle` in `application/python/tests/test_service_macos_integration.py`; stop/start/restart command tests in `application/python/tests/test_service_launchd_backend.py` |
+| MA-003 | `status` includes the launchd state, last exit status, and pid. | Implemented | Automated | Documented | `test_inspect_*` in `application/python/tests/test_service_launchd_backend.py`; status in `test_launchd_service_lifecycle` in `application/python/tests/test_service_macos_integration.py` |
+| MA-004 | `uninstall` boots the agent out and removes the plist. | Implemented | Automated | Documented | `test_launchd_service_lifecycle` in `application/python/tests/test_service_macos_integration.py` (uninstall step) |
+| MA-005 | launchd restarts the server after an abnormal exit. | Implemented | Automated | Documented | `test_launchd_service_lifecycle` in `application/python/tests/test_service_macos_integration.py` (kill -9 server pid → launchd restart with a new pid) |
+| MA-006 | The agent starts at login after a reboot. | Implemented | Unverified | Documented | plist `RunAtLoad` asserted in `test_launchd_service_lifecycle` in `application/python/tests/test_service_macos_integration.py`; login start after a real reboot is human verification (pending) |
+| MA-007 | Bonjour and bridge integrations work from the service session when enabled. | Implemented | Unverified | Documented | human verification pending (Bonjour discovery / bridge registration from a service) |
+| MA-008 | User documentation has a macOS section: install, login start, logs, environment/secret handling, upgrade note, uninstall. | Implemented | Automated | Documented | `application/python/docs/service.md` macOS section |
+| MA-009 | No regression: the default package run stays green; the macOS lifecycle test is gated by `integration` and `service` and cleans up its launchd label, plist, and files on failure. | Implemented | Automated | Documented | `pytest application/python/tests -q`; teardown boots the agent out |
 
 ## Linux systemd backend (LI)
 

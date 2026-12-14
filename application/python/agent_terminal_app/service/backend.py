@@ -66,6 +66,10 @@ class ServiceBackend(Protocol):
     def inspect(self, definition: ServiceDefinition) -> BackendState: ...
 
 
+class BackendOperationError(RuntimeError):
+    """An OS service manager command failed; the message is shown to the user."""
+
+
 class UnsupportedBackendError(RuntimeError):
     """The current platform has no service backend."""
 
@@ -141,6 +145,7 @@ def backend_for_platform(platform: str | None = None) -> ServiceBackend:
 
 
 __all__ = [
+    "BackendOperationError",
     "BackendState",
     "ServiceBackend",
     "UnsupportedBackend",

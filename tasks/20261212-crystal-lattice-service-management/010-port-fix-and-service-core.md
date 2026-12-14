@@ -345,3 +345,27 @@ Started 2026-12-12 in worktree
   `application/python`, and all `plugins/*` (`--no-deps`), plus the main
   checkout venv's third-party packages. Tests that spawn `python` literally
   need `PATH="$WT/.venv/bin:$PATH"`.
+
+## Completion Notes
+
+Completed 2026-12-13 (commit `9f575de8`; SC-012 verified through its first
+consumer in `020`).
+
+- Outcome: configured ports are honored (busy → clear failure, stored port
+  never replaced, probe with `SO_REUSEADDR` on wildcard and loopback);
+  `/api/health`; `crystal-lattice service` command group with `--json`;
+  definition store; `service run` supervisor; backend protocol with
+  unsupported-platform reporting; shared test harness; user documentation.
+- Evidence: `test_project_profile.py` (47), `test_cli_port_resolution.py`
+  (3, integration), `test_service_core.py` (58), `test_service_runner.py`
+  (5, integration + service), `test_launchd_service_lifecycle` (harness
+  body). Full default suite 759 passed; 6 pre-existing failures on
+  `develop` unrelated (`feature-system-message` imports the untracked
+  `agent_core.config_scripts`).
+- Deviations: definition stores `launch_command` instead of a wrapper path;
+  `HOME`/`USERPROFILE` added to the recorded environment (found in `020`);
+  failed installs roll back the OS registration (decided in `020`, applied
+  generically).
+- Deferred: ephemeral-range preference for auto-selected ports (spec, Not
+  resolved); `test_server_only_startup_and_profile_persistence` assumes a
+  single real `projects.json` entry (pre-existing, not touched).

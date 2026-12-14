@@ -19,6 +19,11 @@ from urllib.parse import urlsplit
 
 # Shell and locale variables the server and the tools it runs need.
 _GENERAL_ALLOWLIST = (
+    # The service runs as the installing user; recording HOME keeps the
+    # application's user-level files (~/.crystal) the same under a service
+    # manager as in an interactive session.
+    "HOME",
+    "USERPROFILE",
     "PATH",
     "LANG",
     "LC_ALL",

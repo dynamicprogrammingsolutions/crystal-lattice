@@ -206,12 +206,14 @@ def run_lifecycle(
     port: int,
     services_dir: Path,
     home_dir: Path,
+    on_installed: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Run the full service lifecycle through *run* and assert each step.
 
-    Returns the status document observed while running. The forced crash
+    Returns the status document observed after uninstall. The forced crash
     (``SIGKILL`` of the server process) proves the backend's restart policy;
-    the caller passes a port reserved for this test.
+    the caller passes a port reserved for this test. *on_installed* runs right
+    after the install step so a backend test can inspect its OS unit.
     """
 
     def status() -> dict[str, Any]:
@@ -239,6 +241,8 @@ def run_lifecycle(
     assert result.json["state"] == "running", result
     assert result.json["port"] == port
     assert is_healthy(port)
+    if on_installed is not None:
+        on_installed()
 
     # status → running with a live server pid
     document = status()
@@ -257,6 +261,7 @@ def run_lifecycle(
     result = run(["stop", "--name", name])
     assert result.code == 0, result
     assert wait_for_no_health(port)
+    assert wait_until(lambda: not _processes_alive(status())), status()
     document = status()
     assert document["state"] in {"stopped", "failed"}, document
 
@@ -282,6 +287,13 @@ def run_lifecycle(
     if profile_before is not None:
         assert local_profile.read_text() == profile_before
     return status()
+
+
+def _processes_alive(document: dict[str, Any]) -> bool:
+    return any(
+        isinstance(document.get(key), int) and document.get(key) > 0
+        for key in ("pid", "supervisor_pid")
+    )
 
 
 def _restarted_with_new_pid(

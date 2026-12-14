@@ -12,7 +12,7 @@ Depends On: `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-
 
 ## Requirements checklist
 
-- [ ] **MA-001** `service install` on macOS writes a LaunchAgent plist at
+- [x] **MA-001** `service install` on macOS writes a LaunchAgent plist at
       `~/Library/LaunchAgents/dev.crystallattice.server.<name>.plist` with
       absolute paths only, `WorkingDirectory` set to the recorded project
       directory, `ProgramArguments` running the recorded executable with
@@ -20,17 +20,17 @@ Depends On: `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-
       throttle, and `StandardOutPath`/`StandardErrorPath` pointing at the
       service log; it then loads the agent (`launchctl bootstrap gui/<uid>`)
       and the server answers `GET /api/health`.
-- [ ] **MA-002** `start`, `stop`, and `restart` map to
+- [x] **MA-002** `start`, `stop`, and `restart` map to
       `launchctl kickstart`/`bootout` + `bootstrap`/`kickstart -k`; `stop`
       terminates the server process and `start` brings it back without a
       reload of the definition file.
-- [ ] **MA-003** `status` combines `launchctl print`/`list` state with the
+- [x] **MA-003** `status` combines `launchctl print`/`list` state with the
       shared pid and health checks; `--json` reports the launchd state,
       last exit status, and pid.
-- [ ] **MA-004** `uninstall` boots the agent out, removes the plist, and
+- [x] **MA-004** `uninstall` boots the agent out, removes the plist, and
       stops the server; the definition and service-owned files are deleted,
       per-workspace configuration is kept (SVC-014, D-3).
-- [ ] **MA-005** The server is restarted by launchd after an abnormal exit
+- [x] **MA-005** The server is restarted by launchd after an abnormal exit
       (for example `kill -9` of the server pid) and serves again on the
       recorded port.
 - [ ] **MA-006** The agent starts at login after a reboot (launchd
@@ -39,10 +39,10 @@ Depends On: `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-
       session when enabled in the definition (Bonjour advertisement visible
       on the LAN; bridge registration succeeds when a bridge URL is
       configured).
-- [ ] **MA-008** User documentation has a macOS section: install, login
+- [x] **MA-008** User documentation has a macOS section: install, login
       start, logs, environment/secret handling, upgrade note (restart the
       service after a CLI upgrade), uninstall.
-- [ ] **MA-009** No regression: default `pytest application/python/tests -q`
+- [x] **MA-009** No regression: default `pytest application/python/tests -q`
       stays green; the lifecycle test is gated by `integration` and
       `service` and cleans up its launchd label, plist, and files on
       failure.
@@ -68,7 +68,7 @@ Depends On: `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 ### Design
 
@@ -119,11 +119,11 @@ recorded output; the integration test uses the real binary.
 
 ### Task checklist
 
-- [ ] launchd backend module + unit tests
-- [ ] `inspect` parser tests
-- [ ] `test_service_macos_integration.py` with shared lifecycle body
-- [ ] Run lifecycle test natively; resolve findings
-- [ ] `docs/service.md` macOS section; specification update
+- [x] launchd backend module + unit tests
+- [x] `inspect` parser tests
+- [x] `test_service_macos_integration.py` with shared lifecycle body
+- [x] Run lifecycle test natively; resolve findings
+- [x] `docs/service.md` macOS section; specification update
 - [ ] Human verification MA-006 (reboot) and MA-007 (Bonjour/bridge)
 
 ### Requirement verification
@@ -152,3 +152,44 @@ recorded output; the integration test uses the real binary.
 
 - `launchctl print` output differs between macOS versions; capture samples
   on the current host and keep the parser tolerant of missing keys.
+
+## Implementation Notes
+
+Started 2026-12-13 after `010` (commit `9f575de8`).
+
+### Decisions (recommendations adopted)
+
+- `ThrottleInterval` 5 s; `KeepAlive` true; `RunAtLoad` true.
+- A failed install (server never healthy within 30 s) removes the launchd
+  registration again and keeps the definition and log. Implemented
+  generically in the CLI for every backend.
+- `stop` boots the agent out, keeps the plist, and waits until launchd has
+  dropped the agent.
+
+### Findings
+
+- **launchd gives agents no shell environment.** The supervisor is started as
+  `<python> -m agent_terminal_app`; in a bundled runtime that import needs
+  the `PYTHONPATH` the launcher exports. The recorded environment is
+  therefore written to the plist's `EnvironmentVariables`. `HOME` (and
+  `USERPROFILE`) were added to the recorded allowlist so the application's
+  user-level files resolve identically under a service.
+- **`bootout` returns before the agent is gone.** launchd keeps the entry
+  with `state = SIGTERMed` and the pid for a few seconds. The first lifecycle
+  run read `status` in that window and saw "running". `_bootout` now polls
+  `launchctl print` until the entry is gone or its pid is dead, and
+  `inspect` counts only `state = running` as running. The shared lifecycle
+  body now also waits until no supervisor/server pid is alive after `stop`.
+- **`launchctl print` repeats keys in nested sections** (`state = active`
+  under `events`); only one-tab-indented top-level fields are parsed.
+- A busy port never reaches registration (refused earlier with exit 2), so
+  the rollback test uses a project with an invalid local config instead:
+  every launchd start fails, install reports the failure, unloads the agent,
+  and the kept definition still answers `status` and `uninstall`.
+- The integration test runs against the developer's real `gui` domain with a
+  unique `cl-svc-test-<id>` label and a temporary `HOME`, so the plist lands
+  in the temporary `Library/LaunchAgents`; nothing is written to the real
+  `~/Library/LaunchAgents`. Verified afterwards: no `cl-svc` entries in
+  `launchctl list`.
+- The Python 3.10 target rejects quoted parameterized generics in type
+  aliases; the backend uses `subprocess.CompletedProcess[str]` directly.

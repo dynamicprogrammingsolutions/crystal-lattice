@@ -19,6 +19,7 @@ from ..project_profile import ProjectPortUnavailableError, resolve_project_profi
 from ..server_flags import add_server_arguments, server_args_from_namespace
 from .backend import (
     UNSUPPORTED_BACKEND,
+    BackendOperationError,
     ServiceBackend,
     UnsupportedBackendError,
     backend_for_platform,
@@ -162,7 +163,12 @@ def run_service_command(
         return _dispatch(args, emit, backend=backend, health_wait=health_wait)
     except ProjectPortUnavailableError as exc:
         return _fail(args, emit, str(exc), code=2)
-    except (ServiceDefinitionError, ServiceNameError, UnsupportedBackendError) as exc:
+    except (
+        ServiceDefinitionError,
+        ServiceNameError,
+        UnsupportedBackendError,
+        BackendOperationError,
+    ) as exc:
         return _fail(args, emit, str(exc))
     except ServiceOperationError as exc:
         return _fail(args, emit, str(exc))
@@ -344,12 +350,22 @@ def _install(
     document = _status_document_for(definition, selected_backend)
     document.update({"action": "install"})
     if not healthy:
+        # Roll the OS registration back so nothing keeps restarting a
+        # service that never came up; the definition and log stay for
+        # inspection.
+        try:
+            selected_backend.uninstall(definition)
+        except Exception:
+            pass
+        document = _status_document_for(definition, selected_backend)
         document.update(
             {
+                "action": "install",
                 "success": False,
                 "error": (
                     f"the service did not become healthy within "
-                    f"{health_wait:.0f}s; see {definition.log_file}"
+                    f"{health_wait:.0f}s; the {selected_backend.kind} unit was removed "
+                    f"and the definition kept; see {definition.log_file}"
                 ),
             }
         )
