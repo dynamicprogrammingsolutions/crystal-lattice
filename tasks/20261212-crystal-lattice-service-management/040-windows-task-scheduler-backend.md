@@ -43,7 +43,7 @@ specification in the same change.
       (install, logon start, logs, environment/secret handling, limits of a
       scheduled task versus a Windows service, uninstall); the development
       documentation describes the VM and native verification routes.
-- [ ] **WI-009** No regression: default `pytest application/python/tests -q`
+- [x] **WI-009** No regression: default `pytest application/python/tests -q`
       stays green; the Windows lifecycle test is gated by `integration` and
       `service` and skips on other OSes.
 
@@ -77,7 +77,7 @@ specification in the same change.
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 ### Design
 
@@ -151,11 +151,11 @@ on source installation.
 
 ### Task checklist
 
-- [ ] Task Scheduler backend module + unit tests
-- [ ] `test_service_windows_integration.py` (native, platform-gated)
+- [x] Task Scheduler backend module + unit tests
+- [x] `test_service_windows_integration.py` (native, platform-gated)
 - [ ] UTM Windows 11 ARM VM with OpenSSH (manual setup, documented)
 - [ ] Harness script; run from macOS; resolve findings
-- [ ] Documentation (user Windows section, verification page); specification update
+- [x] Documentation (user Windows section, verification page); specification update
 - [ ] Optional CI job on `windows-latest`
 - [ ] Human verification WI-002 in the VM
 
@@ -186,3 +186,43 @@ on source installation.
 - Windows locale affects `schtasks /query` output; parse the CSV format with
   type hints (`/fo CSV /v`) rather than localized list labels, and keep a
   captured sample.
+
+## Implementation Notes
+
+Started 2026-12-14, in parallel with `030`.
+
+### Decisions (recommendations adopted)
+
+- `RestartOnFailure`: every minute, 999 times.
+- Action: `cmd.exe /c "<launch_command> service run --name <name>"` with
+  `WorkingDirectory` in the task XML (schema 1.2), so the `.cmd`/python
+  launcher's environment is used; the program path is always quoted.
+- Task state is read through PowerShell `Get-ScheduledTask` /
+  `Get-ScheduledTaskInfo`, not `schtasks /query`: the latter prints localized
+  column names and status words, which would make parsing locale-dependent.
+- VM harness: `application/python/scripts/service_vm_test.py` syncs the
+  working tree as a tar stream over SSH (Windows ships `tar.exe`), builds a
+  venv from the synced tree with `--python` (default `python` on PATH), and
+  runs the native test remotely.
+
+### State
+
+- Implemented: backend, 13 unit tests (task XML content, `schtasks`
+  commands, PowerShell state parsing, failure messages), native lifecycle
+  test file, VM harness script, Linux/Windows documentation and
+  verification page, specification updates.
+- **Not verified on Windows yet.** No Windows machine or VM was available;
+  the backend section of `docs/service.md` keeps the `Not implemented`
+  marker until the VM route runs. Open items to settle there: whether
+  `RestartOnFailure` restarts after a non-zero supervisor exit (vs. only on
+  a failed task start), whether `schtasks /end` ends the whole process tree,
+  and whether a console window appears at logon.
+
+### Next step (needs the user)
+
+Create the UTM Windows 11 ARM VM with OpenSSH (manual setup in
+`docs/development/service-verification.md`), or provide a Windows host;
+then:
+
+    python application/python/scripts/service_vm_test.py vm-up --vm "Windows 11"
+    python application/python/scripts/service_vm_test.py run --host <ip> --user <user>

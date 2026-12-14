@@ -15,7 +15,7 @@ specification in the same change.
 
 ## Requirements checklist
 
-- [ ] **LI-001** `service install` on Linux writes a user unit at
+- [x] **LI-001** `service install` on Linux writes a user unit at
       `~/.config/systemd/user/crystal-lattice-<name>.service` with
       `WorkingDirectory`, `ExecStart` running the recorded executable with
       `service run --name <name>`, `Restart=on-failure`, a restart delay,
@@ -23,21 +23,21 @@ specification in the same change.
       service log as output; it runs `systemctl --user daemon-reload`,
       enables and starts the unit, and the server answers
       `GET /api/health`.
-- [ ] **LI-002** Boot start without login: `install` enables lingering for
+- [x] **LI-002** Boot start without login: `install` enables lingering for
       the user (`loginctl enable-linger`) when available and reports clearly
       when it is not possible in the current environment.
-- [ ] **LI-003** `start`, `stop`, `restart`, and `status` map to
+- [x] **LI-003** `start`, `stop`, `restart`, and `status` map to
       `systemctl --user`; `status --json` includes the systemd active state,
       substate, main pid, and the shared health check.
-- [ ] **LI-004** The unit is restarted by systemd after an abnormal exit
+- [x] **LI-004** The unit is restarted by systemd after an abnormal exit
       and serves again on the recorded port.
-- [ ] **LI-005** `uninstall` stops and disables the unit, removes the file,
+- [x] **LI-005** `uninstall` stops and disables the unit, removes the file,
       reloads the daemon, and deletes the definition directory;
       per-workspace configuration is kept (SVC-014, D-3).
-- [ ] **LI-006** The unit is started automatically on boot: after a
+- [x] **LI-006** The unit is started automatically on boot: after a
       container restart (Docker route) or VM reboot (native route) the
       server answers `GET /api/health` without a manual start.
-- [ ] **LI-007** From macOS, one documented command runs the Linux service
+- [x] **LI-007** From macOS, one documented command runs the Linux service
       lifecycle inside Docker (fixture under
       `application/python/tests/fixtures/service-docker/`), and the same
       test body runs natively on a Linux machine or CI runner.
@@ -45,7 +45,7 @@ specification in the same change.
       (install, boot start and linger, logs, environment/secret handling,
       uninstall); the development documentation describes the Docker and
       native verification routes.
-- [ ] **LI-009** No regression: default `pytest application/python/tests -q`
+- [x] **LI-009** No regression: default `pytest application/python/tests -q`
       stays green; Docker lifecycle tests are gated by `integration`,
       `docker`, and `service`, and native Linux tests skip on other OSes.
 
@@ -73,7 +73,7 @@ specification in the same change.
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 ### Design
 
@@ -140,11 +140,11 @@ otherwise it skips with a reason.
 
 ### Task checklist
 
-- [ ] systemd backend module + unit tests
-- [ ] `test_service_linux_integration.py` (native, platform-gated)
-- [ ] Docker fixture `tests/fixtures/service-docker/` + `test_service_linux_docker.py`
-- [ ] Run Docker route from macOS; resolve findings
-- [ ] Documentation (user Linux section, verification page); specification update
+- [x] systemd backend module + unit tests
+- [x] `test_service_linux_integration.py` (native, platform-gated)
+- [x] Docker fixture `tests/fixtures/service-docker/` + `test_service_linux_docker.py`
+- [x] Run Docker route from macOS; resolve findings
+- [x] Documentation (user Linux section, verification page); specification update
 - [ ] Optional CI job / native Linux run
 
 ### Requirement verification
@@ -180,3 +180,58 @@ otherwise it skips with a reason.
 - systemd inside Docker is sensitive to the cgroup driver and mount layout;
   record the working `docker run`/compose settings in the fixture and the
   verification page so a future Docker Desktop change is easy to diagnose.
+
+## Implementation Notes
+
+Started 2026-12-14, in parallel with `040`.
+
+### Decisions (recommendations adopted)
+
+- `RestartSec=3`; clean stops do not restart (`Restart=on-failure`, the
+  supervisor exits 0 on `SIGTERM`).
+- Base image: Ubuntu 24.04 with systemd as PID 1, built from
+  `tests/fixtures/service-docker/` (the prebuilt `jrei/systemd-ubuntu` is
+  amd64-only and this host is arm64). The CLI is installed from the mounted
+  working tree, so the Docker route covers the source layout.
+- A Linux VM route (Lima/Colima) is not documented; Docker is the route.
+- CI job on `ubuntu-24.04`: not added in this subtask (see below).
+
+### Findings
+
+- **A user manager only loads units from its own unit path.** Writing the
+  unit under an isolated `HOME` (as the tests use) would never be seen by the
+  manager. The unit file now lives with the service
+  (`~/.crystal/services/<name>/…service`) and is linked into
+  `~/.config/systemd/user/` with `systemctl --user link`; the link path is
+  derived from the account home (`pwd`), like the manager does.
+- **`loginctl enable-linger` for yourself is a polkit decision.** Without a
+  polkit daemon logind answers "Access denied"; the fixture image installs
+  `polkitd`. When it is denied on a real system, `install` still succeeds and
+  `status` reports that the service will not start at boot.
+- **The user manager needs `libpam-systemd`**; without it `user@<uid>` fails
+  with "`$XDG_RUNTIME_DIR` is not set".
+- **Container boot is not a desktop boot.** `systemd-logind` is D-Bus
+  activated in the minimal image, so lingering users only started ~50 s after
+  boot when something touched the bus; the fixture now starts `dbus` and
+  `systemd-logind` at boot like a real system. `/tmp` is emptied on boot, so
+  the boot test keeps its state under the account home.
+- `MainPID=0` is systemd's "no process"; a unit listed as `deactivating` is
+  not running. Both are normalized in `inspect`.
+- The wrapper waits for the user session (`systemctl --user show`) after
+  starting the user manager; running the inner test immediately raced it.
+
+### Verification
+
+- `test_service_systemd_backend.py`: 20 unit tests (unit content, commands,
+  `show` parsing, linger failure).
+- `test_service_linux_docker.py` from macOS (arm64): 1 passed in ~2 min —
+  `test_systemd_service_lifecycle` inside the container against real systemd
+  (install → unit/link/`is-enabled`/`Linger=yes` → health → crash →
+  systemd restart with a new pid → stop → start → uninstall), then
+  `test_boot_start`: install, `docker restart`, service running and healthy
+  with no manual start, `is-active` = active, uninstall.
+
+### Deferred
+
+- CI job running the native Linux test on `ubuntu-24.04` (GitHub runners have
+  systemd; the Docker route already covers Linux from any host).

@@ -58,32 +58,34 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| LI-001 | `install` writes and enables a user unit with `WorkingDirectory`, `Restart=on-failure`, recorded environment, and log output, then starts it. | Not started | Unverified | Pending | — |
-| LI-002 | `install` enables lingering so the unit starts at boot without login, or reports why it cannot. | Not started | Unverified | Pending | — |
-| LI-003 | `start`, `stop`, `restart`, and `status` work through `systemctl --user`; `status` includes active state, substate, and main pid. | Not started | Unverified | Pending | — |
-| LI-004 | systemd restarts the server after an abnormal exit. | Not started | Unverified | Pending | — |
-| LI-005 | `uninstall` stops and disables the unit, removes it, and reloads the daemon. | Not started | Unverified | Pending | — |
-| LI-006 | The unit starts automatically on boot (container restart or VM reboot) without a manual start. | Not started | Unverified | Pending | — |
-| LI-007 | From macOS, one command runs the Linux lifecycle in Docker; the same body runs natively on Linux. | Not started | Unverified | Pending | — |
+| LI-001 | `install` writes and enables a user unit with `WorkingDirectory`, `Restart=on-failure`, recorded environment, and log output, then starts it. | Implemented | Automated | Documented | `test_systemd_service_lifecycle` (unit asserted after install); `application/python/tests/test_service_systemd_backend.py` |
+| LI-002 | `install` enables lingering so the unit starts at boot without login, or reports why it cannot. | Implemented | Automated | Documented | `Linger=yes` asserted in `test_systemd_service_lifecycle`; polkit-denied case in `application/python/tests/test_service_systemd_backend.py` |
+| LI-003 | `start`, `stop`, `restart`, and `status` work through `systemctl --user`; `status` includes active state, substate, and main pid. | Implemented | Automated | Documented | `test_systemd_service_lifecycle`; `inspect` tests in `application/python/tests/test_service_systemd_backend.py` |
+| LI-004 | systemd restarts the server after an abnormal exit. | Implemented | Automated | Documented | `test_systemd_service_lifecycle` (kill -9 server pid → systemd restart with a new pid) |
+| LI-005 | `uninstall` stops and disables the unit, removes it, and reloads the daemon. | Implemented | Automated | Documented | `test_systemd_service_lifecycle` (uninstall step) |
+| LI-006 | The unit starts automatically on boot (container restart or VM reboot) without a manual start. | Implemented | Automated | Documented | `test_boot_start` via `test_linux_lifecycle_and_boot_start_in_docker` (container restart, no manual start) |
+| LI-007 | From macOS, one command runs the Linux lifecycle in Docker; the same body runs natively on Linux. | Implemented | Automated | Documented | `test_linux_lifecycle_and_boot_start_in_docker` from macOS; native file skips off Linux |
+| LI-009 | No regression: the default package run stays green; Docker lifecycle tests are gated by `integration`, `docker`, and `service`, and native Linux tests skip on other OSes. | Implemented | Automated | Not applicable | default run unchanged; Docker test gated by `integration`, `docker`, `service` |
 
 ## Windows Task Scheduler backend (WI)
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| WI-001 | `install` creates a per-user logon task with restart-on-failure that runs `service run`, and starts it. | Not started | Unverified | Pending | — |
-| WI-002 | The task starts automatically when the user logs on. | Not started | Unverified | Pending | — |
-| WI-003 | Task Scheduler restarts the server after an abnormal exit. | Not started | Unverified | Pending | — |
-| WI-004 | `start`, `stop`, `restart`, and `status` work through `schtasks`; `status` includes task state, last result, pid, and health. | Not started | Unverified | Pending | — |
-| WI-005 | `uninstall` ends and deletes the task. | Not started | Unverified | Pending | — |
-| WI-006 | `service run` works on Windows including clean termination. | Not started | Unverified | Pending | — |
-| WI-007 | From macOS, one command runs the Windows lifecycle in a UTM Windows 11 ARM VM over SSH; the same body runs natively on Windows. | Not started | Unverified | Pending | — |
+| WI-001 | `install` creates a per-user logon task with restart-on-failure that runs `service run`, and starts it. | Implemented | Unverified | Pending | unit tests in `application/python/tests/test_service_task_scheduler_backend.py`; Windows verification pending (VM) |
+| WI-002 | The task starts automatically when the user logs on. | Implemented | Unverified | Pending | logon trigger asserted in task XML; human verification pending |
+| WI-003 | Task Scheduler restarts the server after an abnormal exit. | Implemented | Unverified | Pending | `RestartOnFailure` in task XML; behavior on crash to verify on Windows |
+| WI-004 | `start`, `stop`, `restart`, and `status` work through `schtasks`; `status` includes task state, last result, pid, and health. | Implemented | Unverified | Pending | command tests in `application/python/tests/test_service_task_scheduler_backend.py`; Windows verification pending |
+| WI-005 | `uninstall` ends and deletes the task. | Implemented | Unverified | Pending | command tests in `application/python/tests/test_service_task_scheduler_backend.py`; Windows verification pending |
+| WI-006 | `service run` works on Windows including clean termination. | Implemented | Unverified | Pending | `service run` verified on macOS/Linux only; Windows termination unresolved |
+| WI-007 | From macOS, one command runs the Windows lifecycle in a UTM Windows 11 ARM VM over SSH; the same body runs natively on Windows. | In progress | Unverified | Documented | `application/python/scripts/service_vm_test.py`; VM setup is manual, not run yet |
+| WI-009 | No regression: the default package run stays green; the Windows lifecycle test is gated by `integration` and `service` and skips on other OSes. | Implemented | Automated | Not applicable | `test_service_windows_integration.py` skips off Windows |
 
 ## Documentation (DOC)
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
 | DOC-001 | `application/python/docs/service.md` documents the command group, workspace selection, environment and secret handling, port behavior, and one section per OS; it is linked from `application/python/docs/index.md`. | In progress | Unverified | Pending | `application/python/docs/service.md` (core documented; OS sections `Not implemented`) |
-| DOC-002 | The development documentation describes the native, Docker, and VM verification routes. | Not started | Unverified | Pending | — |
+| DOC-002 | The development documentation describes the native, Docker, and VM verification routes. | In progress | Unverified | Documented | `application/python/docs/development/service-verification.md` (macOS, Linux, Docker, VM routes) |
 
 ## Optional: Windows pre-logon service (WO)
 

@@ -233,10 +233,11 @@ and requires nothing beyond what the server already applies to its routes.
 ## Implementation note
 
 The port rules, the command group, the definition store, the `run`
-supervisor, `/api/health`, and the macOS launchd backend are implemented and
-verified; on Linux and Windows, `install`, `start`, `stop`, and `restart`
-report "not yet available" until those backends exist. See
-[requirements.md](requirements.md) for the current state.
+supervisor, `/api/health`, the macOS launchd backend, and the Linux systemd
+backend are implemented and verified (Linux through Docker). The Windows
+Task Scheduler backend is implemented but not yet verified on Windows, so
+its section is still a target. See [requirements.md](requirements.md) for
+the current state.
 
 ## Backends
 
@@ -271,29 +272,59 @@ report "not yet available" until those backends exist. See
 
 ### Linux systemd (resolved)
 
-- User unit with `WorkingDirectory`, `ExecStart`,
-  `Restart=on-failure`, `RestartSec`, `Environment=` lines for the recorded
-  environment, and the service log as output.
-- Control through `systemctl --user daemon-reload|enable|start|stop|restart|
-  status|show`.
-- Boot start without login requires lingering for the user; `install`
-  enables it when possible and reports when it cannot.
+- One user unit per service. The unit file lives with the service
+  (`~/.crystal/services/<name>/crystal-lattice-<name>.service`) and is
+  linked into `~/.config/systemd/user/` with `systemctl --user link`: a user
+  manager only loads units from its own unit path, and the account's home
+  directory (not the client's `HOME`) decides where that is.
+- Unit content: `Type=simple`, `WorkingDirectory`, `ExecStart` =
+  `<launch_command> service run --name <name>` (systemd quoting),
+  `Environment=` lines for the recorded environment, `Restart=on-failure`,
+  `RestartSec=3`, `KillMode=control-group`, `TimeoutStopSec=30`,
+  `WantedBy=default.target`.
+- `install`: write and link the unit, `daemon-reload`, `enable`, then
+  `loginctl enable-linger <user>`. Enabling one's own lingering is
+  authorized through polkit; when it fails the install still succeeds,
+  `status` reports that the service will not start at boot, and the last
+  line of the `loginctl` error is kept as detail.
+- `start` links a missing unit and reloads, then `start`; `stop` stops and
+  waits until the unit is neither active nor has a live pid; `restart` maps
+  to `systemctl --user restart`; `uninstall` stops, disables, removes the
+  link and the unit file, and reloads.
+- `inspect`: `systemctl --user show -p ActiveState,SubState,MainPID,
+  ExecMainStatus,UnitFileState`; `MainPID=0` means no pid; `active/running`
+  is the only running state (a unit listed as `deactivating` is not
+  running); `UnitFileState=enabled` decides "installed".
 
-Not resolved: `RestartSec` value and whether the unit also uses
-`RestartPreventExitStatus` for clean stops.
+### Windows Task Scheduler (target; implemented, not yet verified on Windows)
 
-### Windows Task Scheduler (resolved)
+- One per-user task `Crystal Lattice\<name>`, created from task XML
+  (schema 1.2) with `schtasks /create /tn <task> /xml <file> /f`; no
+  administrator rights.
+- Task XML: a `LogonTrigger` for the current user, principal
+  `InteractiveToken`/`LeastPrivilege` (runs only while logged on),
+  `MultipleInstancesPolicy=IgnoreNew`, no battery or idle restrictions,
+  `ExecutionTimeLimit=PT0S`, `RestartOnFailure` every minute (999 times),
+  action `cmd.exe /c "<launch_command> service run --name <name>"` with
+  `WorkingDirectory` = `project_dir`. The task XML is kept in
+  `~/.crystal/services/_tasks/<name>.xml`.
+- `start` = `/run`; `stop` = `/end` followed by a poll until the task is no
+  longer running; `restart` = `stop` when running, then `/run`; `uninstall`
+  = `/end`, `/delete /f`, and removal of the XML.
+- `inspect` reads `Get-ScheduledTask`/`Get-ScheduledTaskInfo` through
+  PowerShell, because `schtasks /query` prints localized column names and
+  status words; `State=Running` is running, `LastTaskResult` 267009
+  (running) and 267011 (not yet run) count as no exit status.
 
-- Per-user task, current user, no administrator rights, trigger at logon,
-  action running the launcher with `service run --name <name>`, restart on
-  failure, runs only while the user is logged on.
-- Created from task XML because the `schtasks` command-line flags do not
-  expose restart-on-failure.
-- Control through `schtasks /create|/run|/end|/delete|/query`.
-- A task cannot start before sign-in.
+Not resolved (to be verified in the Windows VM before this section is
+current):
 
-Not resolved: restart interval and count; the exact action command line
-(`cmd.exe /c <launcher>` versus the bundle Python).
+- whether `RestartOnFailure` restarts the task when the supervisor exits
+  non-zero after a server crash, or only when the task fails to start;
+- whether `schtasks /end` ends the whole process tree (supervisor and
+  server) or only the action process;
+- whether a console window appears at logon for the `cmd.exe` action;
+- the logon start itself (human verification in the VM).
 
 ## Files and locations (resolved)
 
@@ -303,8 +334,8 @@ Not resolved: restart interval and count; the exact action command line
 | `~/.crystal/services/<name>/run.json` | Supervisor and server pids while running. |
 | `~/.crystal/services/<name>/service.log` | Supervisor and server stdout/stderr. |
 | `~/Library/LaunchAgents/dev.crystallattice.server.<name>.plist` | launchd unit (macOS). |
-| `~/.config/systemd/user/crystal-lattice-<name>.service` | systemd unit (Linux). |
-| Task Scheduler task `Crystal Lattice\<name>` | Windows unit (XML export not stored on disk). |
+| `~/.crystal/services/<name>/crystal-lattice-<name>.service` | systemd unit file (Linux), linked into `~/.config/systemd/user/`. |
+| Task Scheduler task `Crystal Lattice\<name>` | Windows unit; its XML is kept at `~/.crystal/services/_tasks/<name>.xml`. |
 
 The application's own log (`.crystal/crystal.log` in the project) is
 unchanged.

@@ -7,9 +7,9 @@ directory is one service; several projects can run at the same time.
 
 The command group, the service definition, the `run` supervisor, and
 `list`, `status`, and `uninstall` work on every platform. `install`, `start`,
-`stop`, and `restart` use the platform's service manager: macOS (launchd) is
-available; the Linux (systemd) and Windows (Task Scheduler) sections below
-are marked `Not implemented` until those backends ship.
+`stop`, and `restart` use the platform's service manager: macOS (launchd) and
+Linux (systemd) are available; the Windows (Task Scheduler) section below is
+marked `Not implemented` until it is verified on Windows.
 
 ## Project ports are honored
 
@@ -212,18 +212,32 @@ $ crystal-lattice service install --project-dir ~/Dev/broken --json
 
 ### Linux (systemd user units)
 
-Not implemented.
+`install` writes a user unit next to the service
+(`~/.crystal/services/<name>/crystal-lattice-<name>.service`), links it into
+`~/.config/systemd/user/`, reloads the user manager, enables it, and enables
+lingering for your user with `loginctl enable-linger` so the unit starts at
+boot without a login. The unit has `Restart=on-failure` (3 s) and the
+recorded environment as `Environment=` lines, because a user manager started
+at boot does not load your shell profile.
 
-Target: `install` creates and enables a user unit in
-`~/.config/systemd/user/` with `Restart=on-failure` and enables lingering so
-the unit starts at boot without a login.
+`stop` stops the unit and waits for its processes; `start` and `restart` map
+to `systemctl --user`; `uninstall` stops, disables, and removes the link and
+the unit. When lingering cannot be enabled (for example `loginctl` is
+denied), the service still starts and stops on demand and `status` reports
+that it will not start at boot.
+
+Lingering needs `systemd-logind`; on desktop distributions that is always
+present. After upgrading the CLI, run
+`crystal-lattice service restart --name <name>`.
 
 ### Windows (Task Scheduler)
 
-Not implemented.
+Not implemented on Windows yet: the backend is written but has not been
+verified on Windows.
 
-Target: `install` creates a per-user scheduled task that runs at logon with
-restart-on-failure. A task cannot start before sign-in.
+Target: `install` creates a per-user scheduled task `Crystal Lattice\<name>`
+that runs at logon with restart-on-failure and no administrator rights; a
+task cannot start before sign-in.
 
 ## Upgrades
 

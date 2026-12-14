@@ -43,7 +43,7 @@ subtask before the affected part is implemented.
 - [ ] **SVC-006** macOS: install creates and loads a launchd LaunchAgent that
       starts at login and is kept alive; start/stop/restart/status/uninstall
       work through launchd. Owned by `020`.
-- [ ] **SVC-007** Linux: install creates and enables a systemd user unit that
+- [x] **SVC-007** Linux: install creates and enables a systemd user unit that
       starts at boot (linger) and restarts on failure; all verbs work through
       `systemctl --user`. Owned by `030`.
 - [ ] **SVC-008** Windows: install creates a scheduled task that runs at
@@ -82,7 +82,7 @@ subtask before the affected part is implemented.
 
 - [x] `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-service-core.md`
 - [ ] `tasks/20261212-crystal-lattice-service-management/020-macos-launchd-backend.md`
-- [ ] `tasks/20261212-crystal-lattice-service-management/030-linux-systemd-backend.md`
+- [x] `tasks/20261212-crystal-lattice-service-management/030-linux-systemd-backend.md`
 - [ ] `tasks/20261212-crystal-lattice-service-management/040-windows-task-scheduler-backend.md`
 - [ ] (optional, not planned) `tasks/20261212-crystal-lattice-service-management/050-windows-pre-logon-service.md`
 
@@ -214,7 +214,7 @@ subtask's plan and mirrored as **Not resolved** in the specification.
 
 - [x] `010` port fix and service core
 - [ ] `020` macOS launchd backend
-- [ ] `030` Linux systemd backend
+- [x] `030` Linux systemd backend
 - [ ] `040` Windows Task Scheduler backend
 - [ ] Specification and user documentation reviewed against the final
       behavior; no stale **Not resolved** items remain for shipped behavior
