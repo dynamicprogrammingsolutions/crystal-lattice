@@ -318,6 +318,7 @@ class ToolLoopRunner:
         # behaviour without per-phase buffering.
         current_session = session
         final_session = session
+        checkpoint_session = final_session
         final_messages: List[Dict[str, Any]] = []
         started = False
 
@@ -416,9 +417,7 @@ class ToolLoopRunner:
             yield self._request_cancelled_event(current_session)
             return current_session, []
 
-        return (
-            checkpoint_session if "checkpoint_session" in locals() else final_session
-        ), final_messages
+        return checkpoint_session, final_messages
 
     def _apply_tool_calls(
         self,
@@ -450,6 +449,11 @@ class ToolLoopRunner:
             "type": "tool_calls",
             "session_id": current_session.session_id,
             "request_id": rid,
+            "message_index": (
+                len(current_session.messages) - 1
+                if current_session.messages
+                else None
+            ),
             "tool_calls": tool_calls,
         }
 

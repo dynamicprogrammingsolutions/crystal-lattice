@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tool-schema-control"
+version = "0.1.0"
+description = "Inspect and configure the tools advertised to a model"
+requires-python = ">=3.10"
+readme = "README.md"
+dependencies = ["PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["agent-core>=0.3.0", "pytest>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"" = ["agent_plugin.json"]

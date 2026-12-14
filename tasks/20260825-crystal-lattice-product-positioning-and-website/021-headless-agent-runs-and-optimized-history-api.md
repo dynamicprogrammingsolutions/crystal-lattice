@@ -1609,6 +1609,9 @@ source provenance through Python and real CLI subprocesses; and cover a large
 snapshot containing long assistant/tool metadata without returning those
 fields in inventory or compact defaults.
 
+Both immediate follow-ups were implemented and verified on 2026-10-20 under
+`tasks/20260825-crystal-lattice-product-positioning-and-website/023-bounded-headless-activity-and-session-read-views.md`.
+
 #### Priority 1: direct delegation ergonomics
 
 - **Effective run context:** Expose the current effective agent ID, provider
@@ -2001,3 +2004,21 @@ sandbox. Ephemeral execution prevents canonical session persistence; it does
 not suppress provider usage journals or ordinary runtime diagnostics.
 Persistent parent-child relationships and restart recovery remain outside
 this completed slice.
+
+### Effective-context and guidance follow-up
+
+The user approved recording the next focused delivery in
+`tasks/20260825-crystal-lattice-product-positioning-and-website/024-effective-agent-context-and-delegation-guidance.md`.
+It owns current effective agent/model/reasoning context and default-selection
+guidance, natural compiled-instruction inspection and child-only append,
+positive self-contained child prompting, explicit operation applicability,
+mandatory relevant-documentation lookup, and config/plugin/docs/source
+discovery.
+
+The new task preserves the completed outcomes and historical evidence above.
+Task 024 now records the approved interface/lifetime decisions and completed
+implementation evidence, including real default-selection and explicit-model
+delegation checks. Full instruction replacement, arbitrary
+configuration inheritance, broad overlays, and generic headless actions remain
+separate scope. The larger further-development outline is still partially
+implemented.

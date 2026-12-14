@@ -1,7 +1,9 @@
 # Configurable Claude instructions
 
-Status: Stage 1 implemented; verification evidence is recorded below. Runtime-value syntax and generic schema
-overrides are owned by the later configuration/Tool Schema Control targets.
+Status: **Implemented**. This page covers the tools' contributed defaults.
+The shipped configuration applies [Tool Schema Control](../../../../tool-schema-control/docs/development/specification.md)
+after the tool has contributed its schema. The [instruction guide](../../../README.md#instruction-configuration)
+describes the selected profiles.
 
 ## Contract
 

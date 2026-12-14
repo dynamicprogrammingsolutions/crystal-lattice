@@ -1,0 +1,232 @@
+# Crystal Lattice service management
+
+Run a per-project Crystal Lattice HTTP server (with optional bridge and
+Bonjour) as a managed operating-system service: install it once for a
+project directory, have it start at login/boot and restart after a crash, and
+control it from the command line (`install`, `start`, `stop`, `restart`,
+`status`, `logs`, `uninstall`, `list`) with machine-readable output so a
+desktop app can drive the same CLI. The first version uses the native service
+manager of each OS (macOS launchd, Linux systemd user units, Windows Task
+Scheduler). This task also fixes project port resolution so a configured port
+is honored instead of being silently replaced.
+
+Behavior and design are specified in
+`application/python/docs/development/specifications/service-management/`
+(`index.md`, `technical-spec.md`, `requirements.md`). The specification is a
+living document for this task: it is updated in the same change as the code
+it describes, and items it marks **Not resolved** are decided in the owning
+subtask before the affected part is implemented.
+
+## Requirements checklist
+
+### Functional requirements
+
+- [x] **SVC-001** A configured project port (from `--port`, project
+      `.crystal/profile.json`, or `~/.crystal/projects.json`) is the port the
+      server binds to; a busy configured port is a clear failure, never a
+      silent substitution. Owned by `010`.
+- [x] **SVC-002** `crystal-lattice service <verb>` is a builtin, reserved
+      command group offering `install`, `uninstall`, `list`, `start`, `stop`,
+      `restart`, `status`, `logs`, and `run`, with `--json` output on every
+      verb except `run`. Owned by `010`.
+- [x] **SVC-003** A service definition persists, per named service under
+      `~/.crystal/services/<name>/definition.json`, the project directory,
+      the `crystal-lattice` command wrapper, server flags, resolved port,
+      backend, and an allowlist of non-secret environment. Secrets are never
+      recorded. Owned by `010`.
+- [x] **SVC-004** The server exposes `GET /api/health`; `service status`
+      reports installed state, OS-manager state, process liveness, and HTTP
+      reachability, and sets its exit code from the combined state.
+      Owned by `010`.
+- [x] **SVC-005** `service logs` shows and can follow the service log.
+      Owned by `010`.
+- [ ] **SVC-006** macOS: install creates and loads a launchd LaunchAgent that
+      starts at login and is kept alive; start/stop/restart/status/uninstall
+      work through launchd. Owned by `020`.
+- [x] **SVC-007** Linux: install creates and enables a systemd user unit that
+      starts at boot (linger) and restarts on failure; all verbs work through
+      `systemctl --user`. Owned by `030`.
+- [ ] **SVC-008** Windows: install creates a scheduled task that runs at
+      logon with restart-on-failure; all verbs work through Task Scheduler.
+      Owned by `040`.
+- [x] **SVC-009** Several project directories can run as separate services
+      simultaneously; the default service name is the slug of the project
+      profile name and names are unique across services. Owned by `010`,
+      consumed by `020`/`030`/`040`.
+- [x] **SVC-013** `service install` requires an explicit project directory
+      (`--project-dir <path>` or `--here`); the current directory is never
+      assumed, so an accidental install cannot register an unwanted project.
+      Owned by `010`.
+- [ ] **SVC-014** `service uninstall` stops the service, removes the OS unit
+      and the service definition with its service-owned files (pid file,
+      service log); per-workspace configuration (project `.crystal/`,
+      `.crystal/profile.json`, the `projects.json` entry, `.crystal/crystal.log`)
+      is untouched. Owned by `010` (core), `020`/`030`/`040` (unit removal).
+
+### Non-functional requirements
+
+- [ ] **SVC-010** Cross-platform verification from macOS: the same service
+      lifecycle tests can be run against Linux (Docker) and Windows (UTM VM
+      over SSH) from a macOS host, and natively on each OS. Owned by `010`
+      (shared harness), `030` (Linux), `040` (Windows).
+- [ ] **SVC-011** Default `pytest application/python/tests -q` stays
+      green; service lifecycle tests are marker-gated and excluded from the
+      default run. Owned by `010`–`040`.
+- [ ] **SVC-012** User documentation (`application/python/docs/service.md`,
+      linked from `docs/index.md`) describes workspace selection, install,
+      login/boot start, environment and secret handling, port behavior, logs,
+      and uninstall, with one section per OS; development documentation
+      describes the verification routes. Owned by `010`–`040`.
+
+## Subtasks
+
+- [x] `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-service-core.md`
+- [ ] `tasks/20261212-crystal-lattice-service-management/020-macos-launchd-backend.md`
+- [x] `tasks/20261212-crystal-lattice-service-management/030-linux-systemd-backend.md`
+- [ ] `tasks/20261212-crystal-lattice-service-management/040-windows-task-scheduler-backend.md`
+- [ ] (optional, not planned) `tasks/20261212-crystal-lattice-service-management/050-windows-pre-logon-service.md`
+
+`020`, `030`, and `040` are independent of each other and all depend on
+`010`. `050` is optional, depends on `040`, and has no plan until
+start-before-logon on Windows is requested.
+
+## Decisions
+
+Approved by the user on 2026-12-12:
+
+- **D-1 Busy configured port.** Startup fails with a clear error naming the
+  port and its source (and the occupying process when identifiable). No
+  automatic fallback.
+- **D-2 Windows verification from macOS.** UTM with a Windows 11 ARM guest
+  and OpenSSH, driven by a harness script.
+- **D-3 Uninstall scope.** The definition and service-owned files are
+  deleted; per-workspace configuration is kept.
+- **D-4 Project selection at install.** Explicit only: `--project-dir <path>`
+  or `--here`. Projects are identified by directory, not by name.
+- **D-5 Specification.** A package specification under
+  `application/python/docs/development/specifications/service-management/`
+  is created with the plans and kept current during implementation; it
+  records only what is known and marks open items as **Not resolved**.
+
+## Supporting details
+
+### Facts (verified 2026-12-12)
+
+- `crystal-lattice` with no flags runs the HTTP server via
+  `uvicorn.run()` (`application/python/agent_terminal_app/__main__.py`,
+  `run_api` in `server.py:3110`). The interactive console modes are not
+  service-relevant; a service runs server mode only.
+- Project identity is the working directory: `ProjectProfileManager.resolve()`
+  (`project_profile.py`) keys `~/.crystal/projects.json` on the resolved
+  `Path.cwd()` and resolves name, port, and bridge server id with priority
+  CLI > `.crystal/profile.json` > user file > default. A service must
+  therefore persist and restore the project directory.
+- Port resolution facts: `_find_free_port()` asks the OS for a free port, so
+  every auto-selected port lies in the ephemeral range (macOS:
+  `net.inet.ip.portrange.first=49152`). `_try_bind()` binds `0.0.0.0:<port>`
+  without `SO_REUSEADDR`, unlike uvicorn. When the probe fails for a
+  user-level entry, a new port is chosen and persisted
+  (`test_port_occupied_falls_back_and_updates` in
+  `application/python/tests/test_project_profile.py`).
+- The resolver honors a configured port when the probe succeeds (verified
+  against the user's real file: local override and user entry 59190 →
+  59190). See `010` for the root-cause hypothesis.
+- Installed commands are absolute-path wrappers: release
+  `~/.local/bin/crystal-lattice` →
+  `~/.local/opt/crystal-lattice-cli/crystal-lattice-python-runtime-<version>-<platform>/bin/crystal-lattice`
+  (a `sh` script exporting `CRYSTAL_RUNTIME_LAYOUT`, `CRYSTAL_PLUGIN_PYTHON`,
+  `PYTHONPATH` and `exec`ing a bundled Python); dev
+  `crystal-lattice-cli-dev` → `~/.crystal/dev-cli-venv/bin/crystal-lattice`
+  (`application/python/scripts/install_dev.py`). Windows installs a
+  `crystal-lattice.cmd` launcher (`application/python/scripts/install.ps1`).
+- Environment: the application loads secrets through the dotenv chain
+  (`runtime_environment.py`: config-dir `.env`, `./.crystal/.env`,
+  `~/.crystal/.env`, `find_dotenv`). launchd and systemd user units do not
+  source shell profiles, so `PATH` and profile-exported variables are absent
+  in a service session.
+- Logging defaults to `./.crystal/crystal.log` plus stdout; there is no
+  `/api/health` on the main app (only `/api/hello`, `/api/data`). A pid
+  lockfile pattern (JSON with pid, started_at, argv; liveness via
+  `os.kill(pid, 0)`) exists in `bridge_client.py:1272-1385`.
+- No launchd/systemd/Task Scheduler code exists in the repository.
+- `install.sh` removes an existing bundle of the same version before
+  reinstalling (`rm -rf "$target_bundle"`), which would delete the runtime
+  under a running service until it restarts.
+- Test infrastructure: package markers live in
+  `application/python/pyproject.toml` (`integration`, `docker`,
+  `terminal_ui`, ...); Docker-based tests exist
+  (`tests/test_cli_bonjour_docker.py` with `tests/fixtures/bonjour-docker/`).
+  CI runs on `ubuntu-24.04` (`.github/workflows/public-ci.yml`) and
+  `windows-latest` (release workflow); workflow changes pass
+  `scripts/check_github_actions_security.py`.
+- Host: macOS 26 arm64; Docker Desktop daemon available; VirtualBox present;
+  no UTM, Lima/Colima, Tart, Vagrant, or Parallels installed (UTM is to be
+  installed for `040`).
+
+### Assumptions
+
+- launchd LaunchAgent (not LaunchDaemon) is the right macOS scope: the
+  service needs the user session (`~/.crystal`, user credentials, network).
+  "Start at boot" therefore means "start at login" on macOS.
+- Windows Task Scheduler at-logon tasks cover the per-user, no-admin case; a
+  true pre-logon Windows service needs admin plus a service wrapper and is
+  deferred to optional `050`.
+
+### Out of scope
+
+- Desktop/mobile UI for service management (they will consume `--json`).
+- Custom supervisor/daemon, third-party supervisors (supervisord, pm2), and
+  Docker-based deployment of the service itself.
+- Log rotation.
+
+## Execution plan
+
+Status: Approved
+
+### Approach
+
+`010` lands the port fix and the platform-independent core, including the
+shared lifecycle test body and the backend interface. Each OS backend then
+implements that interface and proves the same lifecycle through its real
+service manager, natively and from macOS. The specification is updated in
+every subtask's change; its **Not resolved** items are decided at the start
+of the subtask that owns them and recorded in that subtask's
+implementation notes.
+
+Order: `010` → (`020`, `030`, `040` in any order). `050` stays unplanned.
+
+### Implementation decisions and open questions
+
+Decided: D-1 to D-5 above. Per-subtask open questions are listed in each
+subtask's plan and mirrored as **Not resolved** in the specification.
+
+### Documentation
+
+- Specification: `application/python/docs/development/specifications/service-management/`
+  (created with these plans; kept current by every subtask).
+- User documentation: `application/python/docs/service.md` (created in `010`
+  with `Not implemented` markers where behavior is still a target; each
+  backend subtask verifies and unmarks its section).
+- Development documentation: verification routes for Docker and VM under
+  `application/python/docs/development/` (`030`, `040`).
+
+### Task checklist
+
+- [x] `010` port fix and service core
+- [ ] `020` macOS launchd backend
+- [x] `030` Linux systemd backend
+- [ ] `040` Windows Task Scheduler backend
+- [ ] Specification and user documentation reviewed against the final
+      behavior; no stale **Not resolved** items remain for shipped behavior
+
+### Requirement verification
+
+Each subtask's plan maps its requirements to decisive evidence. Parent-level
+checks that no single automated test can provide:
+
+- Start at login on macOS after a real reboot: human verification (MA-006).
+- Start at logon on Windows after a real sign-in: human verification in the
+  VM (WI-002).
+- Boot start on Linux is proven automatically by the Docker restart route
+  (LI-006); a real-machine reboot is optional human verification.
+- SVC-011: `pytest application/python/tests -q` after each subtask.

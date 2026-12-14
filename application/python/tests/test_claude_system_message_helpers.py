@@ -3,27 +3,20 @@ from __future__ import annotations
 import json
 import runpy
 import subprocess
-import sys
 from pathlib import Path
+
+import pytest
+from fixtures.plugin_sources import (
+    isolated_plugin_installs as isolated_plugin_installs,
+)
+from fixtures.plugin_sources import (
+    system_message_plugin as system_message_plugin,
+)
 
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-FEATURE_SYSTEM_MESSAGE_SRC = ROOT / "plugins" / "feature-system-message" / "src"
-if str(FEATURE_SYSTEM_MESSAGE_SRC) not in sys.path:
-    sys.path.insert(0, str(FEATURE_SYSTEM_MESSAGE_SRC))
-
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
 HELPERS_ROOT = (
-    REPO_ROOT
+    ROOT
     / "application"
     / "python"
     / "agent_terminal_app"
@@ -97,9 +90,11 @@ def test_claude_environment_helper_renders_effective_working_directory(
     )
 
 
+@pytest.mark.usefixtures("isolated_plugin_installs", "system_message_plugin")
 def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
     monkeypatch,
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     from agent_app.application_future import AgentApplication
     from agent_app.events import InMemoryEventStore
@@ -142,13 +137,14 @@ def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
         str(tmp_path / "sessions"),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
 
     _core, base_config, _session = app.create_session("claude-openrouter")
     base_config = {**base_config, "include_tasks": True}
 
     feature = SystemMessageFeature()
-    state = feature.init(base_config, {})
+    state = feature.init(app.resolve_effective_config(base_config, _session), {})
     native, _new_state = feature.initialize_request(
         [{"role": "user", "content": "Inspect the repo."}],
         state,
@@ -171,9 +167,11 @@ def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
     assert "Workspace agent instructions." in compiled
 
 
+@pytest.mark.usefixtures("isolated_plugin_installs")
 def test_default_config_claude_agent_uses_claude_tools(
     monkeypatch,
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     from agent_app.application_future import AgentApplication
     from agent_app.events import InMemoryEventStore
@@ -210,6 +208,7 @@ def test_default_config_claude_agent_uses_claude_tools(
         str(tmp_path / "sessions"),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
 
     expected_agents = {
@@ -289,46 +288,26 @@ def test_default_config_claude_agent_uses_claude_tools(
         claude_agent = config["agents"][agent_id]
         assert "claude_mcp_defaults" in claude_agent["mixin_refs"]
         assert claude_agent["plugins"] == ["path:${env:BUILTIN_PLUGINS}/claude-tools"]
-    assert (
-        "claude_model_instruction_variants"
-        in config["mixins"]["claude_system_message"]["mixin_refs"]
-    )
+        assert "claude_tool_schemas" in claude_agent["mixin_refs"]
+    assert "tool_schema_defaults" not in config["mixins"]["claude_system_message"]
+    assert "system_message" not in config["mixins"]["claude_tool_schemas"]
 
 
-def test_default_config_claude_system_message_uses_permissive_tool_usage_variable() -> (
-    None
-):
-    """The default config wires the claude system message to the permissive-cd
-    tool-usage variable while keeping every tool-usage variant selectable."""
-    config_path = (
-        ROOT
-        / "application"
-        / "python"
-        / "agent_terminal_app"
-        / "default_config"
-        / "config.json"
-    )
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    system_message = config["mixins"]["claude_system_message"]["system_message"]
+def test_default_config_claude_system_message_uses_stable_outer_template() -> None:
+    from agent_app.config import build_agent_config, load_resolved_config, resolve_request_config
 
-    template = system_message["template"]
-    assert "{{TOOL_USAGE_PERMISSIVE_CD}}" in template
-    assert "{{TOOL_USAGE}}" not in template
-
-    variables = system_message["variables"]
-    expected_tool_usage_variables = {
-        "TOOL_USAGE": "tool-usage.md",
-        "TOOL_USAGE_PERMISSIVE_CD": "tool-usage-permissive-cd.md",
-        "TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE": (
-            "tool-usage-permissive-cd-no-persistence.md"
-        ),
-    }
-    for variable_name, filename in expected_tool_usage_variables.items():
-        assert variable_name in variables
-        # The variant file must exist so the variable renders real content.
-        assert (
-            ROOT / "plugins" / "claude-tools" / "system_messages" / "claude" / filename
-        ).is_file()
+    path = ROOT / "application/python/agent_terminal_app/default_config/config.json"
+    loaded, errors, _ = load_resolved_config(path, env={})
+    assert not [e for e in errors if e.get("severity") != "warning"]
+    base = build_agent_config(loaded, "claude-openrouter")
+    for model in ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"):
+        message = resolve_request_config(base, {"model": model})["system_message"]
+        assert message["template"] == base["system_message"]["template"]
+        assert "{{CLAUDE_INSTRUCTIONS}}" in message["template"]
+        text = message["variables"]["CLAUDE_INSTRUCTIONS"]
+        assert "# Using your tools" in text and "# Harness" in text
+        assert "{{" not in text
+        assert ("IMPORTANT: Avoid" in text) == (model != "claude-opus-5-5")
 
 
 def _resolve_default_config_with_env(monkeypatch, config_path: Path):
@@ -363,14 +342,8 @@ def _resolve_default_config_with_env(monkeypatch, config_path: Path):
 def test_default_config_claude_bash_presets_resolve_coherent_combinations(
     monkeypatch,
 ) -> None:
-    """Each claude bash preset, listed right after ``claude_system_message``
-    in an agent's ``mixin_refs``, yields its documented Bash tool
-    configuration keys and tool-usage template variable while its own
-    per-key merge policy deep-merges ``system_message`` and keeps the base
-    system-message variables. The configured claude agents resolve to a
-    coherent combination: the template's persistence claim matches the actual
-    Bash behavior."""
-    from agent_app.config import build_agent_config, resolve_config_mixins
+    """The two independent Bash options select text inside complete model files."""
+    from agent_app.config import build_agent_config, resolve_config_mixins, resolve_request_config
 
     config_path = (
         ROOT
@@ -383,38 +356,18 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
     resolved_placeholders = _resolve_default_config_with_env(monkeypatch, config_path)
 
     expected_presets = {
-        "claude_bash_upstream_parity": (True, False, False, "{{TOOL_USAGE}}"),
-        "claude_bash_permissive": (
-            True,
-            False,
-            True,
-            "{{TOOL_USAGE_PERMISSIVE_CD}}",
-        ),
-        "claude_bash_permissive_visible": (
-            True,
-            True,
-            True,
-            "{{TOOL_USAGE_PERMISSIVE_CD}}",
-        ),
-        "claude_bash_permissive_no_persistence": (
-            False,
-            False,
-            True,
-            "{{TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE}}",
-        ),
+        "claude_bash_upstream_parity": (True, False, False),
+        "claude_bash_permissive": (True, False, True),
+        "claude_bash_permissive_visible": (True, True, True),
+        "claude_bash_permissive_no_persistence": (False, False, True),
     }
-    for preset_name, (
-        persistence,
-        include,
-        permissive,
-        variable,
-    ) in expected_presets.items():
+    for preset_name, (persistence, include, permissive) in expected_presets.items():
         probe_config = dict(resolved_placeholders)
         probe_config["agents"] = {
             **resolved_placeholders["agents"],
             "__preset_probe__": {
                 "provider": "openrouter",
-                "mixin_refs": ["claude_system_message", preset_name],
+                "mixin_refs": ["claude_system_message", "claude_tool_schemas", preset_name],
             },
         }
         resolved, errors = resolve_config_mixins(probe_config)
@@ -424,40 +377,33 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
         assert agent_config["bash_cwd_persistence"] == persistence
         assert agent_config["bash_include_cwd_in_result"] == include
         assert agent_config["bash_permissive_cd_guidance"] == permissive
-        assert variable in agent_config["system_message"]["template"]
-        # The preset's own merge policy deep-merges system_message, keeping
-        # the base mixin's variables and toggle while the preset overrides
-        # the template variable.
-        assert agent_config["system_message"]["variables"]["TOOL_USAGE"]["code"]
-        assert agent_config["system_message_enabled"] is True
+        effective = resolve_request_config(agent_config, None)
+        assert effective["system_message_enabled"] is True
+        assert "{{CLAUDE_INSTRUCTIONS}}" in effective["system_message"]["template"]
+        for text in (effective["system_message"]["variables"]["CLAUDE_INSTRUCTIONS"],
+                     effective["tool_schema_defaults"]["Bash"]["description"]):
+            assert ("does not persist" in text) == (not persistence)
+            assert ("use cd when" in text) == permissive
 
-    # The configured claude agents resolve to a coherent combination without
-    # pinning which preset is the default: the template's persistence claim
-    # must match the actual Bash cwd persistence, and the base variables must
-    # survive the preset overlay.
     resolved, errors = resolve_config_mixins(resolved_placeholders)
-    assert errors == []
-    for agent_id in (
-        "claude-openrouter",
-        "claude-anthropic",
-        "glm-ollama",
-        "deepseek-ollama",
-    ):
-        agent_config = build_agent_config(resolved, agent_id)
-        template = agent_config["system_message"]["template"]
-        if agent_config["bash_cwd_persistence"]:
-            assert "{{TOOL_USAGE_PERMISSIVE_CD_NO_PERSISTENCE}}" not in template
-        else:
-            assert "{{TOOL_USAGE_PERMISSIVE_CD}}" not in template
-        assert agent_config["system_message"]["variables"]["TOOL_USAGE"]["code"]
-        assert agent_config["system_message_enabled"] is True
+    assert not errors
+    for agent_id in ("claude-openrouter", "claude-anthropic", "glm-ollama", "deepseek-ollama", "zai"):
+        effective = resolve_request_config(build_agent_config(resolved, agent_id), None)
+        assert effective["system_message_enabled"] is True
+        instructions = effective["system_message"]["variables"]["CLAUDE_INSTRUCTIONS"]
+        assert ("does not persist" in instructions) == (not effective["bash_cwd_persistence"])
+        assert set(effective["tool_schema_defaults"]) == {"Bash"}
+        assert set(effective["tool_schema_defaults"]["Bash"]) == {"description"}
+        assert "tool_schema_overrides" not in effective
 
 
+@pytest.mark.usefixtures("isolated_plugin_installs", "system_message_plugin")
 def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
     monkeypatch,
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
-    """Listing a preset mixin right after ``claude_system_message`` in an
+    """Listing a preset after both Claude instruction mixins in an
     agent's ``mixin_refs`` yields the preset's Bash tool configuration keys
     and renders the preset's tool-usage section end to end."""
     from agent_app.application_future import AgentApplication
@@ -479,6 +425,7 @@ def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
     config = json.loads(config_path.read_text(encoding="utf-8"))
     config["agents"]["glm-ollama"]["mixin_refs"] = [
         "claude_system_message",
+        "claude_tool_schemas",
         "claude_bash_permissive_no_persistence",
         "claude_mcp_defaults",
     ]
@@ -495,6 +442,7 @@ def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
         str(tmp_path / "sessions"),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
 
     _core, base_config, _session = app.create_session("glm-ollama")
@@ -503,7 +451,7 @@ def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
     assert base_config["bash_permissive_cd_guidance"] is True
 
     feature = SystemMessageFeature()
-    state = feature.init(base_config, {})
+    state = feature.init(app.resolve_effective_config(base_config, _session), {})
     native, _new_state = feature.initialize_request(
         [{"role": "user", "content": "Inspect the repo."}],
         state,

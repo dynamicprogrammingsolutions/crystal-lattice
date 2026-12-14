@@ -10,6 +10,39 @@ from feature_system_message.system_message_feature import SystemMessageFeature
 from plugins.echo_openai_like_provider import EchoOpenAILikeProvider
 
 
+def test_init_preserves_normalized_settings_and_supplies_missing_config() -> None:
+    feature = SystemMessageFeature()
+    config = {"model": "alias", "include_crystal_lattice_access": True}
+    previous = {"config": {"model": "canonical"}}
+    state = feature.init(config, previous)
+    assert state["config"] == {
+        "model": "canonical",
+        "include_crystal_lattice_access": True,
+    }
+    assert previous == {"config": {"model": "canonical"}}
+    assert config["model"] == "alias"
+
+
+def test_literal_append_preserves_base_and_append_whitespace() -> None:
+    appended = "\nChild {{literal}}  \n"
+    for base in ["\nBase  \n", ""]:
+        for as_instructions in [False, True]:
+            core = AgentCore()
+            core.register_provider(EchoOpenAILikeProvider, [SystemMessageFeature])
+            preview = core.inspect_request(
+                core.create_session(),
+                {
+                    "provider": "echo_openai_like",
+                    "model": "echo-test",
+                    "system_message": base,
+                    "system_message_as_instructions": as_instructions,
+                    "system_message_append": appended,
+                },
+            )
+            expected = f"{base}\n\n{appended}" if base else appended
+            assert preview["instructions"] == expected
+
+
 def _simple_native(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Helper to build a naive provider-native list from core messages."""
 

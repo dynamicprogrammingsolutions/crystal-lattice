@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import json
 from pathlib import Path
 import threading
@@ -9,7 +10,13 @@ from typing import Any
 import pytest
 
 from agent_app import SessionRequestAlreadyRunningError
-from agent_terminal_app import AgentRunResult, RunProgress, open_runtime
+from agent_terminal_app import (
+    AgentRunResult,
+    RunProgress,
+    SessionReadView,
+    SessionSnapshotInventory,
+    open_runtime,
+)
 from agent_terminal_app.local_runtime import normalize_run_progress
 from application.python.tests.fixtures.headless_runtime_plugins import (
     write_model_catalog_config,
@@ -395,8 +402,85 @@ def test_runtime_lists_full_and_projected_sessions_and_messages(
                     "index": 0,
                     "message": {"role": "user", "content": "first task"},
                 }
-            ]
+            ],
+            "view": {
+                "kind": "live",
+                "snapshot_id": None,
+                "readonly": False,
+            },
         }
+
+
+def test_runtime_reads_selected_live_and_explicit_snapshot_without_mutation(
+    tmp_path: Path,
+) -> None:
+    config = _write_config(tmp_path / "config.json")
+
+    with open_runtime(
+        config_path=config,
+        session_root=tmp_path / "sessions",
+    ) as runtime:
+        first = runtime.run("before snapshot", agent_id="alpha")
+        snapshot = runtime.application.create_session_snapshot(
+            first.session_id,
+            reason="test snapshot",
+            metadata={"purpose": "read-view"},
+        )
+        runtime.run("live tail", session_id=first.session_id)
+        runtime.application.select_session_snapshot(
+            first.session_id,
+            snapshot.snapshot_id,
+        )
+
+        inventory = runtime.list_snapshots(first.session_id)
+        summary = runtime.get_session_summary(first.session_id)
+        selected = runtime.list_messages(first.session_id)
+        live = runtime.list_messages(first.session_id, source="live")
+        explicit = runtime.list_messages(
+            first.session_id,
+            source="snapshot",
+            snapshot_id=snapshot.snapshot_id,
+        )
+        live_history = runtime.history(first.session_id, source="live")
+        explicit_message = runtime.get_message(
+            first.session_id,
+            -1,
+            source="snapshot",
+            snapshot_id=snapshot.snapshot_id,
+        )
+
+        assert summary["session_id"] == first.session_id
+        assert isinstance(inventory, SessionSnapshotInventory)
+        assert inventory.selected_snapshot_id == snapshot.snapshot_id
+        assert inventory.snapshots[0].selected is True
+        assert inventory.snapshots[0].metadata == {"purpose": "read-view"}
+        assert inventory.snapshots[0].message_count == 2
+        assert len(selected["messages"]) == 2
+        assert selected["view"]["kind"] == "selected_snapshot"
+        assert len(live["messages"]) == 4
+        assert live["view"] == {
+            "kind": "live",
+            "snapshot_id": None,
+            "readonly": False,
+        }
+        assert explicit["view"]["kind"] == "explicit_snapshot"
+        assert live_history.view is not None
+        assert isinstance(live_history.view, SessionReadView)
+        assert live_history.view.kind == "live"
+        assert explicit_message["index"] == 1
+        assert explicit_message["view"]["kind"] == "explicit_snapshot"
+        assert (
+            runtime.application.get_selected_session_snapshot(first.session_id)
+            == snapshot.snapshot_id
+        )
+        with pytest.raises(ValueError, match="snapshot_id is required"):
+            runtime.history(first.session_id, source="snapshot")
+        with pytest.raises(ValueError, match="valid only"):
+            runtime.list_messages(
+                first.session_id,
+                source="live",
+                snapshot_id=snapshot.snapshot_id,
+            )
 
 
 def test_same_session_rejection_does_not_append_losing_prompt(
@@ -570,6 +654,7 @@ def test_progress_normalization_omits_long_tool_output() -> None:
     assert progress[0].message == "Tool completed: shell — Command completed"
     assert long_output not in repr(progress[0])
     assert len(progress[0].message) <= 240
+    assert progress[0].message_index is None
 
 
 def test_runtime_tool_progress_and_result_omit_persisted_long_output(
@@ -597,6 +682,16 @@ def test_runtime_tool_progress_and_result_omit_persisted_long_output(
     assert "long-result-" not in repr(result)
     assert [item.kind for item in progress].count("tool_started") == 1
     assert [item.kind for item in progress].count("tool_completed") == 1
+    assistant_activity = [item for item in progress if item.kind == "assistant_message"]
+    assert [item.message_index for item in assistant_activity] == [1, 3]
+    assert assistant_activity[-1].message == "Long tool workflow completed"
+    tool_call_activity = next(item for item in progress if item.kind == "tool_started")
+    assert tool_call_activity.message_index == 1
+    tool_activity = next(item for item in progress if item.kind == "tool_completed")
+    assert tool_activity.message_index == 2
+    assert tool_activity.content_truncated is True
+    assert result.final_message_indices == (3,)
+    assert [item.sequence for item in progress] == list(range(1, len(progress) + 1))
     assert "long-result-" not in repr(progress)
     assert "Generated deterministic long output" in repr(progress)
     assert stored is not None
@@ -608,6 +703,31 @@ def test_runtime_tool_progress_and_result_omit_persisted_long_output(
     )
     assert compact_tool.content == "Generated deterministic long output"
     assert compact_tool.content_truncated is True
+
+
+def test_run_result_has_exact_and_bounded_serializations(tmp_path: Path) -> None:
+    config = _write_config(tmp_path / "config.json")
+    prompt = "x" * 10_000
+
+    with open_runtime(
+        config_path=config,
+        session_root=tmp_path / "sessions",
+    ) as runtime:
+        result = runtime.run(prompt, agent_id="alpha")
+
+    exact = result.to_dict()
+    compact = result.to_compact_dict()
+    assert exact["output_text"] == result.output_text
+    assert exact["final_messages"] == list(result.final_messages)
+    assert compact["output_text_length"] == len(result.output_text)
+    assert compact["output_text_truncated"] is True
+    assert len(json.dumps(compact["output_text"])) <= 6_000
+    assert "final_messages" not in compact
+    assert compact["final_message_indices"] == list(result.final_message_indices)
+
+    control_heavy = replace(result, output_text="\x00" * 10_000).to_compact_dict()
+    assert len(json.dumps(control_heavy["output_text"])) <= 6_000
+    assert control_heavy["output_text_truncated"] is True
 
 
 def test_ephemeral_run_uses_tool_loop_without_persisting_tool_output(

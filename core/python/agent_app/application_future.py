@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import concurrent.futures
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cache
 import hashlib
 import json
 import inspect
@@ -33,6 +34,7 @@ from urllib.parse import parse_qs, urlparse
 from agent_core import AgentCore, Message, ModelDiscoveryCache, Session
 from agent_core.plugin.loader import validate_plugin_for_kind
 from .app_context import ApplicationContext
+from .config_runtime import RuntimeValueCache, validate_script_sources
 
 from .app_plugins import ApplicationPluginWrapper
 from .command_ui import (
@@ -47,15 +49,10 @@ from .application_notifications import (
 )
 from .application_owner import ApplicationControl
 from .config import (
-    build_config_resolution_env,
+    load_config_documents,
     build_runtime_overlay_env,
     build_agent_config,
-    load_raw_config,
-    resolve_config_includes,
-    resolve_config_mixins,
-    resolve_placeholders,
     resolve_request_config,
-    validate_resolved_config_variants,
 )
 from .events import EventStore, InMemoryEventStore
 from .history_projection import (
@@ -65,6 +62,7 @@ from .history_projection import (
 )
 from .json_projection import project_json_document
 from .session_data_query import serialize_session_messages
+from .session_read_views import SessionReadSource, SessionReadView
 from .session_assets import FilesystemSessionAssetStore
 from .session_listing import SessionListFilterEvaluator, SessionListService
 from .session_request_status import SessionRequestStatusService
@@ -413,29 +411,15 @@ class AgentApplication:
 
         config_path_resolved = Path(config_path).resolve()
         self._config_path = config_path_resolved
-        raw_config = load_raw_config(config_path_resolved)
-        self._raw_config: Dict[str, Any] = raw_config
         config_base_dir = str(config_path_resolved.parent)
-        resolution_env = build_config_resolution_env(
-            config_path,
-            env_overrides=env_overrides,
-            config_env=config_env,
+        (
+            self._raw_config,
+            self._config,
+            self._config_errors,
+            self._resolved_env,
+        ) = load_config_documents(
+            config_path_resolved, env_overrides=env_overrides, config_env=config_env
         )
-        resolved_config, placeholder_errors = resolve_placeholders(
-            raw_config, env=resolution_env
-        )
-        include_resolved_config, include_errors = resolve_config_includes(
-            resolved_config, config_dir=config_path_resolved.parent
-        )
-        mixin_resolved_config, mixin_errors = resolve_config_mixins(
-            include_resolved_config
-        )
-        variant_errors = validate_resolved_config_variants(mixin_resolved_config)
-        self._config: Dict[str, Any] = mixin_resolved_config
-        self._config_errors: List[Dict[str, Any]] = (
-            placeholder_errors + include_errors + mixin_errors + variant_errors
-        )
-        self._resolved_env: Dict[str, str] = dict(resolution_env)
         self._runtime_env_overlay = RuntimeEnvOverlay(
             build_runtime_overlay_env(config_path, env_overrides=env_overrides)
         )
@@ -715,6 +699,7 @@ class AgentApplication:
 
         # Cache per-agent base configs and plugin catalogs to avoid recomputing
         # on every call.
+        self._runtime_value_cache = RuntimeValueCache()
         self._agent_base_configs: Dict[str, Dict[str, Any]] = {}
         self._agent_plugin_ids: Dict[str, Optional[List[str]]] = {}
         self._agent_plugin_runtimes: Dict[str, _AgentPluginRuntime] = {}
@@ -1309,13 +1294,19 @@ class AgentApplication:
         base_cfg = self._get_agent_base_config(agent_id)
         plugin_runtime = self._get_agent_plugin_runtime(agent_id)
         enabled_ids = self._enabled_plugin_ids_for_session(agent_id, metadata)
-        effective_overrides = self._effective_overrides(metadata, overrides)
-        effective_config = resolve_request_config(base_cfg, effective_overrides)
+        effective_config = self.resolve_effective_config(base_cfg, session, overrides)
         core = self._build_core_with_enabled_ids(
             enabled_ids,
             selected_provider_config=effective_config,
             plugins_by_kind_and_id=plugin_runtime.plugins_by_kind_and_id,
         )
+        if effective_config.get("system_message_append") and not any(
+            item.get("key") == "system_message_append" for item in core.get_config_schema()
+        ):
+            raise ValueError(
+                "Instruction append requires an enabled feature with "
+                "system_message_append support"
+            )
         return core, base_cfg, effective_config
 
     def resolve_effective_config(
@@ -1326,7 +1317,12 @@ class AgentApplication:
     ) -> Dict[str, Any]:
         metadata = session.metadata if isinstance(session.metadata, dict) else {}
         effective_overrides = self._effective_overrides(metadata, overrides)
-        return resolve_request_config(base_config, effective_overrides)
+        return resolve_request_config(
+            base_config,
+            effective_overrides,
+            cache=self._runtime_value_cache,
+            scope=(str(metadata.get("agent_id", "")), session.session_id),
+        )
 
     @staticmethod
     def _session_messages_digest(session: Session) -> str:
@@ -2000,11 +1996,18 @@ class AgentApplication:
             },
         )
 
-    def get_session_settings(self, session_id: str) -> Dict[str, Any]:
-        ctx = self.load_session(session_id)
-        if ctx is None:
+    def session_config_inputs(self, session_id: str) -> tuple[Dict[str, Any], Session]:
+        """Load settings inputs without running code, including for override recovery."""
+        session = self.load_session_record(session_id)
+        if session is None:
             raise KeyError(f"Session {session_id!r} not found")
-        _core, _base_config, session = ctx
+        agent_id = (session.metadata or {}).get("agent_id")
+        if not isinstance(agent_id, str) or not agent_id:
+            raise RuntimeError("session.metadata must contain non-empty 'agent_id'")
+        return self._get_agent_base_config(agent_id), session
+
+    def get_session_settings(self, session_id: str) -> Dict[str, Any]:
+        _, session = self.session_config_inputs(session_id)
         metadata = session.metadata if isinstance(session.metadata, dict) else {}
         return dict(self._normalized_settings(metadata.get("overrides")))
 
@@ -2016,12 +2019,9 @@ class AgentApplication:
         source: str = "api",
     ) -> Session:
         normalized_updates = self._validate_settings_updates(updates)
+        validate_script_sources(normalized_updates.get("system_message"))
         with self.acquire_session_lock(session_id):
-            ctx = self.load_session(session_id)
-            if ctx is None:
-                raise KeyError(f"Session {session_id!r} not found")
-
-            core, base_config, session = ctx
+            base_config, session = self.session_config_inputs(session_id)
             normalized_updates = self._validate_workspace_session_updates(
                 base_config,
                 session_id,
@@ -2039,6 +2039,7 @@ class AgentApplication:
                 messages=session.messages,
                 metadata={**metadata, "overrides": new_settings},
             )
+            core, base_config, _ = self._resolve_runtime_for_session(updated)
             saved = self.save_session(updated)
             core, base_config, saved, _results = self.run_session_lifecycle(
                 "session_settings_changed",
@@ -2065,11 +2066,7 @@ class AgentApplication:
         if not isinstance(key, str) or not key:
             raise ValueError("key must be a non-empty string")
         with self.acquire_session_lock(session_id):
-            ctx = self.load_session(session_id)
-            if ctx is None:
-                raise KeyError(f"Session {session_id!r} not found")
-
-            core, base_config, session = ctx
+            base_config, session = self.session_config_inputs(session_id)
             metadata = session.metadata if isinstance(session.metadata, dict) else {}
             old_settings = dict(self._normalized_settings(metadata.get("overrides")))
             if key not in old_settings:
@@ -2088,6 +2085,7 @@ class AgentApplication:
                 messages=session.messages,
                 metadata=new_metadata,
             )
+            core, base_config, _ = self._resolve_runtime_for_session(updated)
             saved = self.save_session(updated)
             core, base_config, saved, _results = self.run_session_lifecycle(
                 "session_settings_changed",
@@ -3093,6 +3091,38 @@ class AgentApplication:
         )
         return core.get_models(effective_config)
 
+    def inspect_agent_run(
+        self,
+        *,
+        agent_id: str | None = None,
+        session_id: str | None = None,
+        overrides: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Preview a new run or live session without inference or session writes."""
+
+        if bool(agent_id) == bool(session_id):
+            raise ValueError("exactly one of agent_id or session_id is required")
+        if session_id is not None:
+            session = self._session_store.load(session_id)
+            if session is None:
+                raise KeyError(f"Session {session_id!r} not found")
+        else:
+            session = Session(
+                session_id=f"inspection-{uuid.uuid4()}",
+                messages=[],
+                metadata={"agent_id": agent_id},
+            )
+        core, base_config, effective_config = self._resolve_runtime_for_session(
+            session, overrides
+        )
+        return core.inspect_request(
+            session,
+            effective_config,
+            context=self.build_core_handoff_context(
+                base_config=base_config, config=effective_config
+            ),
+        )
+
     def invalidate_model_discovery_cache(self) -> None:
         """Discard cached provider catalogs after external auth changes."""
 
@@ -3483,11 +3513,20 @@ class AgentApplication:
     ) -> List[Dict[str, Any]]:
         """Return application UI schema for an already-loaded session."""
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = resolve_request_config(base_config, overrides)
+        effective_config = self.resolve_effective_config(base_config, session)
+        return self._session_application_ui_elements(
+            core, base_config, session, effective_config, plugin=plugin
+        )
+
+    def _session_application_ui_elements(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        effective_config: Dict[str, Any],
+        *,
+        plugin: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         tags, models = self._resolve_ui_tags_and_models(core, effective_config)
 
         try:
@@ -3577,7 +3616,21 @@ class AgentApplication:
         catalog: List[Dict[str, Any]],
         *,
         context: Optional[Dict[str, Any]] = None,
+        session_actions: Optional[Callable[[], List[Dict[str, Any]]]] = None,
     ) -> List[Dict[str, Any]]:
+        def validate(plugin: str, action: str, owner: Optional[str]) -> None:
+            # The active terminal session may not have been saved yet.
+            if session_actions is not None and owner in {"feature", "provider_extension"}:
+                if not any(
+                    item.get("plugin") == plugin
+                    and item.get("id") == action
+                    and item.get("action_owner") == owner
+                    for item in session_actions()
+                ):
+                    raise ValueError(f"Unknown {owner} action {plugin}.{action}")
+                return
+            self.validate_action_binding(plugin, action, action_owner=owner, context=context)
+
         for element in catalog:
             action_owner = (
                 element.get("action_owner")
@@ -3585,12 +3638,7 @@ class AgentApplication:
                 else None
             )
             try:
-                self.validate_action_binding(
-                    element["plugin"],
-                    element["action_id"],
-                    action_owner=action_owner,
-                    context=context,
-                )
+                validate(element["plugin"], element["action_id"], action_owner)
             except Exception as exc:
                 raise CommandCatalogError(
                     "command element references unavailable action "
@@ -3616,12 +3664,7 @@ class AgentApplication:
                             str,
                         ):
                             raise ValueError("plugin and action_id must be strings")
-                        self.validate_action_binding(
-                            step_plugin,
-                            step_action_id,
-                            action_owner=step_owner,
-                            context=context,
-                        )
+                        validate(step_plugin, step_action_id, step_owner)
                     except Exception as exc:
                         raise CommandCatalogError(
                             f"command foreground {step_name} references unknown "
@@ -3649,6 +3692,7 @@ class AgentApplication:
             for element in elements
             if isinstance(element, dict)
             and element.get("ui_type") == ui_type
+            and element.get("scope") != "session"
             and evaluate_condition(element.get("condition"), command_context)
         ]
         if ui_type == "cli_command":
@@ -3684,18 +3728,33 @@ class AgentApplication:
     ) -> List[Dict[str, Any]]:
         """Return applicable command UI elements for an active session."""
 
-        elements = self.get_session_application_ui_schema_for_session(
-            core,
-            base_config,
-            session,
+        config = self.resolve_effective_config(base_config, session)
+        elements = self._session_application_ui_elements(core, base_config, session, config)
+        elements.extend(
+            element
+            for element in core.get_ui_schema(config=config)
+            if element.get("scope") == "session"
         )
+        session_context = session.to_dict()
+        applicable = [
+            element
+            for element in elements
+            if element.get("ui_type") == ui_type
+            and (ui_type != "cli_command" or element.get("scope") == "session")
+            and evaluate_condition(element.get("condition"), session_context)
+        ]
+        if ui_type == "cli_command":
+            # Keep global and legacy routes reserved even for a session command.
+            applicable.extend(self.get_application_command_ui_elements(ui_type))
+
+        @cache
+        def session_actions() -> List[Dict[str, Any]]:
+            return core.get_session_actions(config)
+
         return self._validate_command_action_bindings(
-            build_command_catalog(
-                [element for element in elements if element.get("ui_type") == ui_type],
-                ui_type=ui_type,
-                reserved_paths=reserved_paths,
-            ),
+            build_command_catalog(applicable, ui_type=ui_type, reserved_paths=reserved_paths),
             context={"session_id": session.session_id},
+            session_actions=session_actions,
         )
 
     # Internal helpers for action validation ---------------------------------
@@ -4137,19 +4196,65 @@ class AgentApplication:
             core, base_config, session = ctx
             baseline_file_state = self.get_session_file_state(session_id)
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = self.resolve_effective_config(
-            base_config, session, overrides
+        return self._execute_loaded_session_action(
+            core,
+            base_config,
+            session,
+            plugin_id,
+            action_id,
+            action_params,
+            context=context,
+            baseline_file_state=baseline_file_state,
         )
+
+    def execute_readonly_session_action(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        plugin_id: str,
+        action_id: str,
+        params: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Run a read-only action against an in-memory session without saving it."""
+        if params.get("session_id", session.session_id) != session.session_id:
+            raise ValueError("Command cannot target a different session")
+        params = {key: value for key, value in params.items() if key != "session_id"}
+        return self._execute_loaded_session_action(
+            core,
+            base_config,
+            session,
+            plugin_id,
+            action_id,
+            params,
+            context=context,
+            baseline_file_state=None,
+        )
+
+    def _execute_loaded_session_action(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        plugin_id: str,
+        action_id: str,
+        action_params: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]],
+        baseline_file_state: Optional[SessionFileState],
+    ) -> Dict[str, Any]:
+        session_id = session.session_id
+        effective_config = self.resolve_effective_config(base_config, session)
         action_mutates_session = core.session_action_mutates(
             effective_config,
             plugin_id,
             action_id,
         )
         if action_mutates_session:
+            if baseline_file_state is None:
+                raise ReadonlySessionViewError("A mutating action requires a saved session")
             self._require_live_session_writable(session_id)
 
         try:
@@ -4174,14 +4279,12 @@ class AgentApplication:
         if not isinstance(result, dict):
             result = {}
 
-        mutations = (
-            result.get("mutations") if isinstance(result.get("mutations"), dict) else {}
-        )
-        ui_effects = (
-            result.get("ui_effects")
-            if isinstance(result.get("ui_effects"), dict)
-            else {}
-        )
+        mutations = result.get("mutations")
+        if not isinstance(mutations, dict):
+            mutations = {}
+        ui_effects = result.get("ui_effects")
+        if not isinstance(ui_effects, dict):
+            ui_effects = {}
 
         if not action_mutates_session:
             return {
@@ -4641,6 +4744,68 @@ class AgentApplication:
             raise ValueError("session_id must be a non-empty string")
         return self._session_store.load(session_id)
 
+    def load_session_read_view(
+        self,
+        session_id: str,
+        *,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
+    ) -> Tuple[Session, SessionReadView]:
+        """Load one session source without mutating explicit read selection."""
+
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        if source not in {"selected", "live", "snapshot"}:
+            raise ValueError("source must be 'selected', 'live', or 'snapshot'")
+        if source == "snapshot":
+            if not isinstance(snapshot_id, str) or not snapshot_id:
+                raise ValueError("snapshot_id is required when source is 'snapshot'")
+            session = self._session_store.load(
+                session_id,
+                snapshot_id=snapshot_id,
+            )
+            if session is None:
+                raise KeyError(
+                    f"Snapshot {snapshot_id!r} not found for session {session_id!r}"
+                )
+            return session, SessionReadView(
+                kind="explicit_snapshot",
+                snapshot_id=snapshot_id,
+                readonly=True,
+            )
+        if snapshot_id is not None:
+            raise ValueError("snapshot_id is valid only when source is 'snapshot'")
+        if source == "live":
+            session = self._session_store.load(session_id)
+            if session is None:
+                raise KeyError(f"Session {session_id!r} not found")
+            return session, SessionReadView(
+                kind="live",
+                snapshot_id=None,
+                readonly=False,
+            )
+
+        selected_snapshot_id = self.get_selected_session_snapshot(session_id)
+        if selected_snapshot_id is not None:
+            session = self._session_store.load(
+                session_id,
+                snapshot_id=selected_snapshot_id,
+            )
+            if session is not None:
+                return session, SessionReadView(
+                    kind="selected_snapshot",
+                    snapshot_id=selected_snapshot_id,
+                    readonly=True,
+                )
+        session = self._session_store.load(session_id)
+        if session is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        return session, SessionReadView(
+            kind="live",
+            snapshot_id=None,
+            readonly=False,
+        )
+
     def list_session_messages_document(
         self,
         session_id: str,
@@ -4649,22 +4814,29 @@ class AgentApplication:
         end: int | None = None,
         include: Sequence[str] | None = None,
         exclude: Sequence[str] | None = None,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> Any:
         """Return one canonical message-range envelope with optional projection."""
 
-        session = self.load_session_record(session_id)
-        if session is None:
-            raise KeyError(f"Session {session_id!r} not found")
+        session, view = self.load_session_read_view(
+            session_id,
+            source=source,
+            snapshot_id=snapshot_id,
+        )
         document = serialize_session_messages(
             session,
             start=start,
             end=end,
         )
-        return project_json_document(
+        projected = project_json_document(
             document,
             include=include,
             exclude=exclude,
         )
+        if not isinstance(projected, dict):
+            return {"data": projected, "view": view.to_dict()}
+        return {**projected, "view": view.to_dict()}
 
     def get_compact_session_history(
         self,
@@ -4676,33 +4848,48 @@ class AgentApplication:
         max_messages: int = 100,
         max_content_chars: int = 500,
         max_total_content_chars: int = 20_000,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> CompactHistory:
         """Return a bounded deterministic projection of one stored session."""
 
-        session = self.load_session_record(session_id)
-        if session is None:
-            raise KeyError(f"Session {session_id!r} not found")
-        return project_session_history(
-            session,
-            start=start,
-            end=end,
-            roles=roles,
-            max_messages=max_messages,
-            max_content_chars=max_content_chars,
-            max_total_content_chars=max_total_content_chars,
+        session, view = self.load_session_read_view(
+            session_id,
+            source=source,
+            snapshot_id=snapshot_id,
+        )
+        return replace(
+            project_session_history(
+                session,
+                start=start,
+                end=end,
+                roles=roles,
+                max_messages=max_messages,
+                max_content_chars=max_content_chars,
+                max_total_content_chars=max_total_content_chars,
+            ),
+            view=view,
         )
 
     def get_session_message(
         self,
         session_id: str,
         index: int,
+        *,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> Dict[str, Any]:
         """Return one explicitly selected canonical message with its index."""
 
-        session = self.load_session_record(session_id)
-        if session is None:
-            raise KeyError(f"Session {session_id!r} not found")
-        return get_canonical_message(session, index)
+        session, view = self.load_session_read_view(
+            session_id,
+            source=source,
+            snapshot_id=snapshot_id,
+        )
+        return {
+            **get_canonical_message(session, index),
+            "view": view.to_dict(),
+        }
 
     def get_selected_session_snapshot(self, session_id: str) -> str | None:
         if not isinstance(session_id, str) or not session_id:
@@ -4714,6 +4901,14 @@ class AgentApplication:
             self._snapshot_selection_store.clear_selected_snapshot(session_id)
             return None
         return selected
+
+    def inspect_selected_session_snapshot(self, session_id: str) -> str | None:
+        """Return raw selected-snapshot identity without validating or mutating it."""
+
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
+        selected = self._snapshot_selection_store.get_selected_snapshot(session_id)
+        return selected if isinstance(selected, str) and selected else None
 
     def _require_live_session_writable(self, session_id: str) -> None:
         selected = self._snapshot_selection_store.get_selected_snapshot(session_id)
@@ -4985,12 +5180,7 @@ class AgentApplication:
         if not isinstance(upto_index, int):
             raise TypeError("upto_index must be an integer")
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-        config = resolve_request_config(base_config, overrides)
+        config = self.resolve_effective_config(base_config, session)
 
         fork_id = new_session_id or str(uuid.uuid4())
         new_session = core.fork_session(

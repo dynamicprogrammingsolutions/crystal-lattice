@@ -1,6 +1,6 @@
 # Tool Schema Control
 
-Status: **Proposed for Stage 2 review; not implemented.**
+Status: **Implemented**
 
 One generic feature plugin provides configured tool availability,
 description/input-description overrides, and read-only effective-schema
@@ -32,7 +32,7 @@ Execution behavior and callable schemas remain owned by the tools.
 The effective description is `"Search an index."` and the effective `query`
 description is `"An exact phrase to search for."`.
 
-Values use the proposed
+Values use the
 [runtime-value contract](../../../../core/python/docs/development/specifications/configuration-runtime-values.md).
 Trusted configuration can author templates, file inputs and parameter
 descriptions directly in either map. The name `tool_schema_overrides`
@@ -82,7 +82,7 @@ not editable through description settings.
 ## Identity and fields
 
 An unqualified policy key such as `ExampleTool` selects that semantic tool name
-when unambiguous. Proposed qualification uses an explicit selector:
+when unambiguous. Use an explicit selector for a qualified target.
 
 ```json
 {
@@ -171,7 +171,7 @@ tool list is empty, do not emit a contradictory tools/tool-choice payload.
 
 ## Inspection
 
-Proposed action: `inspect_tools`, with `mutates_session: false`. Use existing
+The `inspect_tools` action declares `mutates_session: false`. Use existing
 action/display facilities, returning structured `data` plus a readable display.
 The action makes no model request, does not execute user tool calls, and does
 not save or modify the session. Normal discovery/preparation may be needed.
@@ -184,6 +184,19 @@ For each available or policy-gated tool, report:
 - configured-default and explicit-override attribution;
 - final advertised availability and policy diagnostics;
 - a clearly labeled provider-converted view when available.
+
+The plugin advertises `tools --session ID`, `/tools` and **Inspect tools**
+through the [command and action UI contract](../../../docs/ui-elements.md#command-elements-cli_command-and-slash_command).
+Each binds `inspect_tools` to the selected session. The standalone command
+uses the saved session, returns the display body by default and emits the
+structured `data` value with `--format json`. The terminal can also inspect
+an unsaved session in memory. All surfaces use the same request preparation.
+
+The text modal renders YAML from the filtered provider schemas. Each
+advertised entry contains its semantic name, optional plugin, provider
+format and nested schema. Separate compact lists identify unavailable tools
+and inactive settings. Full attribution and contributed definitions remain in
+the structured result. The display never serializes the underlying request.
 
 Unknown/opaque formats remain inspectable with honest read-only limitations.
 Invalid policy must be shown as invalid, not as a fabricated successful wire
@@ -198,10 +211,10 @@ this headless delivery.
 
 | ID | Outcome | Implementation | Verification | Documentation |
 |---|---|---|---|---|
-| TSC-001 | Defaults, explicit overrides, availability, and supported format edits | Not started | Unverified | Pending |
-| TSC-002 | Correct model changes, stored edits, and reset | Not started | Unverified | Pending |
-| TSC-003 | Non-mutating inspection matches actual outgoing definitions | Not started | Unverified | Pending |
-| TSC-004 | Shared runtime/helper consumers and literal boundaries | Not started | Unverified | Pending |
+| TSC-001 | Defaults, explicit overrides, availability, and supported format edits | Implemented | Automated | Documented |
+| TSC-002 | Correct model changes, stored edits, and reset | Implemented | Automated | Documented |
+| TSC-003 | Non-mutating inspection matches actual outgoing definitions | Implemented | Automated | Documented |
+| TSC-004 | Shared runtime/helper consumers and literal boundaries | Implemented | Automated | Documented |
 
 The decisive integration crosses public backend APIs, the production frontend
 SDK, real feature/interop code, and recording provider endpoints. Verify
@@ -209,8 +222,9 @@ contributed and provider-injected tools, literal/template edits, input edits,
 gating, reset after a model change, and the absence of a model request or
 session mutation during inspection.
 
-## Review decisions
-
-Approve selector qualification, parameter-path notation, inactive/error
-behavior, whole-map storage/reset semantics, the inspection action/result,
-and provider-only editability before implementing these public contracts.
+`tests/test_policy.py` covers schema formats, qualification, nested inputs,
+opaque tools and conflicting choices. The SDK's
+`backend.tool-schema-control.integration.test.ts` compares prepared definitions
+with recorded Anthropic and OpenRouter requests. Inspection omits private
+provider options. See the [plugin guide](../../README.md) for configuration
+and reset behavior.

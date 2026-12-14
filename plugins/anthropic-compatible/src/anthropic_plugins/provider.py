@@ -659,31 +659,42 @@ class AnthropicProvider(ProviderPlugin):
         payload = dict(request.get("payload") or {})
         runtime = state.get("anthropic_runtime") or {}
         protected = runtime.get("protected_request_fields") or {}
+        # Features render request-only messages after provider initialization.
+        # Preserve protection from raw payload overrides while consuming that
+        # shared request channel, including compiled system instructions.
         rendered_messages = request.get("messages")
         if isinstance(rendered_messages, list):
-            payload["messages"] = _merge_consecutive_messages(
-                [
-                    message
-                    for message in rendered_messages
-                    if message.get("role") != "system"
-                ]
-            )
             system = "\n\n".join(
                 text
                 for message in rendered_messages
-                if message.get("role") == "system"
+                if isinstance(message, dict) and message.get("role") == "system"
                 if (text := _content_text(message.get("content")))
             )
-            if runtime_is_oauth(runtime_auth(state)):
-                payload["system"] = [
+            protected = {
+                "messages": _merge_consecutive_messages(
+                    [
+                        message
+                        for message in rendered_messages
+                        if isinstance(message, dict) and message.get("role") != "system"
+                    ]
+                ),
+                **({"system": system} if system else {}),
+            }
+        instructions = request.get("instructions")
+        if isinstance(instructions, str):
+            protected = {**protected, "system": instructions}
+        if (
+            isinstance(rendered_messages, list) or isinstance(instructions, str)
+        ) and runtime_is_oauth(runtime_auth(state)):
+            system = protected.get("system")
+            protected = {
+                **protected,
+                "system": [
                     {"type": "text", "text": OAUTH_SYSTEM_IDENTITY},
                     *([{"type": "text", "text": system}] if system else []),
-                ]
-            elif system:
-                payload["system"] = system
-            else:
-                payload.pop("system", None)
-        elif isinstance(protected, dict):
+                ],
+            }
+        if isinstance(protected, dict):
             payload["messages"] = protected.get("messages", [])
             if "system" in protected:
                 payload["system"] = protected["system"]

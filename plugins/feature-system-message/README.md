@@ -12,6 +12,12 @@ Earlier features may also contribute request-scoped template variables by writin
 `initialize_request()`. Those values are merged just before template rendering and
 override config-defined variables with the same name for that request only.
 
+When using the application resolver, declare file sources and Python scripts
+in trusted configuration. Stored and one-off overrides can supply ordinary
+values. The application resolves explicit `$template` and `$code` values
+before this feature performs its own variable substitution. See the
+[runtime values guide](../../application/python/docs/configuration-placeholders.md#runtime-values).
+
 Supported variable sources:
 
 - string: direct replacement text
@@ -39,6 +45,13 @@ Individual variables may also define their own `runtime_code`. When present, tha
 The runtime namespace always includes:
 
 - `CONFIG`: the effective resolved config dict for the current request
+- `RUN_CONTEXT`: current request `agent_id`, effective `model`, and safe
+  `reasoning_settings`; empty during UI queries without an active request.
+
+The feature runs at priority 1000, after ordinary request shaping such as
+request-options (200). It preserves normalized shared config from earlier
+initialization hooks. Features that shape model/reasoning values used in the
+compiled message should run before it.
 
 When the application asks the feature for UI schema, the runtime namespace also includes:
 
@@ -83,6 +96,21 @@ inspection when it should be included:
 
 The action is available through the ordinary session-action schema, so
 frontends do not need provider-specific inspection logic.
+
+## Literal request-scoped append
+
+`system_message_append` adds literal text after the compiled base
+system/developer instructions. It leaves template rendering intact and does
+not expand placeholders in the appended text. An append supplied through
+request overrides lasts for that request's tool loop; repeat it for a later
+follow-up if required. The feature must be enabled.
+
+Local callers can use `runtime.inspect_run(..., instructions_append=...)` and
+`runtime.run(..., instructions_append=...)`. CLI callers use
+`inspect`/`run --instructions-append-file PATH` or `--instructions-append TEXT`.
+The inspection path performs ordinary initialization without inference or
+session writes; complete instructions are explicitly available from the SDK
+or CLI `inspect --instructions` / `--output PATH`.
 
 ## Example
 

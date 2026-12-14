@@ -11,13 +11,15 @@ This tests Layer 2 and Layer 3 context:
 from __future__ import annotations
 
 import json
-import pytest
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Dict
 
+import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.events import InMemoryEventStore
 from agent_core import AgentCore
+from fixtures.plugin_sources import plugin_sources
 
 # Path to the test fixture plugin
 # From application/python/tests/ we need to go up 4 levels to reach repo root
@@ -65,7 +67,7 @@ def _minimal_config() -> Dict[str, Any]:
         "plugins": [
             # Built-in echo provider
             "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
-            # Context recording test plugin (installed in dev mode)
+            # Context recording plugin supplied by the test fixture
             "context_recording_plugin.ContextRecordingPlugin",
         ],
     }
@@ -79,63 +81,44 @@ def _config_with_request_marker() -> Dict[str, Any]:
     return config
 
 
-def _get_plugin_class():
-    """Get the ContextRecordingPlugin class by importing the module."""
-    import sys
-    import importlib.util
+@pytest.fixture
+def plugin_class() -> Iterator[type[Any]]:
+    """Share one fresh recorder with the application's dotted plugin loader."""
+    with plugin_sources(PLUGIN_PATH / "src"):
+        from context_recording_plugin import ContextRecordingPlugin
 
-    plugin_src_path = str(PLUGIN_PATH / "src" / "context_recording_plugin")
-    if plugin_src_path not in sys.path:
-        sys.path.insert(0, plugin_src_path)
-
-    # Force reimport to get fresh module
-    if "context_recording_plugin" in sys.modules:
-        del sys.modules["context_recording_plugin"]
-
-    spec = importlib.util.spec_from_file_location(
-        "context_recording_plugin",
-        str(PLUGIN_PATH / "src" / "context_recording_plugin" / "__init__.py"),
-    )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["context_recording_plugin"] = module
-    spec.loader.exec_module(module)
-
-    return module.ContextRecordingPlugin
+        try:
+            yield ContextRecordingPlugin
+        finally:
+            ContextRecordingPlugin.clear_captured_contexts()
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
+AppFactory = Callable[[Dict[str, Any]], AgentApplication]
 
 
-@pytest.fixture(autouse=True)
-def clear_captured_contexts():
-    """Clear captured contexts before and after each test."""
-    plugin_class = _get_plugin_class()
-    plugin_class.clear_captured_contexts()
-    yield
-    plugin_class.clear_captured_contexts()
+@pytest.fixture
+def make_app(
+    tmp_path: Path, request: pytest.FixtureRequest, plugin_class: type[Any]
+) -> AppFactory:
+    def create(config: Dict[str, Any]) -> AgentApplication:
+        app = _make_app(tmp_path, config)
+        request.addfinalizer(app.close)
+        return app
 
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
+    return create
 
 
 class TestApplicationContextEnrichment:
     """Tests for Layer 2: Application-level context enrichment."""
 
     def test_application_session_action_includes_app_context(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory, plugin_class: type[Any]
     ) -> None:
         """Feature plugin receives app, base_config when called via app layer.
 
         This verifies Layer 2 context enrichment for session actions.
         """
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
 
         session = core.add_message(session, "user", "Test", None, base_config)
@@ -170,12 +153,9 @@ class TestApplicationContextEnrichment:
         assert isinstance(ctx["base_config"], dict), "'base_config' should be a dict"
 
     def test_application_execute_action_resolves_omitted_feature_plugin(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory, plugin_class: type[Any]
     ) -> None:
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
         session = core.add_message(session, "user", "Test", None, base_config)
         app.save_session(session)
@@ -196,9 +176,9 @@ class TestApplicationContextEnrichment:
         assert contexts[0]["_action_id"] == "record_context"
 
     def test_application_non_mutating_session_action_does_not_save(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory
     ) -> None:
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
         session = core.add_message(session, "user", "Test", None, base_config)
         app.save_session(session)
@@ -220,9 +200,9 @@ class TestApplicationContextEnrichment:
         assert app.get_session_file_state(session.session_id) == before
 
     def test_application_non_mutating_session_action_allows_snapshot_view(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory
     ) -> None:
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
         session = core.add_message(session, "user", "Test", None, base_config)
         app.save_session(session)
@@ -242,12 +222,9 @@ class TestApplicationContextEnrichment:
         assert result["mutations"]["updated_session_ids"] == []
 
     def test_application_session_action_sees_request_initialized_state(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory, plugin_class: type[Any]
     ) -> None:
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _config_with_request_marker())
+        app = make_app(_config_with_request_marker())
         core, base_config, session = app.create_session("default")
 
         session = core.add_message(session, "user", "Test", None, base_config)
@@ -269,12 +246,9 @@ class TestApplicationContextEnrichment:
         assert isinstance(ctx.get("request_runtime"), dict)
 
     def test_application_session_action_can_explicitly_initialize_request_state(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory, plugin_class: type[Any]
     ) -> None:
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _config_with_request_marker())
+        app = make_app(_config_with_request_marker())
         core, base_config, session = app.create_session("default")
 
         session = core.add_message(session, "user", "Test", None, base_config)
@@ -293,16 +267,13 @@ class TestApplicationContextEnrichment:
         assert request.get("context_recording_request_marker") == "request-initialized"
 
     def test_application_lifecycle_includes_app_context(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory, plugin_class: type[Any]
     ) -> None:
         """Feature plugin receives app, base_config in lifecycle actions.
 
         This verifies Layer 2 context enrichment for lifecycle-triggered actions.
         """
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
 
         # Run lifecycle with a trigger that matches our plugin's action
@@ -336,8 +307,8 @@ class TestApplicationContextEnrichment:
 
     def test_custom_context_flows_through_application(
         self,
-        tmp_path: Path,
-        clear_captured_contexts: None,
+        make_app: AppFactory,
+        plugin_class: type[Any],
     ) -> None:
         """Custom additive context survives, but reserved keys are ignored.
 
@@ -347,10 +318,7 @@ class TestApplicationContextEnrichment:
         This is the mechanism that terminal/server implementations use to add
         their own context keys.
         """
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
 
         session = core.add_message(session, "user", "Test", None, base_config)
@@ -379,14 +347,11 @@ class TestApplicationContextEnrichment:
 
     def test_response_finalize_includes_request_support(
         self,
-        tmp_path: Path,
-        clear_captured_contexts: None,
+        make_app: AppFactory,
+        plugin_class: type[Any],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
         session = core.add_message(session, "user", "Test", None, base_config)
         app.save_session(session)
@@ -411,17 +376,14 @@ class TestContextStructure:
     """Tests verifying the complete context structure."""
 
     def test_context_structure_completeness(
-        self, tmp_path: Path, clear_captured_contexts: None
+        self, make_app: AppFactory, plugin_class: type[Any]
     ) -> None:
         """Verify all expected context keys are present.
 
         This test documents the complete context structure that feature plugins
         receive when called through the application layer.
         """
-        plugin_class = _get_plugin_class()
-        assert plugin_class is not None, "Could not load ContextRecordingPlugin"
-
-        app = _make_app(tmp_path, _minimal_config())
+        app = make_app(_minimal_config())
         core, base_config, session = app.create_session("default")
 
         session = core.add_message(session, "user", "Test", None, base_config)

@@ -1,0 +1,373 @@
+# Service management technical specification
+
+This is a target specification. Behavior described here is available only
+once the corresponding requirement in
+[requirements.md](requirements.md) is implemented and verified. Items marked
+**Not resolved** are decided in the owning task before the affected part is
+implemented, and this page is updated in the same change.
+
+## Ownership
+
+`application/python/agent_terminal_app` owns:
+
+- the `service` command group and its JSON output;
+- the service definition store under `~/.crystal/services/`;
+- the `service run` supervisor process;
+- one backend module per OS service manager (launchd, systemd, Task Scheduler);
+- the `GET /api/health` endpoint on the HTTP server;
+- project port resolution (`project_profile.py`).
+
+The core SDK and application layer are unchanged. The server started by a
+service is the regular server mode of the existing command; no second server
+code path exists.
+
+## Project port resolution
+
+Sources and priority are unchanged: `--port` > project
+`.crystal/profile.json` > `~/.crystal/projects.json` > automatic selection.
+
+### Resolved rules
+
+| Rule | Behavior |
+|---|---|
+| Configured port is honored | A port from any explicit or persisted source is the port the server binds to. |
+| Busy configured port fails | When a configured port cannot be bound, startup fails with exit code `2` and an error that names the port, its source (`--port`, `.crystal/profile.json`, or the `projects.json` path), and the occupying pid when a best-effort lookup (`lsof` on macOS/Linux, `netstat -ano` on Windows) finds one. No other port is chosen. |
+| Stored port is never overwritten | A user-level stored port is not replaced because it was busy. |
+| First run still auto-selects | When no source provides a port, a free port is selected and persisted as today. |
+| Probe matches the real server | The availability probe binds the wildcard **and** the loopback address. On POSIX it sets `SO_REUSEADDR` like asyncio/uvicorn do, so lingering `TIME_WAIT` tuples do not count as busy; on Windows the option is not set because it has different semantics there. A listener on either address is detected. |
+| Same check at `service install` | `install` resolves the project profile for the directory it registers, so a busy configured port fails the install the same way before anything is written. |
+
+### Not resolved
+
+- Whether automatic selection should prefer ports outside the OS ephemeral
+  range to reduce collisions with outbound connections.
+
+### Root-cause note for the reported symptom (confirmed)
+
+The port in `~/.crystal/projects.json` was observed to be "ignored". The
+resolver honored a configured port whenever its probe succeeded, but the
+probe bound `0.0.0.0` without `SO_REUSEADDR` while the server binds with it,
+and every auto-selected port lies in the OS ephemeral range. A port with
+lingering `TIME_WAIT` sockets from the previous run therefore looked busy,
+a new port was selected, and for user-level entries the new port was
+persisted over the configured one. The regression tests in
+`application/python/tests/test_project_profile.py` and
+`test_cli_port_resolution.py` reproduce this and fail without the fix.
+
+## Command group
+
+`crystal-lattice service` is a builtin command group. Its path is reserved
+and cannot be contributed or shadowed by an application plugin.
+
+```text
+crystal-lattice service install --project-dir <path> | --here   [--name <name>] [server flags]
+crystal-lattice service uninstall --name <name>
+crystal-lattice service list
+crystal-lattice service start|stop|restart|status --name <name>
+crystal-lattice service logs --name <name> [--follow] [--lines N]
+crystal-lattice service run --name <name>
+```
+
+Common options: `--json` on every verb except `run`.
+
+### Workspace selection (resolved)
+
+- `install` requires an explicit project directory: `--project-dir <path>`
+  or `--here` for the current directory. Without either, `install` fails.
+  The current directory is never assumed implicitly, so an accidental
+  `install` in the wrong directory cannot register an unwanted project.
+- A project is identified by its directory, not by project name: project
+  settings resolve from the directory and names are not unique.
+- The directory must exist; it is stored resolved and absolute.
+- `uninstall`, `start`, `stop`, `restart`, `status`, `logs`, and `run` address
+  a service by `--name`, not by directory.
+
+### Service name and label (resolved)
+
+- Default name: the project profile name of the project directory,
+  converted to a slug (lowercase; runs of characters other than letters,
+  digits, `.` and `-` become `-`; leading and trailing `-` removed).
+- `--name` overrides the default and must satisfy the same slug form.
+- The name is unique across all defined services regardless of directory; a
+  collision with a different directory fails and asks for `--name`.
+- Backend identifiers derive from the name:
+
+| Backend | Identifier |
+|---|---|
+| launchd | label `dev.crystallattice.server.<name>`, plist `~/Library/LaunchAgents/<label>.plist` |
+| systemd | unit `crystal-lattice-<name>.service` in `~/.config/systemd/user/` |
+| Task Scheduler | task `Crystal Lattice\<name>` |
+
+### `install`
+
+1. Resolve the project directory and the project profile (name, port).
+2. Validate the port (see port rules) and the server flags.
+3. Reject a name that is already used: by the same directory (point to
+   `uninstall`; there is no replace in this version) or by another directory
+   (ask for `--name`).
+4. Record the definition (see below).
+5. Create the backend unit and register it with the backend, start it, and
+   wait up to 30 seconds for `GET /api/health`. If health is not reached,
+   the backend's registration is removed again (otherwise the service
+   manager would keep restarting a service that never came up); the
+   definition and log are kept for inspection and the command exits `1`.
+6. On a platform without a backend, fail before anything is written.
+
+`install` does not accept `--config` or `--sessions-dir`; the supervised
+server resolves its configuration from the project directory exactly as a
+manual start there would.
+
+### `status`
+
+Reports, in text and as JSON:
+
+- whether a definition exists and which backend it uses;
+- the backend's view: launchd state and last exit status, systemd
+  `ActiveState`/`SubState`/`MainPID`, or task state and last run result;
+- whether the supervisor process and the server process are alive;
+- whether `GET /api/health` answers on the recorded port;
+- the project directory, port, log path, and a combined state.
+
+Combined state values: `not_installed`, `stopped`, `starting` (processes up
+for less than 30 seconds without health), `degraded` (processes up, no
+health), `failed` (last exit status non-zero), `running`. Exit code is `0`
+for `running`, `1` otherwise.
+
+Without `--name`, `status` lists every installed service like `list`.
+
+JSON keys (every verb): `success`, `error` (on failure), `name`, `state`,
+`detail`, `backend`, `backend_installed`, `backend_running`,
+`last_exit_status`, `supervisor_pid`, `pid` (the server), `healthy`, `port`,
+`project_dir`, `log_file`, `services_root`, and `action` for the verb that
+produced the document.
+
+### `logs`
+
+Prints the service log. `--follow` streams it until interrupted; `--lines N`
+limits the initial output. The service log is the stdout and stderr of the
+supervisor and server processes.
+
+### `uninstall` (resolved)
+
+Stops the service, removes the backend unit, and deletes the service
+directory under `~/.crystal/services/<name>/` including its definition, pid
+file, and service log. Per-workspace configuration is untouched: the
+project's `.crystal/` directory, `.crystal/profile.json`, the entry in
+`~/.crystal/projects.json`, and `.crystal/crystal.log` remain.
+
+## Service definition
+
+Stored at `~/.crystal/services/<name>/definition.json`. The services root
+defaults to `~/.crystal/services` and is overridden by the
+`CRYSTAL_SERVICES_DIR` environment variable (used by tests and the remote
+verification harnesses).
+
+| Field | Content |
+|---|---|
+| `schema_version` | Integer, currently `1`; other values are rejected. |
+| `name` | Service name. |
+| `project_dir` | Absolute, resolved project directory. |
+| `launch_command` | Argument list that starts the Crystal Lattice command of the installing installation: the absolute `sys.executable`, `-m`, `agent_terminal_app`. Together with the recorded launcher variables this reproduces a source, development, or bundled-runtime installation without pointing at a versioned runtime directory. |
+| `server_args` | Server-mode flags and values in canonical order: `--host`, `--port`, `--enable-bonjour`, `--bonjour-port`, `--bonjour-service-name`, `--enable-bridge`, `--bridge-url`, `--bridge-display-name`, `--bridge-location`, `--bridge-local-http-base`, `--bridge-http-base`, `--bridge-server-id`, `--bridge-exit-on-superseded`, `--bridge-local-guard`, `--bridge-takeover-local`. Only flags given at install are present. |
+| `port` | The resolved port. |
+| `backend` | `launchd`, `systemd`, or `task_scheduler`. |
+| `created_at` | Install time (Unix seconds). |
+| `environment` | Allowlisted non-secret environment values (below). |
+
+The backend identifier (label, unit name, task path) is derived from the
+name, not stored.
+
+### Environment (resolved)
+
+- The definition records an allowlist: `HOME`/`USERPROFILE` (the service
+  runs as the installing user), `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`,
+  `TMPDIR`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NO_PROXY`/`no_proxy`, the
+  proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and lowercase
+  forms) **only when the value has no embedded credentials**, and the
+  launcher variables `PYTHONPATH`, `CRYSTAL_RUNTIME_LAYOUT`,
+  `CRYSTAL_PLUGIN_PYTHON`, `CRYSTAL_PREINSTALLED_PLUGIN_MANIFEST`,
+  `CRYSTAL_PIP_CONSTRAINT`, and `CRYSTAL_SERVICES_DIR`.
+- Values whose variable name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`,
+  `CREDENTIAL`, `AUTH`, or `PRIVATE` are never recorded, allowlist or not.
+- Secrets come from the existing dotenv chain (`.crystal/.env` in the
+  project, the config directory `.env`, `~/.crystal/.env`), which the
+  application already loads. User documentation states this.
+- `service run` applies the recorded environment over the process
+  environment before starting the server.
+
+## `service run`
+
+`service run --name <name>` is the program the backend unit executes; the
+process is called the *supervisor*.
+
+1. Load the definition; exit `1` when it is missing and `2` when the project
+   directory no longer exists.
+2. Change into `project_dir`, apply the recorded environment.
+3. If a server from a previous supervisor is still alive (that supervisor
+   was killed without cleaning up), terminate it first so the port is free.
+   A previous supervisor that is still alive is left alone.
+4. Start `<launch_command> --server <server_args>` as a child process with
+   stdout and stderr appended to the service log.
+5. Write `~/.crystal/services/<name>/run.json` with the supervisor pid, the
+   server pid, and the start time.
+6. Wait for the child. On `SIGTERM`/`SIGINT` terminate the child (`SIGTERM`,
+   then `SIGKILL` after 10 seconds), remove `run.json`, and exit `0`.
+7. Otherwise exit with the child's status (a child killed by a signal maps
+   to `128 + signal`, for example `137` for `SIGKILL`) so the backend's
+   restart policy sees abnormal exits. A child that exits abnormally is
+   therefore restarted by the backend, together with a fresh supervisor.
+
+The server resolves its configuration exactly as a manual start in that
+directory would.
+
+Not resolved: Windows termination details (how `schtasks /end` and
+`taskkill` reach the supervisor and child, and whether `/end` ends the whole
+process tree).
+
+## Health endpoint
+
+`GET /api/health` on the main server returns HTTP `200` with
+`{"status": "ok"}` once the application is serving. It has no side effects
+and requires nothing beyond what the server already applies to its routes.
+
+## Implementation note
+
+The port rules, the command group, the definition store, the `run`
+supervisor, `/api/health`, the macOS launchd backend, and the Linux systemd
+backend are implemented and verified (Linux through Docker). The Windows
+Task Scheduler backend is implemented but not yet verified on Windows, so
+its section is still a target. See [requirements.md](requirements.md) for
+the current state.
+
+## Backends
+
+### macOS launchd (resolved)
+
+- LaunchAgent in the user's `gui` domain; it starts at login, not before
+  login.
+- Plist (`plistlib`) at `~/Library/LaunchAgents/<label>.plist`:
+  `Label`, `ProgramArguments` = `[<launch_command>, service, run, --name,
+  <name>]`, `WorkingDirectory` = `project_dir`,
+  `EnvironmentVariables` = the recorded environment (launchd starts agents
+  without the shell profile; without `PYTHONPATH`/`CRYSTAL_RUNTIME_LAYOUT`
+  the supervisor could not even import the application in a bundled
+  runtime), `RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5 s,
+  `StandardOutPath`/`StandardErrorPath` = service log. All paths absolute.
+- Control: `launchctl bootstrap gui/<uid> <plist>`,
+  `launchctl bootout gui/<uid>/<label>`,
+  `launchctl kickstart [-k] gui/<uid>/<label>`, `launchctl print
+  gui/<uid>/<label>`.
+- `start` bootstraps a loaded-out agent or kicks a loaded one; `stop` boots
+  the agent out without deleting the plist and **waits until launchd has
+  dropped it** (`bootout` returns while the agent is still listed as
+  `SIGTERMed`); `restart` is `kickstart -k` when loaded, otherwise
+  `bootstrap`; `uninstall` is `bootout` plus plist removal.
+- `inspect`: `launchctl print` failing means not loaded; top-level
+  `state`/`pid`/`last exit code` are parsed (nested sections repeat
+  `state` and are ignored). Only `state = running` counts as running; a
+  terminating agent listed with `state = SIGTERMed` is not running.
+- A failed manager command (non-zero `launchctl` exit that leaves the agent
+  in the unexpected state) is an error whose message carries the last line
+  of `launchctl` output and the service log path.
+
+### Linux systemd (resolved)
+
+- One user unit per service. The unit file lives with the service
+  (`~/.crystal/services/<name>/crystal-lattice-<name>.service`) and is
+  linked into `~/.config/systemd/user/` with `systemctl --user link`: a user
+  manager only loads units from its own unit path, and the account's home
+  directory (not the client's `HOME`) decides where that is.
+- Unit content: `Type=simple`, `WorkingDirectory`, `ExecStart` =
+  `<launch_command> service run --name <name>` (systemd quoting),
+  `Environment=` lines for the recorded environment, `Restart=on-failure`,
+  `RestartSec=3`, `KillMode=control-group`, `TimeoutStopSec=30`,
+  `WantedBy=default.target`.
+- `install`: write and link the unit, `daemon-reload`, `enable`, then
+  `loginctl enable-linger <user>`. Enabling one's own lingering is
+  authorized through polkit; when it fails the install still succeeds,
+  `status` reports that the service will not start at boot, and the last
+  line of the `loginctl` error is kept as detail.
+- `start` links a missing unit and reloads, then `start`; `stop` stops and
+  waits until the unit is neither active nor has a live pid; `restart` maps
+  to `systemctl --user restart`; `uninstall` stops, disables, removes the
+  link and the unit file, and reloads.
+- `inspect`: `systemctl --user show -p ActiveState,SubState,MainPID,
+  ExecMainStatus,UnitFileState`; `MainPID=0` means no pid; `active/running`
+  is the only running state (a unit listed as `deactivating` is not
+  running); `UnitFileState=enabled` decides "installed".
+
+### Windows Task Scheduler (target; implemented, not yet verified on Windows)
+
+- One per-user task `Crystal Lattice\<name>`, created from task XML
+  (schema 1.2) with `schtasks /create /tn <task> /xml <file> /f`; no
+  administrator rights.
+- Task XML: a `LogonTrigger` for the current user, principal
+  `InteractiveToken`/`LeastPrivilege` (runs only while logged on),
+  `MultipleInstancesPolicy=IgnoreNew`, no battery or idle restrictions,
+  `ExecutionTimeLimit=PT0S`, `RestartOnFailure` every minute (999 times),
+  action `cmd.exe /c "<launch_command> service run --name <name>"` with
+  `WorkingDirectory` = `project_dir`. The task XML is kept in
+  `~/.crystal/services/_tasks/<name>.xml`.
+- `start` = `/run`; `stop` = `/end` followed by a poll until the task is no
+  longer running; `restart` = `stop` when running, then `/run`; `uninstall`
+  = `/end`, `/delete /f`, and removal of the XML.
+- `inspect` reads `Get-ScheduledTask`/`Get-ScheduledTaskInfo` through
+  PowerShell, because `schtasks /query` prints localized column names and
+  status words; `State=Running` is running, `LastTaskResult` 267009
+  (running) and 267011 (not yet run) count as no exit status.
+
+Not resolved (to be verified in the Windows VM before this section is
+current):
+
+- whether `RestartOnFailure` restarts the task when the supervisor exits
+  non-zero after a server crash, or only when the task fails to start;
+- whether `schtasks /end` ends the whole process tree (supervisor and
+  server) or only the action process;
+- whether a console window appears at logon for the `cmd.exe` action;
+- the logon start itself (human verification in the VM).
+
+## Files and locations (resolved)
+
+| Path | Content |
+|---|---|
+| `~/.crystal/services/<name>/definition.json` | Service definition. |
+| `~/.crystal/services/<name>/run.json` | Supervisor and server pids while running. |
+| `~/.crystal/services/<name>/service.log` | Supervisor and server stdout/stderr. |
+| `~/Library/LaunchAgents/dev.crystallattice.server.<name>.plist` | launchd unit (macOS). |
+| `~/.crystal/services/<name>/crystal-lattice-<name>.service` | systemd unit file (Linux), linked into `~/.config/systemd/user/`. |
+| Task Scheduler task `Crystal Lattice\<name>` | Windows unit; its XML is kept at `~/.crystal/services/_tasks/<name>.xml`. |
+
+The application's own log (`.crystal/crystal.log` in the project) is
+unchanged.
+
+## Upgrade behavior
+
+The definition stores the stable command wrapper, not the versioned runtime
+bundle, so a CLI upgrade keeps the service working after its next restart.
+Reinstalling the same runtime version replaces bundle files under a running
+service; user documentation tells users to restart services after an upgrade.
+
+## Verification routes
+
+One shared lifecycle body (install → start → health → forced kill → restart
+→ stop → start → uninstall) runs in these modes:
+
+| Mode | Environment | Gate |
+|---|---|---|
+| macOS native | The macOS host, real `launchctl` of the current user | `integration`, `service` |
+| Linux native | A Linux machine or CI runner with a user systemd manager | `integration`, `service` |
+| Linux from macOS | Docker container with systemd as PID 1; `docker restart` stands for boot | `integration`, `docker`, `service` |
+| Windows native | A Windows machine or CI runner | `integration`, `service` |
+| Windows from macOS | Windows 11 ARM VM under UTM, driven over SSH by a harness script | VM harness command |
+
+Start at login or boot on real hardware is human verification and is
+recorded in the owning task's completion notes.
+
+Not resolved: whether the Windows VM harness also runs on a CI runner in
+this task; whether a Linux VM route (Lima/Colima) is documented in addition
+to Docker.
+
+## Related specifications
+
+- [CLI distribution verification](../cli-distribution/index.md) owns the
+  installer and runtime layouts this specification refers to.

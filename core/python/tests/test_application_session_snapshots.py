@@ -66,15 +66,63 @@ def test_snapshot_selection_is_isolated_per_application_instance(
 
     selected = server_app.load_session_record(session.session_id)
     live = terminal_app.load_session_record(session.session_id)
+    selected_messages = server_app.list_session_messages_document(
+        session.session_id,
+        include=["$.messages[*].index"],
+    )
+    explicit_live_messages = server_app.list_session_messages_document(
+        session.session_id,
+        source="live",
+        include=["$.messages[*].index"],
+    )
+    explicit_snapshot_messages = server_app.list_session_messages_document(
+        session.session_id,
+        source="snapshot",
+        snapshot_id=snapshot.snapshot_id,
+        include=["$.messages[*].index"],
+    )
+    live_history = server_app.get_compact_session_history(
+        session.session_id,
+        source="live",
+    )
+    snapshot_message = server_app.get_session_message(
+        session.session_id,
+        0,
+        source="snapshot",
+        snapshot_id=snapshot.snapshot_id,
+    )
 
     assert selected is not None
     assert live is not None
     assert len(selected.messages) == 1
     assert len(live.messages) == 2
+    assert selected_messages == {
+        "messages": [{"index": 0}],
+        "view": {
+            "kind": "selected_snapshot",
+            "snapshot_id": snapshot.snapshot_id,
+            "readonly": True,
+        },
+    }
+    assert explicit_live_messages == {
+        "messages": [{"index": 0}, {"index": 1}],
+        "view": {
+            "kind": "live",
+            "snapshot_id": None,
+            "readonly": False,
+        },
+    }
+    assert explicit_snapshot_messages["view"]["kind"] == "explicit_snapshot"
+    assert explicit_snapshot_messages["view"]["snapshot_id"] == snapshot.snapshot_id
+    assert live_history.view is not None
+    assert live_history.view.kind == "live"
+    assert snapshot_message["index"] == 0
+    assert snapshot_message["view"]["kind"] == "explicit_snapshot"
     assert (
         server_app.get_selected_session_snapshot(session.session_id)
         == snapshot.snapshot_id
     )
+    assert server_app.list_session_snapshots(session.session_id)[0].message_count == 1
 
     with pytest.raises(ReadonlySessionViewError):
         server_app.save_session(live_session)
