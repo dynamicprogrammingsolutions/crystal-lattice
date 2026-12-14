@@ -6,7 +6,7 @@ import type { ActionUiElement } from '../../types/plugins';
 import { withClaudeBackend } from '../claudeBackend';
 
 it('inspects the actual native and converted tools without saving or making an inference request', async () => {
-  await withClaudeBackend(async ({ backend, id, agent, requests, send }) => {
+  await withClaudeBackend(async ({ backend, id, agent, requests, send, inspectCli }) => {
     const model = (name: string) => agent === 'native' ? `claude-${name}-5-5` : `anthropic/claude-${name}-5.5`;
     const actions = mergeSessionScopedActionElements({
       applicationActions: (await backend.getSessionApplicationUiSchema(id)).filter(
@@ -68,7 +68,13 @@ it('inspects the actual native and converted tools without saving or making an i
       expect(Object.keys(effectiveConfig.tool_schema_defaults)).toEqual(['Bash']);
       expect(effectiveConfig.$variants).toBeUndefined();
       expect(effectiveConfig.tool_schema_defaults.Bash.description).toContain('25000 characters');
+      const beforeCli = await backend.getSessionSummary(id);
+      const count = requests.length;
+      const cli = await inspectCli();
+      expect(requests.length).toBe(count);
+      expect((await backend.getSessionSummary(id)).modified).toBe(beforeCli.modified);
       const opus = await previewAndSend();
+      expect(cli.provider_tools).toEqual(opus.data.provider_tools);
       expect(opus.description).toEqual(effectiveConfig.tool_schema_defaults.Bash.description);
       expect(opus.commandDescription).toBe(pinned);
       expect(opus.description).not.toContain('IMPORTANT: Avoid');

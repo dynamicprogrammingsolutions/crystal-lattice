@@ -47,8 +47,11 @@ provider credentials are required.
 
 `npm run integration:tool-schema-control` uses the same local recording
 endpoints to compare inspection with the advertised tools, including a
-provider-managed web tool. It covers session and request overrides, reset,
-model switches, settings resolution and non-mutating inspection.
+provider-managed web tool. It discovers the session action using the mobile
+and desktop selector, checks both display policies and runs the standalone
+`tools --session ID --format json` command against the same persisted session.
+It covers session and request overrides, reset, model switches, settings
+resolution and non-mutating inspection.
 
 ## NPM Commands
 

@@ -15,7 +15,7 @@ import uuid
 import webbrowser
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, TextIO
 
 from .action_rendering import is_local_interactive_output, render_action_result
 
@@ -580,7 +580,17 @@ def _parse_command_ui_args(
     parser = argparse.ArgumentParser(
         prog=f"crystal-lattice {' '.join(command.get('path') or [])}",
         description=str(command.get("description") or command.get("label") or ""),
+        allow_abbrev=command.get("scope") != "session",
     )
+    if command.get("scope") == "session":
+        parser.add_argument(
+            "--session",
+            required=True,
+            metavar="ID",
+            help="Saved session to inspect or act on",
+        )
+        if command.get("structured_output") is True:
+            parser.add_argument("--format", choices=("text", "json"), default="text")
     if isinstance(command.get("browser"), dict):
         parser.add_argument(
             "--no-open",
@@ -641,6 +651,9 @@ def _parse_command_ui_args(
 def _map_standalone_command_params(
     command: dict[str, Any],
     dialog_values: dict[str, Any],
+    *,
+    session: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     fixed = command.get("fixed_params")
     params = dict(fixed) if isinstance(fixed, dict) else {}
@@ -649,9 +662,9 @@ def _map_standalone_command_params(
         return params
     roots: dict[str, Any] = {
         "dialog": dialog_values,
-        "context": {"ui_context": "cli_command"},
+        "context": context or {"ui_context": "cli_command"},
         "form": {},
-        "session": {},
+        "session": session or {},
         "message": {},
     }
     for name, source in mappings.items():
@@ -700,6 +713,9 @@ def _run_standalone_command_element(
     app: Any,
     command: dict[str, Any],
     params: dict[str, Any],
+    *,
+    session: dict[str, Any] | None = None,
+    output: TextIO | None = None,
 ) -> None:
     if command.get("disabled") is True:
         reason = command.get("disabled_reason") or command.get("description")
@@ -709,19 +725,41 @@ def _run_standalone_command_element(
         )
     params = dict(params)
     no_open = bool(params.pop("_terminal_no_open", False))
+    context = {"ui_context": "cli_command"}
+    structured = session is not None and command.get("structured_output") is True
+    output_format = params.pop("format", "text") if structured else "text"
+    if session is not None:
+        if params.pop("session") != session["session_id"]:
+            raise ValueError("Session changed during command resolution")
+        context["session_id"] = session["session_id"]
     action_params = (
         params
         if command.get("legacy") is True
-        else _map_standalone_command_params(command, params)
+        else _map_standalone_command_params(
+            command, params, session=session, context=context
+        )
     )
+    if (
+        session is not None
+        and action_params.get("session_id", session["session_id"])
+        != session["session_id"]
+    ):
+        raise ValueError("Command cannot target a different session")
     executed = app.execute_action_with_metadata(
         command["plugin"],
         command["action_id"],
         action_params,
         action_owner=command.get("action_owner"),
-        context={"ui_context": "cli_command"},
+        context=context,
     )
     result = executed.result
+    if structured:
+        if output_format == "json":
+            print(json.dumps(result["data"], ensure_ascii=False), file=output)
+        else:
+            body = result["display"]["body"]
+            print(body, end="" if body.endswith("\n") else "\n", file=output)
+        return
     _render_command_result(result)
     browser = command.get("browser")
     if (
@@ -800,6 +838,7 @@ def _run_standalone_command_element(
                         continuation.get("plugin") or command["plugin"],
                         continuation["action_id"],
                         continuation_params,
+                        context=context,
                         action_owner=(
                             continuation.get("action_owner")
                             or command.get("action_owner")
@@ -830,6 +869,7 @@ def _run_standalone_command_element(
                 status.get("plugin") or command["plugin"],
                 status["action_id"],
                 step_params,
+                context=context,
                 action_owner=status.get("action_owner") or command.get("action_owner"),
             ).result
             next_state = _command_result_path(result, state_path)
@@ -850,6 +890,7 @@ def _run_standalone_command_element(
                 cancel.get("plugin") or command["plugin"],
                 cancel["action_id"],
                 cancel_params,
+                context=context,
                 action_owner=cancel.get("action_owner") or command.get("action_owner"),
             ).result
             _render_command_result(cancel_result)
@@ -1818,6 +1859,67 @@ def _run_snapshots_command(
         )
 
 
+def _run_session_plugin_command(
+    command: str,
+    command_args: list[str],
+    *,
+    config_path: Path,
+    session_root: Path,
+    runtime_layout: RuntimeLayout,
+    env_overrides: dict[str, str],
+) -> None:
+    """Resolve an advertised command using the selected session's plugin set."""
+    from agent_app.command_ui import match_command_path
+    from .local_runtime import open_runtime
+
+    selector = argparse.ArgumentParser(
+        prog=f"crystal-lattice {command}", add_help=False, allow_abbrev=False
+    )
+    selector.add_argument("--session", required=True, action="append", metavar="ID")
+    target, _ = selector.parse_known_args(command_args)
+    if len(target.session) != 1:
+        selector.error("Specify --session exactly once")
+    session_id = target.session[0]
+    output = sys.stdout
+    try:
+        with redirect_stdout(sys.stderr), open_runtime(
+            config_path=config_path,
+            session_root=session_root,
+            runtime_layout=runtime_layout,
+            env_overrides=env_overrides,
+        ) as runtime:
+            app = runtime.application
+            loaded = app.load_session(session_id)
+            if loaded is None:
+                selector.error(f"Session {session_id!r} not found")
+            commands = app.get_session_command_ui_elements_for_session(
+                *loaded,
+                "cli_command",
+                reserved_paths=[
+                    (name,) for name in sorted({*_LOCAL_HEADLESS_COMMANDS, "bundle"})
+                ],
+            )
+            element, argv = match_command_path(commands, [command, *command_args])
+            if element is None or element.get("scope") != "session":
+                selector.error(
+                    f"Command {command!r} is unavailable for session {session_id!r}"
+                )
+            with redirect_stdout(output):
+                params = _parse_command_ui_args(element, {}, argv)
+            # Keep diagnostics off stdout for machine-readable results.
+            with redirect_stdout(
+                sys.stderr if element.get("structured_output") else output
+            ):
+                _run_standalone_command_element(
+                    app, element, params, session=loaded[2].to_dict(), output=output
+                )
+    except (FileNotFoundError, KeyError, RuntimeError, ValueError) as exc:
+        selector.error(str(exc))
+    except Exception as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
 def _run_local_headless_command(
     command: str,
     command_args: list[str],
@@ -2129,7 +2231,7 @@ def main() -> None:  # pragma: no cover - manual execution only
         nargs="?",
         help=(
             "standalone command such as agents, models, run, history, bundle, "
-            "or a configured application-plugin command"
+            "or a configured plugin command (use --session ID for session commands)"
         ),
     )
     parser.add_argument(
@@ -2149,7 +2251,11 @@ def main() -> None:  # pragma: no cover - manual execution only
         print(json.dumps(runtime_layout.to_resolved_dict(), indent=2, sort_keys=True))
         return
 
-    if args.command in _LOCAL_HEADLESS_COMMANDS:
+    session_command = any(
+        token == "--session" or token.startswith("--session=")
+        for token in args.command_args
+    )
+    if args.command in _LOCAL_HEADLESS_COMMANDS or session_command:
         if args.console or args.server:
             parser.error(
                 f"{args.command} is a standalone command and cannot be combined "
@@ -2177,7 +2283,12 @@ def main() -> None:  # pragma: no cover - manual execution only
             session_root=session_root,
             env_overrides=env_overrides,
         )
-        _run_local_headless_command(
+        run_command = (
+            _run_local_headless_command
+            if args.command in _LOCAL_HEADLESS_COMMANDS
+            else _run_session_plugin_command
+        )
+        run_command(
             args.command,
             list(args.command_args or []),
             config_path=config_path,
@@ -2378,7 +2489,10 @@ def main() -> None:  # pragma: no cover - manual execution only
                 [contributed_command, *list(args.command_args or [])],
             )
             if command_def is None:
-                parser.error(f"unknown command: {contributed_command}")
+                parser.error(
+                    f"unknown command: {contributed_command}. For session commands use "
+                    f"{contributed_command} --session ID [--help]"
+                )
 
             if args.console or args.server:
                 parser.error(

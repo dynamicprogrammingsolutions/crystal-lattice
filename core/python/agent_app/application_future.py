@@ -4,6 +4,7 @@ import asyncio
 import copy
 import concurrent.futures
 from dataclasses import dataclass, replace
+from functools import cache
 import hashlib
 import json
 import inspect
@@ -3513,6 +3514,19 @@ class AgentApplication:
         """Return application UI schema for an already-loaded session."""
 
         effective_config = self.resolve_effective_config(base_config, session)
+        return self._session_application_ui_elements(
+            core, base_config, session, effective_config, plugin=plugin
+        )
+
+    def _session_application_ui_elements(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        effective_config: Dict[str, Any],
+        *,
+        plugin: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         tags, models = self._resolve_ui_tags_and_models(core, effective_config)
 
         try:
@@ -3602,7 +3616,21 @@ class AgentApplication:
         catalog: List[Dict[str, Any]],
         *,
         context: Optional[Dict[str, Any]] = None,
+        session_actions: Optional[Callable[[], List[Dict[str, Any]]]] = None,
     ) -> List[Dict[str, Any]]:
+        def validate(plugin: str, action: str, owner: Optional[str]) -> None:
+            # The active terminal session may not have been saved yet.
+            if session_actions is not None and owner in {"feature", "provider_extension"}:
+                if not any(
+                    item.get("plugin") == plugin
+                    and item.get("id") == action
+                    and item.get("action_owner") == owner
+                    for item in session_actions()
+                ):
+                    raise ValueError(f"Unknown {owner} action {plugin}.{action}")
+                return
+            self.validate_action_binding(plugin, action, action_owner=owner, context=context)
+
         for element in catalog:
             action_owner = (
                 element.get("action_owner")
@@ -3610,12 +3638,7 @@ class AgentApplication:
                 else None
             )
             try:
-                self.validate_action_binding(
-                    element["plugin"],
-                    element["action_id"],
-                    action_owner=action_owner,
-                    context=context,
-                )
+                validate(element["plugin"], element["action_id"], action_owner)
             except Exception as exc:
                 raise CommandCatalogError(
                     "command element references unavailable action "
@@ -3641,12 +3664,7 @@ class AgentApplication:
                             str,
                         ):
                             raise ValueError("plugin and action_id must be strings")
-                        self.validate_action_binding(
-                            step_plugin,
-                            step_action_id,
-                            action_owner=step_owner,
-                            context=context,
-                        )
+                        validate(step_plugin, step_action_id, step_owner)
                     except Exception as exc:
                         raise CommandCatalogError(
                             f"command foreground {step_name} references unknown "
@@ -3674,6 +3692,7 @@ class AgentApplication:
             for element in elements
             if isinstance(element, dict)
             and element.get("ui_type") == ui_type
+            and element.get("scope") != "session"
             and evaluate_condition(element.get("condition"), command_context)
         ]
         if ui_type == "cli_command":
@@ -3709,18 +3728,33 @@ class AgentApplication:
     ) -> List[Dict[str, Any]]:
         """Return applicable command UI elements for an active session."""
 
-        elements = self.get_session_application_ui_schema_for_session(
-            core,
-            base_config,
-            session,
+        config = self.resolve_effective_config(base_config, session)
+        elements = self._session_application_ui_elements(core, base_config, session, config)
+        elements.extend(
+            element
+            for element in core.get_ui_schema(config=config)
+            if element.get("scope") == "session"
         )
+        session_context = session.to_dict()
+        applicable = [
+            element
+            for element in elements
+            if element.get("ui_type") == ui_type
+            and (ui_type != "cli_command" or element.get("scope") == "session")
+            and evaluate_condition(element.get("condition"), session_context)
+        ]
+        if ui_type == "cli_command":
+            # Keep global and legacy routes reserved even for a session command.
+            applicable.extend(self.get_application_command_ui_elements(ui_type))
+
+        @cache
+        def session_actions() -> List[Dict[str, Any]]:
+            return core.get_session_actions(config)
+
         return self._validate_command_action_bindings(
-            build_command_catalog(
-                [element for element in elements if element.get("ui_type") == ui_type],
-                ui_type=ui_type,
-                reserved_paths=reserved_paths,
-            ),
+            build_command_catalog(applicable, ui_type=ui_type, reserved_paths=reserved_paths),
             context={"session_id": session.session_id},
+            session_actions=session_actions,
         )
 
     # Internal helpers for action validation ---------------------------------
@@ -4162,19 +4196,65 @@ class AgentApplication:
             core, base_config, session = ctx
             baseline_file_state = self.get_session_file_state(session_id)
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = self.resolve_effective_config(
-            base_config, session, overrides
+        return self._execute_loaded_session_action(
+            core,
+            base_config,
+            session,
+            plugin_id,
+            action_id,
+            action_params,
+            context=context,
+            baseline_file_state=baseline_file_state,
         )
+
+    def execute_readonly_session_action(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        plugin_id: str,
+        action_id: str,
+        params: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Run a read-only action against an in-memory session without saving it."""
+        if params.get("session_id", session.session_id) != session.session_id:
+            raise ValueError("Command cannot target a different session")
+        params = {key: value for key, value in params.items() if key != "session_id"}
+        return self._execute_loaded_session_action(
+            core,
+            base_config,
+            session,
+            plugin_id,
+            action_id,
+            params,
+            context=context,
+            baseline_file_state=None,
+        )
+
+    def _execute_loaded_session_action(
+        self,
+        core: AgentCore,
+        base_config: Dict[str, Any],
+        session: Session,
+        plugin_id: str,
+        action_id: str,
+        action_params: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]],
+        baseline_file_state: Optional[SessionFileState],
+    ) -> Dict[str, Any]:
+        session_id = session.session_id
+        effective_config = self.resolve_effective_config(base_config, session)
         action_mutates_session = core.session_action_mutates(
             effective_config,
             plugin_id,
             action_id,
         )
         if action_mutates_session:
+            if baseline_file_state is None:
+                raise ReadonlySessionViewError("A mutating action requires a saved session")
             self._require_live_session_writable(session_id)
 
         try:
@@ -4199,14 +4279,12 @@ class AgentApplication:
         if not isinstance(result, dict):
             result = {}
 
-        mutations = (
-            result.get("mutations") if isinstance(result.get("mutations"), dict) else {}
-        )
-        ui_effects = (
-            result.get("ui_effects")
-            if isinstance(result.get("ui_effects"), dict)
-            else {}
-        )
+        mutations = result.get("mutations")
+        if not isinstance(mutations, dict):
+            mutations = {}
+        ui_effects = result.get("ui_effects")
+        if not isinstance(ui_effects, dict):
+            ui_effects = {}
 
         if not action_mutates_session:
             return {

@@ -1264,19 +1264,13 @@ class TerminalApplication:
         """Return applicable, collision-checked slash command UI elements."""
 
         core, base_config, session = self.require_session()
-        elements = self._app.get_session_command_ui_elements_for_session(
+        return self._app.get_session_command_ui_elements_for_session(
             core,
             base_config,
             session,
             "slash_command",
             reserved_paths=[(name,) for name in (reserved_names or [])],
         )
-        session_context = session.to_dict()
-        return [
-            element
-            for element in elements
-            if evaluate_condition(element.get("condition"), session_context)
-        ]
 
     def match_slash_command(
         self,
@@ -1627,6 +1621,19 @@ class TerminalApplication:
             dialog_values=dialog_values,
             form_values=form_values,
         )
+        if (
+            element.get("ui_type") == "slash_command"
+            and element.get("action_owner") in {"feature", "provider_extension"}
+            and effective_context.get("session_id") == self.session_id
+            and not self._app.get_session_file_state(self.session_id).exists
+        ):
+            return self._app.execute_readonly_session_action(
+                *self.require_session(),
+                plugin,
+                action_id,
+                params,
+                context=effective_context,
+            )
         executed = self._app.execute_action_with_metadata(
             plugin,
             action_id,

@@ -3230,19 +3230,14 @@ class AgentCore:
                     entry["order"] = default_order
 
                 if (
-                    plugin_name in extension_plugin_names
-                    and ui_type in {"session_action", "message_action"}
+                    ui_type in {"session_action", "message_action", "cli_command", "slash_command"}
                     and isinstance(entry.get("action_id"), str)
                     and "action_owner" not in entry
                 ):
-                    entry["action_owner"] = "provider_extension"
-                elif (
-                    plugin_name in feature_plugin_names
-                    and ui_type in {"session_action", "message_action"}
-                    and isinstance(entry.get("action_id"), str)
-                    and "action_owner" not in entry
-                ):
-                    entry["action_owner"] = "feature"
+                    if plugin_name in extension_plugin_names:
+                        entry["action_owner"] = "provider_extension"
+                    elif plugin_name in feature_plugin_names:
+                        entry["action_owner"] = "feature"
 
                 if ui_type == "config":
                     key = entry.get("key")

@@ -42,15 +42,27 @@ class ToolSchemaControl(FeaturePlugin):
         config: dict[str, Any] | None = None,
         context: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
+        action = {
+            "action_id": "inspect_tools",
+            "label": "Inspect tools",
+            "description": "Show the effective tool schemas for this session.",
+        }
+        command = {**action, "path": ["tools"], "scope": "session"}
         return [
             {
+                **action,
                 "ui_type": "session_action",
                 "id": "inspect_tools",
-                "action_id": "inspect_tools",
-                "label": "Inspect tools",
                 "icon": "list",
                 "order": 96,
-            }
+            },
+            {
+                **command,
+                "ui_type": "cli_command",
+                "id": "inspect_tools_cli",
+                "structured_output": True,
+            },
+            {**command, "ui_type": "slash_command", "id": "inspect_tools_slash"},
         ]
 
     def prepare_tools(

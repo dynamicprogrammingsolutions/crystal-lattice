@@ -119,8 +119,8 @@ documentation:
    effective defaults and flattened provider/plugin configuration schema.
 2. Use `models --agent ID --format json` for the model catalog. In the
    interactive terminal, use `/action` to list applicable action-oriented UI
-   elements; a one-shot headless action discovery/execution command is not yet
-   available.
+   elements. For a saved session's effective schemas use
+   [the tools command](#inspect-a-sessions-tools).
 3. If those runtime descriptors do not explain a field or behavior, read the
    owning plugin's README and package documentation under the runtime-provided
    `BUILTIN_PLUGINS` directory. Inspect plugin source there only when the
@@ -132,10 +132,9 @@ archive, or installed runtime rather than assuming a repository checkout.
 General application documentation remains available through
 `CRYSTAL_LATTICE_DOCS` and `CRYSTAL_LATTICE_DOCS_URL`.
 
-Application actions and UI schemas are already available to frontends through
-the HTTP API. Adding equivalent one-shot CLI and `LocalAgentRuntime` discovery
-and execution is a separate follow-up; agents should not infer that every
-plugin procedure is currently callable through the headless commands.
+Application actions and UI schemas are available through the HTTP API.
+Only procedures explicitly exposed as commands by an active plugin can be
+invoked as standalone plugin commands.
 
 The access snippet mandates reading the relevant documentation section before
 an unfamiliar operation or an option whose behavior is not explained there.
@@ -250,6 +249,23 @@ rule for that key, so the plugin default applies (for example
 `{"reasoning_effort": None}` sends no effort and uses the provider default). They also configure
 the session a run creates for `agent_id`, so a setting only the request
 supplies — `model`, when every run names it — needs no agent default.
+
+## Inspect a session's tools
+
+With Tool Schema Control enabled, use the saved session ID to inspect the
+schemas prepared for its selected model and current overrides.
+
+```bash
+crystal-lattice tools --session SESSION_ID
+crystal-lattice tools --session SESSION_ID --format json
+```
+
+The default output shows YAML with the advertised schemas and separate lists
+for unavailable tools and inactive settings. JSON contains `provider_tools`
+for the filtered provider view, `tools` for each tool's original and effective
+schemas and attribution, and `inactive` for unmatched settings. Inspection
+can trigger model discovery. It never requests inference, executes a tool
+call or saves changes. See [Tool Schema Control](../../../plugins/tool-schema-control/README.md#inspect-and-reset).
 
 ## Inspect and customize a run's instructions
 

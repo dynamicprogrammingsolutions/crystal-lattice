@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -16,6 +18,7 @@ type Scenario = {
   agent: string;
   id: string;
   requests: Array<Record<string, any>>;
+  inspectCli: () => Promise<Record<string, any>>;
   send: (overrides?: Record<string, any>, prompt?: string, configOverrides?: Record<string, any>) => Promise<{
     prompt: string;
     description: string;
@@ -101,6 +104,16 @@ export async function withClaudeBackend(scenario: (context: Scenario) => Promise
       'claude_system_message', 'claude_tool_schemas', 'anthropic_model_variants',
       'claude_bash_permissive', 'crystal_lattice_access',
     ].map((key) => [key, shipped.mixins[key]]));
+    const env = {
+      CONFIG_DIR: path.join(root, 'application/python/agent_terminal_app/default_config'),
+      BUILTIN_PLUGINS: path.join(root, 'plugins'),
+      PYTHONPATH: ['core/python', 'application/python', 'plugins/claude-tools/src',
+        'plugins/tool-compat-shared/src', 'plugins/web-fetch-shared/src', 'plugins/mcp-shared/src',
+        'plugins/anthropic-compatible/src', 'plugins/anthropic-auth-app/src',
+        'plugins/openrouter/src', 'plugins/feature-system-message/src',
+        'plugins/tool-schema-control/src', 'plugins/feature-request-options/src']
+        .map((part) => path.join(root, part)).join(path.delimiter),
+    };
     const started = await startBackendServer({
       config: {
         mixins,
@@ -128,18 +141,16 @@ export async function withClaudeBackend(scenario: (context: Scenario) => Promise
           router: { provider: 'router', mixin_refs: ['claude_system_message', 'claude_tool_schemas', 'claude_bash_permissive', 'crystal_lattice_access'] },
         },
       },
-      env: {
-        CONFIG_DIR: path.join(root, 'application/python/agent_terminal_app/default_config'),
-        BUILTIN_PLUGINS: path.join(root, 'plugins'),
-        PYTHONPATH: ['core/python', 'application/python', 'plugins/claude-tools/src',
-          'plugins/tool-compat-shared/src', 'plugins/web-fetch-shared/src', 'plugins/mcp-shared/src',
-          'plugins/anthropic-compatible/src', 'plugins/anthropic-auth-app/src',
-          'plugins/openrouter/src', 'plugins/feature-system-message/src',
-          'plugins/tool-schema-control/src', 'plugins/feature-request-options/src']
-          .map((part) => path.join(root, part)).join(path.delimiter),
-      },
+      env,
     });
     stop = started.stop;
+    // The standalone CLI resolves CONFIG_DIR from --config. Give that same
+    // temporary configuration the shipped prompt assets used by the server.
+    for (const asset of ['system_messages/claude', 'system_messages/helpers', 'TASKS_v7.md']) {
+      cpSync(path.join(env.CONFIG_DIR, asset), path.join(path.dirname(started.configPath), asset), { recursive: true });
+    }
+    const venv = path.join(root, '.venv', 'bin', 'python');
+    const python = process.env.PYTHON || (existsSync(venv) ? venv : 'python');
     const backend = new RestAgentBackend({ transport: new FetchTransport({ baseUrl: started.baseUrl }) });
     for (const agent of ['native', 'router']) {
       const { session } = await backend.createSession({ agentId: agent });
@@ -177,7 +188,14 @@ export async function withClaudeBackend(scenario: (context: Scenario) => Promise
           description: schema.description ?? schema.function.description,
           commandDescription: (schema.input_schema ?? schema.function.parameters).properties.command.description };
       };
-      await scenario({ backend, agent, id, send, requests });
+      const inspectCli = async () => {
+        const { stdout } = await promisify(execFile)(python, [
+          '-m', 'agent_terminal_app', '--config', started.configPath, '--sessions-dir', started.sessionsRoot,
+          'tools', '--session', id, '--format', 'json',
+        ], { env: { ...process.env, PYTHONPATH: env.PYTHONPATH }, timeout: 20000 });
+        return JSON.parse(stdout);
+      };
+      await scenario({ backend, agent, id, send, requests, inspectCli });
     }
   } finally {
     await stop?.();

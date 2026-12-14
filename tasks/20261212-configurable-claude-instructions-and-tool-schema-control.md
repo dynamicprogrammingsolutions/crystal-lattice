@@ -11,7 +11,9 @@ work. The plan is Approved. The user authorized implementation on December 12,
 2026. Stage 1 is complete. Subsequent design reviews settled the Stage 2
 configuration model, evaluation order and trust boundary. The user requested
 implementation after the design commit. Both stages are complete. See the
-[completion notes](#completion-notes) for evidence and limitations.
+[completion notes](#completion-notes) for evidence and limitations. The
+[completed follow-up](#post-completion-follow-up) describes the current
+shipped mixins, inspection output and session commands.
 
 ## Requirements checklist
 
@@ -1546,7 +1548,7 @@ request.
   existing Anthropic settings and all five agent profiles.
 - [x] **F2.** Show the selected session's effective schemas as readable YAML-style
   text through the existing read-only action on mobile and desktop.
-- [ ] **F3.** Expose that same inspection through `tools --session ID` with
+- [x] **F3.** Expose that same inspection through `tools --session ID` with
   text and JSON output, and `/tools` in the terminal, including a new unsaved
   session. Preserve application commands and session isolation.
 
@@ -1582,3 +1584,29 @@ checks both host display policies, and compares the provider view to recorded
 requests. This exercises the shared frontend contract, without native visual
 testing. Focused Python and TypeScript checks passed. The full SDK type check
 reports errors in unrelated files including `restBackend.idempotency.test.ts`.
+
+### Follow-up stage 3 — Session commands
+
+Stage 2 landed in `5eae3c8ad`. The plugin declares a session CLI command and
+a slash command bound to the existing `inspect_tools` action. The session
+catalog combines application and active core contributions and checks routes,
+action owners and conditions. The CLI uses the local runtime and accepts
+`tools --session ID` or `tools --session ID --format json`. JSON is the action's
+`data` object. `/tools` uses the active session. In-memory actions require an
+explicit read-only declaration and cannot save an unsaved terminal session.
+
+F3 verification passed with 195 application tests, 693 core passes and one
+expected failure, plus 12 Tool Schema Control tests. Coverage includes real
+CLI subprocesses, terminal help and completion, switched and disabled tools,
+missing and duplicate selectors, collisions, and rejection of mutating actions
+on unsaved sessions. The HTTP SDK integration compared the CLI and UI action
+on the same saved session with the next request recorded by local Anthropic
+and OpenRouter endpoints. It exercised model selection, a literal override,
+gating and provider-added tools. Neither inspection path requested inference
+or modified the session.
+
+Ruff, focused Pyright, and focused TypeScript checks passed. Broader Pyright
+and SDK type checks still report pre-existing errors. A comparison with the
+pre-follow-up checkout found no new diagnostics. Native visual testing and
+hosted inference were outside this verification. Personal configuration
+migration remains deferred by request.

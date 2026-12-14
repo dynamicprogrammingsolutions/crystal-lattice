@@ -185,6 +185,13 @@ For each available or policy-gated tool, report:
 - final advertised availability and policy diagnostics;
 - a clearly labeled provider-converted view when available.
 
+The plugin advertises `tools --session ID`, `/tools` and **Inspect tools**
+through the [command and action UI contract](../../../docs/ui-elements.md#command-elements-cli_command-and-slash_command).
+Each binds `inspect_tools` to the selected session. The standalone command
+uses the saved session, returns the display body by default and emits the
+structured `data` value with `--format json`. The terminal can also inspect
+an unsaved session in memory. All surfaces use the same request preparation.
+
 The text modal renders YAML from the filtered provider schemas. Each
 advertised entry contains its semantic name, optional plugin, provider
 format and nested schema. Separate compact lists identify unavailable tools

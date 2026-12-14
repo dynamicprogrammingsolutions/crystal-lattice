@@ -36,7 +36,27 @@ Provider-managed tools can be hidden but have read-only definitions.
 
 ## Inspect and reset
 
-Run **Inspect tools** in the session actions or call `inspect_tools` on
+Open **Inspect tools** in the session actions, or run `/tools` in the
+interactive terminal. Both use the current session. A new terminal session
+stays unsaved until you perform an operation that persists it.
+
+For a saved session, use its ID with the same configuration and session store
+as the running application.
+
+```bash
+crystal-lattice tools --session SESSION_ID
+crystal-lattice tools --session SESSION_ID --format json
+crystal-lattice tools --session SESSION_ID --help
+```
+
+The default text output is the YAML display. JSON returns the action's `data`
+object, with `tools`, `provider_tools` and `inactive` at the top level. The
+command is available when Tool Schema Control is active for that session.
+Inspection uses its selected model and saved overrides. Provider model
+catalog discovery may still run. Inspection does not execute tools, append
+messages or update the session.
+
+For programmatic access through the action API, call `inspect_tools` on
 `tool_schema_control`. The read-only action returns a display and structured
 `data.tools`, `data.provider_tools` and `data.inactive` fields. The provider
 view uses request preparation without sending an inference request.
