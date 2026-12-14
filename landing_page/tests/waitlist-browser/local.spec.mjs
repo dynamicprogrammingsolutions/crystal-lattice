@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 
 const inbox = () => JSON.parse(readFileSync(process.env.WAITLIST_TEST_STATE, "utf8"));
 const key = email => "email#" + createHash("sha256").update(email.toLowerCase()).digest("hex");
+const staging = process.env.CRYSTAL_LATTICE_SITE_VARIANT === "staging";
+const receiptSite = staging ? "https://staging.crystallattice.dev" : "https://crystallattice.dev";
 
 async function join(page, email) {
   await page.goto("/");
@@ -23,7 +25,7 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(form.getByLabel("Email address")).toHaveValue("");
     await expect(form.getByRole("checkbox")).not.toBeChecked();
     const row = inbox().records[key(email)];
-    expect(row).toEqual({ status: "active", hasEmail: true, confirmationState: "sent" });
+    expect(row).toEqual({ status: "active", hasEmail: true, confirmationState: "sent", hasSuppression: false });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
@@ -56,21 +58,34 @@ test("duplicate normalization does not generate another receipt", async ({ page 
   expect(inbox().receipts.length).toBe(count);
 });
 
-test("received link clears token, GET does not withdraw, explicit POST removes email", async ({ page }) => {
+test("received link clears token; explicit withdrawal preserves signup and stores a separate entry", async ({ page }) => {
   const email = `withdraw-${randomUUID()}@example.com`;
   await join(page, email);
   const state = inbox();
-  const token = state.receipts.find(receipt => receipt.key === key(email)).token;
+  const receipt = state.receipts.find(receipt => receipt.key === key(email));
+  const token = receipt.token;
+  expect(new URL(receipt.url).origin).toBe(receiptSite);
   const requests = [];
   page.on("request", request => requests.push({ url: request.url(), referrer: request.headers().referer ?? "" }));
   await page.goto(`/waitlist/withdraw/#${token}`);
   await expect(page).toHaveURL(/\/waitlist\/withdraw\/$/);
   expect(inbox().records[key(email)].status).toBe("active");
   await expect(page.locator('[data-website-id],script[src*="insight"],script[src*="umami"]')).toHaveCount(0);
+  await expect(page.locator("[data-staging-banner]")).toHaveCount(staging ? 1 : 0);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content", staging ? "noindex, nofollow, noarchive, nosnippet" : "noindex",
+  );
+  if (staging) {
+    await expect(page.locator('meta[name="googlebot"]')).toHaveAttribute(
+      "content", "noindex, nofollow, noarchive, nosnippet",
+    );
+  }
   expect(await page.evaluate(() => document.querySelector('meta[name="referrer"]').content)).toBe("no-referrer");
   await page.getByRole("button", { name: "Withdraw", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("withdrawn");
-  expect(inbox().records[key(email)]).toEqual({ status: "withdrawn", hasEmail: false, confirmationState: "sent" });
+  expect(inbox().records[key(email)]).toEqual({
+    status: "withdrawn", hasEmail: true, confirmationState: "sent", hasSuppression: true,
+  });
   expect(requests.some(request => request.url.includes(token) || request.referrer.includes(token))).toBe(false);
   await join(page, email);
   expect(inbox().receipts.length).toBe(state.receipts.length);

@@ -186,19 +186,31 @@ separate publication approval.
 
 Wording is maintained in `src/content/waitlist.yaml`. The withdrawal page
 contains no analytics and removes its token fragment before explicit
-submission. The production waitlist stack is not deployed yet. See the
+submission. Withdrawal preserves the original signup and records suppression
+separately; permanent deletion is an authenticated operator action. The
+Oregon backend is configured for staging. Production activation remains a
+separate release step. See the
 [waitlist deployment guide](../deploy/aws-waitlist/README.md) for backend,
 private operations and hosted acceptance.
 
 ```bash
 yarn test:waitlist
 yarn test:waitlist:browser
+CRYSTAL_LATTICE_SITE_VARIANT=staging yarn test:waitlist:browser
 ```
 
 Browser tests need the repository `.venv` with waitlist development
 dependencies and start isolated local servers. Only those tests/local preview
 use `CRYSTAL_WAITLIST_LOCAL_PREVIEW=1` to permit localhost HTTP. They send no
 live email and do not prove hosted AWS acceptance.
+
+The browser suite builds/previews the explicitly selected variant and checks
+the receipt's configured channel. Hosted withdrawal tests require the exact
+received `withdrawalUrl` in protected configuration; a token alone cannot be
+used to invent a working link on a different website. During staging review,
+the backend receipt origin is staging. Production promotion changes new
+receipt links only after approval and preserves any still-needed staging
+withdrawal origin.
 
 For the current AWS testing stack:
 

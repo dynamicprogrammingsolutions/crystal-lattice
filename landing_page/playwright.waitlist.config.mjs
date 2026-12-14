@@ -10,6 +10,9 @@ for (const value of [port, apiPort]) {
   if (!Number.isInteger(value) || value < 1024 || value > 65535) throw new Error("Invalid test port.");
 }
 const hosted = process.env.WAITLIST_PUBLIC_TEST === "1";
+const variant = process.env.CRYSTAL_LATTICE_SITE_VARIANT ?? "production";
+if (!["production", "staging"].includes(variant)) throw new Error("Invalid website variant.");
+const receiptSite = variant === "staging" ? "https://staging.crystallattice.dev" : "https://crystallattice.dev";
 if (hosted && !process.env.WAITLIST_SITE_URL) throw new Error("Public test requires WAITLIST_SITE_URL.");
 const directory = process.env.WAITLIST_TEST_DIRECTORY ??
   mkdtempSync(join(tmpdir(), "crystal-waitlist-tests-"));
@@ -43,13 +46,13 @@ export default defineConfig({
   use: { baseURL, trace: "off", screenshot: "off", video: "off", reducedMotion: "reduce" },
   webServer: hosted ? undefined : [
     {
-      command: `${quote(python)} ../deploy/aws-waitlist/tests/http_fixture.py --port ${apiPort} --origin ${quote(baseURL)} --state ${quote(process.env.WAITLIST_TEST_STATE)}`,
+      command: `${quote(python)} ../deploy/aws-waitlist/tests/http_fixture.py --port ${apiPort} --origin ${quote(baseURL)} --state ${quote(process.env.WAITLIST_TEST_STATE)} --site-url ${quote(receiptSite)}`,
       port: apiPort,
       reuseExistingServer: false,
       timeout: 30000,
     },
     {
-      command: `yarn build && yarn preview --host 127.0.0.1 --port ${port}`,
+      command: `yarn build:${variant} && yarn preview:${variant} --host 127.0.0.1 --port ${port}`,
       url: baseURL,
       reuseExistingServer: false,
       timeout: 120000,

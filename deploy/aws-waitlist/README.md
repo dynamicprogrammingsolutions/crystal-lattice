@@ -2,8 +2,12 @@
 
 This package implements an HTTPS email waitlist, encrypted DynamoDB storage,
 an SES receipt/withdrawal flow, and bounce/complaint suppression.
-**The production stack is not deployed.** The website stays disabled until a
-verified endpoint is configured.
+The Oregon stack is deployed with staging receipt links and a staging-only
+browser origin. The public API can receive direct requests. Website activation
+and production promotion are separate steps. After individual sender
+verification, live bounce and complaint tests passed through the deployed
+API and SES accepted a controlled receipt. Inbox confirmation and withdrawal
+through the published website still need verification.
 
 Use `us-west-2` (Oregon) and the existing
 `support@dynamicprogrammingsolutions.com` sender. Lambda uses temporary
@@ -25,9 +29,24 @@ bash -n deploy/aws-waitlist/deploy.sh
 yarn --cwd landing_page install --frozen-lockfile
 yarn --cwd landing_page test:waitlist
 yarn --cwd landing_page test:waitlist:browser
+CRYSTAL_LATTICE_SITE_VARIANT=staging yarn --cwd landing_page test:waitlist:browser
 ```
 
-Backend tests exercise production DynamoDB transactions through Moto.
+Fast backend tests use Moto. The concurrent same-revision claim test uses
+AWS's official DynamoDB Local 3.3.2 through the production adapter, with
+synchronized two/eight-worker calls and winning/losing token-index checks.
+Moto's concurrent transaction snapshot/rollback behavior was observed to
+produce invalid outcomes and is not used as concurrency evidence.
+
+The native test automatically starts an isolated in-memory Docker container,
+binds only to loopback and removes the owned container afterward. Docker must
+use a local Unix socket. Alternatively set
+`WAITLIST_DYNAMODB_LOCAL_ENDPOINT=http://127.0.0.1:8000` for an existing local
+service; only uniquely created test tables are deleted. Remote endpoints are
+rejected and fake local credentials are supplied explicitly. Full backend
+tests fail rather than silently skip if native storage is unavailable. Use
+`-m 'not integration'` only for a deliberately narrower fast run.
+
 Browser tests render the production Astro component/client, cross local HTTP,
 and use production Lambda/DynamoDB/SES adapters with simulated AWS. These are
 local integration checks, not AWS or received-inbox evidence. Private fixture
@@ -78,32 +97,93 @@ tracking pixels or click analytics are implemented.
 
 ## Data, failures and retention
 
-One private on-demand table contains:
+One private on-demand table contains separate item collections:
 
-- Recipient: normalized email/hash, status, consent version, timestamps/expiry,
-  bounded confirmation state/revision, hashed withdrawal token.
-- Token lookup: token hash, recipient key and expiry, committed atomically with
+- Original recipient: normalized email/hash, consent version, signup timestamps,
+  automatic-withdrawal deadline, bounded confirmation state/revision and hashed
+  withdrawal token. Withdrawal does not alter this original record.
+- Withdrawal/suppression list: a separate hash-keyed item referencing the
+  recipient, with first withdrawal, automatic-withdrawal, bounce and complaint
+  timestamps. It does not duplicate the readable email.
+- Token lookup: token hash and recipient key, committed atomically with
   the send claim and read strongly consistently. No raw token/readable email.
-- Daily budget: UTC day, count and expiry; no IP/user-agent/recipient.
+- Daily budget: UTC day and count; no IP/user-agent/recipient.
 
 An atomic claim prevents parallel duplicate sending. Mail SDK retries are
 disabled. Known rejection can retry after 24 hours; ambiguous acceptance or
 failure after SES acceptance never resends automatically. Duplicates cannot
-extend retention or rotate a successful token. Ambiguous-send recovery is an
+extend the active period or rotate a successful token. Ambiguous-send recovery is an
 intentional reviewed operator action; no routine resend command is provided.
 
-Withdrawal/suppression immediately removes readable email, retaining
-restricted hashes/state only until expiry. Complaint state wins over late
-bounce/send completion; events cannot recreate deleted recipients. Raw tokens
+An explicit SES access denial is a known rejection. The corrected handler
+logs only `SES receipt authorization denied` and applies the same cooldown.
+A timeout or unknown result stays ambiguous. The active export represents
+consent, so it can include a test address whose receipt was never confirmed.
+Review controlled records before using any export for a real announcement.
+
+Withdrawal/suppression immediately excludes the address from sending/active
+export and records it in the separate list. The original email, consent and
+signup data stay intact until an operator explicitly deletes them. Transaction
+conditions check the separate list before claiming/completing mail. Complaint
+state wins over later events; events cannot recreate deleted recipients. Raw tokens
 travel only in recipient email and explicit withdrawal POST, never API
 responses/logs.
 
-Expiry is the earlier of 12 months after signup or 30 days after the approved
-launch announcement. Set `LaunchDeleteAt` through a reviewed deployment when
-launch is scheduled. API and operators use the same stack cutoff. Exclusion
-is immediate; delayed TTL cleanup does not replace an authorized deadline purge.
+Automatic withdrawal is the earlier of 12 calendar months after signup or
+30 days after the approved launch announcement. Set `LaunchWithdrawAt` through
+a reviewed deployment when launch is scheduled. API, operators and the
+scheduled handler use that same cutoff. Sending/active-export exclusion takes
+effect at the deadline even before the separate entry is persisted.
 
-## Deployment prerequisites and proposed limits
+A daily EventBridge rule invokes the existing suppression function to record
+overdue withdrawals. The list entry may follow the deadline within that daily
+interval; it does not extend eligibility. Pagination and idempotent updates
+allow retries to resume without rewriting signup records. The worker has a
+900-second ceiling for a launch-wide sweep and no deletion or email permission.
+The API remains limited to 15 seconds and cannot scan the table.
+
+There is **no database TTL or automatic deletion**. Original signup records and
+withdrawal/suppression entries remain until an authorized operator decides to
+remove them. Time-based withdrawal does not remove the email or invalidate the
+recipient's withdrawal link. A successful-receipt token never rotates;
+lookup rotation after a definite failed send is technical index maintenance.
+
+## Routine deployment
+
+Run from the repository root with the AWS CLI and the Python environment from
+Local checks. The command uses `AWS_PROFILE` or the default profile, region
+`us-west-2` and stack `crystal-lattice-mobile-waitlist`. `PYTHON` and
+`WAITLIST_STACK_NAME` remain optional overrides.
+
+```bash
+bash deploy/aws-waitlist/deploy.sh status
+```
+
+This reads the stack state, receipt site and pending change-set count. If an
+old command reports `ChangeSetNotFound`, check the stack first. A completed
+stack can have no pending change sets. Do not retry an old create command.
+
+For routine code or template changes, use the same command each time.
+
+```bash
+bash deploy/aws-waitlist/deploy.sh update
+```
+
+The command compares the local package, including both handlers, with the
+original template on the existing stack. A match exits without an AWS write.
+This comparison does not scan for manual changes to individual resources.
+For a changed template, review the target and type `PREPARE` to create the
+change set. Inspect the resource changes and type `EXECUTE` to apply the
+verified ID and wait for completion. Return or end of input stops at either
+prompt. Rerunning `update` can resume one matching routine change set. It
+stops on unrelated proposals, different templates or changed parameters.
+
+Routine updates preserve every deployed parameter, including the sender,
+website, preview origin, withdrawal cutoff and limits. They never create a
+stack, promote the website, or send test mail. Use the explicit procedure
+below for initial creation or a deliberate parameter change.
+
+## Deployment prerequisites and limits
 
 Approval of concrete AWS changes and controlled recipients is required.
 Set `AWS_PROFILE` locally; privately discover identity/resource identifiers.
@@ -113,25 +193,33 @@ aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-account \
   --query '{ProductionAccessEnabled:ProductionAccessEnabled,SendingEnabled:SendingEnabled,SendQuota:SendQuota}'
 aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-email-identity \
   --email-identity support@dynamicprogrammingsolutions.com \
-  --query '{VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
+  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
 aws --profile "$AWS_PROFILE" --region us-west-2 sesv2 get-email-identity \
   --email-identity dynamicprogrammingsolutions.com \
-  --query '{VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
+  --query '{VerificationStatus:VerificationStatus,VerifiedForSendingStatus:VerifiedForSendingStatus,DkimStatus:DkimAttributes.Status}'
 ```
 
-November 5 preflight: production sending is enabled; the domain is verified;
-and both the domain and support identity report DKIM `SUCCESS`. The support
-address is verified for sending even though the separate email identity still
-reports failed verification. Current SES sending is working. The deployment
-script checks the effective `VerifiedForSendingStatus` plus domain DKIM and
-does not request verification, production access, DNS changes, or a DKIM
-retry. The controlled deployed test must still prove support-address sending
-with the waitlist configuration set and owned event destination.
+The deployment preflight checks production access, sending status, effective
+`VerifiedForSendingStatus` and domain DKIM. These checks passed even though
+SES reported `VerificationStatus=FAILED` for the individual support identity.
+Inspect `VerificationStatus` separately before testing advanced sending with a
+configuration set. See [SES identity verification](https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html).
+The deployment command never changes shared identities or requests verification.
+Obtain approval before requesting a verification message to the shared inbox.
+After the mailbox owner follows the Oregon verification link, confirm the
+individual status and repeat the controlled simulator test through the API.
 
-New resources: one table, two Lambda functions/roles/log groups, HTTP API/two
+The API role needs `ses:SendEmail` on the selected sender identity and the
+stack's receipt configuration set with the exact `ses:FromAddress` condition.
+Verify both resources using IAM simulation, then verify the public signup
+through the deployed role. For a fresh bounce test after an ambiguous result,
+use a new SES simulator label. Keep the prior record until approved cleanup.
+
+The 23 resources include one table, two Lambda functions/roles/log groups, HTTP API/two
 routes/integration/stage, SES configuration set/event destination, SNS
 topic/policy/subscription, scoped invocation permissions, bounded retries and
-suppression processing/delivery alarm. The configuration set is selected only by waitlist
+suppression processing/delivery alarm, plus the daily withdrawal rule and its
+scoped invocation permission. The configuration set is selected only by waitlist
 sends, never assigned as a shared identity default.
 
 Proposed initial settings:
@@ -147,28 +235,55 @@ account-wide spending cap; repeated requests still consume API/read capacity.
 No fixed server, VPC, WAF, custom KMS key or routine backup is added. Review
 actual account quotas/billing before approving deployment.
 
-After approval, the script discovers the sender identity ARN using the
-selected account privately:
+## One-off creation or parameter changes
+
+Only use `CREATE` when no stack exists. The following example is for the
+first staging setup in a new account. Select the profile and approve
+preparation before running it.
 
 ```bash
-PYTHON=.venv/bin/python ALLOW_AWS_DEPLOY=1 \
-  bash deploy/aws-waitlist/deploy.sh
+export WAITLIST_CHANGE_SET_NAME=waitlist-initial-review
+export WAITLIST_CHANGE_SET_TYPE=CREATE
+export WAITLIST_SITE_URL=https://staging.crystallattice.dev
+export WAITLIST_PREVIEW_ORIGIN=''
+ALLOW_AWS_DEPLOY=1 WAITLIST_DEPLOY_ACTION=prepare bash deploy/aws-waitlist/deploy.sh
 ```
 
-Reviewed optional inputs: `WAITLIST_STACK_NAME`, `WAITLIST_DAILY_SEND_LIMIT`,
-`WAITLIST_PREVIEW_ORIGIN`, `WAITLIST_LAUNCH_DELETE_AT`. Use
-`https://staging.crystallattice.dev` as the temporary reviewed preview origin
-when enabling the deployed API on staging, then remove or narrow any preview
-allowance that is no longer needed.
-The script packages/validates and deploys with `CAPABILITY_IAM`; it does not
-verify identities, request production access or modify DNS.
+Preparation creates a CloudFormation change set and therefore needs AWS
+mutation approval, but creates no application resources. It discovers the
+same-account identity privately, packages/validates, checks sender readiness
+and prints only logical resource changes. Review the actual change set before
+execution. Preparation never falls through to execution.
+
+After separate approval of that exact change set:
+
+```bash
+ALLOW_AWS_DEPLOY=1 WAITLIST_DEPLOY_ACTION=execute bash deploy/aws-waitlist/deploy.sh
+```
+
+Execution selects the named available change set without rebuilding source.
+For later promotions/updates, prepare and execute with
+`WAITLIST_CHANGE_SET_TYPE=UPDATE`; choose a new change-set name. Set
+`WAITLIST_SITE_URL=https://crystallattice.dev` and
+`WAITLIST_PREVIEW_ORIGIN=https://staging.crystallattice.dev` to keep issued
+staging receipt links working while new receipts use production.
+Remove that allowance only when its links are no longer needed.
+
+Reviewed optional inputs are `WAITLIST_STACK_NAME`,
+`WAITLIST_DAILY_SEND_LIMIT` and `WAITLIST_LAUNCH_WITHDRAW_AT`. On UPDATE, omitted
+daily/automatic-withdrawal values and route limits use their previous stack values;
+they are not reset to initial defaults. CREATE defaults remain 100/day and an
+unscheduled launch cutoff. Receipt URLs allow only the two approved HTTPS
+sites; an extra origin allows those sites or an explicit loopback test port.
+The script uses `CAPABILITY_IAM`; it does not verify identities, request
+production access or modify DNS.
 An optional `WAITLIST_SENDER_IDENTITY_ARN` override must reference the approved
 support address/domain in that same account; cross-account delegation is
 outside this release.
 
 ## Private operator commands
 
-Operators read the table and retention cutoff from the deployed stack:
+Operators read the table and automatic-withdrawal cutoff from the deployed stack:
 
 ```bash
 .venv/bin/python deploy/aws-waitlist/operations.py \
@@ -177,21 +292,32 @@ Operators read the table and retention cutoff from the deployed stack:
   --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist export \
   --output "$WAITLIST_PRIVATE_EXPORT"
 .venv/bin/python deploy/aws-waitlist/operations.py \
+  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist export-suppressed \
+  --output "$WAITLIST_PRIVATE_SUPPRESSION_EXPORT"
+.venv/bin/python deploy/aws-waitlist/operations.py \
   --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist delete
 .venv/bin/python deploy/aws-waitlist/operations.py \
-  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist purge-expired
+  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist purge-withdrawn
 ```
 
 Export requires a new path outside the repository, creates mode 0600, and
-excludes expired/suppressed records. Protect/delete it after authorized use;
+excludes time-withdrawn and explicitly suppressed records. `export-suppressed`
+creates a separate private JSON-lines file containing the retained addresses,
+effective status and available suppression-event timestamps. A deadline can
+exclude an address before the daily worker has persisted its event.
+Protect/delete exports after authorized use;
 never attach it to chat, repository, workflows or public storage. Delete
-prompts invisibly for the address and requires `DELETE`; purge previews counts
-and requires `PURGE`. Obtain affected-data approval first. Stale revisions
-cannot be deleted blindly; purge verifies remaining expired records.
+prompts invisibly for the address and requires `DELETE`; `purge-withdrawn`
+previews withdrawn/suppressed recipient counts and requires `PURGE`. Neither
+runs on a timer or as part of withdrawal. Obtain affected-data approval first.
+Deletion atomically removes the original, separate suppression entry and
+current token lookup. Stale revisions cannot be deleted blindly; purge
+verifies the remaining selected population.
 
 Operator permissions: table Get/Scan/Delete and underlying transaction
 actions, CloudFormation DescribeStacks and CloudWatch DescribeAlarms.
-The API role cannot Scan; suppression cannot send mail. `status` prints only
+The API role cannot Scan; the scheduled suppression role can Scan but cannot
+delete records or send mail. `status` prints only
 aggregate recipient/receipt-state counts and suppression alarm state, so
 ambiguous receipts remain operator-visible without exposing addresses.
 Investigate alarms promptly
@@ -200,33 +326,42 @@ using private access without dumping event/exception contents.
 ## Hosted acceptance and activation
 
 Approve actual sending and a fresh controlled recipient. Create mode-0600
-JSON config outside the repository with `profile`, `stack`, `email`. Run:
+JSON config outside the repository with `profile`, `stack`, `email`. For
+initial staging acceptance run:
 
 ```bash
 WAITLIST_PUBLIC_TEST=1 WAITLIST_PUBLIC_PHASE=signup \
-WAITLIST_SITE_URL=https://crystallattice.dev \
+WAITLIST_SITE_URL=https://staging.crystallattice.dev \
 WAITLIST_PRIVATE_TEST_CONFIG="$WAITLIST_PRIVATE_CONFIG" \
 yarn --cwd landing_page test:waitlist:browser
 ```
 
 Use an approved configured preview before production publication. Inspect the
-received plain receipt, authentication and absence of tracking. Add its token
-privately as `withdrawalToken`, then rerun with
+received plain receipt, authentication and absence of tracking. Add its exact
+received URL privately as `withdrawalUrl`, then rerun with
 `WAITLIST_PUBLIC_PHASE=withdrawal`.
+The hosted harness validates that URL's host/path and opens it unchanged;
+it cannot reconstruct a convenient URL on another host from a token.
 
 The hosted checks use a bounded reporter, no screenshots/video/traces,
 temporary private output outside the repository, and only inspect the chosen
 record. Prelaunch previews do not prove the received link works on the
 production website; repeat that actual link flow after publication.
-A mocked backend does not prove deployment. Hosted checks have not run
-while the deployment/send gate is pending.
+Backend deployment alone does not establish hosted browser or inbox acceptance.
 
 Also exercise SES mailbox-simulator bounce/complaint through the real
 configuration set -> SNS -> deployed handler -> stored state, inspect deployed
-IAM/schema/logs, verify private operator behavior, and remove approved test
+IAM/schema/logs, and prove EventBridge -> worker -> separate automatic-withdrawal
+entry for a controlled due record while retaining its original. Observe the
+actual daily invocation; any accelerated test schedule must be separately
+approved and restored before activation. Verify private operator behavior and
+remove approved test
 records. Configure `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` only after the
 public contract passes. Finalize privacy text and obtain integrated-site
-review plus commit/push/publication approval. Repeat production acceptance.
+review plus commit/push/publication approval. Repeat both phases on
+`WAITLIST_SITE_URL=https://crystallattice.dev` after production activation.
+Use distinct controlled recipients or obtain bounded cleanup approval before
+reusing a withdrawn address; do not add a test-only reactivation path.
 
 ## Rollback and retirement
 

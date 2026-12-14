@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveWaitlistApiUrl } from "../src/config/waitlist.mjs";
 import { postWaitlist } from "../src/waitlist/client.mjs";
+import { receivedWithdrawalUrl } from "./waitlist-browser/received-link.mjs";
 
 test("endpoint remains disabled by default and invalid production config fails", () => {
   assert.equal(resolveWaitlistApiUrl(undefined), "");
@@ -37,4 +38,21 @@ test("invalid, limited, unavailable, malformed and network responses stay bounde
   assert.equal(await postWaitlist("https://api.example.com", "/waitlist", {}, async () => {
     throw new Error("private diagnostic");
   }), "service_unavailable");
+});
+
+test("hosted withdrawal check uses the exact received site and rejects reconstructed/misdirected links", () => {
+  const site = "https://staging.crystallattice.dev";
+  const link = `${site}/waitlist/withdraw/#${"x".repeat(43)}`;
+  assert.equal(receivedWithdrawalUrl(link, site), link);
+  for (const value of [
+    undefined, "x".repeat(43),
+    link.replace("staging.", ""),
+    link.replace("/withdraw/", "/withdraw/?token=bad"),
+    link.replace("https:", "http:"),
+    link.replace("staging.crystallattice.dev", "staging.crystallattice.dev.example.com"),
+  ]) {
+    assert.throws(() => receivedWithdrawalUrl(value, site));
+  }
+  const other = "https://unapproved.example";
+  assert.throws(() => receivedWithdrawalUrl(`${other}/waitlist/withdraw/#${"x".repeat(43)}`, other));
 });

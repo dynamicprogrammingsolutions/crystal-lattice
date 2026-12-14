@@ -17,10 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import waitlist
 
 
-def serve(port: int, state: Path, origin: str) -> None:
+def serve(port: int, state: Path, origin: str, site_url: str) -> None:
     os.environ.update({
         "AWS_DEFAULT_REGION": "us-west-2", "TABLE_NAME": "local-waitlist",
-        "CONFIGURATION_SET": "local-receipt", "ALLOWED_ORIGINS": origin,
+        "CONFIGURATION_SET": "local-receipt", "ALLOWED_ORIGINS": f"{site_url},{origin}",
+        "SITE_URL": site_url,
     })
     with mock_aws():
         boto3.client("dynamodb").create_table(
@@ -37,8 +38,9 @@ def serve(port: int, state: Path, origin: str) -> None:
         def capture(params, **_):
             email = params["Destination"]["ToAddresses"][0]
             text = params["Message"]["Body"]["Text"]["Data"]
-            token = text.split("/waitlist/withdraw/#", 1)[1].split("\n", 1)[0]
-            receipts.append({"key": waitlist.recipient_key(email), "token": token})
+            link = text.split("Withdraw from the waitlist: ", 1)[1].split("\n", 1)[0]
+            token = link.split("#", 1)[1]
+            receipts.append({"key": waitlist.recipient_key(email), "token": token, "url": link})
 
         client.meta.events.register("before-parameter-build.ses.SendEmail", capture)
         config = waitlist.Config.from_env()
@@ -48,8 +50,10 @@ def serve(port: int, state: Path, origin: str) -> None:
 
         def save():
             rows = {row["pk"]: {
-                "status": row["status"], "hasEmail": "email" in row,
+                "status": waitlist.recipient_status(app.store, app.config, row, int(app.clock())),
+                "hasEmail": "email" in row,
                 "confirmationState": row["confirmationState"],
+                "hasSuppression": app.store.get(waitlist.suppression_key(row["pk"])) is not None,
             } for row in app.store.records() if row.get("kind") == "recipient"}
             temporary = state.with_suffix(".tmp")
             descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -94,5 +98,6 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--origin", required=True)
+    parser.add_argument("--site-url", required=True)
     args = parser.parse_args()
-    serve(args.port, args.state, args.origin)
+    serve(args.port, args.state, args.origin, args.site_url)

@@ -113,9 +113,12 @@ No actual AWS/site/source publication is authorized by this tracking approval.
 - The mobile app exists, has successful internal TestFlight history, and can
   be run from source, but public App Store and Google Play distribution are
   not currently available.
-- No public waitlist API, database, or email-subscription storage is deployed.
-  Subtask `020` now contains a committed, disabled-by-default service/form
-  implementation awaiting its hosted gates.
+- The Oregon waitlist backend completed deployment on December 4, 2026.
+  On December 13, task `020` verified the reviewed stack, all 23 resources
+  and staging settings. On December 14 the scoped SES role and Lambda update
+  completed. After individual sender verification, both simulator suppression
+  tests passed and SES accepted a controlled receipt. Inbox confirmation,
+  website activation and hosted withdrawal verification remain open.
 - The landing package already maintains reviewed light/dark product captures
   and a visual-asset lifecycle. Several approved images can be reused, but the
   revised themes require new proof for the configured-agent, cross-device, and

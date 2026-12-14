@@ -12,7 +12,13 @@ import boto3
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from operations import config_from_stack
-from waitlist import AwsStore, normalize_email, recipient_key
+from waitlist import (
+    AwsStore,
+    normalize_email,
+    recipient_key,
+    recipient_status,
+    suppression_key,
+)
 
 
 def inspect(path: Path) -> dict:
@@ -30,11 +36,13 @@ def inspect(path: Path) -> dict:
     row = store.get(recipient_key(email))
     if not row:
         return {"exists": False}
+    status = recipient_status(store, policy, row, int(time.time()))
     return {
-        "exists": True, "status": row["status"],
+        "exists": True, "status": status,
         "confirmationState": row["confirmationState"], "hasEmail": "email" in row,
         "emailMatches": row.get("email") == email,
-        "activeForExport": policy.active(row, int(time.time())),
+        "activeForExport": status == "active",
+        "hasSuppression": store.get(suppression_key(row["pk"])) is not None,
     }
 
 

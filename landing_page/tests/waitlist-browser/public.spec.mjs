@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { receivedWithdrawalUrl } from "./received-link.mjs";
 
 const input = process.env.WAITLIST_PRIVATE_TEST_CONFIG;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -40,23 +41,21 @@ if (phase === "signup") {
     await expect(form.getByRole("status")).toContainText("Thanks.");
     expect(state()).toEqual({
       exists: true, status: "active", confirmationState: "sent",
-      hasEmail: true, emailMatches: true, activeForExport: true,
+      hasEmail: true, emailMatches: true, activeForExport: true, hasSuppression: false,
     });
   });
 } else {
   test("received recipient link withdraws through public page and excludes export", async ({ page }) => {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(config.withdrawalToken ?? "")) {
-      throw new Error("Add the received email token to protected local config after human receipt review.");
-    }
+    const link = receivedWithdrawalUrl(config.withdrawalUrl, process.env.WAITLIST_SITE_URL);
     expect(state().status).toBe("active");
-    await page.goto(`/waitlist/withdraw/#${config.withdrawalToken}`);
+    await page.goto(link);
     expect(new URL(page.url()).hash === "").toBe(true);
     expect(state().status).toBe("active");
     await page.getByRole("button", { name: "Withdraw", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("withdrawn");
     expect(state()).toEqual({
       exists: true, status: "withdrawn", confirmationState: "sent",
-      hasEmail: false, emailMatches: false, activeForExport: false,
+      hasEmail: true, emailMatches: true, activeForExport: false, hasSuppression: true,
     });
   });
 }

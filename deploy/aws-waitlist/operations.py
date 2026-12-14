@@ -11,10 +11,25 @@ import time
 from pathlib import Path
 from typing import Any
 
-from waitlist import AwsStore, Config, normalize_email, recipient_key
+from waitlist import (
+    AwsStore,
+    Config,
+    normalize_email,
+    recipient_key,
+    recipient_status,
+    suppression_key,
+)
 
 
 def export_active(store: AwsStore, config: Config, path: Path, now: int) -> int:
+    return export_list(store, config, path, now, suppressed=False)
+
+
+def export_suppressed(store: AwsStore, config: Config, path: Path, now: int) -> int:
+    return export_list(store, config, path, now, suppressed=True)
+
+
+def export_list(store: AwsStore, config: Config, path: Path, now: int, *, suppressed: bool) -> int:
     root = Path(__file__).resolve().parents[2]
     target = path.expanduser().resolve()
     if target == root or root in target.parents or any(
@@ -26,9 +41,22 @@ def export_active(store: AwsStore, config: Config, path: Path, now: int) -> int:
     try:
         with os.fdopen(descriptor, "w") as output:
             for record in store.records():
-                if record.get("kind") == "recipient" and config.active(record, now):
+                if record.get("kind") != "recipient":
+                    continue
+                status = recipient_status(store, config, record, now)
+                if (status != "active") != suppressed:
+                    continue
+                if suppressed:
+                    marker = store.get(suppression_key(record["pk"])) or {}
+                    events = {key: int(marker[key]) for key in (
+                        "withdrawnAt", "automaticAt", "bouncedAt", "complainedAt",
+                    ) if key in marker}
+                    output.write(json.dumps({
+                        "email": record["email"], "status": status, "events": events,
+                    }) + "\n")
+                else:
                     output.write(record["email"] + "\n")
-                    count += 1
+                count += 1
     except Exception:
         target.unlink(missing_ok=True)
         raise
@@ -40,10 +68,7 @@ def counts(store: AwsStore, config: Config, now: int) -> dict[str, int]:
     for record in store.records():
         if record.get("kind") != "recipient":
             continue
-        expired = int(record["expiresAt"]) <= now or (
-            config.launch_delete_at and config.launch_delete_at <= now
-        )
-        status = "expired" if expired else record["status"]
+        status = recipient_status(store, config, record, now)
         result[status] = result.get(status, 0) + 1
         if status == "active":
             receipt = "receipt_" + record["confirmationState"]
@@ -52,13 +77,13 @@ def counts(store: AwsStore, config: Config, now: int) -> dict[str, int]:
 
 
 def config_from_stack(session: Any, stack: str) -> tuple[Config, str]:
-    """Operators use the same retention cutoff as the deployed Lambda."""
+    """Operators use the same automatic-withdrawal cutoff as the deployed Lambda."""
     result = session.client("cloudformation").describe_stacks(StackName=stack)["Stacks"][0]
     outputs = {item["OutputKey"]: item["OutputValue"] for item in result["Outputs"]}
     parameters = {item["ParameterKey"]: item["ParameterValue"] for item in result["Parameters"]}
     return (
         Config(outputs["TableName"], outputs["ConfigurationSetName"],
-               launch_delete_at=int(parameters["LaunchDeleteAt"])),
+               launch_withdraw_at=int(parameters["LaunchWithdrawAt"])),
         outputs["SuppressionAlarmName"],
     )
 
@@ -71,8 +96,10 @@ def main() -> int:
     actions.add_parser("status")
     export = actions.add_parser("export")
     export.add_argument("--output", type=Path, required=True)
+    suppressed = actions.add_parser("export-suppressed")
+    suppressed.add_argument("--output", type=Path, required=True)
     actions.add_parser("delete")
-    actions.add_parser("purge-expired")
+    actions.add_parser("purge-withdrawn")
     args = parser.parse_args()
     import boto3
 
@@ -87,6 +114,8 @@ def main() -> int:
                          sort_keys=True))
     elif args.action == "export":
         print(json.dumps({"exported": export_active(store, config, args.output, now)}))
+    elif args.action == "export-suppressed":
+        print(json.dumps({"exported": export_suppressed(store, config, args.output, now)}))
     elif args.action == "delete":
         key = recipient_key(normalize_email(getpass.getpass("Address to permanently delete (hidden): ")))
         record = store.get(key)
@@ -94,22 +123,18 @@ def main() -> int:
         if record and input("Type DELETE to authorize permanent removal: ") == "DELETE":
             print(json.dumps({"deleted": int(store.delete(record))}))
     else:
-        targets = [record for record in store.records() if (
-            int(record["expiresAt"]) <= now or (
-                config.launch_delete_at and config.launch_delete_at <= now
-                and record.get("kind") in {"recipient", "token"}
-            )
-        )]
-        print(json.dumps({"expiredRecords": len(targets)}))
+        targets = [record for record in store.records()
+                   if record.get("kind") == "recipient"
+                   and recipient_status(store, config, record, now) != "active"]
+        print(json.dumps({"withdrawnOrSuppressedRecipients": len(targets)}))
         if targets and input("Type PURGE to authorize permanent removal: ") == "PURGE":
             removed = sum(store.delete(record) for record in targets)
             remaining = sum(
-                int(record["expiresAt"]) <= now or (
-                    config.launch_delete_at and config.launch_delete_at <= now
-                    and record.get("kind") in {"recipient", "token"}
-                ) for record in store.records()
+                record.get("kind") == "recipient"
+                and recipient_status(store, config, record, now) != "active"
+                for record in store.records()
             )
-            print(json.dumps({"deleted": removed, "remainingExpiredRecords": remaining}))
+            print(json.dumps({"deleted": removed, "remainingSuppressedRecipients": remaining}))
             return int(remaining > 0)
     return 0
 

@@ -7,13 +7,14 @@ Parameters:
     AllowedPattern: "^arn:aws:ses:us-west-2:[0-9]{12}:identity/.+$"
   SiteUrl:
     Type: String
-    Default: https://crystallattice.dev
-    AllowedPattern: "^https://[a-zA-Z0-9.-]+$"
+    Default: https://staging.crystallattice.dev
+    AllowedValues: [https://crystallattice.dev, https://staging.crystallattice.dev]
+    Description: Receipt/privacy origin; start on staging, promote only after approval.
   PreviewOrigin:
     Type: String
     Default: ""
     Description: Temporary approved browser-test origin; remove after acceptance.
-    AllowedPattern: "^$|^https?://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?$"
+    AllowedPattern: "^$|^https://(staging\\.)?crystallattice\\.dev$|^http://(localhost|127\\.0\\.0\\.1):[0-9]{1,5}$"
   DailySendLimit:
     Type: Number
     Default: 100
@@ -29,13 +30,15 @@ Parameters:
     Default: 5
     MinValue: 1
     MaxValue: 20
-  LaunchDeleteAt:
+  LaunchWithdrawAt:
     Type: String
     Default: "0"
     AllowedPattern: "^[0-9]{1,11}$"
-    Description: UTC epoch for 30 days after approved launch announcement; 0 until scheduled.
+    Description: Automatic withdrawal UTC epoch, 30 days after launch; never a deletion deadline.
 Conditions:
-  HasPreviewOrigin: !Not [!Equals [!Ref PreviewOrigin, ""]]
+  HasPreviewOrigin: !And
+    - !Not [!Equals [!Ref PreviewOrigin, ""]]
+    - !Not [!Equals [!Ref PreviewOrigin, !Ref SiteUrl]]
 Mappings:
   RuntimeSource:
     Python:
@@ -56,9 +59,6 @@ Resources:
           KeyType: HASH
       SSESpecification:
         SSEEnabled: true
-      TimeToLiveSpecification:
-        AttributeName: expiresAt
-        Enabled: true
   ConfigurationSet:
     Type: AWS::SES::ConfigurationSet
     Properties:
@@ -119,11 +119,13 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem]
                 Resource: !GetAtt Table.Arn
               - Effect: Allow
                 Action: ses:SendEmail
-                Resource: !Ref SenderIdentityArn
+                Resource:
+                  - !Ref SenderIdentityArn
+                  - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${ConfigurationSet}"
                 Condition:
                   StringEquals:
                     ses:FromAddress: support@dynamicprogrammingsolutions.com
@@ -146,7 +148,7 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem, dynamodb:Scan]
                 Resource: !GetAtt Table.Arn
               - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
@@ -170,7 +172,7 @@ Resources:
           SENDER: support@dynamicprogrammingsolutions.com
           SITE_URL: !Ref SiteUrl
           DAILY_SEND_LIMIT: !Ref DailySendLimit
-          LAUNCH_DELETE_AT: !Ref LaunchDeleteAt
+          LAUNCH_WITHDRAW_AT: !Ref LaunchWithdrawAt
           ALLOWED_ORIGINS: !If
             - HasPreviewOrigin
             - !Sub "${SiteUrl},${PreviewOrigin}"
@@ -183,7 +185,7 @@ Resources:
       Handler: index.suppression_handler
       Role: !GetAtt SuppressionRole.Arn
       MemorySize: 128
-      Timeout: 15
+      Timeout: 900
       Code:
         ZipFile: !FindInMap [RuntimeSource, Python, Code]
       Environment:
@@ -191,6 +193,25 @@ Resources:
           TABLE_NAME: !Ref Table
           CONFIGURATION_SET: !Ref ConfigurationSet
           SUPPRESSION_TOPIC_ARN: !Ref SuppressionTopic
+          LAUNCH_WITHDRAW_AT: !Ref LaunchWithdrawAt
+          WITHDRAWAL_RULE_ARN: !Sub "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/${AWS::StackName}-withdrawal"
+  AutomaticWithdrawals:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "${AWS::StackName}-withdrawal"
+      ScheduleExpression: rate(1 day)
+      State: ENABLED
+      Targets:
+        - Id: withdrawal
+          Arn: !GetAtt SuppressionFunction.Arn
+  AutomaticWithdrawalInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SuppressionFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt AutomaticWithdrawals.Arn
+      SourceAccount: !Ref AWS::AccountId
   SuppressionInvoke:
     Type: AWS::Lambda::Permission
     Properties:
@@ -251,6 +272,7 @@ Resources:
   HttpApi:
     Type: AWS::ApiGatewayV2::Api
     Properties:
+      Name: !Ref AWS::StackName
       ProtocolType: HTTP
       CorsConfiguration:
         AllowOrigins: !If

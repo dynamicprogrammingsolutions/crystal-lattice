@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -13,11 +14,13 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from botocore.exceptions import BotoCoreError, ClientError
 
 CONSENT_VERSION = "mobile-release-v1"
 MAX_BODY_BYTES = 2048
+SITE_ORIGINS = ("https://crystallattice.dev", "https://staging.crystallattice.dev")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 EMAIL_RE = re.compile(
     r"^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
@@ -38,6 +41,25 @@ class MailFailure(Exception):
     def __init__(self, definitely_rejected: bool):
         super().__init__("receipt unavailable")
         self.definitely_rejected = definitely_rejected
+
+
+def validate_site_url(value: str) -> str:
+    if value not in SITE_ORIGINS:
+        raise ValueError("Select an approved production or staging receipt origin.")
+    return value
+
+
+def validate_preview_origin(value: str) -> str:
+    if not value or value in SITE_ORIGINS:
+        return value
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
+        and not parsed.username and not parsed.password and not parsed.path
+        and not parsed.query and not parsed.fragment and parsed.port
+    ):
+        return value
+    raise ValueError("Select an approved website origin or explicit loopback test origin.")
 
 
 def normalize_email(value: Any) -> str:
@@ -63,11 +85,15 @@ def recipient_key(email: str) -> str:
     return "email#" + digest(email)
 
 
-def year_expiry(now: int) -> int:
+def suppression_key(key: str) -> str:
+    return "suppression#" + key.removeprefix("email#")
+
+
+def year_withdrawal(now: int) -> int:
     date = datetime.fromtimestamp(now, timezone.utc)
     try:
         return int(date.replace(year=date.year + 1).timestamp())
-    except ValueError:  # February 29 expires on February 28 in the following year.
+    except ValueError:  # February 29 reaches twelve months on February 28.
         return int(date.replace(year=date.year + 1, day=28).timestamp())
 
 
@@ -78,30 +104,32 @@ class Config:
     sender: str = "support@dynamicprogrammingsolutions.com"
     site_url: str = "https://crystallattice.dev"
     daily_send_limit: int = 100
-    launch_delete_at: int = 0
+    launch_withdraw_at: int = 0
     allowed_origins: tuple[str, ...] = ("https://crystallattice.dev",)
 
     @classmethod
     def from_env(cls) -> Config:
+        site = validate_site_url(os.environ.get("SITE_URL", "https://crystallattice.dev"))
+        origins = tuple(
+            validate_preview_origin(origin)
+            for origin in os.environ.get("ALLOWED_ORIGINS", site).split(",") if origin
+        )
+        if site not in origins:
+            raise ValueError("The receipt origin must be in the approved origins.")
         return cls(
             table_name=os.environ["TABLE_NAME"],
             configuration_set=os.environ["CONFIGURATION_SET"],
             sender=os.environ.get("SENDER", "support@dynamicprogrammingsolutions.com"),
-            site_url=os.environ.get("SITE_URL", "https://crystallattice.dev").rstrip("/"),
+            site_url=site,
             daily_send_limit=int(os.environ.get("DAILY_SEND_LIMIT", "100")),
-            launch_delete_at=int(os.environ.get("LAUNCH_DELETE_AT", "0")),
-            allowed_origins=tuple(
-                origin for origin in os.environ.get(
-                    "ALLOWED_ORIGINS", "https://crystallattice.dev"
-                ).split(",") if origin
-            ),
+            launch_withdraw_at=int(os.environ.get("LAUNCH_WITHDRAW_AT", "0")),
+            allowed_origins=origins,
         )
 
-    def active(self, record: dict[str, Any], now: int) -> bool:
+    def within_window(self, record: dict[str, Any], now: int) -> bool:
         return (
-            record.get("status") == "active"
-            and int(record["expiresAt"]) > now
-            and (not self.launch_delete_at or now < self.launch_delete_at)
+            int(record["withdrawAt"]) > now
+            and (not self.launch_withdraw_at or now < self.launch_withdraw_at)
         )
 
 
@@ -159,12 +187,11 @@ class AwsStore:
         try:
             self.client.update_item(
                 TableName=self.table, Key=self.encode({"pk": f"budget#{day}"}),
-                UpdateExpression="SET #kind = :kind, expiresAt = :expiry ADD #count :one",
+                UpdateExpression="SET #kind = :kind ADD #count :one",
                 ConditionExpression="attribute_not_exists(#count) OR #count < :maximum",
                 ExpressionAttributeNames={"#count": "count", "#kind": "kind"},
                 ExpressionAttributeValues=self.encode({
-                    ":kind": "budget", ":expiry": (day + 2) * 86400,
-                    ":one": 1, ":maximum": maximum,
+                    ":kind": "budget", ":one": 1, ":maximum": maximum,
                 }),
             )
         except (BotoCoreError, ClientError) as error:
@@ -182,23 +209,26 @@ class AwsStore:
                     "withdrawalTokenHash = :token, revision = revision + :one"
                 ),
                 "ConditionExpression": (
-                    "revision = :revision AND #status = :active AND expiresAt > :now "
+                    "revision = :revision AND withdrawAt > :now "
                     "AND (confirmationState = :ready OR "
                     "(confirmationState = :failed AND retryAfter <= :now))"
                 ),
-                "ExpressionAttributeNames": {"#status": "status"},
                 "ExpressionAttributeValues": self.encode({
                     ":sending": "sending", ":now": now, ":token": token_hash,
                     ":one": 1, ":revision": record["revision"],
-                    ":active": "active", ":ready": "ready", ":failed": "failed",
+                    ":ready": "ready", ":failed": "failed",
                 }),
             }},
             {"Put": {
                 "TableName": self.table,
                 "Item": self.encode({
                     "pk": "token#" + token_hash, "kind": "token",
-                    "recipientKey": key, "expiresAt": record["expiresAt"],
+                    "recipientKey": key,
                 }),
+                "ConditionExpression": "attribute_not_exists(pk)",
+            }},
+            {"ConditionCheck": {
+                "TableName": self.table, "Key": self.encode({"pk": suppression_key(key)}),
                 "ConditionExpression": "attribute_not_exists(pk)",
             }},
         ]
@@ -218,7 +248,7 @@ class AwsStore:
     def complete(self, key: str, token_hash: str, state: str, now: int) -> bool:
         values: dict[str, Any] = {
             ":state": state, ":now": now, ":token": token_hash,
-            ":sending": "sending", ":active": "active", ":one": 1,
+            ":sending": "sending", ":one": 1,
         }
         expression = "SET confirmationState = :state, updatedAt = :now"
         if state == "sent":
@@ -228,16 +258,20 @@ class AwsStore:
             values[":retry"] = now + 86400
         expression += " ADD revision :one"
         try:
-            self.client.update_item(
-                TableName=self.table, Key=self.encode({"pk": key}),
-                UpdateExpression=expression,
-                ConditionExpression=(
-                    "#status = :active AND confirmationState = :sending "
-                    "AND withdrawalTokenHash = :token"
-                ),
-                ExpressionAttributeNames={"#status": "status"},
-                ExpressionAttributeValues=self.encode(values),
-            )
+            self.client.transact_write_items(TransactItems=[
+                {"Update": {
+                    "TableName": self.table, "Key": self.encode({"pk": key}),
+                    "UpdateExpression": expression,
+                    "ConditionExpression": (
+                        "confirmationState = :sending AND withdrawalTokenHash = :token"
+                    ),
+                    "ExpressionAttributeValues": self.encode(values),
+                }},
+                {"ConditionCheck": {
+                    "TableName": self.table, "Key": self.encode({"pk": suppression_key(key)}),
+                    "ConditionExpression": "attribute_not_exists(pk)",
+                }},
+            ])
             return True
         except (BotoCoreError, ClientError) as error:
             if self.conditional(error):
@@ -245,24 +279,31 @@ class AwsStore:
             raise Unavailable("storage unavailable") from None
 
     def suppress(self, record: dict[str, Any], status: str, now: int) -> bool:
-        if record.get("status") == "complained" or record.get("status") == status:
-            return False
-        if record.get("status") == "withdrawn" and status != "complained":
-            return False
+        field = {
+            "withdrawn": "withdrawnAt", "automatic": "automaticAt",
+            "bounced": "bouncedAt", "complained": "complainedAt",
+        }[status]
         try:
-            self.client.update_item(
-                TableName=self.table, Key=self.encode({"pk": record["pk"]}),
-                UpdateExpression=(
-                    "SET #status = :status, updatedAt = :now, suppressedAt = :now "
-                    "REMOVE email ADD revision :one"
-                ),
-                ConditionExpression="revision = :revision",
-                ExpressionAttributeNames={"#status": "status"},
-                ExpressionAttributeValues=self.encode({
-                    ":status": status, ":now": now, ":one": 1,
-                    ":revision": record["revision"],
-                }),
-            )
+            self.client.transact_write_items(TransactItems=[
+                {"ConditionCheck": {
+                    "TableName": self.table, "Key": self.encode({"pk": record["pk"]}),
+                    "ConditionExpression": "revision = :revision",
+                    "ExpressionAttributeValues": self.encode({":revision": record["revision"]}),
+                }},
+                {"Update": {
+                    "TableName": self.table,
+                    "Key": self.encode({"pk": suppression_key(record["pk"])}),
+                    "UpdateExpression": (
+                        "SET #kind = :kind, recipientKey = :key, "
+                        "createdAt = if_not_exists(createdAt, :now), #reason = :now ADD revision :one"
+                    ),
+                    "ConditionExpression": "attribute_not_exists(#reason)",
+                    "ExpressionAttributeNames": {"#kind": "kind", "#reason": field},
+                    "ExpressionAttributeValues": self.encode({
+                        ":kind": "suppression", ":key": record["pk"], ":now": now, ":one": 1,
+                    }),
+                }},
+            ])
             return True
         except (BotoCoreError, ClientError) as error:
             if self.conditional(error):
@@ -295,6 +336,16 @@ class AwsStore:
             delete["ConditionExpression"] = "revision = :revision"
             delete["ExpressionAttributeValues"] = self.encode({":revision": record["revision"]})
         items = [{"Delete": delete}]
+        if record.get("kind") == "recipient":
+            marker = self.get(suppression_key(record["pk"]))
+            removal: dict[str, Any] = {
+                "TableName": self.table, "Key": self.encode({"pk": suppression_key(record["pk"])}),
+                "ConditionExpression": "attribute_not_exists(pk)",
+            }
+            if marker:
+                removal["ConditionExpression"] = "revision = :revision"
+                removal["ExpressionAttributeValues"] = self.encode({":revision": marker["revision"]})
+            items.append({"Delete": removal})
         if record.get("withdrawalTokenHash"):
             items.append({"Delete": {
                 "TableName": self.table,
@@ -307,6 +358,17 @@ class AwsStore:
             if self.conditional(error):
                 return False
             raise Unavailable("storage unavailable") from None
+
+
+def recipient_status(store: AwsStore, config: Config, record: dict[str, Any], now: int) -> str:
+    marker = store.get(suppression_key(record["pk"]))
+    if marker:
+        if "complainedAt" in marker:
+            return "complained"
+        if "withdrawnAt" in marker or "automaticAt" in marker:
+            return "withdrawn"
+        return "bounced"
+    return "active" if config.within_window(record, now) else "withdrawn"
 
 
 class SesMailer:
@@ -345,6 +407,10 @@ class SesMailer:
             )
         except (BotoCoreError, ClientError) as error:
             code = getattr(error, "response", {}).get("Error", {}).get("Code")
+            if code in {"AccessDenied", "AccessDeniedException"}:
+                # Never log the exception: it can include a sender, recipient or account ARN.
+                logging.getLogger(__name__).error("SES receipt authorization denied")
+                raise MailFailure(definitely_rejected=True) from None
             raise MailFailure(code in {
                 "MessageRejected", "MailFromDomainNotVerifiedException",
                 "ConfigurationSetDoesNotExistException", "InvalidParameterValue",
@@ -372,7 +438,7 @@ class Application:
         except ValueError:
             return 400, "invalid_request"
         now = int(self.clock())
-        if self.config.launch_delete_at and now >= self.config.launch_delete_at:
+        if self.config.launch_withdraw_at and now >= self.config.launch_withdraw_at:
             return 202, "accepted"
         # A stable exhausted budget must not reveal whether an address is known.
         budget = self.store.get(f"budget#{now // 86400}")
@@ -381,7 +447,7 @@ class Application:
         key = recipient_key(email)
         record = self.store.get(key)
         if record:
-            if not self.config.active(record, now):
+            if recipient_status(self.store, self.config, record, now) != "active":
                 return 202, "accepted"
             state = record["confirmationState"]
             if state not in {"ready", "failed"} or (
@@ -391,13 +457,10 @@ class Application:
         # Reserve before record creation; a throttled new request stores no recipient.
         self.store.reserve_budget(now, self.config.daily_send_limit)
         if record is None:
-            expiry = year_expiry(now)
-            if self.config.launch_delete_at:
-                expiry = min(expiry, self.config.launch_delete_at)
             self.store.create({
                 "pk": key, "kind": "recipient", "emailHash": digest(email), "email": email,
-                "status": "active", "consentVersion": CONSENT_VERSION,
-                "createdAt": now, "updatedAt": now, "expiresAt": expiry,
+                "consentVersion": CONSENT_VERSION,
+                "createdAt": now, "updatedAt": now, "withdrawAt": year_withdrawal(now),
                 "confirmationState": "ready", "revision": 0,
             })
             record = self.store.get(key)
@@ -409,7 +472,7 @@ class Application:
             return 202, "accepted"
         # A withdrawal or delivery event can win before the actual send.
         current = self.store.get(key)
-        if not current or not self.config.active(current, int(self.clock())):
+        if not current or recipient_status(self.store, self.config, current, int(self.clock())) != "active":
             return 202, "accepted"
         try:
             self.mailer.send(email, token)
@@ -430,13 +493,14 @@ class Application:
             return 400, "invalid_request"
         pointer = self.store.get("token#" + digest(token))
         now = int(self.clock())
-        if pointer and int(pointer["expiresAt"]) > now:
+        if pointer:
             # Bounded conditional retry if a send-completion event changed revision.
             for _ in range(3):
                 record = self.store.get(pointer["recipientKey"])
                 if not record or record.get("withdrawalTokenHash") != digest(token):
                     break
-                if record["status"] != "active" or self.store.suppress(record, "withdrawn", now):
+                marker = self.store.get(suppression_key(record["pk"]))
+                if (marker and "withdrawnAt" in marker) or self.store.suppress(record, "withdrawn", now):
                     break
             else:
                 raise Unavailable("storage unavailable")
@@ -461,11 +525,26 @@ class Application:
                 if not record:
                     break
                 status = "bounced" if event == "Bounce" else "complained"
-                if record["status"] == "complained" or record["status"] == status:
-                    break
-                if record["status"] == "withdrawn" and status != "complained":
+                marker = self.store.get(suppression_key(record["pk"]))
+                field = "bouncedAt" if event == "Bounce" else "complainedAt"
+                if marker and field in marker:
                     break
                 if self.store.suppress(record, status, int(self.clock())):
+                    break
+            else:
+                raise Unavailable("storage unavailable")
+
+    def automatic_withdrawals(self) -> None:
+        now = int(self.clock())
+        for snapshot in self.store.records():
+            if snapshot.get("kind") != "recipient" or self.config.within_window(snapshot, now):
+                continue
+            for _ in range(3):
+                record = self.store.get(snapshot["pk"])
+                if not record or self.config.within_window(record, now):
+                    break
+                marker = self.store.get(suppression_key(record["pk"]))
+                if marker or self.store.suppress(record, "automatic", now):
                     break
             else:
                 raise Unavailable("storage unavailable")
@@ -538,6 +617,14 @@ def api_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
 
 def suppression_handler(event: dict[str, Any], _context: Any) -> None:
     try:
+        if event.get("source") == "aws.events":
+            if (
+                event.get("detail-type") != "Scheduled Event"
+                or event.get("resources") != [os.environ["WITHDRAWAL_RULE_ARN"]]
+            ):
+                raise ValueError("unexpected schedule")
+            application().automatic_withdrawals()
+            return
         for record in event["Records"]:
             if record.get("EventSource") != "aws:sns":
                 raise ValueError("unexpected event")

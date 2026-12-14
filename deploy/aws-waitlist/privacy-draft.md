@@ -24,17 +24,21 @@ to operate the service. Confirm the applicable international-transfer
 disclosure against the controller's AWS agreement in final privacy review
 before this draft becomes current public policy.
 
-We retain active entries until the earlier of 12 months after signup or
-30 days after the mobile launch announcement. Withdraw at any time using the
+Participation ends automatically at the earlier of 12 months after signup or
+30 days after the mobile launch announcement. This withdraws the address from
+the active mailing list; it does not delete the original signup record.
+Withdraw at any time using the
 receipt link. Opening the link alone does not withdraw you; choose
 **Withdraw** on the page.
 
-Withdrawal, a bounce or complaint removes readable email and prevents active
-export. A restricted email hash/suppression state remains only until the same
-expiry so repeated signup requests cannot reactivate the entry. No routine
-waitlist backups are kept. Expired entries are excluded immediately;
-permanent deletion is verified by the purge process rather than relying only
-on delayed database cleanup.
+Withdrawal, a bounce or complaint prevents active export and further receipts.
+We retain the original email, signup time and consent version, and record
+withdrawal/suppression separately. These records are not automatically deleted
+after 12 months or upon withdrawal. They remain until an authorized operator
+explicitly removes them; contact support for permanent deletion.
+Repeated signup requests cannot reactivate a withdrawn entry. No routine
+waitlist backups are kept. Time-based withdrawal takes effect immediately for
+active-list eligibility, with its separate entry recorded by a daily process.
 
 Contact support@dynamicprogrammingsolutions.com for deletion, access or a
 missing withdrawal link. The policy's controller/rights sections also apply.

@@ -111,6 +111,19 @@ withdrawal route has no analytics/client router, strips its fragment before
 explicit action, and keeps the token only in memory. Endpoint activation and
 privacy publication remain gated by deployed acceptance.
 
+Withdrawal records a separate suppression entry and preserves the original
+signup/email/consent data. Active-list eligibility ends immediately; permanent
+removal is an explicit authenticated operator action. The unpublished privacy
+draft explains automatic time-based withdrawal and operator-only deletion.
+
+The shared `StagingBanner.astro` is rendered by both the normal layout and
+the standalone withdrawal page. Staging withdrawal also supplies full
+no-index/no-follow robots/Googlebot metadata without adding analytics or the
+client router. It remains no-index on production for recipient privacy.
+The browser suite explicitly selects both variants and checks the actual
+receipt link's configured host; hosted acceptance opens the exact received
+URL rather than reconstructing a convenient host from its token.
+
 Local browser integration starts isolated HTTP and Astro servers using the
 production handlers/adapters with simulated AWS and an external private
 fixture inbox. Hosted acceptance uses the real API, controlled receipt and
