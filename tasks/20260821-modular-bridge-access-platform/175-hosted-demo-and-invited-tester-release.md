@@ -1525,7 +1525,8 @@ in the implementation order govern any new actions outside the recorded scope.
   npm targets and document the Authentik update before changing the host.
 - [x] **Owner approval · hosted 12.2a refinement:** The owner confirmed the
   commit and `npm run deploy:authentik` for the two managed blueprints.
-- [ ] **Hosted update · 12.2a refinement:** Back up, apply and verify Authentik.
+- [x] **Hosted update · 12.2a refinement:** Deployed `d874109ad` using
+  `npm run deploy:authentik`. See [hosted evidence](#hosted-conditional-confirmation).
 - [ ] **Owner verification · 12.2a refinement:** On updated Desktop/server and
   phone, verify fresh login, shared-session confirmation and account identity.
 - [ ] **Human setup · step 12.4, Apple agreement:** Team Account Holder accepts
@@ -3812,3 +3813,26 @@ December 14, 2026. The owner confirmed committing this refinement and deploying
 with `npm run deploy:authentik`. A read-only check matched the project marker
 and both baseline YAML hashes from `595cd978`. All four containers were healthy.
 All 27 deployment tests and ShellCheck passed again before the update.
+
+### Hosted conditional confirmation
+
+On December 14, 2026, `npm run deploy:authentik` deployed both managed YAML
+files from `d874109ad` to `authdemo.crystallattice.dev` over SSH. The two
+prior files are in `/home/irelandsrv/crystal-bridge-demo/authentik-blueprints.Pqe2OOiH`.
+Their SHA-256 hashes matched `595cd978`. The target tar utility ignored two
+macOS provenance headers. Both deployed hashes matched the new commit and
+Authentik confirmed successful application of both blueprints.
+
+Read-only checks confirmed both login-stage bindings, the authorization
+binding, the expression hashes and the configured switch flow. Access and
+refresh lifetimes remain ten minutes and thirty days. All four containers
+retained their IDs and start times and stayed healthy. The bridge advertised
+the expected HTTPS issuer. Discovery, signing keys and the public Brand passed
+verification. Chromium rendered the hosted identification form and submit
+button at phone width without entering credentials. No bridge rebuild, social
+provider activation or client installation was performed.
+
+The signed-in owner checks remain open. Use the updated Python server plugin
+with the existing Desktop app and an updated mobile build. Old clients still
+request explicit consent after entering credentials. The separate 12.2b phone
+check and 12.4 acceptance remain pending.
