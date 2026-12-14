@@ -69,6 +69,27 @@ final class BrowserAuthNativeUITests: XCTestCase {
       .firstMatch
   }
 
+  func testReceiverRebindsTheSamePortAfterSuccess() throws {
+    let app = XCUIApplication()
+    app.launchEnvironment["CLC_ENABLE_BROWSER_AUTH_NATIVE_HARNESS"] = "1"
+    app.launchArguments.append("--browser-auth-native-harness")
+    var firstPort: Int?
+    for _ in 0..<3 {
+      app.launch()
+      app.activate()
+      let ready = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Desktop browser auth native ready port ")).firstMatch
+      XCTAssertTrue(ready.waitForExistence(timeout: 30), app.debugDescription)
+      let port = try XCTUnwrap(ready.label.split(separator: " ").last.flatMap { Int($0) })
+      if let firstPort { XCTAssertEqual(port, firstPort, "The prior callback's TIME_WAIT blocked immediate reuse") }
+      else { firstPort = port }
+      let response = try XCTUnwrap(sendCallback(port: port, target: "/auth/callback?code=rebind-code&state=rebind-state"))
+      XCTAssertTrue(response.hasPrefix("HTTP/1.1 200 OK\r\n"))
+      let completed = app.buttons["Desktop browser auth native completed port \(port)"]
+      XCTAssertTrue(completed.waitForExistence(timeout: 15), app.debugDescription)
+      app.terminate()
+    }
+  }
+
   func testOneShotLocalhostReceiverConsumesWithoutReflectingSecrets() throws {
     let app = XCUIApplication()
     app.launchEnvironment["CLC_ENABLE_BROWSER_AUTH_NATIVE_HARNESS"] = "1"
@@ -89,6 +110,10 @@ final class BrowserAuthNativeUITests: XCTestCase {
       return
     }
 
+    let ignored = try XCTUnwrap(sendCallback(port: port, target: "/favicon.ico"))
+    XCTAssertTrue(ignored.hasPrefix("HTTP/1.1 204 No Content\r\n"), ignored)
+    XCTAssertTrue(ready.exists, "An incidental asset request consumed the callback receiver")
+
     let callbackCanary = "desktop-native-code-canary"
     let stateCanary = "desktop-native-state-canary"
     let callbackTarget =
@@ -102,7 +127,7 @@ final class BrowserAuthNativeUITests: XCTestCase {
     )
     XCTAssertTrue(
       responseText.hasSuffix(
-        "\r\n\r\nAuthentication complete. You may close this window."
+        "\r\n\r\nReturn to Crystal Lattice to finish signing in. You may close this browser tab."
       )
     )
     XCTAssertFalse(responseText.contains(callbackCanary))

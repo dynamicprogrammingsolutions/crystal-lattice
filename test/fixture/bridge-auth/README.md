@@ -31,7 +31,9 @@ Sessions action, then repeats from the application banner after a second logout.
 XCTest drives the system browser opened by Desktop. It checks the disposable
 issuer's origin, fills the visible username and password fields with the fixture
 account on both explicit logout/login attempts. A subsequent lost grant is
-recovered through the shared browser without typing credentials.
+recovered through the shared browser without typing credentials, while explicitly
+approving Authentik's account-confirmation page. Repeated same-account login
+also must wait on that page.
 Leave the Mac unlocked and let XCTest control the windows. The test handles
 credential entry and follows the real redirect to the Mac listener. It verifies
 that the banner resolves, the server registers, and the production SDK proxies
@@ -73,10 +75,11 @@ a real loopback redirect and bridge proxying:
 ```
 
 The broader login-policy test keeps a browser session across two invited users.
-It checks repeated fresh sign-in, ordinary SSO recovery, different-account
+It checks repeated fresh sign-in, three same-account SSO approvals, changed-account
 confirmation and cancellation, and recovery after browser cookies are cleared.
 It also drives the actual CLI through a pseudo-terminal, completes its device
-flow in the browser, and answers the normal account-confirmation continuation.
+flow and always-required confirmation in the browser. The callback listener
+asserts that no authorization arrives before browser approval.
 All account and token operations belong to the disposable fixture:
 
 ```bash
@@ -113,7 +116,12 @@ issuer/client reuse. Detox follows the global account and connection-wizard
 banner into the real authorization endpoints. XCTest completes both browser
 sign-ins, checks discovery on all three bridges, signs out of the global
 profile and creates a session on the independently authenticated server.
-The host verifies the session count increased through that server's API.
+XCTest also approves the separate bridge login from the saved card and the
+Sessions menu with the server disconnected. The combined run then hands the
+same installation to Detox using `--reuse`. Detox exercises both action bars,
+relaunches to check pin persistence, opens a session from the card menu and
+checks that the menu's login reaches the selected issuer. The host checks the
+new sessions through that server's public API after each phase.
 The default run removes its simulator and Compose resources. A supplied
 simulator or fixture is caller-owned. Use a fresh simulator or fixture for
 an initially signed-out run because Keychain entries survive app reinstall.
@@ -168,3 +176,9 @@ fixture=test/fixture/bridge-auth/fixture.py
 For a busy build host, prefix the account runner with `ACCOUNT_XCODE_JOBS=1` to
 limit Xcode build concurrency. Keep the Mac unlocked for native macOS XCTest.
 This does not change the simulator browser or application behavior under test.
+
+
+The fixture copies the deployment blueprints into its private directory and sets
+its token lifetime to thirty seconds there. This keeps the worker's managed
+configuration consistent with the expiry tests. The repository deployment's
+ten-minute default is unchanged.

@@ -52,6 +52,28 @@ Structured snapshot metadata records that the snapshot is automatic, the
 contributing plugin and action, and the normalized range or indices. Current
 clients display the human-readable reason.
 
+## Read-only headless inspection
+
+Local Python and CLI callers can inspect snapshots without changing the
+frontend-selected view:
+
+```bash
+crystal-lattice snapshots --session "<session-id>" --format json
+crystal-lattice history --session "<session-id>" --snapshot "<snapshot-id>"
+crystal-lattice history --session "<session-id>" --live
+```
+
+The snapshot inventory includes ID, creation time, reason, structured
+metadata, canonical message count, and selected state; it does not expose
+storage paths. `messages` and single-message `history --index` accept the same
+mutually exclusive `--live` and `--snapshot` selectors.
+
+The equivalent Python methods use `source="live"` or
+`source="snapshot", snapshot_id="..."`. Omitting a source preserves the
+selected-view default. Every result identifies the resolved source and
+readonly state. Explicit reads never select, clear, restore, or delete a
+snapshot.
+
 ## Restore behavior
 
 Restoring a snapshot replaces the live conversational and provider-native

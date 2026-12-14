@@ -68,6 +68,7 @@ def authorization(
         + urlencode(
             {
                 "response_type": "code",
+                "prompt": "consent",
                 "client_id": client_id,
                 "scope": scope,
                 "redirect_uri": redirect_uri,

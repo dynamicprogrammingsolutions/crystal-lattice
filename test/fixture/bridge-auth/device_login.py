@@ -23,7 +23,7 @@ def check_device_login(fixture, page, owner, other):
         )
         response.raise_for_status()
 
-    def login(account=None, decision=None):
+    def login(account=None, cancel=False):
         master, slave = pty.openpty()
         process = subprocess.Popen(
             [
@@ -83,24 +83,34 @@ def check_device_login(fixture, page, owner, other):
                 )
             code = page.locator("ak-stage-prompt input[name=code]")
             finished = page.locator("ak-flow-provider-oauth2-code-finish")
-            code.or_(finished).first.wait_for()
+            code.or_(page.locator("ak-stage-consent")).or_(finished).first.wait_for()
             if code.is_visible():
                 assert code.input_value(), (
                     "Complete verification link must preserve its device code"
                 )
                 page.locator("ak-stage-prompt button[type=submit]:visible").click()
+            authentik_browser().consent_name(page)
+            # The normal CLI must still be waiting for the browser's approval.
+            read()
+            assert process.poll() is None
+            current = (
+                fixture.credential()
+                if os.path.exists(fixture.state["credential"])
+                else None
+            )
+            assert (current or {}).get("identity") == (previous or {}).get("identity")
+            if cancel:
+                process.terminate()
+                process.wait(timeout=10)
+                page.goto("about:blank")
+                return
+            authentik_browser().approve_consent(page)
             finished.wait_for()
-            confirmed = False
             while time.monotonic() < deadline:
                 read()
-                if "Continue with the account shown above?" in output and not confirmed:
-                    assert decision is not None
-                    assert fixture.credential().get("identity") == (previous or {}).get("identity")
-                    os.write(master, b"yes\n" if decision else b"no\n")
-                    confirmed = True
                 if process.poll() is not None:
                     assert process.returncode == 0, "CLI login failed"
-                    assert confirmed == (decision is not None)
+                    assert "Continue with the account shown above?" not in output
                     return
             raise RuntimeError("CLI did not finish its foreground login")
         except BaseException:
@@ -127,15 +137,15 @@ def check_device_login(fixture, page, owner, other):
     page.wait_for_url(fixture.state["authUrl"] + "/if/user/**")
     page.wait_for_load_state("networkidle")
     original = fixture.credential()
-    login(decision=False)
-    print("CLI canceled different-account recovery.")
+    login(cancel=True)
+    print("CLI cancellation before browser approval preserved the previous account.")
     assert fixture.credential().get("identity") == original.get("identity")
-    login(decision=True)
+    login()
     assert fixture.credential()["identity"]["name"] == "Bob"
     fixture.assert_registered()
     logout()
     login(owner)
     fixture.assert_registered()
     print(
-        "Real CLI device login challenged explicit logout and confirmed different-account recovery in the terminal."
+        "Real CLI device login required confirmation in Authentik for fresh login and SSO, including another account."
     )

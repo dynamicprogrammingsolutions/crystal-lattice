@@ -463,6 +463,22 @@ def test_standalone_help_never_exposes_sensitive_form_flags(
     assert "--password" not in output
 
 
+@pytest.mark.parametrize("field", ["session", "format"])
+def test_session_cli_rejects_reserved_dialog_flags(field: str) -> None:
+    command = {
+        "ui_type": "cli_command",
+        "scope": "session",
+        "id": "example",
+        "plugin": "example",
+        "action_id": "example",
+        "path": ["example"],
+        "structured_output": True,
+        "dialog": {"kind": "form", "inputs": [{"name": field, "type": "string"}]},
+    }
+    with pytest.raises(CommandCatalogError, match=f"reserved option --{field}"):
+        build_command_catalog([command], ui_type="cli_command")
+
+
 def test_command_catalog_separates_frontends_and_reports_collisions() -> None:
     elements = [
         {

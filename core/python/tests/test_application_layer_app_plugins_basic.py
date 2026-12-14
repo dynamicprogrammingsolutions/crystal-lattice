@@ -7,12 +7,13 @@ ApplicationPlugin implementations wired into
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Dict, List
 
 import pytest
 
-from agent_app.application_future import AgentApplication
+from agent_app.application_future import AgentApplication, ReadonlySessionViewError
 from agent_app.app_plugins import ApplicationPluginWrapper
 from agent_app.command_ui import CommandCatalogError
 from agent_core import AgentCore
@@ -38,7 +39,7 @@ def _make_config_with_app_plugin(tmp_path: Path) -> Path:
         },
     }
     path = tmp_path / "config_app_plugins.json"
-    path.write_text(__import__("json").dumps(cfg), encoding="utf-8")
+    path.write_text(json.dumps(cfg), encoding="utf-8")
     return path
 
 
@@ -441,3 +442,37 @@ def test_execute_application_action_validation_errors(tmp_path: Path) -> None:
         _ = app.execute_application_action(
             "dummy_app_plugin", "do_dummy", {"value": 123}
         )
+
+
+def test_extension_command_scope_collisions_and_unsaved_mutation_guard(tmp_path: Path) -> None:
+    path = _make_config_with_app_plugin(tmp_path)
+    config = json.loads(path.read_text())
+    config["plugins"].append(
+        "tests.dummy_provider_extension_session_action.DummySessionActionExtension"
+    )
+    config["agents"]["default"]["marker_command"] = "append-marker"
+    config["agents"]["collision"] = {"provider": "dummy", "marker_command": "dummy-command"}
+    path.write_text(json.dumps(config))
+    app = AgentApplication(str(path), str(tmp_path / "sessions"))
+    try:
+        core, base, session = app.create_session_ephemeral("default")
+        for kind in ("cli_command", "slash_command"):
+            catalog = app.get_session_command_ui_elements_for_session(core, base, session, kind)
+            marker = next(item for item in catalog if item["path"] == ["append-marker"])
+            assert marker["action_owner"] == "provider_extension"
+            assert marker["plugin"] == "dummy_session_action"
+        with pytest.raises(ReadonlySessionViewError):
+            app.execute_readonly_session_action(
+                core,
+                base,
+                session,
+                "dummy_session_action",
+                "append_native_marker",
+                {"marker": "test"},
+            )
+        assert app.load_session_record(session.session_id) is None
+        other = app.create_session_ephemeral("collision")
+        with pytest.raises(CommandCatalogError, match="dummy-command"):
+            app.get_session_command_ui_elements_for_session(*other, "cli_command")
+    finally:
+        app.close()

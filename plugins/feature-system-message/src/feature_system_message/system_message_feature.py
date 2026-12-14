@@ -94,11 +94,20 @@ helpers such as ``cwd`` or ``is_git_repo()`` entirely in configuration.
 from __future__ import annotations
 
 import os
-import runpy
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
+from agent_core.config_scripts import (
+    compile_expression,
+    evaluate_expression,
+    load_script,
+    public_exports,
+)
 from agent_core.types import FeaturePlugin
+from agent_core.request_inspection import (
+    compiled_request_instructions,
+    effective_run_context,
+)
 
 
 class SystemMessageFeature(FeaturePlugin):
@@ -113,6 +122,8 @@ class SystemMessageFeature(FeaturePlugin):
 
     name: str = "system_message"
     version: str = "0.5.0"
+    # Compile after ordinary request shaping, including request-options (200).
+    priority: int = 1000
     _COMPILED_CONTENT_KEY = "compiled_content"
     _COMPILED_LOGGED_KEY = "system_message_compiled_logged"
 
@@ -147,6 +158,13 @@ class SystemMessageFeature(FeaturePlugin):
         """
 
         return {
+            "system_message_append": {
+                "type": "string",
+                "description": (
+                    "Literal instructions appended to the compiled base for this "
+                    "request. Request overrides do not retain this on follow-ups."
+                ),
+            },
             "system_message_enabled": {
                 "type": "boolean",
                 "default": True,
@@ -238,9 +256,17 @@ class SystemMessageFeature(FeaturePlugin):
     def get_ui_elements(
         self,
         config: Optional[Dict[str, Any]] = None,
-        tags: Optional[List[str]] = None,
+        context: Dict[str, Any] | List[str] | None = None,
         models: Optional[List[Dict[str, Any]]] = None,
+        *,
+        tags: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
+        # Direct callers historically passed (config, tags, models).
+        if isinstance(context, list):
+            tags = context
+        elif isinstance(context, dict):
+            tags = context.get("tags", tags)
+            models = context.get("models", models)
         elements: List[Dict[str, Any]] = [
             {
                 "ui_type": "session_action",
@@ -364,6 +390,7 @@ class SystemMessageFeature(FeaturePlugin):
             return {"kind": "text", "value": raw}
 
         if isinstance(raw, dict):
+            spec: Dict[str, Any]
             condition = SystemMessageFeature._normalize_condition(raw.get("condition"))
             variable_runtime = raw.get("runtime_code")
             runtime_code = (
@@ -443,6 +470,7 @@ class SystemMessageFeature(FeaturePlugin):
             "template": template,
             "runtime_code": runtime_code,
             "variables": variables,
+            "append": config.get("system_message_append", ""),
         }
 
     @staticmethod
@@ -502,27 +530,12 @@ class SystemMessageFeature(FeaturePlugin):
         return "\n\n".join(contents)
 
     @staticmethod
-    def _export_runtime_context(namespace: Dict[str, Any]) -> Dict[str, Any]:
-        """Return exported names from a runtime namespace.
-
-        All non-underscore globals are exported. This keeps the contract simple
-        and lets config authors decide which imports, helpers, or constants are
-        part of the runtime context.
-        """
-
-        exported: Dict[str, Any] = {}
-        for name, value in namespace.items():
-            if name == "__builtins__" or name.startswith("_"):
-                continue
-            exported[name] = value
-        return exported
-
-    @staticmethod
     def _build_base_runtime_context(
         config: Dict[str, Any] | None = None,
         tags: List[str] | None = None,
         models: List[Dict[str, Any]] | None = None,
         previous_metadata: Dict[str, Any] | None = None,
+        run_context: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
         """Build the base runtime namespace exposed to helper code."""
 
@@ -531,6 +544,7 @@ class SystemMessageFeature(FeaturePlugin):
             "TAGS": list(tags or []),
             "MODELS": list(models or []),
             "PREVIOUS_METADATA": dict(previous_metadata or {}),
+            "RUN_CONTEXT": run_context or {},
         }
 
     @classmethod
@@ -545,14 +559,14 @@ class SystemMessageFeature(FeaturePlugin):
             return dict(base_context or {})
 
         try:
-            namespace = runpy.run_path(
-                os.path.expanduser(path),
-                init_globals=cls._build_exec_globals(base_context),
+            namespace = load_script(
+                path,
+                cls._build_exec_globals(base_context),
             )
         except Exception:
             return dict(base_context or {})
 
-        return cls._export_runtime_context(namespace)
+        return public_exports(namespace)
 
     @classmethod
     def _merge_runtime_contexts(
@@ -609,9 +623,9 @@ class SystemMessageFeature(FeaturePlugin):
         """Execute a Python file and return its raw extracted result."""
 
         try:
-            namespace = runpy.run_path(
-                os.path.expanduser(path),
-                init_globals=dict(runtime_context or {}),
+            namespace = load_script(
+                path,
+                dict(runtime_context or {}),
             )
         except Exception:
             return None
@@ -646,9 +660,9 @@ class SystemMessageFeature(FeaturePlugin):
             Tuple of (string value, metadata updates dict)
         """
         try:
-            namespace = runpy.run_path(
-                os.path.expanduser(path),
-                init_globals=cls._build_exec_globals(runtime_context),
+            namespace = load_script(
+                path,
+                cls._build_exec_globals(runtime_context),
             )
         except Exception:
             return "", {}
@@ -672,7 +686,7 @@ class SystemMessageFeature(FeaturePlugin):
             return None
 
         try:
-            compiled = compile(source, "<system_message:inline_code>", "eval")
+            compiled = compile_expression(source, "<system_message:inline_code>")
         except SyntaxError:
             try:
                 namespace = {
@@ -686,7 +700,7 @@ class SystemMessageFeature(FeaturePlugin):
 
         try:
             namespace = cls._build_exec_globals(runtime_context)
-            return eval(compiled, namespace)
+            return evaluate_expression(compiled, namespace)
         except Exception:
             return None
 
@@ -885,35 +899,28 @@ class SystemMessageFeature(FeaturePlugin):
         native_messages: List[Dict[str, Any]],
         state: Dict[str, Any],
     ) -> str:
-        request = state.get("request") if isinstance(state, dict) else None
-        if isinstance(request, dict):
-            instructions = request.get("instructions")
-            if isinstance(instructions, str) and instructions:
-                return instructions
-
-            request_text = cls._last_system_or_developer_text(request.get("messages"))
-            if request_text:
-                return request_text
-
-        return cls._last_system_or_developer_text(native_messages)
+        return compiled_request_instructions(native_messages, state)
 
     # ---- Lifecycle ----
     def init(self, config: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
         """Initialize plugin from flat config and shared state.
 
-        The flat config is also merged into ``state['config']`` so other
-        plugins see the same view. A per-request snapshot relevant to
-        this feature is stored on the instance for use by
-        :meth:`to_native_messages`.
+        Preserve normalized shared values while supplying any missing flat
+        configuration fields. Keep a request-local snapshot for compilation.
         """
 
         self._config = self._extract_plugin_config(config)
-        self._effective_config = dict(config)
-        return {**state, "config": {**state.get("config", {}), **config}}
+        self._effective_config = {**config, **(state.get("config") or {})}
+        return {**state, "config": self._effective_config}
 
     # ---- Stateless transforms (native side) ----
     def to_native_messages(
-        self, messages: List[Dict[str, Any]], native_messages: List[Dict[str, Any]]
+        self,
+        messages: List[Dict[str, Any]],
+        native_messages: List[Dict[str, Any]],
+        state: Dict[str, Any] | None = None,
+        *,
+        context: Dict[str, Any] | None = None,
     ) -> List[Dict[str, Any]]:
         """Leave provider-native messages unchanged.
 
@@ -925,7 +932,12 @@ class SystemMessageFeature(FeaturePlugin):
         return native_messages
 
     def from_native_messages(
-        self, native_messages: List[Dict[str, Any]], messages: List[Dict[str, Any]]
+        self,
+        native_messages: List[Dict[str, Any]],
+        messages: List[Dict[str, Any]],
+        state: Dict[str, Any] | None = None,
+        *,
+        context: Dict[str, Any] | None = None,
     ) -> List[Dict[str, Any]]:
         # Do not alter core messages on the way back; the history should
         # remain as the application created it.
@@ -935,6 +947,7 @@ class SystemMessageFeature(FeaturePlugin):
         self,
         native_messages: List[Dict[str, Any]],
         state: Dict[str, Any],
+        *,
         context: Optional[Dict[str, Any]] = None,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """Insert permanent template system (when missing) and render per-request.
@@ -959,6 +972,8 @@ class SystemMessageFeature(FeaturePlugin):
 
         cfg = self._config
         if not cfg.get("enabled", True):
+            if cfg.get("append"):
+                raise ValueError("Instruction append requires system_message_enabled")
             return native_messages, state
 
         if not isinstance(native_messages, list):
@@ -1038,8 +1053,11 @@ class SystemMessageFeature(FeaturePlugin):
         runtime_context = self._load_runtime_context(
             cfg.get("runtime_code"),
             base_context=self._build_base_runtime_context(
-                config=self._effective_config,
+                config=state.get("config") or self._effective_config,
                 previous_metadata=previous_metadata,
+                run_context=effective_run_context(
+                    state.get("config") or self._effective_config, state, context
+                ),
             ),
         )
         variables, metadata_updates = self._resolve_variables(
@@ -1128,7 +1146,10 @@ class SystemMessageFeature(FeaturePlugin):
         else:
             base_template = cfg.get("template", "") or ""
 
-        if not base_template:
+        appended = cfg.get("append", "")
+        if not isinstance(appended, str):
+            raise ValueError("system_message_append must be a string")
+        if not base_template and not appended:
             return working_native, state
 
         rendered = self._render_template(base_template, variables)
@@ -1137,9 +1158,14 @@ class SystemMessageFeature(FeaturePlugin):
             existing_instructions = request.get("instructions")
             if isinstance(existing_instructions, str) and existing_instructions.strip():
                 rendered = f"{existing_instructions.rstrip()}\n\n{rendered}"
+            if appended:
+                rendered = f"{rendered}\n\n{appended}" if rendered else appended
             new_request = {**request, "instructions": rendered}
             new_state = {**state, "request": new_request}
             return working_native, new_state
+
+        if appended:
+            rendered = f"{rendered}\n\n{appended}" if rendered else appended
 
         inspection_only = bool(
             isinstance(context, dict)
@@ -1279,6 +1305,8 @@ class SystemMessageFeature(FeaturePlugin):
         final_messages: List[Dict[str, Any]],
         native_messages: List[Dict[str, Any]],
         state: Dict[str, Any],
+        *,
+        context: Dict[str, Any] | None = None,
     ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
         # System prompting only affects inputs; responses are unchanged.
         return final_messages, native_messages, state

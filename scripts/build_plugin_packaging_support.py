@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import copy
 import json
 import os
 import shutil
@@ -16,12 +15,10 @@ CORE_DIR = ROOT / "core" / "python"
 if str(CORE_DIR) not in sys.path:
     sys.path.insert(0, str(CORE_DIR))
 
-from agent_app.config import collect_unique_declared_plugin_specs
-from agent_app.config import build_config_resolution_env
-from agent_app.config import load_raw_config
-from agent_app.config import remove_declared_plugin_specs_by_exact_match
-from agent_app.config import resolve_config_mixins
-from agent_app.config import resolve_placeholders
+from agent_app.config import (  # noqa: E402
+    collect_unique_declared_plugin_specs,
+    load_config_documents,
+)
 
 
 EXCLUDED_DIR_NAMES = {
@@ -74,27 +71,17 @@ def analyze_packaging_plugins(
 ) -> PackagingPluginAnalysis:
     config_path = config_path.expanduser().resolve()
     plugins_root = plugins_root.expanduser().resolve()
-    resolution_env = build_config_resolution_env(
+    # Record static file references before expansion loses their source paths.
+    loaded_files: set[Path] = set()
+    _, analysis_config, config_errors, _ = load_config_documents(
         config_path,
+        excluded_plugins=cloud_disabled_plugin_specs or (),
+        loaded_files=loaded_files,
         env_overrides={
             "BUILTIN_PLUGINS": str(plugins_root),
-            "CLOUD_RUNTIME_BUILD_CONTEXT": str(
-                config_path.parent / "__cloud_runtime_build_context__"
-            ),
+            "CLOUD_RUNTIME_BUILD_CONTEXT": str(config_path.parent / "__cloud_runtime_build_context__"),
         },
     )
-    raw_config = load_raw_config(config_path)
-    analysis_raw_config = copy.deepcopy(raw_config)
-    if cloud_disabled_plugin_specs:
-        remove_declared_plugin_specs_by_exact_match(
-            analysis_raw_config,
-            cloud_disabled_plugin_specs,
-        )
-    resolved_config, placeholder_errors = resolve_placeholders(
-        analysis_raw_config, env=resolution_env
-    )
-    analysis_config, mixin_errors = resolve_config_mixins(resolved_config)
-    config_errors = placeholder_errors + mixin_errors
 
     selected_plugin_names = discover_selected_bundled_plugin_names_from_resolved_config(
         analysis_config,
@@ -108,6 +95,7 @@ def analyze_packaging_plugins(
             config_dir=config_path.parent,
         )
     )
+    builtin_resource_paths.update(path for path in loaded_files if path.is_relative_to(plugins_root))
     local_project_names = resolve_local_project_names(selected_plugin_names, plugins_root)
     return PackagingPluginAnalysis(
         resolved_config=analysis_config,

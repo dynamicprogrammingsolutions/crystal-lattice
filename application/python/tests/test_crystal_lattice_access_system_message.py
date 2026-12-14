@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import runpy
+import shlex
 import sys
 from typing import Any
 
@@ -109,6 +110,7 @@ def _compiled_system_text(
     agent_id: str,
     *,
     include_access: bool,
+    model: str | None = None,
 ) -> str:
     _core, _base, session = app.create_session(agent_id)
     result = app.run_session_request_with_message(
@@ -118,6 +120,7 @@ def _compiled_system_text(
         overrides={
             "include_crystal_lattice_access": include_access,
             "include_tasks": False,
+            **({"model": model} if model is not None else {}),
         },
         stream=False,
     )
@@ -146,6 +149,9 @@ def _load_helper(
         "CRYSTAL_LATTICE_PYTHON_API_MODULE",
         "CRYSTAL_LATTICE_DOCS",
         "CRYSTAL_LATTICE_DOCS_URL",
+        "CRYSTAL_LATTICE_APPLICATION_SOURCE",
+        "CRYSTAL_LATTICE_CORE_SOURCE",
+        "CRYSTAL_LATTICE_SOURCE_URL",
     ):
         monkeypatch.delenv(name, raising=False)
     for name, value in access_env.items():
@@ -227,6 +233,81 @@ def test_access_helper_reports_full_cli_only_and_unavailable_modes(
     assert unavailable_element["default"] is False
     assert unavailable_element["label"].endswith("(unavailable)")
     assert "CRYSTAL_LATTICE_CLI_COMMAND" in unavailable_element["description"]
+
+
+def test_optional_source_unavailability_keeps_access_available(
+    tmp_path: Path, monkeypatch
+) -> None:
+    config = tmp_path / "config.json"
+    config.write_text("{}")
+    values = _access_env(config, tmp_path / "sessions")
+    values["CRYSTAL_LATTICE_APPLICATION_SOURCE"] = ""
+    values["CRYSTAL_LATTICE_CORE_SOURCE"] = ""
+    namespace = _load_helper(monkeypatch, values, requested=True)
+    assert namespace["include_crystal_lattice_access"]() is True
+    assert namespace["get_ui_elements"]()[0]["disabled"] is False
+
+
+@pytest.mark.parametrize(
+    "helper",
+    [
+        ACCESS_HELPER,
+        DEFAULT_CONFIG.parent.parent
+        / "system_messages/helpers/crystal_lattice_access.py",
+    ],
+)
+def test_current_default_arguments_preserve_settings_and_shell_quoting(
+    helper: Path,
+) -> None:
+    context = {
+        "agent_id": "agent's name",
+        "model": "request-model",
+        "reasoning_settings": {"reasoning_effort": "high", "enable_reasoning": True},
+    }
+    namespace = runpy.run_path(
+        str(helper), init_globals={"CONFIG": {}, "RUN_CONTEXT": context}
+    )
+    arguments = shlex.split(namespace["current_run_arguments"](windows=False))
+    assert arguments[:2] == ["--agent", context["agent_id"]]
+    assert arguments[2::2] == ["--set", "--set", "--set"]
+    settings = {}
+    for assignment in arguments[3::2]:
+        name, value = assignment.split("=", 1)
+        settings[name] = json.loads(value)
+    assert settings == {
+        "model": "request-model",
+        "reasoning_effort": "high",
+        "enable_reasoning": True,
+    }
+    assert namespace["current_run_arguments"](windows=True).startswith(
+        "'--agent' 'agent''s name'"
+    )
+
+
+def test_compiled_access_context_uses_current_request_selection(tmp_path: Path) -> None:
+    sessions = tmp_path / "sessions"
+    config, environment = _write_echo_config(
+        tmp_path / "config.json", sessions, full=True
+    )
+    store = InMemoryApplicationNotificationStore()
+    app = AgentApplication(
+        config,
+        sessions,
+        env_overrides=environment,
+        application_notification_store=store,
+    )
+    try:
+        compiled = _compiled_system_text(
+            app, "codex-openai", include_access=True, model="request-selected-model"
+        )
+        assert "Current agent ID: `codex-openai`" in compiled
+        assert "Current effective model: `request-selected-model`" in compiled
+        assert 'model="request-selected-model"' in compiled
+        assert "overrides={'model': 'request-selected-model'" in compiled
+        assert "{{CRYSTAL_LATTICE_CURRENT" not in compiled
+    finally:
+        app.close()
+        store.close()
 
 
 @pytest.mark.parametrize(
@@ -320,17 +401,32 @@ def test_access_message_is_owned_by_one_config_mixin_not_helper_code() -> None:
         assert text.endswith("{{CRYSTAL_LATTICE_DELEGATION_GUIDANCE}}")
     delegation_text = variables["CRYSTAL_LATTICE_DELEGATION_GUIDANCE"]["text"]
     assert delegation_text.startswith("# Delegating work through Crystal Lattice")
-    assert "These instructions are for you, the parent agent." in delegation_text
-    assert "construct a self-contained child user prompt" in delegation_text
+    assert "These instructions are for you, the parent agent." not in delegation_text
+    assert "Write a self-contained user message" in delegation_text
     assert '--prompt-file "<path>"' in delegation_text
     assert "--stdin" in delegation_text
-    assert "Discover capabilities from the active config" in delegation_text
-    assert "${env:BUILTIN_PLUGINS}" in delegation_text
+    assert "It does not receive this conversation." in delegation_text
+    assert "--progress-format jsonl" in delegation_text
+    assert "--live" in delegation_text
+    assert "Start with bounded `history`" in delegation_text
     assert (
-        "selected Crystal Lattice agent's own configured system/developer message"
-        in delegation_text
+        "selected agent's configured system/developer instructions" in delegation_text
     )
-    assert "Do not copy your system message" in delegation_text
+    assert "Do not copy your system message" not in delegation_text
+    assert "--instructions-append-file" in delegation_text
+    for name in ("CRYSTAL_LATTICE_ACCESS", "CRYSTAL_LATTICE_CLI_ACCESS"):
+        text = variables[name]["text"]
+        assert "when the user requests Crystal Lattice" in text
+        assert "locate and read the relevant documentation section" in text
+        assert "${env:BUILTIN_PLUGINS}" in text
+        assert "headless-agent-runs.md" in text
+        assert "session-data-query.md" in text
+        assert "CRYSTAL_LATTICE_APPLICATION_SOURCE_VALUE" in text
+        assert "CRYSTAL_LATTICE_CORE_SOURCE_VALUE" in text
+        assert "CRYSTAL_LATTICE_CURRENT_AGENT" in text
+        assert "CRYSTAL_LATTICE_CURRENT_MODEL" in text
+        assert "run {{CRYSTAL_LATTICE_CURRENT_RUN_ARGUMENTS}}" in text
+        assert "configured defaults and available fields" in text
     assert "code" not in variables["CRYSTAL_LATTICE_ACCESS"]
     assert "code" not in variables["CRYSTAL_LATTICE_CLI_ACCESS"]
     assert "code" not in variables["CRYSTAL_LATTICE_DELEGATION_GUIDANCE"]

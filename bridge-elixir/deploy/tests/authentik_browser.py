@@ -73,6 +73,24 @@ def sign_in(page, username, password):
     password_stage.locator("button[type=submit]:visible").click()
 
 
+def consent_name(page):
+    """Require the real account confirmation, never an already-issued callback."""
+    stage = page.locator("ak-stage-consent")
+    stage.wait_for(state="visible")
+    heading = stage.locator('[data-test-id="stage-heading"]')
+    heading.wait_for(state="visible")
+    match = re.fullmatch(r"Sign in as (.+)\?", heading.inner_text().strip())
+    if not match:
+        raise RuntimeError("The provider did not identify the account being confirmed")
+    return match[1]
+
+
+def approve_consent(page):
+    name = consent_name(page)
+    page.locator('ak-stage-consent button[name="continue"]').click()
+    return name
+
+
 def admin_login(base, password):
     with page_session(base, "administrator login") as page:
         page.goto(base + "/if/flow/default-authentication-flow/?next=/if/admin/")
@@ -148,6 +166,7 @@ def grant(base, client, username, password, *, denied=False):
                     )
                 ).first.wait_for()
                 return None
+            approve_consent(page)
             page.wait_for_url(redirect + "?**")
             query = parse_qs(urlsplit(page.url).query)
             if query.get("state") != [state] or len(query.get("code", [])) != 1:
@@ -185,7 +204,7 @@ def approve_device(base, verification, code, username, password):
             sign_in(page, username, password)
         code_input = page.locator("ak-stage-prompt input[name=code]")
         finished = page.locator("ak-flow-provider-oauth2-code-finish")
-        code_input.or_(finished).first.wait_for()
+        code_input.or_(page.locator("ak-stage-consent")).or_(finished).first.wait_for()
         if code_input.is_visible():
             if code:
                 code_input.fill(code)
@@ -194,6 +213,7 @@ def approve_device(base, verification, code, username, password):
                     "The provider requested a code but did not prefill it"
                 )
             page.locator("button[type=submit]:visible").click()
+        approve_consent(page)
         finished.wait_for()
 
 

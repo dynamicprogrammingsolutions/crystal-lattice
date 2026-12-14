@@ -29,8 +29,10 @@ Your first login and the first login after **Log out** or **Switch account** ask
 for your account again, even if Authentik is open in the browser. After ordinary
 credential expiry, the server first tries to refresh the saved login. If another
 browser sign-in is needed, it can reuse the same account's browser session.
-If the browser returns a different account, **Continue as …?** asks before
-changing the server account. Cancel keeps the previous account context.
+Every interactive login stops in Authentik at **Sign in as <account name>?**,
+even when signing in again as the same user. Select **Continue** to authorize
+the login. Closing or canceling the browser before approval leaves the previous
+server account context in place. Routine background refresh does not open this page.
 
 The saved login remains usable across access-token expiry while the identity
 provider permits refresh. Both the token provider and **Bridge login status**

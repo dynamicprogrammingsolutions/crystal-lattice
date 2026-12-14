@@ -103,16 +103,22 @@ physical device UX retain their separate manual checkpoints.
 The shared bridge-auth fixture's `check-login-policy` uses two regular invited
 users and a persistent Chromium context. It completes real PKCE callbacks,
 revokes actual refresh grants, and checks server registration/proxying. It covers
-repeated explicit logout, silent recovery, different-subject confirmation with
-both decisions, and recovery after browser cookies are cleared. Its CLI consumer
-uses a PTY and the normal device-verification and foreground continuation flow.
+repeated explicit logout, SSO recovery without credentials, three successive
+same-account confirmations, changed-account confirmation, cancellation before
+approval, and recovery after browser cookies are cleared. Its CLI consumer
+uses a PTY and the normal device-verification flow, approving consent in the
+browser. No terminal account-change continuation is involved.
 Identity must remain unchanged before confirmation; normal refresh-token
 rotation may still occur while the test waits.
 
 Mobile tests persist token-free profile history in the same secure-store boundary
-as credentials and check generation guards around a delayed confirmation. The
+as credentials and check generation guards around browser completion. The
 packaged iOS account suite combines Detox entry/notification coverage with XCTest
-browser sign-in and recovery. A separate XCTest system-consent driver accepts the
+browser sign-in and recovery. XCTest verifies the selected bridge account from
+the saved card and from the Sessions menu while disconnected. Detox reuses that
+installation to verify independent pins, relaunch, session creation and the
+issuer reached from the card menu. The pairing suite checks that open and
+static-token bridges omit login. A separate XCTest system-consent driver accepts the
 real iOS authentication alert during Detox's handoff check. The app supplies no
 test-only credentials or login route. macOS XCTest uses the packaged production
 app and default browser and requires an unlocked Mac console.

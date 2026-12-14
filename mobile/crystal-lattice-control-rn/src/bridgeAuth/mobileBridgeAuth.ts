@@ -1,5 +1,4 @@
 import { bridgeBrowser, createBridgePkce } from "./bridgeBrowser";
-import { Alert } from "react-native";
 import * as Keychain from "react-native-keychain";
 import {
   discoverBridgeAuthentication,
@@ -38,7 +37,6 @@ interface MobileBridgeAuthOptions {
   browser?: typeof bridgeBrowser;
   pkce?: typeof createBridgePkce;
   store?: BridgeSecureCredentialStore;
-  confirmAccountChange?: (name: string, previousName: string) => Promise<boolean>;
 }
 
 function descriptorProfile(descriptor: BridgeAuthenticationDescriptor): BridgeLoginProfile {
@@ -133,7 +131,6 @@ export class MobileBridgeAuthManager {
   private readonly pkce: typeof createBridgePkce;
   private loginActive = false;
   private readonly histories = new Map<string, LoginHistory | null>();
-  private readonly confirmAccountChange: (name: string, previousName: string) => Promise<boolean>;
   private readonly store: BridgeSecureCredentialStore;
   private readonly descriptors = new Map<
     string,
@@ -149,12 +146,6 @@ export class MobileBridgeAuthManager {
     this.browser = options.browser ?? bridgeBrowser;
     this.pkce = options.pkce ?? createBridgePkce;
     this.store = options.store ?? new KeychainBridgeCredentialStore();
-    this.confirmAccountChange = options.confirmAccountChange ?? ((name, previous) => new Promise(resolve => {
-      Alert.alert(`Continue as ${name}?`, `You were signed in as ${previous}. Confirm to use the account returned by your browser.`, [
-        {text: "Cancel", style: "cancel", onPress: () => resolve(false)},
-        {text: `Continue as ${name}`, onPress: () => resolve(true)},
-      ], {cancelable: true, onDismiss: () => resolve(false)});
-    }));
   }
 
   private async history(profile: string): Promise<LoginHistory | null> {
@@ -173,7 +164,7 @@ export class MobileBridgeAuthManager {
 
   private async freshUrl(target: URL): Promise<string> {
     if (target.pathname !== "/application/o/authorize/") {
-      target.searchParams.set("prompt", "login");
+      target.searchParams.set("prompt", "login consent");
       return target.href;
     }
     const response = await this.fetchImpl(target.origin + "/api/v3/core/brands/current/");
@@ -306,7 +297,7 @@ export class MobileBridgeAuthManager {
     // Build the provider entry point before presenting the native browser.
     for (const [key, value] of Object.entries({
       client_id: authentication.client_id, scope: authentication.scopes.join(" "),
-      response_type: "code", state, code_challenge: challenge, code_challenge_method: "S256",
+      response_type: "code", prompt: "consent", state, code_challenge: challenge, code_challenge_method: "S256",
       redirect_uri: "crystal-lattice://bridge-auth/callback",
     })) authorizationUrl.searchParams.set(key, value);
     const entry = previous ? authorizationUrl.href : await this.freshUrl(authorizationUrl);
@@ -369,11 +360,6 @@ export class MobileBridgeAuthManager {
             .find(value => typeof value === "string" && value.length > 0);
         }
       } catch {}
-    }
-    if (previous?.subject && credential.subject !== previous.subject) {
-      if (!credential.subject) throw new Error("bridge_auth_identity_required");
-      const accepted = await this.confirmAccountChange(credential.name ?? credential.subject, previous.name ?? previous.subject);
-      if (!accepted) throw new Error("bridge_auth_login_canceled");
     }
     if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
     await this.mutate(profile, async () => {

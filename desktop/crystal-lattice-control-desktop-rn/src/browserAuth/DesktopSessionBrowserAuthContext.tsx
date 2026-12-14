@@ -33,6 +33,13 @@ import {
   DesktopWindowManager,
 } from '../windows/desktopWindowManager';
 
+let statusWindowSequence = 0;
+
+function nextStatusWindowKey(): string {
+  statusWindowSequence += 1;
+  return statusWindowSequence === 1 ? 'browserAuthStatus' : `browserAuthStatus:${statusWindowSequence}`;
+}
+
 interface DesktopSessionBrowserAuthContextValue {
   available: boolean;
   unavailableReason: string | null;
@@ -108,6 +115,9 @@ export function DesktopSessionBrowserAuthProvider({
     [adapter],
   );
   const snapshot = useSubscribableSnapshot(controller);
+  useEffect(() => {
+    if (snapshot.status === 'failed') console.warn('[BrowserAuth] Login failed:', snapshot.errorCode);
+  }, [snapshot.status, snapshot.errorCode]);
   const availability = controller.getAvailability();
   const flowConnectionStateRef = useRef<{
     connectionId: string;
@@ -179,9 +189,15 @@ export function DesktopSessionBrowserAuthProvider({
   useEffect(() => () => controller.close(), [controller]);
 
   const statusWindowDismissedRef = useRef(false);
+  const statusWindowKeyRef = useRef<string | null>(null);
   const start = useCallback(
     async (options: StartSessionBrowserAuthOptions) => {
       statusWindowDismissedRef.current = false;
+      // Closing and restarting can be batched without an idle render. Retire
+      // the old native identity here so its late close event stays harmless.
+      const previousWindowKey = statusWindowKeyRef.current;
+      statusWindowKeyRef.current = null;
+      if (previousWindowKey) DesktopWindowManager?.closeReactWindow({ windowKey: previousWindowKey });
       await controller.start(options);
     },
     [controller],
@@ -205,16 +221,15 @@ export function DesktopSessionBrowserAuthProvider({
     await controller.cancel();
   }, [controller]);
   const dismiss = useCallback(() => controller.dismiss(), [controller]);
-  const statusWindowOpenRef = useRef(false);
 
   useEffect(() => {
     const subscription = desktopWindowEvents?.addListener(
       'reactWindowCancelled',
       payload => {
-        if (payload?.windowKey !== 'browserAuthStatus') {
+        if (!statusWindowKeyRef.current || payload?.windowKey !== statusWindowKeyRef.current) {
           return;
         }
-        statusWindowOpenRef.current = false;
+        statusWindowKeyRef.current = null;
         if (!getActiveBrowserAuthStatusWindow()) {
           return;
         }
@@ -229,12 +244,9 @@ export function DesktopSessionBrowserAuthProvider({
     if (snapshot.status === 'idle') {
       statusWindowDismissedRef.current = false;
       clearActiveBrowserAuthStatusWindow();
-      if (statusWindowOpenRef.current) {
-        statusWindowOpenRef.current = false;
-        DesktopWindowManager?.closeReactWindow({
-          windowKey: 'browserAuthStatus',
-        });
-      }
+      const windowKey = statusWindowKeyRef.current;
+      statusWindowKeyRef.current = null;
+      if (windowKey) DesktopWindowManager?.closeReactWindow({ windowKey });
       return;
     }
 
@@ -243,17 +255,20 @@ export function DesktopSessionBrowserAuthProvider({
       return;
     }
 
+    const shouldOpen = statusWindowKeyRef.current === null;
+    const windowKey = statusWindowKeyRef.current ?? nextStatusWindowKey();
+    statusWindowKeyRef.current = windowKey;
     setActiveBrowserAuthStatusWindow({
+      windowKey,
       snapshot,
       handlers: {
         onCancel: cancel,
         onDismiss: dismiss,
       },
     });
-    if (!statusWindowOpenRef.current) {
-      statusWindowOpenRef.current = true;
+    if (shouldOpen) {
       DesktopWindowManager?.openReactWindow({
-        windowKey: 'browserAuthStatus',
+        windowKey,
         moduleName: 'BrowserAuthStatusWindow',
         title: snapshot.label ?? 'Browser login',
         width: 460,
@@ -265,12 +280,9 @@ export function DesktopSessionBrowserAuthProvider({
   useEffect(
     () => () => {
       clearActiveBrowserAuthStatusWindow();
-      if (statusWindowOpenRef.current) {
-        statusWindowOpenRef.current = false;
-        DesktopWindowManager?.closeReactWindow({
-          windowKey: 'browserAuthStatus',
-        });
-      }
+      const windowKey = statusWindowKeyRef.current;
+      statusWindowKeyRef.current = null;
+      if (windowKey) DesktopWindowManager?.closeReactWindow({ windowKey });
     },
     [],
   );

@@ -42,8 +42,59 @@ def test_shipped_profiles_recompute_without_losing_provider_rules() -> None:
         if model == "claude-sonnet-4-5-20250929":
             assert effective["anthropic_reasoning_budget_tokens"] == 1024
             assert "interleaved-thinking-2025-05-14" in effective["beta_headers"]
-        assert bool(effective["bash_cmd_guidance"]) == (model != "claude-opus-5-5")
-    explicit = resolve_request_config(
-        base, {"model": "claude-opus-5-5", "bash_cmd_guidance": "EXPLICIT"}
-    )
-    assert explicit["bash_cmd_guidance"] == "EXPLICIT"
+        description = effective["tool_schema_defaults"]["Bash"]["description"]
+        assert ("IMPORTANT: Avoid" in description) == (model != "claude-opus-5-5")
+        assert "{{" not in description and "# Git" in description
+        assert "bash_cmd_guidance" not in effective
+
+
+def test_model_and_independent_overrides_match_runtime_and_saved_templates() -> None:
+    from claude_tools import ClaudeBashTool
+    from itertools import product
+
+    path = ROOT / "application/python/agent_terminal_app/default_config/config.json"
+    resolved, errors, _ = load_resolved_config(path, env={})
+    assert not [error for error in errors if error.get("severity") != "warning"]
+    base = build_agent_config(resolved, "claude-anthropic")
+    legacy = "{{INTRODUCTION}}\n{{TOOL_USAGE_PERMISSIVE_CD}}\n{{CONTEXT_MANAGEMENT}}"
+    for model, persist, cd in product(
+        (
+            "claude-sonnet-5-5",
+            "anthropic/claude-opus-5.5",
+            "claude-haiku-5-5",
+            "control",
+        ),
+        (True, False, None),
+        (True, False),
+    ):
+        effective = resolve_request_config(
+            base,
+            {
+                "model": model,
+                "bash_cwd_persistence": persist,
+                "bash_permissive_cd_guidance": cd,
+                "shell_timeout_ms": 900,
+                "shell_max_timeout_ms": 700,
+                "max_output_chars": 42,
+            },
+        )
+        tool = ClaudeBashTool().init(effective)
+        assert tool["timeout_ms"] == 700
+        assert tool["cwd_persistence"] == (persist is not False)
+        policy = effective["tool_schema_defaults"]
+        bash = policy["Bash"]["description"]
+        assert "default 700, max 700" in bash and "42 characters" in bash
+        assert all("{{" not in entry["description"] for entry in policy.values())
+        feature = SystemMessageFeature()
+        state = feature.init(effective, {})
+        _, state = feature.initialize_request(
+            [{"role": "system", "content": legacy}],
+            state,
+            context={"system_message_inspection": True},
+        )
+        text = state["request"]["messages"][0]["content"]
+        for actual in (text, bash):
+            assert ("does not persist" in actual) == (persist is False)
+            assert ("use cd when" in actual) == cd
+            assert ("IMPORTANT: Avoid" in actual) == ("opus" not in model)
+            assert "{{" not in actual

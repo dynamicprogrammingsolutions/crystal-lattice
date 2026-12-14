@@ -3,7 +3,7 @@
 import base64
 import json
 from typing import Any, Callable
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
 def identity(credential: dict[str, Any] | None) -> dict[str, str] | None:
@@ -33,7 +33,12 @@ def fresh_url(url: str, authorization_endpoint: str, read: Callable) -> str:
     """Use Authentik's configured user-switch flow; other issuers use OIDC prompt."""
     endpoint = urlsplit(authorization_endpoint)
     if endpoint.path != "/application/o/authorize/":
-        return url + ("&" if "?" in url else "?") + "prompt=login"
+        target = urlsplit(url)
+        query = [
+            (key, value) for key, value in parse_qsl(target.query) if key != "prompt"
+        ]
+        query.append(("prompt", "login consent"))
+        return urlunsplit(target._replace(query=urlencode(query)))
     origin = f"{endpoint.scheme}://{endpoint.netloc}"
     brand = read("GET", origin + "/api/v3/core/brands/current/")
     slug = brand.get("flow_user_switch")

@@ -78,7 +78,15 @@ test("mobile account UI and real browser login through Detox and XCTest", async 
       await run("xcodebuild", [
         ...xcode, "test-without-building", "-only-testing:CrystalLatticeAccountUITests/AccountLoginUITests",
       ]);
-      expect((await backend.listSessions()).length).toBeGreaterThan(existing);
+      const afterBrowser = (await backend.listSessions()).length;
+      expect(afterBrowser).toBeGreaterThan(existing);
+      if (framework === "both") {
+        env.ACCOUNT_SAVED_CONNECTION = "1";
+        await run(path.resolve("node_modules/.bin/detox"), [
+          "test", "-c", "ios.sim.release", "e2e/accountProfiles.e2e.test.ts", "--reuse", "--cleanup",
+        ]);
+        expect((await backend.listSessions()).length).toBe(afterBrowser + 1);
+      }
     }
     await fixture.verifyProxy();
   } finally {

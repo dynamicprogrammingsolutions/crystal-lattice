@@ -20,6 +20,21 @@ logo, title and theme variants. It creates **Crystal Lattice sign-in** and
 selects it as the default Brand's **User switch flow**. The Compose profile
 mounts the maintained branding assets into Authentik's public media directory.
 
+The core bridge blueprint also creates **Confirm Crystal Lattice sign-in**, an
+authorization flow with a Consent stage set to **Always require consent**. The
+Crystal Bridge OAuth provider uses that flow for browser and device login.
+The page displays **Sign in as <account name>?** and waits for **Continue** on
+every interactive login, including repeated login as the same user. A live
+browser session can skip passwords during recovery but still shows this page.
+Background token refresh remains automatic.
+
+When managing provider settings manually, open **Applications → Providers →
+Crystal Bridge**, edit **Authorization flow**, and select **Confirm Crystal
+Lattice sign-in**. In **Flows and Stages → Stages**, the
+`crystal-bridge-browser-consent` stage must use **Always require consent**.
+The default explicit-consent flow stores consent temporarily and therefore does
+not provide this per-login behavior.
+
 This flow asks for the account again after an explicit logout and lets the user
 choose another username. The ordinary OIDC authorization endpoint continues to
 support browser SSO during recovery. Crystal Lattice reads the public Brand's

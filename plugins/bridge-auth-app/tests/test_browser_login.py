@@ -139,17 +139,14 @@ def test_retired_browser_attempt_cannot_write_after_exchange(
 def test_first_sign_in_and_logout_require_fresh_authorization(login):
     action, state, _ = login
     _, query, _ = start(action)
-    assert query["prompt"] == ["login"]
+    assert set(query["prompt"][0].split()) == {"login", "consent"}
     action("logout")
     _, query, _ = start(action)
-    assert query["prompt"] == ["login"]
+    assert set(query["prompt"][0].split()) == {"login", "consent"}
 
 
-@pytest.mark.parametrize(
-    "decision", [True, False, "logout", "expired", "replaced", "dismissed"]
-)
-def test_recovery_holds_different_identity_until_confirmation(
-    login, monkeypatch, decision
+def test_provider_authorized_identity_change_has_no_second_app_prompt(
+    login, monkeypatch
 ):
     action, state, plugin = login
     issuer = "https://auth.example/application/o/bridge/"
@@ -188,51 +185,14 @@ def test_recovery_holds_different_identity_until_confirmation(
         },
     )
     login_id, query, callback = start(action)
-    assert "prompt" not in query
-    if decision == "dismissed":
-        from agent_app.notifications import NotificationTransitionError
-
-        class App:
-            def create_application_notification(self, record):
-                return {"id": "confirmation"}
-
-            def resolve_application_notification(self, notice):
-                raise NotificationTransitionError(
-                    "already dismissed", {"status": "dismissed"}
-                )
-
-        state["_attempt"]["app"] = App()
+    assert query["prompt"] == ["consent"]
     result = action("browser_login_callback", login_id=login_id, redirect_url=callback)
-    assert result["auth_status"]["state"] == "confirmation_required"
-    assert result["auth_status"]["confirmation_name"] == "Bob"
-    assert store.read() == previous
-    assert action("check_status", login_id=login_id)["display"]["variant"] == "warning"
-    assert "bob-token" not in json.dumps(result)
-    if decision == "dismissed":
-        assert (
-            action("cancel_login", login_id=login_id)["auth_status"]["state"]
-            == "canceled"
-        )
-        assert store.read() == previous
-        return
-    if decision == "logout":
-        action("logout")
-    elif decision == "expired":
-        state["_attempt"]["expires_at"] = _utcnow() - timedelta(seconds=1)
-    elif decision == "replaced":
-        start(action)
-    if isinstance(decision, bool):
-        result = action("confirm_login", login_id=login_id, accept=decision)
-        assert result["auth_status"]["state"] == (
-            "authenticated" if decision else "canceled"
-        )
-        assert store.read()["access_token"] == (
-            "bob-token" if decision else "previous-token"
-        )
-    else:
-        with pytest.raises(ValueError):
-            action("confirm_login", login_id=login_id, accept=True)
-        assert not store.read() or store.read()["access_token"] != "bob-token"
+    assert result["auth_status"]["state"] == "authenticated"
+    assert store.read()["identity"]["sub"] == "bob"
+    assert "confirmation_name" not in result["auth_status"]
+    assert not any(
+        a["id"].startswith("confirm_login") for a in plugin.get_actions(state)
+    )
 
 
 def test_grant_rejection_keeps_profile_history_and_logout_clears_it(login, monkeypatch):

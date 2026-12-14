@@ -7,9 +7,10 @@ run:
   application actions
 - a `prompt_toolkit` terminal client with slash commands and keyboard shortcuts
 - local Python and one-shot CLI APIs for configured agent tasks, follow-ups,
-  non-retained runs, request-scoped settings, bounded progress, compact
-  history, plugin-filtered session enumeration, and projected canonical
-  message ranges
+  non-retained runs, request-scoped settings, bounded observable activity,
+  compact results and history, plugin-filtered session enumeration, snapshot
+  inventory, explicit live/snapshot reads, and projected canonical message
+  ranges
 - both together, sharing the same session store and in-memory event stream
 - optional Bonjour/mDNS advertisement for LAN discovery
 - optional bridge registration for paired mobile access across networks

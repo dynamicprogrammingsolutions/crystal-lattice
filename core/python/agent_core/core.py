@@ -2324,6 +2324,65 @@ class AgentCore:
 
         return messages, native_messages, state, native_history_changed
 
+    def inspect_request(
+        self,
+        session: Session,
+        config: Dict[str, Any],
+        *,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Initialize a request and inspect instructions without calling inference.
+
+        Uses the ordinary provider/extension/feature pipeline. Plugin
+        initialization may perform its usual catalog or local-resource I/O.
+        No session is saved and no provider response is requested.
+        """
+        from .request_inspection import (
+            compiled_request_instructions,
+            effective_run_context,
+        )
+
+        provider, extensions, features, tools, tags = self._resolve_plugins_for_config(
+            config
+        )
+        features = sorted(features, key=lambda feat: getattr(feat, "priority", 100))
+        provider.set_active_extensions(extensions)
+        inspection_context = {**(context or {}), "system_message_inspection": True}
+        models = self._get_models_for_config(provider, config)
+        _messages, native, state, _changed = self._pre_request(
+            session,
+            config,
+            provider,
+            features,
+            tools,
+            tags=tags,
+            models=models,
+            context=inspection_context,
+        )
+        request_context = self._build_request_context(
+            config=state.get("config") or config,
+            provider=provider,
+            enabled_extensions=extensions,
+            enabled_features=features,
+            enabled_tools=tools,
+            tags=tags,
+            models=models,
+            available_tools=self.get_available_tools(config),
+            tools=self._get_prepared_tools_for_config(config),
+            session=session,
+            stream=False,
+            extra=inspection_context,
+        )
+        native, state = self._apply_prepare_request_hooks(
+            provider, features, native, state, context=request_context
+        )
+        return {
+            **effective_run_context(
+                config, state, {"session": session.to_dict()}
+            ),
+            "instructions": compiled_request_instructions(native, state),
+        }
+
     def _apply_prepare_request_hooks(
         self,
         provider: Any,
@@ -3171,19 +3230,14 @@ class AgentCore:
                     entry["order"] = default_order
 
                 if (
-                    plugin_name in extension_plugin_names
-                    and ui_type in {"session_action", "message_action"}
+                    ui_type in {"session_action", "message_action", "cli_command", "slash_command"}
                     and isinstance(entry.get("action_id"), str)
                     and "action_owner" not in entry
                 ):
-                    entry["action_owner"] = "provider_extension"
-                elif (
-                    plugin_name in feature_plugin_names
-                    and ui_type in {"session_action", "message_action"}
-                    and isinstance(entry.get("action_id"), str)
-                    and "action_owner" not in entry
-                ):
-                    entry["action_owner"] = "feature"
+                    if plugin_name in extension_plugin_names:
+                        entry["action_owner"] = "provider_extension"
+                    elif plugin_name in feature_plugin_names:
+                        entry["action_owner"] = "feature"
 
                 if ui_type == "config":
                     key = entry.get("key")
@@ -3394,12 +3448,15 @@ class AgentCore:
         state: Dict[str, Any],
         request_runtime: Dict[str, Any],
         request_context: Dict[str, Any],
+        *,
+        prepare: bool = False,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         """Apply request-time initialization to session-action inputs.
 
         Session actions should see the same request-time state that normal
         provider requests see, including feature/provider `initialize_request`
-        changes such as compiled top-level instructions.
+        changes such as compiled top-level instructions. Set prepare=True to
+        include request-only shaping for an outbound preview, without sending.
         """
         if not isinstance(native_messages, list):
             raise TypeError("native_messages must be a list")
@@ -3441,6 +3498,10 @@ class AgentCore:
                 initialized_native = next_native_messages
             provider.set_state(initialized_state)
 
+        if prepare:
+            return self._apply_prepare_request_hooks(
+                provider, features, initialized_native, initialized_state, context=request_context
+            )
         return initialized_native, initialized_state
 
     def _collect_core_session_actions(

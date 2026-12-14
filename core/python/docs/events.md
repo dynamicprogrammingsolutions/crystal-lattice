@@ -178,6 +178,7 @@ Emitted when final model output requests tool execution:
   "type": "tool_calls",
   "session_id": "session-123",
   "request_id": "request-456",
+  "message_index": 7,
   "tool_calls": [
     {
       "id": "call-1",
@@ -191,8 +192,10 @@ Emitted when final model output requests tool execution:
 }
 ```
 
-The entries retain their provider/tool-interop shape. Consumers should not
-assume every call uses the OpenAI function-call example shown above.
+`message_index` identifies the canonical assistant message containing these
+calls. Multiple calls in the event share that message index. The entries
+retain their provider/tool-interop shape. Consumers should not assume every
+call uses the OpenAI function-call example shown above.
 
 #### `tool_partial`
 

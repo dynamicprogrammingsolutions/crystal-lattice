@@ -89,19 +89,31 @@ def test_cloud_runtime_plugin_bundle_stages_claude_tool_usage_variants(
         local_project_prefix="./plugin_sources",
     )
 
-    claude_messages_dir = (
-        output / "bundled_plugins" / "claude-tools" / "system_messages" / "claude"
-    )
-    for filename in (
-        "tool-usage.md",
-        "tool-usage-permissive-cd.md",
-        "tool-usage-permissive-cd-no-persistence.md",
+    from agent_app.config import build_agent_config, load_resolved_config, resolve_request_config
+
+    bundled = output / "bundled_plugins"
+    assert (bundled / "tool-schema-control" / "agent_plugin.json").is_file()
+    for relative in (
+        "src/claude_tools/instructions.py",
+        "tool_instructions/bash-sonnet.md",
+        "tool_instructions/bash-opus.md",
+        "system_messages/claude/2.1.346/system-sonnet.md",
+        "system_messages/claude/2.1.346/system-opus.md",
+        "system_messages/claude/2.1.346/system-haiku.md",
     ):
-        assert (claude_messages_dir / filename).is_file()
-        assert (
-            f"claude-tools/system_messages/claude/{filename}"
-            in manifest["resource_paths"]
-        )
+        assert (bundled / "claude-tools" / relative).is_file()
+        assert f"claude-tools/{relative}" in manifest["resource_paths"]
+
+    path = ROOT / "application/python/agent_terminal_app/default_config/config.json"
+    loaded, errors, _ = load_resolved_config(path, env={}, env_overrides={"BUILTIN_PLUGINS": str(bundled)})
+    assert not [e for e in errors if e.get("severity") != "warning"]
+    base = build_agent_config(loaded, "claude-anthropic")
+    for model in ("sonnet", "opus", "haiku"):
+        effective = resolve_request_config(base, {"model": f"claude-{model}-5-5", "max_output_chars": 987})
+        text = effective["system_message"]["variables"]["CLAUDE_INSTRUCTIONS"]
+        assert "# Using your tools" in text
+        assert ("IMPORTANT: Avoid" in text) == (model != "opus")
+        assert "987 characters" in effective["tool_schema_defaults"]["Bash"]["description"]
 
 
 def test_builtin_plugin_selection_ignores_disabled_plugin_raw_strings(

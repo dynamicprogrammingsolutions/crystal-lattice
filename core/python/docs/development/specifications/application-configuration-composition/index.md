@@ -17,9 +17,8 @@ It covers:
 It does not define provider wire protocols, provider model capabilities,
 plugin-specific request options, or arbitrary configuration expressions.
 
-Request-time expressions and explicit templates are a separate proposed
-[runtime-value contract](../configuration-runtime-values.md), not an expansion
-of this specification's merge or variant semantics.
+Request-time expressions and explicit templates have a separate
+[runtime-value contract](../configuration-runtime-values.md).
 
 Specification documents:
 

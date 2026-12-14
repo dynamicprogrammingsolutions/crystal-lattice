@@ -10,6 +10,7 @@ import os
 import re
 from pathlib import Path
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
@@ -181,8 +182,24 @@ class Fixture:
             "CMD-SHELL",
             f"wget -qO- http://127.0.0.1:{bridge_port}/health >/dev/null",
         ]
+        # The worker reconciles managed fields from its blueprint. Keep the
+        # disposable short-token setting in that same supported config source.
+        blueprints = self.directory / "blueprints"
+        shutil.copytree(PROFILE / "blueprints", blueprints)
+        blueprint = blueprints / "crystal-bridge.yaml"
+        text = blueprint.read_text()
+        assert "access_token_validity: minutes=10" in text
+        blueprint.write_text(
+            text.replace(
+                "access_token_validity: minutes=10",
+                "access_token_validity: seconds=30",
+                1,
+            )
+        )
         for service in ("authentik-server", "authentik-worker"):
             for mount in config["services"][service]["volumes"]:
+                if mount["type"] == "bind" and mount["target"] == "/blueprints/custom":
+                    mount["source"] = str(blueprints)
                 if mount["type"] == "bind" and mount["target"] in (
                     "/data",
                     "/templates",
@@ -224,13 +241,7 @@ class Fixture:
         provider = admin(
             "GET", "providers/oauth2/", params={"client_id": "crystal-bridge-public"}
         )["results"][0]
-        admin(
-            "PATCH",
-            f"providers/oauth2/{provider['pk']}/",
-            json={
-                "access_token_validity": "seconds=30",
-            },
-        )
+        assert provider["access_token_validity"] == "seconds=30"
         group = admin("GET", "core/groups/", params={"name": "bridge-users"})[
             "results"
         ][0]
@@ -522,7 +533,16 @@ class Fixture:
     def check_login_policy(self):
         from browser_login import check_login_policy
 
-        check_login_policy(self)
+        values = (
+            {
+                "REQUESTS_CA_BUNDLE": self.state["caBundle"],
+                "AUTHENTIK_E2E_TRUSTED_SPKI": self.state["trustedSpki"],
+            }
+            if self.state.get("caBundle")
+            else {}
+        )
+        with environment(values):
+            check_login_policy(self)
 
     def check_browser_login(self):
         from browser_login import check_browser_login
