@@ -39,7 +39,8 @@ it('inspects the actual native and converted tools without saving or making an i
       await controller.load();
       const { baseConfig, effectiveConfig, error } = controller.getSnapshot();
       expect(error).toBeNull();
-      expect(baseConfig.$variants).toBeDefined();
+      expect(baseConfig.tool_schema_defaults.Bash.description.$variants).toBeDefined();
+      expect(Object.keys(effectiveConfig.tool_schema_defaults)).toEqual(['Bash']);
       expect(effectiveConfig.$variants).toBeUndefined();
       expect(effectiveConfig.tool_schema_defaults.Bash.description).toContain('25000 characters');
       const opus = await previewAndSend();
@@ -50,6 +51,9 @@ it('inspects the actual native and converted tools without saving or making an i
       expect(opus.prompt).toContain('does not persist');
       expect(opus.description).toContain('does not persist');
       const rows = opus.data.tools as Array<Record<string, any>>;
+      const read = rows.find(t => t.tool_name === 'Read');
+      expect(read?.effective).toEqual(read?.contributed);
+      expect(read?.sources).toEqual({});
       expect(rows.find(t => t.tool_name === 'Glob')?.advertised).toBe(false);
       expect(rows.find(t => t.tool_name === 'Bash')?.sources['parameter_descriptions.command']).toBe('tool_schema_overrides');
       if (agent === 'native') {

@@ -1531,3 +1531,39 @@ async subprocess cleanup warnings. It is not counted as clean verification.
 Hosted inference, Windows-only behavior, production rollout and the grouped
 frontend editor were outside this delivery. Memoization is bounded in memory.
 Persistent prompt facts remain consumer-owned.
+
+## Post-completion follow-up
+
+The approved follow-up builds on `3aa1cf9df`. It supersedes the nine-entry
+configuration example above for the shipped profiles. Keep each stage usable
+and commit it separately. Personal configuration migration awaits a separate
+request.
+
+### Follow-up requirements and progress
+
+- [x] **F1.** Separate Claude system and tool mixins with defaults beside
+  their variants. Configure only fields that vary by model and retain the
+  existing Anthropic settings and all five agent profiles.
+- [ ] **F2.** Show the selected session's effective schemas as readable YAML-style
+  text through the existing read-only action on mobile and desktop.
+- [ ] **F3.** Expose that same inspection through `tools --session ID` with
+  text and JSON output, and `/tools` in the terminal, including a new unsaved
+  session. Preserve application commands and session isolation.
+
+### Follow-up stage 1 — Simplify configuration
+
+`claude_system_message` owns the `CLAUDE_INSTRUCTIONS` template and
+`claude_tool_schemas` owns `tool_schema_defaults.Bash.description`. Each
+contains its own nested `$variants` so composition never replaces another
+mixin's array. Sonnet is the explicit fallback, Haiku shares its Bash file,
+and Opus selects its own. The provider references `anthropic_model_variants`.
+The captured standard and eager schemas differ across the three 5.5 models
+only in the Bash description. All parameter text and other tools now come
+from the contributed schemas, including their current timeout, background,
+image, size, date and pagination wording.
+
+F1 verification passed with 30 application checks covering the profiles,
+provider rules and staged bundle, nine instruction asset checks, and both
+SDK integrations against local recording endpoints. A model change selected
+the expected Bash text while Read retained its contributed schema and no
+policy attribution. The personal configuration remains unchanged.

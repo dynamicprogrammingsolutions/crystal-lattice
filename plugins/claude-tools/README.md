@@ -37,8 +37,12 @@ session setting changes only the Bash `command` description.
 }
 ```
 
-The `claude_system_message` mixin declares `tool_schema_defaults` for all
-nine tools. `bash-sonnet.md` and `bash-opus.md` contain complete descriptions.
+The `claude_tool_schemas` mixin configures only `Bash.description`, the one
+field that varies between captured models. `bash-sonnet.md` and `bash-opus.md`
+contain complete descriptions. Haiku shares the Sonnet file. All other fields
+come from the tools, including Read image support and WebFetch page limits.
+Each default sits beside its nested `$variants`. The `claude_system_message`
+mixin selects system instructions independently of tool configuration.
 The corresponding system instruction files are under
 `system_messages/claude/2.1.346/`. The `CLAUDE_INSTRUCTIONS` variable selects
 one complete file within a stable outer template. Independent options change
@@ -128,7 +132,7 @@ Bash working-directory configuration keys:
 - `bash_permissive_cd_guidance`: use permissive `cd` guidance in the Bash tool description instead of the upstream restrictive wording (default `false`). Default wording follows the captured Sonnet profile and describes the configured execution behavior.
 
 The default config ships four presets. Place a preset after
-`claude_system_message` in the agent's `mixin_refs`. The model variants keep
+`claude_system_message` and `claude_tool_schemas` in the agent's `mixin_refs`. The model variants keep
 the tool and system wording aligned with the two independent options.
 
 | Preset | Persist cwd | Show cwd in results | Permissive cd wording |
@@ -144,6 +148,7 @@ the tool and system wording aligned with the two independent options.
     "claude-anthropic": {
       "mixin_refs": [
         "claude_system_message",
+        "claude_tool_schemas",
         "claude_bash_permissive_visible",
         "claude_mcp_defaults"
       ]
@@ -162,6 +167,7 @@ Agent-local keys still win over preset values, so a single tweak does not need a
     "claude-anthropic": {
       "mixin_refs": [
         "claude_system_message",
+        "claude_tool_schemas",
         "claude_bash_permissive",
         "claude_mcp_defaults"
       ],

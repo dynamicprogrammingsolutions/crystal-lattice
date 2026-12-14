@@ -79,12 +79,10 @@ def test_default_config_declares_provider_qualified_claude_agents() -> None:
     assert config["agents"]["claude-anthropic"]["provider"] == "anthropic"
     assert config["agents"]["claude-anthropic"]["model"] == "claude-sonnet-5"
     assert "claude-sonnet-anthropic" not in config["agents"]
-    assert (
-        "claude_model_instruction_variants"
-        in config["mixins"]["claude_system_message"]["mixin_refs"]
-    )
-    variants = [entry for entry in config["mixins"]["claude_model_instruction_variants"]["$variants"] if entry["$when"].get("provider") == "anthropic"][:-1]
-    assert len(variants) == 5
+    variants = config["mixins"]["anthropic_model_variants"]["$variants"]
+    assert len(variants) == 6
+    assert variants[5]["anthropic_reasoning_effort"] == "medium"
+    assert all(rule["$when"]["provider"] == "anthropic" for rule in variants)
     assert variants[0]["anthropic_reasoning_mode"] == "manual"
     assert variants[0]["anthropic_reasoning_budget_tokens"] == 1024
     assert variants[2]["anthropic_reasoning_effort"] == "high"
@@ -100,7 +98,7 @@ def test_default_config_declares_provider_qualified_claude_agents() -> None:
     assert "path:${env:BUILTIN_PLUGINS}/anthropic-auth-app" in config["plugins"]
     assert config["application"]["anthropic_auth"] == {}
     assert config["providers"]["anthropic"] == {
-        "mixin_refs": ["provider_defaults"],
+        "mixin_refs": ["provider_defaults", "anthropic_model_variants"],
         "provider": "anthropic",
         "auth_mode": "api",
         "api_key": "${env:ANTHROPIC_API_KEY}",

@@ -103,7 +103,11 @@ these bindings before the system-message feature renders the outer template.
 A model change updates the selected content in an existing session. User
 system messages still take precedence.
 
-Sonnet is the explicit baseline for non-Claude models as well. Use
+Sonnet is the explicit baseline for non-Claude models as well. Include
+`claude_system_message` for the prompt and `claude_tool_schemas` for the
+model-specific Bash description. Each mixin keeps its `$variants` inside
+the template they select. The tools supply all remaining fields. The
+Anthropic provider applies `anthropic_model_variants` independently. Use
 `tool_schema_defaults` for configured descriptions and `tool_schema_overrides`
 for individual edits. Inspect the result with **Inspect tools**. Changing
 text leaves execution settings such as `bash_cwd_persistence` intact.

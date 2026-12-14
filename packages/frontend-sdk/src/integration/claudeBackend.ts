@@ -98,7 +98,7 @@ export async function withClaudeBackend(scenario: (context: Scenario) => Promise
   let stop: (() => Promise<void>) | undefined;
   try {
     const mixins = Object.fromEntries([
-      'claude_system_message', 'claude_model_instruction_variants',
+      'claude_system_message', 'claude_tool_schemas', 'anthropic_model_variants',
       'claude_bash_permissive', 'crystal_lattice_access',
     ].map((key) => [key, shipped.mixins[key]]));
     const started = await startBackendServer({
@@ -117,15 +117,15 @@ export async function withClaudeBackend(scenario: (context: Scenario) => Promise
             .map((name) => `claude_tools.Claude${name}Tool`),
         ],
         providers: {
-          native: { provider: 'anthropic', api_key: 'fixture', base_url: upstreamUrl,
+          native: { provider: 'anthropic', mixin_refs: ['anthropic_model_variants'], api_key: 'fixture', base_url: upstreamUrl,
             capabilities: { anthropic_server_web_search: true },
             model: 'claude-sonnet-5-5', timeout: 10, max_retries: 0, working_directory: workspace },
           router: { provider: 'openrouter', api_key: 'fixture', base_url: `${upstreamUrl}/v1`,
             model: 'anthropic/claude-sonnet-5.5', timeout: 10, max_retries: 0, working_directory: workspace },
         },
         agents: {
-          native: { provider: 'native', mixin_refs: ['claude_system_message', 'claude_bash_permissive', 'crystal_lattice_access'] },
-          router: { provider: 'router', mixin_refs: ['claude_system_message', 'claude_bash_permissive', 'crystal_lattice_access'] },
+          native: { provider: 'native', mixin_refs: ['claude_system_message', 'claude_tool_schemas', 'claude_bash_permissive', 'crystal_lattice_access'] },
+          router: { provider: 'router', mixin_refs: ['claude_system_message', 'claude_tool_schemas', 'claude_bash_permissive', 'crystal_lattice_access'] },
         },
       },
       env: {

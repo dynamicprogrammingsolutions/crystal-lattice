@@ -372,10 +372,10 @@ def test_portable_default_config_is_self_contained() -> None:
     template = claude["system_message"]["template"]
     assert template == "${file:${env:CONFIG_DIR}/system_messages/claude/template.md}"
     assert "{{CLAUDE_INSTRUCTIONS}}" in (DEFAULT_CONFIG_ROOT / "system_messages/claude/template.md").read_text()
-    model_files = [claude["system_message"]["variables"]["CLAUDE_INSTRUCTIONS"]["$template"]]
-    for variant in config["mixins"]["claude_model_instruction_variants"]["$variants"]:
-        variables = variant.get("system_message", {}).get("variables", {})
-        selected = variables.get("CLAUDE_INSTRUCTIONS", {}).get("$template")
+    instructions = claude["system_message"]["variables"]["CLAUDE_INSTRUCTIONS"]
+    model_files = [instructions["$template"]]
+    for variant in instructions["$variants"]:
+        selected = variant.get("$template")
         if selected:
             model_files.append(selected)
     assert len(set(model_files)) == 3

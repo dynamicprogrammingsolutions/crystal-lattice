@@ -289,10 +289,9 @@ def test_default_config_claude_agent_uses_claude_tools(
         claude_agent = config["agents"][agent_id]
         assert "claude_mcp_defaults" in claude_agent["mixin_refs"]
         assert claude_agent["plugins"] == ["path:${env:BUILTIN_PLUGINS}/claude-tools"]
-    assert (
-        "claude_model_instruction_variants"
-        in config["mixins"]["claude_system_message"]["mixin_refs"]
-    )
+        assert "claude_tool_schemas" in claude_agent["mixin_refs"]
+    assert "tool_schema_defaults" not in config["mixins"]["claude_system_message"]
+    assert "system_message" not in config["mixins"]["claude_tool_schemas"]
 
 
 def test_default_config_claude_system_message_uses_stable_outer_template() -> None:
@@ -369,7 +368,7 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
             **resolved_placeholders["agents"],
             "__preset_probe__": {
                 "provider": "openrouter",
-                "mixin_refs": ["claude_system_message", preset_name],
+                "mixin_refs": ["claude_system_message", "claude_tool_schemas", preset_name],
             },
         }
         resolved, errors = resolve_config_mixins(probe_config)
@@ -394,14 +393,16 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
         assert effective["system_message_enabled"] is True
         instructions = effective["system_message"]["variables"]["CLAUDE_INSTRUCTIONS"]
         assert ("does not persist" in instructions) == (not effective["bash_cwd_persistence"])
-        assert len(effective["tool_schema_defaults"]) == 9
+        assert set(effective["tool_schema_defaults"]) == {"Bash"}
+        assert set(effective["tool_schema_defaults"]["Bash"]) == {"description"}
+        assert "tool_schema_overrides" not in effective
 
 
 def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    """Listing a preset mixin right after ``claude_system_message`` in an
+    """Listing a preset after both Claude instruction mixins in an
     agent's ``mixin_refs`` yields the preset's Bash tool configuration keys
     and renders the preset's tool-usage section end to end."""
     from agent_app.application_future import AgentApplication
@@ -423,6 +424,7 @@ def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
     config = json.loads(config_path.read_text(encoding="utf-8"))
     config["agents"]["glm-ollama"]["mixin_refs"] = [
         "claude_system_message",
+        "claude_tool_schemas",
         "claude_bash_permissive_no_persistence",
         "claude_mcp_defaults",
     ]
