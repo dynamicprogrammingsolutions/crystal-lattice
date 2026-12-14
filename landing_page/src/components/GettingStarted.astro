@@ -5,6 +5,8 @@ import ProofImage from "./ProofImage.astro";
 import SectionShell from "./SectionShell.astro";
 import ShellCommand from "./ShellCommand.astro";
 import WaitlistForm from "./WaitlistForm.astro";
+import { configuredWaitlistApiUrl } from "../config/waitlist.mjs";
+import { loadWaitlist } from "../content/loadWaitlist";
 import { loadDesktopRelease } from "../content/loadDesktopRelease";
 import type {
   GettingStartedSection,
@@ -18,6 +20,7 @@ interface Props {
 const { section } = Astro.props;
 const steps = Array.isArray(section.steps) ? section.steps : [];
 const desktopRelease = loadDesktopRelease();
+const waitlistIntro = configuredWaitlistApiUrl() ? loadWaitlist().intro : undefined;
 
 const icons = {
   download: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>`,
@@ -54,7 +57,7 @@ function methodsFor(step: GettingStartedStep) {
 
         <div class="min-w-0">
           <p class="max-w-[720px] text-[1rem] leading-[1.7] text-fg-3">
-            {step.description}
+            {step.waitlist && waitlistIntro ? waitlistIntro : step.description}
           </p>
 
           <div class="mt-7">

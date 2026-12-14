@@ -248,6 +248,6 @@ test('getting started defines the six approved structural steps', async () => {
       { id: 'android', status: 'coming-soon' },
     ],
   );
-  assert.equal(mobile.waitlist.status, 'disabled-prototype');
+  assert.equal(mobile.waitlist.status, 'configured');
   assert.doesNotMatch(JSON.stringify(mobile), /type=["']?email/i);
 });

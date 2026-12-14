@@ -6,8 +6,9 @@ The Oregon stack is deployed with staging receipt links and a staging-only
 browser origin. The public API can receive direct requests. Website activation
 and production promotion are separate steps. After individual sender
 verification, live bounce and complaint tests passed through the deployed
-API and SES accepted a controlled receipt. Inbox confirmation and withdrawal
-through the published website still need verification.
+API and SES accepted a controlled receipt. The staging website uses the
+live API. Production activation requires a separate approval. See the
+[privacy review](privacy-draft.md) before promotion.
 
 Use `us-west-2` (Oregon) and the existing
 `support@dynamicprogrammingsolutions.com` sender. Lambda uses temporary

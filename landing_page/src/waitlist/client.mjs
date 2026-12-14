@@ -57,7 +57,10 @@ export function bindSignup(form) {
     if (result === "accepted") form.reset();
   };
   form.addEventListener("submit", submit);
+  const controls = form.querySelector("fieldset");
+  controls.disabled = false;
   return () => {
+    controls.disabled = true;
     connected = false;
     form.removeEventListener("submit", submit);
   };

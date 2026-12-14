@@ -22,3 +22,10 @@ export function resolveWaitlistApiUrl(value, allowLocalPreview = false) {
   }
   return url.origin;
 }
+
+export function configuredWaitlistApiUrl() {
+  return resolveWaitlistApiUrl(
+    import.meta.env.PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL,
+    process.env.CRYSTAL_WAITLIST_LOCAL_PREVIEW === "1",
+  );
+}

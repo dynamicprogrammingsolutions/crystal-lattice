@@ -1,15 +1,12 @@
 ---
 import "../../styles/global.css";
 import { loadWaitlist } from "../../content/loadWaitlist";
-import { resolveWaitlistApiUrl } from "../../config/waitlist.mjs";
+import { configuredWaitlistApiUrl } from "../../config/waitlist.mjs";
 import { isStagingSite } from "../../../site-variant.mjs";
 import StagingBanner from "../../components/StagingBanner.astro";
 const content = loadWaitlist();
 const words = content.withdraw;
-const apiUrl = resolveWaitlistApiUrl(
-  import.meta.env.PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL,
-  process.env.CRYSTAL_WAITLIST_LOCAL_PREVIEW === "1",
-);
+const apiUrl = configuredWaitlistApiUrl();
 const policy = `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; connect-src 'self' ${apiUrl}; object-src 'none'; base-uri 'none'; form-action 'none'`;
 ---
 

@@ -128,6 +128,9 @@ test("chevrons and dots follow native scrolling, resizing, and navigation", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(dots.nth(1)).toHaveAttribute("aria-current", "true");
   await expect.poll(() => track.evaluate(scrollFraction)).toBeGreaterThan(0.9);
+  // Allow the resize observer to restore the selection before keyboard input.
+  await track.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await track.focus();
   await track.press("ArrowLeft");
   await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
@@ -195,11 +198,13 @@ test("mobile touch swipe updates the active dot", async ({ browser, baseURL }) =
     const box = await strip.boundingBox();
     const x = box.x + box.width - 30;
     const y = box.y + 80;
+    // Move beyond the snap midpoint even after the browser consumes touch slop.
+    const swipe = box.width * 0.75;
     const input = await context.newCDPSession(page);
     await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] });
     for (let step = 1; step <= 10; step += 1) {
       await input.send("Input.dispatchTouchEvent", {
-        type: "touchMove", touchPoints: [{ x: x - step * 18, y, id: 1 }],
+        type: "touchMove", touchPoints: [{ x: x - (step / 10) * swipe, y, id: 1 }],
       });
       await page.waitForTimeout(16);
     }

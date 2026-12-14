@@ -1,5 +1,8 @@
 consentVersion: "mobile-release-v1"
 emailLabel: "Email address"
+intro: "The iOS and Android apps are coming to the App Store and Google Play. Join the waitlist for an email when they launch."
+noScript: "Enable JavaScript to join the mobile release waitlist."
+unavailable: "The mobile release waitlist is currently closed."
 consent: "Email me when the Crystal Lattice mobile apps become publicly available. I can withdraw at any time."
 privacyLabel: "Privacy policy"
 submit: "Join the mobile release waitlist"

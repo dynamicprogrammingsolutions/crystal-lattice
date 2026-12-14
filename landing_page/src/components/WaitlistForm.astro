@@ -1,16 +1,14 @@
 ---
 import { loadWaitlist } from "../content/loadWaitlist";
-import { resolveWaitlistApiUrl } from "../config/waitlist.mjs";
+import { configuredWaitlistApiUrl } from "../config/waitlist.mjs";
 const content = loadWaitlist();
-const apiUrl = resolveWaitlistApiUrl(
-  import.meta.env.PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL,
-  process.env.CRYSTAL_WAITLIST_LOCAL_PREVIEW === "1",
-);
+const apiUrl = configuredWaitlistApiUrl();
 ---
 
 {apiUrl ? (
   <waitlist-signup data-waitlist-slot>
     <form
+      method="post"
       class="flex max-w-xl flex-col gap-4"
       data-api-url={apiUrl}
       data-consent-version={content.consentVersion}
@@ -20,30 +18,33 @@ const apiUrl = resolveWaitlistApiUrl(
       data-capacity_reached={content.capacity_reached}
       data-service_unavailable={content.service_unavailable}
     >
-      <label class="flex flex-col gap-2 text-sm font-medium text-fg">
-        {content.emailLabel}
-        <input
-          name="email" type="email" autocomplete="email" maxlength="254" required
-          class="min-h-11 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-fg focus-visible:outline-2 focus-visible:outline-accent"
-        />
-      </label>
-      <label class="flex items-start gap-3 text-sm leading-relaxed text-fg-3">
-        <input name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-accent" />
-        <span>{content.consent} <a href="/privacy/" class="underline">{content.privacyLabel}</a></span>
-      </label>
-      <div hidden aria-hidden="true">
-        <label>Website <input name="website" type="text" autocomplete="off" tabindex="-1" /></label>
-      </div>
-      <button
-        type="submit"
-        class="min-h-11 self-start rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >{content.submit}</button>
+      <noscript><p>{content.noScript}</p></noscript>
+      <fieldset disabled class="flex min-w-0 flex-col gap-4">
+        <label class="flex flex-col gap-2 text-sm font-medium text-fg">
+          {content.emailLabel}
+          <input
+            name="email" type="email" autocomplete="email" maxlength="254" required
+            class="min-h-11 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-fg focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        </label>
+        <label class="flex items-start gap-3 text-sm leading-relaxed text-fg-3">
+          <input name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-accent" />
+          <span>{content.consent} <a href="/privacy/" class="underline">{content.privacyLabel}</a></span>
+        </label>
+        <div hidden aria-hidden="true">
+          <label>Website <input name="website" type="text" autocomplete="off" tabindex="-1" /></label>
+        </div>
+        <button
+          type="submit"
+          class="min-h-11 self-start rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >{content.submit}</button>
+      </fieldset>
       <p data-waitlist-status role="status" aria-live="polite" aria-atomic="true" class="min-h-6 text-sm text-fg-3"></p>
     </form>
   </waitlist-signup>
 ) : (
   <div data-waitlist-slot aria-disabled="true" class="text-sm text-fg-5">
-    {content.submit}
+    {content.unavailable}
   </div>
 )}
 

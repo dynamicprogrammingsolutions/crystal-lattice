@@ -137,3 +137,32 @@ test("pending submission is announced and cannot be submitted twice", async ({ p
   await expect(form.getByRole("status")).toContainText("Thanks.");
   expect(count).toBe(1);
 });
+test('the active form links to the applicable waitlist policy', async ({ page }) => {
+  await page.goto('/#get-mobile');
+  const mobile = page.locator('#get-mobile');
+  await expect(mobile).not.toContainText('form will be added');
+  await mobile.getByRole('link', { name: 'Privacy policy' }).click();
+  const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Mobile release waitlist' }) });
+  await expect(section).toContainText('Oregon, United States');
+  await expect(section).toContainText('12 months');
+  await expect(section).toContainText('30 days');
+  await expect(section).toContainText('permanent deletion');
+  await expect(section.getByRole('link', { name: 'support@dynamicprogrammingsolutions.com' }))
+    .toHaveAttribute('href', 'mailto:support@dynamicprogrammingsolutions.com');
+});
+
+test('without JavaScript the form cannot submit personal data to the static site', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  try {
+    const page = await context.newPage();
+    await page.goto('/#get-mobile');
+    const form = page.locator('[data-waitlist-slot] form');
+    await expect(form.getByLabel('Email address')).toBeDisabled();
+    await expect(form.getByRole('button')).toBeDisabled();
+    const notice = form.locator('noscript p');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('Enable JavaScript', { useInnerText: true });
+  } finally {
+    await context.close();
+  }
+});

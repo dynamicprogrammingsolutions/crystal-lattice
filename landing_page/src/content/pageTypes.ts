@@ -265,7 +265,7 @@ export type GettingStartedStep = {
   media?: MediaPlaceholder;
   waitlist?: {
     label: string;
-    status: "disabled-prototype";
+    status: "disabled-prototype" | "configured";
     note?: string;
   };
 };

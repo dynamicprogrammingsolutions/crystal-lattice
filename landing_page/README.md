@@ -174,8 +174,9 @@ PUBLIC_CRYSTAL_LATTICE_DOCS_URL=https://docs.crystallattice.dev
 ```
 
 The optional `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` enables the mobile
-waitlist form. Leave it unset until deployed API/receipt/withdrawal checks and
-publication approval are complete. Unset renders the disabled slot; invalid
+waitlist form, its privacy notice and the withdrawal page. Leave it unset on
+production until staging review and publication approval are complete. An
+unset value renders the disabled slot. Invalid
 configured values fail the build. Production accepts only an HTTPS origin
 without credentials, path, query or fragment.
 

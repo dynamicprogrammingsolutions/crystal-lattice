@@ -5,6 +5,9 @@ import { load } from "js-yaml";
 export type WaitlistContent = {
   consentVersion: string;
   emailLabel: string;
+  intro: string;
+  noScript: string;
+  unavailable: string;
   consent: string;
   privacyLabel: string;
   submit: string;

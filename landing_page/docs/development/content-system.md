@@ -108,13 +108,16 @@ The production browser adapter posts only the agreed email/consent/honeypot
 fields, omits cookies/referrer, bounds errors, prevents duplicate submission,
 and clears accepted input without browser storage or analytics. The standalone
 withdrawal route has no analytics/client router, strips its fragment before
-explicit action, and keeps the token only in memory. Endpoint activation and
-privacy publication remain gated by deployed acceptance.
+explicit action, and keeps the token only in memory. Form controls start
+disabled until the JavaScript submit handler is attached. Without JavaScript
+the form explains how to enable it and cannot put an email into a page URL.
 
 Withdrawal records a separate suppression entry and preserves the original
 signup/email/consent data. Active-list eligibility ends immediately; permanent
-removal is an explicit authenticated operator action. The unpublished privacy
-draft explains automatic time-based withdrawal and operator-only deletion.
+removal is an explicit authenticated operator action. The same endpoint
+setting that enables signup includes `src/content/markdown/waitlist-privacy.md`
+on the privacy page and applies the supplement's date. The disabled build
+keeps the existing privacy policy and date.
 
 The shared `StagingBanner.astro` is rendered by both the normal layout and
 the standalone withdrawal page. Staging withdrawal also supplies full
