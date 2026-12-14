@@ -1,37 +1,26 @@
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 from typing import Any, Dict
 
 import pytest
-
+from agent_app.application_future import AgentApplication
+from agent_core import Message, Session
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
 from repo_test_env import get_repo_env
 
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-KIMI_PLUGIN_SRC = ROOT / "plugins/kimi-tools/src"
-if str(KIMI_PLUGIN_SRC) not in sys.path:
-    sys.path.insert(0, str(KIMI_PLUGIN_SRC))
-
-from agent_core import Message, Session  # noqa: E402
-from kimi_tools.kimi_compaction_feature import _COMPACTION_PREFIX  # noqa: E402
+pytestmark = pytest.mark.usefixtures("isolated_plugin_installs")
 
 
-def _build_default_config_app(
+@pytest.fixture
+def default_config_app(
+    request: pytest.FixtureRequest,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-):
-    from agent_app.application_future import AgentApplication
+) -> AgentApplication:
     from agent_app.events import InMemoryEventStore
 
     openrouter_key = get_repo_env("OPENROUTER_API_KEY")
@@ -87,6 +76,7 @@ def _build_default_config_app(
         str(session_root),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
     return app
 
@@ -111,8 +101,7 @@ def _build_default_config_app(
     ],
 )
 def test_default_kimi_agent_compaction_action_rewrites_history(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    default_config_app: AgentApplication,
     inputs: Dict[str, Any],
     expected_leading_non_system: list[str],
     expected_trailing_contents: list[str],
@@ -128,12 +117,9 @@ def test_default_kimi_agent_compaction_action_rewrites_history(
        - kimi_compaction metadata on session and summary message
     """
     from agent_terminal_app import server as server_mod
+    from kimi_tools.kimi_compaction_feature import _COMPACTION_PREFIX
 
-    app = _build_default_config_app(tmp_path, monkeypatch)
-    previous = getattr(server_mod, "_agent_app", None)
-    if previous is not None:
-        previous.close()
-    server_mod._agent_app = app
+    app = default_config_app
 
     core, base_config, session = app.create_session("kimi")
     assert base_config["model"] == "moonshotai/kimi-k2.5"
@@ -228,8 +214,7 @@ def test_default_kimi_agent_compaction_action_rewrites_history(
 @pytest.mark.api
 @pytest.mark.openrouter
 def test_default_kimi_agent_has_compact_conversation_session_action(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    default_config_app: AgentApplication,
 ) -> None:
     """Verify the kimi agent in the default config has the compact_conversation action.
 
@@ -237,7 +222,7 @@ def test_default_kimi_agent_has_compact_conversation_session_action(
     path:${env:BUILTIN_PLUGINS}/kimi-tools and its compact_conversation action
     appears in core.get_session_actions().
     """
-    app = _build_default_config_app(tmp_path, monkeypatch)
+    app = default_config_app
 
     core, base_config, session = app.create_session("kimi")
 
@@ -255,15 +240,14 @@ def test_default_kimi_agent_has_compact_conversation_session_action(
 @pytest.mark.api
 @pytest.mark.openrouter
 def test_default_kimi_agent_has_compaction_ui_elements(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    default_config_app: AgentApplication,
 ) -> None:
     """Verify the kimi agent in the default config has compaction UI elements.
 
     Checks that core.get_ui_schema() includes the compaction session_action
     and message_action UI elements from KimiCompactionFeature.
     """
-    app = _build_default_config_app(tmp_path, monkeypatch)
+    app = default_config_app
 
     core, base_config, session = app.create_session("kimi")
 

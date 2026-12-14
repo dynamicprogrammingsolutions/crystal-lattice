@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import runpy
 import shlex
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
-
 from agent_app import AgentApplication, InMemoryApplicationNotificationStore
 from agent_app.config import build_agent_config, load_resolved_config
 from agent_terminal_app.runtime_layout import load_runtime_layout
+from fixtures.plugin_sources import system_message_plugin as system_message_plugin
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -284,6 +284,7 @@ def test_current_default_arguments_preserve_settings_and_shell_quoting(
     )
 
 
+@pytest.mark.usefixtures("system_message_plugin")
 def test_compiled_access_context_uses_current_request_selection(tmp_path: Path) -> None:
     sessions = tmp_path / "sessions"
     config, environment = _write_echo_config(
@@ -443,6 +444,7 @@ def test_access_message_is_owned_by_one_config_mixin_not_helper_code() -> None:
     assert configured_access_agents == set(AGENT_IDS)
 
 
+@pytest.mark.usefixtures("system_message_plugin")
 def test_default_access_variants_compile_exclusively_for_all_agents(
     tmp_path: Path,
     monkeypatch,

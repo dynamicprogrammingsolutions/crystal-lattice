@@ -3,37 +3,16 @@ from __future__ import annotations
 import json
 import os
 import runpy
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import pytest
-from dotenv import load_dotenv
+from agent_app.config import build_config_resolution_env, resolve_placeholders
+from agent_core import AgentCore
+from fixtures.plugin_sources import openai_responses_plugin as openai_responses_plugin
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-OPENAI_RESPONSES_SRC = ROOT / "plugins/openai_responses/src"
-if str(OPENAI_RESPONSES_SRC) not in sys.path:
-    sys.path.insert(0, str(OPENAI_RESPONSES_SRC))
-FEATURE_SYSTEM_MESSAGE_SRC = ROOT / "plugins/feature-system-message/src"
-if str(FEATURE_SYSTEM_MESSAGE_SRC) not in sys.path:
-    sys.path.insert(0, str(FEATURE_SYSTEM_MESSAGE_SRC))
-
-from agent_app.config import (  # noqa: E402
-    build_config_resolution_env,
-    resolve_placeholders,
-)
-from agent_core import AgentCore  # noqa: E402
-from plugin_provision import module_importable, provision_plugin  # noqa: E402
-
 CONFIG_PATH = (
     ROOT
     / "application"
@@ -160,16 +139,6 @@ class _RecordedClientProxy:
         return getattr(self._target, name)
 
 
-@pytest.fixture(scope="session")
-def openai_responses_plugin(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """Provision the openai_responses plugin on the fly when it is not installed."""
-    if module_importable("openai_responses_plugins"):
-        return
-    target_dir = tmp_path_factory.mktemp("openai_responses_plugin")
-    provision_plugin(ROOT / "plugins" / "openai_responses", target_dir)
-    sys.path.insert(0, str(target_dir))
-
-
 def _send_streaming_request(
     core: AgentCore,
     session: Any,
@@ -209,9 +178,8 @@ def _chatgpt_config(
 @pytest.mark.saved_credentials
 @pytest.mark.integration
 @pytest.mark.openai
-def test_openai_responses_chatgpt_gpt62_sol_system_instructions_round_trip(
-    openai_responses_plugin: None,
-) -> None:
+@pytest.mark.usefixtures("openai_responses_plugin")
+def test_openai_responses_chatgpt_gpt62_sol_system_instructions_round_trip() -> None:
     """Live-verify that the 20261117 gpt-6.2-sol developer message reaches the
     ChatGPT backend as request instructions and the model completes a turn."""
     from feature_system_message.system_message_feature import SystemMessageFeature
@@ -255,8 +223,6 @@ def test_openai_responses_chatgpt_gpt62_sol_system_instructions_round_trip(
         core.register_feature(SystemMessageFeature)
         core.register_feature(RequestOptionsFeature)
         return core
-
-    load_dotenv(ROOT / ".env")
 
     credentials_path = _credentials_path()
     _load_saved_credentials()
@@ -310,8 +276,6 @@ def test_openai_responses_chatgpt_gpt62_sol_system_instructions_round_trip(
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_gpt62_sol_selection_only() -> None:
-    load_dotenv(ROOT / ".env")
-
     _credentials_path()
     _load_saved_credentials()
 

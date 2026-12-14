@@ -3,27 +3,20 @@ from __future__ import annotations
 import json
 import runpy
 import subprocess
-import sys
 from pathlib import Path
+
+import pytest
+from fixtures.plugin_sources import (
+    isolated_plugin_installs as isolated_plugin_installs,
+)
+from fixtures.plugin_sources import (
+    system_message_plugin as system_message_plugin,
+)
 
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-FEATURE_SYSTEM_MESSAGE_SRC = ROOT / "plugins" / "feature-system-message" / "src"
-if str(FEATURE_SYSTEM_MESSAGE_SRC) not in sys.path:
-    sys.path.insert(0, str(FEATURE_SYSTEM_MESSAGE_SRC))
-
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
 HELPERS_ROOT = (
-    REPO_ROOT
+    ROOT
     / "application"
     / "python"
     / "agent_terminal_app"
@@ -97,9 +90,11 @@ def test_claude_environment_helper_renders_effective_working_directory(
     )
 
 
+@pytest.mark.usefixtures("isolated_plugin_installs", "system_message_plugin")
 def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
     monkeypatch,
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     from agent_app.application_future import AgentApplication
     from agent_app.events import InMemoryEventStore
@@ -142,6 +137,7 @@ def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
         str(tmp_path / "sessions"),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
 
     _core, base_config, _session = app.create_session("claude-openrouter")
@@ -171,9 +167,11 @@ def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
     assert "Workspace agent instructions." in compiled
 
 
+@pytest.mark.usefixtures("isolated_plugin_installs")
 def test_default_config_claude_agent_uses_claude_tools(
     monkeypatch,
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     from agent_app.application_future import AgentApplication
     from agent_app.events import InMemoryEventStore
@@ -210,6 +208,7 @@ def test_default_config_claude_agent_uses_claude_tools(
         str(tmp_path / "sessions"),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
 
     expected_agents = {
@@ -398,9 +397,11 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
         assert "tool_schema_overrides" not in effective
 
 
+@pytest.mark.usefixtures("isolated_plugin_installs", "system_message_plugin")
 def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
     monkeypatch,
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     """Listing a preset after both Claude instruction mixins in an
     agent's ``mixin_refs`` yields the preset's Bash tool configuration keys
@@ -441,6 +442,7 @@ def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
         str(tmp_path / "sessions"),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
 
     _core, base_config, _session = app.create_session("glm-ollama")
