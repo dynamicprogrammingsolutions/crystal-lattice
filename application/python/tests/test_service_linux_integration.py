@@ -130,7 +130,10 @@ def test_systemd_service_lifecycle(workspace: dict[str, Path | str]) -> None:
         exec_start = next(
             line for line in text.splitlines() if line.startswith("ExecStart=")
         )
-        assert exec_start.endswith(f"agent_terminal_app service run --name {name}")
+        assert exec_start.endswith(
+            f"agent_terminal_app service run --name {name} "
+            f"--services-dir {workspace['services']}"
+        )
         environment = [
             line for line in text.splitlines() if line.startswith("Environment=")
         ]

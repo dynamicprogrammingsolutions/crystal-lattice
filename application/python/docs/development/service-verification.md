@@ -83,20 +83,37 @@ One-time setup:
 Then, from the repository root:
 
 ```bash
-python application/python/scripts/service_vm_test.py vm-up --vm "Windows 11"   # prints the IP
-python application/python/scripts/service_vm_test.py run --host <ip> --user <user>
-python application/python/scripts/service_vm_test.py vm-down --vm "Windows 11"
+python application/python/scripts/service_vm_test.py vm-up --vm "Windows"   # prints the IP
+python application/python/scripts/service_vm_test.py run --host <ip> --user "<Windows user>"
+python application/python/scripts/service_vm_test.py vm-down --vm "Windows"
 ```
 
 `run` waits for SSH, streams the working tree (uncommitted changes included)
-as a tar archive into `C:\crystal-lattice-src`, creates
-`C:\crystal-lattice-venv` with the CLI installed from that tree, and runs the
-native Windows test remotely; the exit code is the remote pytest exit code.
-Use `--skip-install` to reuse the venv between runs.
+as a tar archive into `%USERPROFILE%\crystal-lattice-src`, creates
+`%USERPROFILE%\crystal-lattice-venv` with the CLI installed from that tree,
+and runs the native Windows test remotely; the exit code is the remote pytest
+exit code. Use `--skip-install` to reuse the venv between runs. The Windows
+user is the account name shown by `whoami` inside the VM; it may contain
+spaces, so quote it.
 
 Start-at-logon is human verification in the VM: reboot (or sign out and in),
 then `crystal-lattice service status --name <name>` must report `running`
 without anyone starting it.
+
+Troubleshooting in the VM, from the host:
+
+- `utmctl exec "Windows" --cmd <program> <args…>` runs a program in the
+  guest as `SYSTEM` through the guest agent, for example to read the
+  firewall or a log without SSH.
+- Task Scheduler history is off by default. Enable it once with
+  `utmctl exec "Windows" --cmd C:\Windows\System32\wevtutil.exe sl
+  Microsoft-Windows-TaskScheduler/Operational /e:true`, then read
+  `wevtutil qe Microsoft-Windows-TaskScheduler/Operational /c:60 /rd:true
+  /f:text`: event 200 is the action launch, 201 its completion, 330 a stop
+  by `schtasks /end`.
+- A server that did not start leaves the reason in the service's
+  `service.log`, or in `launcher.log` when the supervisor failed before that
+  file existed.
 
 ## Unit tests
 

@@ -57,26 +57,34 @@ subtask before the affected part is implemented.
       (`--project-dir <path>` or `--here`); the current directory is never
       assumed, so an accidental install cannot register an unwanted project.
       Owned by `010`.
-- [ ] **SVC-014** `service uninstall` stops the service, removes the OS unit
+- [x] **SVC-014** `service uninstall` stops the service, removes the OS unit
       and the service definition with its service-owned files (pid file,
       service log); per-workspace configuration (project `.crystal/`,
       `.crystal/profile.json`, the `projects.json` entry, `.crystal/crystal.log`)
       is untouched. Owned by `010` (core), `020`/`030`/`040` (unit removal).
+      *Evidence: the uninstall step of each lifecycle test (macOS, Linux,
+      Windows) asserts unit and directory removal and the kept workspace
+      configuration.*
 
 ### Non-functional requirements
 
-- [ ] **SVC-010** Cross-platform verification from macOS: the same service
+- [x] **SVC-010** Cross-platform verification from macOS: the same service
       lifecycle tests can be run against Linux (Docker) and Windows (UTM VM
       over SSH) from a macOS host, and natively on each OS. Owned by `010`
       (shared harness), `030` (Linux), `040` (Windows).
+      *Evidence (2026-12-14): one lifecycle body; macOS native 2 passed,
+      Docker 1 passed, Windows VM 1 passed, all from this Mac.*
 - [ ] **SVC-011** Default `pytest application/python/tests -q` stays
       green; service lifecycle tests are marker-gated and excluded from the
       default run. Owned by `010`–`040`.
-- [ ] **SVC-012** User documentation (`application/python/docs/service.md`,
+- [x] **SVC-012** User documentation (`application/python/docs/service.md`,
       linked from `docs/index.md`) describes workspace selection, install,
       login/boot start, environment and secret handling, port behavior, logs,
       and uninstall, with one section per OS; development documentation
       describes the verification routes. Owned by `010`–`040`.
+      *All three OS sections are current as of 2026-12-14; the not yet
+      observed login/logon starts are stated as such. Human read-through
+      not yet done.*
 
 ## Subtasks
 
@@ -230,3 +238,23 @@ checks that no single automated test can provide:
 - Boot start on Linux is proven automatically by the Docker restart route
   (LI-006); a real-machine reboot is optional human verification.
 - SVC-011: `pytest application/python/tests -q` after each subtask.
+
+## Implementation Notes
+
+### State (2026-12-14)
+
+- `010`, `030` complete. `020` implemented and verified natively; two human
+  checks open (MA-006 reboot → running, MA-007 Bonjour/bridge from a
+  service session).
+- `040` implemented and verified in the user's Windows 11 for ARM VM
+  (lifecycle test passed; no process left behind). Open: WI-002 (logon start,
+  human), and the WI-003 wording — Task Scheduler does not restart a task
+  whose program exits non-zero, so the supervisor restarts the server
+  (`--restart-on-failure`); the outcome holds, the mechanism differs from
+  the requirement text. Proposed rewording is in `040` and needs approval.
+- Shared changes made while verifying Windows (all three backends
+  re-verified): the unit passes `--services-dir`; the server exits when its
+  supervisor is gone; `uninstall` retries the directory removal.
+- VM route facts: the user installed UTM from getutm.app (`utmctl` is in the
+  app bundle), created the VM ("Windows", 192.168.64.2, account
+  `Zoltan L Ferenci`), and ran `tests/fixtures/service-vm/setup-windows-vm.ps1`.

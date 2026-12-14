@@ -7,9 +7,8 @@ directory is one service; several projects can run at the same time.
 
 The command group, the service definition, the `run` supervisor, and
 `list`, `status`, and `uninstall` work on every platform. `install`, `start`,
-`stop`, and `restart` use the platform's service manager: macOS (launchd) and
-Linux (systemd) are available; the Windows (Task Scheduler) section below is
-marked `Not implemented` until it is verified on Windows.
+`stop`, and `restart` use the platform's service manager: macOS (launchd),
+Linux (systemd), and Windows (Task Scheduler).
 
 ## Project ports are honored
 
@@ -232,12 +231,32 @@ present. After upgrading the CLI, run
 
 ### Windows (Task Scheduler)
 
-Not implemented on Windows yet: the backend is written but has not been
-verified on Windows.
+`install` creates a per-user scheduled task `Crystal Lattice\<name>` with a
+logon trigger for your account; no administrator rights are needed. A task
+cannot start before you sign in: there is no start-at-boot on Windows yet.
+The task runs the supervisor as `pythonw.exe` without a console window, and
+the server is started without one as well, so nothing flashes on screen at
+logon and no window stays open.
 
-Target: `install` creates a per-user scheduled task `Crystal Lattice\<name>`
-that runs at logon with restart-on-failure and no administrator rights; a
-task cannot start before sign-in.
+Task Scheduler does not restart a task whose program exits with an error, so
+on Windows the supervisor restarts the server itself: after 3 seconds, with
+the delay doubling up to a minute for a server that keeps failing. The
+restart is recorded in the service log:
+
+```text
+[service demo] server exited with status 3 after 0s; restarting in 3s
+```
+
+`stop` ends the task and the server exits with it; `start` runs the task on
+demand; `restart` ends and runs it again. `uninstall` deletes the task and
+the service directory. `status` reads the task state through PowerShell,
+because the text output of `schtasks /query` depends on the display
+language.
+
+`install` is verified on Windows 11 for ARM in a virtual machine (see
+[Verifying](development/service-verification.md)); the logon start has not
+been verified by signing in yet.
+
 
 ## Upgrades
 

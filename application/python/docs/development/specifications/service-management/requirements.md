@@ -71,21 +71,21 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| WI-001 | `install` creates a per-user logon task with restart-on-failure that runs `service run`, and starts it. | Implemented | Unverified | Pending | unit tests in `application/python/tests/test_service_task_scheduler_backend.py`; Windows verification pending (VM) |
-| WI-002 | The task starts automatically when the user logs on. | Implemented | Unverified | Pending | logon trigger asserted in task XML; human verification pending |
-| WI-003 | Task Scheduler restarts the server after an abnormal exit. | Implemented | Unverified | Pending | `RestartOnFailure` in task XML; behavior on crash to verify on Windows |
-| WI-004 | `start`, `stop`, `restart`, and `status` work through `schtasks`; `status` includes task state, last result, pid, and health. | Implemented | Unverified | Pending | command tests in `application/python/tests/test_service_task_scheduler_backend.py`; Windows verification pending |
-| WI-005 | `uninstall` ends and deletes the task. | Implemented | Unverified | Pending | command tests in `application/python/tests/test_service_task_scheduler_backend.py`; Windows verification pending |
-| WI-006 | `service run` works on Windows including clean termination. | Implemented | Unverified | Pending | `service run` verified on macOS/Linux only; Windows termination unresolved |
-| WI-007 | From macOS, one command runs the Windows lifecycle in a UTM Windows 11 ARM VM over SSH; the same body runs natively on Windows. | In progress | Unverified | Documented | `application/python/scripts/service_vm_test.py`; VM setup is manual, not run yet |
+| WI-001 | `install` creates a per-user logon task with restart-on-failure that runs `service run`, and starts it. | Implemented | Automated | Documented | unit tests in `application/python/tests/test_service_task_scheduler_backend.py`; `test_task_scheduler_service_lifecycle` passed in the Windows 11 for ARM VM (2026-12-14): task XML, running and healthy after install |
+| WI-002 | The task starts automatically when the user logs on. | Implemented | Unverified | Documented | logon trigger asserted in the task XML; start after sign-in not yet observed by a person in the VM |
+| WI-003 | Task Scheduler restarts the server after an abnormal exit. | Implemented | Automated | Documented | crash step of `test_task_scheduler_service_lifecycle` in the VM. `RestartOnFailure` does **not** restart a task whose program exits non-zero (observed), so the task runs the supervisor with `--restart-on-failure` and the supervisor restarts the server; a new server pid was observed after `taskkill /F` |
+| WI-004 | `start`, `stop`, `restart`, and `status` work through `schtasks`; `status` includes task state, last result, pid, and health. | Implemented | Automated | Documented | command tests in `application/python/tests/test_service_task_scheduler_backend.py`; `status`, `stop`, `start` steps of `test_task_scheduler_service_lifecycle` in the VM (`inspect` reads the task through PowerShell with a rooted task path) |
+| WI-005 | `uninstall` ends and deletes the task. | Implemented | Automated | Documented | command tests in `application/python/tests/test_service_task_scheduler_backend.py`; uninstall step of `test_task_scheduler_service_lifecycle` in the VM (task and service directory removed, no process left) |
+| WI-006 | `service run` works on Windows including clean termination. | Implemented | Automated | Documented | `test_task_scheduler_service_lifecycle` in the VM; `application/python/tests/test_service_runner.py` (restart on failure, exit with the server's status). `/end` terminates the supervisor only; the server exits through its supervisor watchdog and no orphan remained after the lifecycle |
+| WI-007 | From macOS, one command runs the Windows lifecycle in a UTM Windows 11 ARM VM over SSH; the same body runs natively on Windows. | Implemented | Automated | Documented | `python application/python/scripts/service_vm_test.py run --host <vm> --user <user>` from macOS: 1 passed in the VM; the same file is the native Windows test |
 | WI-009 | No regression: the default package run stays green; the Windows lifecycle test is gated by `integration` and `service` and skips on other OSes. | Implemented | Automated | Not applicable | `test_service_windows_integration.py` skips off Windows |
 
 ## Documentation (DOC)
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| DOC-001 | `application/python/docs/service.md` documents the command group, workspace selection, environment and secret handling, port behavior, and one section per OS; it is linked from `application/python/docs/index.md`. | In progress | Unverified | Pending | `application/python/docs/service.md` (core documented; OS sections `Not implemented`) |
-| DOC-002 | The development documentation describes the native, Docker, and VM verification routes. | In progress | Unverified | Documented | `application/python/docs/development/service-verification.md` (macOS, Linux, Docker, VM routes) |
+| DOC-001 | `application/python/docs/service.md` documents the command group, workspace selection, environment and secret handling, port behavior, and one section per OS; it is linked from `application/python/docs/index.md`. | Implemented | Unverified | Documented | `application/python/docs/service.md` (macOS, Linux, and Windows sections are current; the Windows logon start is stated as not yet observed) |
+| DOC-002 | The development documentation describes the native, Docker, and VM verification routes. | Implemented | Unverified | Documented | `application/python/docs/development/service-verification.md`; each route was run from this machine (native macOS, Docker, UTM VM) |
 
 ## Optional: Windows pre-logon service (WO)
 

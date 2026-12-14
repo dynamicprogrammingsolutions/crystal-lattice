@@ -15,31 +15,39 @@ specification in the same change.
 
 ## Requirements checklist
 
-- [ ] **WI-001** `service install` on Windows creates a scheduled task
+- [x] **WI-001** `service install` on Windows creates a scheduled task
       `Crystal Lattice\<name>` (current user, no administrator rights) that
       runs at logon, with restart-on-failure and run-only-while-logged-on,
       executing the recorded launcher with `service run --name <name>`; it
       starts the task and the server answers `GET /api/health`.
+      *Verified in the Windows 11 ARM VM (lifecycle test, 2026-12-14).*
 - [ ] **WI-002** The task is started automatically when the user logs on.
 - [ ] **WI-003** The task is restarted by Task Scheduler after an abnormal
       exit and the server serves again on the recorded port.
-- [ ] **WI-004** `start`, `stop`, and `status` map to `schtasks /run`,
+      *Outcome verified in the VM (server serves again with a new pid), but
+      the mechanism differs: Task Scheduler does not restart a task whose
+      program exits non-zero; the supervisor restarts the server. Wording
+      change needs user approval (see Implementation Notes).*
+- [x] **WI-004** `start`, `stop`, and `status` map to `schtasks /run`,
       `/end`, and `/query`; `status --json` includes the task state, last
       run result, pids, and the shared health check; `restart` is stop then
       start.
-- [ ] **WI-005** `uninstall` ends and deletes the task and deletes the
+- [x] **WI-005** `uninstall` ends and deletes the task and deletes the
       definition directory; per-workspace configuration is kept (SVC-014,
       D-3).
-- [ ] **WI-006** `service run` works on Windows: the recorded launcher is
+- [x] **WI-006** `service run` works on Windows: the recorded launcher is
       invoked with the recorded environment and cwd, `run.json` is written,
       and termination through Task Scheduler or `taskkill` (without `/F`)
       shuts the supervisor and server down cleanly.
-- [ ] **WI-007** From macOS, one documented command runs the Windows
+- [x] **WI-007** From macOS, one documented command runs the Windows
       service lifecycle in a UTM Windows 11 ARM VM over SSH: install the CLI
       with the existing `install.ps1`, run the lifecycle test, return the
       exit code and output. The same test body runs natively on a Windows
       machine or CI runner.
-- [ ] **DOC-002 (Windows part)** User documentation has a Windows section
+      *Deviation: the harness installs the CLI from the synced tree into a
+      venv (`pip install -e`), not with `install.ps1`; see Implementation
+      Notes.*
+- [x] **DOC-002 (Windows part)** User documentation has a Windows section
       (install, logon start, logs, environment/secret handling, limits of a
       scheduled task versus a Windows service, uninstall); the development
       documentation describes the VM and native verification routes.
@@ -153,8 +161,8 @@ on source installation.
 
 - [x] Task Scheduler backend module + unit tests
 - [x] `test_service_windows_integration.py` (native, platform-gated)
-- [ ] UTM Windows 11 ARM VM with OpenSSH (manual setup, documented)
-- [ ] Harness script; run from macOS; resolve findings
+- [x] UTM Windows 11 ARM VM with OpenSSH (manual setup, documented) — created by the user
+- [x] Harness script; run from macOS; resolve findings
 - [x] Documentation (user Windows section, verification page); specification update
 - [ ] Optional CI job on `windows-latest`
 - [ ] Human verification WI-002 in the VM
@@ -193,36 +201,89 @@ Started 2026-12-14, in parallel with `030`.
 
 ### Decisions (recommendations adopted)
 
-- `RestartOnFailure`: every minute, 999 times.
-- Action: `cmd.exe /c "<launch_command> service run --name <name>"` with
-  `WorkingDirectory` in the task XML (schema 1.2), so the `.cmd`/python
-  launcher's environment is used; the program path is always quoted.
+- `RestartOnFailure`: every minute, 999 times (kept in the task XML; it
+  covers launch failures only).
+- Action: `pythonw.exe -m agent_terminal_app service run --name <name>
+  --services-dir <services root> --restart-on-failure`, with
+  `WorkingDirectory` in the task XML (schema 1.2). Fallback without
+  `pythonw.exe`: `cmd.exe /s /c "<command>"` with output in `launcher.log`.
 - Task state is read through PowerShell `Get-ScheduledTask` /
   `Get-ScheduledTaskInfo`, not `schtasks /query`: the latter prints localized
   column names and status words, which would make parsing locale-dependent.
 - VM harness: `application/python/scripts/service_vm_test.py` syncs the
   working tree as a tar stream over SSH (Windows ships `tar.exe`), builds a
-  venv from the synced tree with `--python` (default `python` on PATH), and
-  runs the native test remotely.
+  venv from the synced tree, and runs the native test remotely.
 
-### State
+### Findings in the Windows 11 for ARM VM (all fixed, each re-verified)
 
-- Implemented: backend, 13 unit tests (task XML content, `schtasks`
-  commands, PowerShell state parsing, failure messages), native lifecycle
-  test file, VM harness script, Linux/Windows documentation and
-  verification page, specification updates.
-- **Not verified on Windows yet.** No Windows machine or VM was available;
-  the backend section of `docs/service.md` keeps the `Not implemented`
-  marker until the VM route runs. Open items to settle there: whether
-  `RestartOnFailure` restarts after a non-zero supervisor exit (vs. only on
-  a failed task start), whether `schtasks /end` ends the whole process tree,
-  and whether a console window appears at logon.
+The VM was created by the user in UTM (shared network, OpenSSH Server,
+Python 3.12 ARM). Every item below was a real failure of the first run.
 
-### Next step (needs the user)
+1. **SSH blocked by the firewall profile.** Windows 11 scopes the
+   `OpenSSH-Server-In-TCP` rule to the Private profile; the VM network is
+   Public. The setup script now sets the rule to all profiles.
+2. **`winget` failed silently** in the setup script (PowerShell does not
+   stop on a native exit code). The script checks it now.
+3. **Task XML encoding**: the file is UTF-16 but the declaration said
+   `utf-8`; `schtasks /create` failed with "unable to switch the encoding".
+4. **`UserId`**: `USERDOMAIN` was `WORKGROUP` (rejected with
+   `(2,403):UserId`); the account is taken from `whoami`.
+5. **The supervisor could not find its definition**: Task Scheduler passes
+   no environment, so `CRYSTAL_SERVICES_DIR` was unset. `service run` now
+   takes `--services-dir`, and all three backends record it in the unit.
+6. **Console programs are slow and visible in the interactive session.**
+   An action running `cmd.exe` did not execute its first command for 40+ s
+   (Task Scheduler creating the console); the same for the server child
+   started as `python.exe` (31 s between launcher and interpreter). The
+   action is `pythonw.exe` and the child is started with
+   `CREATE_NO_WINDOW`: under a second, no window.
+7. **No restart after a crash**: after the server was killed, the supervisor
+   exited with 1 and Task Scheduler left the task `Ready` for 150 s.
+   `RestartOnFailure` applies to launch failures only. The task passes
+   `--restart-on-failure` and the supervisor restarts the server (3 s,
+   doubling to 60 s).
+8. **`schtasks /end` leaves the server running**: four orphaned servers
+   accumulated from earlier runs (their CPU load then caused a later install
+   to exceed the 30 s health window). The server now exits when its
+   supervisor is gone (`CRYSTAL_SERVICE_SUPERVISOR_PID` watchdog).
+9. **`inspect` always reported "not found"**: `Get-ScheduledTask` needs the
+   rooted task path `\Crystal Lattice\`. Also `pid_alive` truncated
+   64-bit handles (ctypes default), so every supervisor looked dead.
+10. **`uninstall` left the service directory**: the exiting server still
+    held `service.log`; deletion now retries for up to 10 s and fails
+    loudly if the directory survives.
 
-Create the UTM Windows 11 ARM VM with OpenSSH (manual setup in
-`docs/development/service-verification.md`), or provide a Windows host;
-then:
+The three open questions are answered by 6, 7, and 8: `RestartOnFailure`
+does not restart non-zero exits; `/end` ends only the supervisor; a console
+window would appear with a console action (avoided by `pythonw.exe`).
 
-    python application/python/scripts/service_vm_test.py vm-up --vm "Windows 11"
-    python application/python/scripts/service_vm_test.py run --host <ip> --user <user>
+### Open points
+
+- **WI-003 wording.** The requirement says Task Scheduler restarts the
+  task; the verified behavior is that the supervisor restarts the server
+  while the task keeps running. Proposed wording: "The server is restarted
+  after an abnormal exit and serves again on the recorded port." Needs the
+  user's approval; the checkbox stays open until then.
+- **WI-007 mechanism.** The harness installs from the synced tree into a
+  venv, not with `install.ps1` (the bundled runtime layout). The lifecycle
+  is proven for the source layout; the bundled layout on Windows is not.
+- **WI-002** (logon start) needs a person in the VM.
+
+### State (2026-12-14)
+
+- `python application/python/scripts/service_vm_test.py run --host
+  192.168.64.2 --user "Zoltan L Ferenci"`: 1 passed in 54 s (install →
+  status → crash → restart → stop → start → uninstall), no process left on
+  the VM afterwards.
+- After the shared changes: macOS lifecycle 2 passed, Linux Docker 1 passed
+  (lifecycle + boot start), unit suites green, ruff/black/pyright clean on
+  the touched files.
+- `docs/service.md` Windows section is current; specification and
+  requirements table updated.
+
+### Next step
+
+Human verification of WI-002 in the VM: sign out and in (or reboot), then
+`service status` must report `running` without a manual start.
+
+Started 2026-12-14, in parallel with `030`.

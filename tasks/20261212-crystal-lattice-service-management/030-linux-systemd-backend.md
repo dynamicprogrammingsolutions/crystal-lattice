@@ -235,3 +235,13 @@ Started 2026-12-14, in parallel with `040`.
 
 - CI job running the native Linux test on `ubuntu-24.04` (GitHub runners have
   systemd; the Docker route already covers Linux from any host).
+
+### Follow-up (2026-12-14, from `040`)
+
+- Every backend unit now passes the services root explicitly (`ExecStart`
+  ends with `service run --name <name> --services-dir <root>`). The native
+  lifecycle test's unit assertion was updated; the Docker route was re-run:
+  1 passed (lifecycle and boot start after a container restart).
+- systemd still does the crash restart itself (`Restart=on-failure`); the
+  supervisor-side restart (`--restart-on-failure`) is used by the Windows
+  backend only.

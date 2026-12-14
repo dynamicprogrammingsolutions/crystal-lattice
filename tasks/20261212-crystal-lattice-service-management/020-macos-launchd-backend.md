@@ -193,3 +193,11 @@ Started 2026-12-13 after `010` (commit `9f575de8`).
   `launchctl list`.
 - The Python 3.10 target rejects quoted parameterized generics in type
   aliases; the backend uses `subprocess.CompletedProcess[str]` directly.
+- 2026-12-14, follow-up from `040`: every backend unit now passes the
+  services root explicitly (`service run --name <name> --services-dir
+  <root>`), because Task Scheduler starts the supervisor without an
+  environment. The plist's `ProgramArguments` gained the two arguments; the
+  native lifecycle test was updated and re-run: 2 passed. The supervisor
+  also passed its pid to the server and the server exits when the supervisor
+  is gone (Windows needed this; on macOS it only shortens the orphan window
+  after a `SIGKILL`ed supervisor).
