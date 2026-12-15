@@ -12,16 +12,21 @@ x-portal-identity: &portal-identity
   AUTHENTIK_URL: ${AUTHENTIK_URL:?set HTTPS identity origin}
   BRIDGE_ADMIN_OPEN_REGISTRATION: ${BRIDGE_ADMIN_OPEN_REGISTRATION:-false}
   BRIDGE_ADMIN_URL: ${BRIDGE_ADMIN_URL:?set HTTPS portal origin}
+  BRIDGE_PUBLIC_URL: ${BRIDGE_PUBLIC_URL:?set public bridge address}
   BRIDGE_ADMIN_CLIENT_SECRET: ${BRIDGE_ADMIN_CLIENT_SECRET:?set portal client secret}
 services:
   authentik-server:
     environment: *portal-identity
     volumes:
       - ./portal/blueprints:/blueprints/bridge-admin:ro
+      - ./portal/templates:/templates/crystal-lattice:ro
   authentik-worker:
     environment: *portal-identity
     volumes:
       - ./portal/blueprints:/blueprints/bridge-admin:ro
+      - ./portal/templates:/templates/crystal-lattice:ro
+      # Authentik 2026.8.5 attaches this PNG for messages using cid:logo.
+      - ./portal/email-logo.png:/web/dist/assets/icons/icon_left_brand.png:ro
   bridge-admin:
     image: ${BRIDGE_ADMIN_IMAGE:-crystal-lattice-bridge-admin:local}
     restart: unless-stopped

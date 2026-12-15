@@ -1,8 +1,9 @@
+import logo from './crystal.png';
 import { request } from './api';
 import { Administration } from './Administration';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@base-ui/react/button';
-import { ArrowRight, Box, CheckCircle, Copy, LogOut } from 'lucide-react';
+import { ArrowRight, CheckCircle, Copy } from 'lucide-react';
 
 type Session = { name: null } | { name: string; csrf: string };
 
@@ -11,7 +12,7 @@ function Frame({ children, bridge }: { children: ReactNode; bridge?: string }) {
     <main className="mx-auto max-w-3xl px-5 pb-12">
       <header className="flex flex-wrap items-center justify-between gap-3 py-8">
         <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <Box aria-hidden className="text-teal" />
+          <img src={logo} alt="" width="32" height="32" />
           Crystal Lattice
         </div>
         <span className="break-all font-mono text-sm text-muted">{bridge}</span>
@@ -144,51 +145,45 @@ export function Portal() {
         <p role="status">Loading…</p>
       </Frame>
     );
+  if (session.name !== null)
+    return (
+      <Administration
+        csrf={session.csrf}
+        operator={session.name}
+        bridge={bridge}
+        onExpired={expire}
+        onLogout={logout}
+      />
+    );
   return (
     <Frame bridge={bridge}>
       <h1 className="text-3xl font-semibold tracking-tight">
         Bridge administration
       </h1>
-      {session.name === null ? (
-        <>
-          {new URLSearchParams(location.search).has('login') && (
-            <p role="alert">
-              Sign-in failed. Check that you have administrator access to this
-              bridge.
-            </p>
-          )}
-          <p className="text-muted">
-            Sign in with your administrator account for this bridge.
-          </p>
-          <a
-            href={
-              location.search.match(/^\?review=[0-9a-f]{32}$/)
-                ? `/auth/login${location.search}`
-                : '/auth/login'
-            }
-            className="action"
-          >
-            Sign in <ArrowRight size={18} />
-          </a>
-          {registration && (
-            <a className="subtle ml-2" href={registration}>
-              Request access
-            </a>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              Signed in as <strong>{session.name}</strong>
-            </span>
-            <Button className="subtle" onClick={logout}>
-              <LogOut size={16} />
-              Sign out
-            </Button>
-          </div>
-          <Administration csrf={session.csrf} onExpired={expire} />
-        </>
+
+      {new URLSearchParams(location.search).has('login') && (
+        <p role="alert">
+          Sign-in failed. Check that you have administrator access to this
+          bridge.
+        </p>
+      )}
+      <p className="text-muted">
+        Sign in with your administrator account for this bridge.
+      </p>
+      <a
+        href={
+          location.search.match(/^\?review=[0-9a-f]{32}$/)
+            ? `/auth/login${location.search}`
+            : '/auth/login'
+        }
+        className="action"
+      >
+        Sign in <ArrowRight size={18} />
+      </a>
+      {registration && (
+        <a className="subtle ml-2" href={registration}>
+          Request access
+        </a>
       )}
     </Frame>
   );

@@ -7,9 +7,13 @@ installations can continue to [manage users through Authentik](../../bridge-elix
 ## Invite someone
 
 Open the administrator address and sign in with the operator account. Check
-the bridge address shown at the top. Under **Invitations**, enter the email
-address, choose an expiry if needed and select **Send invitation**. The
-initial selection is seven days. The list shows the expiry in your time zone.
+the bridge address in the sidebar. On a phone, open the menu at the top left.
+
+1. Open **Users** or **Invitations** and select **Invite user**.
+2. Enter the email address, keep the seven-day expiry or choose another
+   lifetime, then select **Send invitation**.
+3. In **Invitations**, select the recipient to see the exact expiry in your
+   time zone and the available actions.
 
 - **Copy link** reveals a private enrollment link. Share it only with the intended recipient.
 - **Resend** requests email delivery again with the same link and expiry.
@@ -33,13 +37,14 @@ running and signed in.
 When registration is open, **Request access** appears on the signed-out
 portal. Applicants verify their address, choose credentials and see a request
 receipt. A reviewer follows the email link, signs in, checks the selected
-person under **Pending requests** and confirms **Approve** or **Decline**.
+person under **Requests** and confirms **Approve** or **Decline**.
 Only approval grants bridge membership. An approval message links to the
 welcome page. **Resend approval** retries that message without another grant.
 
 ## Manage access
 
-Search **Users** by name or address. Check the account and bridge status
+Search **Users** by name or address. Open the person’s details and check
+the account and bridge status
 before confirming a change. Removing bridge access leaves the account and
 other memberships intact. Portal removal also revokes outstanding bridge
 renewals for that identity. Previously issued access tokens can remain valid

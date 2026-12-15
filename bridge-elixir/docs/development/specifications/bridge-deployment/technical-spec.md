@@ -374,8 +374,15 @@ portal and bridge never receive them.
 Keep secrets outside source, rendered deployment output and logs. A generic
 host can use protected operator files. On AWS use separate protected secret
 references with access limited to deployment and the consuming identity
-services. Use the existing `/templates` mounts for Crystal Lattice templates.
-Keep template selection under operator control and use trusted public URLs.
+services. The portal overlay mounts `portal/templates` read-only under
+`/templates/crystal-lattice` in both identity services. Keep the existing
+operator template directory in place. Authentik 2026.8.5 resolves `cid:logo`
+from `/web/dist/assets/icons/icon_left_brand.png`. The worker mounts
+`portal/email-logo.png` there, so other messages from that worker using the
+same content ID also receive this icon. Check the worker path and the MIME
+attachment when upgrading Authentik. Recreate both identity services to apply
+mount changes and reapply the enrollment and operations blueprints together.
+Use trusted public URLs for all links.
 
 See the [mail workflows](../../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md#mail-workflows) for
 message recipients and triggers and Authentik's [global email settings](https://docs.goauthentik.io/install-config/email/)

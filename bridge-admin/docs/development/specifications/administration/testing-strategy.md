@@ -22,10 +22,15 @@ production SDK test uses the standard loopback callback on port 1455.
 
 The browser sends, copies, resends and revokes invitations. It verifies the
 recipient in a separate context and exercises concurrent redemption, replay,
-interruption and replacement. Independent reviewers race conflicting decisions.
+interruption and replacement. At phone width the reviewer uses the drawer, opens and cancels an invitation,
+searches for the approved user and returns from details to the filtered list.
+Independent reviewers race conflicting decisions.
 Check captured reviewer and applicant mail, preservation of other groups, and
-fresh provider grants. The production SDK test registers a real Python server,
-checks owner-only discovery and proxies a request. The local run leaves cloud
+fresh provider grants. Verify the intended email address in the confirmation
+UI and inspect the captured MIME parts, including the actual inline PNG and
+plain-text alternative for each type of message. The production SDK test
+registers a real Python server, checks owner-only discovery and proxies a
+request. The local run leaves cloud
 capacity, live delivery, backup restoration and signed provider acceptance to
 the hosted checks.
 

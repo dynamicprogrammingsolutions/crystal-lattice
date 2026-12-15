@@ -10,10 +10,16 @@ which checks the backend owns.
 
 ## Entry and navigation
 
-Identify the deployment and the signed-in operator. Offer **Invite**, **Pending
-requests** and **Users** after sign-in. Show the sign-in action while signed
+Identify the deployment and the signed-in operator. Offer **Requests**, **Users** and
+**Invitations** after sign-in. Show the sign-in action while signed
 out. A person without the administrator role must never see a directory,
 invitation details or pending requests, including during initial loading.
+
+Open **Invitations** on a normal sign-in. Each list has a search field.
+Select a row to open its details in place of the list. Only **Users** and
+**Invitations** lists offer **Invite user**, which opens a separate form.
+Back and Cancel restore the originating list with its search and sort.
+Keep addresses and invitation URLs out of navigation state.
 
 A reviewer following an email link signs in through Authentik and returns to
 the selected request. Opening a link or refreshing a page never applies a
@@ -27,7 +33,7 @@ showing protected data again.
 | View | Interaction and outcome |
 |---|---|
 | Invite | Start with the email field and configured expiry. Make sending and copying distinct actions. Display the expiration time and distinguish a saved invitation from the status of its email. |
-| Pending requests | Identify the verified applicant before approval or decline. Show the current review state and prevent repeat submission while a decision is in progress. |
+| Requests | Identify the verified applicant before approval or decline. Show the current review state and prevent repeat submission while a decision is in progress. |
 | Users | Distinguish account activity from bridge membership. Identify the selected person and explain the scope and timing of disabling access before confirmation. |
 
 Keep validation messages beside the relevant field. Preserve usable input on
@@ -48,8 +54,13 @@ Ordinary app-initiated sign-in keeps the original application callback.
 
 ## Layout and accessibility
 
-On narrow screens keep each action beside its target and allow long addresses
-to wrap. Preserve visible labels, keyboard navigation, focus after dialogs,
+Keep the desktop sidebar visible, with the bridge address above navigation
+and the operator and sign-out control at the bottom. Align the breadcrumb,
+headings, lists, Back controls, forms and detail panels to one left edge.
+Give forms and details a narrower maximum width than the directory.
+On phones, the top-left menu button opens the same sidebar as a modal drawer.
+Close it on selection, Escape, the close button or an outside tap. Allow
+long addresses to wrap. Preserve visible labels, keyboard navigation, focus after dialogs,
 readable errors and announced progress or completion. Use text as well as color
 for access and delivery status. Component tests cover these states independently
 of the end-to-end enrollment checks.

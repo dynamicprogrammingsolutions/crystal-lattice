@@ -1,22 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
-import { Check, Copy, Mail, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { request, SessionLost } from './api';
-
-type Invitation = { id: string; email: string; expires: string };
-type Person = {
-  id: string;
-  email: string;
-  name: string;
-  active: boolean;
-  enabled: boolean;
-  inherited: boolean;
-  pending: boolean;
-  review: string | null;
-  requested: string | null;
-  decision: string | null;
-};
-type Directory = { invitations: Invitation[]; users: Person[] };
+import { AdminShell, type Operator, type Section } from './AdminShell';
+import {
+  DirectoryList,
+  EntryDetails,
+  InviteForm,
+  type Filter,
+  type Directory,
+} from './Directory';
 type Outcome = {
   error?: string;
   status?: string;
@@ -32,7 +25,7 @@ const messages: Record<string, string> = {
   ineligible: 'This account needs review by the identity administrator.',
   inherited: 'Access is inherited. Review group membership in Authentik.',
   outstanding:
-    'An invitation is already open for this address. Resend it below.',
+    'An invitation is already open for this address. Open the invitation to resend it.',
   saved: 'Invitation saved.',
   revoked: 'Invitation revoked.',
   approved: 'Access approved.',
@@ -41,38 +34,38 @@ const messages: Record<string, string> = {
   disabled:
     'Bridge access disabled. Existing tokens may work until they expire.',
 };
-const labels = ['Invitations', 'Pending requests', 'Users'] as const;
-type Tab = (typeof labels)[number];
-const formatTime = (date: string) =>
-  new Date(date).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'long',
-  });
 
+type View = { section: Section; id?: string; review?: string };
+// Keep emails, directory results and private links out of history.
+function currentView(): View {
+  const review = new URLSearchParams(location.search).get('review');
+  if (review) return { section: 'Requests', review };
+  return history.state?.adminView ?? { section: 'Invitations' };
+}
+const defaultFilter = { query: '', reverse: false };
 export function Administration({
   csrf,
   onExpired,
-}: {
-  csrf: string;
-  onExpired: () => void;
-}) {
-  const selected = new URLSearchParams(location.search).get('review');
-  const [tab, setTab] = useState<Tab>(
-    selected ? 'Pending requests' : 'Invitations',
-  );
+  ...operator
+}: Operator & { csrf: string; onExpired: () => void }) {
+  const [view, setView] = useState(currentView);
+  const { section, id, review } = view;
+  const [filters, setFilters] = useState<Record<Section, Filter>>({
+    Users: defaultFilter,
+    Invitations: defaultFilter,
+    Requests: defaultFilter,
+  });
   const [directory, setDirectory] = useState<Directory>();
-  const [email, setEmail] = useState('');
-  const [days, setDays] = useState(7);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [confirm, setConfirm] = useState<{ action: string; person: Person }>();
-  const [filter, setFilter] = useState('');
-  const [refresh, setRefresh] = useState(0);
   const [manual, setManual] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const screen = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
-    setDirectory(undefined);
+    setLoadError(false);
     request<Directory>('operations/list', csrf)
       .then((value) => {
         if (current) setDirectory(value);
@@ -80,19 +73,43 @@ export function Administration({
       .catch((e) => {
         if (!current) return;
         if (e instanceof SessionLost) onExpired();
-        else setError('Could not load the directory. Refresh to try again.');
+        else setLoadError(true);
       });
     return () => {
       current = false;
     };
   }, [csrf, refresh, onExpired]);
+  function reload() {
+    setDirectory(undefined);
+    setRefresh((x) => x + 1);
+  }
   function reset() {
     setManual('');
     setError('');
     setMessage('');
-    setConfirm(undefined);
   }
-  async function act(action: string, params: object, recipient = '') {
+  useEffect(() => {
+    function restore() {
+      reset();
+      setView(currentView());
+    }
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+  useEffect(() => {
+    screen.current?.focus();
+  }, [view]);
+  function navigate(next: View, replace = false) {
+    reset();
+    if (replace) history.replaceState({ adminView: next }, '', '/');
+    else history.pushState({ adminView: next }, '', '/');
+    setView(next);
+  }
+  function back() {
+    if (id) history.back();
+    else navigate({ section }, true);
+  }
+  async function act(action: string, params: object, recipient: string) {
     if (busy || !directory) return;
     reset();
     setBusy(true);
@@ -103,6 +120,7 @@ export function Administration({
         params,
       );
       if (outcome.error) {
+        if (outcome.error === 'stale') navigate({ section }, true);
         setError(messages[outcome.error] ?? 'This operation was declined.');
         return;
       }
@@ -115,12 +133,14 @@ export function Administration({
         }
         return;
       }
-      if (action === 'invite') setEmail('');
+      if (action === 'invite') {
+        setFilters((old) => ({ ...old, Invitations: defaultFilter }));
+        navigate({ section: 'Invitations' }, true);
+      } else if (['approve', 'decline', 'revoke'].includes(action))
+        navigate({ section }, true);
       const text = messages[outcome.status ?? ''] ?? 'Updated.';
       setMessage(
-        (recipient ? recipient + ' — ' : '') +
-          text +
-          (outcome.queued ? ' Email requested.' : ''),
+        `${recipient} — ${text}${outcome.queued ? ' Email requested.' : ''}`,
       );
       if (outcome.queued === false)
         setError(
@@ -136,281 +156,94 @@ export function Administration({
       );
     } finally {
       setBusy(false);
-      if (action !== 'copy') setRefresh((x) => x + 1);
+      if (action !== 'copy') reload();
     }
   }
-  function invite(e: FormEvent) {
-    e.preventDefault();
-    void act('invite', { email: email.trim(), days }, email.trim());
-  }
   const pending = directory?.users.filter((p) => p.pending) ?? [];
-  if (selected)
-    pending.sort(
-      (a, b) => Number(b.review === selected) - Number(a.review === selected),
-    );
-  const people =
-    tab === 'Pending requests'
+  const entries =
+    section === 'Requests'
       ? pending
-      : (directory?.users.filter(
-          (p) =>
-            !p.pending &&
-            `${p.name} ${p.email}`.toLowerCase().includes(filter.toLowerCase()),
-        ) ?? []);
-  const disabled = busy || !directory;
+      : section === 'Users'
+        ? directory?.users.filter((p) => !p.pending)
+        : directory?.invitations;
+  const item = review
+    ? pending.find((p) => p.review === review)
+    : entries?.find((p) => p.id === id);
+  const detail = Boolean(id || review);
   return (
-    <>
-      <nav
-        aria-label="Administration"
-        className="flex flex-wrap gap-2 border-b border-slate-200 pb-3"
-      >
-        {labels.map((label) => (
-          <Button
-            key={label}
-            disabled={busy}
-            aria-pressed={tab === label}
-            className={tab === label ? 'action' : 'subtle'}
-            onClick={() => {
-              reset();
-              setTab(label);
-            }}
-          >
-            {label}
-            {label === 'Pending requests' &&
-              pending.length > 0 &&
-              ` (${pending.length})`}
+    <AdminShell
+      {...operator}
+      section={section}
+      pending={pending.length}
+      busy={busy}
+      refresh={() => {
+        reset();
+        reload();
+      }}
+      navigate={(next) => navigate({ section: next })}
+    >
+      <div className={detail ? 'detail' : 'listing'} ref={screen} tabIndex={-1}>
+        {detail && (
+          <Button className="back" disabled={busy} onClick={back}>
+            <ArrowLeft size={18} />
+            Back to {section.toLowerCase()}
           </Button>
-        ))}
-        <Button
-          className="subtle ml-auto"
-          aria-label="Refresh"
-          disabled={busy}
-          onClick={() => {
-            reset();
-            setRefresh((x) => x + 1);
-          }}
-        >
-          <RefreshCw size={16} />
-        </Button>
-      </nav>
-      {message && (
-        <p role="status" className="break-words text-teal">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-red-800">
-          {error}
-        </p>
-      )}
-      {manual && (
-        <label>
-          Copy this private link
-          <input
-            className="field"
-            readOnly
-            value={manual}
-            onFocus={(e) => e.target.select()}
-          />
-        </label>
-      )}
-      {!directory && !error && <p role="status">Loading directory…</p>}
-      {tab === 'Invitations' ? (
-        <>
-          <form onSubmit={invite} className="flex flex-wrap items-end gap-3">
-            <label className="min-w-0 flex-1 basis-52 text-sm font-medium">
-              Email address
-              <input
-                required
-                type="email"
-                className="field"
-                placeholder="friend@example.com"
-                autoComplete="off"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            <label className="text-sm font-medium">
-              Expires in
-              <select
-                className="field"
-                value={days}
-                onChange={(e) => setDays(Number(e.target.value))}
-              >
-                {[1, 7, 14, 30].map((day) => (
-                  <option value={day} key={day}>
-                    {day} {day === 1 ? 'day' : 'days'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" disabled={disabled} className="action">
-              <Mail size={17} />
-              Send invitation
-            </Button>
-          </form>
-          <h2 className="font-semibold">Outstanding invitations</h2>
-          {directory?.invitations.length === 0 && (
-            <p className="text-muted">No outstanding invitations.</p>
-          )}
-          {directory?.invitations.map((i) => (
-            <article aria-label={i.email} key={i.id} className="row">
-              <div className="min-w-0">
-                <strong className="break-all">{i.email}</strong>
-                <p className="text-sm text-muted">
-                  Expires {formatTime(i.expires)}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {['copy', 'resend', 'revoke'].map((a, j) => (
-                  <Button
-                    key={a}
-                    className="subtle"
-                    disabled={disabled}
-                    onClick={() => void act(a, { id: i.id }, i.email)}
-                  >
-                    {j === 0 && <Copy size={15} />}{' '}
-                    {['Copy link', 'Resend', 'Revoke'][j]}
-                  </Button>
-                ))}
-              </div>
-            </article>
-          ))}
-        </>
-      ) : (
-        <>
-          {tab === 'Users' && (
-            <label className="text-sm font-medium">
-              Find a user
-              <input
-                className="field"
-                type="search"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-            </label>
-          )}
-          {tab === 'Pending requests' &&
-            selected &&
-            directory &&
-            !pending.some((p) => p.review === selected) && (
-              <p role="status">This request is no longer pending.</p>
-            )}
-          {directory && people.length === 0 && (
-            <p className="text-muted">
-              {tab === 'Users' ? 'No matching users.' : 'No pending requests.'}
-            </p>
-          )}
-          {people.map((p) => (
-            <article
-              key={p.id}
-              aria-label={p.email}
-              className={
-                'row ' +
-                (selected && selected === p.review ? 'bg-emerald-50 p-3' : '')
+        )}
+        {message && (
+          <p role="status" className="feedback">
+            {message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="feedback">
+            {error}
+          </p>
+        )}
+        {manual && (
+          <label>
+            Copy this private link
+            <input
+              className="field"
+              readOnly
+              value={manual}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+        )}
+        {loadError ? (
+          <p role="alert" className="feedback">
+            Could not load the directory. Refresh to try again.
+          </p>
+        ) : (
+          !directory && <p role="status">Loading directory…</p>
+        )}
+        {id === 'new' && section !== 'Requests' ? (
+          <InviteForm back={back} busy={busy || !directory} act={act} />
+        ) : (
+          directory &&
+          entries &&
+          (!detail ? (
+            <DirectoryList
+              section={section}
+              entries={entries}
+              filter={filters[section]}
+              setFilter={(value) =>
+                setFilters((old) => ({ ...old, [section]: value }))
               }
-            >
-              <div className="min-w-0">
-                <strong className="break-words">{p.name}</strong>
-                <p className="break-all">{p.email}</p>
-                <p className="text-sm text-muted">
-                  {p.pending
-                    ? `Requested ${p.requested ? formatTime(p.requested) : ''}`
-                    : `Account ${p.active ? 'active' : 'inactive'} · Bridge ${p.enabled ? 'enabled' : 'disabled'}`}
-                </p>
-              </div>
-              {confirm?.person.id === p.id ? (
-                <div
-                  className="w-full space-y-3 rounded-xl bg-slate-50 p-4"
-                  role="group"
-                  aria-label="Confirm action"
-                >
-                  <p className="break-words">
-                    {confirm.action === 'disable'
-                      ? 'Disable access to this bridge only? Existing tokens may work until expiry.'
-                      : confirm.action === 'enable'
-                        ? 'Enable access to this bridge?'
-                        : confirm.action === 'approve'
-                          ? 'Grant bridge access and email this applicant?'
-                          : 'Close this request without granting access?'}
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      className="action"
-                      disabled={disabled}
-                      onClick={() =>
-                        void act(
-                          confirm.action,
-                          p.pending
-                            ? { id: p.id, review: p.review }
-                            : { id: p.id },
-                          p.email,
-                        )
-                      }
-                    >
-                      <Check size={16} />
-                      Confirm
-                    </Button>
-                    <Button
-                      className="subtle"
-                      onClick={() => setConfirm(undefined)}
-                    >
-                      <X size={16} />
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : !p.active || p.inherited ? (
-                <span>Review in Authentik</span>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {p.pending ? (
-                    ['approve', 'decline'].map((a) => (
-                      <Button
-                        key={a}
-                        disabled={disabled}
-                        className={a === 'approve' ? 'action' : 'subtle'}
-                        onClick={() => setConfirm({ action: a, person: p })}
-                      >
-                        {a === 'approve' ? 'Approve' : 'Decline'}
-                      </Button>
-                    ))
-                  ) : (
-                    <>
-                      {p.decision === 'approved' && p.enabled && (
-                        <Button
-                          className="subtle"
-                          disabled={disabled}
-                          onClick={() =>
-                            void act(
-                              'notify',
-                              { id: p.id, review: p.review },
-                              p.email,
-                            )
-                          }
-                        >
-                          Resend approval
-                        </Button>
-                      )}
-                      <Button
-                        className="subtle"
-                        disabled={disabled}
-                        onClick={() =>
-                          setConfirm({
-                            action: p.enabled ? 'disable' : 'enable',
-                            person: p,
-                          })
-                        }
-                      >
-                        {p.enabled ? 'Disable' : 'Enable'} bridge access
-                      </Button>
-                    </>
-                  )}
-                </div>
-              )}
-            </article>
-          ))}
-        </>
-      )}
-    </>
+              open={(id) => navigate({ section, id })}
+              busy={busy}
+            />
+          ) : item ? (
+            <EntryDetails key={item.id} item={item} act={act} busy={busy} />
+          ) : (
+            <p role="status">
+              {section === 'Requests'
+                ? 'This request is no longer pending.'
+                : 'This item is no longer available.'}
+            </p>
+          ))
+        )}
+      </div>
+    </AdminShell>
   );
 }

@@ -86,8 +86,8 @@ if not invited:
                 ak_send_email(
                     address=reviewer.email,
                     subject="New Crystal Lattice access request",
-                    body="A verified applicant is waiting for review. Sign in to review the request at "
-                    + url,
+                    template="crystal-lattice/message.html",
+                    context={"kind": "review", "url": url},
                 )
             except Exception:
                 ak_logger.warning("Review notification failed", reviewer=reviewer.pk)

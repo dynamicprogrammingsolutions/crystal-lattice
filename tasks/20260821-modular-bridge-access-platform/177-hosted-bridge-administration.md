@@ -52,12 +52,13 @@ The [account specification](../../docs/development/specifications/bridge-account
 
 ## Current position
 
-Steps 1–4 have local implementation and automated evidence. The first
-usable portal build is ready for an optional review. Hosted qualification
+Steps 1–4 have local implementation and automated evidence. The owner
+reviewed the local portal on December 15. Hosted qualification
 and operator rollout remain open. See [the local release check](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
 and [the execution order](#implementation-order). On December 15 the owner
-confirmed the implementation commit. The optional local review precedes
-public infrastructure changes.
+confirmed the initial implementation commit `5cdc4bd5d`. The preview now
+includes the subsequent enrollment, email and administration layout changes.
+Include these changes in the deployment revision before step 5.
 
 ## Open decisions by stage
 
@@ -368,9 +369,10 @@ keep requirement evidence with each owner.
 - [x] **2a** — Exercise operator sign-in, session and logout through Phoenix and React.
 - [x] **2b** — Verify the packaged release, provisioning and operator revocation.
 - [x] **3** — Complete the invitation-to-connection browser and SDK check.
-- [ ] **Optional human preview · 3** — Try the invitation and welcome flow on the disposable deployment.
+- [x] **Optional human preview · 3** — Owner tried the local flow and reported the confirmation label and email branding issues.
 - [x] **4a** — Verify registration, competing reviews, access changes, closed registration and SMTP recovery locally.
 - [x] **4b** — Verify revoked refresh grants and real access expiry.
+- [x] **Local preview follow-up · 3–4** — Fix the verification label and mail branding, apply the approved administration layout and rerun the browser flow.
 - [ ] **5** — Qualify deployment, capacity, migration, restore, rollback and cleanup.
 - [ ] **Approval · 6** — Confirm the live deployment actions and designated mail recipients.
 - [ ] **6** — Deploy to the approved host and verify receipt and onboarding.
@@ -535,3 +537,28 @@ The test removed its containers, database volume and network.
 For step 5, use the reviewed implementation revision. The existing remote
 sync and EC2 source archive both read Git HEAD. Keep private provider
 settings, bootstrap output and disposable preview data outside the archive.
+
+### Local preview feedback · December 15, 2026
+
+The owner found the enrollment flow usable and accepted the administration
+layout as a draft. The local review exposed the temporary username on the
+email confirmation screen and the default Authentik logo in messages.
+New flows display the recipient address and use Crystal Lattice templates
+with an embedded PNG. The disposable browser run covered both sign-up paths,
+the four email types and the actual image bytes. Prior emails and in-progress
+verification links retain the state captured at issuance.
+
+The owner subsequently approved the [single-view layout](../../bridge-admin/docs/development/specifications/administration/frontend-behavior.md#entry-and-navigation).
+The local portal now uses a persistent sidebar on desktop and a drawer on
+phones. List, detail and invitation screens have a consistent left edge.
+Only Users and Invitations lists offer Invite user. Sign-in still opens
+Invitations unless a reviewer follows an emailed request link.
+
+The packaged local Compose run passed including mail, concurrent reviews,
+phone-width navigation and filtered Back, account changes, SDK discovery and
+proxying. This rerun omitted the optional ten-minute expiry wait already
+recorded under 4b. Chromium and WebKit checks used sample directory data at
+320, 390, 810, 1270 and 1680 pixels. The existing preview received only the
+updated portal container in this layout change. A separate Chrome check
+verified sign-in, navigation and logout on that instance. Hosted acceptance
+and physical-device review are separate from these local browser checks.

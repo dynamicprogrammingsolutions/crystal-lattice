@@ -73,7 +73,7 @@ entries:
       activate_user_on_success: false
       token_expiry: minutes=30
       subject: Verify your Crystal Lattice email
-      template: email/account_confirmation.html
+      template: crystal-lattice/message.html
   - model: authentik_stages_redirect.redirectstage
     id: welcome
     identifiers: {name: crystal-admin-welcome}

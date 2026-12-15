@@ -173,8 +173,11 @@ Existing invitations from the original profile retain their original flow.
 2. `reserve.expr` reserves a disabled external identity with an unusable
    password under `users/bridge-unverified`. A unique temporary username and
    transaction distinguish competing attempts. The Email stage sends the
-   recipient a separate verification link. Reissue rotates the reservation
-   generation, invalidating a previous verification even in an open browser.
+   recipient a separate verification link. Authentik uses the intended email
+   address as `pending_user_identifier` for the confirmation display. The
+   pending identity and its internal username remain unchanged. Reissue
+   rotates the reservation generation, invalidating a previous verification
+   even in an open browser.
 3. After verification `complete.expr` checks the restored flow token, target,
    reservation and address under a row lock. Only the recipient chooses
    credentials. The final transaction activates the user under `users/bridge`
@@ -210,10 +213,15 @@ operation. Existing signed access tokens respect the
 
 | Message | Trigger and destination |
 |---|---|
-| Invitation | Creation or resend for the fixed recipient, using Authentik's invitation template |
+| Invitation | Creation or resend for the fixed recipient, showing the bridge address and expiry |
 | Address verification | Email stage for the reserved identity |
 | Review request | Verified standalone registration, to eligible members of `bridge-administrators` |
 | Approval | Committed decision or explicit notification retry, to the verified applicant |
+
+The portal supplies Crystal Lattice HTML and plain-text templates for all four
+messages. The HTML embeds the brand icon and displays the product name as
+text. Invitation and verification messages include an expiry and a copyable
+link. Verification messages never interpolate the temporary username.
 
 Authentik's worker handles [SMTP delivery](../../../../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#mail-delivery).
 Portal responses distinguish queue submission from delivery. Retry mail

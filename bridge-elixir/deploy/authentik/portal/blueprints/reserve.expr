@@ -70,6 +70,9 @@ with transaction.atomic():
         )
         user.set_unusable_password()
         user.save()
+# The confirmation stage reads this display-only identifier. Keep the
+# inactive identity and its unique reservation username intact.
+plan.context["pending_user_identifier"] = user.email
 plan.context["pending_user"] = user
 plan.context["crystal_reservation"] = generation
 context["prompt_data"]["email"] = user.email

@@ -4,6 +4,8 @@ import base64
 import datetime as dt
 import hmac
 import hashlib
+from email import policy
+from email.parser import BytesParser
 import html
 import json
 import os
@@ -136,7 +138,11 @@ def login_checks(browser, admin, issuer, operator, password):
                 page.goto(admin)
             else:
                 page.get_by_role("button", name="Sign out").wait_for()
-                assert page.get_by_text("operator", exact=True).is_visible()
+                assert (
+                    page.get_by_role("complementary")
+                    .get_by_text("operator", exact=True)
+                    .is_visible()
+                )
                 assert (
                     page.evaluate(
                         "async()=> (await fetch('/api/logout',{method:'POST'})).status"
@@ -168,6 +174,24 @@ def sign_in_portal(browser, admin, password, username="operator"):
     return page
 
 
+def branded_mail(inbox, message_id):
+    # Mailpit rewrites embedded images for its UI. Inspect the original MIME parts.
+    raw = requests.get(f"{inbox}/api/v1/message/{message_id}/raw", timeout=5)
+    raw.raise_for_status()
+    message = BytesParser(policy=policy.default).parsebytes(raw.content)
+    html_part = message.get_body(preferencelist=("html",))
+    text_part = message.get_body(preferencelist=("plain",))
+    assert html_part and text_part
+    body = html_part.get_content()
+    assert 'src="cid:logo"' in body and "Crystal Lattice" in body
+    assert "Crystal Lattice" in text_part.get_content()
+    logos = [part for part in message.walk() if part.get("Content-ID") == "<logo>"]
+    assert len(logos) == 1 and logos[0].get_content_type() == "image/png"
+    expected = (PROFILE / "portal/email-logo.png").read_bytes()
+    assert logos[0].get_payload(decode=True) == expected, "Unexpected inline brand icon"
+    return body
+
+
 def email_link(inbox, address, subject, prefix, count=1):
     def message():
         messages = requests.get(inbox + "/api/v1/messages", timeout=5).json()[
@@ -181,26 +205,39 @@ def email_link(inbox, address, subject, prefix, count=1):
         ]
         if len(matches) < count:
             return None
-        data = requests.get(
-            inbox + "/api/v1/message/" + matches[0]["ID"], timeout=5
-        ).json()
-        for target in re.findall(r'https://[^\s"<>]+', data["HTML"] or data["Text"]):
+        body = branded_mail(inbox, matches[0]["ID"])
+        for target in re.findall(r'https://[^\s"<>]+', body):
             if target.startswith(prefix):
                 return html.unescape(target)
 
     return wait_for(message, 30)
 
 
+def open_entry(page, address):
+    page.get_by_role("button", name=address, exact=True).click()
+    entry = page.get_by_role("article", name=address, exact=True)
+    entry.wait_for()
+    assert page.get_by_role("searchbox").count() == 0
+    return entry
+
+
 def send_invitation(page, address):
+    page.get_by_role("button", name="Invite user", exact=True).click()
     page.get_by_label("Email address").fill(address)
+    assert page.get_by_role("searchbox").count() == 0
     page.get_by_role("button", name="Send invitation").click()
-    row = page.get_by_role("article", name=address)
-    row.wait_for()
-    return row
+    return open_entry(page, address)
 
 
-def finish_credentials(page, username, password, destination):
-    page.locator("ak-stage-consent button[name=continue]").click()
+def confirm_mailbox(page, address):
+    consent = page.locator("ak-stage-consent")
+    consent.get_by_text(address, exact=True).wait_for(state="visible", timeout=8000)
+    assert not consent.get_by_text(re.compile(r"pending-[0-9a-f]{64}")).count()
+    consent.locator("button[name=continue]").click()
+
+
+def finish_credentials(page, address, username, password, destination):
+    confirm_mailbox(page, address)
     for field, value in [
         ("username", username),
         ("name", username),
@@ -235,7 +272,7 @@ def interrupted_check(browser, admin, issuer, inbox, password):
     assert not current["is_active"] and not current["groups"]
     page = browser.new_page(locale="en-US")
     page.goto(confirmations[0])
-    page.locator("ak-stage-consent button[name=continue]").click()
+    confirm_mailbox(page, address)
     for field, value in [
         ("username", username),
         ("name", username),
@@ -252,7 +289,7 @@ def interrupted_check(browser, admin, issuer, inbox, password):
     page.context.close()
     page = browser.new_page(locale="en-US")
     page.goto(confirmations[1])
-    finish_credentials(page, username, password, admin + "/welcome")
+    finish_credentials(page, address, username, password, admin + "/welcome")
     page.context.close()
     replacement = issuer.one("core/users/", "email", address)
     assert replacement["pk"] == current["pk"] and replacement["is_active"]
@@ -311,7 +348,10 @@ def enrollment_check(browser, admin, issuer, inbox, password):
     assert operator.evaluate("navigator.clipboard.readText()") == url
     row.get_by_role("button", name="Resend").click()
     assert email_link(inbox, address, "Join Crystal Lattice", invite_prefix, 2) == url
-    send_invitation(operator, address)
+    operator.get_by_role("button", name="Back to invitations").click()
+    operator.get_by_role("button", name="Invite user", exact=True).click()
+    operator.get_by_label("Email address").fill(address)
+    operator.get_by_role("button", name="Send invitation").click()
     operator.get_by_text(re.compile("already open")).wait_for()
     operator.context.close()
     preview = browser.new_page()
@@ -367,7 +407,7 @@ def enrollment_check(browser, admin, issuer, inbox, password):
     )
     page = browser.new_page()
     page.goto(confirmation)
-    finish_credentials(page, username, password, admin + "/welcome")
+    finish_credentials(page, address, username, password, admin + "/welcome")
     page.get_by_role("heading", name="Welcome to Crystal Lattice").wait_for()
     assert current()["pk"] == user["pk"] and current()["username"] == username
     assert current()["is_active"] and group in current()["groups"]
@@ -497,7 +537,7 @@ def register(browser, admin, identity, inbox, password):
     page.context.close()
     page = browser.new_page(locale="en-US")
     page.goto(verification)
-    finish_credentials(page, user, password, admin + "/request-received")
+    finish_credentials(page, address, user, password, admin + "/request-received")
     page.get_by_role("heading", name="Request received").wait_for()
     page.context.close()
     return user
@@ -529,7 +569,21 @@ def request_check(browser, admin, issuer, inbox, password):
         == admin + "/welcome"
     )
     assert pending not in user()["groups"] and access in user()["groups"]
-    page.get_by_role("button", name="Users", exact=True).click()
+    # Exercise the same signed-in interface at phone width, including Back.
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("heading", name="Access requests").wait_for()
+    assert not page.get_by_role("button", name="Invite user").count()
+    page.get_by_role("button", name="Open menu").click()
+    drawer = page.get_by_role("dialog", name="Administration menu")
+    drawer.get_by_role("button", name="Users", exact=True).click()
+    drawer.wait_for(state="hidden")
+    page.get_by_role("button", name="Invite user").click()
+    page.get_by_role("button", name="Back to users").click()
+    page.get_by_role("searchbox").fill(address)
+    row = open_entry(page, address)
+    page.get_by_role("button", name="Back to users").click()
+    assert page.get_by_role("searchbox").input_value() == address
+    row = open_entry(page, address)
     row.get_by_role("button", name="Resend approval").click()
     assert (
         email_link(inbox, address, "Your Crystal Lattice", admin + "/welcome", 2)
@@ -541,9 +595,7 @@ def request_check(browser, admin, issuer, inbox, password):
     for label, enabled in [("Disable", False), ("Enable", True)]:
         row.get_by_role("button", name=label + " bridge access").click()
         row.get_by_role("button", name="Confirm").click()
-        row.get_by_text(
-            re.compile("Bridge " + ("enabled" if enabled else "disabled"))
-        ).wait_for()
+        row.get_by_text("Enabled" if enabled else "Disabled", exact=True).wait_for()
         current = user()
         assert (
             (access in current["groups"]) == enabled
@@ -673,10 +725,10 @@ def disable_check(browser, admin, bridge, issuer, username, password, grants):
     grant = grants["other"]
     page = sign_in_portal(browser, admin, password, "reviewer")
     page.get_by_role("button", name="Users", exact=True).click()
-    row = page.get_by_role("article", name=username + "@example.org")
+    row = open_entry(page, username + "@example.org")
     row.get_by_role("button", name="Disable bridge access").click()
     row.get_by_role("button", name="Confirm").click()
-    row.get_by_text(re.compile("Bridge disabled")).wait_for()
+    row.get_by_text("Disabled", exact=True).wait_for()
     page.context.close()
     current = issuer.one("core/users/", "username", username)
     assert (

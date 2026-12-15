@@ -20,9 +20,9 @@ interface on the identity hostname for setup, recovery and diagnosis.
 
 | Page | What the administrator sees | Actions |
 |---|---|---|
-| **Invite** | One email field, an expiry and outstanding invitations | **Send invitation**, **Copy invitation link**, **Resend**, **Revoke** |
-| **Pending requests** | Verified applicant, identity provider when available, request time and review status | **Approve** or **Decline** for the selected account |
-| **Users** | Name, address, account state and bridge access shown separately | **Enable bridge access** or **Disable bridge access** |
+| **Invitations** | Outstanding invitations and expiry dates | **Invite user** opens a form. Each invitation offers **Copy link**, **Resend** and **Revoke**. |
+| **Requests** | Verified applicant, identity provider when available, request time and review status | **Approve** or **Decline** for the selected account |
+| **Users** | Name, address, account state and bridge access shown separately | **Invite user** opens a form. A selected user offers **Enable bridge access** or **Disable bridge access** when eligible. |
 
 **Example invitation form**
 
@@ -32,14 +32,14 @@ Invite someone to Crystal Lattice
 Email address        [ alice@example.com     ]
 Invitation expires   [ 7 days              ▾ ]
 
-[ Send invitation ]   [ Copy invitation link ]
+[ Cancel ]   [ Send invitation ]
 ```
 
 The administrator can enter just the email and send. Seven days is the
 preview default for an unused link. Show the actual expiry
 time and time zone. The administrator never chooses a flow, group, temporary
 password or token. Show which address was submitted and distinguish a mail
-request from confirmed delivery. Offer **Copy invitation link** only as a
+request from confirmed delivery. Offer **Copy link** on the saved invitation as a
 deliberate action. A repeated click or mail retry should refer to the same
 valid invitation. Replacing an expired, withdrawn or interrupted invitation
 requires a fresh link. For example, after a mail request show **Invitation
@@ -102,7 +102,7 @@ computer. Ordinary app-initiated login still returns to the requesting app.
 
 When the owner enables registration, show **Request access** on the sign-in
 page. The applicant registers and verifies their email. The request appears
-in **Pending requests** and Authentik emails the administrator a review link.
+in **Requests** and Authentik emails the administrator a review link.
 The applicant sees the following confirmation after the request is saved.
 
 > **Request received**

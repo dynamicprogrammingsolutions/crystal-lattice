@@ -10,8 +10,10 @@ for a complete AWS installation.
 
 For account administration, see [Manage bridge users](../../docs/authentik-users.md).
 
-Brand assets are derived from `docs_site/source/assets/brand/`. Regenerate them
-from the repository root with:
+Brand assets are derived from `docs_site/source/assets/brand/`. The generator
+uses `rsvg-convert` from librsvg for the inline email PNG. The generated
+assets ship with the project. To regenerate them, run this from the repository
+root.
 
 ```bash
 python bridge-elixir/deploy/authentik/generate-branding.py
