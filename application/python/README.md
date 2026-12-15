@@ -82,7 +82,15 @@ For contributors and local validation:
   pytest application/python/tests -q
   ```
 
-  This package defaults to `-m 'not integration and not docker'`.
+  This package defaults to `-m 'not integration and not docker and not plugin_install'`
+  and runs offline without credentials: a test that tries to reach a
+  non-loopback host fails at teardown unless it is marked for network use.
+
+- Plugin installs (tests that pip-install a plugin; also part of non-API integration):
+
+  ```bash
+  pytest application/python/tests -m 'plugin_install' -q
+  ```
 
 - Non-API integration:
 

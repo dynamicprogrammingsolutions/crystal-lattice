@@ -19,6 +19,7 @@ WRAPPED_SCRIPTS = {
     "test:core:unit",
     "test:application",
     "test:application:unit",
+    "test:application:plugin-install",
     "test:examples",
     "test:cli:source-install",
     "test:cli:archive",

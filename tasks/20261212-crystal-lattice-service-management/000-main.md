@@ -74,9 +74,11 @@ subtask before the affected part is implemented.
       (shared harness), `030` (Linux), `040` (Windows).
       *Evidence (2026-12-14): one lifecycle body; macOS native 2 passed,
       Docker 1 passed, Windows VM 1 passed, all from this Mac.*
-- [ ] **SVC-011** Default `pytest application/python/tests -q` stays
+- [x] **SVC-011** Default `pytest application/python/tests -q` stays
       green; service lifecycle tests are marker-gated and excluded from the
       default run. Owned by `010`–`040`.
+      *Evidence (2026-12-14): 816 passed, 1 skipped, 195 deselected in
+      139 s, under the default macOS descriptor limit, without API keys.*
 - [x] **SVC-012** User documentation (`application/python/docs/service.md`,
       linked from `docs/index.md`) describes workspace selection, install,
       login/boot start, environment and secret handling, port behavior, logs,
@@ -258,3 +260,53 @@ checks that no single automated test can provide:
 - VM route facts: the user installed UTM from getutm.app (`utmctl` is in the
   app bundle), created the VM ("Windows", 192.168.64.2, account
   `Zoltan L Ferenci`), and ran `tests/fixtures/service-vm/setup-windows-vm.ps1`.
+
+### Why SVC-011 was open, and what else this branch now carries (2026-12-14)
+
+The default application run hung at about 42% in a shell with the default
+macOS descriptor limit (256): tests create `AgentApplication` objects and
+rarely call `close()`, and each one left an event-loop thread (three
+descriptors) behind; the next application then could not create its loop
+and its constructor waited forever. Eight tests also failed for reasons
+outside this task. At the user's request, and in this worktree, the branch
+additionally contains:
+
+- `AgentApplication` releases its async runtime when it is collected, and a
+  loop that cannot start is reported instead of waited for forever
+  (`core/python/agent_app/application_future.py`, tests in
+  `core/python/tests/test_application_async_runtime_lifetime.py`).
+- `develop` was merged (the application test isolation fix), and the server
+  configuration test supplies a test key and stubs model discovery.
+- Tests that pip-install a plugin carry `integration` and the new
+  `plugin_install` marker; the application default run excludes them. The
+  network fence (`test/network_fence.py`) fails a quick test that reaches a
+  non-loopback host; `test/model_discovery_stub.py` is the opt-in stub.
+- Plugin-install tests are integration tests and are not run in CI (user
+  decision, 2026-12-14). The unit selections — both CI workflows, the root
+  `test:application:unit` script and the README command — name the marker
+  explicitly (`not integration and not docker and not plugin_install`), so a
+  test marked only `plugin_install` cannot slip into a unit run.
+  `AGENTS.md` and the application README describe the marker and the
+  offline rule.
+- A regression from `develop` commit `3aa1cf9df` is fixed on this branch: the
+  terminal handed the core the unresolved base configuration when a message
+  was appended, so five default-config agents (`claude-anthropic`,
+  `claude-openrouter`, `deepseek-ollama`, `glm-ollama`, `zai`) could not
+  accept the first message of a session (`tool_schema_defaults.Bash.description
+  must be text`). The terminal now resolves the request configuration first
+  (`terminal_app.py`); regression tests:
+  `test_terminal_message_config_resolution.py` (default run) and
+  `test_terminal_first_message_default_config_agents.py` (all default-config
+  agents, `plugin_install`).
+- `tool_partial` end events no longer repeat the tool output a third time
+  (`agent_app/tool_loop.py`); the event-size guard test passes again.
+- Three environment-dependent tests were made deterministic:
+  `test_cli_e2e.py` looks up its own profile entry and pins the log level;
+  the Ollama default-config test reports the request's error event.
+- `tasks/20261214-developer-machine-test-isolation.md` holds the audit of
+  tests that depend on the developer's machine, as a Draft plan. It is not
+  approved, not executed, and not part of this branch's commits.
+
+This is test infrastructure and core runtime lifetime, not service
+management; it is called out here so that a reader of the branch is not
+surprised by it.
