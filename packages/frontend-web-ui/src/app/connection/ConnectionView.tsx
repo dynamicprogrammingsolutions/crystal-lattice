@@ -28,9 +28,14 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
   const [port, setPort] = useState(defaultAddress?.port ?? DEFAULT_PORT);
   const [formOpen, setFormOpen] = useState(!activeConnection);
 
+  const connect = () => {
+    void connection.connectAddress(host, Number.parseInt(port, 10));
+  };
+
+  // Enter in a field submits the form; the button connects directly.
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void connection.connectAddress(host, Number.parseInt(port, 10));
+    connect();
   };
 
   const saved = connections.filter((entry) => entry.id !== activeConnection?.id);
@@ -104,7 +109,12 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
                 autoComplete="off"
               />
             </label>
-            <Button type="submit" data-testid="connection-connect" disabled={connecting}>
+            <Button
+              type="button"
+              data-testid="connection-connect"
+              disabled={connecting}
+              onClick={connect}
+            >
               {connecting ? (
                 <>
                   <Spinner className="size-3" />

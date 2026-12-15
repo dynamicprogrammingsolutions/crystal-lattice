@@ -65,6 +65,25 @@ function selectReasoning(message: ApiMessage): string {
   return typeof reasoning === 'string' && reasoning.trim() ? reasoning : '';
 }
 
+const TOOL_HINT_MAX_LENGTH = 120;
+
+/**
+ * The short line shown while tool output is collapsed: the server's summary
+ * when it provides one, otherwise the first line of the output.
+ */
+function selectToolHint(message: ApiMessage, content: string): string {
+  const summary = selectSingleLineContent(message);
+  if (summary) {
+    return summary;
+  }
+  const firstLine =
+    content
+      .split('\n')
+      .find((line) => line.trim())
+      ?.trim() ?? '';
+  return firstLine.slice(0, TOOL_HINT_MAX_LENGTH) || 'Tool output';
+}
+
 /**
  * One transcript row, dispatched by role.
  *
@@ -108,7 +127,7 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
         >
           <CollapsibleBlock
             label={`[${index}] Tool`}
-            hint={selectSingleLineContent(message)}
+            hint={selectToolHint(message, content)}
             testId={`message-${index}-tool`}
           >
             {content || 'No content'}

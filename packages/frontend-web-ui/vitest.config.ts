@@ -12,5 +12,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    // Real-backend tests need Node's fetch; they have their own configuration.
+    exclude: ['src/integration/**', 'node_modules/**'],
   },
 });

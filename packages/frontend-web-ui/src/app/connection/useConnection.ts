@@ -65,6 +65,12 @@ export interface UseConnectionResult {
   removeConnection: (id: string) => Promise<void>;
 }
 
+/** The active connection: its saved record and the backend that talks to it. */
+interface ActiveConnection {
+  connection: ManualConnectionRecord;
+  backend: AgentBackend;
+}
+
 /**
  * Owns the active connection for the application.
  *
@@ -75,8 +81,7 @@ export interface UseConnectionResult {
  */
 export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
   const [connections, setConnections] = useState<ManualConnectionRecord[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [backend, setBackend] = useState<AgentBackend | null>(null);
+  const [active, setActive] = useState<ActiveConnection | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +99,16 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
         if (cancelled) {
           return;
         }
-        setConnections(records.filter(isManualConnection));
+        const loaded = records.filter(isManualConnection);
+        // A connection made while the saved ones were loading is newer than
+        // the stored list, so it is kept and the stored ones are added to it.
+        setConnections((current) => {
+          if (current.length === 0) {
+            return loaded;
+          }
+          const currentIds = new Set(current.map((entry) => entry.id));
+          return [...current, ...loaded.filter((entry) => !currentIds.has(entry.id))];
+        });
       })
       .catch(() => {
         // Unreadable saved connections are treated as none; the user can connect again.
@@ -134,8 +148,7 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
       const next = upsertConnection(connectionsRef.current, activated);
       connectionsRef.current = next;
       setConnections(next);
-      setActiveId(activated.id);
-      setBackend(nextBackend);
+      setActive({ connection: activated, backend: nextBackend });
       setConnecting(false);
       saveConnections(adapters.storage, next).catch(() => {
         // The connection works even when it could not be saved.
@@ -171,8 +184,7 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
 
   const disconnect = useCallback(() => {
     attemptRef.current += 1;
-    setActiveId(null);
-    setBackend(null);
+    setActive(null);
     setConnecting(false);
     setError(null);
   }, []);
@@ -182,15 +194,16 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
       const next = connectionsRef.current.filter((entry) => entry.id !== id);
       connectionsRef.current = next;
       setConnections(next);
-      if (id === activeId) {
+      if (active?.connection.id === id) {
         disconnect();
       }
       await saveConnections(adapters.storage, next);
     },
-    [disconnect, adapters, activeId],
+    [disconnect, adapters, active],
   );
 
-  const activeConnection = connections.find((entry) => entry.id === activeId) ?? null;
+  const backend = active?.backend ?? null;
+  const activeConnection = active?.connection ?? null;
 
   return {
     hydrated,

@@ -102,6 +102,7 @@
     "site:dev": "cd landing_page && npm run dev",
     "site:preview": "cd landing_page && npm run preview",
     "ui:test": "npm --workspace @crystal-lattice/frontend-web-ui test",
+    "ui:test:integration": "npm --workspace @crystal-lattice/frontend-web-ui run test:integration",
     "ui:tsc": "npm --workspace @crystal-lattice/frontend-web-ui run tsc",
     "ui:lint": "npm --workspace @crystal-lattice/frontend-web-ui run lint",
     "web:dev": "npm --workspace @crystal-lattice/crystal-lattice-web run dev",

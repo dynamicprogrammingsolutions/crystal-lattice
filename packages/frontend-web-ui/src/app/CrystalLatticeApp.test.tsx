@@ -1,0 +1,357 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import type {
+  AgentBackend,
+  IndexedMessage,
+  KeyValueStore,
+  SessionSummary,
+} from '@crystal-lattice/frontend-sdk';
+
+import { CrystalLatticeApp } from './CrystalLatticeApp';
+import type { PlatformAdapters } from '../platform/platformAdapters';
+import type { LayoutComponent } from './layout/types';
+
+afterEach(cleanup);
+
+function createMemoryStore(): KeyValueStore {
+  const values = new Map<string, string>();
+  return {
+    get: async (key) => values.get(key) ?? null,
+    set: async (key, value) => {
+      values.set(key, value);
+    },
+    delete: async (key) => {
+      values.delete(key);
+    },
+  };
+}
+
+const DEFAULT_SESSIONS: SessionSummary[] = [
+  {
+    session_id: 'session-1',
+    modified: 1_700_000_000,
+    preview: 'first session',
+    presentation: { title: 'First session', subtitle: null, meta: null },
+  },
+];
+
+const DEFAULT_MESSAGES: IndexedMessage[] = [
+  { index: 0, message: { role: 'user', content: 'earlier question' } },
+  { index: 1, message: { role: 'assistant', content: 'earlier answer' } },
+];
+
+interface StubBackendOptions {
+  agents?: string[];
+  sessions?: SessionSummary[];
+  messages?: IndexedMessage[];
+  /** Makes connection validation fail with this error. */
+  listAgentsError?: Error;
+}
+
+type BackendMethod<Name extends keyof AgentBackend> = Extract<
+  AgentBackend[Name],
+  (...args: never[]) => unknown
+>;
+
+/** A backend with the surface the application uses; every call is recorded. */
+interface StubBackend {
+  listAgents: Mock<BackendMethod<'listAgents'>>;
+  listSessions: Mock<BackendMethod<'listSessions'>>;
+  createSession: Mock<BackendMethod<'createSession'>>;
+  getSessionAgent: Mock<BackendMethod<'getSessionAgent'>>;
+  listMessages: Mock<BackendMethod<'listMessages'>>;
+  listEvents: Mock<BackendMethod<'listEvents'>>;
+  getLatestEventId: Mock<BackendMethod<'getLatestEventId'>>;
+  sendMessage: Mock<BackendMethod<'sendMessage'>>;
+  send: Mock<BackendMethod<'send'>>;
+  appendMessage: Mock<BackendMethod<'appendMessage'>>;
+  cancelRequest: Mock<BackendMethod<'cancelRequest'>>;
+}
+
+function createStubBackend(options: StubBackendOptions = {}): StubBackend {
+  const stub = {
+    kind: 'rest' as const,
+    getCapabilities: () => ({
+      featureCompletions: false,
+      sessionUiSchema: false,
+      sessionConfigOverrides: false,
+      sessionPlugins: false,
+      applicationActions: false,
+      applicationConfig: false,
+    }),
+    listAgents: vi.fn<BackendMethod<'listAgents'>>(async () => {
+      if (options.listAgentsError) {
+        throw options.listAgentsError;
+      }
+      return options.agents ?? ['default'];
+    }),
+    listSessions: vi.fn<BackendMethod<'listSessions'>>(
+      async () => options.sessions ?? DEFAULT_SESSIONS,
+    ),
+    createSession: vi.fn<BackendMethod<'createSession'>>(async () => ({
+      session: { session_id: 'session-new' },
+    })),
+    getSessionAgent: vi.fn<BackendMethod<'getSessionAgent'>>(async () => 'default'),
+    listMessages: vi.fn<BackendMethod<'listMessages'>>(async () => ({
+      messages: options.messages ?? DEFAULT_MESSAGES,
+      cursorEventId: null,
+      activeRequestId: null,
+    })),
+    listEvents: vi.fn<BackendMethod<'listEvents'>>(async () => ({
+      events: [],
+      latestEventId: null,
+      cursorExpired: false,
+    })),
+    getLatestEventId: vi.fn<BackendMethod<'getLatestEventId'>>(async () => null),
+    sendMessage: vi.fn<BackendMethod<'sendMessage'>>(async () => ({
+      status: 'ok',
+      request_id: 'request-1',
+    })),
+    send: vi.fn<BackendMethod<'send'>>(async () => ({ status: 'ok', request_id: 'request-2' })),
+    appendMessage: vi.fn<BackendMethod<'appendMessage'>>(async () => undefined),
+    cancelRequest: vi.fn<BackendMethod<'cancelRequest'>>(async () => undefined),
+  };
+  return stub;
+}
+
+/** The stub is a stand-in for the backend contract, not an implementation of all of it. */
+function asBackend(stub: StubBackend): AgentBackend {
+  return stub as unknown as AgentBackend;
+}
+
+interface Harness {
+  backends: StubBackend[];
+  store: KeyValueStore;
+}
+
+function renderApp(
+  options: {
+    createBackend?: (baseUrl: string) => StubBackend;
+    layout?: LayoutComponent;
+    defaultAddress?: { host: string; port: string };
+  } = {},
+): Harness {
+  const harness: Harness = { backends: [], store: createMemoryStore() };
+  const adapters: PlatformAdapters = {
+    storage: harness.store,
+    openExternalUrl: async () => undefined,
+    createDirectBackend: (baseUrl: string) => {
+      const stub = options.createBackend?.(baseUrl) ?? createStubBackend();
+      harness.backends.push(stub);
+      return asBackend(stub);
+    },
+  };
+  const view = options.layout ? (
+    <CrystalLatticeApp
+      adapters={adapters}
+      layout={options.layout}
+      defaultAddress={options.defaultAddress}
+    />
+  ) : (
+    <CrystalLatticeApp adapters={adapters} defaultAddress={options.defaultAddress} />
+  );
+  render(view);
+  return harness;
+}
+
+function setAddress(host: string, port: string): void {
+  fireEvent.change(screen.getByTestId('connection-host'), { target: { value: host } });
+  fireEvent.change(screen.getByTestId('connection-port'), { target: { value: port } });
+}
+
+async function connectTo(host: string, port: string): Promise<void> {
+  setAddress(host, port);
+  fireEvent.click(screen.getByTestId('connection-connect'));
+  await waitFor(() =>
+    expect(screen.getByTestId('connection-status').textContent).toBe('Connected'),
+  );
+}
+
+describe('CrystalLatticeApp', () => {
+  it('starts disconnected with the shared default address', () => {
+    renderApp();
+
+    expect(screen.getByTestId('connection-status').textContent).toBe('Not connected');
+    expect((screen.getByTestId('connection-host') as HTMLInputElement).value).toBe('localhost');
+    expect((screen.getByTestId('connection-port') as HTMLInputElement).value).toBe('8080');
+    expect(screen.getByTestId('sessions-disconnected')).toBeTruthy();
+    expect(screen.getByTestId('conversation-placeholder')).toBeTruthy();
+    expect(screen.queryByTestId('layout-desktop')).toBeTruthy();
+  });
+
+  it('prefills the connect form with the address the host provides', () => {
+    renderApp({ defaultAddress: { host: '127.0.0.1', port: '5173' } });
+
+    expect((screen.getByTestId('connection-host') as HTMLInputElement).value).toBe('127.0.0.1');
+    expect((screen.getByTestId('connection-port') as HTMLInputElement).value).toBe('5173');
+  });
+
+  it('connects, lists sessions, and shows a session transcript', async () => {
+    const harness = renderApp();
+
+    await connectTo('127.0.0.1', '57889');
+
+    expect(harness.backends[0].listAgents).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('connection-active-manual-127.0.0.1:57889').textContent).toBe(
+      '127.0.0.1:57889',
+    );
+    const row = await screen.findByTestId('session-row-session-1');
+    expect(row.textContent).toContain('First session');
+
+    fireEvent.click(row);
+
+    expect((await screen.findByTestId('message-1')).textContent).toBe('earlier answer');
+    expect(screen.getByTestId('conversation-title').textContent).toBe('First session');
+    expect(harness.backends[0].listMessages).toHaveBeenCalledWith('session-1', { start: -50 });
+  });
+
+  it('saves the connection and offers it again on the next start', async () => {
+    const store = createMemoryStore();
+
+    const adapters = {
+      storage: store,
+      openExternalUrl: async () => undefined,
+      createDirectBackend: () => asBackend(createStubBackend()),
+    };
+    const first = render(<CrystalLatticeApp adapters={adapters} />);
+    await connectTo('10.0.0.5', '8080');
+    first.unmount();
+
+    render(<CrystalLatticeApp adapters={adapters} />);
+
+    expect(await screen.findByTestId('connection-saved-manual-10.0.0.5:8080')).toBeTruthy();
+  });
+
+  it('keeps the current connection when a new one fails, and shows why', async () => {
+    renderApp({
+      createBackend: (baseUrl) =>
+        baseUrl.includes(':9999')
+          ? createStubBackend({ listAgentsError: new Error('Connection refused') })
+          : createStubBackend(),
+    });
+
+    await connectTo('127.0.0.1', '57889');
+    await screen.findByTestId('session-row-session-1');
+
+    await connectTo('127.0.0.1', '9999').catch(() => undefined);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('connection-error').textContent).toBe('Connection refused'),
+    );
+    expect(screen.getByTestId('connection-status').textContent).toBe('Connected');
+    expect(screen.getByTestId('connection-active-manual-127.0.0.1:57889')).toBeTruthy();
+    expect(screen.getByTestId('session-row-session-1')).toBeTruthy();
+  });
+
+  it('rejects an invalid port before contacting any server', async () => {
+    const harness = renderApp();
+
+    setAddress('127.0.0.1', 'not-a-port');
+    fireEvent.click(screen.getByTestId('connection-connect'));
+
+    expect((await screen.findByTestId('connection-error')).textContent).toContain('port');
+    expect(harness.backends).toHaveLength(0);
+  });
+
+  it('creates a session through the backend and selects it', async () => {
+    const harness = renderApp();
+
+    await connectTo('127.0.0.1', '57889');
+    await screen.findByTestId('session-row-session-1');
+
+    fireEvent.click(screen.getByTestId('sessions-new'));
+
+    expect((await screen.findByTestId('conversation-title')).textContent).toBe('New session');
+    expect(harness.backends[0].createSession).toHaveBeenCalledTimes(1);
+    expect(harness.backends[0].listMessages).toHaveBeenCalledWith('session-new', { start: -50 });
+  });
+
+  it('sends with an idempotency key, then cancels the active request', async () => {
+    const harness = renderApp();
+
+    await connectTo('127.0.0.1', '57889');
+    fireEvent.click(await screen.findByTestId('session-row-session-1'));
+    const composer = await screen.findByTestId('composer-input');
+
+    fireEvent.change(composer, { target: { value: 'hello there' } });
+    fireEvent.click(screen.getByTestId('composer-send'));
+
+    await waitFor(() => expect(harness.backends[0].sendMessage).toHaveBeenCalledTimes(1));
+    const params = harness.backends[0].sendMessage.mock.calls[0][1];
+    expect(params.message).toEqual({ role: 'user', content: 'hello there' });
+    expect(params.idempotencyKey?.length ?? 0).toBeGreaterThan(0);
+
+    // A request is active and none of it has arrived yet: the indicator shows.
+    expect(await screen.findByTestId('request-active')).toBeTruthy();
+
+    const cancel = await screen.findByTestId('composer-cancel');
+    expect((screen.getByTestId('composer-send') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(cancel);
+
+    await waitFor(() =>
+      expect(harness.backends[0].cancelRequest).toHaveBeenCalledWith('request-1'),
+    );
+  });
+
+  it('stays connected when a connection is made before saved connections finish loading', async () => {
+    // Saved connections resolve slowly, and the user connects before they do.
+    const values = new Map<string, string>();
+    const slowStore: KeyValueStore = {
+      get: async (key) => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return values.get(key) ?? null;
+      },
+      set: async (key, value) => {
+        values.set(key, value);
+      },
+      delete: async (key) => {
+        values.delete(key);
+      },
+    };
+
+    render(
+      <CrystalLatticeApp
+        adapters={{
+          storage: slowStore,
+          openExternalUrl: async () => undefined,
+          createDirectBackend: () => asBackend(createStubBackend()),
+        }}
+      />,
+    );
+    await connectTo('127.0.0.1', '57889');
+
+    // The slower read of saved connections finishes after the connection was made.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(screen.getByTestId('connection-status').textContent).toBe('Connected');
+    expect(screen.getByTestId('connection-active-manual-127.0.0.1:57889')).toBeTruthy();
+    expect(JSON.parse(values.get('clc_connections_v1') ?? '[]')).toHaveLength(1);
+  });
+
+  it('arranges the same views through the layout the host selects', async () => {
+    const TestLayout: LayoutComponent = ({ connection, sessions, conversation }) => (
+      <div data-testid="layout-test">
+        <div data-testid="test-conversation">{conversation}</div>
+        <div data-testid="test-sessions">{sessions}</div>
+        <div data-testid="test-connection">{connection}</div>
+      </div>
+    );
+
+    renderApp({ layout: TestLayout });
+    await connectTo('127.0.0.1', '57889');
+    await screen.findByTestId('session-row-session-1');
+    fireEvent.click(screen.getByTestId('session-row-session-1'));
+
+    expect(screen.getByTestId('layout-test')).toBeTruthy();
+    expect(screen.queryByTestId('layout-desktop')).toBeNull();
+    expect(
+      within(screen.getByTestId('test-connection')).getByTestId('connection-view'),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('test-sessions')).getByTestId('session-row-session-1'),
+    ).toBeTruthy();
+    expect(
+      await within(screen.getByTestId('test-conversation')).findByTestId('message-1'),
+    ).toBeTruthy();
+  });
+});
