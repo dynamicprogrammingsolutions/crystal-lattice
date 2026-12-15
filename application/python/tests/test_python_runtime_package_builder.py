@@ -11,11 +11,14 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import pytest
 import build_crystal_lattice_python_runtime_package as runtime_builder  # type: ignore[import-not-found]  # noqa: E402
 import build_crystal_lattice_binary as binary_builder  # type: ignore[import-not-found]  # noqa: E402
 from agent_terminal_app.runtime_layout import load_runtime_layout  # noqa: E402
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_python_runtime_package_stages_launcher_layout_and_bundle_script(
     tmp_path: Path, monkeypatch
 ) -> None:

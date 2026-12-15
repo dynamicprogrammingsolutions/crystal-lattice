@@ -319,6 +319,23 @@ def _read_profile(home_dir: Path) -> dict[str, Any]:
     return json.loads(profile_path.read_text(encoding="utf-8"))
 
 
+def _project_entry(profile: dict[str, Any], workspace: Path) -> dict[str, Any]:
+    """The profile entry that belongs to *workspace*.
+
+    Entries are keyed by the resolved project directory. Looking the entry
+    up by key keeps a test independent of whatever else the profile file
+    holds: these tests run with the real home directory (see
+    ``_session_home``), so the file also contains the developer's own
+    projects and entries left by other runs.
+    """
+    key = str(workspace.resolve())
+    projects = profile.get("projects") or {}
+    assert key in projects, (
+        f"no profile entry for {key} ({len(projects)} entries present)"
+    )
+    return projects[key]
+
+
 def _make_workspace(tmp_path: Path) -> Path:
     """Create a workspace directory under tmp_path.
 
@@ -361,9 +378,7 @@ def test_server_only_startup_and_profile_persistence(
 
     profile = _read_profile(_session_home)
     assert "projects" in profile
-    projects = profile["projects"]
-    assert len(projects) == 1
-    entry = list(projects.values())[0]
+    entry = _project_entry(profile, workspace)
     # Port is NOT persisted when --port is passed via CLI (by design).
     # Name and bridge_server_id are persisted.
     assert "name" in entry
@@ -385,7 +400,7 @@ def test_second_run_reuses_persisted_port(tmp_path: Path, _session_home: Path) -
     _read_stdout(stdout_file1)
 
     profile1 = _read_profile(_session_home)
-    entry1 = list(profile1["projects"].values())[0]
+    entry1 = _project_entry(profile1, workspace)
 
     # Second run — same port, should reuse persisted values.
     process2, stdout_file2 = _launch_cli(workspace, _session_home, port)
@@ -395,7 +410,7 @@ def test_second_run_reuses_persisted_port(tmp_path: Path, _session_home: Path) -
         _terminate(process2)
 
     profile2 = _read_profile(_session_home)
-    entry2 = list(profile2["projects"].values())[0]
+    entry2 = _project_entry(profile2, workspace)
 
     # Port is the same because we pass it explicitly both times.
     # Name and bridge_server_id should be reused from the first run.
@@ -847,7 +862,12 @@ def test_default_log_file_created(tmp_path: Path, _session_home: Path) -> None:
     port = _reserve_port()
     base_url = f"http://127.0.0.1:{port}"
 
-    process, stdout_file = _launch_cli(workspace, _session_home, port)
+    # The application's default level is WARNING, and an inherited LOG_LEVEL
+    # would decide it otherwise; a quiet startup then writes nothing. Pin the
+    # level so the default file is shown to receive the startup records.
+    process, stdout_file = _launch_cli(
+        workspace, _session_home, port, "--log-level", "INFO"
+    )
     try:
         _wait_for_server(base_url, process)
     finally:

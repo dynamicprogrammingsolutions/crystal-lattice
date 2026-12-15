@@ -180,15 +180,21 @@ def test_default_config_ollama_agent_reasoning_and_tool_call(
         final_session_dict, _messages, _request_id = term_app.send_request(stream=False)
         assert final_session_dict is not None
 
+        # A failed request (provider error, quota, network) leaves no assistant
+        # reply; report it instead of judging the model's behaviour below.
+        events = term_app.list_events(session_id=session.session_id, limit=200)
+        request_errors = [ev for ev in events if ev.get("type") == "error"]
+        assert not request_errors, (
+            f"{agent_id}: request failed: {request_errors[0].get('detail')}"
+        )
+
         loaded = agent_app.load_session(session.session_id)
         assert loaded is not None
         _core, _base_config, final_session = loaded
 
         final_message = final_session.messages[-1]
         final_text = (final_message.content or "").strip()
-        tool_names = _tool_names_from_events(
-            term_app.list_events(session_id=session.session_id, limit=200)
-        )
+        tool_names = _tool_names_from_events(events)
         reasoning_len = _reasoning_length(final_message)
 
         if "TOKEN_XKQ_7391" in final_text and expected_read_tool in tool_names:

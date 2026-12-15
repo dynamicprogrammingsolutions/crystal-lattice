@@ -5,6 +5,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.events import InMemoryEventStore
 
@@ -344,6 +345,8 @@ def test_cloud_runtime_context_sanitizer_excludes_private_generated_state(
         assert not (destination / dirname).exists()
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_optional_fixture_plugin_installs_from_bundled_plugins_root(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -382,6 +385,8 @@ def test_optional_fixture_plugin_installs_from_bundled_plugins_root(
     _assert_optional_fixture_plugin_loaded(app, plugin_cache)
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_optional_fixture_plugin_installs_from_arbitrary_direct_path(
     tmp_path: Path,
 ) -> None:
