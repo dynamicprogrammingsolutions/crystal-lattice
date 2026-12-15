@@ -11,13 +11,13 @@ specification from what the reference implementations do.
   application shell, theme tokens, and platform-adapter boundaries, built with
   React 19, TypeScript, Vite, Tailwind CSS, and shadcn/ui components on Base
   UI primitives.
-- [ ] The Web shell mounts the shared UI unchanged and completes the core loop
+- [x] The Web shell mounts the shared UI unchanged and completes the core loop
   against a real server through the production SDK path: direct connection,
   session list, session transcript with streamed assistant, tool, and
   reasoning content, and composing and sending a message.
-- [ ] Platform-specific capabilities, starting with key-value storage, are
+- [x] Platform-specific capabilities, starting with key-value storage, are
   injected through adapters so the same shell can run under other hosts.
-- [ ] The application shell separates views from layout: a host selects the
+- [x] The application shell separates views from layout: a host selects the
   layout, and version 1 implements the desktop layout, with the session list
   beside the conversation and no session tabs.
 - [ ] The first version of the portable UI specification exists at the
@@ -33,7 +33,7 @@ specification from what the reference implementations do.
   separate implementation, verification, and documentation states. Platform
   specifics form a clearly separated layer inside it (separate sections, or
   separate pages when they grow large) that can be split out later.
-- [ ] New behavior is covered by component tests and by at least one
+- [x] New behavior is covered by component tests and by at least one
   real-backend integration test that renders the production UI over the
   public HTTP API with the production transport and backend.
 - [ ] The new package and shell have README and agent guidance sufficient to
@@ -281,9 +281,9 @@ checkout's sources instead of this branch's.
   renderers, and composer in the desktop layout.
 - [x] 8. Implement the Web shell entry and its scripts (dev, build, preview,
   test, typecheck, lint, format).
-- [ ] 9. Add component tests and the real-backend integration test, and
+- [x] 9. Add component tests and the real-backend integration test, and
   record the test setup in the technical specification.
-- [ ] 10. Write the portable specification and the web UI specification, and
+- [x] 10. Write the portable specification and the web UI specification, and
   link the portable one from the development index.
 - [ ] 11. Write the package README and agent guidance, add the root README
   and agent-guide pointers and root scripts, and register the new pages in
@@ -368,9 +368,9 @@ Markdown; the package and shell names; and the specification locations.
 - [x] Desktop layout with core loop views, message renderers, and composer
       implemented
 - [x] Web shell entry and scripts in place
-- [ ] Human checkpoint 2 passed: first look confirmed by you
-- [ ] Component tests and real-backend integration test passing
-- [ ] Portable specification and the web UI specification written and linked
+- [x] Human checkpoint 2 passed: first look confirmed by you
+- [x] Component tests and real-backend integration test passing
+- [x] Portable specification and the web UI specification written and linked
 - [ ] Human checkpoint 3 passed: the three specification documents reviewed
       by you
 - [ ] README, agent guidance, root pointers, and documentation site
@@ -409,7 +409,8 @@ checkpoint is passed.
 
 - **2026-12-13 — Status:** plan approved with `tsc`, Prettier, and ESLint. Steps
   1 to 8 are executed. Human checkpoint 2 passed: the user tried the UI and
-  accepted it as a first experience. Steps 9 to 12 follow.
+  accepted it as a first experience. Steps 9 and 10 are executed too.
+  Execution is stopped at human checkpoint 3, the specification review.
 - **Environment (step 1).** The worktree has its npm workspaces and its own
   `.venv` with the editable installs of the core and application packages. The
   integration harness resolves that `.venv`.
@@ -470,9 +471,36 @@ checkpoint is passed.
   deterministic stream provider: connect, list sessions, create a session,
   send, and see the streamed reply become a message. That driver script was
   temporary and is not retained.
-- **Not yet verified.** Tool results, reasoning blocks, Resend, Append, and
-  Cancel in a browser. Component tests and the real-backend integration test
-  come in step 9.
+- **Tests (step 9).** 26 component tests and 2 real-backend tests pass, and
+  both suites passed twice in a row. The real-backend tests render the
+  production UI against a server started by the shared harness: connect, a
+  created session listed, a reply observed while streaming and then as a
+  message, the draft cleared, and a real tool result collapsed until opened.
+  They run in Node with a DOM added by a setup file, because the plain DOM
+  test environment hands the UI an abort controller that Node's `fetch`
+  rejects; this was the test-environment risk recorded in the plan.
+- **Found by the tests and fixed.** A race in the connection logic: a
+  connection made before saved connections finished loading was overwritten
+  by the stored list, leaving the UI connected but shown as not connected.
+  Fixed and covered by a regression test. A tool message without a server
+  summary showed no hint when collapsed. The Connect button now connects
+  through its own handler instead of relying on form activation behavior.
+- **Evidence boundary.** No credential-free provider emits reasoning, so
+  reasoning in an in-progress reply is verified at component level only.
+  Append, a failed request's error display, scroll following, the keyboard
+  shortcuts, the dev proxy, and serving the build from a subpath have no
+  automated test; their requirement rows say so.
+- **Specifications (step 10).** The portable specification has 37 requirements
+  (`FUI-001` to `FUI-037`) with no completion state. The web UI specification
+  has one `WUI` row per applied portable requirement plus six platform rows
+  (Web, Electron, VS Code). Two facts came from the source while writing:
+  the mobile session list has no selected-row highlight, and creating a session
+  there asks which agent to use first, which this UI does not do yet
+  (`WUI-004` in progress). Markdown is a reference behavior, so it is a
+  portable requirement that this UI has not started by decision.
+- **Commits.** Three commits were made with the user's approval. The tests,
+  the specifications, and the connection race fix after them are not
+  committed.
 - **Checkpoint 2 (passed 2026-12-13).** The user ran the dev server at
   `http://127.0.0.1:5173/`, proxied to their own server on port 57889. To
   start it again: `CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:57889 npm run

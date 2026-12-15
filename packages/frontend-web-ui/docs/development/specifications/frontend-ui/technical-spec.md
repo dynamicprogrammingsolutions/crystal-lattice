@@ -87,10 +87,15 @@ The web implementation (`createWebPlatformAdapters`) provides:
   attempt cannot take over.
 - An address entered in the form gets the id `manual-<host>:<port>`, so the
   same address is saved once.
+- The active connection is held together with its backend, not looked up in the
+  saved list, so the two cannot disagree.
 - Saved connections are read when the application mounts. Nothing connects
-  automatically.
+  automatically. A connection made before that read finishes is newer than the
+  stored list: it is kept, and the stored ones are added to it.
 - The form starts at `localhost:8080`, the mobile application's default, unless
   the shell passes `defaultAddress`.
+- The Connect button connects directly; pressing Enter in a field submits the
+  form, which does the same.
 
 ## Conversation data flow
 
@@ -129,13 +134,13 @@ application reloads the session list, so titles and previews stay current.
 `MessageBubble` dispatches on the message role and uses the SDK's
 `selectDisplayContent` and `selectSingleLineContent` for display text.
 
-| Role        | Rendering                                                                                                                             |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`      | Compact bubble in the user-bubble background and text roles                                                                           |
-| `system`    | Transparent bubble with the system-bubble border, smaller italic text                                                                 |
-| `tool`      | Bordered bubble in the tool-bubble background; header `[index] Tool`; the body is collapsed by default and shows the single-line hint |
-| `assistant` | Content always shown; `metadata.reasoning`, when present, is a separate block that is collapsed by default                            |
-| other       | Plain bubble                                                                                                                          |
+| Role        | Rendering                                                                                                                                                                                             |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`      | Compact bubble in the user-bubble background and text roles                                                                                                                                           |
+| `system`    | Transparent bubble with the system-bubble border, smaller italic text                                                                                                                                 |
+| `tool`      | Bordered bubble in the tool-bubble background; header `[index] Tool`; the body is collapsed by default and shows a short hint: the server's single-line summary, or else the first line of the output |
+| `assistant` | Content always shown; `metadata.reasoning`, when present, is a separate block that is collapsed by default                                                                                            |
+| other       | Plain bubble                                                                                                                                                                                          |
 
 All message text is monospace. An expanded block is height-limited to 14rem and
 scrolls inside. Markdown is not rendered in this version; content is plain text
@@ -241,15 +246,16 @@ Dark mode is not implemented: no dark values are mapped.
 
 From the repository root:
 
-| Command                                   | Checks                                                                                                |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `npm run ui:tsc`                          | Type-check of the package                                                                             |
-| `npm run ui:lint`                         | ESLint, warnings fail                                                                                 |
-| `npm run ui:test`                         | Component and real-backend tests (none exist yet in this version)                                     |
-| `npm run web:tsc`                         | Type-check of the Web shell, which includes the package sources and the shared SDK sources it imports |
-| `npm run web:lint`                        | ESLint, warnings fail                                                                                 |
-| `npm run web:build`                       | Production build                                                                                      |
-| `npm run ui:format`, `npm run web:format` | Prettier check (run `format:write` in a package to fix)                                               |
+| Command                                   | Checks                                                                                                         |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `npm run ui:tsc`                          | Type-check of the package                                                                                      |
+| `npm run ui:lint`                         | ESLint, warnings fail                                                                                          |
+| `npm run ui:test`                         | Component tests in a DOM environment, against stub backends                                                    |
+| `npm run ui:test:integration`             | The production UI against a real server started by the shared harness; needs the repository Python environment |
+| `npm run web:tsc`                         | Type-check of the Web shell, which includes the package sources and the shared SDK sources it imports          |
+| `npm run web:lint`                        | ESLint, warnings fail                                                                                          |
+| `npm run web:build`                       | Production build                                                                                               |
+| `npm run ui:format`, `npm run web:format` | Prettier check (run `format:write` in a package to fix)                                                        |
 
 `noUnusedLocals` and `noUnusedParameters` are deliberately off in both
 `tsconfig.json` files: the type-check includes shared SDK sources, which do not
@@ -258,17 +264,46 @@ follow those flags. Unused variables are an ESLint concern instead.
 ## Verification boundaries
 
 - Type-check, lint, format, and the production build pass for both packages.
-- A one-off run in headless Chrome on 2026-12-13 completed the core loop
-  through the dev-server proxy against a server running the deterministic
-  stream provider: connect, list sessions, create a session, send a message,
-  and observe the streamed reply become a message. It is not a retained
-  automated test.
-- Tool results, reasoning blocks, Resend, Append, and Cancel were not exercised
-  by that run.
+- **Component tests** (`vitest.config.ts`, DOM environment, stub backends)
+  cover the disconnected start, connecting, the failed-connection rule, saved
+  connections, the connection-before-load race, session selection and
+  creation, Send with an idempotency key, the request indicator, Cancel, the
+  history range, role rendering, the collapsed blocks, theme tokens, the web
+  storage fallbacks, and the layout boundary.
+- **Real-backend tests** (`vitest.integration.config.ts`) render the
+  production UI with the production `FetchTransport` and `RestAgentBackend`
+  against a server started by the shared harness. They cover connect, a
+  created session being listed, the in-progress row during a streamed reply,
+  the reply becoming a message, the draft clearing, and a real tool result
+  that is collapsed until opened. They run in Node with a DOM added by
+  `src/integration/domSetup.ts`: the plain DOM test environment hands the UI
+  an `AbortController` whose signal Node's `fetch` rejects, so every real
+  request would fail before reaching the server.
 - The shared SDK keeps a regression test for the default `fetch` of its
   transports (`packages/frontend-sdk/src/transport/globalFetch.test.ts`). The
   real-browser run showed that a stored, detached `fetch` reference fails in a
   browser; the test reproduces that rule.
+- **Not covered by an automated test:** Append, a failed request's error
+  display, scroll following, the keyboard shortcuts, the dev-server proxy, and
+  serving the build from a subpath. Their requirement rows say so.
+
+## Test identifiers
+
+Every row, action trigger, and control carries a `data-testid` derived from an
+entity or action identifier. Tests select these; there are no test-only
+elements.
+
+| Element                             | Identifier                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout                              | `layout-desktop`                                                                                                                      |
+| Connection status, form, and action | `connection-status`, `connection-view`, `connection-host`, `connection-port`, `connection-connect`, `connection-error`                |
+| Active and saved connections        | `connection-active-<connection id>`, `connection-saved-<connection id>`, `connection-remove-<connection id>`, `connection-disconnect` |
+| Session list                        | `sessions-view`, `sessions-new`, `sessions-refresh`, `session-row-<session id>`                                                       |
+| Conversation                        | `conversation-view`, `conversation-title`, `transcript`, `request-active`, `request-error`, `submit-error`, `scroll-to-bottom`        |
+| Message                             | `message-<index>`, with `message-<index>-content` for assistant content                                                               |
+| Collapsed block                     | `message-<index>-tool` or `message-<index>-reasoning`, each with `-toggle`, `-content`, and `-hint`                                   |
+| In-progress reply                   | `streaming-message`                                                                                                                   |
+| Composer                            | `composer`, `composer-input`, `composer-send`, `composer-append`, `composer-resend`, `composer-cancel`                                |
 
 ## Known limitations and follow-ups
 
@@ -276,7 +311,12 @@ follow those flags. Unused variables are an ESLint concern instead.
   server it calls needs either the development proxy, server CORS support, or
   to be served by the server itself. Only the first exists in this version.
 - **Plain text.** Markdown is not rendered.
+- **No agent choice.** A new session uses the server's default agent. The
+  reference applications let the user choose the agent first.
 - **Session list currency.** The list reloads on connect, on manual refresh,
   after creating a session, and when a request settles; it does not update live.
 - **Hard cancel only.** The composer's Cancel calls `cancelActiveRequest()`.
   Soft cancellation is not exposed.
+- **Not in this version.** Discovery, bridge, cloud, and embedded
+  connections; session actions such as fork, snapshot, and delete; editing or
+  deleting messages; session settings; plugins; attachments; dark mode.

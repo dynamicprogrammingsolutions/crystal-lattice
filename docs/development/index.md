@@ -27,6 +27,7 @@ developer documentation remains with its package.
 - [Chat transcript navigation](specifications/chat-transcript-navigation/index.md)
 - [Bridge connectivity](specifications/bridge-connectivity/index.md)
 - [Frontend connection lifecycle and offline continuity](specifications/frontend-connection-lifecycle/index.md)
+- [Frontend UI](specifications/frontend-ui/index.md)
 - [Portable provider implementation](specifications/portable-provider-implementation/index.md)
 
 These specifications define cross-package targets. Their requirements track
