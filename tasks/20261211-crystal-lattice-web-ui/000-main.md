@@ -152,6 +152,16 @@ first, desktop second) in small steps together with the implementation.
   views. Qualities such as legibility and customizability are stated as
   nonfunctional requirements. Automated evidence links its test. A behavior
   that needs neither a requirement nor a test is left out.
+- **2026-12-13 — Scope of the specification work:** per-view passes that
+  refine the first-draft requirements from each view of the reference
+  implementations are not part of this task. The first version is
+  deliberately minimal.
+- **2026-12-13 — Proceed:** continue with the Electron and VS Code shells on
+  this version of the web-based UI.
+- **2026-12-13 — Contrast, decided:** the human directed a lighter gray
+  surface, darker gray text, and tool output on that surface with a
+  recognizable outline. Applied in the shared theme on 2026-12-13. Primary
+  and danger as text, and input outlines, remain open.
 - **2026-12-13 — SDK browser fix:** the shared SDK's transports default to a
   function that calls the global `fetch`, so they run in a browser. Approved
   after a real-browser run showed that the detached default fails there.

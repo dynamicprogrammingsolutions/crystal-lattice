@@ -126,7 +126,7 @@ export function SessionsView({
                   data-testid={`session-row-${session.session_id}`}
                   aria-current={selected ? 'true' : undefined}
                   className={cn(
-                    'flex w-full flex-col items-stretch rounded-md px-2 py-1.5 text-left hover:bg-(--cl-surface-alt) focus-visible:outline-2 focus-visible:outline-(--cl-ring)',
+                    'flex w-full flex-col items-stretch rounded-md px-(--cl-box-padding) py-1.5 text-left hover:bg-(--cl-surface-alt) focus-visible:outline-2 focus-visible:outline-(--cl-ring)',
                     selected && 'bg-(--cl-primary-muted)',
                   )}
                   onClick={() => onSelect(session.session_id)}

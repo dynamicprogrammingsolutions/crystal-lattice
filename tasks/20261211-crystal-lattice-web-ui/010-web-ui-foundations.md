@@ -20,14 +20,14 @@ specification from what the reference implementations do.
 - [x] The application shell separates views from layout: a host selects the
   layout, and version 1 implements the desktop layout, with the session list
   beside the conversation and no session tabs.
-- [ ] The first version of the portable UI specification exists at the
+- [x] The first version of the portable UI specification exists at the
   cross-package specification location. As numbered portable requirements
   that carry no completion state, it describes surfaces and navigation, the
   layout model, the connection model by reference, message rendering,
   transcript and composer behavior, the theme contract, and nonfunctional
   qualities. It also states the per-host platform capability matrix and the
   design principles, such as test identifiers.
-- [ ] The shared UI package holds the web UI specification, which records how
+- [x] The shared UI package holds the web UI specification, which records how
   the portable requirements apply to it and its platform-specific
   requirements, and its technical contract in a technical specification that
   is first written as soon as the platform boundary exists. It carries
@@ -42,7 +42,7 @@ specification from what the reference implementations do.
 - [x] The user can set the start and the end of the loaded message range,
   the "Message limit" of the reference applications, and the range is kept
   per session while the UI runs.
-- [ ] The new package and shell have README and agent guidance sufficient to
+- [x] The new package and shell have README and agent guidance sufficient to
   install, run, test, and build them, and their documentation is registered
   in the documentation site.
 
@@ -407,7 +407,7 @@ Markdown; the package and shell names; and the specification locations.
       registration written
 - [x] Verification lane, including the documentation site build, run and
       evidence recorded
-- [ ] Human checkpoint 4 passed: completion accepted by you
+- [x] Human checkpoint 4 passed: completion accepted by you
 
 ### Requirement verification
 
@@ -631,3 +631,59 @@ checkpoint is passed.
   visual checks; and `http://127.0.0.1:4174/web/` (the production build under
   a subpath) for the load check. From the second address a connection is not
   expected to work, because that origin has no proxy to a server.
+- **Checkpoint 4 (2026-12-13).** The human chose to proceed to the Electron
+  and VS Code shells with this version. Three things were decided or asked:
+  - The secondary text contrast is poor and is to be corrected. A proposal
+    with measured values was requested first; legibility (`WUI-029`) stays
+    in progress until it is decided.
+  - Per-view specification passes are not part of this task. The first
+    version is deliberately minimal.
+  - The manual checks of this checkpoint were not individually reported, so
+    their rows stay `Unverified`. Completion notes follow the contrast
+    decision.
+- **Contrast corrected (2026-12-13).** The human's direction, applied in the
+  shared theme so every frontend gets it: a lighter gray surface, darker gray
+  text, and tool output on that surface with a recognizable outline.
+  - Values: the gray surface `#F2F2F7` becomes `#F7F7FA` (background and
+    alternate surface); secondary and muted text `#8E8E93` become `#636366`;
+    the tool bubble takes the gray surface; its outline role, which the
+    reference applications already share between tool and system bubbles,
+    `#E5E5EA` becomes `#8E8E93`.
+  - Measured: secondary and muted text 2.9 → 5.6:1 on the app background and
+    3.3 → 6.0:1 on a white panel; bubble outlines 1.1 → 3.1:1.
+  - Two contrast tests were added to the theme tests and were checked by
+    putting the old values back. The three copies of the values (the shared
+    React Native theme, the web reference values, the tokens) agree, and the
+    shared package's own 76 tests still pass.
+  - Not reached by this change, and awaiting the human's decision: primary as
+    text (3.8:1), the white label on the primary fill (4.0:1), danger as text
+    (3.6:1), and input outlines (1.3:1). `WUI-029` stays in progress.
+  - The mobile and desktop applications take the new values through the
+    shared package when their dependencies are reinstalled.
+- **Adjustments after the contrast change (2026-12-13).** The human reviewed
+  the result and asked for four adjustments, all applied.
+  - The server host and port inputs are no longer gray: they were
+    transparent over a gray container and now carry the white surface.
+  - Reasoning shows a one-line preview while collapsed, as `Reasoning: …`,
+    like the desktop application. This is a requirement change: `FUI-015`
+    now states the preview. It is covered by three component tests.
+  - The user bubble is full width; the width cap of 85 percent is gone.
+  - Text sides are aligned, not element sides: bubbles extend into the gutter
+    by their own padding, so the text inside lines up with plain text on both
+    sides.
+  - Evidence boundary: the preview is tested. The other three are visual.
+    The built stylesheet contains the new rules and the old width cap is
+    gone, and they await the human's look.
+- **Box standard (2026-12-13).** The human set one standard for every box and
+  had it applied to the messages: 8px padding inside the box, the box edge
+  8px from its list edge, and text 16px in; other values kept. The padding is
+  one named value, `--cl-box-padding`, read by the session row and every
+  bubble. The session list already matched.
+  - Measured in a real browser against the human's own server, read-only:
+    session row, user bubble, and tool bubble all match the standard;
+    messages are 12px apart and session rows 2px apart; plain assistant text
+    is 16px in, level with the text inside bubbles.
+  - Found by measuring: the user bubble had a 10px corner radius from a
+    different class than the other boxes. It is 8px now.
+  - A system bubble was not in the measured session. It uses the same
+    classes as a tool bubble.

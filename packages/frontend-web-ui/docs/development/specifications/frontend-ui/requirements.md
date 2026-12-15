@@ -43,7 +43,7 @@ the documentation site build turns them into repository links.
 | WUI-012 | Applies FUI-012. Markdown for user and assistant content. | Not started | Unverified | Documented | Deferred by decision on 2026-12-13: plain text first |
 | WUI-013 | Applies FUI-013. User, system, and assistant messages are visually distinct. | Implemented | Unverified | Documented | Manual check pending |
 | WUI-014 | Applies FUI-014. Tool output is collapsed by default with a hint, and opens on request. | Implemented | Automated | Documented | [keeps tool output collapsed with a hint until the user opens it](../../../../src/app/messages/MessageBubble.test.tsx); [uses the first line of the tool output as the hint when the server gives no summary](../../../../src/app/messages/MessageBubble.test.tsx); [renders a tool result collapsed until the user opens it](../../../../src/integration/coreLoop.integration.test.tsx) |
-| WUI-015 | Applies FUI-015. Assistant content is always shown; reasoning is a separate collapsed part. | Implemented | Automated | Documented | [always shows assistant content and keeps reasoning collapsed until opened](../../../../src/app/messages/MessageBubble.test.tsx); [shows the reasoning of an in-progress reply as a collapsed block](../../../../src/app/messages/MessageBubble.test.tsx) |
+| WUI-015 | Applies FUI-015. Assistant content is always shown; reasoning is a separate collapsed part that previews one line as `Reasoning: …`. | Implemented | Automated | Documented | [always shows assistant content and keeps reasoning collapsed until opened](../../../../src/app/messages/MessageBubble.test.tsx); [shows the reasoning of an in-progress reply as a collapsed block](../../../../src/app/messages/MessageBubble.test.tsx); [previews reasoning of several lines as one line](../../../../src/app/messages/MessageBubble.test.tsx) |
 
 ## Transcript
 
@@ -77,7 +77,7 @@ the documentation site build turns them into repository links.
 | ID | Requirement | Implementation | Verification | Documentation | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | WUI-028 | Applies FUI-028. The theme can be changed without changing components. | Implemented | Automated | Documented | [the default theme refers to the declared custom properties](../../../../src/theme/theme.test.ts) |
-| WUI-029 | Applies FUI-029. Text is legible in the default theme. | In progress | Unverified | Documented | Text wraps. Contrast needs a decision: secondary text uses the reference `#8E8E93` on `#F2F2F7`, about 2.9:1, where WCAG AA asks 4.5:1 for normal text |
+| WUI-029 | Applies FUI-029. Text is legible in the default theme. | In progress | Unverified | Documented | Measured on 2026-12-13, after the palette change: normal text 19.6:1, secondary and muted text 5.6:1, and bubble outlines 3.1:1, all above what WCAG AA asks. Still below 4.5:1: primary as text (3.8:1), the white label on the primary fill (4.0:1), and danger as text (3.6:1), pending the human's decision. Tests for the passing pairs: [keeps text legible in the default theme](../../../../src/theme/theme.test.ts); [gives tool and system bubbles an outline that can be seen](../../../../src/theme/theme.test.ts) |
 | WUI-030 | Applies FUI-030. Code blocks and a plain-text view use a fixed-width font. | In progress | Unverified | Documented | All message text is fixed-width today; code blocks arrive with Markdown, and there is no plain-text toggle yet |
 
 ## Web platform

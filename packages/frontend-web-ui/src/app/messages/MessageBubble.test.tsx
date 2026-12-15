@@ -70,13 +70,19 @@ it('always shows assistant content and keeps reasoning collapsed until opened', 
 
   expect(screen.getByTestId('message-5-content').textContent).toBe('The answer is 4.');
   expect(screen.queryByTestId('message-5-reasoning-content')).toBeNull();
-  expect(screen.getByTestId('message-5-reasoning-hint').textContent).toBe('Reasoning');
+  // Collapsed: one line that previews the reasoning.
+  expect(screen.getByTestId('message-5-reasoning-preview').textContent).toBe(
+    ': Adding the numbers step by step.',
+  );
+  expect(screen.queryByTestId('message-5-reasoning-hint')).toBeNull();
 
   fireEvent.click(screen.getByTestId('message-5-reasoning-toggle'));
 
   expect((await screen.findByTestId('message-5-reasoning-content')).textContent).toBe(
     'Adding the numbers step by step.',
   );
+  // Opened: the preview gives way to the full reasoning.
+  expect(screen.queryByTestId('message-5-reasoning-preview')).toBeNull();
 });
 
 it('renders a system message and an unknown role without dropping content', () => {
@@ -113,12 +119,31 @@ it('shows the reasoning of an in-progress reply as a collapsed block', async () 
   );
 
   const row = screen.getByTestId('streaming-message');
-  expect(within(row).getByTestId('message-0-reasoning-hint').textContent).toBe('Reasoning');
+  expect(within(row).getByTestId('message-0-reasoning-toggle').textContent).toBe(
+    'Reasoning: Thinking it through.',
+  );
   expect(within(row).queryByTestId('message-0-reasoning-content')).toBeNull();
 
   fireEvent.click(within(row).getByTestId('message-0-reasoning-toggle'));
 
   expect((await within(row).findByTestId('message-0-reasoning-content')).textContent).toBe(
     'Thinking it through.',
+  );
+});
+
+it('previews reasoning of several lines as one line', () => {
+  render(
+    <MessageBubble
+      index={9}
+      message={{
+        role: 'assistant',
+        content: 'Done.',
+        metadata: { reasoning: 'Line one.\n  Line two.\n\nLine three.' },
+      }}
+    />,
+  );
+
+  expect(screen.getByTestId('message-9-reasoning-preview').textContent).toBe(
+    ': Line one. Line two. Line three.',
   );
 });

@@ -136,10 +136,12 @@ application reloads the session list, so titles and previews stay current.
 
 | Role | Rendering |
 | --- | --- |
-| `user` | Compact bubble in the user-bubble background and text roles |
-| `system` | Transparent bubble with the system-bubble border, smaller italic text |
-| `tool` | Bordered bubble in the tool-bubble background; header `[index] Tool`; the body is collapsed by default and shows a short hint: the server's single-line summary, or else the first line of the output |
-| `assistant` | Content always shown; `metadata.reasoning`, when present, is a separate block that is collapsed by default |
+| `user` | Full-width bubble in the user-bubble background and text roles |
+| `system` | Bubble with the shared bubble outline, smaller italic text |
+| `tool` | Bubble on the gray surface with the shared bubble outline; header `[index] Tool`; the body is collapsed by default and shows a short hint: the server's single-line summary, or else the first line of the output |
+| `assistant` | Content always shown; `metadata.reasoning`, when present, is a separate block that is collapsed by default and previews its first line as `Reasoning: …` |
+
+Bubbles follow the [box standard](#box-standard).
 | other | Plain bubble |
 
 All message text is monospace. An expanded block is height-limited to 14rem and
@@ -163,6 +165,29 @@ with preserved line breaks.
   `DEFAULT_HISTORY_RANGE`. The range text is kept per session for as long as
   the UI runs and is not persisted. The dialog validates both fields, because
   the SDK's range parser treats text that is not a number as an empty field.
+
+## Box standard
+
+Every box follows one standard, so a session row and a message bubble feel
+like the same component. The padding inside a box is one named value,
+`--cl-box-padding`.
+
+| | Session row box | Message bubble |
+| --- | --- | --- |
+| Padding inside the box | 8px sides, 6px top and bottom | 8px sides, 8px top and bottom |
+| Corner radius | 8px | 8px |
+| Space between boxes | 2px | 12px |
+| Box edge to the edge of its list | 8px | 8px |
+| Text to the edge of its list | 16px | 16px |
+
+The session list has an 8px gutter, and its rows are full-width boxes. The
+transcript has a 16px inset. Bubbles reach 8px into it, so a bubble's edge is
+8px from the list edge and its text is level with plain assistant text on
+both sides: the sides of the text are aligned, not the sides of the elements.
+
+Measured in a real browser on 2026-12-13: session row, user bubble, and tool
+bubble. A system bubble uses the same classes as a tool bubble and was not in
+the measured session.
 
 ## Transcript scrolling
 
@@ -320,7 +345,7 @@ elements.
 | Session list | `sessions-view`, `sessions-new`, `sessions-refresh`, `session-row-<session id>` |
 | Conversation | `conversation-view`, `conversation-title`, `transcript`, `request-active`, `request-error`, `submit-error`, `scroll-to-bottom` |
 | Message | `message-<index>`, with `message-<index>-content` for assistant content |
-| Collapsed block | `message-<index>-tool` or `message-<index>-reasoning`, each with `-toggle`, `-content`, and `-hint` |
+| Collapsed block | `message-<index>-tool` or `message-<index>-reasoning`, each with `-toggle` and `-content`; the tool block also has `-hint`, the reasoning block `-preview` |
 | In-progress reply | `streaming-message` |
 | Agent choice | `agent-picker`, `agent-option-<agent id>`, `agent-picker-cancel` |
 | Message range | `conversation-message-limit`, `message-range-dialog`, `range-start`, `range-end`, `range-apply`, `range-cancel`, `range-error` |
@@ -336,10 +361,11 @@ elements.
   after creating a session, and when a request settles; it does not update live.
 - **Hard cancel only.** The composer's Cancel calls `cancelActiveRequest()`.
   Soft cancellation is not exposed.
-- **Secondary text contrast.** The default theme uses the reference values, in
-  which secondary text (`#8E8E93`) on the background (`#F2F2F7`) is about 2.9:1.
-  WCAG AA asks for 4.5:1 for normal text. Whether the reference values change
-  is an open decision (`WUI-029`).
+- **Primary and danger as text.** After the palette change of 2026-12-13, primary
+  used as text measures 3.8:1, the white label on the primary fill 4.0:1, and
+  danger as text 3.6:1, where WCAG AA asks 4.5:1 for normal text. Whether those
+  values change is an open decision (`WUI-029`). Input outlines measure 1.3:1,
+  where WCAG asks 3:1 for the boundary of a control.
 - **Fixed-width everywhere.** All message text is fixed-width in this version.
   Code blocks and a plain-text view of message content, where a fixed-width
   font is the expectation, arrive with Markdown (`WUI-030`).

@@ -92,6 +92,7 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
             <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
               <span>Server host</span>
               <Input
+                className="bg-(--cl-surface)"
                 data-testid="connection-host"
                 value={host}
                 onChange={(event) => setHost(event.target.value)}
@@ -102,6 +103,7 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
             <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
               <span>Server port</span>
               <Input
+                className="bg-(--cl-surface)"
                 data-testid="connection-port"
                 inputMode="numeric"
                 value={port}

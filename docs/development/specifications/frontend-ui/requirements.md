@@ -48,7 +48,7 @@ specification. These are the parts every UI shows.
 | FUI-012 | User and assistant content is rendered as Markdown. |
 | FUI-013 | User, system, and assistant messages are visually distinct from each other. |
 | FUI-014 | Tool output is collapsed by default and shows a short hint. The user can open it. |
-| FUI-015 | An assistant message always shows its final content. Its reasoning, when present, is a separate part that is collapsed by default and can be opened. |
+| FUI-015 | An assistant message always shows its final content. Its reasoning, when present, is a separate part that is collapsed by default, shows a one-line preview, and can be opened. |
 
 ## Transcript
 

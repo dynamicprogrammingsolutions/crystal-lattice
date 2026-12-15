@@ -16,14 +16,22 @@ export interface MessageBubbleProps {
 
 interface CollapsibleBlockProps {
   label: string;
-  /** The short line shown while collapsed, so the user knows there is hidden content. */
-  hint: string | null;
+  /** The short line shown below the label while collapsed, so the user knows there is hidden content. */
+  hint?: string | null;
+  /** A one-line preview shown in the label row itself while collapsed. */
+  preview?: string | null;
   testId: string;
   children: ReactNode;
 }
 
 /** A block that is collapsed by default and height-limited with its own scroll when expanded. */
-function CollapsibleBlock({ label, hint, testId, children }: CollapsibleBlockProps) {
+function CollapsibleBlock({
+  label,
+  hint = null,
+  preview = null,
+  testId,
+  children,
+}: CollapsibleBlockProps) {
   const [open, setOpen] = useState(false);
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid={testId} className="min-w-0">
@@ -36,25 +44,26 @@ function CollapsibleBlock({ label, hint, testId, children }: CollapsibleBlockPro
           aria-hidden
           className={cn('size-3.5 shrink-0 transition-transform', open && 'rotate-90')}
         />
-        <span className="truncate">{label}</span>
+        <span className="truncate">
+          {label}
+          {!open && preview ? <span data-testid={`${testId}-preview`}>: {preview}</span> : null}
+        </span>
       </CollapsibleTrigger>
       {open ? (
         <CollapsibleContent
           data-testid={`${testId}-content`}
-          className="mt-1 max-h-56 overflow-auto rounded border border-(--cl-border) bg-(--cl-surface-alt) p-2 text-cl-code wrap-break-word whitespace-pre-wrap"
+          className="mt-1 max-h-56 overflow-auto rounded border border-(--cl-border) bg-(--cl-surface-alt) p-(--cl-box-padding) text-cl-code wrap-break-word whitespace-pre-wrap"
         >
           {children}
         </CollapsibleContent>
-      ) : (
-        hint && (
-          <p
-            data-testid={`${testId}-hint`}
-            className="mt-0.5 truncate pl-5 text-cl-tiny text-(--cl-text-muted)"
-          >
-            {hint}
-          </p>
-        )
-      )}
+      ) : hint ? (
+        <p
+          data-testid={`${testId}-hint`}
+          className="mt-0.5 truncate pl-5 text-cl-tiny text-(--cl-text-muted)"
+        >
+          {hint}
+        </p>
+      ) : null}
     </Collapsible>
   );
 }
@@ -63,6 +72,15 @@ function CollapsibleBlock({ label, hint, testId, children }: CollapsibleBlockPro
 function selectReasoning(message: ApiMessage): string {
   const reasoning = message.metadata?.reasoning;
   return typeof reasoning === 'string' && reasoning.trim() ? reasoning : '';
+}
+
+/**
+ * Reasoning as one line, for the preview shown while it is collapsed. The
+ * label row truncates it.
+ */
+function reasoningPreview(reasoning: string): string | null {
+  const singleLine = reasoning.replace(/\s+/g, ' ').trim();
+  return singleLine ? singleLine : null;
 }
 
 const TOOL_HINT_MAX_LENGTH = 120;
@@ -88,8 +106,14 @@ function selectToolHint(message: ApiMessage, content: string): string {
  * One transcript row, dispatched by role.
  *
  * Assistant content is always shown; reasoning is a separate block that is
- * collapsed by default. Tool output is collapsed by default with a short
- * hint. This follows the message rendering rules of the mobile application.
+ * collapsed by default and shows a one-line preview. Tool output is collapsed
+ * by default with a short hint. This follows the message rendering rules of
+ * the reference applications.
+ *
+ * Box standard: a box has 8px padding and its edge is 8px from the list
+ * edge, so its text sits 16px in, level with plain text on both sides. The
+ * sides of the text are aligned, not the sides of the elements. Bubbles get
+ * there by reaching into the transcript's padding by their own padding.
  */
 export function MessageBubble({ index, message, streaming = false }: MessageBubbleProps) {
   const role = message.role || 'unknown';
@@ -100,8 +124,8 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
   switch (role) {
     case 'user':
       bubble = (
-        <article data-testid={`message-${index}`} data-role="user" className="flex">
-          <div className="max-w-[85%] rounded-lg bg-(--cl-bubble-user-bg) px-3 py-2 font-mono text-cl-message wrap-break-word whitespace-pre-wrap text-(--cl-bubble-user-text)">
+        <article data-testid={`message-${index}`} data-role="user">
+          <div className="-mx-(--cl-box-padding) rounded-md bg-(--cl-bubble-user-bg) px-(--cl-box-padding) py-2 font-mono text-cl-message wrap-break-word whitespace-pre-wrap text-(--cl-bubble-user-text)">
             {content}
           </div>
         </article>
@@ -112,7 +136,7 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
         <article
           data-testid={`message-${index}`}
           data-role="system"
-          className="rounded-md border border-(--cl-bubble-system-border) px-3 py-2 font-mono text-cl-secondary italic wrap-break-word whitespace-pre-wrap text-(--cl-text)"
+          className="-mx-(--cl-box-padding) rounded-md border border-(--cl-bubble-system-border) px-(--cl-box-padding) py-2 font-mono text-cl-secondary italic wrap-break-word whitespace-pre-wrap text-(--cl-text)"
         >
           {content}
         </article>
@@ -123,7 +147,7 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
         <article
           data-testid={`message-${index}`}
           data-role="tool"
-          className="rounded-md border border-(--cl-border) bg-(--cl-bubble-tool-bg) p-2 font-mono"
+          className="-mx-(--cl-box-padding) rounded-md border border-(--cl-bubble-system-border) bg-(--cl-bubble-tool-bg) px-(--cl-box-padding) py-2 font-mono"
         >
           <CollapsibleBlock
             label={`[${index}] Tool`}
@@ -145,7 +169,7 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
           {reasoning && (
             <CollapsibleBlock
               label="Reasoning"
-              hint="Reasoning"
+              preview={reasoningPreview(reasoning)}
               testId={`message-${index}-reasoning`}
             >
               {reasoning}
