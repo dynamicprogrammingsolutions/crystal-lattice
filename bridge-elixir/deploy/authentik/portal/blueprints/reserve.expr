@@ -1,0 +1,76 @@
+# Reserve an inactive identity before the Email stage. The reservation generation
+# distinguishes a newly issued invitation from any older verification links.
+import hashlib
+import os
+import secrets
+from django.core.validators import validate_email
+from django.db import transaction
+from django.utils.timezone import now
+from authentik.core.models import Group, User
+from authentik.flows.models import Flow
+
+plan = http_request.session.get("authentik/flows/plan")
+if not plan or http_request.method != "POST" or http_request.user.is_authenticated:
+    return False
+slug = Flow.objects.get(pk=plan.flow_pk).slug
+invited = slug == "crystal-bridge-join"
+if invited:
+    invite = plan.context.get("invitation")
+    if (
+        not invite
+        or not invite.single_use
+        or not invite.flow
+        or invite.flow.slug != slug
+        or not invite.expires
+        or invite.expires <= now()
+        or set(invite.fixed_data) != {"email"}
+    ):
+        return False
+    address = invite.fixed_data["email"]
+    validate_email(address)
+    generation = invite.name
+elif (
+    slug == "crystal-bridge-request"
+    and os.environ.get("BRIDGE_ADMIN_OPEN_REGISTRATION") == "true"
+):
+    address = context["prompt_data"]["email"]
+    generation = secrets.token_hex(16)
+else:
+    return False
+name = "pending-" + hashlib.sha256(address.casefold().encode()).hexdigest()
+with transaction.atomic():
+    Group.objects.select_for_update().get(name="bridge-administrators")
+    matches = list(User.objects.select_for_update().filter(email__iexact=address)[:2])
+    if matches:
+        user = matches[0]
+        if (
+            len(matches) != 1
+            or user.is_active
+            or user.type != "external"
+            or user.path != "users/bridge-unverified"
+            or user.username != name
+            or user.groups.exists()
+            or user.roles.exists()
+            or not user.attributes.get("crystal_reservation")
+            or user.attributes.get("crystal_reservation") == generation
+            or not invited
+        ):
+            ak_message("Please contact the administrator for help completing registration.")
+            return False
+        user.attributes["crystal_reservation"] = generation
+        user.save(update_fields=["attributes"])
+    else:
+        user = User(
+            username=name,
+            email=address,
+            is_active=False,
+            type="external",
+            path="users/bridge-unverified",
+            attributes={"crystal_reservation": generation},
+        )
+        user.set_unusable_password()
+        user.save()
+plan.context["pending_user"] = user
+plan.context["crystal_reservation"] = generation
+context["prompt_data"]["email"] = user.email
+return True

@@ -35,6 +35,5 @@ Chromium installed, run the disposable browser test.
 .venv/bin/python bridge-elixir/deploy/tests/social_chooser.py
 ```
 
-It imports the optional source example with dummy values, selects both
-sources on the identification stage and checks both sign-in screens and
-local password login. It does not authenticate with Apple or Google.
+It runs the `social.yml` overlay with dummy values, applies `enable_social.py`
+twice and verifies both sign-in screens and local password login. It does not authenticate with Apple or Google.

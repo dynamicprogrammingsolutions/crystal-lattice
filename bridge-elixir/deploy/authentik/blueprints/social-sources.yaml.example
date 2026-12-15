@@ -1,9 +1,5 @@
-# Provider-owner checkpoint template.
-#
-# Supply every environment variable below to the Authentik server and worker,
-# review the callback URLs shown by Authentik, then rename this file to end in
-# `.yaml` so the blueprint watcher applies it.
-# After import add both sources to default-authentication-identification.
+# Mount with social.yml on both identity services after provider registration.
+# Run enable_social.py to add the two buttons to the shared identification stage.
 # Authentik adds the localized "Continue with" prefix to promoted buttons.
 version: 1
 metadata:

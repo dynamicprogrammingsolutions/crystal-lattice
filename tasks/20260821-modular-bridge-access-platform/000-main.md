@@ -130,6 +130,10 @@ using the Authentik baseline from 175. Its first delivery includes restricted
 operator access, invitations, open-registration review, welcome and pending
 pages and Authentik email. The earlier CLI proposal is independent of hosted
 acceptance. The portal adds no relay authorization dependency to 175 or 176.
+The December 15 local release verified scoped operator actions, captured
+mail, invitation-to-SDK connectivity and registration review. Hosted checks
+and live mail delivery remain open in
+`tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`.
 
 Commercial account/control-plane storage, payment-provider adapters,
 commercial entitlement administration, private infrastructure composition,

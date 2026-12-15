@@ -1,0 +1,145 @@
+version: 1
+metadata:
+  name: Crystal Lattice verified invitation enrollment
+entries:
+  - model: authentik_flows.flow
+    id: join
+    identifiers: {slug: crystal-bridge-join}
+    attrs:
+      name: Join Crystal Lattice
+      title: Accept your Crystal Lattice invitation
+      designation: enrollment
+      authentication: require_unauthenticated
+  - model: authentik_stages_prompt.prompt
+    id: intro
+    identifiers: {name: crystal-admin-invitation-continue}
+    attrs:
+      field_key: introduction
+      type: static
+      required: false
+      label: Invitation
+      placeholder: Continue to accept your invitation. You will need access to the invited email address.
+  - model: authentik_stages_prompt.promptstage
+    id: continue
+    identifiers: {name: crystal-admin-invitation-confirm}
+    attrs:
+      fields: [!KeyOf intro]
+  - model: authentik_stages_invitation.invitationstage
+    id: invite
+    identifiers: {name: crystal-admin-required-invitation}
+    attrs: {continue_flow_without_invitation: false}
+  - model: authentik_stages_prompt.prompt
+    id: recipient
+    identifiers: {name: crystal-admin-invited-address}
+    attrs:
+      field_key: email
+      type: text_read_only
+      label: Invited email address
+      required: false
+      order: 0
+  - model: authentik_policies_expression.expressionpolicy
+    id: binding
+    identifiers: {name: Crystal Lattice verified invite recipient}
+    attrs:
+      expression: !File /blueprints/bridge-admin/reserve.expr
+  - model: authentik_stages_prompt.promptstage
+    id: details
+    identifiers: {name: crystal-admin-new-identity}
+    attrs:
+      validation_policies: [!KeyOf binding]
+      fields:
+        - !KeyOf recipient
+  - model: authentik_policies_expression.expressionpolicy
+    id: complete
+    identifiers: {name: Crystal Lattice finish verified enrollment}
+    attrs:
+      execution_logging: false
+      expression: !File /blueprints/bridge-admin/complete.expr
+  - model: authentik_stages_prompt.promptstage
+    id: credentials
+    identifiers: {name: crystal-admin-verified-credentials}
+    attrs:
+      validation_policies: [!KeyOf complete]
+      fields:
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-name]]
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-username]]
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password]]
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password-repeat]]
+  - model: authentik_stages_email.emailstage
+    id: verify
+    identifiers: {name: crystal-admin-verify-email}
+    attrs:
+      use_global_settings: true
+      activate_user_on_success: false
+      token_expiry: minutes=30
+      subject: Verify your Crystal Lattice email
+      template: email/account_confirmation.html
+  - model: authentik_stages_redirect.redirectstage
+    id: welcome
+    identifiers: {name: crystal-admin-welcome}
+    attrs:
+      mode: static
+      target_static: !Format ["%s/welcome", !Env [BRIDGE_ADMIN_URL, null]]
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf join, stage: !KeyOf continue, order: 5}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf join, stage: !KeyOf invite, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf join, stage: !KeyOf details, order: 20}
+  - model: authentik_flows.flowstagebinding
+    state: absent
+    identifiers: {target: !KeyOf join, order: 30}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf join, stage: !KeyOf verify, order: 40}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf join, stage: !KeyOf credentials, order: 45}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf join, stage: !KeyOf welcome, order: 60}
+
+  - model: authentik_flows.flow
+    id: registration
+    identifiers: {slug: crystal-bridge-request}
+    attrs:
+      name: Request Crystal Lattice access
+      title: Request bridge access
+      designation: enrollment
+      authentication: require_unauthenticated
+  - model: authentik_policies_expression.expressionpolicy
+    id: open
+    identifiers: {name: Crystal Lattice registration enabled}
+    attrs:
+      expression: |
+        import os
+        return os.environ.get("BRIDGE_ADMIN_OPEN_REGISTRATION") == "true"
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf registration, policy: !KeyOf open, order: 0}
+    attrs: {failure_result: false}
+  - model: authentik_stages_prompt.promptstage
+    id: apply
+    identifiers: {name: crystal-admin-applicant-email}
+    attrs:
+      validation_policies: [!KeyOf binding]
+      fields:
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-email]]
+  - model: authentik_stages_redirect.redirectstage
+    id: received
+    identifiers: {name: crystal-admin-request-received}
+    attrs:
+      mode: static
+      target_static: !Format ["%s/request-received", !Env [BRIDGE_ADMIN_URL, null]]
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf registration, stage: !KeyOf apply, order: 10}
+  - model: authentik_flows.flowstagebinding
+    state: absent
+    identifiers: {target: !KeyOf registration, order: 20}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf registration, stage: !KeyOf verify, order: 30}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf registration, stage: !KeyOf credentials, order: 40}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf registration, stage: !KeyOf received, order: 50}
+  # Retire the preview's extra write stage. It would overwrite the verified
+  # identity with the pre-verification copy retained in the flow session.
+  - model: authentik_flows.flowstagebinding
+    state: absent
+    identifiers: {target: !KeyOf join, order: 50}

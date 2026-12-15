@@ -276,19 +276,41 @@ Choose a new file in a private directory. This reads a saved copy only.
 
 ### Enable both sources in Authentik
 
-The optional `deploy/authentik/blueprints/social-sources.yaml.example`
-describes the source configuration. Enable a `.yaml` copy only after its
-required credentials are available in both Authentik services' environments.
-The default Compose file does not forward those social-provider variables.
-The `deploy:authentik` command updates the two managed sign-in blueprints
-only. It does not activate social sources.
+On a Compose host, start from the existing managed identity installation.
+Keep its project name, env file and private overrides. Export the two Google
+values `BRIDGE_GOOGLE_CLIENT_ID` and `BRIDGE_GOOGLE_CLIENT_SECRET`, the three
+Apple identifiers `BRIDGE_APPLE_SERVICES_ID`, `BRIDGE_APPLE_TEAM_ID` and
+`BRIDGE_APPLE_KEY_ID`, and the protected path `BRIDGE_APPLE_PRIVATE_KEY_FILE`.
+The following example assumes the base project uses `compose.yml` and `.env`
+in `bridge-elixir/deploy/authentik`. Run it there after configuring both
+provider callbacks. It recreates the two identity services if their settings
+change, which can briefly interrupt sign-in. Existing servers with a custom
+project or override must retain their original Compose arguments.
 
-Once both sources are imported, open the Authentik admin interface. Under
-**Flows and Stages → Stages**, edit `default-authentication-identification`.
-Add **Apple** and **Google** to the selected **Sources**, retain any existing
-sources and username/password fields, enable **Show source labels**, and save.
-The two supplied sign-in flows share this stage. Authentik adds the localized
-“Continue with” prefix. Keep the source names as **Apple** and **Google**.
+```bash
+(
+  set -eu
+  BRIDGE_APPLE_PRIVATE_KEY="$(cat "$BRIDGE_APPLE_PRIVATE_KEY_FILE")"
+  export BRIDGE_APPLE_PRIVATE_KEY
+  docker compose -f compose.yml -f social.yml up -d --wait authentik-server authentik-worker
+  docker compose -f compose.yml -f social.yml exec -T authentik-server ak shell < enable_social.py
+)
+```
+
+The `social.yml` overlay mounts the source blueprint in the server and worker.
+Keep using the overlay and these protected settings for subsequent identity
+updates. Never print the rendered Compose configuration or enable shell
+tracing with credentials loaded. `deploy:authentik` only updates the two base
+sign-in blueprints.
+
+Look for `CRYSTAL_SOCIAL_SOURCES_READY`. The selector adds Apple and Google
+without removing other sources or the password option. If the marker is
+missing, check the blueprint status before retrying. To select the buttons
+manually after a successful import, open **Flows and Stages → Stages** and
+edit `default-authentication-identification`. Add **Apple** and **Google**
+to the existing **Sources** and enable **Show source labels**. Both supplied
+sign-in flows share this stage. Authentik adds the localized “Continue with”
+prefix to each name.
 
 Use the source-specific identifier for account matching. A new social
 identity can be distinct from an existing local account, even with a matching

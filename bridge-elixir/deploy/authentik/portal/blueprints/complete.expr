@@ -1,0 +1,97 @@
+# Run only on submission of the credentials prompt following email verification.
+import hashlib
+import hmac
+import os
+import secrets
+from django.db import transaction
+from django.utils.timezone import now
+from authentik.core.models import Group, User
+from authentik.flows.models import Flow
+
+plan = http_request.session.get("authentik/flows/plan")
+if not plan or http_request.method != "POST":
+    return False
+restored = plan.context.get("is_restored")
+pending = plan.context.get("pending_user")
+fields = context["prompt_data"]
+if not restored or not pending or restored.user_id != pending.pk or restored.expires <= now():
+    return False
+slug = Flow.objects.get(pk=plan.flow_pk).slug
+if (
+    http_request.path != f"/api/v3/flows/executor/{slug}/"
+    or restored.flow_id.hex != plan.flow_pk
+    or fields["username"].startswith("pending-")
+):
+    return False
+invited = slug == "crystal-bridge-join"
+if invited:
+    invitation = plan.context.get("invitation")
+    if not invitation or invitation.fixed_data.get("email") != pending.email:
+        return False
+elif (
+    slug != "crystal-bridge-request"
+    or os.environ.get("BRIDGE_ADMIN_OPEN_REGISTRATION") != "true"
+):
+    return False
+
+with transaction.atomic():
+    group = Group.objects.get(name="bridge-users" if invited else "bridge-pending")
+    user = User.objects.select_for_update().get(pk=pending.pk)
+    if (
+        not plan.context.get("crystal_reservation")
+        or user.attributes.get("crystal_reservation") != plan.context["crystal_reservation"]
+        or group.is_superuser
+        or group.parents.exists()
+        or group.roles.exists()
+        or user.is_active
+        or user.type != "external"
+        or user.path != "users/bridge-unverified"
+        or user.email != pending.email
+        or user.groups.exists()
+        or user.roles.exists()
+        or user.username
+        != "pending-" + hashlib.sha256(user.email.casefold().encode()).hexdigest()
+        or User.objects.filter(email__iexact=user.email).exclude(pk=user.pk).exists()
+    ):
+        return False
+    if User.objects.filter(username__iexact=fields["username"]).exclude(pk=user.pk).exists():
+        ak_message("Choose a different username.")
+        return False
+    user.attributes.pop("crystal_reservation", None)
+    user.username = fields["username"]
+    user.name = fields["name"]
+    user.set_password(fields["password"], request=http_request)
+    user.is_active = True
+    user.path = "users/bridge"
+    if not invited:
+        ref = secrets.token_hex(16)
+        mailbox = hmac.digest(
+            os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode(),
+            ("mailbox:" + user.email.casefold()).encode(),
+            "sha256",
+        ).hex()
+        user.attributes["crystal_review"] = dict(
+            id=ref, requested=now().isoformat(), decision="pending", mailbox=mailbox
+        )
+    user.save()
+    user.groups.add(group)
+
+if not invited:
+    url = os.environ["BRIDGE_ADMIN_URL"].rstrip("/") + "/?review=" + ref
+    for reviewer in User.objects.filter(
+        is_active=True, groups__name="bridge-administrators", type__in=["internal", "external"]
+    ):
+        if reviewer.email and not reviewer.is_superuser:
+            try:
+                ak_send_email(
+                    address=reviewer.email,
+                    subject="New Crystal Lattice access request",
+                    body="A verified applicant is waiting for review. Sign in to review the request at "
+                    + url,
+                )
+            except Exception:
+                ak_logger.warning("Review notification failed", reviewer=reviewer.pk)
+# No password needs to survive in the flow history after the atomic user write.
+fields.pop("password", None)
+fields.pop("password_repeat", None)
+return True

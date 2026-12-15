@@ -1,6 +1,51 @@
 # Hosted portal acceptance
 
+## Local release check
+
+From the repository root, build both service images and run the disposable
+HTTPS integration with Python 3.11, `requests`, `cryptography`, Playwright
+Chromium and Docker Compose v2. The test uses an ephemeral issuer, Mailpit,
+PostgreSQL and a local reverse proxy. The browser and Docker network must
+resolve `issuer.localhost` to their respective local test edge.
+
+```bash
+docker build -t bridge-elixir-bridge:latest bridge-elixir
+docker build -t crystal-lattice-bridge-admin:local bridge-admin
+python bridge-elixir/deploy/tests/portal_login.py
+```
+
+The fixture exercises operator sign-in, ordinary-user denial, live role removal,
+CSRF, signed command rejection and real portal actions. It uses a private test
+CA for the TLS edge, browser, Python server, bridge and Node SDK. Install the
+repository's SDK test dependencies and Python terminal application first. The
+production SDK test uses the standard loopback callback on port 1455.
+
+The browser sends, copies, resends and revokes invitations. It verifies the
+recipient in a separate context and exercises concurrent redemption, replay,
+interruption and replacement. Independent reviewers race conflicting decisions.
+Check captured reviewer and applicant mail, preservation of other groups, and
+fresh provider grants. The production SDK test registers a real Python server,
+checks owner-only discovery and proxies a request. The local run leaves cloud
+capacity, live delivery, backup restoration and signed provider acceptance to
+the hosted checks.
+
+The last part disables an approved user in the portal. The bridge still
+accepts the existing signed bearer while Authentik refuses refresh and new
+login for that account. The invited owner can still refresh. Set
+`PORTAL_WAIT_FOR_EXPIRY=1` to also keep the fixture running through the
+original ten-minute token lifetime and 30-second clock allowance and verify
+HTTP 401 with `invalid_access_token` on the real server listing endpoint.
+
+```bash
+PORTAL_WAIT_FOR_EXPIRY=1 python bridge-elixir/deploy/tests/portal_login.py
+```
+
 ## Component and service checks
+
+```bash
+(cd bridge-admin/frontend && npm ci && npm test && npm run build)
+(cd bridge-admin/backend && mix deps.get && mix test)
+```
 
 Use the portal's normal production build for browser acceptance.
 

@@ -1,6 +1,6 @@
 # Hosted administration technical design
 
-**Selected architecture · Not implemented.** One Phoenix release serves the
+**In development.** One Phoenix release serves the
 compiled React application and a same-origin JSON API. Authentik owns user
 identities, enrollment, group membership, mail delivery and its PostgreSQL
 persistence. The portal runs independently of the Crystal Lattice agent
@@ -71,7 +71,7 @@ tokens, API credentials and PKCE verifiers on the server. An opaque session
 cookie accompanies same-origin requests. Validate write authorization and
 CSRF protection in Phoenix even when the frontend hides an action.
 
-The proposed URL layout reserves `/` for the portal, `/welcome` and
+The URL layout reserves `/` for the portal, `/welcome` and
 `/request-received` for public completion pages, and `/api/` for the portal's
 own JSON operations. Keep login, callback, API and asset routes distinct from
 browser navigation so a page fallback cannot swallow an API error or OAuth
@@ -86,15 +86,21 @@ showing the new state. Preserve the difference between an access decision,
 a mail request and confirmed delivery. Treat the Authentik paths below as
 server-side integration details.
 
-Read users, groups and flow identifiers through `/api/v3/core/users/`,
-`/api/v3/core/groups/` and `/api/v3/flows/instances/`. List outstanding invites
-from the invitation collection filtered to the managed flow. Only show eligible
-external users, access state and the minimum fields needed for review. Recheck
-object ownership on the server even for items selected from a filtered list.
-Resolve the portal OIDC subject to a stable Authentik user using a dedicated,
-issuer-controlled claim or mapping. An OIDC subject need not equal a user PK.
+Deployment bootstrap uses the public Authentik API to bind the first human
+operator and provision the service identity. At runtime Phoenix reads the
+managed operator group and calls dedicated flow executors. The issuer selects
+eligible external users and outstanding invitations and rechecks authorization
+for each operation, including references selected from a filtered list.
 
 ## Administrator identity and authority
+
+The preview provisions a confidential `crystal-bridge-admin` client with
+`hashed_user_id`. Phoenix validates the ID token and matches `sub` against
+`users_obj[].uid` from the exact `bridge-administrators` group. The reader has
+`view_group` on that group alone. Sessions live in memory for up to an hour,
+with five minutes to complete login. A restart ends portal sessions. The
+portal checks active membership again when it reads a session. Administrative
+write operations require the same check and independent issuer enforcement.
 
 1. Provision a separate confidential OIDC application for the portal, with a
    strict HTTPS callback on its own origin. Bind it to a dedicated non-superuser
@@ -112,146 +118,107 @@ issuer-controlled claim or mapping. An OIDC subject need not equal a user PK.
    fits a single instance if re-login after restart is acceptable. Require
    current administrator authorization on each action. Fail closed if it
    cannot be verified. Redirect after login only to validated local paths.
-4. **Proposed API credential** — use a dedicated restricted service identity
-   behind the portal. Bind the human operator to each audit event and use a
-   separate, current role check on the verified session subject. Grant only
-   the Authentik object permissions needed for the managed flow, invitations,
-   selected users and membership changes on the bridge groups. Exclude
-   superusers, service accounts, administrators and unrelated groups from
-   editable targets. Never mount the deployment's bootstrap token, operator
-   AWS profile, Docker socket or PostgreSQL credentials in the portal.
+4. Keep bootstrap credentials outside the running portal. Only the dedicated
+   service token and the portal's private command key authorize flow requests.
+   Verify the configured issuer's HTTPS certificate. Keep the key independent
+   of the session secret, OIDC client secret and reader token.
 
-Authenticate to a fixed HTTPS Authentik origin and verify its certificate.
-Expose named actions only. The browser cannot supply API paths, templates,
-flow IDs, arbitrary attributes or destination groups. Test permission boundaries
-against the pinned release before choosing the final credential model. If the
-API cannot scope a sensitive operation, keep that operation out of the role
-and review a narrower Authentik flow. Never substitute superuser credentials.
-See the [OAuth provider](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/)
-and [role and object permissions](https://docs.goauthentik.io/users-sources/access-control/permissions/).
+### Signed authorization boundary
+
+The pinned Authentik 2026.8.5 API accepted invitation creation for unrelated
+flows with `add_invitation`. The service retains only object-level `view_group`
+on `bridge-administrators`. It cannot directly create an invitation or change
+membership. Instead, the `operations.yaml` blueprint installs dedicated
+`crystal-admin-*` flows with an Authentik-owned prompt validation policy.
+
+1. React submits a same-origin JSON POST with the session CSRF proof. Phoenix
+   validates the operation and its exact argument set. The authenticated
+   session supplies the operator subject.
+2. Phoenix signs the action, arguments, operator, reader token digest, time and
+   random nonce with HMAC-SHA256. It uses a fresh flow session per operation
+   and follows the result only at the fixed executor path. The browser never
+   receives the signed command, API token or service cookies.
+3. Authentik validates the credential, route, signature and 60-second lifetime.
+   An atomic add in the issuer's PostgreSQL-backed cache consumes the nonce for
+   120 seconds. Up to five seconds of forward clock skew are allowed. Keep
+   clocks synchronized. Do not clear the replay cache during the validity window.
+4. Inside one transaction the policy locks the managed administrator group
+   and rechecks the active human operator and direct membership. The fixed
+   groups cannot carry roles, parent groups or superuser rights. Review and
+   access operations lock the selected identity and check its current state.
+   Successful operations emit the operator ID, action, opaque reference and
+   outcome. Keep raw tokens, signed payloads, mail and invitation URLs out of
+   logs. The caller sees only the scoped result.
+
+The `*.expr` files are privileged, version-specific Authentik policy code.
+Review them like issuer configuration, mount them read-only and retest after
+issuer upgrades. They use the issuer's ORM and transaction manager. Phoenix
+has no database access. A compromise of both the portal key and service token
+would allow a caller to act as a known current administrator within these
+flows. Protect and rotate both separately from bootstrap credentials.
 
 ## Invitations and recipient verification
 
-- Resolve the dedicated enrollment flow and `bridge-users` by configured
-  identity. Check that the selected flow requires an invitation. The backend
-  creates one invitation per recipient via `POST /api/v3/stages/invitation/invitations/`
-  with a generated slug, flow UUID, `single_use`, UTC `expires` and server-set
-  `fixed_data` for the intended email. Store no password in the invitation.
-- Call `POST /api/v3/stages/invitation/invitations/{uuid}/send_email/` with
-  `email_addresses` containing that recipient alone. Authentik constructs the
-  enrollment URL from the request host and scheme. Use the public HTTPS identity
-  origin through the trusted proxy. A `204` establishes only that the API
-  accepted the request. Re-read outstanding invitations before retrying an
-  ambiguous create. Resend a valid invitation without extending its expiry.
-  Revoke an unused invitation with the scoped resource's `DELETE` operation.
-- Treat the UUID as a bearer credential because it appears as `itoken`.
-  Use opaque portal references in lists and forms. Reveal a URL only on an
-  authorized copy action, with caching disabled. Never log query strings,
-  invitation API paths containing UUIDs, OAuth responses, credentials or
-  email bodies. Use a no-referrer policy and avoid third-party assets on
-  token-bearing pages. Review Authentik events, edge and worker logs too.
-- The current `crystal-bridge-invitation-enrollment` runs the Invitation stage
-  first and later asks for an editable email. In the pinned 2026.8.5 image,
-  `authentik/stages/invitation/stage.py` consumes a single-use invite when the
-  stage runs. Put an explicit user submission before that stage. Keep the
-  invitation mandatory and bind the final verified email to the invitation
-  server-side. Reject mismatches and replay, including concurrent redemption.
-  Prove the race behavior before release. Missing invitations alone are not
-  evidence of successful enrollment. Reissue after an interrupted consumption
-  only after checking for a completed account. Keep the expiry for unused
-  invitations separate from the shorter access-token and verification lifetimes.
-- The flow must leave the account without access until mailbox verification
-  succeeds. Use Authentik's Email stage with a pending user and a subsequent
-  guarded grant. If a preliminary user write is needed, it must grant no
-  access. Do not retain the current automatic group assignment on a write
-  that can occur before verification. Only an authenticated, verified account
-  can claim an existing identity. Never auto-link accounts by email. For a
-  new local account, preserve immediate access at successful completion.
-- End standalone invitation enrollment with an Authentik Redirect stage to
-  the fixed public welcome URL. Avoid a global redirect that would intercept
-  PKCE, terminal device authorization, provider callbacks or administrator login.
+The issuer fixes the destination to `crystal-bridge-join`, generates a random
+list reference and stores one intended address in `fixed_data`. The list
+contains the reference and expiry. Only an explicit copy action returns the
+bearer URL. Authentik constructs it using the configured public identity origin.
+Repeated creation for an outstanding address returns its existing status.
+Resend preserves expiry. Revoke deletes only that unused managed invitation.
+Existing invitations from the original profile retain their original flow.
+
+1. A preview stops at the continue page. After explicit submission the
+   mandatory Invitation stage consumes the link. The read-only prompt binds
+   the recipient to the server-controlled invitation address.
+2. `reserve.expr` reserves a disabled external identity with an unusable
+   password under `users/bridge-unverified`. A unique temporary username and
+   transaction distinguish competing attempts. The Email stage sends the
+   recipient a separate verification link. Reissue rotates the reservation
+   generation, invalidating a previous verification even in an open browser.
+3. After verification `complete.expr` checks the restored flow token, target,
+   reservation and address under a row lock. Only the recipient chooses
+   credentials. The final transaction activates the user under `users/bridge`
+   and grants `bridge-users` for an invitation. Existing completed accounts
+   cannot be claimed by an email match. The fixed redirect opens `/welcome`.
 
 ## Registration, approval and notifications
 
-Use a separate self-registration flow. Enforce the deployment's open/closed
-policy on the flow itself and its link on the identification stage. Apply the
-same admission rules to new social identities. Preserve existing logins and
-keep the invitation flow closed to users without a valid invite.
+`BRIDGE_ADMIN_OPEN_REGISTRATION` defaults to false. When enabled the portal
+links to `crystal-bridge-request`. Authentik checks this setting on entry,
+reservation and completion. The same verification path records an active
+identity with only `bridge-pending`, a random request ID, a timestamp and
+an authenticated mailbox reference. The applicant sees `/request-received`.
+The sign-in and provider callback flows retain their own destinations.
 
-| Transition | Authoritative result in Authentik | Mail and browser result |
-|---|---|---|
-| Applicant verifies email | Add the verified identity to a dedicated pending group without granting `bridge-users` | Notify reviewers, then show `/request-received` for standalone registration |
-| Administrator approves | Grant `bridge-users` to the reviewed active user and clear pending membership | Notify that user of approval with a link to `/welcome` |
-| Administrator declines | Clear pending membership without adding bridge access | Close the review item. Decline email policy remains open. |
-| Administrator disables bridge access | Remove only `bridge-users` and retain unrelated memberships and account activation | Report the configured expiry bound for outstanding tokens |
-
-Use stable Authentik user IDs and a fresh request reference for each review.
-Record the request time and reference as managed, server-only attributes in
-Authentik. Exclude them from self-service input and social profile mappings.
-A request marker is never a grant. Read active status and effective membership
-before and after a mutation. For direct access changes on the Users page use
-`POST /api/v3/core/groups/{uuid}/add_user/` or the matching `remove_user/`
-action with the selected user's `pk`. Never replace the user's groups. Check
-inherited access before claiming a removal took effect. Require review of
-pending users through the decision path so direct edits cannot bypass it.
-Reject stale reviews and re-read after uncertain responses. If a grant succeeds
-but pending removal fails, show the existing grant and reconcile the pending
-flag before sending approval mail.
-A retry must never turn a stale decline into revocation. A pending group must
-have no inherited bridge or administrator rights. Whole-account disablement
-remains authoritative. Existing tokens use the [expiry boundary](../../../../../docs/development/specifications/bridge-connectivity/authentication.md#normalized-verified-identity).
-
-**Proposed notification integration.** Bind an Authentik notification rule to
-verified completion of the managed registration flow. Select the reviewer
-group and email transport. A blanket account-created rule would also notify
-for invited accounts, unrelated users and unverified attempts. Emails link to
-an authenticated review page. A GET never makes a decision.
-
-For an approval or decline, the proposed path is a dedicated Authentik flow
-entered from the selected portal request. Bind the target, operator and request
-reference to a short-lived, single-use transaction. Show the named account on
-an explicit final confirmation. Recheck the operator, active target, verified
-address and pending request at submission. Reject an operator mismatch or a
-changed request. Serialize competing decisions at the authority that applies
-the transition. A page load, policy planning pass or repeated evaluation must
-never change membership or send mail.
-
-The decision flow owns the write. The portal re-reads the result without issuing
-a second grant. On confirmed approval, a managed Authentik expression can use
-`ak_send_email` with the verified applicant and a fixed template. A generic
-group-change event can identify the group and actor without the applicant. Never assume that
-actor is the applicant. Before selecting this mechanism, prove transaction
-binding, concurrency, notification retries and access checks on the pinned
-release. The expression helper alone provides no atomicity guarantee. If the
-flow cannot guarantee those boundaries, review an alternative Authentik-native
-trigger before shipping.
-
-Keep mail status independent of authorization. Log the actor, action, safe
-object reference, timestamp and outcome with controlled retention. Give the
-operator a way to retry a notification without repeating a grant. Authentik
-remains authoritative if the browser disconnects or a notification fails.
-A durable invitation history and delivery tracking would require additional
-state and remain design questions. The first release requires no separate
-portal database.
+Review links contain just a request reference. Following one can only select
+a pending item. A decision requires confirmation and a signed POST. Authentik
+checks the active target, matching request, unchanged mailbox and pending
+membership. Approval adds bridge membership and clears pending membership.
+Decline closes the pending request without a grant. A second reviewer sees a
+stale result. Direct changes cannot bypass a pending review or target a
+privileged, service, inactive or unrelated identity. Removal leaves the
+account and unrelated groups intact. Inherited access requires review at the
+issuer. Removing membership alone allowed refresh on the pinned issuer. The
+portal disable operation also revokes refresh grants and removes outstanding
+authorization and device codes for that user and the `crystal-bridge` provider
+inside the same transaction. The account, unrelated applications, and other
+users' grants are unchanged. Direct group edits outside the portal bypass this
+operation. Existing signed access tokens respect the
+[token expiry boundary](../../../../../docs/development/specifications/bridge-connectivity/authentication.md#normalized-verified-identity).
 
 ## Mail workflows
 
 | Message | Trigger and destination |
 |---|---|
-| Invitation | Authentik invitation email action to one intended recipient |
-| Address verification | Email stage in the managed enrollment flow, using global settings |
-| Review requested | Notification rule scoped to a verified pending request, with the administrator group as recipient |
-| Access approved | Guarded decision workflow sends the applicant a getting-started link after the grant is confirmed |
+| Invitation | Creation or resend for the fixed recipient, using Authentik's invitation template |
+| Address verification | Email stage for the reserved identity |
+| Review request | Verified standalone registration, to eligible members of `bridge-administrators` |
+| Approval | Committed decision or explicit notification retry, to the verified applicant |
 
-Authentik selects the recipient from the verified workflow and delivers mail
-through the [configured SMTP relay](../../../../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#mail-delivery).
-The portal never accepts arbitrary mail bodies or sender credentials. A failed
-notification does not roll back a recorded decision.
-
-Upstream references cover [verification](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/email/),
-[invitation enrollment](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/invitation/),
-[notification rules](https://docs.goauthentik.io/sys-mgmt/events/notifications/)
-and [custom messages](https://docs.goauthentik.io/sys-mgmt/events/notification_rule_expression_policies/).
+Authentik's worker handles [SMTP delivery](../../../../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#mail-delivery).
+Portal responses distinguish queue submission from delivery. Retry mail
+independently of a saved invitation or access decision. The preview sends
+no decline message. Reapplication rules and live mail acceptance remain open.
 
 ## Future management features
 

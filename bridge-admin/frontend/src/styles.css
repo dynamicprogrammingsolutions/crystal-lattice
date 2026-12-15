@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #162e36;
+  --color-teal: #006a62;
+  --color-muted: #52666d;
+}
+body {
+  color: var(--color-ink);
+  background: #f4f7f6;
+}
+@layer components {
+  .row {
+    @apply flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4;
+  }
+  .field {
+    @apply mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base font-normal;
+  }
+  .action {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal px-4 py-2.5 font-medium text-white hover:bg-ink disabled:opacity-60;
+  }
+  .subtle {
+    @apply inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50;
+  }
+  .card {
+    @apply rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9;
+  }
+}
+:focus-visible {
+  outline: 3px solid #22867c;
+  outline-offset: 3px;
+}

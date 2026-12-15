@@ -1,6 +1,8 @@
 # Hosted bridge administration portal
 
-**Target · Not implemented.** A bridge owner can invite a friend or review a
+**Target experience · Partially implemented.** See [delivery status](requirements.md).
+
+A bridge owner can invite a friend or review a
 request from a browser using the hosted Crystal Lattice portal. The first
 release includes the hosted interface and Authentik email delivery. Operators
 need no local process, CLI, AWS account or Authentik administration session
@@ -34,7 +36,7 @@ Invitation expires   [ 7 days              ▾ ]
 ```
 
 The administrator can enter just the email and send. Seven days is the
-proposed configurable default for an unused link. Show the actual expiry
+preview default for an unused link. Show the actual expiry
 time and time zone. The administrator never chooses a flow, group, temporary
 password or token. Show which address was submitted and distinguish a mail
 request from confirmed delivery. Offer **Copy invitation link** only as a
@@ -124,6 +126,5 @@ policy. A successful provider login alone never authorizes a bridge account.
 
 Confirm the invitation lifetime, whether decline sends an email and how a
 person can reapply. Decide whether the portal also needs direct account
-creation, password recovery and account-wide deactivation. The proposed first
-**Users** page limits changes to bridge access. A CLI can reuse the same
+creation, password recovery and account-wide deactivation. The preview **Users** page limits changes to bridge access. A CLI can reuse the same
 operations independently of the hosted release.

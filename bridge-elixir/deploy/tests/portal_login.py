@@ -1,0 +1,986 @@
+"""Disposable Compose check for the portal release, issuer and captured email."""
+
+import base64
+import datetime as dt
+import hmac
+import hashlib
+import html
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
+from ipaddress import ip_address
+from playwright.sync_api import Error as BrowserError, sync_playwright
+import requests
+
+from authentik_browser import sign_in
+
+PROFILE = Path(__file__).resolve().parents[1] / "authentik"
+sys.path.insert(0, str(PROFILE / "portal"))
+from bootstrap import Issuer, provision, wait_for_blueprints  # noqa: E402
+
+
+def certificate(root: Path) -> str:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    now = dt.datetime.now(dt.timezone.utc)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Local portal fixture")])
+
+    def build(subject, key):
+        return (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - dt.timedelta(minutes=1))
+            .not_valid_after(now + dt.timedelta(days=1))
+        )
+
+    ca = (
+        build(name, key)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    leaf = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    hosts = x509.SubjectAlternativeName(
+        [
+            x509.DNSName("issuer.localhost"),
+            x509.DNSName("localhost"),
+            x509.IPAddress(ip_address("127.0.0.1")),
+        ]
+    )
+    cert = (
+        build(
+            x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "issuer.localhost")]),
+            leaf,
+        )
+        .add_extension(hosts, critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    pem = serialization.Encoding.PEM
+    (root / "ca.pem").write_bytes(ca.public_bytes(pem))
+    (root / "tls.pem").write_bytes(cert.public_bytes(pem))
+    (root / "tls.key").write_bytes(
+        leaf.private_bytes(
+            pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
+    (root / "ca.pem").chmod(0o644)
+    return base64.b64encode(
+        hashlib.sha256(
+            leaf.public_key().public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        ).digest()
+    ).decode()
+
+
+def wait_for(check, seconds=240):
+    last = "initializing"
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if value := check():
+                return value
+        except requests.exceptions.SSLError:
+            raise
+        except requests.RequestException as exc:
+            last = type(exc).__name__
+        time.sleep(2)
+    raise RuntimeError(f"{check.__name__} did not become ready ({last})")
+
+
+def account(issuer, username, password):
+    row = issuer.api(
+        "core/users/",
+        {
+            "username": username,
+            "type": "internal",
+            "name": username,
+            "email": username + "@example.org",
+        },
+    )
+    issuer.api(f"core/users/{row['pk']}/set_password/", {"password": password})
+    return row["pk"]
+
+
+def login_checks(browser, admin, issuer, operator, password):
+    group = issuer.one("core/groups/", "name", "bridge-administrators")["pk"]
+    for scenario in ("ordinary", "logout", "revoke"):
+        page = browser.new_page(locale="en-US")
+        try:
+            page.goto(admin)
+            page.get_by_role("link", name="Sign in").click()
+            sign_in(
+                page, "ordinary" if scenario == "ordinary" else "operator", password
+            )
+            if scenario == "ordinary":
+                page.get_by_text(
+                    re.compile(
+                        "access denied|request has been denied|permission denied", re.I
+                    )
+                ).first.wait_for()
+                page.goto(admin)
+            else:
+                page.get_by_role("button", name="Sign out").wait_for()
+                assert page.get_by_text("operator", exact=True).is_visible()
+                assert (
+                    page.evaluate(
+                        "async()=> (await fetch('/api/logout',{method:'POST'})).status"
+                    )
+                    == 403
+                )
+                if scenario == "logout":
+                    page.get_by_role("button", name="Sign out").click()
+                else:
+                    issuer.api(f"core/groups/{group}/remove_user/", {"pk": operator})
+                    page.reload()
+            page.get_by_role("link", name="Sign in").wait_for()
+            assert page.evaluate("async()=> (await fetch('/api/session')).json()") == {
+                "name": None
+            }
+        finally:
+            page.context.close()
+        print("Portal", scenario, "passed", flush=True)
+
+
+def sign_in_portal(browser, admin, password, username="operator"):
+    page = browser.new_page(
+        locale="en-US", permissions=["clipboard-write", "clipboard-read"]
+    )
+    page.goto(admin)
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    sign_in(page, username, password)
+    page.get_by_role("button", name="Sign out").wait_for()
+    return page
+
+
+def email_link(inbox, address, subject, prefix, count=1):
+    def message():
+        messages = requests.get(inbox + "/api/v1/messages", timeout=5).json()[
+            "messages"
+        ]
+        matches = [
+            m
+            for m in messages
+            if m["Subject"].startswith(subject)
+            and [x["Address"] for x in m["To"]] == [address]
+        ]
+        if len(matches) < count:
+            return None
+        data = requests.get(
+            inbox + "/api/v1/message/" + matches[0]["ID"], timeout=5
+        ).json()
+        for target in re.findall(r'https://[^\s"<>]+', data["HTML"] or data["Text"]):
+            if target.startswith(prefix):
+                return html.unescape(target)
+
+    return wait_for(message, 30)
+
+
+def send_invitation(page, address):
+    page.get_by_label("Email address").fill(address)
+    page.get_by_role("button", name="Send invitation").click()
+    row = page.get_by_role("article", name=address)
+    row.wait_for()
+    return row
+
+
+def finish_credentials(page, username, password, destination):
+    page.locator("ak-stage-consent button[name=continue]").click()
+    for field, value in [
+        ("username", username),
+        ("name", username),
+        ("password", password),
+        ("password_repeat", password),
+    ]:
+        page.locator(f"input[name={field}]:visible").fill(value)
+    page.locator("button[type=submit]:visible").click()
+    page.wait_for_url(destination)
+
+
+def interrupted_check(browser, admin, issuer, inbox, password):
+    username = "interrupted-" + secrets.token_hex(4)
+    address = username + "@example.org"
+    prefix = issuer.base.removesuffix("/api/v3/") + "/if/flow/crystal-bridge-join/?"
+    confirmations = []
+    for number in (1, 2):
+        operator = sign_in_portal(browser, admin, password)
+        send_invitation(operator, address)
+        invitation = email_link(inbox, address, "Join Crystal Lattice", prefix, number)
+        operator.context.close()
+        page = browser.new_page(locale="en-US")
+        page.goto(invitation)
+        page.locator("button[type=submit]:visible").click()
+        page.locator("input[name=email]:visible").wait_for()
+        page.locator("button[type=submit]:visible").click()
+        page.locator("ak-stage-email").wait_for()
+        page.context.close()
+        confirmations.append(email_link(inbox, address, "Verify", prefix, number))
+    assert confirmations[0] != confirmations[1]
+    current = issuer.one("core/users/", "email", address)
+    assert not current["is_active"] and not current["groups"]
+    page = browser.new_page(locale="en-US")
+    page.goto(confirmations[0])
+    page.locator("ak-stage-consent button[name=continue]").click()
+    for field, value in [
+        ("username", username),
+        ("name", username),
+        ("password", password),
+        ("password_repeat", password),
+    ]:
+        page.locator(f"input[name={field}]:visible").fill(value)
+    with page.expect_response(
+        lambda r: r.request.method == "POST" and "/api/v3/flows/executor/" in r.url
+    ) as reply:
+        page.locator("button[type=submit]:visible").click()
+    assert reply.value.json()["component"] == "ak-stage-prompt"
+    assert not issuer.one("core/users/", "email", address)["is_active"]
+    page.context.close()
+    page = browser.new_page(locale="en-US")
+    page.goto(confirmations[1])
+    finish_credentials(page, username, password, admin + "/welcome")
+    page.context.close()
+    replacement = issuer.one("core/users/", "email", address)
+    assert replacement["pk"] == current["pk"] and replacement["is_active"]
+    print("Interrupted enrollment and superseded verification passed", flush=True)
+
+
+def competing_reviews(browser, admin, issuer, inbox, password):
+    identity = issuer.base.removesuffix("/api/v3/")
+    username = register(browser, admin, identity, inbox, password)
+    applicant = issuer.one("core/users/", "username", username)
+    link = admin + "/?review=" + applicant["attributes"]["crystal_review"]["id"]
+    pages = [
+        sign_in_portal(browser, link, password, u) for u in ("operator", "reviewer")
+    ]
+    for page, action in zip(pages, ("Approve", "Decline")):
+        row = page.get_by_role("article", name=applicant["email"])
+        row.get_by_role("button", name=action).click()
+    for page in pages:
+        page.get_by_role("button", name="Confirm").evaluate("(button)=>button.click()")
+    outcomes = []
+    for page in pages:
+        page.get_by_text(
+            re.compile("Access approved|Request declined|already changed")
+        ).first.wait_for()
+        outcomes.append(page.locator("body").inner_text())
+        page.context.close()
+    assert sum("already changed" in text for text in outcomes) == 1
+    user = issuer.one("core/users/", "username", username)
+    approved = "Access approved" in outcomes[0]
+    assert (
+        issuer.one("core/groups/", "name", "bridge-users")["pk"] in user["groups"]
+    ) == approved
+    assert user["attributes"]["crystal_review"]["decision"] == (
+        "approved" if approved else "declined"
+    )
+    assert (
+        issuer.one("core/groups/", "name", "bridge-pending")["pk"] not in user["groups"]
+    )
+    print("Competing operator decisions produced exactly one outcome", flush=True)
+
+
+def enrollment_check(browser, admin, issuer, inbox, password):
+    group = issuer.one("core/groups/", "name", "bridge-users")["pk"]
+    username = "guest-" + secrets.token_hex(4)
+    address = username + "@example.org"
+    identity = issuer.base.removesuffix("/api/v3/")
+    invite_prefix = identity + "/if/flow/crystal-bridge-join/?"
+    operator = sign_in_portal(browser, admin, password)
+    revoked = send_invitation(operator, "withdrawn@example.org")
+    revoked.get_by_role("button", name="Revoke").click()
+    revoked.wait_for(state="detached")
+    row = send_invitation(operator, address)
+    url = email_link(inbox, address, "Join Crystal Lattice", invite_prefix)
+    row.get_by_role("button", name="Copy link").click()
+    operator.get_by_text("Invitation link copied.").wait_for()
+    assert operator.evaluate("navigator.clipboard.readText()") == url
+    row.get_by_role("button", name="Resend").click()
+    assert email_link(inbox, address, "Join Crystal Lattice", invite_prefix, 2) == url
+    send_invitation(operator, address)
+    operator.get_by_text(re.compile("already open")).wait_for()
+    operator.context.close()
+    preview = browser.new_page()
+    preview.goto(url)
+    preview.locator("button[type=submit]:visible").wait_for()
+    preview.context.close()
+    assert issuer.api("stages/invitation/invitations/")["pagination"]["count"] == 1
+    # Race two independently loaded browser sessions through the first submit.
+    contenders = [browser.new_page(locale="en-US") for _ in range(2)]
+    for page in contenders:
+        page.goto(url)
+        page.locator("button[type=submit]:visible").wait_for()
+    for page in contenders:
+        page.locator("button[type=submit]:visible").evaluate(
+            "(button) => button.click()"
+        )
+    recipients = []
+    for page in contenders:
+        recipient = page.locator("input[name=email]:visible")
+        denied = page.get_by_text(
+            re.compile("invalid invite|invite not found|request has been denied", re.I)
+        ).first
+        recipient.or_(denied).first.wait_for()
+        if recipient.is_visible():
+            assert recipient.input_value() == address and not recipient.is_editable()
+            assert not page.locator("input[type=password]").count()
+            recipients.append(page)
+    assert recipients
+    for page in recipients:
+        page.locator("button[type=submit]:visible").evaluate(
+            "(button) => button.click()"
+        )
+    for page in recipients:
+        page.locator("ak-stage-email,ak-stage-access-denied").or_(
+            page.get_by_text(
+                "Please contact the administrator for help completing registration."
+            )
+        ).first.wait_for()
+    assert sum(p.locator("ak-stage-email").count() for p in recipients) == 1
+    for page in contenders:
+        page.context.close()
+    print("Concurrent invitation produced one verification stage", flush=True)
+    confirmation = email_link(inbox, address, "Verify", invite_prefix)
+
+    def current():
+        return issuer.one("core/users/", "email", address)
+
+    user = current()
+    assert (
+        not user["is_active"]
+        and group not in user["groups"]
+        and user["email"] == address
+    )
+    page = browser.new_page()
+    page.goto(confirmation)
+    finish_credentials(page, username, password, admin + "/welcome")
+    page.get_by_role("heading", name="Welcome to Crystal Lattice").wait_for()
+    assert current()["pk"] == user["pk"] and current()["username"] == username
+    assert current()["is_active"] and group in current()["groups"]
+    page.context.close()
+    page = browser.new_page(locale="en-US")
+    page.goto(identity + "/if/flow/default-authentication-flow/?next=/if/user/")
+    sign_in(page, username, password)
+    page.wait_for_url(identity + "/if/user/**")
+    assert (
+        page.evaluate(
+            "async()=> (await (await fetch('/api/v3/core/users/me/')).json()).user.username"
+        )
+        == username
+    )
+    page.context.close()
+    page = browser.new_page(locale="en-US")
+    page.goto(url)
+    page.locator("button[type=submit]:visible").click()
+    page.get_by_text(
+        re.compile("invalid invite|invite not found|request has been denied", re.I)
+    ).first.wait_for()
+    page.context.close()
+    print(
+        "Invitation preview, captured mail, verification, welcome and replay rejection passed",
+        flush=True,
+    )
+
+    return username
+
+
+def command_checks(issuer, token, signing_key):
+    operator = issuer.one("core/users/", "username", "operator")
+
+    def signed(action, args, **extra):
+        cmd = dict(
+            action=action,
+            args=args,
+            issued=int(time.time()),
+            sub=operator["uid"],
+            nonce=secrets.token_urlsafe(32),
+            reader=hashlib.sha256(token.encode()).hexdigest(),
+        )
+        cmd.update(extra)
+        body = json.dumps(cmd)
+        return (
+            hmac.digest(signing_key.encode(), body.encode(), "sha256").hex()
+            + "."
+            + body
+        )
+
+    def execute(command, action="list", actor=token):
+        with requests.Session() as session:
+            session.verify = issuer.session.verify
+            session.headers.update(Authorization="Bearer " + actor)
+            url = issuer.base + "flows/executor/crystal-admin-" + action + "/?query="
+            r = session.get(url, timeout=10)
+            r.raise_for_status()
+            r = session.post(
+                url,
+                json={"component": "ak-stage-prompt", "command": command},
+                timeout=12,
+            )
+            r.raise_for_status()
+            fields = r.json().get("fields", [])
+            if fields and fields[0]["field_key"] == "result":
+                return json.loads(fields[0]["initial_value"])
+            return None
+
+    args = {"email": "recipient@example.org", "days": 7}
+    single = signed("list", {})
+    assert execute(single)["invitations"] == []
+    assert execute(single) is None
+    assert execute(signed("list", {}, issued=int(time.time()) - 120)) is None
+    assert (
+        execute(
+            signed(
+                "list", {}, sub=issuer.one("core/users/", "username", "ordinary")["uid"]
+            )
+        )
+        is None
+    )
+    assert (
+        execute(signed("invite", args).replace("recipient", "altered"), "invite")
+        is None
+    )
+    assert execute(signed("invite", args), "list") is None
+    assert (
+        execute(
+            signed("list", {}), actor=issuer.session.headers["Authorization"].split()[1]
+        )
+        is None
+    )
+    assert (
+        execute(
+            signed("invite", {**args, "flow": "default-source-enrollment"}), "invite"
+        )["error"]
+        == "invalid_input"
+    )
+    assert (
+        execute(signed("disable", {"id": str(operator["uuid"])}), "disable")["error"]
+        == "ineligible"
+    )
+    assert execute(signed("list", {}))["invitations"] == []
+    # The reader must lack general administration permissions at the issuer.
+    raw = issuer.session.post(
+        issuer.base + "stages/invitation/invitations/",
+        headers={"Authorization": "Bearer " + token},
+        json={"name": "forbidden"},
+        timeout=8,
+    )
+    assert raw.status_code == 403
+    print("Restricted reader and signed operation boundaries passed", flush=True)
+
+
+def register(browser, admin, identity, inbox, password):
+    user = "applicant-" + secrets.token_hex(4)
+    address = user + "@example.org"
+    page = browser.new_page(locale="en-US")
+    page.goto(admin)
+    page.get_by_role("link", name="Request access").click()
+    page.locator("input[name=email]:visible").fill(address)
+    page.locator("button[type=submit]:visible").click()
+    page.locator("ak-stage-email").wait_for()
+    verification = email_link(
+        inbox, address, "Verify", identity + "/if/flow/crystal-bridge-request/?"
+    )
+    page.context.close()
+    page = browser.new_page(locale="en-US")
+    page.goto(verification)
+    finish_credentials(page, user, password, admin + "/request-received")
+    page.get_by_role("heading", name="Request received").wait_for()
+    page.context.close()
+    return user
+
+
+def request_check(browser, admin, issuer, inbox, password):
+    identity = issuer.base.removesuffix("/api/v3/")
+    pending = issuer.one("core/groups/", "name", "bridge-pending")["pk"]
+    access = issuer.one("core/groups/", "name", "bridge-users")["pk"]
+    username = register(browser, admin, identity, inbox, password)
+
+    def user():
+        return issuer.one("core/users/", "username", username)
+
+    address = username + "@example.org"
+    link = email_link(
+        inbox, "operator@example.org", "New Crystal Lattice", admin + "/?review="
+    )
+    assert link.endswith(user()["attributes"]["crystal_review"]["id"])
+    page = sign_in_portal(browser, link, password)
+    row = page.get_by_role("article", name=address)
+    row.wait_for()
+    assert pending in user()["groups"] and access not in user()["groups"]
+    row.get_by_role("button", name="Approve").click()
+    row.get_by_role("button", name="Confirm").click()
+    page.get_by_text(re.compile("Access approved")).wait_for()
+    assert (
+        email_link(inbox, address, "Your Crystal Lattice", admin + "/welcome")
+        == admin + "/welcome"
+    )
+    assert pending not in user()["groups"] and access in user()["groups"]
+    page.get_by_role("button", name="Users", exact=True).click()
+    row.get_by_role("button", name="Resend approval").click()
+    assert (
+        email_link(inbox, address, "Your Crystal Lattice", admin + "/welcome", 2)
+        == admin + "/welcome"
+    )
+    assert user()["groups"].count(access) == 1
+    extra = issuer.api("core/groups/", {"name": "separate"})["pk"]
+    issuer.api(f"core/groups/{extra}/add_user/", {"pk": user()["pk"]})
+    for label, enabled in [("Disable", False), ("Enable", True)]:
+        row.get_by_role("button", name=label + " bridge access").click()
+        row.get_by_role("button", name="Confirm").click()
+        row.get_by_text(
+            re.compile("Bridge " + ("enabled" if enabled else "disabled"))
+        ).wait_for()
+        current = user()
+        assert (
+            (access in current["groups"]) == enabled
+            and extra in current["groups"]
+            and current["is_active"]
+        )
+    page.context.close()
+    declined = register(browser, admin, identity, inbox, password)
+    latest = email_link(
+        inbox, "operator@example.org", "New Crystal Lattice", admin + "/?review=", 2
+    )
+    assert latest != link
+    page = sign_in_portal(browser, latest, password)
+    row = page.get_by_role("article", name=declined + "@example.org")
+    row.get_by_role("button", name="Decline").click()
+    row.get_by_role("button", name="Confirm").click()
+    page.get_by_text(re.compile("Request declined")).wait_for()
+    page.context.close()
+    assert not {pending, access}.intersection(
+        issuer.one("core/users/", "username", declined)["groups"]
+    )
+    print(
+        "Review link, approve, decline, mail and independent group changes passed",
+        flush=True,
+    )
+    return username, declined
+
+
+def mail_outage(browser, admin, issuer, inbox, password, compose):
+    page = sign_in_portal(browser, admin, password)
+    address = "retry-" + secrets.token_hex(4) + "@example.org"
+    compose("stop", "inbox")
+    try:
+        row = send_invitation(page, address)
+        page.reload()
+        row.wait_for()
+        row.get_by_role("button", name="Copy link").click()
+        page.get_by_text("Invitation link copied.").wait_for()
+        url = page.evaluate("navigator.clipboard.readText()")
+    finally:
+        compose("start", "inbox")
+    wait_for(lambda: requests.get(inbox + "/api/v1/messages", timeout=5).ok, 30)
+    row.get_by_role("button", name="Resend").click()
+    page.get_by_text(re.compile("Invitation saved")).wait_for()
+    assert (
+        email_link(
+            inbox,
+            address,
+            "Join Crystal Lattice",
+            issuer.base.removesuffix("/api/v3/") + "/if/flow/",
+        )
+        == url
+    )
+    assert len(issuer.api("stages/invitation/invitations/")["results"]) == 1
+    row.get_by_role("button", name="Revoke").click()
+    row.wait_for(state="detached")
+    page.context.close()
+    print("SMTP outage preserved the original invitation and retry link", flush=True)
+
+
+def closed_check(browser, admin, origin):
+    page = browser.new_page(locale="en-US")
+    page.goto(admin)
+    page.get_by_role("link", name="Sign in", exact=True).wait_for()
+    assert page.get_by_role("link", name="Request access").count() == 0
+    page.goto(origin + "/if/flow/crystal-bridge-request/")
+    page.locator("ak-stage-access-denied").wait_for()
+    page.context.close()
+    print("Closed registration rejects direct enrollment", flush=True)
+
+
+def sdk_check(root, env, origin, spki, owner, other, denied, password):
+    from authentik_browser import grant
+    from unittest.mock import patch
+
+    ca = str(root / "ca.pem")
+    client = env["BRIDGE_OIDC_CLIENT_ID"]
+    with patch.dict(os.environ, REQUESTS_CA_BUNDLE=ca, AUTHENTIK_E2E_TRUSTED_SPKI=spki):
+        grants = {
+            k: grant(origin, client, u, password)
+            for k, u in [("owner", owner), ("other", other)]
+        }
+        assert grant(origin, client, denied, password, denied=True) is None
+    file = root / "grants.json"
+    file.write_text(json.dumps(grants))
+    file.chmod(0o600)
+    sdk = PROFILE.parents[2] / "packages/frontend-sdk"
+    args = [
+        "npm",
+        "exec",
+        "--",
+        "vitest",
+        "run",
+        "--config",
+        "vitest.integration.config.ts",
+        "src/integration/__tests__/bridge.hosted-auth.e2e.integration.test.ts",
+    ]
+    result = subprocess.run(
+        args,
+        cwd=sdk,
+        capture_output=True,
+        timeout=160,
+        env={
+            **env,
+            "PYTHON": sys.executable,
+            "BRIDGE_HOSTED_AUTH_E2E": "1",
+            "BRIDGE_HOSTED_AUTH_TOKEN_FILE": str(file),
+            "BRIDGE_E2E_URL": env["BRIDGE_PUBLIC_URL"].replace("https:", "wss:")
+            + "/ws/websocket",
+            "SSL_CERT_FILE": ca,
+            "REQUESTS_CA_BUNDLE": ca,
+            "NODE_EXTRA_CA_CERTS": ca,
+        },
+    )
+    if result.returncode or b"1 passed" not in re.sub(
+        rb"\x1b\[[0-9;]*m", b"", result.stdout
+    ):
+        raise RuntimeError("Hosted bridge SDK test failed or did not run")
+    print(
+        "Python server, SDK discovery, proxy and account isolation passed", flush=True
+    )
+
+    return grants
+
+
+def disable_check(browser, admin, bridge, issuer, username, password, grants):
+    grant = grants["other"]
+    page = sign_in_portal(browser, admin, password, "reviewer")
+    page.get_by_role("button", name="Users", exact=True).click()
+    row = page.get_by_role("article", name=username + "@example.org")
+    row.get_by_role("button", name="Disable bridge access").click()
+    row.get_by_role("button", name="Confirm").click()
+    row.get_by_text(re.compile("Bridge disabled")).wait_for()
+    page.context.close()
+    current = issuer.one("core/users/", "username", username)
+    assert (
+        current["is_active"]
+        and issuer.one("core/groups/", "name", "bridge-users")["pk"]
+        not in current["groups"]
+    )
+    # The previously issued bearer is still usable until its real expiration.
+    headers = {"x-crystal-bridge-access-token": grant["access_token"]}
+    active = requests.get(
+        bridge + "/bridge/v1/servers",
+        headers=headers,
+        verify=issuer.session.verify,
+        timeout=10,
+    )
+    assert active.status_code == 200
+    refresh = requests.post(
+        issuer.base.removesuffix("/api/v3/") + "/application/o/token/",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": "crystal-bridge-public",
+            "refresh_token": grant["refresh_token"],
+        },
+        verify=issuer.session.verify,
+        timeout=10,
+    )
+    if refresh.status_code == 200:
+        raise RuntimeError(
+            "Previously issued bridge refresh token was accepted after removal"
+        )
+    assert (
+        refresh.status_code in (400, 401, 403)
+        and refresh.json()["error"] == "invalid_grant"
+    )
+    other = requests.post(
+        issuer.base.removesuffix("/api/v3/") + "/application/o/token/",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": "crystal-bridge-public",
+            "refresh_token": grants["owner"]["refresh_token"],
+        },
+        verify=issuer.session.verify,
+        timeout=10,
+    )
+    assert other.status_code == 200 and "access_token" in other.json()
+    print(
+        "Disabled bridge access, existing bearer honored and renewal denied", flush=True
+    )
+
+
+def wait_for_expiry(bridge, ca, token):
+    claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "==="))
+    wait = max(0, claims["exp"] + 31 - time.time())
+    if wait > 680:
+        raise RuntimeError("Unexpected bridge access lifetime")
+    print("Waiting for real access-token expiry and configured clock skew", flush=True)
+    time.sleep(wait)
+    expired = requests.get(
+        bridge + "/bridge/v1/servers",
+        headers={"x-crystal-bridge-access-token": token},
+        verify=ca,
+        timeout=10,
+    )
+    assert (
+        expired.status_code == 401 and expired.json()["error"] == "invalid_access_token"
+    )
+    print("Original bridge access rejected after expiry", flush=True)
+
+
+def run(root: Path):
+    spki = certificate(root)
+    for name in ("branding", "blueprints", "portal"):
+        shutil.copytree(
+            PROFILE / name, root / name, ignore=shutil.ignore_patterns("__pycache__")
+        )
+    shutil.copyfile(PROFILE / "compose.yml", root / "compose.yml")
+    for folder in ("authentik-data", "custom-templates", "certs"):
+        (root / folder).mkdir(mode=0o777)
+        (root / folder).chmod(0o777)
+    for asset in root.rglob("*.yaml"):
+        asset.chmod(0o644)
+    ports = []
+    for _ in range(4):
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        ports.append(sock)
+    auth, web, mail, relay = (s.getsockname()[1] for s in ports)
+    origin = f"https://issuer.localhost:{auth}"
+    admin = f"https://127.0.0.1:{web}"
+    inbox = f"http://127.0.0.1:{mail}"
+    name = "portal" + secrets.token_hex(5)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("BRIDGE_", "AUTHENTIK_", "PG_", "COMPOSE_"))
+    }
+    for key in (
+        "AUTHENTIK_SECRET_KEY",
+        "AUTHENTIK_BOOTSTRAP_PASSWORD",
+        "AUTHENTIK_BOOTSTRAP_TOKEN",
+        "BRIDGE_TOKEN_SECRET",
+        "PG_PASS",
+        "BRIDGE_ADMIN_SECRET",
+        "BRIDGE_ADMIN_CLIENT_SECRET",
+        "BRIDGE_ADMIN_ACTION_KEY",
+    ):
+        env[key] = secrets.token_hex(40)
+    env.update(
+        AUTHENTIK_URL=origin,
+        BRIDGE_ADMIN_URL=admin,
+        BRIDGE_PUBLIC_URL=f"https://127.0.0.1:{relay}",
+        BRIDGE_ADMIN_OPEN_REGISTRATION="true",
+        BRIDGE_ADMIN_IMAGE=os.environ.get(
+            "BRIDGE_ADMIN_IMAGE", "crystal-lattice-bridge-admin:local"
+        ),
+        BRIDGE_OIDC_CLIENT_ID="crystal-bridge-public",
+        BRIDGE_OIDC_AUDIENCE="crystal-bridge-public",
+        BRIDGE_OIDC_ISSUER=origin + "/application/o/crystal-bridge/",
+        AUTHENTIK_EMAIL__FROM="bridge@example.org",
+        AUTHENTIK_EMAIL__HOST="inbox",
+        AUTHENTIK_EMAIL__PORT="1025",
+        AUTHENTIK_EMAIL__USE_TLS="false",
+    )
+    for key in (
+        "COMPOSE_PORT_HTTP",
+        "COMPOSE_PORT_HTTPS",
+        "BRIDGE_ADMIN_PORT",
+        "BRIDGE_PORT",
+    ):
+        env[key] = "127.0.0.1:0"
+    (root / "test.yml").write_text(
+        f"""services:
+  postgresql:
+    healthcheck:
+      interval: 3s
+      retries: 20
+  bridge:
+    image: {json.dumps(os.environ.get('BRIDGE_TEST_IMAGE','bridge-elixir-bridge:latest'))}
+    volumes: ['./ca.pem:/app/deps/castore/priv/cacerts.pem:ro']
+  inbox:
+    image: axllent/mailpit:v1.27.8
+    ports: ['127.0.0.1:{mail}:8025']
+  bridge-admin:
+    environment:
+      BRIDGE_ADMIN_CA_FILE: /cert/ca.pem
+    volumes: ['./ca.pem:/cert/ca.pem:ro']
+  edge:
+    image: nginx:1.27-alpine
+    networks:
+      default:
+        aliases: [issuer.localhost]
+    ports: ['127.0.0.1:{auth}:{auth}','127.0.0.1:{web}:9002','127.0.0.1:{relay}:9003']
+    volumes:
+      - ./edge.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tls.pem:/etc/nginx/tls.pem:ro
+      - ./tls.key:/etc/nginx/tls.key:ro
+"""
+    )
+    (root / "edge.conf").write_text(
+        f"""access_log off;
+ssl_certificate /etc/nginx/tls.pem;
+ssl_certificate_key /etc/nginx/tls.key;
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-Proto https;
+proxy_set_header X-Forwarded-Host $http_host;
+proxy_http_version 1.1;
+server {{ listen {auth} ssl; resolver 127.0.0.11 valid=2s; location / {{set $identity authentik-server:9000; proxy_pass http://$identity;}} }}
+server {{ listen 9003 ssl; location / {{
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header X-Forwarded-Proto https;
+    resolver 127.0.0.11 valid=2s;
+    set $relay bridge:4000;
+    proxy_pass http://$relay;
+}} }}
+server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $portal bridge-admin:4100; proxy_pass http://$portal;}} }}
+"""
+    )
+
+    def compose(*args):
+        subprocess.run(
+            [
+                "docker",
+                "compose",
+                "-p",
+                name,
+                "-f",
+                "compose.yml",
+                "-f",
+                "portal/compose.yml",
+                "-f",
+                "test.yml",
+                *args,
+            ],
+            env=env,
+            cwd=root,
+            check=True,
+            timeout=420,
+        )
+
+    for sock in ports:
+        sock.close()
+    try:
+        compose(
+            "up",
+            "-d",
+            "--no-build",
+            "inbox",
+            "postgresql",
+            "authentik-server",
+            "authentik-worker",
+            "bridge",
+            "edge",
+        )
+        ca = str(root / "ca.pem")
+        issuer = Issuer(
+            f"https://localhost:{auth}", env["AUTHENTIK_BOOTSTRAP_TOKEN"], ca
+        )
+
+        wait_for_blueprints(issuer)
+        password = secrets.token_urlsafe(27)
+        operator = account(issuer, "operator", password)
+        account(issuer, "ordinary", password)
+        reviewer = account(issuer, "reviewer", password)
+        group = issuer.one("core/groups/", "name", "bridge-administrators")["pk"]
+        issuer.api(f"core/groups/{group}/add_user/", {"pk": reviewer})
+        token = provision(issuer, "operator")
+        env["BRIDGE_ADMIN_API_TOKEN"] = token
+        reader = Issuer(f"https://localhost:{auth}", token, ca)
+        assert reader.api("core/groups/")["pagination"]["count"] == 1
+        compose("up", "-d", "--no-build", "--no-deps", "bridge-admin")
+
+        def ready():
+            return (
+                requests.get(
+                    admin + "/auth/login", verify=ca, allow_redirects=False, timeout=8
+                ).status_code
+                == 302
+            )
+
+        wait_for(ready, 60)
+        with sync_playwright() as driver, driver.chromium.launch(
+            args=[f"--ignore-certificate-errors-spki-list={spki}"]
+        ) as browser:
+            public = Issuer(origin, env["AUTHENTIK_BOOTSTRAP_TOKEN"], ca)
+            command_checks(public, token, env["BRIDGE_ADMIN_ACTION_KEY"])
+            owner = enrollment_check(browser, admin, public, inbox, password)
+            other, denied = request_check(browser, admin, public, inbox, password)
+            competing_reviews(browser, admin, public, inbox, password)
+            interrupted_check(browser, admin, public, inbox, password)
+            mail_outage(browser, admin, public, inbox, password, compose)
+            login_checks(browser, admin, issuer, operator, password)
+        previous = sdk_check(root, env, origin, spki, owner, other, denied, password)
+        env["BRIDGE_ADMIN_OPEN_REGISTRATION"] = "false"
+        compose(
+            "up",
+            "-d",
+            "--no-build",
+            "--no-deps",
+            "authentik-server",
+            "authentik-worker",
+            "bridge-admin",
+        )
+        wait_for(ready, 120)
+        with sync_playwright() as driver, driver.chromium.launch(
+            args=[f"--ignore-certificate-errors-spki-list={spki}"]
+        ) as browser:
+            closed_check(browser, admin, origin)
+            disable_check(
+                browser,
+                admin,
+                env["BRIDGE_PUBLIC_URL"],
+                public,
+                other,
+                password,
+                previous,
+            )
+        from authentik_browser import grant
+        from unittest.mock import patch
+
+        with patch.dict(
+            os.environ, REQUESTS_CA_BUNDLE=ca, AUTHENTIK_E2E_TRUSTED_SPKI=spki
+        ):
+            assert (
+                grant(
+                    origin, env["BRIDGE_OIDC_CLIENT_ID"], other, password, denied=True
+                )
+                is None
+            )
+        if os.environ.get("PORTAL_WAIT_FOR_EXPIRY") == "1":
+            wait_for_expiry(
+                env["BRIDGE_PUBLIC_URL"], ca, previous["other"]["access_token"]
+            )
+    finally:
+        compose("down", "--volumes")
+
+
+if __name__ == "__main__":
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            run(Path(directory))
+    except BrowserError as error:
+        raise SystemExit(
+            "Browser check failed: "
+            + re.sub("https?://[^ ]+", "[URL]", str(error).splitlines()[0])[:160]
+        ) from None

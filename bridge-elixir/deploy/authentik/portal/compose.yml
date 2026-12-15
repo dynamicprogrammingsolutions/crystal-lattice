@@ -1,0 +1,39 @@
+# Opt in with -f compose.yml -f portal/compose.yml. SMTP stays in the issuer.
+x-portal-identity: &portal-identity
+  AUTHENTIK_EMAIL__HOST: ${AUTHENTIK_EMAIL__HOST:?set SMTP host}
+  AUTHENTIK_EMAIL__PORT: ${AUTHENTIK_EMAIL__PORT:-587}
+  AUTHENTIK_EMAIL__USERNAME: ${AUTHENTIK_EMAIL__USERNAME:-}
+  AUTHENTIK_EMAIL__PASSWORD: ${AUTHENTIK_EMAIL__PASSWORD:-}
+  AUTHENTIK_EMAIL__USE_TLS: ${AUTHENTIK_EMAIL__USE_TLS:-true}
+  AUTHENTIK_EMAIL__USE_SSL: ${AUTHENTIK_EMAIL__USE_SSL:-false}
+  AUTHENTIK_EMAIL__FROM: ${AUTHENTIK_EMAIL__FROM:?set sender}
+  AUTHENTIK_EMAIL__TIMEOUT: ${AUTHENTIK_EMAIL__TIMEOUT:-10}
+  BRIDGE_ADMIN_ACTION_KEY: ${BRIDGE_ADMIN_ACTION_KEY:?set independent command signing key}
+  AUTHENTIK_URL: ${AUTHENTIK_URL:?set HTTPS identity origin}
+  BRIDGE_ADMIN_OPEN_REGISTRATION: ${BRIDGE_ADMIN_OPEN_REGISTRATION:-false}
+  BRIDGE_ADMIN_URL: ${BRIDGE_ADMIN_URL:?set HTTPS portal origin}
+  BRIDGE_ADMIN_CLIENT_SECRET: ${BRIDGE_ADMIN_CLIENT_SECRET:?set portal client secret}
+services:
+  authentik-server:
+    environment: *portal-identity
+    volumes:
+      - ./portal/blueprints:/blueprints/bridge-admin:ro
+  authentik-worker:
+    environment: *portal-identity
+    volumes:
+      - ./portal/blueprints:/blueprints/bridge-admin:ro
+  bridge-admin:
+    image: ${BRIDGE_ADMIN_IMAGE:-crystal-lattice-bridge-admin:local}
+    restart: unless-stopped
+    environment:
+      BRIDGE_ADMIN_ACTION_KEY: ${BRIDGE_ADMIN_ACTION_KEY}
+      BRIDGE_ADMIN_OPEN_REGISTRATION: ${BRIDGE_ADMIN_OPEN_REGISTRATION:-false}
+      BRIDGE_ADMIN_URL: ${BRIDGE_ADMIN_URL}
+      BRIDGE_ADMIN_CLIENT_SECRET: ${BRIDGE_ADMIN_CLIENT_SECRET}
+      BRIDGE_ADMIN_SECRET: ${BRIDGE_ADMIN_SECRET:?set portal session secret}
+      BRIDGE_ADMIN_API_TOKEN: ${BRIDGE_ADMIN_API_TOKEN:-}
+      AUTHENTIK_URL: ${AUTHENTIK_URL:?set HTTPS identity origin}
+      BRIDGE_PUBLIC_URL: ${BRIDGE_PUBLIC_URL:?set public bridge address}
+      RELEASE_DISTRIBUTION: none
+    ports:
+      - ${BRIDGE_ADMIN_PORT:-127.0.0.1:4100}:4100

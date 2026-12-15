@@ -16,7 +16,7 @@ from authentik_browser import admin_login, page_session
 PROFILE = Path(__file__).resolve().parents[1] / "authentik"
 
 
-def verify_chooser(base: str, password: str, token: str) -> None:
+def verify_chooser(base: str, password: str, token: str, select_sources) -> None:
     def api(method: str, path: str, **kwargs):
         response = requests.request(
             method,
@@ -29,8 +29,26 @@ def verify_chooser(base: str, password: str, token: str) -> None:
         return response.json()
 
     deadline = time.monotonic() + 360
+    retry_at = 0
     while time.monotonic() < deadline:
         try:
+            if time.monotonic() >= retry_at:
+                for row in api("GET", "managed/blueprints/?page_size=100")["results"]:
+                    if (
+                        row["path"]
+                        in (
+                            "custom/crystal-bridge.yaml",
+                            "custom/crystal-lattice-login.yaml",
+                            "bridge-social/sources.yaml",
+                        )
+                        and row["status"] == "error"
+                    ):
+                        requests.post(
+                            f"{base}/api/v3/managed/blueprints/{row['pk']}/apply/",
+                            headers={"Authorization": f"Bearer {token}"},
+                            timeout=15,
+                        ).raise_for_status()
+                retry_at = time.monotonic() + 15
             if (
                 api("GET", "core/brands/current/")["flow_user_switch"]
                 == "crystal-bridge-authentication"
@@ -51,12 +69,11 @@ def verify_chooser(base: str, password: str, token: str) -> None:
     (stage,) = api(
         "GET", "stages/identification/?name=default-authentication-identification"
     )["results"]
-    selected = list(dict.fromkeys([*stage["sources"], *(s["pk"] for s in sources)]))
-    api(
-        "PATCH",
-        f"stages/identification/{stage['pk']}/",
-        json={"sources": selected, "show_source_labels": True},
-    )
+    selected = set(stage["sources"]) | {s["pk"] for s in sources}
+    for _ in range(2):
+        select_sources()
+        updated = api("GET", f"stages/identification/{stage['pk']}/")
+        assert set(updated["sources"]) == selected and updated["show_source_labels"]
     for flow in ("crystal-bridge-authentication", "default-authentication-flow"):
         with page_session(base, "social chooser") as page:
             page.goto(f"{base}/if/flow/{flow}/")
@@ -84,7 +101,7 @@ def main() -> None:
             "crystal-bridge.yaml",
             "social-sources.yaml.example",
         ):
-            dest = directory / "blueprints" / name.removesuffix(".example")
+            dest = directory / "blueprints" / name
             shutil.copyfile(PROFILE / "blueprints" / name, dest)
             dest.chmod(0o644)
         shutil.copyfile(PROFILE / "compose.yml", directory / "compose.yml")
@@ -117,12 +134,8 @@ def main() -> None:
             "APPLE_KEY_ID",
             "APPLE_PRIVATE_KEY",
         )
-        env = "".join(f"      BRIDGE_{key}: dummy-fixture-value\n" for key in keys)
-        override = "services:\n" + "".join(
-            f"  {service}:\n    environment:\n{env}"
-            for service in ("authentik-server", "authentik-worker")
-        )
-        (directory / "sources.yml").write_text(override)
+        settings.update({f"BRIDGE_{k}": "dummy-fixture-value" for k in keys})
+        shutil.copyfile(PROFILE / "social.yml", directory / "social.yml")
         compose = [
             "docker",
             "compose",
@@ -131,26 +144,44 @@ def main() -> None:
             "-f",
             "compose.yml",
             "-f",
-            "sources.yml",
+            "social.yml",
         ]
 
-        def run(*args: str) -> None:
+        def run(*args: str, script=None) -> None:
             clean = {
                 k: v
                 for k, v in os.environ.items()
                 if not k.startswith(("BRIDGE_", "AUTHENTIK_", "PG_", "COMPOSE_"))
             }
-            subprocess.run(
+            result = subprocess.run(
                 [*compose, *args],
                 cwd=directory,
                 env={**clean, **settings},
                 check=True,
                 timeout=420,
+                input=script,
+                capture_output=bool(script),
+            )
+
+            if (
+                script
+                and b"CRYSTAL_SOCIAL_SOURCES_READY" not in result.stdout.splitlines()
+            ):
+                raise RuntimeError("Social source selection failed")
+
+        def select():
+            run(
+                "exec",
+                "-T",
+                "authentik-server",
+                "ak",
+                "shell",
+                script=(PROFILE / "enable_social.py").read_bytes(),
             )
 
         try:
             run("up", "-d", "postgresql", "authentik-server", "authentik-worker")
-            verify_chooser(base, password, token)
+            verify_chooser(base, password, token, select)
             print(
                 "Both hosted choosers and password login passed with disposable settings."
             )

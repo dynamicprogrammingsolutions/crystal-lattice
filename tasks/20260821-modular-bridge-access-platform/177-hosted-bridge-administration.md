@@ -2,8 +2,7 @@
 
 Give bridge administrators a hosted Crystal Lattice page for inviting people,
 reviewing registrations and managing bridge access. Authentik owns enrollment,
-identity and email delivery. This is a specification handoff. Implementation
-and deployment have not started.
+identity and email delivery. Implementation is in progress. The portal has not been deployed.
 
 ## Requirements checklist
 
@@ -51,12 +50,29 @@ The [account specification](../../docs/development/specifications/bridge-account
 - [Requirements and status](../../bridge-admin/docs/development/specifications/administration/requirements.md)
 - [Hosted acceptance](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md)
 
+## Current position
+
+Steps 1–4 have local implementation and automated evidence. The first
+usable portal build is ready for an optional review. Hosted qualification
+and operator rollout remain open. See [the local release check](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
+and [the execution order](#implementation-order). On December 15 the owner
+confirmed the implementation commit. The optional local review precedes
+public infrastructure changes.
+
 ## Open decisions by stage
 
-- **Steps 1–2.** Validate the restricted service identity, first human operator
-  bootstrap and approval email trigger on pinned Authentik. Require denial
-  of out-of-scope actions at the issuer and in the portal. Keep the bootstrap
-  credential separate. Agree how existing outstanding invitations migrate.
+**Approved decision · 1c.** Authentik's general invitation permission also
+allowed an unrelated enrollment flow. On December 15 the owner approved a dedicated
+Authentik flow, limited to a fixed set of portal commands, with a bound
+operator and transaction, verified group and object scope and atomic writes.
+Keep the existing membership reader read-only. Verify the design against
+concurrent reviews, retries and attempts to select unrelated flows before
+connecting the portal UI. This adds pinned-issuer integration code and
+upgrade testing. A broader invitation grant violates the required isolation.
+
+- **Steps 1–2.** Local operator bootstrap and isolated permissions are verified.
+  The preview preserves the original invitation flow and confines portal actions
+  to `crystal-bridge-join`. Review existing links before a hosted migration.
 - **Steps 3–4.** Confirm the proposed seven-day invitation default, whether decline sends
   mail, and when a declined applicant can reapply. Decide whether direct
   account creation, password recovery, account-wide deactivation and a
@@ -262,7 +278,7 @@ CLI proceeds, verify actual AWS lookup, the restricted API and resulting
 bridge access in addition to the hosted browser acceptance.
 
 ## Execution plan
-Status: Draft
+Status: Approved
 
 Deliver the hosted administration portal alongside the managed Authentik
 installation. Phoenix serves a Vite-built React frontend and same-origin JSON
@@ -344,12 +360,17 @@ keep requirement evidence with each owner.
 
 ### Task checklist
 
-- [ ] **Approval · before implementation** — Approve the draft for implementation, starting with steps 1 and 2.
-- [ ] **1** — Establish the restricted Authentik flows, permissions and mail recipient behavior.
-- [ ] **2** — Build the portal release and integrate operator login and sessions.
-- [ ] **3** — Complete the invitation-to-connection browser and SDK check.
+- [x] **Approval · before implementation** — Owner approved implementation on December 15, 2026.
+- [x] **1a** — Verify the object-scoped operator check and probe invitation permissions.
+- [x] **1b** — Exercise isolated enrollment, mailbox verification and normal credential login.
+- [x] **Decision · 1c** — Owner approved restricted Authentik flows for portal writes on December 15, 2026.
+- [x] **1c** — Verify action scope, interrupted enrollment, competing decisions and decision mail.
+- [x] **2a** — Exercise operator sign-in, session and logout through Phoenix and React.
+- [x] **2b** — Verify the packaged release, provisioning and operator revocation.
+- [x] **3** — Complete the invitation-to-connection browser and SDK check.
 - [ ] **Optional human preview · 3** — Try the invitation and welcome flow on the disposable deployment.
-- [ ] **4** — Complete registration, review, user access and recovery checks.
+- [x] **4a** — Verify registration, competing reviews, access changes, closed registration and SMTP recovery locally.
+- [x] **4b** — Verify revoked refresh grants and real access expiry.
 - [ ] **5** — Qualify deployment, capacity, migration, restore, rollback and cleanup.
 - [ ] **Approval · 6** — Confirm the live deployment actions and designated mail recipients.
 - [ ] **6** — Deploy to the approved host and verify receipt and onboarding.
@@ -375,3 +396,142 @@ bridge client and SDK. The following observations decide each outcome.
 Run ExUnit, Vitest and Testing Library checks for the service and browser
 boundaries. Verify the release, rollout and resource behavior through the
 [deployment checks](../../bridge-elixir/docs/development/specifications/bridge-deployment/testing-strategy.md#five-service-capacity-and-isolation).
+
+## Implementation Notes
+
+December 15, 2026. The owner authorized implementation. Start with a
+disposable local issuer, test mailbox and the portal release. Live deployment
+and real email delivery retain their separate approval checkpoint.
+
+### Steps 1a and 2a · December 15, 2026
+
+The pinned Authentik 2026.8.5 API accepted an invitation for the managed flow
+and an unrelated enrollment flow when the disposable service held global
+`add_invitation`. Each returned 201. After revocation, creation returned 403.
+Do not grant this permission to the portal. The narrowly scoped `view_group`
+on `bridge-administrators` allows matching the operator's OIDC subject to
+`users_obj[].uid` with `hashed_user_id`. General user and invitation lists
+were denied. A test-only flow accepting a service-authenticated prompt and
+returning a read-only result worked. Privileged writes through such a flow
+would change the authorization model and require review.
+
+Five ExUnit tests and four Vitest tests passed. A local Chromium run against
+Phoenix, the actual React build and a disposable HTTPS issuer completed
+operator sign-in and logout, rejected a missing CSRF proof and denied a
+regular account. The single-instance in-memory session expires after an hour
+or on restart. Login state is single-use with a five-minute limit. These are
+initial implementation choices for the review build.
+
+### Steps 1b and 2b · December 15, 2026
+
+The compiled Phoenix/React image and opt-in Compose overlay passed the
+[local release check](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
+with real Authentik, PostgreSQL, Chromium, a local TLS edge and Mailpit.
+The fresh-install harness initially timed out. Dynamic proxy DNS, private
+hexadecimal bootstrap inputs and dependency-ordered reconciliation now allow
+fresh starts. Failed managed imports were observed before prerequisites were
+ready. The retry logic lives in deployment bootstrap. Actual operator role
+removal cleared the existing session on the next read. An issuer-created
+single-use invitation survived a preview and failed on replay. The final
+flow defers choosing credentials until after mailbox verification, protecting
+the recipient from an earlier password set by someone with a forwarded link.
+The account had no access before confirmation and signed in after completion.
+The test used captured mail and removed its test containers, volume and network.
+
+At this checkpoint the portal could not yet issue invitations, decide requests
+or change user access. Two separate browser sessions submitted the same invitation and exactly one
+reached the verification stage. This exercises the race through the browser,
+without guaranteeing a particular database interleaving. Verify interrupted
+recovery and issuer-side authority in 1c. The hosted portal, SDK acceptance, real SMTP and
+production changes are outstanding. No live credentials entered the test.
+
+### Authorization proposal before the step 1c decision
+
+Keep Phoenix as the sole browser-facing portal. Authenticate the operator
+through the existing confidential client. The service identity keeps only
+object-level read access to `bridge-administrators`. Add an Authentik-owned
+flow for each narrowly defined write, with a restricted authenticated caller,
+a short-lived one-use transaction bound to the verified operator, recipient
+and action, and a current membership check at execution. Fix the destination
+flow, group and mail template at the issuer. Use an atomic decision and a
+separate notification retry. Verify that a second caller, altered target,
+expired or reused transaction and competing reviewers cannot change access.
+
+This proposal required review because a managed expression would perform
+privileged work inside Authentik. It adds integration with the pinned issuer
+and requires repeating the permission checks on upgrades. The alternative
+of giving Phoenix the general invitation permission failed the required
+boundary in the disposable test. No production write or new grant was made.
+
+### Step 1c approval · December 15, 2026
+
+The owner approved the restricted flow design above. Proceed with issuer-side
+authorization and portal integration. Retain the read-only membership token
+and the separate checkpoint for live operations.
+
+### Steps 1c and 3 · December 15, 2026
+
+The restricted service and a separate action key sign single-use requests
+bound to the operator, authenticated reader, action, arguments and expiry.
+The issuer verifies all of them and rechecks direct current membership.
+The reader received 403 on direct invitation creation. Replayed, expired,
+wrong-caller, altered-address and unrelated-flow requests were denied.
+
+The local portal created, copied, resent and revoked invitations through the
+real issuer. Two browsers competing for one invitation reached verification
+once. Reissue kept the reserved identity and rejected the previous verification.
+Two reviewers racing approval and decline produced a single durable decision.
+A real Authentik grant from portal enrollment registered the Python server,
+exercised SDK discovery and proxying, and isolated a second authenticated
+account. A declined applicant could not receive a bridge grant. Test mail
+went only to disposable Mailpit. No public deployment has been changed.
+
+### Step 4 · Local registration and access management
+
+The preview defaults to seven-day invitations and accepts 1, 7, 14 or 30 days.
+Open registration is a deployment setting, off by default. Local tests used
+both settings. Decline closes the request without mail. Reapplication and
+any change to these product defaults remain owner decisions. Invitation
+acceptance and reviewed registration are separate issuer flows. Ordinary
+user and operator sign-in still use their original clients. The Users view
+manages regular external identities in `users/bridge` only.
+
+`bridge-elixir/deploy/tests/portal_login.py` exercised signed commands, two
+reviewers, mail recipient selection, a stopped SMTP relay, restart and retry,
+operator revocation, provider grants, SDK isolation and closed direct URLs.
+The initial access-removal regression failed because a valid Authentik refresh
+token survived group removal. The disable command now revokes bridge refresh
+grants for the selected user and removes outstanding authorization and device
+codes for that provider. A rerun denied renewal and new login, maintained the
+other account's renewal and honored the existing signed bearer before expiry.
+
+### Step 5 preparation
+
+The existing single-host helper archives committed bridge sources and serves
+two public origins. Its current configuration does not provision this portal.
+The local image build and portal overlay are available for the next release.
+An initial real-rsync regression demonstrated that `deploy:bridge` could delete
+an installed portal policy directory. The bridge-only sync now preserves that
+directory and its Compose configuration. The regression passes against a
+local SSH adapter. No claim of remote host deployment is made by this check.
+
+The next deployment decision is the public origin and the target installation
+paths. Recommended order remains a disposable single-host EC2 installation
+using a separate portal origin, then an isolated prepared Compose host. Keep
+the existing deployment untouched through those checks. Use private SMTP
+capture for cloud automation and a separately approved recipient at rollout.
+
+### Step 4b · Revocation and expiry evidence
+
+The complete local Compose run with `PORTAL_WAIT_FOR_EXPIRY=1` exited 0.
+After removal the selected user's refresh request failed with `invalid_grant`,
+a different account renewed, and the disabled user could not start a fresh
+bridge login. The original signed bearer listed servers before its expiry,
+then received HTTP 401 with `invalid_access_token` after its real ten-minute
+lifetime and 30-second clock allowance. This verifies portal removal on the
+pinned release. Changes made directly in Authentik bypass the portal operation.
+The test removed its containers, database volume and network.
+
+For step 5, use the reviewed implementation revision. The existing remote
+sync and EC2 source archive both read Git HEAD. Keep private provider
+settings, bootstrap output and disposable preview data outside the archive.

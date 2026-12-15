@@ -1,6 +1,8 @@
 # Administration frontend behavior
 
-**Design target · Not implemented.** The portal has its own React application,
+**Target experience · Partially implemented.** See [delivery status](requirements.md).
+
+The portal has its own React application,
 components and styling. Crystal Lattice Web serves as a technology reference.
 Visual parity is optional. The [product specification](product-spec.md) defines
 what each action means and the [technical design](technical-spec.md) defines

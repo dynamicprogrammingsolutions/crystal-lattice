@@ -207,7 +207,7 @@ not imply autoscaling or independent failure domains for identity and relay.
 
 ## Hosted portal and Authentik email
 
-**Deployment target · Not implemented.** The [administration design](../../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
+**Local Compose preview · Hosted rollout pending.** The [administration design](../../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
 adds a fifth service to the managed single-host profile. PostgreSQL,
 Authentik server, Authentik worker and the bridge retain their roles. One
 additional container runs Phoenix and serves the compiled React application.
@@ -238,6 +238,81 @@ Check portal health separately from issuer discovery and bridge health.
 A portal-only update replaces just that service and can roll back to the
 previous image with its matching UI. Coordinate identity-flow changes and
 edge routing when an upgrade changes the login or enrollment contract.
+
+### Compose preview
+
+Use `deploy/authentik/portal/compose.yml` with the original identity Compose
+file. `BRIDGE_ADMIN_URL`, `AUTHENTIK_URL` and `BRIDGE_PUBLIC_URL` identify
+three distinct HTTPS origins. Provide origins without a trailing slash.
+The public bridge address supplies the welcome page. Set separate random
+`BRIDGE_ADMIN_CLIENT_SECRET` and `BRIDGE_ADMIN_SECRET` values, with at least
+64 bytes for the latter. Only the portal and issuer share the client secret.
+
+Generate a separate `BRIDGE_ADMIN_ACTION_KEY` with `openssl rand -hex 32`.
+Supply it to Phoenix and both Authentik processes using protected settings.
+The portal checks for a minimum of 32 bytes and rejects reuse of the other
+portal secrets. Keep the key stable across updates. It also authenticates the
+mailbox on pending decisions. Review pending requests before rotating it.
+`BRIDGE_ADMIN_OPEN_REGISTRATION=true` opens verified registration with review.
+It defaults to false. Use the same setting for the issuer and the portal.
+The entry point is the portal's signed-out page.
+
+The one-time `portal/bootstrap.py` helper requires Python `requests`, an
+existing active non-superuser operator and a privileged Authentik API token
+in its private environment. It waits for the five managed blueprints, retries
+failed imports in dependency order, creates a dedicated membership reader and
+role, then adds the chosen operator to `bridge-administrators`. Its `--output`
+file is created exclusively with mode `0600` outside the repository. The
+resulting `BRIDGE_ADMIN_API_TOKEN` belongs only to the portal and remains
+valid until revoked. Running bootstrap again would create a new identity.
+Inspect partial resources before retrying. Keep the privileged token out of
+the portal container. The [local release check](../../../../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
+exercises this setup in isolation. Hosted provisioning is still pending.
+
+### Start an isolated preview
+
+Use a new private working directory for identity data, a test relay and
+separate trusted HTTPS origins. The following commands assume the standard
+managed profile in `bridge-elixir/deploy/authentik` and an already running
+bridge. Preserve any project name, env files and private overrides required
+by that installation. Build the matching image from the repository root with
+`docker build -t crystal-lattice-bridge-admin:local bridge-admin`. Use a
+protected operator environment for the variables above, SMTP and the
+standard base profile settings. Turn off shell tracing.
+
+```bash
+cd bridge-elixir/deploy/authentik
+docker compose -f compose.yml -f portal/compose.yml config --quiet
+docker compose -f compose.yml -f portal/compose.yml up -d --wait authentik-server authentik-worker
+```
+
+Once an active regular operator exists, run bootstrap once with
+`AUTHENTIK_URL` and `AUTHENTIK_BOOTSTRAP_TOKEN` available in the invoking
+shell. Replace `operator` with the exact existing username and verify the
+account beforehand. Use a new private output path.
+
+```bash
+umask 077
+mkdir -p "$HOME/.config/crystal-lattice"
+reader="$HOME/.config/crystal-lattice/portal-reader.env"
+python portal/bootstrap.py --operator operator --output "$reader"
+```
+
+After successful bootstrap load the reader in the deployment shell, then
+start only the portal. Keep this credential file for later deployments.
+
+```bash
+set -a
+source "$reader"
+set +a
+docker compose -f compose.yml -f portal/compose.yml up -d --no-deps --wait bridge-admin
+```
+
+Terminate TLS at the portal's configured origin and proxy to the loopback
+listener on port 4100. Check `/health` and the complete administrator sign-in
+separately. A healthy static page does not establish a working identity
+connection. Keep the public identity service reachable from the portal.
+The EC2 helper currently provisions the original two endpoints only.
 
 ### Addresses and bootstrap
 
@@ -286,7 +361,8 @@ and session keys privately and independently of the public app configuration.
 Use Authentik's global email configuration and worker for every portal email.
 Pass the following variables explicitly to **both** `authentik-server` and
 `authentik-worker` from protected deployment settings. The current base Compose
-file does not forward these values. The portal and bridge never receive them.
+file leaves these values to the optional `portal/compose.yml` overlay. The
+portal and bridge never receive them.
 
 | Authentik settings | Operator input |
 |---|---|

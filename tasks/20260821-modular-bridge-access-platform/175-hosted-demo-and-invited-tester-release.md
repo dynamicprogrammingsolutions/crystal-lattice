@@ -4145,3 +4145,23 @@ that the optional blueprint is explicitly installed. `deploy:authentik` only
 updates the two managed login files. Confirm the account/group outcome for
 new social identities. Avoid email-only account linking. Keep 12.5 activation
 and 12.6 real signed iOS login open until the respective checks pass.
+
+### Provider registration inputs · December 15, 2026
+
+The owner authorized Apple and Google registration work. The configured
+Google web-client ID and secret match the downloaded registration JSON and
+the web client includes the expected demo callback. The configured Apple key
+has the expected filename and team setting and passed a local signing check.
+These checks cannot confirm Apple's remote Services ID association. Both
+registrations already have local credentials. No duplicate provider apps were
+created. The configured key's directory is owner-only. Keep that key distinct
+from the other Apple key.
+
+The opt-in `social.yml` overlay and `enable_social.py` preserve both login
+flows and existing source selections. A disposable Authentik browser test
+applied selection twice and passed with dummy provider values. Local Compose
+rendering preserved the configured multiline key and both registrations in
+both identity services. No credential values were printed or persisted in
+source. Production activation and real provider logins remain unverified.
+Use the [social deployment instructions](../../bridge-elixir/docs/authentik-deployment.md#enable-both-sources-in-authentik)
+with the actual prepared host's existing Compose arguments after approval.

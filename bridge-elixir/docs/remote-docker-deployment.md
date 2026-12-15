@@ -43,6 +43,9 @@ The command syncs the checked-out Git commit, validates Compose, builds
 files but refuses to adopt a nonempty directory or a directory belonging to
 another project. The first sync seeds the blueprint directory if it is missing.
 Later bridge syncs leave it alone, including any operator-managed social sources.
+An installed `deploy/authentik/portal/` directory is also preserved. Its
+policies, Compose file and matching portal image need a coordinated release.
+Neither of the commands above updates the portal.
 A failed build leaves the running service in place.
 The host needs Linux, rsync, curl and the Docker Compose plugin with `--wait`
 support; the caller needs Git, rsync, SSH, Python 3 and curl.

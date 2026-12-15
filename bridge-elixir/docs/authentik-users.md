@@ -138,7 +138,11 @@ registration objects separate from the file-managed invitation blueprint.
 
 - **Enable a registered account:** ensure it is active and add it to
   `bridge-users`.
-- **Suspend bridge access:** remove `bridge-users` membership.
+- To suspend bridge access, remove `bridge-users` membership and revoke the
+  user's outstanding refresh grants for the Crystal Bridge application.
+  On Authentik 2026.8.5 a group change alone allowed the existing client to
+  renew. If your deployment includes the [administration preview](../../bridge-admin/docs/index.md),
+  **Users → Disable bridge access** performs both steps for eligible accounts.
 - **Suspend the whole account:** deactivate it under **Directory > Users**.
   Reactivation restores its existing group memberships; review those before
   enabling it.

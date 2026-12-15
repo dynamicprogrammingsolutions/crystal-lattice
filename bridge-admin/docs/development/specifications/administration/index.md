@@ -1,9 +1,8 @@
 # Hosted bridge administration
 
-**Not implemented.** The portal is the first delivery for operators. A local
-administration command is independent of this target. The owner can invite a
-person using an email address, review verified applications and manage access
-without opening the Authentik administrator interface.
+**Development preview.** The local release supports authenticated invitations,
+review of open registration and bridge access changes. See [delivery status](requirements.md)
+for the remaining hosted checks.
 
 - [Operator and applicant experience](product-spec.md)
 - [Portal navigation, forms and feedback](frontend-behavior.md)
