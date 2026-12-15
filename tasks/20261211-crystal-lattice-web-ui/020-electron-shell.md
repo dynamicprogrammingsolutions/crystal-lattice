@@ -59,109 +59,167 @@ Status: Draft
 
 ### Design
 
-**Layout.** `desktop/crystal-lattice-desktop-electron/` with:
+**Package.** `desktop/crystal-lattice-desktop-electron`, added to the root
+workspaces by its exact path:
 
-- `electron/main.ts`: application lifecycle, window creation, an application
-  menu, and IPC handlers for host capabilities.
-- `electron/preload.ts`: a `contextBridge` API exposing only the adapter
-  operations (key-value storage, open external URL).
-- `electron/adapters.ts`: the `PlatformAdapters` implementation that calls
-  the preload bridge.
-- `renderer/`: a Vite renderer build that renders `CrystalLatticeApp` with
-  the Electron adapters, reusing the renderer entry pattern from 010.
+- `electron/main.ts`: application lifecycle, one main window, an application
+  menu, the renderer protocol, and IPC handlers for the two host capabilities.
+- `electron/preload.ts`: a `contextBridge` API with exactly three operations:
+  key-value get, set, and delete; open an external URL; and send one request.
+- `electron/transport.ts`: the main-process side of the request operation.
+- `src/adapters.ts`: the `PlatformAdapters` for Electron, built on the bridge.
+- `src/main.tsx`: the renderer entry. It mounts `CrystalLatticeApp` with the
+  Electron adapters and the default desktop layout.
 - Packaging configuration for `electron-builder`.
 
-**Renderer loading.** The main process serves the built renderer over a
-registered custom scheme with a stable origin (for example
-`app://crystal-lattice`), marked standard and secure. A stable origin also
-gives the server CORS allowlist (040, Q4) one exact Electron origin to admit.
+**Security boundary.** The window keeps Electron's defaults: context
+isolation on, no Node integration in the renderer, and a content security
+policy that allows scripts only from the app's own origin and no network
+connections from the renderer. The renderer never talks to the network; a
+request travels over the bridge to the main process.
 
-**Storage.** The packaged renderer keeps using IndexedDB through the web
-adapter, which persists in Electron's user-data partition. The preload bridge
-carries storage only if that proves insufficient.
+**Requests.** The direct backend is the shared `RestAgentBackend` over a
+message-channel transport: the backend logic stays in the renderer, and only
+the HTTP request runs in the main process. Timeouts are resolved in the
+transport with the shared timeout rules; a cancel message aborts the request
+in the main process.
 
-**Direct LAN connections.** Step 1 of execution is a spike: load the renderer
-from the custom scheme in a packaged-like build and call a plain-HTTP private
-address. Primary approach if blocked: enable Chromium's allow-insecure-content
-behavior for this application, which loads only its own content. Fallback: a
-main-process `Transport` proxy reached over IPC, which also keeps the server
-origin allowlist unnecessary for Electron. Record the outcome in the portable
-specification's capability matrix and in the web UI specification's Electron
-platform section.
+**Where the transport lives.** Recommended: in the shared SDK as a transport
+that takes a `send` function and knows nothing about Electron. The VS Code
+shell can then reuse it unchanged. This is shared SDK code, so it is a
+decision for the human. The alternative keeps it in the Electron package
+until 030 needs it.
 
-**Exclusions for this subtask.** Secondary windows (the reference desktop
-opens many separate windows), automatic updates, tray integration, and the
-provider browser-login callback receiver (Q8).
+**Renderer loading.** The main process serves the built renderer from a
+registered custom scheme with a stable origin, marked standard and secure,
+using `protocol.handle`. Because the renderer makes no network requests of
+its own, the origin does not need a CORS exception from the server (040).
 
-**Tests.** An end-to-end test drives the real application binary with
-Playwright's Electron support against a server started by the shared harness:
-connect, create or open a session, send, and observe the streamed reply. The
-same test covers that storage survives an application restart. The plain-HTTP
-LAN case is covered against a server bound to a non-loopback interface where
-the runner allows it, otherwise by the named manual check.
+**Storage.** The packaged renderer keeps the web storage adapter (IndexedDB,
+with the localStorage fallback), which persists in the app's user-data
+directory across restarts. The preload bridge carries storage only if the
+persistence test shows a problem.
+
+**Spike (step 1).** A throwaway check, outside the repository's sources,
+confirms two facts before anything is built: that a renderer from the app's
+origin cannot fetch a plain-HTTP server directly, and that the same request
+succeeds through the main process. The outcome is recorded in this task. If
+the first fact turns out false, the human is asked before the design changes,
+because the security boundary depends on it.
+
+**Exclusions for this subtask.** Platforms other than macOS; secondary
+windows, which the reference desktop opens; automatic updates; tray
+integration; signing, notarization, and publication (050); the provider
+browser-login callback receiver (Q8); Markdown.
+
+**Tests.**
+
+- Unit tests (Vitest) for the Electron adapters and the bridge contract, and
+  for the message-channel transport with a recorded `send` function.
+- An end-to-end test launches the real application with Playwright's Electron
+  support, against a server started by the shared harness: connect, create a
+  session, send, and observe the streamed reply; the stored connection
+  survives an application restart; the renderer's security configuration is
+  read back and asserted. The test runs against the packaged output on macOS.
+- A plain-HTTP request to a server on a non-loopback interface is covered by
+  the test where the runner allows the bind, otherwise by the named manual
+  check.
 
 ### Steps
 
-- [ ] Spike the renderer origin and plain-HTTP access; record the outcome and
-  choose the approach.
-- [ ] Scaffold the Electron shell (main, preload, adapters, renderer build)
-  and its scripts (dev, build, start, test, typecheck, lint).
-- [ ] Implement the window, menu, custom-scheme loading, storage, and
-  open-external adapters.
-- [ ] Add renderer build packaging configuration for the approved platform
-  matrix and produce an unsigned packaged build.
-- [ ] Add the end-to-end test on the real application binary and the
-  real-server harness.
-- [ ] Add the Electron capability row and portable direct-connection behavior
-  to the portable specification; record the renderer origin, how the portable
-  requirements apply to Electron, platform-specific requirements, and state in
-  the web UI specification's Electron platform section; write package README
-  and agent guidance.
+- [ ] 1. Run the spike outside the repository's sources; record the outcome
+  and settle the request approach.
+- [ ] 2. Add the message-channel transport with unit tests, in the location
+  the human approved.
+- [ ] 3. Scaffold the package: main, preload, bridge, adapters, renderer
+  entry, scripts, and the quality gates (`tsc`, Prettier with Markdown
+  excluded, ESLint) with root scripts.
+- [ ] 4. Implement the window, menu, renderer loading, storage, and
+  open-external adapters, with their unit tests.
+- [ ] 5. Add the end-to-end test on the real application and the real-server
+  harness.
+- [ ] 6. Add packaging configuration for macOS and produce an unsigned
+  packaged build; make the end-to-end test run against it.
+- [ ] 7. Record the Electron platform facts in the portable specification;
+  update the web UI specification's Electron section, its requirement rows,
+  and the technical specification; write the package README and agent
+  guidance; add root pointers; register the package in the documentation
+  site.
+- [ ] 8. Run the verification lane, including the documentation site build
+  and its tests, and record the evidence.
+
+**Human checkpoints**
+
+| Checkpoint | When | What you do | Execution |
+| --- | --- | --- | --- |
+| 1. Plan approval | Before step 1 | Approve this plan and decide the open items below | Waits |
+| 2. Approach after the spike | After step 1 | Confirm the request approach if the spike changed the picture | Waits |
+| 3. First look | After step 4 | Launch the app on your Mac, complete the core loop against your server, and judge it | Waits |
+| 4. Specification review | After step 7 | Review the Electron section of the web UI specification and the two README and guidance files | Waits |
+| 5. Completion acceptance | After step 8 | Launch the unsigned packaged build and complete the core loop; accept completion | Ends |
+| On demand | Any step | Answer a question I raise: a change to shared SDK code, a change outside the planned locations, or a finding that contradicts an approved decision | Waits |
 
 ### Implementation decisions and open questions
 
-- **Q1 (from the parent):** platform matrix for the first release.
-- **Q8 (from the parent):** provider browser-login callback receiver now or
-  at parity. Recommended: parity.
-- **Plain-HTTP LAN access (after spike):** Chromium opt-out versus a
-  main-process proxy. The proxy is the more robust boundary; the opt-out is
-  the smaller change.
-- **Exclusions (confirm):** no secondary windows, automatic updates, or tray
-  in the first delivery.
+- **Q1 (platform matrix).** Recommended: macOS only in this subtask, as a
+  universal build, because the current desktop product is macOS-only and the
+  development machine is a Mac. Other platforms follow when 050 sets the
+  matrix.
+- **Location of the message-channel transport.** Recommended: the shared SDK.
+  It carries no Electron code, 030 reuses it, and it is unit-tested with a
+  recorded `send` function. The alternative keeps it in the Electron package.
+- **Q8 (provider browser-login callback receiver).** Recommended: at parity,
+  not in this subtask.
+- **Exclusions (confirm):** secondary windows, automatic updates, tray, and
+  Markdown stay out of the first Electron delivery.
+- **Contrast.** Electron inherits the shared theme. The correction proposed
+  in 010 should land before or during this subtask, so the packaged build
+  does not ship the low-contrast palette.
 
 ### Documentation
 
-- New: `desktop/crystal-lattice-desktop-electron/README.md` and
-  `AGENTS.md`.
-- Updated, portable: `docs/development/specifications/frontend-ui/`
-  (Electron capability row and portable behavior notes; no completion state).
-- Updated, the web UI specification's Electron platform section:
-  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
-  (how the portable requirements apply to Electron, the renderer origin, and
-  platform-specific requirements with completion state).
-- Updated: root `README.md` and root `AGENTS.md` entries added in 010.
+- New: `desktop/crystal-lattice-desktop-electron/README.md` and `AGENTS.md`.
+- Updated, portable: `docs/development/specifications/frontend-ui/` gains the
+  Electron facts the spike establishes, in the platform table. No completion
+  state.
+- Updated, the web UI specification's Electron platform section and its
+  requirement rows (`WUI-201` and the rows that change state on Electron):
+  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`.
+- Updated: root `README.md` and root `AGENTS.md` entries, additive.
+- Updated: the documentation site registry, its navigation, and its registry
+  guard test, as in 010.
 - Release documentation is owned by 050.
 
 ### Task checklist
 
-- [ ] Spike completed and approach recorded
-- [ ] Electron shell scaffolded with scripts
-- [ ] Window, menu, renderer loading, and adapters implemented
-- [ ] Unsigned packaged build produced per platform
-- [ ] End-to-end test on the application binary passing
-- [ ] Portable and web UI specifications, README, and agent guidance updated
+- [ ] Spike completed and outcome recorded
+- [ ] Message-channel transport implemented with unit tests
+- [ ] Electron shell scaffolded with scripts and quality gates
+- [ ] Window, menu, renderer loading, and adapters implemented with unit tests
+- [ ] End-to-end test on the real application passing
+- [ ] Unsigned packaged macOS build produced; end-to-end test runs against it
+- [ ] Portable and web UI specifications, README, agent guidance, root pointers, and site registration updated
+- [ ] Verification lane, including the documentation site build, run and recorded
+- [ ] Human checkpoint 1 passed: plan approved by you
+- [ ] Human checkpoint 2 passed: approach confirmed by you
+- [ ] Human checkpoint 3 passed: first look confirmed by you
+- [ ] Human checkpoint 4 passed: specification reviewed by you
+- [ ] Human checkpoint 5 passed: completion accepted by you
 
 ### Requirement verification
 
 | Requirement | Evidence |
 | --- | --- |
-| Hosts the shared UI unchanged and completes the core loop | End-to-end test launches the real application binary, connects to a harness-started server, sends a message, and observes the streamed reply; inspection shows the renderer entry differs from the Web shell only by adapters |
-| Host adapters (persistent storage, external links, window basics) | End-to-end test asserts stored state survives a restart; component tests cover the adapter bridge; manual check of external links and menu |
-| Security defaults and narrow preload bridge | Inspection of window and preload configuration; the renderer content security policy is asserted in the end-to-end test |
-| Direct plain-HTTP LAN connections | Spike record plus automated test where the runner allows a non-loopback bind, otherwise the named manual check |
-| Packaged build launches and completes the loop | The end-to-end test runs against the packaged output, not the development server |
+| Hosts the shared UI unchanged and completes the core loop | End-to-end test launches the real application, connects to a harness-started server, sends a message, and observes the streamed reply; inspection shows the renderer entry differs from the Web shell only by adapters |
+| Host adapters: persistent storage, external links, window basics | End-to-end test asserts the saved connection survives an application restart; unit tests cover the adapters and the bridge contract; your manual check of external links and the menu at checkpoint 3 |
+| Security defaults and narrow preload bridge | The end-to-end test reads back the window's security configuration and the renderer's content security policy; inspection shows the bridge exposes three operations |
+| Direct plain-HTTP connections | The spike record; the end-to-end test against a server on a non-loopback interface where the runner allows the bind, otherwise the named manual check |
+| Packaged build launches and completes the loop | The end-to-end test runs against the packaged output; your launch of the unsigned build at checkpoint 5 |
+
+Requirements whose evidence comes from you stay incomplete until that
+checkpoint is passed.
 
 ### Additional implementation verification
 
-- Manual: install and launch the unsigned packaged build on each target
-  platform and complete the core loop against a LAN server.
+- Manual: install and launch the unsigned packaged build on macOS and
+  complete the core loop against a server on your local network.
