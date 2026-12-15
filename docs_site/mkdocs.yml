@@ -87,6 +87,8 @@ plugins:
           - development/specifications/bridge-connectivity/index.md: Bridge-connectivity specification.
           - development/specifications/bridge-connectivity/technical-spec.md: Bridge-connectivity technical contract.
           - development/specifications/bridge-connectivity/protocol.md: Bridge-connectivity wire protocol.
+          - development/specifications/frontend-ui/index.md: Frontend UI specification, portable across Crystal Lattice interfaces.
+          - development/specifications/frontend-ui/requirements.md: Frontend UI requirements without completion state.
         Guides:
           - packages/application-python/installation.md: Choose a Crystal Lattice CLI installation method.
           - packages/application-python/installation-macos-linux.md: Install the CLI on macOS or Linux.
@@ -167,6 +169,9 @@ nav:
       - Frontend React Native Components:
         - Frontend React Native Components: packages/frontend-rn-components/index.md
         - Development: packages/frontend-rn-components/development/index.md
+      - Frontend Web UI:
+        - Frontend Web UI: packages/frontend-web-ui/index.md
+        - Development: packages/frontend-web-ui/development/index.md
       - React Native macOS Text View: packages/react-native-mac-text-view/index.md
     - Applications:
       - Crystal Lattice Control Mobile:

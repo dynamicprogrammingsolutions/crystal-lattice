@@ -434,6 +434,15 @@ server through direct HTTP, Bonjour discovery, or the bridge. It includes
 connection management, session lists, chat, message actions, plugin controls,
 attachments, and streaming message views.
 
+### Web-Based UI
+
+`packages/frontend-web-ui` is the shared web-based UI, and
+`web/crystal-lattice-web` is its Web shell. The first version completes the
+core loop in a browser: connect to a server by address, list sessions, read a
+transcript with streamed replies, set the loaded message range, and send
+messages. The Electron and VS Code shells are planned. See
+`packages/frontend-web-ui/README.md`.
+
 ### Bridge Service
 
 `bridge-elixir` is an Elixir/Phoenix WebSocket bridge. Local servers register as
@@ -450,6 +459,7 @@ authorizes proxied HTTP requests.
 - `application/python/agent_terminal_app` - CLI, terminal, FastAPI server, mobile glue.
 - `application/python/tests` - terminal/server tests.
 - `mobile/crystal-lattice-control-rn` - React Native app.
+- `packages/frontend-web-ui` - shared web-based UI; `web/crystal-lattice-web` - its Web shell.
 - `bridge-elixir` - bridge service and Docker/HAProxy setup.
 - `plugins` - built-in plugin projects for the current runtime layout, plus templates and shared plugin docs.
 - `docs` - MkDocs/API reference docs.

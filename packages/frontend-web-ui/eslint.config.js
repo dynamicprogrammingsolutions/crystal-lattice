@@ -17,10 +17,31 @@ export default defineConfig([
       ecmaVersion: 2022,
       globals: globals.browser,
     },
+    rules: {
+      // The `@` alias exists for the component-library CLI. Each shell resolves it
+      // against its own sources, so an alias import in this package breaks there.
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/*'],
+              message:
+                'Package sources use relative imports. The `@` alias does not resolve outside this package.',
+            },
+          ],
+        },
+      ],
+    },
   },
   {
     // Tool configuration files run in Node.
-    files: ['vite.config.ts', 'vitest.config.ts', 'eslint.config.js'],
+    files: [
+      'vite.config.ts',
+      'vitest.config.ts',
+      'vitest.integration.config.ts',
+      'eslint.config.js',
+    ],
     languageOptions: {
       globals: globals.node,
     },

@@ -315,10 +315,10 @@ validates its fields itself.
   the conversation header opens a "Message range" dialog with Start and End
   fields; Apply loads that range through the SDK, and the range is kept per
   session while the UI runs. Add component and real-backend tests.
-- [ ] 13. Write the package README and agent guidance, add the root README
+- [x] 13. Write the package README and agent guidance, add the root README
   and agent-guide pointers and root scripts, and register the new pages in
   the documentation site sources.
-- [ ] 14. Run the verification lane (typecheck, lint, format, tests,
+- [x] 14. Run the verification lane (typecheck, lint, format, tests,
   production build, documentation site build) and record the evidence.
 
 **Human checkpoints**
@@ -403,9 +403,9 @@ Markdown; the package and shell names; and the specification locations.
 - [x] Portable specification and the web UI specification written and linked
 - [x] Human checkpoint 3 passed: the three specification documents reviewed
       by you
-- [ ] README, agent guidance, root pointers, and documentation site
+- [x] README, agent guidance, root pointers, and documentation site
       registration written
-- [ ] Verification lane, including the documentation site build, run and
+- [x] Verification lane, including the documentation site build, run and
       evidence recorded
 - [ ] Human checkpoint 4 passed: completion accepted by you
 
@@ -443,7 +443,8 @@ checkpoint is passed.
   1 to 8 are executed. Human checkpoint 2 passed: the user tried the UI and
   accepted it as a first experience. Steps 9 and 10 are executed. The
   human reviewed the specifications at checkpoint 3 and the review's changes
-  are applied; the revised specifications await confirmation at checkpoint 4.
+  are applied. All fourteen steps are executed. Execution is stopped at
+  human checkpoint 4, completion acceptance.
 - **Environment (step 1).** The worktree has its npm workspaces and its own
   `.venv` with the editable installs of the core and application packages. The
   integration harness resolves that `.venv`.
@@ -584,3 +585,49 @@ checkpoint is passed.
   `http://127.0.0.1:5173/`, proxied to their own server on port 57889. To
   start it again: `CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:57889 npm run
   web:dev`, then open the page and press Connect.
+- **Documentation and registration (step 13).** Written: the package README
+  and `AGENTS.md`, the Web shell README and `AGENTS.md`. Root `README.md` and
+  `AGENTS.md` gained additive pointers only (10 and 15 lines, each anchored to
+  an existing line, because unrelated work in the main checkout touches these
+  files). The package is registered in `docs_site/packages.toml` and its pages
+  in `docs_site/mkdocs.yml`. Registering a package means approving it in the
+  site's registry guard (`docs_site/tests`), which now lists it too.
+  - The documentation named `ui:format` and `web:format`, which did not
+    exist. Both root scripts were added; every documented command was then
+    run as written.
+  - Evidence links were first written as reference-style definitions. The
+    site's prepare script rewrites inline links only, so the build reported
+    36 unresolved links. They are inline relative references now, and the
+    build turns them into repository links to the test files.
+- **Verification lane (step 14).** Type check, lint, format, and build pass
+  for both packages; 38 component tests and 2 real-backend tests pass; the
+  documentation site builds and its 19 tests pass.
+  - The documentation build is two steps, per `docs_site/README.md`: the
+    prepare script, then `npm run docs:build`. This worktree's Python
+    environment has no `mkdocs`, so the build command was pointed at the
+    main checkout's existing environment for that one command, read-only,
+    with bytecode writing disabled. Nothing was installed.
+  - The site build prints 14 warnings, all in pages that predate this work
+    (plugin development and bridge deployment pages). None concerns the new
+    pages.
+- **Found by the lane and fixed.** The dialog primitive added for agent
+  choice and the message range imported through the `@` alias, which only
+  resolves inside the package. It broke the Web shell's type check and its
+  production build, while the package's own checks stayed green. Rewritten to
+  a relative import. ESLint now rejects alias imports in package sources;
+  the rule was checked by putting the defect back and seeing it fail.
+- **Real-browser check of the build from a subpath.** The production build
+  served under `/web/` on a plain static server loads its script relative to
+  the page and mounts in headless Chrome with no console error, exception, or
+  failed load. A one-off run, not a retained test.
+- **Operating mistake, corrected.** A helper script opened this file for
+  writing before computing its new content, and a failed anchor left it
+  empty. It was restored from the last commit, which held all content; only
+  the ticks being applied at that moment were redone. Rule: compute first,
+  write last, and never write an empty file.
+- **Ready for checkpoint 4.** Two addresses are served for the human:
+  `http://127.0.0.1:5173/` (development page, proxied to the human's own
+  server on port 57889) for the agent picker, the message range, and the
+  visual checks; and `http://127.0.0.1:4174/web/` (the production build under
+  a subpath) for the load check. From the second address a connection is not
+  expected to work, because that origin has no proxy to a server.

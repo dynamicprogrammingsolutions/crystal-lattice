@@ -273,6 +273,7 @@ From the repository root:
 | `npm run web:tsc` | Type-check of the Web shell, which includes the package sources and the shared SDK sources it imports |
 | `npm run web:lint` | ESLint, warnings fail |
 | `npm run web:build` | Production build |
+| `npm run ui:lint` also rejects `@/` alias imports | Package sources use relative imports; each shell resolves the alias against its own sources, so it breaks there |
 | `npm run ui:format`, `npm run web:format` | Prettier check (run `format:write` in a package to fix) |
 
 `noUnusedLocals` and `noUnusedParameters` are deliberately off in both

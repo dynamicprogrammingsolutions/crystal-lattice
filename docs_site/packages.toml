@@ -56,6 +56,17 @@ include_docs = true
 publish_development = true
 
 [[package]]
+id = "frontend-web-ui"
+title = "Frontend Web UI"
+group = "Frontend SDKs and components"
+summary = "Build Crystal Lattice web-based interfaces with the shared views, layouts, and theme."
+source = "packages/frontend-web-ui"
+destination = "packages/frontend-web-ui"
+include_readme = true
+include_docs = true
+publish_development = true
+
+[[package]]
 id = "react-native-mac-text-view"
 title = "React Native macOS Text View"
 group = "Frontend SDKs and components"

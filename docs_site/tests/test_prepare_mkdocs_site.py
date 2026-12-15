@@ -151,6 +151,7 @@ def test_production_registry_contains_approved_package_metadata() -> None:
         "frontend-sdk",
         "frontend-sdk-react",
         "frontend-rn-components",
+        "frontend-web-ui",
         "react-native-mac-text-view",
         "crystal-lattice-control-mobile",
         "crystal-lattice-control-desktop",
