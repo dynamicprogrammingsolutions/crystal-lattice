@@ -2,18 +2,104 @@
 
 This package implements an HTTPS email waitlist, encrypted DynamoDB storage,
 an SES receipt/withdrawal flow, and bounce/complaint suppression.
-The Oregon stack is deployed with staging receipt links and a staging-only
-browser origin. The public API can receive direct requests. Website activation
-and production promotion are separate steps. After individual sender
-verification, live bounce and complaint tests passed through the deployed
-API and SES accepted a controlled receipt. The staging website uses the
-live API. Production activation requires a separate approval. See the
-[privacy review](privacy-draft.md) before promotion.
+The [production form](https://crystallattice.dev/#get-mobile) and the
+[staging form](https://staging.crystallattice.dev/#get-mobile) share the
+Oregon backend and recipient list. Receipts from either form link to
+production. Both websites accept previously issued withdrawal links. Keep
+both routes available while people may still need those links. See the
+[privacy review](privacy-draft.md) for disclosure and follow-up checks.
 
 Use `us-west-2` (Oregon) and the existing
 `support@dynamicprogrammingsolutions.com` sender. Lambda uses temporary
 execution-role credentials. Shared identity defaults, DNS and static sender
 keys are not imported.
+
+## Private operator commands
+
+Run from the repository root on a trusted Mac or Linux machine with AWS
+credentials for the waitlist account. The commands below read the shared
+Oregon stack. They do not send mail or modify records in AWS.
+
+| Command | Result |
+| --- | --- |
+| `./deploy/aws-waitlist/operations.sh status` | Counts by recipient and receipt state, plus the suppression alarm. No file is created. |
+| `./deploy/aws-waitlist/operations.sh export` | Active addresses, one per line in `active-<UTC timestamp>.txt`, with no header. |
+| `./deploy/aws-waitlist/operations.sh export-suppressed` | Withdrawn, bounced and complained addresses in `suppressed-<UTC timestamp>.jsonl`. Each line contains `email`, `status` and available `events` as Unix timestamps in seconds. |
+
+**Where the files go.** Each export creates a new file under
+`~/.crystal-lattice-waitlist/` and prints the count and generated path as
+JSON. For example, `active-20261214T163000123456Z.txt` is an active export.
+On macOS, use `open ~/.crystal-lattice-waitlist` to open the folder in Finder.
+The folder is created on the first export. It must belong to you, have mode
+`0700` and be a real directory. Files use mode `0600`. The command refuses
+existing files, symbolic link targets and locations inside Git checkouts.
+The exports contain readable addresses. Keep them out of shared or synced
+folders, tickets and logs, and remove them after authorized use.
+
+**How to interpret counts.** Receipt counts are a breakdown of the active
+count. An active signup can have a failed or uncertain receipt. The active
+export excludes suppressed addresses and anyone past the participation
+deadline, even before the daily worker records the withdrawal. A suppressed
+export can therefore have an empty `events` object for an overdue entry.
+Staging and production share the same data. Exclude controlled test records,
+including any unsuppressed SES simulator attempts, from any announcement.
+Export again just before use because an old file cannot reflect later withdrawals.
+
+### Setup and overrides
+
+The launcher uses `PYTHON` when specified. Otherwise it selects the first
+Python 3.10+ with `boto3` from the repository `.venv`, the package `.venv`,
+then `python3` on `PATH`. It never installs dependencies on its own. If you
+only need the operator commands, a one-time setup is sufficient.
+
+```bash
+python3 -m venv deploy/aws-waitlist/.venv
+deploy/aws-waitlist/.venv/bin/python -m pip install 'boto3>=1.35,<2'
+```
+
+The operator and deployment commands share defaults in `operator_settings.py`.
+The AWS profile selects the account. The region is `us-west-2`. The command
+looks up the chosen stack directly and reads its table name, configuration set,
+alarm name and automatic withdrawal cutoff. It does not enumerate stacks.
+
+| Setting | Highest priority | Environment | Default |
+| --- | --- | --- | --- |
+| AWS profile | `--profile` | `AWS_PROFILE` | `default` |
+| CloudFormation stack | `--stack` | `WAITLIST_STACK_NAME` | `crystal-lattice-mobile-waitlist` |
+
+Put profile and stack flags before the action. To choose another destination,
+put `--output` after the export action. The parent must already exist. With an
+explicit destination the original count-only JSON output is preserved.
+
+```bash
+./deploy/aws-waitlist/operations.sh --profile "$AWS_PROFILE" --stack "$WAITLIST_STACK_NAME" status
+./deploy/aws-waitlist/operations.sh export --output "$WAITLIST_PRIVATE_EXPORT"
+./deploy/aws-waitlist/operations.sh export-suppressed --output "$WAITLIST_PRIVATE_SUPPRESSION_EXPORT"
+```
+
+Set the variables in these examples to your authorized target and new private
+filenames first. Existing invocations of `operations.py` still work. For
+read-only operators grant `cloudformation:DescribeStacks`, `dynamodb:Scan`
+and `dynamodb:GetItem` on the intended resources. Status also needs
+`cloudwatch:DescribeAlarms`. No SES send or database delete access is needed.
+
+### Permanent removal
+
+These actions still require **both** `--profile` and `--stack` explicitly,
+even when the corresponding environment variables are set. Obtain approval
+for the affected records first. The operator also needs DynamoDB deletion
+permissions. Deleting a recipient removes the original, suppression marker
+and current token lookup together, including the block on later rejoining.
+
+```bash
+./deploy/aws-waitlist/operations.sh --profile "$AWS_PROFILE" --stack "$WAITLIST_STACK_NAME" delete
+./deploy/aws-waitlist/operations.sh --profile "$AWS_PROFILE" --stack "$WAITLIST_STACK_NAME" purge-withdrawn
+```
+
+`delete` privately prompts for one address and requires `DELETE`.
+`purge-withdrawn` previews a count and requires `PURGE`. It covers **all**
+non-active records including bounces, complaints and automatic withdrawals.
+Use individual deletion for bounded test cleanup. Neither command runs on a timer.
 
 ## Local checks
 
@@ -27,6 +113,7 @@ python3 -m venv .venv
 .venv/bin/python deploy/aws-waitlist/build.py
 .venv/bin/cfn-lint deploy/aws-waitlist/.build/template.json --regions us-west-2
 bash -n deploy/aws-waitlist/deploy.sh
+bash -n deploy/aws-waitlist/operations.sh
 yarn --cwd landing_page install --frozen-lockfile
 yarn --cwd landing_page test:waitlist
 yarn --cwd landing_page test:waitlist:browser
@@ -181,8 +268,52 @@ stops on unrelated proposals, different templates or changed parameters.
 
 Routine updates preserve every deployed parameter, including the sender,
 website, preview origin, withdrawal cutoff and limits. They never create a
-stack, promote the website, or send test mail. Use the explicit procedure
-below for initial creation or a deliberate parameter change.
+stack, promote the website, or send test mail. Use `promote` for the
+staging-to-production origin change or the explicit procedure below for
+initial creation and other parameter changes.
+
+## Production promotion
+
+Production is active. The following procedure documents the transition from
+staging. Running `promote` again with the same template and production origin
+leaves the stack unchanged.
+
+The staging and production sites use a single backend. Review the staging
+form, [privacy disclosure](privacy-draft.md) and an actual received withdrawal
+link before requesting production approval. Check the original signup,
+separate withdrawal record and active-list exclusion. Prepare a production
+website build with the same API endpoint as staging and production analytics.
+Check the release contents and retain a private rollback copy before publishing.
+
+```bash
+./deploy/aws-waitlist/deploy.sh status
+./deploy/aws-waitlist/deploy.sh promote
+```
+
+`promote` only updates the backend. It requires the deployed and local
+templates to match. It selects `https://crystallattice.dev` for new receipt
+and privacy links and keeps `https://staging.crystallattice.dev` as an
+additional browser origin so existing withdrawal links keep working.
+The table, sender, throttles, daily limit and withdrawal cutoff stay unchanged.
+Use `PREPARE` to request the change set. Review the actual AWS changes before
+`EXECUTE`. Press Return to stop. Run the same command to resume a matching
+promotion. An already promoted backend needs no change.
+
+Coordinate the website release with the backend change. Once the backend
+switches, even new staging signups receive production links. Make the
+production withdrawal page and its assets available before switching receipt
+links. Keep the staging route available for previously issued links. Set
+`PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` only in the `production-sites` GitHub
+environment to the verified stack `ApiUrl` and publish the reviewed production
+landing artifact. The main push workflow also publishes docs and staging.
+Do not use it for an isolated landing-only rollout. Verify the new signup,
+receipt, privacy and withdrawal paths through the public host. A successful
+stack update alone does not publish or verify the website.
+
+If rollout is interrupted, keep both withdrawal pages functional. The one-off
+UPDATE procedure can restore staging as the receipt origin and keep production
+as the additional origin for any links already issued. Disable new signups
+separately from withdrawal when such links still exist.
 
 ## Deployment prerequisites and limits
 
@@ -263,12 +394,10 @@ ALLOW_AWS_DEPLOY=1 WAITLIST_DEPLOY_ACTION=execute bash deploy/aws-waitlist/deplo
 ```
 
 Execution selects the named available change set without rebuilding source.
-For later promotions/updates, prepare and execute with
-`WAITLIST_CHANGE_SET_TYPE=UPDATE`; choose a new change-set name. Set
-`WAITLIST_SITE_URL=https://crystallattice.dev` and
-`WAITLIST_PREVIEW_ORIGIN=https://staging.crystallattice.dev` to keep issued
-staging receipt links working while new receipts use production.
-Remove that allowance only when its links are no longer needed.
+For other parameter updates, prepare and execute with
+`WAITLIST_CHANGE_SET_TYPE=UPDATE` and a new change-set name. Set both
+`WAITLIST_SITE_URL` and `WAITLIST_PREVIEW_ORIGIN` explicitly. Remove an
+additional origin only after its links are no longer needed.
 
 Reviewed optional inputs are `WAITLIST_STACK_NAME`,
 `WAITLIST_DAILY_SEND_LIMIT` and `WAITLIST_LAUNCH_WITHDRAW_AT`. On UPDATE, omitted
@@ -281,48 +410,6 @@ production access or modify DNS.
 An optional `WAITLIST_SENDER_IDENTITY_ARN` override must reference the approved
 support address/domain in that same account; cross-account delegation is
 outside this release.
-
-## Private operator commands
-
-Operators read the table and automatic-withdrawal cutoff from the deployed stack:
-
-```bash
-.venv/bin/python deploy/aws-waitlist/operations.py \
-  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist status
-.venv/bin/python deploy/aws-waitlist/operations.py \
-  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist export \
-  --output "$WAITLIST_PRIVATE_EXPORT"
-.venv/bin/python deploy/aws-waitlist/operations.py \
-  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist export-suppressed \
-  --output "$WAITLIST_PRIVATE_SUPPRESSION_EXPORT"
-.venv/bin/python deploy/aws-waitlist/operations.py \
-  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist delete
-.venv/bin/python deploy/aws-waitlist/operations.py \
-  --profile "$AWS_PROFILE" --stack crystal-lattice-mobile-waitlist purge-withdrawn
-```
-
-Export requires a new path outside the repository, creates mode 0600, and
-excludes time-withdrawn and explicitly suppressed records. `export-suppressed`
-creates a separate private JSON-lines file containing the retained addresses,
-effective status and available suppression-event timestamps. A deadline can
-exclude an address before the daily worker has persisted its event.
-Protect/delete exports after authorized use;
-never attach it to chat, repository, workflows or public storage. Delete
-prompts invisibly for the address and requires `DELETE`; `purge-withdrawn`
-previews withdrawn/suppressed recipient counts and requires `PURGE`. Neither
-runs on a timer or as part of withdrawal. Obtain affected-data approval first.
-Deletion atomically removes the original, separate suppression entry and
-current token lookup. Stale revisions cannot be deleted blindly; purge
-verifies the remaining selected population.
-
-Operator permissions: table Get/Scan/Delete and underlying transaction
-actions, CloudFormation DescribeStacks and CloudWatch DescribeAlarms.
-The API role cannot Scan; the scheduled suppression role can Scan but cannot
-delete records or send mail. `status` prints only
-aggregate recipient/receipt-state counts and suppression alarm state, so
-ambiguous receipts remain operator-visible without exposing addresses.
-Investigate alarms promptly
-using private access without dumping event/exception contents.
 
 ## Hosted acceptance and activation
 
@@ -337,10 +424,11 @@ WAITLIST_PRIVATE_TEST_CONFIG="$WAITLIST_PRIVATE_CONFIG" \
 yarn --cwd landing_page test:waitlist:browser
 ```
 
-Use an approved configured preview before production publication. Inspect the
-received plain receipt, authentication and absence of tracking. Add its exact
-received URL privately as `withdrawalUrl`, then rerun with
-`WAITLIST_PUBLIC_PHASE=withdrawal`.
+Inspect the received plain receipt, authentication and absence of tracking.
+Add its exact received URL privately as `withdrawalUrl`, then rerun with
+`WAITLIST_PUBLIC_PHASE=withdrawal`. Set `WAITLIST_SITE_URL` to the host
+in that message. New receipts use `https://crystallattice.dev` even when
+signup started on staging. Older staging links keep their staging origin.
 The hosted harness validates that URL's host/path and opens it unchanged;
 it cannot reconstruct a convenient URL on another host from a token.
 
@@ -366,8 +454,10 @@ reusing a withdrawn address; do not add a test-only reactivation path.
 
 ## Rollback and retirement
 
-Removing the public endpoint variable disables the form on the next approved
-site deployment. An emergency API Lambda concurrency pause requires an
+Removing the public endpoint variable disables both signup and withdrawal on
+the next site build. Keep the existing withdrawal page and its assets working
+for issued links when rolling back the homepage. An emergency API Lambda
+concurrency pause requires an
 authorized AWS change; disabling the form alone does not close the endpoint.
 Keep suppression active while sending is paused.
 

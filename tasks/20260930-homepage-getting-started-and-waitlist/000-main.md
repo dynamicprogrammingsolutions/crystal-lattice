@@ -119,8 +119,10 @@ No actual AWS/site/source publication is authorized by this tracking approval.
   completed. After individual sender verification, both simulator suppression
   tests passed and SES accepted a controlled receipt. On December 14 task
   `020` merged into local main, deployed the working form and disclosure to
-  staging and verified a fresh browser-to-SES simulator signup. Inbox review,
-  received-link withdrawal and production activation remain open.
+  staging and verified a fresh browser-to-SES simulator signup. The approved
+  production waitlist is now live on the existing landing site. The production
+  browser signup and simulator bounce passed. Received-link verification and
+  the wider homepage release remain separate work. No push occurred.
 - The landing package already maintains reviewed light/dark product captures
   and a visual-asset lifecycle. Several approved images can be reused, but the
   revised themes require new proof for the configured-agent, cross-device, and

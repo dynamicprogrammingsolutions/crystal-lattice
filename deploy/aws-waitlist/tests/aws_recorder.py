@@ -14,7 +14,8 @@ with calls.open("a") as output:
 account = str(10**11 + 7)
 identity = f"arn:aws:ses:us-west-2:{account}:identity/support@dynamicprogrammingsolutions.com"
 inputs = {
-    "SiteUrl": "https://staging.crystallattice.dev", "PreviewOrigin": "",
+    "SiteUrl": env.get("CLI_SITE", "https://staging.crystallattice.dev"),
+    "PreviewOrigin": env.get("CLI_ORIGIN", ""),
     "SenderIdentityArn": identity, "DailySendLimit": "50", "LaunchWithdrawAt": "1234567890",
     "RouteRate": "2", "RouteBurst": "3",
 }
@@ -50,6 +51,7 @@ elif "describe-change-set" in args:
         raise SystemExit("ChangeSetNotFound (private detail)")
     if env.get("CLI_PROMOTE"):
         params[0]["ParameterValue"] = "https://crystallattice.dev"
+        params[1]["ParameterValue"] = "https://staging.crystallattice.dev"
     if env.get("CLI_PREVIOUS"):
         params = [{"ParameterKey": key, "UsePreviousValue": True} for key in inputs]
     response = {

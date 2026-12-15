@@ -10,12 +10,15 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-REGION = "us-west-2"
-STACK = os.environ.get("WAITLIST_STACK_NAME") or "crystal-lattice-mobile-waitlist"
-PROFILE = os.environ.get("AWS_PROFILE") or "default"
+from operator_settings import REGION, profile_name, stack_name
+
+STACK = stack_name()
+PROFILE = profile_name()
 SENDER = "support@dynamicprogrammingsolutions.com"
 DOMAIN = SENDER.split("@")[1]
 STABLE = {"CREATE_COMPLETE", "UPDATE_COMPLETE", "UPDATE_ROLLBACK_COMPLETE"}
+STAGING = "https://staging.crystallattice.dev"
+PRODUCTION = "https://crystallattice.dev"
 
 
 def aws(service: str, *args: str) -> dict[str, Any]:
@@ -136,25 +139,44 @@ def routine(action: str) -> None:
 
     path = build()
     requested = json.loads(path.read_text())
-    if template() == requested:
-        print("The deployed template already matches this checkout. No changes made.")
-        return
     if live.keys() != requested["Parameters"].keys():
         raise SystemExit("The parameter list changed. Use the explicit deployment procedure.")
+    same_template = template() == requested
+    expected = live
+    effect = "create an UPDATE change set preserving all deployed parameters"
+    if action == "promote":
+        if not same_template:
+            raise SystemExit("The templates differ. Review the code update separately before promotion.")
+        if live["SiteUrl"] == PRODUCTION:
+            print("Receipts already use production. No changes made.")
+            return
+        if live["SiteUrl"] != STAGING or live["PreviewOrigin"] not in {"", PRODUCTION, STAGING}:
+            raise SystemExit("Unexpected origin settings. Review the stack before promotion.")
+        expected = {**live, "SiteUrl": PRODUCTION, "PreviewOrigin": STAGING}
+        effect = "prepare production receipt links and allow both production and staging"
+        print(f"Receipt site: {PRODUCTION}. Additional browser origin: {STAGING}.")
+    elif same_template:
+        print("The deployed template already matches this checkout. No changes made.")
+        return
     verify_sender(live["SenderIdentityArn"])
+    prefix = f"waitlist-{action}-"
     # Hold the exact reviewed ID in memory. Never select another pending change set.
     if pending:
-        if len(pending) != 1 or not pending[0]["ChangeSetName"].startswith("waitlist-update-"):
+        if len(pending) != 1 or not pending[0]["ChangeSetName"].startswith(prefix):
             raise SystemExit("Other change sets are pending. Review them separately before updating.")
         change_id = pending[0]["ChangeSetId"]
     else:
-        confirm("PREPARE", "create an UPDATE change set preserving all deployed parameters")
-        inputs = [f"ParameterKey={key},UsePreviousValue=true" for key in live]
-        change_id = prepare(path, "waitlist-update-" + uuid4().hex, "UPDATE", inputs)
+        confirm("PREPARE", effect)
+        inputs = [
+            f"ParameterKey={key},UsePreviousValue=true" if value == live[key]
+            else f"ParameterKey={key},ParameterValue={value}"
+            for key, value in expected.items()
+        ]
+        change_id = prepare(path, prefix + uuid4().hex, "UPDATE", inputs)
     change = review(change_id)
     if (change["ChangeSetId"] != change_id or change["StackId"] != stack["StackId"]
-            or parameters(change, live) != live or template("--change-set-name", change_id) != requested):
-        raise SystemExit("The proposed update differs from this checkout or the live settings. Stopping.")
+            or parameters(change, live) != expected or template("--change-set-name", change_id) != requested):
+        raise SystemExit("The proposed update differs from this checkout or the requested settings. Stopping.")
     confirm("EXECUTE", "apply the reviewed changes to this stack")
     execute(change, "UPDATE")
 
@@ -198,12 +220,12 @@ def one_off() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         prog="deploy.sh",
-        description="Inspect the waitlist stack or update its code with the existing settings.",
+        description="Inspect, update or promote the waitlist backend. Website publication is separate.",
         epilog="See README.md for one-off creation and explicit parameter changes.",
     )
     parser.add_argument(
-        "action", nargs="?", choices=("status", "update"),
-        help="status is read-only. update checks for changes and asks before preparing and executing.",
+        "action", nargs="?", choices=("status", "update", "promote"),
+        help="status reads state. update preserves settings. promote switches receipt links and retains staging.",
     )
     command = parser.parse_args().action
     if command:

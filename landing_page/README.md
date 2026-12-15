@@ -173,24 +173,21 @@ PUBLIC_CRYSTAL_LATTICE_SITE_URL=https://crystallattice.dev
 PUBLIC_CRYSTAL_LATTICE_DOCS_URL=https://docs.crystallattice.dev
 ```
 
-The optional `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` enables the mobile
-waitlist form, its privacy notice and the withdrawal page. Leave it unset on
-production until staging review and publication approval are complete. An
-unset value renders the disabled slot. Invalid
-configured values fail the build. Production accepts only an HTTPS origin
-without credentials, path, query or fragment.
+The `PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL` build variable enables the
+mobile waitlist form, its privacy notice and the withdrawal page. An unset
+value renders the disabled slot. Invalid origins fail the build. Production
+accepts only HTTPS origins without credentials, paths, queries or fragments.
 
-The dual deployment workflow reads this variable independently from the
-`staging-sites` and `production-sites` environments. Enable and review the
-verified endpoint on staging first; production remains disabled until its
-separate publication approval.
+Both `staging-sites` and `production-sites` have their own GitHub environment
+variable pointing to the same live API. Configure the matching environment
+before building a release. Publishing an unconfigured build would disable
+signup and break existing withdrawal links.
 
 Wording is maintained in `src/content/waitlist.yaml`. The withdrawal page
 contains no analytics and removes its token fragment before explicit
 submission. Withdrawal preserves the original signup and records suppression
 separately; permanent deletion is an authenticated operator action. The
-Oregon backend is configured for staging. Production activation remains a
-separate release step. See the
+Oregon backend accepts browser requests from both sites. See the
 [waitlist deployment guide](../deploy/aws-waitlist/README.md) for backend,
 private operations and hosted acceptance.
 
@@ -208,10 +205,8 @@ live email and do not prove hosted AWS acceptance.
 The browser suite builds/previews the explicitly selected variant and checks
 the receipt's configured channel. Hosted withdrawal tests require the exact
 received `withdrawalUrl` in protected configuration; a token alone cannot be
-used to invent a working link on a different website. During staging review,
-the backend receipt origin is staging. Production promotion changes new
-receipt links only after approval and preserves any still-needed staging
-withdrawal origin.
+used to invent a working link on a different website. New receipts from both
+sites use production links. Older staging withdrawal links remain supported.
 
 For the current AWS testing stack:
 

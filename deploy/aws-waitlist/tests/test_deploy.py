@@ -163,6 +163,44 @@ def test_missing_legacy_review_points_to_stack_status(driver):
     assert not any("execute-change-set" in call or "create-change-set" in call for call in calls)
 
 
+def test_promote_changes_only_receipt_and_browser_origins(driver):
+    result, calls = driver("promote", answers="PREPARE\nEXECUTE\n", CLI_PROMOTE="1")
+    assert result.returncode == 0, result.stderr
+    create = next(call for call in calls if "create-change-set" in call)
+    assert create[create.index("--change-set-name") + 1].startswith("waitlist-promote-")
+    assert sorted(arg for arg in create if "ParameterValue=" in arg) == [
+        "ParameterKey=PreviewOrigin,ParameterValue=https://staging.crystallattice.dev",
+        "ParameterKey=SiteUrl,ParameterValue=https://crystallattice.dev",
+    ]
+    for key in ("LaunchWithdrawAt", "DailySendLimit", "SenderIdentityArn", "RouteRate", "RouteBurst"):
+        assert f"ParameterKey={key},UsePreviousValue=true" in create
+    assert any("execute-change-set" in call and "immutable-review-id" in call for call in calls)
+
+
+@pytest.mark.parametrize("values", [
+    {"CLI_CHANGED": "1"}, {"CLI_ORIGIN": "http://localhost:4321"},
+    {"CLI_PENDING": '[{"ChangeSetName":"waitlist-update-abc","ExecutionStatus":"AVAILABLE"}]'},
+])
+def test_promote_refuses_unrelated_changes(driver, values):
+    result, calls = driver("promote", answers="PREPARE\nEXECUTE\n", **values)
+    assert result.returncode != 0
+    assert not any("create-change-set" in call or "execute-change-set" in call for call in calls)
+
+
+def test_promote_checks_the_real_review_before_execution(driver):
+    result, calls = driver("promote", answers="PREPARE\nEXECUTE\n")
+    assert result.returncode != 0
+    assert any("describe-change-set" in call for call in calls)
+    assert not any("execute-change-set" in call for call in calls)
+
+
+def test_promote_is_idempotent(driver):
+    result, calls = driver("promote", CLI_SITE="https://crystallattice.dev")
+    assert result.returncode == 0
+    assert "already use production" in result.stdout
+    assert not any("create-change-set" in call or "execute-change-set" in call for call in calls)
+
+
 @pytest.mark.parametrize("mismatch", [None, "1"])
 def test_resume_verifies_the_pending_template_and_never_recreates_it(driver, mismatch):
     pending = [{

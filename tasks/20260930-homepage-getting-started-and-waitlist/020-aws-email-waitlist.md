@@ -64,7 +64,8 @@ actual working form to the homepage mobile-download step.
   SES revision and implementation/worktree summary.
 - On December 14 the user authorized a local commit, main merge, removal of
   the task worktree and staging-only deployment. The local merge and staging
-  deployment are complete. Production activation and pushing main remain open.
+  deployment are complete. The user subsequently confirmed production waitlist
+  activation on the existing homepage. Pushing main was outside that approval.
 - Production and public no-index staging channels are deployed separately.
   Endpoint activation must therefore be environment-scoped and may be
   reviewed on staging before production publication.
@@ -86,7 +87,7 @@ actual working form to the homepage mobile-download step.
   machine-specific paths, local profile names, private AWS identifiers,
   credentials, or references/content from other repositories.
 
-Remaining gates after staging publication:
+Remaining checks after production waitlist publication:
 
 1. **AGENT:** Verify the deployed service and complete the hosted concurrency
    check and approved tests. Keep all controlled recipient details private.
@@ -95,7 +96,7 @@ Remaining gates after staging publication:
    exclusion privately.
 3. **HUMAN JUDGMENT:** Review the actual receipt, consent/privacy text, form,
    and integrated website preview.
-4. **HUMAN — MANDATORY:** Approve production promotion, push and publication.
+4. **HUMAN — MANDATORY:** Approve the broader homepage release separately.
 5. **HUMAN — MANDATORY:** Authorize destructive record cleanup/purge or teardown
    after a bounded affected-data review.
 
@@ -154,19 +155,23 @@ bounce and complaint simulator requests. Both events produced separate
 suppression records, preserved the originals and excluded the test addresses
 from the active export. SES then accepted one controlled receipt at 14:29 UTC.
 
-**Staging is live** at `https://staging.crystallattice.dev/#get-mobile`.
-The waitlist disclosure is at `https://staging.crystallattice.dev/privacy/`.
-The public withdrawal page now returns 200. The staging form uses the real
-Oregon backend and can send mail. The production endpoint remains unset.
+**Production is live** at `https://crystallattice.dev/#get-mobile`. The
+privacy disclosure is at `https://crystallattice.dev/privacy/`. Staging
+remains live against the same table. New receipts from both sites use production
+links. Previously issued staging links continue to work on the staging host.
 
-**Next human action** — check the form and privacy text, confirm the controlled
-receipt arrived, and open the exact withdrawal URL in the message. Opening
-alone leaves the signup active. Choose **Withdraw** to test withdrawal and
-report the result privately without sharing the link. To test a fresh signup,
-use another controlled address. Duplicate submissions do not resend a receipt.
-Do not remove earlier simulator records without separate cleanup approval.
+**Next human check** — confirm a real receipt and use its exact withdrawal
+link. Opening the link alone leaves the signup active. Choose **Withdraw**
+to test removal from the active list, then report the outcome without posting
+the private URL. Repeated signups do not resend the receipt.
 
-## Deployment checkpoint — Oregon staging backend deployed
+**Source publication** — on December 15 the user authorized pushing the
+pending main commits, including the waitlist workflow and operator commands.
+The push triggers Public CI and Deploy Static Sites. Check both workflow runs
+against the pushed SHA, then verify the production and staging forms and
+withdrawal pages. The original direct production deployment is recorded below.
+
+## Deployment checkpoint — Oregon backend promoted to production
 
 CloudFormation completed the corrected stack on December 4, 2026 at 07:44 UTC.
 Read-only inspection on December 13 verified the stack's recorded change-set
@@ -178,12 +183,19 @@ From the main checkout, use `bash deploy/aws-waitlist/deploy.sh status`
 for the current stack, site and pending reviews. For authorized routine code
 updates run `bash deploy/aws-waitlist/deploy.sh update`. It exits without
 AWS writes if the template already matches. With changes it asks for
-`PREPARE` and then `EXECUTE` after review. The one-off creation and promotion
-inputs are documented in `deploy/aws-waitlist/README.md`.
+`PREPARE` and then `EXECUTE` after review. After production authorization,
+`./deploy/aws-waitlist/deploy.sh promote` switches the receipt site to production
+and keeps staging as the second origin. It checks that the package is unchanged.
+The landing site must be published separately. See the production promotion
+section of `deploy/aws-waitlist/README.md` for sequencing and rollback.
+
+For operator counts run `./deploy/aws-waitlist/operations.sh status`. Authorized
+active and suppression exports use `export` and `export-suppressed` with the
+same launcher. See the private operator section of that README for file
+locations, overrides, and explicit deletion safeguards.
 
 The deployed API accepts requests independently of website publication.
-Staging publication is complete. Inbox review, production promotion and
-destructive cleanup remain separate steps.
+Both sites are published. Inbox review and destructive cleanup remain separate steps.
 
 The December 14 recheck supersedes the earlier failed individual identity
 status. The verified sender and domain both report successful DKIM. Production
@@ -219,16 +231,14 @@ The following records the deployed scope and the remaining acceptance steps.
 4. Verify the public HTTPS signup, stored state, actual receipt, recipient
    withdrawal, active-export exclusion, and simulator bounce/complaint paths.
 
-5. The non-secret endpoint is configured only for `staging-sites`.
-   Verify the received link there. Separately approve production backend
-   URL/CORS promotion, the `production-sites` endpoint and the publishing push.
+5. The non-secret endpoint is configured separately in `staging-sites` and
+   `production-sites`. Use the host in the actual received link for verification.
    Preserve the staging withdrawal origin while issued links still need it.
 
 ## Supporting facts and research
 
-- The current homepage has a disabled mobile waitlist slot and tests proving
-  it collects no email. The new form stays disabled without a verified public
-  endpoint configured at build time.
+- A build without a configured public endpoint disables collection. The current
+  live builds both use the same verified public endpoint.
 - A landing-page push to `main` triggers the static-site deployment workflow.
   Local implementation and previews do not authorize publication.
 - Read-only AWS inspection on October 6, 2026 found production sending enabled
@@ -591,10 +601,14 @@ personal-data backups initially. Document deletion implications and recovery.
 - [x] **HUMAN:** Authorize the main merge, worktree removal and staging publication.
 - [x] **AGENT:** Integrate the form, withdrawal and privacy disclosure into
       staging and verify the live browser-to-SES simulator path.
+- [x] **AGENT:** Simplify private operator commands and verify the backend
+      promotion path and local production website build without activation.
 - [ ] **AGENT:** Reconcile the accepted final website inputs for production.
 - [ ] **HUMAN JUDGMENT:** Review integrated form/privacy/site.
-- [ ] **HUMAN — MANDATORY:** Approve production promotion, push and publication.
-- [ ] **AGENT:** Publish and verify full production flow.
+- [x] **HUMAN:** Confirm the direct production waitlist promotion and publication.
+- [x] **AGENT:** Publish the production waitlist and verify the live simulator flow.
+- [ ] **AGENT + HUMAN:** Verify the full production inbox and received-link flow.
+- [x] **HUMAN:** Authorize the December 15 main push after the direct deployment.
 - [ ] **AGENT + HUMAN:** Approve/remove test records and finish evidence.
 
 ### Requirement verification
@@ -1019,3 +1033,45 @@ November 5 reconciliation handoff, superseded by the current deployment checkpoi
   later. Active-list eligibility ended with the original intact. Prior
   recipients were unchanged and the alarm was OK. A real received-link
   withdrawal, final human review and production approval are still open.
+- December 14, 2026 — added `operations.sh` and shared profile, region and
+  stack selection with deployment. Verified read-only live status and tested
+  private output, suppression filtering, overrides and deletion safeguards
+  with synthetic data. No live recipient export or deletion was requested.
+- Tested the `promote` command with an AWS CLI recorder and the deployed
+  stack with input closed before preparation. The deployed package matched.
+  The existing authenticated principal passed IAM simulation for change-set
+  preparation and execution, landing object write and cache invalidation.
+  Production and repository-wide waitlist variables remain unset. The
+  production candidate used the existing staging API and production analytics
+  configuration. At 390 and 1440 pixels Chromium verified the form, privacy
+  navigation, withdrawal and analytics isolation with network calls intercepted.
+  A separate disabled build restored the default output. Production comparison
+  identified six HTML pages and five generated assets for publication, with
+  no deletion needed. Recheck that comparison before publishing. No change
+  set, live site update, push, test message or production activation occurred.
+- December 14, 2026 — the user confirmed production activation of the waitlist
+  on the existing homepage. The build matched the reviewed candidate byte for
+  byte. Saved a private rollback copy of all 26 original landing objects.
+  Uploaded and verified the withdrawal page, privacy policy and five assets
+  before switching receipt origins. The `promote` change set fingerprint was
+  `6b26f958fd7c0de2cbad08c12ca0a029689783c033d554ee6dafd24d4590791b`.
+  CloudFormation reported UPDATE_COMPLETE with only SiteUrl and PreviewOrigin
+  changed. Confirmed both allowed origins and denial of an unrelated origin on
+  both routes. The database, endpoint, permissions and remaining parameters
+  stayed unchanged. A repeated promotion check exited without changes.
+- Set the verified API origin in `production-sites` only. Kept the staging
+  variable and published the remaining four pages with the homepage last.
+  Invalidated only the landing distribution. All 11 changed files matched the
+  live bytes. Homepage SHA-256
+  `cbc9866cc8af1f67f4ab0d4b643c6cede34d61fb62c1ba942d3c332d0bd4b2b2`.
+  No objects were deleted. No documentation site deployment or source push.
+- Production Chromium checks at 390 and 1440 pixels passed for layout,
+  consent, desktop download link, privacy and withdrawal links on both hosts.
+  An unknown random token was cleared from the URL, was not automatically
+  submitted, and received generic 202 only after an explicit click. The mobile
+  production form sent a single fresh SES simulator signup and cleared its
+  inputs. Recorded `sent`, then a separate bounce marker after eight seconds.
+  The original stayed intact and the active-list eligibility check excluded it.
+  The alarm was OK. No denial or address/token pattern appeared in the sampled
+  logs. No new personal email was sent or real signup withdrawn. A simulator
+  event does not establish receipt in a personal inbox or actual withdrawal.

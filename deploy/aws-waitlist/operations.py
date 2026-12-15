@@ -6,11 +6,14 @@ import argparse
 import getpass
 import json
 import os
+import stat
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from operator_settings import REGION, profile_name, stack_name
 from waitlist import (
     AwsStore,
     Config,
@@ -21,6 +24,9 @@ from waitlist import (
 )
 
 
+EXPORT_DIRECTORY = ".crystal-lattice-waitlist"
+
+
 def export_active(store: AwsStore, config: Config, path: Path, now: int) -> int:
     return export_list(store, config, path, now, suppressed=False)
 
@@ -29,13 +35,34 @@ def export_suppressed(store: AwsStore, config: Config, path: Path, now: int) -> 
     return export_list(store, config, path, now, suppressed=True)
 
 
-def export_list(store: AwsStore, config: Config, path: Path, now: int, *, suppressed: bool) -> int:
+def private_target(path: Path) -> Path:
     root = Path(__file__).resolve().parents[2]
-    target = path.expanduser().resolve()
+    path = path.expanduser()
+    if path.is_symlink():
+        raise ValueError("Choose a new file, not a symbolic link.")
+    target = path.resolve()
     if target == root or root in target.parents or any(
         (parent / ".git").exists() for parent in target.parents
     ):
         raise ValueError("Choose a private destination outside the repository.")
+    return target
+
+
+def default_export_path(*, suppressed: bool) -> Path:
+    folder = Path.home() / EXPORT_DIRECTORY
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    filename = f"suppressed-{stamp}.jsonl" if suppressed else f"active-{stamp}.txt"
+    target = private_target(folder / filename)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = folder.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o700):
+        raise ValueError("The export directory must be private and owned by the operator.")
+    return target
+
+
+def export_list(store: AwsStore, config: Config, path: Path, now: int, *, suppressed: bool) -> int:
+    target = private_target(path)
     descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     count = 0
     try:
@@ -90,21 +117,25 @@ def config_from_stack(session: Any, stack: str) -> tuple[Config, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", required=True)
-    parser.add_argument("--stack", required=True)
+    parser.add_argument("--profile", help="AWS profile (AWS_PROFILE or default)")
+    parser.add_argument("--stack", help="CloudFormation stack (WAITLIST_STACK_NAME or crystal-lattice-mobile-waitlist)")
     actions = parser.add_subparsers(dest="action", required=True)
-    actions.add_parser("status")
-    export = actions.add_parser("export")
-    export.add_argument("--output", type=Path, required=True)
-    suppressed = actions.add_parser("export-suppressed")
-    suppressed.add_argument("--output", type=Path, required=True)
-    actions.add_parser("delete")
-    actions.add_parser("purge-withdrawn")
+    actions.add_parser("status", help="Show aggregate counts and the suppression alarm")
+    for action, description in (
+        ("export", "Export active addresses, one per line"),
+        ("export-suppressed", "Export suppressed addresses and events as JSON Lines"),
+    ):
+        command = actions.add_parser(action, help=description)
+        command.add_argument("--output", type=Path, help=f"New file outside Git (default: ~/{EXPORT_DIRECTORY}/)")
+    actions.add_parser("delete", help="Remove one address (requires --profile and --stack)")
+    actions.add_parser("purge-withdrawn", help="Remove suppressed addresses (requires --profile and --stack)")
     args = parser.parse_args()
+    if args.action in {"delete", "purge-withdrawn"} and not (args.profile and args.stack):
+        parser.error("Permanent removal requires explicit --profile and --stack before the action.")
     import boto3
 
-    session = boto3.Session(profile_name=args.profile, region_name="us-west-2")
-    config, alarm = config_from_stack(session, args.stack)
+    session = boto3.Session(profile_name=args.profile or profile_name(), region_name=REGION)
+    config, alarm = config_from_stack(session, args.stack or stack_name())
     store = AwsStore(config.table_name, session.client("dynamodb"))
     now = int(time.time())
     if args.action == "status":
@@ -112,10 +143,13 @@ def main() -> int:
         print(json.dumps({"recipients": counts(store, config, now),
                           "suppressionAlarmState": alarms[0]["StateValue"] if alarms else "unavailable"},
                          sort_keys=True))
-    elif args.action == "export":
-        print(json.dumps({"exported": export_active(store, config, args.output, now)}))
-    elif args.action == "export-suppressed":
-        print(json.dumps({"exported": export_suppressed(store, config, args.output, now)}))
+    elif args.action in {"export", "export-suppressed"}:
+        suppressed = args.action == "export-suppressed"
+        path = args.output or default_export_path(suppressed=suppressed)
+        result: dict[str, Any] = {"exported": export_list(store, config, path, now, suppressed=suppressed)}
+        if args.output is None:
+            result["output"] = f"~/{EXPORT_DIRECTORY}/{path.name}"
+        print(json.dumps(result))
     elif args.action == "delete":
         key = recipient_key(normalize_email(getpass.getpass("Address to permanently delete (hidden): ")))
         record = store.get(key)
@@ -142,6 +176,10 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
+    except FileExistsError:
+        raise SystemExit("Export destination exists. Choose a new file.") from None
+    except (PermissionError, ValueError):
+        raise SystemExit("Check your inputs and export permissions. Use a private path outside Git.") from None
     except Exception:  # noqa: BLE001 -- private CLI diagnostics must stay bounded
         print("Operation failed; recipient and AWS diagnostic details are withheld.", file=sys.stderr)
         raise SystemExit(1) from None
