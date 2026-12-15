@@ -145,6 +145,13 @@ first, desktop second) in small steps together with the implementation.
 - **2026-12-13 — Technical specification:** the web UI specification includes
   a technical specification, first written as soon as the platform boundary
   exists (010 step 6) and extended as the work proceeds.
+- **2026-12-13 — Requirement style:** a portable requirement states what a
+  user can expect, not how it is met. Exact styling, such as a monospace font
+  for all message text, is an implementation detail; it is a requirement only
+  where the choice is the expectation, as for code blocks and plain-text
+  views. Qualities such as legibility and customizability are stated as
+  nonfunctional requirements. Automated evidence links its test. A behavior
+  that needs neither a requirement nor a test is left out.
 - **2026-12-13 — SDK browser fix:** the shared SDK's transports default to a
   function that calls the global `fetch`, so they run in a browser. Approved
   after a real-browser run showed that the detached default fails there.

@@ -13,14 +13,14 @@ styling and build, and the layout model. It is extended as more is built.
 
 ## Package responsibilities
 
-| Location                                 | Responsibility                                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `packages/frontend-web-ui/src/ui/`       | Component-library sources on Base UI primitives, styled with Tailwind utilities over the theme tokens   |
-| `packages/frontend-web-ui/src/theme/`    | Theme roles, the reference light values, and the React context that exposes them                        |
-| `packages/frontend-web-ui/src/platform/` | The `PlatformAdapters` contract and the web implementation of it                                        |
-| `packages/frontend-web-ui/src/app/`      | The application shell: connection, sessions, conversation, message rendering, the composer, and layouts |
-| `packages/frontend-web-ui/src/styles/`   | The Tailwind entry and the token stylesheet                                                             |
-| `web/crystal-lattice-web/`               | The Web shell: a Vite application that mounts the shared UI with the web adapters                       |
+| Location | Responsibility |
+| --- | --- |
+| `packages/frontend-web-ui/src/ui/` | Component-library sources on Base UI primitives, styled with Tailwind utilities over the theme tokens |
+| `packages/frontend-web-ui/src/theme/` | Theme roles, the reference light values, and the React context that exposes them |
+| `packages/frontend-web-ui/src/platform/` | The `PlatformAdapters` contract and the web implementation of it |
+| `packages/frontend-web-ui/src/app/` | The application shell: connection, sessions, conversation, message rendering, the composer, and layouts |
+| `packages/frontend-web-ui/src/styles/` | The Tailwind entry and the token stylesheet |
+| `web/crystal-lattice-web/` | The Web shell: a Vite application that mounts the shared UI with the web adapters |
 
 `packages/frontend-web-ui` is a private, source-only workspace package, like
 the other workspace packages: its `main` and `types` point at `src/index.ts`
@@ -114,12 +114,12 @@ applications:
 
 Composer actions:
 
-| Action | SDK calls                                                         | Notes                                                  |
-| ------ | ----------------------------------------------------------------- | ------------------------------------------------------ |
-| Send   | `clearRequestState()`, `sendMessage({ message, idempotencyKey })` | Enter sends; Shift+Enter adds a line                   |
-| Append | `appendMessage({ role: 'user', content })`                        | Adds a message without starting a request              |
-| Resend | `clearRequestState()`, `send({ idempotencyKey })`                 | Starts a request on the existing history               |
-| Cancel | `cancelActiveRequest()`                                           | Shown while a request is active; this is a hard cancel |
+| Action | SDK calls | Notes |
+| --- | --- | --- |
+| Send | `clearRequestState()`, `sendMessage({ message, idempotencyKey })` | Enter sends; Shift+Enter adds a line |
+| Append | `appendMessage({ role: 'user', content })` | Adds a message without starting a request |
+| Resend | `clearRequestState()`, `send({ idempotencyKey })` | Starts a request on the existing history |
+| Cancel | `cancelActiveRequest()` | Shown while a request is active; this is a hard cancel |
 
 Every submission carries a fresh `generateIdempotencyKey()` from the SDK. The
 draft clears only when the text was consumed. Values that belong to one session
@@ -134,13 +134,13 @@ application reloads the session list, so titles and previews stay current.
 `MessageBubble` dispatches on the message role and uses the SDK's
 `selectDisplayContent` and `selectSingleLineContent` for display text.
 
-| Role        | Rendering                                                                                                                                                                                             |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`      | Compact bubble in the user-bubble background and text roles                                                                                                                                           |
-| `system`    | Transparent bubble with the system-bubble border, smaller italic text                                                                                                                                 |
-| `tool`      | Bordered bubble in the tool-bubble background; header `[index] Tool`; the body is collapsed by default and shows a short hint: the server's single-line summary, or else the first line of the output |
-| `assistant` | Content always shown; `metadata.reasoning`, when present, is a separate block that is collapsed by default                                                                                            |
-| other       | Plain bubble                                                                                                                                                                                          |
+| Role | Rendering |
+| --- | --- |
+| `user` | Compact bubble in the user-bubble background and text roles |
+| `system` | Transparent bubble with the system-bubble border, smaller italic text |
+| `tool` | Bordered bubble in the tool-bubble background; header `[index] Tool`; the body is collapsed by default and shows a short hint: the server's single-line summary, or else the first line of the output |
+| `assistant` | Content always shown; `metadata.reasoning`, when present, is a separate block that is collapsed by default |
+| other | Plain bubble |
 
 All message text is monospace. An expanded block is height-limited to 14rem and
 scrolls inside. Markdown is not rendered in this version; content is plain text
@@ -230,32 +230,32 @@ Dark mode is not implemented: no dark values are mapped.
 
 ## Toolchain
 
-| Tool                | Version | Note                                                                                                  |
-| ------------------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| Node                | 20.19.5 | The version in use on the development machine; the repository pins none                               |
-| Vite                | 8.4     | Requires Node 20.19 or newer                                                                          |
-| TypeScript          | 5.9     | The line the mobile and desktop applications use; typescript-eslint does not support TypeScript 7 yet |
-| Tailwind CSS        | 4.3     |                                                                                                       |
-| React and React DOM | 19.2    | The version already resolved at the repository root                                                   |
-| Vitest              | 4.1     | The current major, 5, requires Node 22                                                                |
-| jsdom               | 26      | The current major, 31, requires Node 22                                                               |
-| ESLint              | 10      | With typescript-eslint 8 and eslint-plugin-react-hooks 7                                              |
-| Prettier            | 3       |                                                                                                       |
+| Tool | Version | Note |
+| --- | --- | --- |
+| Node | 20.19.5 | The version in use on the development machine; the repository pins none |
+| Vite | 8.4 | Requires Node 20.19 or newer |
+| TypeScript | 5.9 | The line the mobile and desktop applications use; typescript-eslint does not support TypeScript 7 yet |
+| Tailwind CSS | 4.3 |  |
+| React and React DOM | 19.2 | The version already resolved at the repository root |
+| Vitest | 4.1 | The current major, 5, requires Node 22 |
+| jsdom | 26 | The current major, 31, requires Node 22 |
+| ESLint | 10 | With typescript-eslint 8 and eslint-plugin-react-hooks 7 |
+| Prettier | 3 |  |
 
 ## Quality gates
 
 From the repository root:
 
-| Command                                   | Checks                                                                                                         |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `npm run ui:tsc`                          | Type-check of the package                                                                                      |
-| `npm run ui:lint`                         | ESLint, warnings fail                                                                                          |
-| `npm run ui:test`                         | Component tests in a DOM environment, against stub backends                                                    |
-| `npm run ui:test:integration`             | The production UI against a real server started by the shared harness; needs the repository Python environment |
-| `npm run web:tsc`                         | Type-check of the Web shell, which includes the package sources and the shared SDK sources it imports          |
-| `npm run web:lint`                        | ESLint, warnings fail                                                                                          |
-| `npm run web:build`                       | Production build                                                                                               |
-| `npm run ui:format`, `npm run web:format` | Prettier check (run `format:write` in a package to fix)                                                        |
+| Command | Checks |
+| --- | --- |
+| `npm run ui:tsc` | Type-check of the package |
+| `npm run ui:lint` | ESLint, warnings fail |
+| `npm run ui:test` | Component tests in a DOM environment, against stub backends |
+| `npm run ui:test:integration` | The production UI against a real server started by the shared harness; needs the repository Python environment |
+| `npm run web:tsc` | Type-check of the Web shell, which includes the package sources and the shared SDK sources it imports |
+| `npm run web:lint` | ESLint, warnings fail |
+| `npm run web:build` | Production build |
+| `npm run ui:format`, `npm run web:format` | Prettier check (run `format:write` in a package to fix) |
 
 `noUnusedLocals` and `noUnusedParameters` are deliberately off in both
 `tsconfig.json` files: the type-check includes shared SDK sources, which do not
@@ -293,17 +293,17 @@ Every row, action trigger, and control carries a `data-testid` derived from an
 entity or action identifier. Tests select these; there are no test-only
 elements.
 
-| Element                             | Identifier                                                                                                                            |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Layout                              | `layout-desktop`                                                                                                                      |
-| Connection status, form, and action | `connection-status`, `connection-view`, `connection-host`, `connection-port`, `connection-connect`, `connection-error`                |
-| Active and saved connections        | `connection-active-<connection id>`, `connection-saved-<connection id>`, `connection-remove-<connection id>`, `connection-disconnect` |
-| Session list                        | `sessions-view`, `sessions-new`, `sessions-refresh`, `session-row-<session id>`                                                       |
-| Conversation                        | `conversation-view`, `conversation-title`, `transcript`, `request-active`, `request-error`, `submit-error`, `scroll-to-bottom`        |
-| Message                             | `message-<index>`, with `message-<index>-content` for assistant content                                                               |
-| Collapsed block                     | `message-<index>-tool` or `message-<index>-reasoning`, each with `-toggle`, `-content`, and `-hint`                                   |
-| In-progress reply                   | `streaming-message`                                                                                                                   |
-| Composer                            | `composer`, `composer-input`, `composer-send`, `composer-append`, `composer-resend`, `composer-cancel`                                |
+| Element | Identifier |
+| --- | --- |
+| Layout | `layout-desktop` |
+| Connection status, form, and action | `connection-status`, `connection-view`, `connection-host`, `connection-port`, `connection-connect`, `connection-error` |
+| Active and saved connections | `connection-active-<connection id>`, `connection-saved-<connection id>`, `connection-remove-<connection id>`, `connection-disconnect` |
+| Session list | `sessions-view`, `sessions-new`, `sessions-refresh`, `session-row-<session id>` |
+| Conversation | `conversation-view`, `conversation-title`, `transcript`, `request-active`, `request-error`, `submit-error`, `scroll-to-bottom` |
+| Message | `message-<index>`, with `message-<index>-content` for assistant content |
+| Collapsed block | `message-<index>-tool` or `message-<index>-reasoning`, each with `-toggle`, `-content`, and `-hint` |
+| In-progress reply | `streaming-message` |
+| Composer | `composer`, `composer-input`, `composer-send`, `composer-append`, `composer-resend`, `composer-cancel` |
 
 ## Known limitations and follow-ups
 
@@ -317,6 +317,13 @@ elements.
   after creating a session, and when a request settles; it does not update live.
 - **Hard cancel only.** The composer's Cancel calls `cancelActiveRequest()`.
   Soft cancellation is not exposed.
+- **Secondary text contrast.** The default theme uses the reference values, in
+  which secondary text (`#8E8E93`) on the background (`#F2F2F7`) is about 2.9:1.
+  WCAG AA asks for 4.5:1 for normal text. Whether the reference values change
+  is an open decision (`WUI-029`).
+- **Fixed-width everywhere.** All message text is fixed-width in this version.
+  Code blocks and a plain-text view of message content, where a fixed-width
+  font is the expectation, arrive with Markdown (`WUI-030`).
 - **Not in this version.** Discovery, bridge, cloud, and embedded
   connections; session actions such as fork, snapshot, and delete; editing or
   deleting messages; session settings; plugins; attachments; dark mode.

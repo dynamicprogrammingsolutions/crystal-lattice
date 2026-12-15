@@ -17,6 +17,11 @@ specification at
 
 - [Requirements](requirements.md): the numbered portable requirements
 
+A requirement states an expectation a user can check, not how it is met.
+Colors, fonts, and spacing are left to each frontend unless the choice is the
+expectation itself, as with code blocks. Qualities such as legibility and
+customizability are stated as nonfunctional requirements.
+
 ## Sources
 
 | Kind | Source |
@@ -28,14 +33,18 @@ specification at
 
 The specification is written in step with the implementations. A requirement is
 added when its behavior is understood from a reference implementation or
-approved as a decision; this first version covers the core loop: connecting,
-sessions, the transcript, the composer, theme tokens, and test identifiers.
+approved as a decision. This first version covers the core loop: connecting,
+sessions, the transcript, the composer, and the theme. Its wording is a first
+draft: each view still needs its own pass against the reference implementation
+to state the real rules, such as what a session row shows when a title or a
+subtitle is missing. The nonfunctional requirements are new in this version
+and await review.
 
 ## Scope
 
 In scope: surfaces and navigation, the layout model, the connection entry
-points, message rendering, transcript behavior, the composer, theme tokens,
-and test identifiers.
+points, message rendering, transcript behavior, the composer, the theme
+contract, and nonfunctional qualities.
 
 Specified elsewhere and referenced, not repeated:
 
@@ -51,15 +60,31 @@ as fork, snapshot, and delete, agent switching in an open session, and search.
 
 - **Surface.** One of the three areas of a UI: connection, sessions, and
   conversation.
-- **View.** The content of a surface. Views are built once.
+- **View.** The content of a surface.
 - **Layout.** The arrangement of the views in a window, and the placement of
-  the important actions. The host selects a layout.
-- **Transcript.** The ordered messages of the open conversation, newest at the
-  bottom, followed by the composer.
+  the important actions.
+- **Transcript.** The ordered messages of the open conversation, newest last,
+  followed by the composer.
 - **Block.** A collapsible part of a message: tool output, or an assistant
   message's reasoning.
 - **In-progress row.** The assistant reply while its request is running,
   before it exists as a message.
+
+## Design principles
+
+These are not requirements. They are how the known frontends are built, and
+what a new frontend is advised to follow.
+
+- **Views are separate from layout.** Views are built once. A layout takes the
+  views and decides where each one goes and where the important actions sit.
+  A host selects the layout for its window, so a wide desktop window and a
+  narrow side panel can present the same views.
+- **The theme is the only source of colors and text sizes.** Components read
+  theme roles, never raw values, which is what makes a theme change restyle a
+  whole UI.
+- **Stable test identifiers.** Production rows, action triggers, and dialog
+  controls carry test identifiers based on entity or action identifiers, so a
+  test selects what a user sees and no test-only copies of the UI are needed.
 
 ## Behavior
 
@@ -69,35 +94,32 @@ A UI has a connection surface, where the user reaches a server; a sessions
 surface, listing the sessions of the active connection; and a conversation
 surface, showing one open conversation. The mobile application shows them as
 separate screens with tab navigation; the desktop application shows them as
-panels and a conversation pane. A window shows one conversation at a time.
+panels and a conversation pane.
 
 ### Layout model
 
-Views do not know how they are arranged. A layout takes the views and decides
-where each one goes and where the important actions sit, and the host selects
-the layout for its window. A wide window shows the session list and the
-conversation together. A narrow host, such as a side panel, cannot, so its
-layout places the important actions at the top.
+A wide window shows the session list and the conversation together. A narrow
+host, such as a side panel, cannot, so its layout keeps the important actions
+at the top.
 
 ### Connection
 
-A UI connects through the connection model of the frontend connection
-lifecycle specification. It lists saved connections, lets the user enter a
-server address, and validates a new connection before it replaces the current
-one. A direct connection is identified by a host and a port.
+A UI lists saved connections, lets the user enter a server address, and
+validates a new connection before it replaces the current one. Everything
+else about connections is specified by the frontend connection lifecycle
+specification.
 
 ### Message rendering
 
-Each message is rendered by a role-specific renderer. Assistant and user
-content is rendered as Markdown; the other roles as plain text. Tool output
-and reasoning are blocks that are collapsed by default and keep their place in
-the transcript when expanded.
+Each message is rendered for its role, and its content is always shown. User
+and assistant content is Markdown. Tool output and reasoning are blocks that
+are collapsed by default and keep their place in the transcript when opened.
 
 ### Transcript
 
 The transcript is newest at the bottom. It follows new content only while the
 user is at the bottom. While a reply is being produced, its text and reasoning
-are visible as an in-progress row.
+are visible.
 
 ### Composer
 
@@ -107,9 +129,7 @@ request on the existing history, and cancel the active request.
 
 ### Theme tokens
 
-A UI reads every color and every text size through theme roles, so a theme
-change restyles it without touching components. The color roles and the
-typography steps are the same in every frontend:
+The color roles and the typography steps are the same in every frontend:
 
 - Color roles: `background`, `backgroundAlt`, `surface`, `surfaceAlt`,
   `primary`, `primaryMuted`, `border`, `divider`, `text`, `textSecondary`,
@@ -121,12 +141,6 @@ typography steps are the same in every frontend:
 - Typography steps, each with a font size and a line height: `tiny`, `small`,
   `secondary`, `normal`, `message`, `large`, `title`, `screenTitle`,
   `display`, `code`.
-
-### Test identifiers
-
-Production rows, action triggers, and dialog controls carry stable test
-identifiers based on entity or action identifiers, so a test selects what a
-user sees. Tests do not get their own copies of the UI.
 
 ## Platform facts
 

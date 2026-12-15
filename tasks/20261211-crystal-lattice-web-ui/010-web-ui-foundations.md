@@ -21,11 +21,12 @@ specification from what the reference implementations do.
   layout, and version 1 implements the desktop layout, with the session list
   beside the conversation and no session tabs.
 - [ ] The first version of the portable UI specification exists at the
-  cross-package specification location and describes surfaces and navigation,
-  the layout model, the connection model by reference, message rendering,
-  transcript and composer behavior, theme tokens, the per-host platform
-  capability matrix, and test identifiers, as numbered portable requirements
-  that carry no completion state.
+  cross-package specification location. As numbered portable requirements
+  that carry no completion state, it describes surfaces and navigation, the
+  layout model, the connection model by reference, message rendering,
+  transcript and composer behavior, the theme contract, and nonfunctional
+  qualities. It also states the per-host platform capability matrix and the
+  design principles, such as test identifiers.
 - [ ] The shared UI package holds the web UI specification, which records how
   the portable requirements apply to it and its platform-specific
   requirements, and its technical contract in a technical specification that
@@ -371,7 +372,7 @@ Markdown; the package and shell names; and the specification locations.
 - [x] Human checkpoint 2 passed: first look confirmed by you
 - [x] Component tests and real-backend integration test passing
 - [x] Portable specification and the web UI specification written and linked
-- [ ] Human checkpoint 3 passed: the three specification documents reviewed
+- [x] Human checkpoint 3 passed: the three specification documents reviewed
       by you
 - [ ] README, agent guidance, root pointers, and documentation site
       registration written
@@ -409,8 +410,9 @@ checkpoint is passed.
 
 - **2026-12-13 — Status:** plan approved with `tsc`, Prettier, and ESLint. Steps
   1 to 8 are executed. Human checkpoint 2 passed: the user tried the UI and
-  accepted it as a first experience. Steps 9 and 10 are executed too.
-  Execution is stopped at human checkpoint 3, the specification review.
+  accepted it as a first experience. Steps 9 and 10 are executed. The
+  human reviewed the specifications at checkpoint 3 and the review's changes
+  are applied; the revised specifications await confirmation at checkpoint 4.
 - **Environment (step 1).** The worktree has its npm workspaces and its own
   `.venv` with the editable installs of the core and application packages. The
   integration harness resolves that `.venv`.
@@ -498,9 +500,34 @@ checkpoint is passed.
   there asks which agent to use first, which this UI does not do yet
   (`WUI-004` in progress). Markdown is a reference behavior, so it is a
   portable requirement that this UI has not started by decision.
-- **Commits.** Three commits were made with the user's approval. The tests,
-  the specifications, and the connection race fix after them are not
-  committed.
+- **Commits.** Five commits were made with the user's approval, through the
+  first specifications.
+- **Checkpoint 3 review and what it changed.** The human found padded tables
+  hard to read, wanted automated evidence to link its test, judged some
+  requirements not worth a requirement or a test, and ruled that exact styling
+  is an implementation detail rather than a portable requirement.
+  - Prettier aligns Markdown tables and has no option to stop, so Markdown is
+    now excluded from Prettier in both packages.
+  - The portable set went from 37 requirements to 30. Seven were left out and
+    their content moved to design principles, the scope statement, or the
+    technical specification; three pairs were merged; one was split; three
+    nonfunctional requirements were added (theme customizable without
+    changing components, legible text, fixed-width font for code blocks and
+    plain-text views). IDs were renumbered before their first publication.
+  - The web UI specification has 34 rows: one per applied portable
+    requirement and four platform rows. Every automated row links its test by
+    name; a script confirmed each linked name is an exact test name.
+  - Five tests were added: a failed request's error, Append, the keyboard
+    shortcuts, and two comparisons of the theme with the React Native source
+    file, read as text. The comparison was checked by changing one value in
+    that file and seeing the test fail on that role.
+  - Requirement wording in this task was aligned with the approved inventory
+    (the scope change the human approved).
+- **Finding from the nonfunctional pass.** In the reference palette, secondary
+  text on the background is about 2.9:1 contrast, where WCAG AA asks 4.5:1
+  for normal text. `WUI-029` is in progress until that is decided.
+- **Awaiting the human.** Confirmation of the revised specifications, and the
+  visual and interactive checks marked `Unverified`.
 - **Checkpoint 2 (passed 2026-12-13).** The user ran the dev server at
   `http://127.0.0.1:5173/`, proxied to their own server on port 57889. To
   start it again: `CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:57889 npm run

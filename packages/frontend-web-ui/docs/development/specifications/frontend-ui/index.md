@@ -22,31 +22,33 @@ This specification has three layers:
 1. **Application of the portable requirements.** Each `WUI-###` row that
    references an `FUI-###` states how that requirement applies here.
 2. **Technical details.** The technical specification describes the current
-   implementation.
+   implementation, including choices that are not requirements: the
+   development proxy, the prefilled connect form, idempotency keys, test
+   identifiers, fonts, and spacing.
 3. **Platform-specific requirements.** One section per platform, kept inside
    this specification. A section becomes its own page when it grows large, and
    a platform specification can later be split out.
 
 ## How the portable requirements apply
 
-| Group                   | How it applies to the web-based UI                                                                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surfaces and navigation | The three surfaces are views in the package. The desktop layout shows them all at once, so selecting a session does not navigate away from the list.                |
-| Layout model            | A host passes a layout component to `CrystalLatticeApp`. The Web shell uses the default desktop layout.                                                             |
-| Connection              | The connection view, the saved-connection list, and the validation-before-replacement rule are implemented in the package over the shared SDK's connection records. |
-| Message rendering       | One dispatcher with a renderer per role. Content is plain text in this version; Markdown is deferred.                                                               |
-| Transcript              | Native scrolling with bottom following, an in-progress row, and a request indicator.                                                                                |
-| Composer                | Send, Append, Resend, and Cancel.                                                                                                                                   |
-| Theme tokens            | CSS custom properties that carry the shared theme roles, read through a React context.                                                                              |
-| Test identifiers        | Every row, trigger, and control has a `data-testid` derived from its entity or action identifier.                                                                   |
+| Group | How it applies to the web-based UI |
+| --- | --- |
+| Surfaces and navigation | The three surfaces are views in the package. The desktop layout shows them all at once, so selecting a session does not navigate away from the list. |
+| Layout model | A host passes a layout component to `CrystalLatticeApp`. The Web shell uses the default desktop layout. |
+| Connection | The connection view, the saved-connection list, and the validation-before-replacement rule are implemented in the package over the shared SDK's connection records. |
+| Message rendering | One dispatcher with a renderer per role. Content is plain text in this version; Markdown is deferred. |
+| Transcript | Native scrolling with bottom following, an in-progress row, and a request indicator. |
+| Composer | Send, Append, Resend, and Cancel. Enter submits and Shift+Enter adds a line. |
+| Theme | CSS custom properties that carry the shared theme roles, read through a React context. |
+| Nonfunctional | The theme is overridable through those custom properties. Legibility of secondary text is an open point, recorded in its requirement row. |
 
 ## Shells
 
-| Shell    | Location                                             | Layout  | State                 |
-| -------- | ---------------------------------------------------- | ------- | --------------------- |
-| Web      | `web/crystal-lattice-web`                            | Desktop | Core loop implemented |
-| Electron | `desktop/crystal-lattice-desktop-electron` (planned) | Desktop | Not started           |
-| VS Code  | `vscode/crystal-lattice-vscode` (planned)            | Narrow  | Not started           |
+| Shell | Location | Layout | State |
+| --- | --- | --- | --- |
+| Web | `web/crystal-lattice-web` | Desktop | Core loop implemented |
+| Electron | `desktop/crystal-lattice-desktop-electron` (planned) | Desktop | Not started |
+| VS Code | `vscode/crystal-lattice-vscode` (planned) | Narrow | Not started |
 
 ## Platform-specific requirements
 
@@ -54,9 +56,6 @@ This specification has three layers:
 
 - The built bundle is static and uses a relative base, so it can be served from
   any origin or path.
-- The server sends no CORS headers, so in development the dev server proxies
-  the SDK's API path prefixes to the server. The connect form then starts at
-  the page's own address.
 - Enter submits the message and Shift+Enter adds a line.
 
 ### Electron platform
@@ -71,14 +70,11 @@ This specification has three layers:
 
 ## State vocabulary
 
-| Column         | Values                                                             |
-| -------------- | ------------------------------------------------------------------ |
+| Column | Values |
+| --- | --- |
 | Implementation | `Not started`, `In progress`, `Implemented`, `Deferred`, `Removed` |
-| Verification   | `Unverified`, `Automated`, `Human verified`, `Not applicable`      |
-| Documentation  | `Pending`, `Documented`, `Not applicable`                          |
-
-A state describes the complete requirement. Partial evidence is recorded in the
-evidence column without promoting an incompletely covered requirement.
+| Verification | `Unverified`, `Automated`, `Human verified`, `Not applicable` |
+| Documentation | `Pending`, `Documented`, `Not applicable` |
 
 ## Related documentation
 

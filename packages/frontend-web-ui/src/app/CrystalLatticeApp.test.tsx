@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type {
   AgentBackend,
+  Event,
   IndexedMessage,
   KeyValueStore,
   SessionSummary,
@@ -46,6 +47,8 @@ interface StubBackendOptions {
   messages?: IndexedMessage[];
   /** Makes connection validation fail with this error. */
   listAgentsError?: Error;
+  /** Events returned by every poll. */
+  events?: Event[];
 }
 
 type BackendMethod<Name extends keyof AgentBackend> = Extract<
@@ -98,8 +101,8 @@ function createStubBackend(options: StubBackendOptions = {}): StubBackend {
       activeRequestId: null,
     })),
     listEvents: vi.fn<BackendMethod<'listEvents'>>(async () => ({
-      events: [],
-      latestEventId: null,
+      events: options.events ?? [],
+      latestEventId: options.events?.length ? 'event-1' : null,
       cursorExpired: false,
     })),
     getLatestEventId: vi.fn<BackendMethod<'getLatestEventId'>>(async () => null),
@@ -326,6 +329,70 @@ describe('CrystalLatticeApp', () => {
     expect(screen.getByTestId('connection-status').textContent).toBe('Connected');
     expect(screen.getByTestId('connection-active-manual-127.0.0.1:57889')).toBeTruthy();
     expect(JSON.parse(values.get('clc_connections_v1') ?? '[]')).toHaveLength(1);
+  });
+
+  it('appends a message without starting a request', async () => {
+    const harness = renderApp();
+
+    await connectTo('127.0.0.1', '57889');
+    fireEvent.click(await screen.findByTestId('session-row-session-1'));
+    fireEvent.change(await screen.findByTestId('composer-input'), {
+      target: { value: 'note to self' },
+    });
+
+    fireEvent.click(screen.getByTestId('composer-append'));
+
+    await waitFor(() => expect(harness.backends[0].appendMessage).toHaveBeenCalledTimes(1));
+    expect(harness.backends[0].appendMessage.mock.calls[0].slice(0, 2)).toEqual([
+      'session-1',
+      { role: 'user', content: 'note to self' },
+    ]);
+    expect(harness.backends[0].sendMessage).not.toHaveBeenCalled();
+    expect(harness.backends[0].send).not.toHaveBeenCalled();
+    expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('submits on Enter and keeps Shift+Enter for a new line', async () => {
+    const harness = renderApp();
+
+    await connectTo('127.0.0.1', '57889');
+    fireEvent.click(await screen.findByTestId('session-row-session-1'));
+    const composer = await screen.findByTestId('composer-input');
+    fireEvent.change(composer, { target: { value: 'line one' } });
+
+    fireEvent.keyDown(composer, { key: 'Enter', shiftKey: true });
+    expect(harness.backends[0].sendMessage).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(composer, { key: 'Enter' });
+    await waitFor(() => expect(harness.backends[0].sendMessage).toHaveBeenCalledTimes(1));
+  });
+
+  it('reports a failed request with its error detail', async () => {
+    renderApp({
+      createBackend: () =>
+        createStubBackend({
+          events: [
+            {
+              event_id: 'event-1',
+              type: 'error',
+              session_id: 'session-1',
+              request_id: 'request-1',
+              detail: 'Provider unavailable',
+            },
+          ],
+        }),
+    });
+
+    await connectTo('127.0.0.1', '57889');
+    fireEvent.click(await screen.findByTestId('session-row-session-1'));
+    fireEvent.change(await screen.findByTestId('composer-input'), {
+      target: { value: 'try this' },
+    });
+    fireEvent.click(screen.getByTestId('composer-send'));
+
+    // The error arrives through the event poll, which runs about once a second.
+    const error = await screen.findByTestId('request-error', {}, { timeout: 8000 });
+    expect(error.textContent).toContain('Provider unavailable');
   });
 
   it('arranges the same views through the layout the host selects', async () => {
