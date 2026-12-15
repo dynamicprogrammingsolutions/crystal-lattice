@@ -41,10 +41,14 @@ specification in the same change.
       lifecycle inside Docker (fixture under
       `application/python/tests/fixtures/service-docker/`), and the same
       test body runs natively on a Linux machine or CI runner.
-- [ ] **DOC-002 (Linux part)** User documentation has a Linux section
+- [x] **DOC-002 (Linux part)** User documentation has a Linux section
       (install, boot start and linger, logs, environment/secret handling,
       uninstall); the development documentation describes the Docker and
       native verification routes.
+      *Evidence (2026-12-14, inspection): `application/python/docs/service.md`,
+      section "Linux (systemd user units)"; `application/python/docs/development/`
+      `service-verification.md`, sections "Native" and "Linux from macOS or
+      Windows: Docker".*
 - [x] **LI-009** No regression: default `pytest application/python/tests -q`
       stays green; Docker lifecycle tests are gated by `integration`,
       `docker`, and `service`, and native Linux tests skip on other OSes.
