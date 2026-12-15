@@ -1,12 +1,27 @@
 # Hosted portal acceptance
 
+## Component and service checks
+
+Use the portal's normal production build for browser acceptance.
+
+- Use Vitest and Testing Library for the independent React screens, keyboard
+  behavior, validation, failure and retry states, stale results and logout.
+- Use ExUnit and Phoenix connection tests for callback validation, session
+  rotation, authorized reads, CSRF, object scope, redaction and reconciliation.
+  Test adapter decisions against the pinned Authentik public API.
+- Use Playwright with the compiled frontend served by the release. Check
+  browser history, direct review links, reloads, missing assets and API errors.
+  An HTML fallback must never mask an API or callback failure.
+
+## Hosted workflow
+
 **Planned check · `bridge-admin-hosted-e2e`** covers
 [BRG-028 through BRG-032](requirements.md).
 Use a disposable public HTTPS portal, real Authentik server, worker and
 PostgreSQL, a test SMTP inbox, production bridge, Python server and SDK.
-Drive the portal through a browser. Use separate browser contexts for the
-operator, invited user, applicant and unrelated user. Only deployment bootstrap
-may supply the first operator. Do not insert users or grants to simulate the
+Drive the production portal through Playwright. Use separate browser contexts
+for the operator, invited user, applicant and unrelated user. Only deployment
+bootstrap may supply the first operator. Do not insert users or grants to simulate the
 portal operation being accepted.
 
 1. **Operator boundary.** Sign in, then exercise restricted pages and writes

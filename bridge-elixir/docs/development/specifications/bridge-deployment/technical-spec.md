@@ -210,10 +210,34 @@ not imply autoscaling or independent failure domains for identity and relay.
 **Deployment target · Not implemented.** The [administration design](../../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
 adds a fifth service to the managed single-host profile. PostgreSQL,
 Authentik server, Authentik worker and the bridge retain their roles. One
-additional container serves the portal and its backend. Existing deployments
-without a portal, including external issuers, keep working independently.
+additional container runs Phoenix and serves the compiled React application.
+Existing deployments without a portal, including external issuers, keep
+working independently.
 No separate mail worker, database, community grant service or local admin
 process is required. The bridge never calls the portal to authorize traffic.
+
+### Portal image and release boundary
+
+Build a single versioned image with `bridge-admin/` as the entire build
+context. In separate build stages, use the frontend's npm lockfile to compile
+Vite assets and the backend's Mix lockfile to build the Phoenix release.
+Package the assets in the release's static directory before assembling the
+runtime image. The final image needs the release, its runtime libraries and
+trusted CA certificates. Keep Node.js, npm, Vite, Mix build tooling and source
+checkouts out of production. Prefer building for the target architecture away
+from a memory-constrained host.
+
+Publish the UI and API together. Route browser pages, the OIDC callback and
+the portal API through the same HTTPS origin. Apply public asset caching only
+to fingerprinted files. Exclude the entry document, session data and dynamic
+responses from shared caches. Configure the portal as an independent
+release with Erlang distribution disabled. Keep bridge cluster cookies, node
+discovery and relay credentials out of the portal.
+
+Check portal health separately from issuer discovery and bridge health.
+A portal-only update replaces just that service and can roll back to the
+previous image with its matching UI. Coordinate identity-flow changes and
+edge routing when an upgrade changes the login or enrollment contract.
 
 ### Addresses and bootstrap
 

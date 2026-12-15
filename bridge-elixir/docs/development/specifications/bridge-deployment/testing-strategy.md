@@ -73,3 +73,24 @@ The [portal acceptance test](../../../../../bridge-admin/docs/development/specif
 mail capture, verification, enrollment and approval. Measure the additional
 service on the selected host and prove restricted credentials, restart and
 rollback before extending capacity claims to a five-service deployment.
+
+### Five-service capacity and isolation
+
+Exercise the production image on the selected deployment paths. Verify that
+Phoenix serves the matching assets and API, then update and roll back the
+portal while the bridge continues serving requests.
+
+Compare the four-service baseline with the same host and workload after
+adding the portal. Record CPU and memory limits, architecture, swap settings,
+concurrency, request mix and sample interval. Exercise idle and warmed-up
+states, simultaneous administrator operations and a burst followed by recovery.
+Measure memory while requests wait, during response generation and after they
+finish. Record anonymous memory, container peaks, active working set, swap
+traffic, memory pressure stalls, OOM events and restarts. Measure build peaks
+separately if building on the host.
+
+Run representative bridge transfers and Authentik logins concurrently. Compare
+throughput, errors and tail latency against the baseline. Verify an existing
+connection and normal login with the portal stopped. Report both the host's
+headroom and the impact on other services. An idle sample or a synthetic
+framework benchmark alone cannot qualify the deployment.

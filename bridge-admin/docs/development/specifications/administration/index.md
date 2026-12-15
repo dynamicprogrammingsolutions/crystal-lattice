@@ -6,9 +6,14 @@ person using an email address, review verified applications and manage access
 without opening the Authentik administrator interface.
 
 - [Operator and applicant experience](product-spec.md)
-- [Portal, administrator authorization and Authentik workflows](technical-spec.md)
+- [Portal navigation, forms and feedback](frontend-behavior.md)
+- [Phoenix, administrator authorization and Authentik workflows](technical-spec.md)
 - [Requirements and evidence](requirements.md)
 - [Hosted acceptance](testing-strategy.md)
+
+The design packages a React frontend and an Elixir/Phoenix backend in
+one container. It uses the same frontend technologies as Crystal Lattice Web.
+Each project owns its own components, styling, dependencies and release cycle.
 
 ## Ownership
 

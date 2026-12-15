@@ -198,6 +198,7 @@ nav:
         - Overview: packages/bridge-admin/index.md
         - Specification: packages/bridge-admin/development/specifications/administration/index.md
         - Product: packages/bridge-admin/development/specifications/administration/product-spec.md
+        - Frontend Behavior: packages/bridge-admin/development/specifications/administration/frontend-behavior.md
         - Technical: packages/bridge-admin/development/specifications/administration/technical-spec.md
         - Requirements: packages/bridge-admin/development/specifications/administration/requirements.md
         - Testing: packages/bridge-admin/development/specifications/administration/testing-strategy.md

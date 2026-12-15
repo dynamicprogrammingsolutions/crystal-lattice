@@ -33,53 +33,62 @@ Deploy one additional web container alongside the existing identity services.
 The local-only UI proposal is superseded. The original CLI notes below remain
 available for a separate interface decision. They do not gate the portal.
 
+On December 15, 2026 the owner selected Phoenix and React. The portal and
+Crystal Lattice Web use the same frontend stack and remain independent.
+The portal owns its package manifests, lockfiles, components and styling.
+Copying and adapting individual components is acceptable. Visual parity is
+optional. Work can begin independently of the web UI branch. Verify the
+portal through its ordinary build and functional acceptance paths.
+
 The [administration specification](../../bridge-admin/docs/development/specifications/administration/index.md) owns the portal. The bridge
 package owns deployment, including the identity services' SMTP settings.
 The [account specification](../../docs/development/specifications/bridge-account-authentication/index.md) covers end-user sign-in.
 
 - [Product experience](../../bridge-admin/docs/development/specifications/administration/product-spec.md)
+- [Frontend behavior](../../bridge-admin/docs/development/specifications/administration/frontend-behavior.md)
 - [Technical design](../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
 - [Deployment and SMTP](../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#hosted-portal-and-authentik-email)
 - [Requirements and status](../../bridge-admin/docs/development/specifications/administration/requirements.md)
 - [Hosted acceptance](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md)
 
-## Decisions to review before implementation
+## Open decisions by stage
 
-- Choose the public portal address and deployment targets. Proposed layout
-  serves `/` on a dedicated HTTPS origin and keeps `AuthentikUrl`, OIDC,
-  bridge and Apple/Google callback addresses stable. Keep the existing
-  Authentik admin site for superuser recovery and diagnosis.
-- Confirm configurable seven-day unused invitations, whether decline sends
+- **Steps 1–2.** Validate the restricted service identity, first human operator
+  bootstrap and approval email trigger on pinned Authentik. Require denial
+  of out-of-scope actions at the issuer and in the portal. Keep the bootstrap
+  credential separate. Agree how existing outstanding invitations migrate.
+- **Steps 3–4.** Confirm the proposed seven-day invitation default, whether decline sends
   mail, and when a declined applicant can reapply. Decide whether direct
   account creation, password recovery, account-wide deactivation and a
   self-registration toggle belong on the first operator surface. Explicit
   approval and decline of pending registrations are already in scope.
-- Validate the proposed restricted service identity, first human operator
-  bootstrap and approval email trigger on pinned Authentik. Require denial
-  of out-of-scope actions at the issuer and in the portal. Keep the bootstrap
-  credential separate. Agree how existing outstanding invitations migrate.
-- Collect the approved sender, SMTP relay settings, private credentials and
+- **Steps 5–6.** Choose the public portal address and deployment targets. The proposed layout
+  serves `/` on a dedicated HTTPS origin and keeps `AuthentikUrl`, OIDC,
+  bridge and Apple/Google callback addresses stable. Keep the existing
+  Authentik admin site for superuser recovery and diagnosis.
+- **Step 6.** Collect the approved sender, SMTP relay settings, private credentials and
   reviewer mailbox through operator configuration. Decide how to expose
   failures and reissue mail without retaining a second user directory.
-- Decide whether to retain a CLI for automation later. The previous CLI scope
+- **Future direction.** Decide whether to retain a CLI for automation. The original CLI scope
   and AWS-specific discovery details are preserved below.
 
-## Suggested delivery order
+## Stack selection and sizing evidence
 
-1. Prove restricted operator permissions, invitation consumption, verified
-   enrollment, targeted approval mail and isolated real SMTP capture against
-   the pinned Authentik release. Start with the hosted topology in Compose.
-2. Connect portal sign-in, Invite and the welcome page end to end. Add open
-   registration, pending review and user access actions. Preserve normal app
-   login and public identity URLs. No CLI-first milestone is needed.
-3. Exercise the approved hosted deployment path, migration, capacity and
-   rollback. Run the planned `bridge-admin-hosted-e2e` through browser,
-   Authentik, inbox, real server and SDK. Verify receipt with an approved
-   mailbox separately. Update user and operator guides with verified behavior.
+Phoenix supports the existing Elixir service development model and potential
+future management features. React supports interactive review and directory
+views. The compiled browser application and Phoenix API ship in one container.
+FastAPI was also considered. The selection weighed future operations and
+concurrency alongside the cost of another runtime on the host.
 
-This sequence informs the future execution plan. The owner has requested the
-specification only. No external actions or invitation emails are authorized
-by this handoff.
+Local Linux ARM64 comparisons used two CPUs and three runs per framework.
+With 50 synthetic user records held for 1.6 seconds per request, median
+additional anonymous resident memory at 100 concurrent requests was 1.66 MiB
+for Phoenix and 2.62 MiB for FastAPI. At 500 it was 8.85 and 13.37 MiB
+respectively. Immediately after the 500-request batch, increases over the
+pre-batch reading were 26.17 and 13.85 MiB. A separate minimal-service test
+showed a larger idle footprint for Phoenix. These observations exclude real
+OIDC, upstream calls and swap pressure. They cannot establish production
+capacity. Measure the five-service deployment during load and recovery.
 
 ## Supporting facts and existing evidence
 
@@ -247,6 +256,122 @@ bridge-admin invites list
 bridge-admin invites revoke INVITATION_ID
 ```
 
-Keep command parsing separate from reusable administration operations. If the
+A future CLI can consume the Elixir administration operations independently
+of Phoenix controllers. Keep command parsing separate from those operations. If the
 CLI proceeds, verify actual AWS lookup, the restricted API and resulting
 bridge access in addition to the hosted browser acceptance.
+
+## Execution plan
+Status: Draft
+
+Deliver the hosted administration portal alongside the managed Authentik
+installation. Phoenix serves a Vite-built React frontend and same-origin JSON
+operations. The backend owns administrator sessions and authority checks.
+Authentik owns users, enrollment, group membership and mail. The portal
+requires one additional container. Build for the target host off-host where
+practical. Preserve the existing public issuer, provider callbacks, bridge
+protocol, signing material and account identities.
+
+### Implementation order
+
+1. **Prove the Authentik workflows.** Use disposable Compose with the pinned
+   server, worker, PostgreSQL, bridge and a test SMTP inbox. Exercise a
+   restricted operator, a regular user and an unrelated identity. Establish
+   the minimum permissions for invitation, review and group operations.
+   Prove an explicit continue step before invite consumption, mailbox binding,
+   interrupted enrollment recovery and the exact recipient of approval mail.
+   Check competing decisions and replay through real flows. Resolve any
+   permission or transaction limitation before depending on it in the portal.
+2. **Build the portal in parallel with step 1.** Set up the Phoenix application,
+   typed Authentik adapter and React/TypeScript frontend under `bridge-admin/`.
+   Use Vite, Tailwind, shadcn/ui with Base UI and Lucide. Establish operator
+   sign-in, session expiry, logout and CSRF protection. Package the compiled
+   assets with the Elixir release and run it behind a disposable HTTPS origin.
+   Complete the authorization integration using the verified step 1 boundaries.
+3. **Deliver invitations end to end.** Start with one email field, expiry,
+   send, copy, resend and revoke. Connect the actual invitation and verification
+   mail to standalone enrollment, the branded welcome page and the configured
+   bridge address. Run Playwright through the normal hosted UI and inbox.
+   Verify the enrolled account can register a server and reach it via the SDK.
+   This is the first usable review build. Offer a human preview here.
+4. **Complete registration and access management.** Add open registration,
+   pending confirmation, reviewer email, an authenticated review link,
+   approval or decline, and applicant notification according to the agreed
+   policy. Add Users with distinct account and bridge-access states. Exercise
+   approval races, failed mail, retry, unrelated membership preservation and
+   revocation through the token expiry boundary. Keep closed registration and
+   ordinary application callbacks working throughout.
+5. **Qualify deployment.** Exercise the selected infrastructure paths in
+   isolation. Proposed order is single-host EC2 via CloudFormation followed by
+   a prepared remote Compose host. Test fresh installation, portal updates,
+   previous invitations, identity continuity, backup restore, rollback and
+   cleanup. Measure memory during bursts and after responses, swap activity,
+   pressure, bridge throughput and Authentik latency. Run the complete
+   `bridge-admin-hosted-e2e` using the served release and real test inbox.
+6. **Roll out and close.** Before a live change, agree the hostname, operator,
+   authorized sender, SMTP secret location, recipient, migration and rollback.
+   Obtain applicable deployment and email approvals. Verify HTTPS, real mail
+   receipt and onboarding on the approved host. Record owner acceptance,
+   sanitized evidence, guide updates and completion status in this task and
+   its parent. Keep unverified cases open.
+
+### Implementation decisions and open questions
+
+The stack, independent frontend ownership, hosted delivery and Authentik mail
+are settled. The earlier product questions still need decisions before their
+respective steps. Recommended first scope is seven-day configurable invitations,
+invitation-only by default, opt-in request review, bridge access controls and
+Authentik-managed account recovery. Keep full account administration in
+Authentik. Confirm decline notification and reapplication policy before step 4.
+A dedicated portal origin preserves existing callbacks. Agree on session
+persistence across portal restarts and the precise Authentik permissions after
+the step 1 evidence. Escalate an unavailable restricted operation before
+changing the security model.
+
+The local CLI, billing, quotas and monitoring remain separate. Provider setup
+can progress independently. Exercise configured social providers when available
+and retain separate evidence for real provider acceptance. A disposable SMTP
+inbox suffices for development. Live operations require their own authorization.
+
+### Documentation
+
+Update the portal and deployment specifications when decisions are verified.
+Write the operator guide for initial setup, privileges, SMTP, updates, backup
+and recovery. Document administrator and applicant workflows alongside the
+existing Authentik manual. Preserve the distinction between ordinary portal
+operations and privileged identity recovery. Publish supported behavior and
+keep requirement evidence with each owner.
+
+### Task checklist
+
+- [ ] **Approval · before implementation** — Approve the draft for implementation, starting with steps 1 and 2.
+- [ ] **1** — Establish the restricted Authentik flows, permissions and mail recipient behavior.
+- [ ] **2** — Build the portal release and integrate operator login and sessions.
+- [ ] **3** — Complete the invitation-to-connection browser and SDK check.
+- [ ] **Optional human preview · 3** — Try the invitation and welcome flow on the disposable deployment.
+- [ ] **4** — Complete registration, review, user access and recovery checks.
+- [ ] **5** — Qualify deployment, capacity, migration, restore, rollback and cleanup.
+- [ ] **Approval · 6** — Confirm the live deployment actions and designated mail recipients.
+- [ ] **6** — Deploy to the approved host and verify receipt and onboarding.
+- [ ] **Human acceptance · 6** — Review the hosted administration and applicant journeys.
+- [ ] **6** — Finalize guides, requirement evidence, parent status and completion notes.
+
+### Requirement verification
+
+Use [hosted acceptance](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#hosted-workflow)
+with separate browser contexts and real Authentik, SMTP capture, production
+bridge client and SDK. The following observations decide each outcome.
+
+| Requirement | Evidence |
+|---|---|
+| BRG-028 | A restricted operator signs in through the public origin and performs permitted actions. A regular user and a revoked operator cannot read or change protected records. |
+| BRG-029 | The recipient receives the actual invitation, verifies their address, reaches the welcome page and opens their registered server. Exercise copy, resend, withdrawal, expiry, replay and interruption. |
+| BRG-030 | The pending page and review inbox identify a saved request. Prove denial before approval and after decline, success after approval, safe competing reviews and enforcement when registration is closed. |
+| BRG-031 | The Users view and real login agree on active and disabled access. Verify expiry of previous access and preservation of unrelated memberships and the account itself. |
+| BRG-032 | Capture Authentik invitations, verification, reviewer alerts and approval messages. Observe recipient and URL correctness, failure recovery and receipt at a designated real mailbox before claiming live delivery. |
+
+### Additional implementation verification
+
+Run ExUnit, Vitest and Testing Library checks for the service and browser
+boundaries. Verify the release, rollout and resource behavior through the
+[deployment checks](../../bridge-elixir/docs/development/specifications/bridge-deployment/testing-strategy.md#five-service-capacity-and-isolation).

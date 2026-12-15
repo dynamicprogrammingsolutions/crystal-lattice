@@ -1,40 +1,90 @@
 # Hosted administration technical design
 
-**Proposed design · Not implemented.** The [product workflows](product-spec.md)
-use one additional web container in the Authentik Compose deployment. The
-portal serves HTML and handles authenticated form submissions in the same
-process. Authentik owns identities, enrollment, group membership, mail and its
-existing PostgreSQL persistence. The portal has no separate user database, SMTP client,
-relay endpoint or dependency on a running Crystal Lattice server.
+**Selected architecture · Not implemented.** One Phoenix release serves the
+compiled React application and a same-origin JSON API. Authentik owns user
+identities, enrollment, group membership, mail delivery and its PostgreSQL
+persistence. The portal runs independently of the Crystal Lattice agent
+server and the Crystal Lattice Web application.
 
 ```text
-Browser ── HTTPS ── TLS edge ── portal /             (administrators)
-                          ├── portal /welcome       (public instructions)
-                          └── portal /request-received  (public instructions)
-Browser ── HTTPS ── Authentik ── login, enrollment, verification, redirects
-Portal  ── HTTPS ── Authentik API ── invitations, review, group membership
-Authentik worker ── authenticated SMTP ── mail provider
-Bridge ── OIDC discovery and signing keys ── Authentik
+Browser
+  ├─ portal HTTPS origin → Phoenix → static React assets
+  │                               → session and OIDC callback
+  │                               → scoped JSON operations → Authentik API
+  └─ identity HTTPS origin → Authentik → login and enrollment flows
+                                       → worker → SMTP relay
+
+Bridge → issuer discovery and signing keys → Authentik
 ```
 
-These are proposed route names. The public pages contain deployment-specific
-instructions only. Their URLs carry no identity or access proof. Visiting a
-page cannot enroll, approve or authenticate anyone. The portal can fail or
-restart independently of existing bridge connections and normal login.
-See [deployment and mail configuration](../../../../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#hosted-portal-and-authentik-email).
+The portal stays outside the relay's request path. It can stop or restart
+without interrupting bridge connections or normal account login. See the
+[product workflows](product-spec.md), [browser behavior](frontend-behavior.md)
+and [deployment and mail configuration](../../../../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#hosted-portal-and-authentik-email).
+
+## Project boundary
+
+```text
+bridge-admin/
+├── backend/       Phoenix application, mix.exs, mix.lock and ExUnit tests
+├── frontend/      React application, package.json, package-lock.json and tests
+├── Dockerfile     build assets and an Elixir release, package one image
+└── docs/          specifications and portal documentation
+```
+
+The frontend uses React, TypeScript, Vite, Tailwind CSS, shadcn/ui components
+based on Base UI, and Lucide icons. Its own npm project owns its versions,
+configuration, styles and assets. The backend has its own Mix project and
+release. The complete portal build context is `bridge-admin/`.
+
+The portal and Crystal Lattice Web share technology choices only. Each owns
+its dependency graph, components, styles, assets and release schedule. The
+portal builds from its own files and external packages. A developer may copy
+and adapt a component or styling, retaining applicable notices. The receiving
+project maintains that copy. Each project can change its appearance on its
+own schedule. Matching styles are optional.
+
+### Why this stack
+
+Phoenix provides a familiar service runtime alongside the existing Elixir
+services and leaves room for concurrent management operations. A prebuilt
+React application supports more interactive views later while keeping a
+single production process. The trade-offs are a separate browser build, a
+JSON boundary and local maintenance of any copied UI. A smaller idle memory
+figure alone does not determine capacity. Verify the complete deployment
+under concurrent traffic and after it subsides.
 
 ## Request handling
 
-A small server-rendered Python application is one implementation option. One
-image can serve forms, static completion pages, the OIDC callback and a typed
-Authentik client. The following responsibilities do not depend on a framework.
-
 | Component | Responsibility |
 |---|---|
-| Web handlers | Render scoped lists and forms. Accept only named actions, verify the session and CSRF token, and redisplay the authoritative result after POST. |
-| Administration operations | Resolve the configured deployment, operator and target identity. Enforce permitted transitions and reconcile ambiguous results. |
-| Authentik adapter | Use the configured API origin, map stable IDs, page through scoped results, and redact upstream errors. Never expose a general API proxy. |
+| React frontend | Render the operator and public pages, validate input for usability, and reconcile views with server results. |
+| Phoenix endpoint | Serve versioned assets and page entry points. Own the OIDC exchange, server session, CSRF checks and authenticated JSON routes. |
+| Elixir administration operations | Resolve deployment, operator and target identity. Enforce permitted transitions and reconcile ambiguous results independently of controllers. |
+| Authentik adapter | Use the configured HTTPS origin, map stable IDs, page through scoped results and redact upstream errors. Never expose a general API proxy. |
 | Managed identity flows | Collect credentials, verify addresses, apply enrollment policy and send email. Preserve each application's own return path. |
+
+Use a normal browser navigation for sign-in. Phoenix handles the callback and
+redirects to a validated local destination. The React app fetches only the
+session summary, CSRF material and authorized data it needs. Keep provider
+tokens, API credentials and PKCE verifiers on the server. An opaque session
+cookie accompanies same-origin requests. Validate write authorization and
+CSRF protection in Phoenix even when the frontend hides an action.
+
+The proposed URL layout reserves `/` for the portal, `/welcome` and
+`/request-received` for public completion pages, and `/api/` for the portal's
+own JSON operations. Keep login, callback, API and asset routes distinct from
+browser navigation so a page fallback cannot swallow an API error or OAuth
+callback. Serve only public deployment instructions at the completion URLs.
+Loading them cannot authenticate, enroll or grant access. Keep personalized
+responses and invitation disclosures out of shared caches.
+
+The browser requests a list or a named operation on an opaque portal
+reference. Phoenix resolves that reference within the current operator's
+scope. After each mutation return the authoritative result or re-read before
+showing the new state. Preserve the difference between an access decision,
+a mail request and confirmed delivery. Treat the Authentik paths below as
+server-side integration details.
 
 Read users, groups and flow identifiers through `/api/v3/core/users/`,
 `/api/v3/core/groups/` and `/api/v3/flows/instances/`. List outstanding invites
@@ -202,3 +252,17 @@ Upstream references cover [verification](https://docs.goauthentik.io/add-secure-
 [invitation enrollment](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/invitation/),
 [notification rules](https://docs.goauthentik.io/sys-mgmt/events/notifications/)
 and [custom messages](https://docs.goauthentik.io/sys-mgmt/events/notification_rule_expression_policies/).
+
+## Future management features
+
+The administration service runs independently of the relay's Erlang cluster.
+A future monitoring page could consume a restricted management API and use
+Phoenix Channels for live updates to authorized browsers. Bridge nodes would
+collect usage and enforce limits. Distributed accounting would own durable
+aggregation, deduplication and quota decisions. The portal could show those
+results and submit policy changes. Traffic must continue independently of
+portal availability.
+
+Monitoring, usage limits and real-time updates remain future directions.
+A future CLI could reuse Elixir administration operations while keeping its
+own authentication and input handling separate from the browser controllers.
