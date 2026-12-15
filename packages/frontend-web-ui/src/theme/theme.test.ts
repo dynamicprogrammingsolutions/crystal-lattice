@@ -64,6 +64,65 @@ it('every theme role has a reference value', () => {
   }
 });
 
+/** A CSS color as RGB: `#rrggbb`, or `rgba(r, g, b, a)` composited over an opaque background. */
+function rgb(color: string, background: string): [number, number, number] {
+  if (color.startsWith('#')) {
+    return [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)) as [number, number, number];
+  }
+  const parts = color
+    .slice(color.indexOf('(') + 1, color.indexOf(')'))
+    .split(',')
+    .map(Number);
+  const base = rgb(background, '#000000');
+  return parts
+    .slice(0, 3)
+    .map((channel, index) => channel * parts[3] + base[index] * (1 - parts[3])) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+/** WCAG contrast ratio of a foreground color over a background color. */
+function contrast(foreground: string, background: string): number {
+  const luminance = (channels: [number, number, number]) => {
+    const [r, g, b] = channels.map((channel) => {
+      const value = channel / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const a = luminance(rgb(foreground, background));
+  const b = luminance(rgb(background, '#000000'));
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+it('keeps text legible in the default theme', () => {
+  // WCAG AA asks 4.5:1 for normal text.
+  expect(contrast(referenceLightTheme.text, referenceLightTheme.background)).toBeGreaterThanOrEqual(
+    4.5,
+  );
+  for (const background of [referenceLightTheme.background, referenceLightTheme.surface]) {
+    expect(
+      contrast(referenceLightTheme.textSecondary, background),
+      background,
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(referenceLightTheme.textMuted, background), background).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  }
+});
+
+it('gives tool and system bubbles an outline that can be seen', () => {
+  // WCAG asks 3:1 for a boundary that identifies a block of content.
+  for (const background of [referenceLightTheme.background, referenceLightTheme.surface]) {
+    expect(
+      contrast(referenceLightTheme.bubbleSystemBorder, background),
+      background,
+    ).toBeGreaterThanOrEqual(3);
+  }
+});
+
 // The shared React Native theme is the source of the role names and default
 // values. It cannot be imported here without React Native, so its source is
 // read as text and compared.

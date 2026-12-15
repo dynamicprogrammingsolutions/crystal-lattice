@@ -7,17 +7,17 @@
  */
 :root {
   /* Color roles */
-  --cl-background: #f2f2f7;
+  --cl-background: #f7f7fa;
   --cl-background-alt: #ffffff;
   --cl-surface: #ffffff;
-  --cl-surface-alt: #f2f2f7;
+  --cl-surface-alt: #f7f7fa;
   --cl-primary: #007aff;
   --cl-primary-muted: rgba(0, 122, 255, 0.1);
   --cl-border: #e5e5ea;
   --cl-divider: #e5e5ea;
   --cl-text: #000000;
-  --cl-text-secondary: #8e8e93;
-  --cl-text-muted: #8e8e93;
+  --cl-text-secondary: #636366;
+  --cl-text-muted: #636366;
   --cl-text-on-primary: #ffffff;
   --cl-danger: #ff3b30;
   --cl-danger-muted: rgba(255, 59, 48, 0.12);
@@ -31,8 +31,8 @@
   --cl-message: #0a84ff;
   --cl-bubble-user-bg: rgba(0, 122, 255, 0.12);
   --cl-bubble-user-text: #000000;
-  --cl-bubble-system-border: #e5e5ea;
-  --cl-bubble-tool-bg: rgba(142, 142, 147, 0.08);
+  --cl-bubble-system-border: #8e8e93;
+  --cl-bubble-tool-bg: #f7f7fa;
   --cl-modal-backdrop: rgba(0, 0, 0, 0.3);
   --cl-inline-code-bg: rgba(142, 142, 147, 0.16);
   --cl-code-block-bg: #1c1c1e;
@@ -42,6 +42,9 @@
   --cl-nav-icon-inactive: #8e8e93;
 
   /* Typography: font size and line height per step, in CSS pixels */
+  /* The padding inside any box: a session row, a message bubble, a nested block. */
+  --cl-box-padding: 8px;
+
   --cl-font-size-tiny: 11px;
   --cl-line-height-tiny: 15px;
   --cl-font-size-small: 12px;
