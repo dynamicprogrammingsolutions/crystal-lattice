@@ -146,6 +146,24 @@ All message text is monospace. An expanded block is height-limited to 14rem and
 scrolls inside. Markdown is not rendered in this version; content is plain text
 with preserved line breaks.
 
+## Agent choice and message range
+
+- **Agent choice.** "New session" creates the session with the server's only
+  agent. When the server offers more than one, it opens `AgentPickerDialog`,
+  which lists the agents of the shared SDK's agents controller, with their
+  titles when the server provides them, and the session is created with the
+  chosen identifier. The SDK caches agents by key, so the key names the
+  connection: another server is never offered this server's agents.
+- **Message range.** The "Message limit" action in the conversation header
+  opens `MessageRangeDialog`, the "Message range" dialog of the reference
+  applications, with Start (`-50` by default) and End (empty by default).
+  Apply loads the range through `setHistoryRangeFromRangeText` and
+  `loadMessagesFromRangeText`. The default range goes through
+  `setHistoryRange` and `loadMessages`, so it stays the shared
+  `DEFAULT_HISTORY_RANGE`. The range text is kept per session for as long as
+  the UI runs and is not persisted. The dialog validates both fields, because
+  the SDK's range parser treats text that is not a number as an empty field.
+
 ## Transcript scrolling
 
 The transcript is a native scroll container with the newest content at the
@@ -303,6 +321,8 @@ elements.
 | Message | `message-<index>`, with `message-<index>-content` for assistant content |
 | Collapsed block | `message-<index>-tool` or `message-<index>-reasoning`, each with `-toggle`, `-content`, and `-hint` |
 | In-progress reply | `streaming-message` |
+| Agent choice | `agent-picker`, `agent-option-<agent id>`, `agent-picker-cancel` |
+| Message range | `conversation-message-limit`, `message-range-dialog`, `range-start`, `range-end`, `range-apply`, `range-cancel`, `range-error` |
 | Composer | `composer`, `composer-input`, `composer-send`, `composer-append`, `composer-resend`, `composer-cancel` |
 
 ## Known limitations and follow-ups
@@ -311,8 +331,6 @@ elements.
   server it calls needs either the development proxy, server CORS support, or
   to be served by the server itself. Only the first exists in this version.
 - **Plain text.** Markdown is not rendered.
-- **No agent choice.** A new session uses the server's default agent. The
-  reference applications let the user choose the agent first.
 - **Session list currency.** The list reloads on connect, on manual refresh,
   after creating a session, and when a request settles; it does not update live.
 - **Hard cancel only.** The composer's Cancel calls `cancelActiveRequest()`.

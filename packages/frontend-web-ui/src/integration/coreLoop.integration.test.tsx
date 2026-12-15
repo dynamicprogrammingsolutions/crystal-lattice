@@ -172,6 +172,15 @@ describe('core loop against a real server', () => {
     expect(document.querySelector('[data-testid="request-active"]')).toBeNull();
     expect(document.querySelector('[data-testid="request-error"]')).toBeNull();
     expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('');
+
+    // Message limit: load only the newest message, as the reference applications do.
+    fireEvent.click(screen.getByTestId('conversation-message-limit'));
+    fireEvent.change(await screen.findByTestId('range-start'), {
+      target: { value: '-1' },
+    });
+    fireEvent.click(screen.getByTestId('range-apply'));
+
+    await waitFor(() => expect(messageRoles()).toEqual(['assistant']), { timeout: 15000 });
   });
 
   it('renders a tool result collapsed until the user opens it', async () => {

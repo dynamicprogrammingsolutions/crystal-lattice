@@ -59,7 +59,7 @@ specification. These are the parts every UI shows.
 | FUI-018 | While a reply is being produced, the text and reasoning received so far are shown. |
 | FUI-019 | The transcript shows that a request is active before any of its content has arrived. |
 | FUI-020 | A failed request is reported to the user with its error detail. |
-| FUI-021 | The transcript opens on the most recent messages. The default window is the last fifty messages; history ranges are specified by the chat transcript navigation specification. |
+| FUI-021 | The transcript opens on the most recent messages. The default window is the last fifty messages, and the user can set the start and the end of the loaded range. History ranges are specified by the chat transcript navigation specification. |
 
 ## Composer
 

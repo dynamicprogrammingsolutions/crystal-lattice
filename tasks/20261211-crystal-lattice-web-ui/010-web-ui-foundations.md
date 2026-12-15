@@ -37,6 +37,11 @@ specification from what the reference implementations do.
 - [x] New behavior is covered by component tests and by at least one
   real-backend integration test that renders the production UI over the
   public HTTP API with the production transport and backend.
+- [x] The user can choose the agent for a new session when the server offers
+  more than one, as the reference applications do.
+- [x] The user can set the start and the end of the loaded message range,
+  the "Message limit" of the reference applications, and the range is kept
+  per session while the UI runs.
 - [ ] The new package and shell have README and agent guidance sufficient to
   install, run, test, and build them, and their documentation is registered
   in the documentation site.
@@ -263,6 +268,22 @@ application packages). The harness starts the backend with the worktree's
 `.venv` when present. Using another checkout's environment would run that
 checkout's sources instead of this branch's.
 
+**Agent choice and message range (added on 2026-12-13, after the
+specification review).** Both follow the reference applications. The mobile
+application asks which agent a new session uses when the server offers more
+than one, then creates the session with `createSession({ agentId })`. Both
+reference applications have a "Message limit" action that opens a "Message
+range" dialog with Start and End fields, defaulting to `-50` and empty,
+applied through the SDK's `setHistoryRangeFromRangeText` and
+`loadMessagesFromRangeText`. This UI has no actions menu yet, so "New
+session" opens the picker from the sessions view and a "Message limit"
+action sits in the conversation header. Two limits of this version: the
+picker lists agent identifiers, because display titles need application
+configuration that is not loaded yet, and the range is kept per session only
+for as long as the UI runs, where the reference applications also persist
+it. The SDK's range parser treats non-numeric text as empty, so the dialog
+validates its fields itself.
+
 ### Steps
 
 - [x] 1. Set up the worktree environment: install the npm workspaces and
@@ -286,10 +307,18 @@ checkout's sources instead of this branch's.
   record the test setup in the technical specification.
 - [x] 10. Write the portable specification and the web UI specification, and
   link the portable one from the development index.
-- [ ] 11. Write the package README and agent guidance, add the root README
+- [x] 11. Agent choice for a new session, following the reference
+  applications: when the server offers more than one agent, "New session"
+  opens a picker; with one agent the session is created directly. Add
+  component tests.
+- [x] 12. Message limit, following the reference applications: an action in
+  the conversation header opens a "Message range" dialog with Start and End
+  fields; Apply loads that range through the SDK, and the range is kept per
+  session while the UI runs. Add component and real-backend tests.
+- [ ] 13. Write the package README and agent guidance, add the root README
   and agent-guide pointers and root scripts, and register the new pages in
   the documentation site sources.
-- [ ] 12. Run the verification lane (typecheck, lint, format, tests,
+- [ ] 14. Run the verification lane (typecheck, lint, format, tests,
   production build, documentation site build) and record the evidence.
 
 **Human checkpoints**
@@ -299,7 +328,7 @@ checkout's sources instead of this branch's.
 | 1. Plan approval | Before step 1 | Approve this plan and decide the remaining item in the decisions section. Approval also authorizes creating the two new specifications. | Waits |
 | 2. First look | After step 8 | Use the running Web shell in a real browser against your local server, complete the core loop, and judge the desktop layout and the default styling | Waits |
 | 3. Specification review | After step 10 | Review the portable specification, the web UI specification, and its technical specification | Waits |
-| 4. Completion acceptance | After step 12 | Confirm the manual checks and review the README and agent guidance; request commits if you want them | Ends |
+| 4. Completion acceptance | After step 14 | In a real browser, try the agent picker and the message range; confirm the manual checks; review the README and agent guidance; request commits if you want them | Ends |
 | On demand | Any step | Answer a question I raise: a change to shared SDK code, a change outside the planned locations, or a finding that contradicts an approved decision | Waits |
 
 Every step not listed in the table runs without a checkpoint. Commits are made
@@ -391,6 +420,8 @@ Markdown; the package and shell names; and the specification locations.
 | Portable specification without completion state | Your review at checkpoint 3: the portable requirements contain no state columns or progress notes and match the reference implementations; link from `docs/development/index.md` resolves |
 | Web UI specification with completion state and a separated platform layer | Your review at checkpoint 3: the portable requirements this UI applies are referenced from `WUI-###` rows that carry implementation, verification, and documentation states; platform specifics are clearly separated sections |
 | Technical specification written at the platform boundary | Your review at checkpoint 3: it describes the package responsibilities, shell composition, `PlatformAdapters` contract, styling and build approach, layout model, and test setup as implemented |
+| Agent choice for a new session | Component tests: the picker opens with more than one agent and the session is created with the chosen one; with one agent the session is created directly; your check in a real browser at checkpoint 4 |
+| Message limit | Component test: Apply requests the chosen start and end, and the range is kept per session; real-backend test: after limiting to the last message, only that message is in the transcript; your check in a real browser at checkpoint 4 |
 | Component and real-backend coverage | Component test run and the integration test run exit successfully |
 | README, agent guidance, and documentation site registration | Your review at checkpoint 4; documented commands run as written; the documentation site build succeeds and lists the new pages |
 
@@ -528,6 +559,27 @@ checkpoint is passed.
   for normal text. `WUI-029` is in progress until that is decided.
 - **Awaiting the human.** Confirmation of the revised specifications, and the
   visual and interactive checks marked `Unverified`.
+- **Scope added on 2026-12-13.** After the specification review the human
+  asked for two additions before checkpoint 4, for a basic but functional
+  first version: agent choice for a new session (`WUI-005`), and a message
+  range the user sets (`WUI-021`, expanded). They are steps 11 and 12; the
+  documentation and verification steps moved to 13 and 14.
+- **Agent choice and message range (steps 11 and 12).** Both are implemented
+  with the shared SDK's own calls: `createSession({ agentId })`, the agents
+  controller, `setHistoryRangeFromRangeText`, and `loadMessagesFromRangeText`.
+  A dialog primitive from the component library was added for them.
+  - Finding and fix: the SDK caches agents by key. With a constant key, a
+    second server would have been offered the first server's agents. The key
+    now names the connection, and a test covers switching between two
+    servers that offer different agents.
+  - With one agent the session is created with that agent, which is closer
+    to the reference than creating it without one. The picker shows the
+    titles the server provides, and falls back to identifiers.
+  - Six component tests and one real-backend step were added. The real
+    server confirms that limiting to the newest message leaves only that
+    message in the transcript.
+  - Two limits remain, as planned: the range is kept only while the UI runs,
+    and is not persisted.
 - **Checkpoint 2 (passed 2026-12-13).** The user ran the dev server at
   `http://127.0.0.1:5173/`, proxied to their own server on port 57889. To
   start it again: `CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:57889 npm run

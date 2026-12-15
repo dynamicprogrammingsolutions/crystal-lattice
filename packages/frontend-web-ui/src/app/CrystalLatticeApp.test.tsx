@@ -194,7 +194,7 @@ describe('CrystalLatticeApp', () => {
 
     await connectTo('127.0.0.1', '57889');
 
-    expect(harness.backends[0].listAgents).toHaveBeenCalledTimes(1);
+    expect(harness.backends[0].listAgents).toHaveBeenCalled();
     expect(screen.getByTestId('connection-active-manual-127.0.0.1:57889').textContent).toBe(
       '127.0.0.1:57889',
     );
@@ -349,7 +349,9 @@ describe('CrystalLatticeApp', () => {
     ]);
     expect(harness.backends[0].sendMessage).not.toHaveBeenCalled();
     expect(harness.backends[0].send).not.toHaveBeenCalled();
-    expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('');
+    await waitFor(() =>
+      expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe(''),
+    );
   });
 
   it('submits on Enter and keeps Shift+Enter for a new line', async () => {
@@ -393,6 +395,150 @@ describe('CrystalLatticeApp', () => {
     // The error arrives through the event poll, which runs about once a second.
     const error = await screen.findByTestId('request-error', {}, { timeout: 8000 });
     expect(error.textContent).toContain('Provider unavailable');
+  });
+
+  it('creates the session directly when the server offers one agent', async () => {
+    const harness = renderApp();
+
+    // Its own address: the shared SDK caches agents per connection.
+    await connectTo('127.0.0.1', '58004');
+    await screen.findByTestId('session-row-session-1');
+    // Once to validate the connection, once to load the server's agents.
+    await waitFor(() => expect(harness.backends[0].listAgents).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByTestId('sessions-new'));
+
+    expect(await screen.findByTestId('conversation-view')).toBeTruthy();
+    // The session is created with the one agent the server offers.
+    expect(harness.backends[0].createSession).toHaveBeenCalledWith({ agentId: 'default' });
+    expect(screen.queryByTestId('agent-picker')).toBeNull();
+  });
+
+  it('lets the user choose the agent when the server offers more than one', async () => {
+    const harness = renderApp({
+      createBackend: () => createStubBackend({ agents: ['default', 'writer'] }),
+    });
+
+    // Its own address: the shared SDK caches agents per connection.
+    await connectTo('127.0.0.1', '58001');
+    await screen.findByTestId('session-row-session-1');
+    await waitFor(() => expect(harness.backends[0].listAgents).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByTestId('sessions-new'));
+
+    // Nothing is created until the user chooses.
+    expect(await screen.findByTestId('agent-picker')).toBeTruthy();
+    expect(harness.backends[0].createSession).not.toHaveBeenCalled();
+    expect(screen.getByTestId('agent-option-default').textContent).toBe('default');
+    expect(screen.getByTestId('agent-option-writer').textContent).toBe('writer');
+
+    fireEvent.click(screen.getByTestId('agent-option-writer'));
+
+    expect(await screen.findByTestId('conversation-view')).toBeTruthy();
+    expect(harness.backends[0].createSession).toHaveBeenCalledWith({ agentId: 'writer' });
+    expect(screen.queryByTestId('agent-picker')).toBeNull();
+  });
+
+  it('creates nothing when the agent picker is cancelled', async () => {
+    const backend = createStubBackend({ agents: ['default', 'writer'] });
+    renderApp({ createBackend: () => backend });
+
+    // Its own address: the shared SDK caches agents per connection.
+    await connectTo('127.0.0.1', '58002');
+    await screen.findByTestId('session-row-session-1');
+    await waitFor(() => expect(backend.listAgents).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByTestId('sessions-new'));
+    await screen.findByTestId('agent-picker');
+
+    fireEvent.click(screen.getByTestId('agent-picker-cancel'));
+
+    await waitFor(() => expect(screen.queryByTestId('agent-picker')).toBeNull());
+    expect(backend.createSession).not.toHaveBeenCalled();
+    expect(screen.getByTestId('conversation-placeholder')).toBeTruthy();
+  });
+
+  it('offers the agents of the new connection, not those of the previous one', async () => {
+    renderApp({
+      createBackend: (baseUrl) =>
+        baseUrl.includes(':58003')
+          ? createStubBackend({ agents: ['default', 'writer'] })
+          : createStubBackend(),
+    });
+
+    await connectTo('127.0.0.1', '58005');
+    await screen.findByTestId('session-row-session-1');
+
+    await connectTo('127.0.0.1', '58003');
+    await waitFor(() =>
+      expect(screen.getByTestId('connection-active-manual-127.0.0.1:58003')).toBeTruthy(),
+    );
+    await screen.findByTestId('session-row-session-1');
+    fireEvent.click(screen.getByTestId('sessions-new'));
+
+    expect(await screen.findByTestId('agent-picker')).toBeTruthy();
+    expect(screen.getByTestId('agent-option-writer')).toBeTruthy();
+  });
+
+  it('applies a message range and keeps it for that session', async () => {
+    const harness = renderApp();
+
+    await connectTo('127.0.0.1', '57889');
+    fireEvent.click(await screen.findByTestId('session-row-session-1'));
+    await screen.findByTestId('message-1');
+
+    fireEvent.click(screen.getByTestId('conversation-message-limit'));
+    const dialog = await screen.findByTestId('message-range-dialog');
+    expect((within(dialog).getByTestId('range-start') as HTMLInputElement).value).toBe('-50');
+
+    fireEvent.change(within(dialog).getByTestId('range-start'), { target: { value: '-10' } });
+    fireEvent.change(within(dialog).getByTestId('range-end'), { target: { value: '5' } });
+    fireEvent.click(within(dialog).getByTestId('range-apply'));
+
+    // Applied: that range is loaded, and the dialog is gone.
+    await waitFor(() =>
+      expect(harness.backends[0].listMessages).toHaveBeenLastCalledWith('session-1', {
+        start: -10,
+        end: 5,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByTestId('message-range-dialog')).toBeNull());
+
+    // Kept: after another session is opened, this one reloads with the same range.
+    fireEvent.click(screen.getByTestId('sessions-new'));
+    await screen.findByTestId('composer-input');
+    await waitFor(() =>
+      expect(harness.backends[0].listMessages).toHaveBeenLastCalledWith('session-new', {
+        start: -50,
+      }),
+    );
+    fireEvent.click(screen.getByTestId('session-row-session-1'));
+
+    await waitFor(() =>
+      expect(harness.backends[0].listMessages).toHaveBeenLastCalledWith('session-1', {
+        start: -10,
+        end: 5,
+      }),
+    );
+  });
+
+  it('rejects a message range that is not a number and changes nothing', async () => {
+    const harness = renderApp();
+
+    await connectTo('127.0.0.1', '57889');
+    fireEvent.click(await screen.findByTestId('session-row-session-1'));
+    await screen.findByTestId('message-1');
+    const loadsBefore = harness.backends[0].listMessages.mock.calls.length;
+
+    fireEvent.click(screen.getByTestId('conversation-message-limit'));
+    const dialog = await screen.findByTestId('message-range-dialog');
+    fireEvent.change(within(dialog).getByTestId('range-start'), { target: { value: 'abc' } });
+    fireEvent.click(within(dialog).getByTestId('range-apply'));
+
+    expect((await within(dialog).findByTestId('range-error')).textContent).toContain(
+      'whole number',
+    );
+    expect(harness.backends[0].listMessages).toHaveBeenCalledTimes(loadsBefore);
+    expect(screen.getByTestId('message-range-dialog')).toBeTruthy();
   });
 
   it('arranges the same views through the layout the host selects', async () => {

@@ -3,13 +3,21 @@ import {
   DEFAULT_HISTORY_RANGE,
   generateIdempotencyKey,
   type AgentBackend,
+  type ChatController,
 } from '@crystal-lattice/frontend-sdk';
 import { useChatController } from '@crystal-lattice/frontend-sdk-react';
+import { SlidersHorizontal } from 'lucide-react';
 
 import { Button } from '../../ui/button';
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { Composer, type ComposerSubmitKind } from '../composer/Composer';
 import { MessageList } from '../messages/MessageList';
+import {
+  DEFAULT_MESSAGE_RANGE,
+  isDefaultMessageRange,
+  MessageRangeDialog,
+  type MessageRangeText,
+} from './MessageRangeDialog';
 
 export interface ConversationViewProps {
   backend: AgentBackend;
@@ -17,6 +25,10 @@ export interface ConversationViewProps {
   title: string;
   /** Called when a request in this session finishes, is cancelled, or fails. */
   onRequestSettled?: () => void;
+  /** Which messages the transcript loads. The default is the last fifty. */
+  range?: MessageRangeText;
+  /** Called when the user applies a range in the Message range dialog. */
+  onRangeChange?: (range: MessageRangeText) => void;
 }
 
 function describeError(error: unknown): string {
@@ -40,15 +52,17 @@ interface SubmissionState {
 /**
  * One session: its transcript and composer.
  *
- * Messages are loaded once per session over the shared default range (the
- * last fifty), then the view follows the session's event stream, exactly as
- * the reference applications do.
+ * Messages are loaded for the session's range, the last fifty by default and
+ * again whenever the user applies another range. Then the view follows the
+ * session's event stream, as the reference applications do.
  */
 export function ConversationView({
   backend,
   sessionId,
   title,
   onRequestSettled,
+  range = DEFAULT_MESSAGE_RANGE,
+  onRangeChange,
 }: ConversationViewProps) {
   const { controller, state } = useChatController({ backend, sessionId, eventsEnabled: true });
 
@@ -60,6 +74,8 @@ export function ConversationView({
     busy: false,
     error: null,
   });
+  // The dialog is re-created each time it opens, so it starts from the current range.
+  const [rangeDialogId, setRangeDialogId] = useState(0);
   const agentId =
     agentLabel && agentLabel.backend === backend && agentLabel.sessionId === sessionId
       ? agentLabel.agentId
@@ -72,9 +88,10 @@ export function ConversationView({
       return;
     }
     let cancelled = false;
-    controller.setHistoryRange(DEFAULT_HISTORY_RANGE);
-    controller
-      .loadMessages()
+    const loading = isDefaultMessageRange(range)
+      ? loadDefaultRange(controller)
+      : applyRangeText(controller, range);
+    loading
       .then(() => {
         if (cancelled) {
           return;
@@ -89,7 +106,7 @@ export function ConversationView({
     return () => {
       cancelled = true;
     };
-  }, [controller]);
+  }, [controller, range]);
 
   useEffect(() => {
     let cancelled = false;
@@ -192,6 +209,16 @@ export function ConversationView({
             {sessionId}
           </p>
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Message limit"
+          data-testid="conversation-message-limit"
+          onClick={() => setRangeDialogId((id) => id + 1)}
+        >
+          <SlidersHorizontal />
+        </Button>
       </header>
 
       <MessageList
@@ -228,8 +255,34 @@ export function ConversationView({
           onCancelRequest={handleCancelRequest}
         />
       </div>
+
+      <MessageRangeDialog
+        key={rangeDialogId}
+        open={rangeDialogId > 0}
+        range={range}
+        onCancel={() => setRangeDialogId(0)}
+        onApply={(next) => {
+          setRangeDialogId(0);
+          onRangeChange?.(next);
+        }}
+      />
     </section>
   );
+}
+
+/** Loads the shared default range: the last fifty messages. */
+function loadDefaultRange(controller: ChatController): Promise<void> {
+  controller.setHistoryRange(DEFAULT_HISTORY_RANGE);
+  return controller.loadMessages();
+}
+
+/** Sets a range typed by the user and loads it. */
+function applyRangeText(controller: ChatController, range: MessageRangeText): Promise<void> {
+  controller.setHistoryRangeFromRangeText({ startText: range.startText, endText: range.endText });
+  return controller.loadMessagesFromRangeText({
+    startText: range.startText,
+    endText: range.endText,
+  });
 }
 
 /** What the conversation area shows when no session is selected. */

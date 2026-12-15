@@ -18,7 +18,7 @@ the documentation site build turns them into repository links.
 | WUI-002 | Applies FUI-002. A row shows the session's presentation title, or its id, and its preview. | Implemented | Automated | Documented | [connects, lists sessions, and shows a session transcript][app] |
 | WUI-003 | Applies FUI-003. Selecting a row opens the conversation, and the open session's row is marked current. | Implemented | Automated | Documented | [connects, lists sessions, and shows a session transcript][app] |
 | WUI-004 | Applies FUI-004. A new session becomes the open conversation. | Implemented | Automated | Documented | [creates a session through the backend and selects it][app] |
-| WUI-005 | Applies FUI-005. The user chooses the agent for a new session. | Not started | Unverified | Documented | A new session uses the server's default agent |
+| WUI-005 | Applies FUI-005. With one agent the session is created with it; with more, "New session" opens a picker and the session is created with the chosen agent. | Implemented | Automated | Documented | [creates the session directly when the server offers one agent][app]; [lets the user choose the agent when the server offers more than one][app]; [creates nothing when the agent picker is cancelled][app]; [offers the agents of the new connection, not those of the previous one][app] |
 
 ## Layout model
 
@@ -54,7 +54,7 @@ the documentation site build turns them into repository links.
 | WUI-018 | Applies FUI-018. The reply received so far is shown while it is produced. | Implemented | Automated | Documented | [connects, lists the session it creates, and streams a reply into the transcript][integration]; [shows the reasoning of an in-progress reply as a collapsed block][bubble]; [marks the in-progress assistant row][bubble]. No credential-free provider emits reasoning |
 | WUI-019 | Applies FUI-019. A request is shown as active before any of its content has arrived. | Implemented | Automated | Documented | [sends with an idempotency key, then cancels the active request][app] |
 | WUI-020 | Applies FUI-020. A failed request is reported with its error detail. | Implemented | Automated | Documented | [reports a failed request with its error detail][app] |
-| WUI-021 | Applies FUI-021. The transcript opens on the last fifty messages. | Implemented | Automated | Documented | [connects, lists sessions, and shows a session transcript][app]: messages are requested with the range `{ start: -50 }` |
+| WUI-021 | Applies FUI-021. The transcript opens on the last fifty messages. A "Message limit" action opens a "Message range" dialog with Start and End; the range is kept per session while the UI runs. | Implemented | Automated | Documented | [connects, lists sessions, and shows a session transcript][app]: the default range `{ start: -50 }`; [applies a message range and keeps it for that session][app]; [rejects a message range that is not a number and changes nothing][app]; [connects, lists the session it creates, and streams a reply into the transcript][integration]: limiting to the newest message |
 
 ## Composer
 
