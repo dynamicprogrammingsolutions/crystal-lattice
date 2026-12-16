@@ -100,6 +100,17 @@ include_docs = true
 publish_development = true
 
 [[package]]
+id = "crystal-lattice-desktop-electron"
+title = "Crystal Lattice Desktop (Electron)"
+group = "Applications"
+summary = "Use the Crystal Lattice desktop application for macOS, built on the shared web-based UI."
+source = "desktop/crystal-lattice-desktop-electron"
+destination = "packages/crystal-lattice-desktop-electron"
+include_readme = true
+include_docs = false
+publish_development = false
+
+[[package]]
 id = "tool-host-node"
 title = "Node Tool Host"
 group = "Services and integrations"

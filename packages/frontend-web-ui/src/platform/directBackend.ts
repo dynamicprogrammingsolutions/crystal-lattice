@@ -3,7 +3,7 @@ import { FetchTransport, RestAgentBackend, type AgentBackend } from '@crystal-la
 /**
  * The default direct backend: the shared SDK's HTTP transport and REST
  * backend. It works wherever `fetch` can reach the server, which is a browser
- * page and an Electron renderer.
+ * page that the server's own origin serves.
  */
 export function createFetchDirectBackend(baseUrl: string): AgentBackend {
   return new RestAgentBackend({ transport: new FetchTransport({ baseUrl }) });

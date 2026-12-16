@@ -41,9 +41,14 @@ A shell mounts one component and supplies three things:
 
 The application package never reads `window`, `navigator`, or another host
 global at its module top level. The only place browser APIs are used is the
-web implementation under `src/platform/`. A shell that cannot reach servers
-with `fetch`, such as the VS Code webview, supplies its own
-`createDirectBackend`; everything else in the package stays unchanged.
+web implementation under `src/platform/`. A shell whose page cannot reach
+servers with `fetch`, such as the Electron renderer and the VS Code webview,
+supplies its own `createDirectBackend`; everything else in the package stays
+unchanged.
+
+The Electron shell mounts the same component with
+`createElectronPlatformAdapters()` and the default layout. Its entry differs
+from the Web shell's by the adapters alone. See [Electron shell](#electron-shell).
 
 ## Platform adapter contract
 
@@ -71,6 +76,89 @@ The web implementation (`createWebPlatformAdapters`) provides:
 - **Direct backend.** `FetchTransport` and `RestAgentBackend` with their
   defaults. The SDK's transports call the global `fetch` through a function, so
   they run in a browser as well as in Node and React Native.
+
+The Electron implementation (`createElectronPlatformAdapters`) provides:
+
+- **Storage.** The web storage adapter, under the application's own origin.
+- **Link opening.** Through the bridge. The application process opens web
+  links only; the adapter throws when it refuses the link.
+- **Direct backend.** `RestAgentBackend` over the shared SDK's
+  `MessageTransport`. The application process performs the requests.
+
+## Electron shell
+
+`desktop/crystal-lattice-desktop-electron` is the Crystal Lattice desktop
+application for macOS. It has two processes. The renderer holds the shared UI
+and the SDK's backend logic. The application process holds the window, the
+menu, and everything that touches the system.
+
+**Requests.** The renderer is served from `app://crystal-lattice`, an origin
+of its own, and makes no request of its own. A request travels over the
+bridge to the application process, which performs it with the shared
+`FetchTransport`:
+
+```text
+renderer                                               application process
+RestAgentBackend ─► MessageTransport ─► bridge ─► MessageRequestHandler ─► FetchTransport ─► server
+                    (shared SDK)       preload      reads and checks each
+                                                     message
+```
+
+`MessageTransport` is the shared SDK's transport for this shape. A request
+message carries an id, the server to call, and the request's fields,
+including the timeout resolved by the shared rules; the reply carries the
+same id and either the response or the error. A request that aborts or times
+out sends a cancel message. Request ids come from one counter, so several
+transports can share one channel.
+
+**Security boundary.** The renderer is not trusted.
+
+- The window keeps Electron's defaults, written out in `electron/main.ts`
+  because the security of the renderer rests on them: context isolation on,
+  no Node integration, sandbox on, no `webview` tag.
+- The content security policy arrives as a response header of the page. The
+  page loads its own files and makes no network connection (`connect-src
+  'none'`). No script is inline. Inline `style` attributes are allowed,
+  because React writes them.
+- The bridge exposes three operations and nothing else: `send`, `onReply`, and
+  `openExternalUrl`.
+- The application process checks every message before it acts. A message
+  counts only when it came from the page of the application's own window. A
+  request counts only with an `http` or `https` server address without
+  credentials, query, or fragment; a path that is absolute and on that server;
+  a method the SDK sends; headers without line breaks; and a positive
+  timeout. A refused request gets an error reply, so its sender stops
+  waiting. Anything else gets nothing.
+- The application opens no second window.
+- In development the page comes from the dev server, which needs inline
+  scripts and a socket. A development policy is applied to the dev server's
+  responses only. The packaged renderer never gets it.
+
+**Renderer loading.** `protocol.handle` serves `out/renderer` over the
+scheme `app`, registered as standard and secure.
+
+**Storage.** The web storage adapter under the application's origin. Chromium
+keeps it in the user-data directory, so saved connections outlive the
+application.
+
+**Packaging.** `electron-builder` produces one zip of a universal build, for
+Apple silicon and Intel. It is unsigned: `mac.identity` is `null`. The
+application id `com.crystallattice.desktop` is provisional until the release
+work sets it. The application keeps Electron's default icon.
+
+**Build facts.**
+
+- `electron` is pinned to an exact version. `electron-builder` downloads the
+  binaries of that release and refuses a range.
+- Electron's binary is downloaded the first time the package is used, not
+  when it is installed.
+- The shared SDK ships as TypeScript sources, so the build bundles it into
+  the application process instead of loading it from `node_modules`.
+- The package is CommonJS. A preload script must be a single CommonJS file
+  to run in a sandboxed renderer.
+- Electron 45 declares Node 22.12, and the package declares the same. It was
+  built, tested, and packaged on Node 20.19.5, where npm reports the
+  difference as a warning.
 
 ## Connection handling
 
@@ -185,7 +273,7 @@ transcript has a 16px inset. Bubbles reach 8px into it, so a bubble's edge is
 8px from the list edge and its text is level with plain assistant text on
 both sides: the sides of the text are aligned, not the sides of the elements.
 
-Measured in a real browser on 2026-12-13: session row, user bubble, and tool
+Measured in a real browser on 2026-12-15: session row, user bubble, and tool
 bubble. A system bubble uses the same classes as a tool bubble and was not in
 the measured session.
 
@@ -281,6 +369,10 @@ Dark mode is not implemented: no dark values are mapped.
 | Tailwind CSS | 4.3 |  |
 | React and React DOM | 19.2 | The version already resolved at the repository root |
 | Vitest | 4.1 | The current major, 5, requires Node 22 |
+| Electron | 45.7 | Pinned exactly, as `electron-builder` requires. Declares Node 22.12 |
+| electron-vite | 6 | Builds the application process, the preload script, and the renderer |
+| electron-builder | 26 | Packages the universal macOS build |
+| playwright-core | 1.66 | Launches the real application in the end-to-end tests |
 | jsdom | 26 | The current major, 31, requires Node 22 |
 | ESLint | 10 | With typescript-eslint 8 and eslint-plugin-react-hooks 7 |
 | Prettier | 3 |  |
@@ -298,8 +390,14 @@ From the repository root:
 | `npm run web:tsc` | Type-check of the Web shell, which includes the package sources and the shared SDK sources it imports |
 | `npm run web:lint` | ESLint, warnings fail |
 | `npm run web:build` | Production build |
+| `npm run electron:tsc` | Type-check of the Electron shell, which includes the shared SDK sources it imports |
+| `npm run electron:lint` | ESLint, warnings fail |
+| `npm run electron:build` | Build of the application process, the preload script, and the renderer |
+| `npm run electron:test` | Unit tests of the request handler and the platform adapters |
+| `npm run electron:test:e2e` | The real application against a real server started by the shared harness; builds first, and downloads Electron on first use |
+| `npm run electron:package` | The unsigned packaged macOS build |
 | `npm run ui:lint` also rejects `@/` alias imports | Package sources use relative imports; each shell resolves the alias against its own sources, so it breaks there |
-| `npm run ui:format`, `npm run web:format` | Prettier check (run `format:write` in a package to fix) |
+| `npm run ui:format`, `npm run web:format`, `npm run electron:format` | Prettier check (run `format:write` in a package to fix) |
 
 `noUnusedLocals` and `noUnusedParameters` are deliberately off in both
 `tsconfig.json` files: the type-check includes shared SDK sources, which do not
@@ -327,9 +425,31 @@ follow those flags. Unused variables are an ESLint concern instead.
   transports (`packages/frontend-sdk/src/transport/globalFetch.test.ts`). The
   real-browser run showed that a stored, detached `fetch` reference fails in a
   browser; the test reproduces that rule.
+- The shared SDK's `MessageTransport` is unit-tested over a recorded channel
+  and against a real `FetchTransport` on the other side
+  (`packages/frontend-sdk/src/transport/messageTransport.test.ts`).
+- **Electron unit tests** (`desktop/crystal-lattice-desktop-electron`,
+  `vitest.config.ts`) cover the request handler: a performed request, a
+  refused message, a cancel, the carried timeout, and the platform adapters
+  over a fake bridge.
+- **Electron end-to-end tests** (`vitest.e2e.config.ts`) launch the real
+  application with Playwright and a server started by the shared harness.
+  They read back the window's security settings, check that the renderer has
+  no Node and exactly the three bridge operations, read the engine's own
+  statement that the renderer's request was stopped by the policy, complete
+  the core loop with a streamed reply, relaunch and find the saved
+  connection and the session, and connect to a server on the machine's
+  local-network address. They run against the build output, and against the
+  packaged application when `CRYSTAL_LATTICE_E2E_PACKAGED` is set.
+- The window settings are read with a reader that Electron keeps out of its
+  typings. The test fails with a clear message if the reader is gone.
 - **Not covered by an automated test:** Append, a failed request's error
   display, scroll following, the keyboard shortcuts, the dev-server proxy, and
   serving the build from a subpath. Their requirement rows say so.
+- **Not covered by an automated test in the Electron shell:** opening a web
+  link in the system browser, and the application menu. Both need a person.
+  The UI shows no link in this version, so a link cannot be clicked; the
+  bridge operation can be called from the developer-tools console.
 
 ## Test identifiers
 
@@ -356,6 +476,13 @@ elements.
 - **Direct connections from another origin.** A page that is not served by the
   server it calls needs either the development proxy, server CORS support, or
   to be served by the server itself. Only the first exists in this version.
+- **Unsigned desktop build.** The Electron application is packaged without a
+  signature, a disk image, or automatic updates, and it has no release
+  identity yet. Signing, notarization, and publication are the release work's.
+- **One window, default icon.** The Electron application opens one window,
+  keeps Electron's icon, and has no tray integration.
+- **No link to open yet.** The UI shows no web link in this version, so
+  opening one in the system browser (`WUI-202`) stays open until it does.
 - **Plain text.** Markdown is not rendered.
 - **Session list currency.** The list reloads on connect, on manual refresh,
   after creating a session, and when a request settles; it does not update live.

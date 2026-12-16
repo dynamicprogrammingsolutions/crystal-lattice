@@ -155,6 +155,7 @@ def test_production_registry_contains_approved_package_metadata() -> None:
         "react-native-mac-text-view",
         "crystal-lattice-control-mobile",
         "crystal-lattice-control-desktop",
+        "crystal-lattice-desktop-electron",
         "tool-host-node",
         "bridge-elixir",
         "cloud-orchestrator",

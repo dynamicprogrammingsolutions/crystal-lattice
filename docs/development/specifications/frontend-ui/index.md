@@ -149,11 +149,12 @@ state. They decide what a shell must provide.
 
 | Capability | Browser page | Electron | VS Code webview |
 | --- | --- | --- | --- |
-| Durable key-value storage | IndexedDB or localStorage | As a browser page, or through the main process | Extension host state; webview state is not reliably persisted |
-| Request to a server | `fetch`, subject to the mixed-content and cross-origin rules of the page's origin | From the renderer, or proxied from the main process | Through the extension host |
+| Durable key-value storage | IndexedDB or localStorage | As a browser page, in the application's own directory; or through the main process | Extension host state; webview state is not reliably persisted |
+| Request to a server | `fetch`, subject to the mixed-content and cross-origin rules of the page's origin | From the main process. A page on the application's own origin cannot read the response of a server that sends no CORS header, on loopback and on the local network alike | Through the extension host |
 | Open an external URL | A new tab | The system browser | The editor's external-link API |
 | Receive a login redirect | A registered redirect URI per application origin | A registered custom scheme | A URI handler; the URI depends on the publisher identity |
 | Loopback receiver for session browser authentication | Not available | The main process | The extension host |
+| Keep page content from the network and the system | The page's own origin and its content security policy | The renderer's content security policy, a narrow bridge, and a second check in the main process | The webview's content security policy and its message channel |
 
 ## Ownership
 

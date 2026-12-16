@@ -1,8 +1,9 @@
 # Web UI specification
 
-Status: The walking skeleton is implemented on the Web shell, with agent
-choice for new sessions and a user-set message range. Markdown, the narrow
-layout, and the Electron and VS Code shells are not implemented.
+Status: The walking skeleton is implemented on the Web shell and on the
+Electron shell, with agent choice for new sessions and a user-set message
+range. Markdown, the narrow layout, and the VS Code shell are not
+implemented.
 
 This specification records how the portable frontend UI requirements apply to
 the web-based UI: the shared package `@crystal-lattice/frontend-web-ui` and the
@@ -34,7 +35,7 @@ This specification has three layers:
 | Group | How it applies to the web-based UI |
 | --- | --- |
 | Surfaces and navigation | The three surfaces are views in the package. The desktop layout shows them all at once, so selecting a session does not navigate away from the list. "New session" asks for the agent when the server offers more than one. |
-| Layout model | A host passes a layout component to `CrystalLatticeApp`. The Web shell uses the default desktop layout. |
+| Layout model | A host passes a layout component to `CrystalLatticeApp`. The Web and Electron shells use the default desktop layout. |
 | Connection | The connection view, the saved-connection list, and the validation-before-replacement rule are implemented in the package over the shared SDK's connection records. |
 | Message rendering | One dispatcher with a renderer per role. Content is plain text in this version; Markdown is deferred. |
 | Transcript | Native scrolling with bottom following, an in-progress row, and a request indicator. |
@@ -47,7 +48,7 @@ This specification has three layers:
 | Shell | Location | Layout | State |
 | --- | --- | --- | --- |
 | Web | `web/crystal-lattice-web` | Desktop | Core loop implemented |
-| Electron | `desktop/crystal-lattice-desktop-electron` (planned) | Desktop | Not started |
+| Electron | `desktop/crystal-lattice-desktop-electron` | Desktop | Core loop implemented; an unsigned macOS build |
 | VS Code | `vscode/crystal-lattice-vscode` (planned) | Narrow | Not started |
 
 ## Platform-specific requirements
@@ -60,8 +61,11 @@ This specification has three layers:
 
 ### Electron platform
 
-- The Electron shell mounts the shared UI unchanged with the desktop layout and
-  supplies the host's storage, link opening, and direct backend.
+- The Electron application mounts the shared UI unchanged with the desktop
+  layout, and supplies the host's storage, link opening, and direct backend.
+- Page content reaches the network and the system only through what the
+  application provides for it. The renderer makes no request of its own.
+- Saved connections outlive the application.
 
 ### VS Code platform
 

@@ -69,10 +69,11 @@ See `mobile/crystal-lattice-control-rn/AGENTS.md` for React Native–specific gu
 - Reuses shared workspace packages from `packages/`.
 - See `desktop/crystal-lattice-control-desktop-rn/README.md` for setup and workflow details.
 
-**Web-based UI (`packages/frontend-web-ui`, `web/crystal-lattice-web`)**
+**Web-based UI (`packages/frontend-web-ui`, `web/crystal-lattice-web`, `desktop/crystal-lattice-desktop-electron`)**
 - `packages/frontend-web-ui`: the shared web-based UI. It holds the views (connection, sessions, conversation), the layouts a host selects, theme tokens that mirror the React Native `Theme` roles, and a platform adapter boundary. It is built on the shared frontend SDK and its React bindings.
 - `web/crystal-lattice-web`: the Web shell, a Vite application that mounts the shared UI unchanged.
-- See `packages/frontend-web-ui/AGENTS.md` and `web/crystal-lattice-web/AGENTS.md` for package guidelines, and `packages/frontend-web-ui/README.md` for setup.
+- `desktop/crystal-lattice-desktop-electron`: the Electron shell, the Crystal Lattice desktop application for macOS. Its renderer makes no request of its own; the application process performs them.
+- See `packages/frontend-web-ui/AGENTS.md`, `web/crystal-lattice-web/AGENTS.md`, and `desktop/crystal-lattice-desktop-electron/AGENTS.md` for package guidelines, and `packages/frontend-web-ui/README.md` for setup.
 
 **Shared packages – `packages/`**
 - Shared workspace packages used by mobile, desktop, and tool runtimes.
@@ -248,6 +249,8 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
   - Web-based UI, from the repository root:
     - `npm run ui:test`
     - `npm run ui:test:integration` (starts a real server; needs the repository Python environment)
+    - `npm run electron:test`
+    - `npm run electron:test:e2e` (launches the real desktop application and a real server; needs the repository Python environment, and downloads Electron on first use)
   - `packages/frontend-sdk` excludes `src/integration/**` from its default Vitest run; use explicit `integration:*` scripts for backend, hosted-provider, bridge, cloud, or AWS e2e coverage.
   - Frontend SDK integration commands are documented in `packages/frontend-sdk/src/integration/__tests__/README.md`; run hosted API, Docker, cloud, and AWS-backed suites selectively rather than all at once.
   - `packages/react-native-mac-text-view` and `packages/tool-host-node` currently do not define package-local automated test scripts.
@@ -260,7 +263,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 - `ruff check core/python/agent_core core/python/tests core/python/examples core/python/plugins`
 - `black core/python/agent_core core/python/tests core/python/examples core/python/plugins`
 - `pyright`
-- Web-based UI, from the repository root: `npm run ui:tsc`, `npm run ui:lint`, `npm run web:tsc`, `npm run web:lint`; Prettier check with `npm run ui:format` and `npm run web:format`
+- Web-based UI, from the repository root: `npm run ui:tsc`, `npm run ui:lint`, `npm run web:tsc`, `npm run web:lint`, `npm run electron:tsc`, `npm run electron:lint`; Prettier check with `npm run ui:format`, `npm run web:format`, and `npm run electron:format`
 
 ---
 
@@ -294,14 +297,16 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 
 **Terminal & HTTP app (`agent_terminal_app`)**
 - HTTP API behavior: `server.py`.
-**Web-based UI (`packages/frontend-web-ui`, `web/crystal-lattice-web`)**
+- Terminal behavior and business logic: `terminal_app.py` (history ops, agent switching, plugin toggling, overrides).
+- CLI UX and commands: `terminal.py` (keep UI-only; delegate logic to `TerminalApplication`).
+- Event printing: `event_rendering.py`.
+
+**Web-based UI (`packages/frontend-web-ui`, `web/crystal-lattice-web`, `desktop/crystal-lattice-desktop-electron`)**
 - Views, layouts, theme, and the platform adapter boundary: `packages/frontend-web-ui/src/app`, `src/theme`, `src/platform`.
 - Web shell only (entry point, development proxy, build base): `web/crystal-lattice-web`.
 - Tests: `packages/frontend-web-ui/src/**/*.test.tsx` and `packages/frontend-web-ui/src/integration`.
 - Specifications: `docs/development/specifications/frontend-ui/` (portable) and `packages/frontend-web-ui/docs/development/specifications/frontend-ui/` (this UI, with completion state).
-- Terminal behavior and business logic: `terminal_app.py` (history ops, agent switching, plugin toggling, overrides).
-- CLI UX and commands: `terminal.py` (keep UI-only; delegate logic to `TerminalApplication`).
-- Event printing: `event_rendering.py`.
+- Electron shell only (application process, bridge, request handler, packaging): `desktop/crystal-lattice-desktop-electron`; its end-to-end tests are in `desktop/crystal-lattice-desktop-electron/test/e2e`.
 - Tests: `application/python/tests`.
 
 ---

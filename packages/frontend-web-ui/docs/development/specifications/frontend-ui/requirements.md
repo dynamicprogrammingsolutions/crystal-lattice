@@ -91,7 +91,11 @@ the documentation site build turns them into repository links.
 
 | ID | Requirement | Implementation | Verification | Documentation | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| WUI-201 | The Electron shell mounts the shared UI unchanged with the desktop layout. | Not started | Unverified | Documented | Planned with the Electron shell |
+| WUI-201 | The Electron application mounts the shared UI unchanged with the desktop layout. | Implemented | Automated | Documented | [completes the core loop, keeps the saved connection, and keeps its renderer away from the network](../../../../../../desktop/crystal-lattice-desktop-electron/test/e2e/desktop.e2e.test.ts) |
+| WUI-202 | A web link opens in the system browser. | In progress | Unverified | Documented | The application opens web links only; that check is covered by [refuses what is not a request it will perform, and sends nothing](../../../../../../desktop/crystal-lattice-desktop-electron/electron/transport.test.ts). Nothing in this version shows a link, because content is plain text, so there is nothing to click yet. By decision, this row stays open until the UI shows a link, and is checked with real links at that stage. Until then the operation can be exercised from the developer-tools console of the application |
+| WUI-203 | A saved connection is still there after the application is quit and opened again. | Implemented | Automated | Documented | [completes the core loop, keeps the saved connection, and keeps its renderer away from the network](../../../../../../desktop/crystal-lattice-desktop-electron/test/e2e/desktop.e2e.test.ts) |
+| WUI-204 | The application connects to a server on the local network over plain HTTP. | Implemented | Automated | Documented | [connects to a server on the local network over plain HTTP](../../../../../../desktop/crystal-lattice-desktop-electron/test/e2e/desktop.e2e.test.ts); it runs where the machine has a local-network address and is skipped where it has none |
+| WUI-205 | Page content reaches the network and the system only through what the application provides for it. | Implemented | Automated | Documented | [completes the core loop, keeps the saved connection, and keeps its renderer away from the network](../../../../../../desktop/crystal-lattice-desktop-electron/test/e2e/desktop.e2e.test.ts) |
 
 ## VS Code platform
 

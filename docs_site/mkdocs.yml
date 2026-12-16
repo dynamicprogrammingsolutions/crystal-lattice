@@ -180,6 +180,7 @@ nav:
       - Crystal Lattice Control Desktop:
         - Crystal Lattice Control Desktop: packages/crystal-lattice-control-desktop/index.md
         - Development: packages/crystal-lattice-control-desktop/development/index.md
+      - Crystal Lattice Desktop (Electron): packages/crystal-lattice-desktop-electron/index.md
     - Services and integrations:
       - Node Tool Host: packages/tool-host-node/index.md
       - Bridge Service:
