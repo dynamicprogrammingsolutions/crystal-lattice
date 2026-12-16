@@ -45,6 +45,21 @@ remain available for development diagnostics and never provide automatic fallbac
 See [Bridge transports](docs/bridge-transports.md) for pairing, mode routing,
 binary behavior, persistence, lifecycle, and rollback.
 
+## Message transport
+
+`MessageTransport` serves a frontend that cannot reach the network itself,
+such as the renderer of a desktop shell. The backend logic stays on that side;
+only the request crosses a channel to the side that performs it.
+
+The host supplies two functions: `send` carries a message to the performing
+side, and `onReply` delivers replies back. A request message carries an id, the
+server to call, and the request's fields, including the timeout resolved by the
+shared rules; the reply carries the same id and either the response or the
+error. A request that aborts or times out sends a cancel message, so the
+performing side can stop it.
+
+The Electron desktop shell uses it: `desktop/crystal-lattice-desktop-electron`.
+
 ## Session request status
 
 The optional backend and saved-connection status query contracts are described

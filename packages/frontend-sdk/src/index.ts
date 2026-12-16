@@ -119,6 +119,14 @@ export type {
 } from "./storage/sessionScopedMessagesCache";
 
 export { FetchTransport } from "./transport/fetchTransport";
+export { MessageTransport } from "./transport/messageTransport";
+export type {
+  MessageTransportChannel,
+  MessageTransportRequestMessage,
+  MessageTransportCancelMessage,
+  MessageTransportOutgoingMessage,
+  MessageTransportReplyMessage,
+} from "./transport/messageTransport";
 export { BridgeTransport } from "./transport/bridgeTransport";
 export {
   bridgeAuthenticationProfileId,
