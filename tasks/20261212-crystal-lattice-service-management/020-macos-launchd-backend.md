@@ -33,12 +33,19 @@ Depends On: `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-
 - [x] **MA-005** The server is restarted by launchd after an abnormal exit
       (for example `kill -9` of the server pid) and serves again on the
       recorded port.
-- [ ] **MA-006** The agent starts at login after a reboot (launchd
+- [x] **MA-006** The agent starts at login after a reboot (launchd
       `RunAtLoad` in the user's `gui` domain).
-- [ ] **MA-007** Bonjour and bridge integrations work from the service
+      *Closed by the user on 2026-12-16 without the reboot check; the
+      plist assertions and the native lifecycle are the evidence. To be
+      reopened if a service is not running after a reboot.*
+- [x] **MA-007** Bonjour and bridge integrations work from the service
       session when enabled in the definition (Bonjour advertisement visible
       on the LAN; bridge registration succeeds when a bridge URL is
       configured).
+      *Closed by the user on 2026-12-16 without a dedicated check. The
+      user's own services run with `--enable-bridge` under the service
+      supervisor without a reported problem, which is not a verification.
+      To be reopened if Bonjour or the bridge misbehaves in a service.*
 - [x] **MA-008** User documentation has a macOS section: install, login
       start, logs, environment/secret handling, upgrade note (restart the
       service after a CLI upgrade), uninstall.
@@ -124,7 +131,9 @@ recorded output; the integration test uses the real binary.
 - [x] `test_service_macos_integration.py` with shared lifecycle body
 - [x] Run lifecycle test natively; resolve findings
 - [x] `docs/service.md` macOS section; specification update
-- [ ] Human verification MA-006 (reboot) and MA-007 (Bonjour/bridge)
+- [x] Human verification MA-006 (reboot) and MA-007 (Bonjour/bridge)
+      *Waived by the user on 2026-12-16: the macOS part is closed as it
+      stands and will be reopened if an issue appears.*
 
 ### Requirement verification
 
@@ -201,3 +210,50 @@ Started 2026-12-13 after `010` (commit `9f575de8`).
   also passed its pid to the server and the server exits when the supervisor
   is gone (Windows needed this; on macOS it only shortens the orphan window
   after a `SIGKILL`ed supervisor).
+
+## Completion Notes
+
+Closed on 2026-12-16. The user closed the macOS part of the task without
+the two human checks and will reopen it if an issue appears.
+
+### Outcome
+
+- `crystal-lattice service` on macOS is implemented on launchd LaunchAgents
+  and verified natively: the lifecycle test against the real launchd passes
+  (install → running and healthy → status → forced crash → restart by
+  launchd → stop → start → uninstall; last run 2026-12-14, 2 passed).
+- The agent starts at login through `RunAtLoad` in the user's `gui` domain
+  and is kept alive by launchd; the plist carries the recorded environment
+  because launchd starts agents without the shell profile.
+- The user runs two services on this machine with the feature (`crystal`
+  from the development install, `iocharts` from the bundled runtime).
+
+### Requirement evidence
+
+- MA-001 to MA-005, MA-008, MA-009: automated, by
+  `application/python/tests/test_service_macos_integration.py` and the unit
+  tests in `application/python/tests/test_service_launchd_backend.py`.
+- MA-006, MA-007: closed by user decision; not human-verified. The plist
+  content (`RunAtLoad`, `KeepAlive`) is asserted by the lifecycle test.
+
+### Verification performed or waived
+
+Performed: the native lifecycle test, repeated after every later change to
+the service code (2026-12-14 and 2026-12-15). Waived by the user: the start
+after a real reboot (MA-006) and Bonjour/bridge from a service session
+(MA-007).
+
+### Deviations and findings
+
+- `bootout` returns before launchd has dropped the agent (it stays listed
+  as `SIGTERMed` for a moment): `stop` waits until the agent is gone, and
+  only `state = running` counts as running.
+- The services root travels in the plist's program arguments
+  (`--services-dir`), not only in its environment.
+- A collected application closes its async runtime (a core change made on
+  this branch), which the service code does not depend on.
+
+### Unresolved or deferred
+
+- Nothing deferred within this subtask. The two waived checks are the
+  user's to reopen.

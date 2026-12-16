@@ -40,15 +40,19 @@ subtask before the affected part is implemented.
       Owned by `010`.
 - [x] **SVC-005** `service logs` shows and can follow the service log.
       Owned by `010`.
-- [ ] **SVC-006** macOS: install creates and loads a launchd LaunchAgent that
+- [x] **SVC-006** macOS: install creates and loads a launchd LaunchAgent that
       starts at login and is kept alive; start/stop/restart/status/uninstall
       work through launchd. Owned by `020`.
+      *Closed by the user on 2026-12-16; the reboot and Bonjour/bridge checks
+      were waived (see `020`, Completion Notes).*
 - [x] **SVC-007** Linux: install creates and enables a systemd user unit that
       starts at boot (linger) and restarts on failure; all verbs work through
       `systemctl --user`. Owned by `030`.
-- [ ] **SVC-008** Windows: install creates a scheduled task that runs at
+- [x] **SVC-008** Windows: install creates a scheduled task that runs at
       logon with restart-on-failure; all verbs work through Task Scheduler.
       Owned by `040`.
+      *Evidence (2026-12-16): lifecycle test in the Windows VM; a service
+      installed under the VM profile started at sign-in after a restart.*
 - [x] **SVC-009** Several project directories can run as separate services
       simultaneously; the default service name is the slug of the project
       profile name and names are unique across services. Owned by `010`,
@@ -91,9 +95,9 @@ subtask before the affected part is implemented.
 ## Subtasks
 
 - [x] `tasks/20261212-crystal-lattice-service-management/010-port-fix-and-service-core.md`
-- [ ] `tasks/20261212-crystal-lattice-service-management/020-macos-launchd-backend.md`
+- [x] `tasks/20261212-crystal-lattice-service-management/020-macos-launchd-backend.md`
 - [x] `tasks/20261212-crystal-lattice-service-management/030-linux-systemd-backend.md`
-- [ ] `tasks/20261212-crystal-lattice-service-management/040-windows-task-scheduler-backend.md`
+- [x] `tasks/20261212-crystal-lattice-service-management/040-windows-task-scheduler-backend.md`
 - [ ] (optional, not planned) `tasks/20261212-crystal-lattice-service-management/050-windows-pre-logon-service.md`
 
 `020`, `030`, and `040` are independent of each other and all depend on
@@ -223,11 +227,15 @@ subtask's plan and mirrored as **Not resolved** in the specification.
 ### Task checklist
 
 - [x] `010` port fix and service core
-- [ ] `020` macOS launchd backend
+- [x] `020` macOS launchd backend
 - [x] `030` Linux systemd backend
-- [ ] `040` Windows Task Scheduler backend
-- [ ] Specification and user documentation reviewed against the final
+- [x] `040` Windows Task Scheduler backend
+- [x] Specification and user documentation reviewed against the final
       behavior; no stale **Not resolved** items remain for shipped behavior
+      *Reviewed 2026-12-16 (inspection): the logon start and the CI and VM
+      route questions are resolved in the specification; the one open item
+      left concerns ports that are selected automatically, which is not
+      part of the service behavior.*
 
 ### Requirement verification
 
@@ -261,6 +269,19 @@ checks that no single automated test can provide:
   app bundle), created the VM ("Windows", 192.168.64.2, account
   `Zoltan L Ferenci`), and ran `tests/fixtures/service-vm/setup-windows-vm.ps1`.
 
+### State (2026-12-16)
+
+- **macOS closed by the user**, without the reboot and Bonjour/bridge checks
+  (see `020`, Completion Notes).
+- **Windows: complete.** Verified in the VM again on the current code
+  (lifecycle test, 1 passed). A service (`demo`) installed under the VM
+  user's profile started at sign-in after the user restarted the VM
+  (WI-002). The user approved the WI-003 wording (2026-12-16).
+- Two findings from running the real default setup on Windows, recorded in
+  `040`: sibling `file://` dependencies broke under paths with a space
+  (corrected in the plugin `setup.py` files), and `pywin32` is not importable
+  from a `pip install --target` plugin cache (not corrected).
+
 ### Why SVC-011 was open, and what else this branch now carries (2026-12-14)
 
 The default application run hung at about 42% in a shell with the default
@@ -277,8 +298,12 @@ additionally contains:
   `core/python/tests/test_application_async_runtime_lifetime.py`).
 - `develop` was merged (the application test isolation fix), and the server
   configuration test supplies a test key and stubs model discovery.
-- Tests that pip-install a plugin carry `integration` and the new
-  `plugin_install` marker; the application default run excludes them. The
+- Tests that resolve a plugin through the installer carry `integration`
+  and the new `plugin_install` marker; the application default run
+  excludes them. 37 existing tests in 12 files: the 32 that ran pip and
+  the 5 that went through the installer's cache and are fast only while
+  it is warm (found on 2026-12-16, when a plugin change made them
+  reinstall inside the quick run); plus the 20 first-message tests below. The
   network fence (`test/network_fence.py`) fails a quick test that reaches a
   non-loopback host; `test/model_discovery_stub.py` is the opt-in stub.
 - Plugin-install tests are integration tests and are not run in CI (user
@@ -310,3 +335,75 @@ additionally contains:
 This is test infrastructure and core runtime lifetime, not service
 management; it is called out here so that a reader of the branch is not
 surprised by it.
+
+## Completion Notes
+
+Completed on 2026-12-16. The port fix and all three service backends are
+implemented and verified. Two human checks on macOS were waived by the user;
+everything else was verified.
+
+### Outcome
+
+- **Port fix (SVC-001).** A configured port is the port the server binds to;
+  a busy one is a clear failure naming the port, its source and, when found,
+  the process holding it.
+- **Service core (SVC-002 to SVC-005, SVC-009, SVC-013, SVC-014).**
+  `crystal-lattice service install|uninstall|list|start|stop|restart|status|logs|run`
+  with `--json`; definitions under `~/.crystal/services/<name>/`; an explicit
+  project directory at install; no secret recorded; `GET /api/health`.
+- **macOS (SVC-006)** on launchd, **Linux (SVC-007)** on systemd user units
+  with lingering, **Windows (SVC-008)** on Task Scheduler at logon; each
+  restarts the server after a crash through its own mechanism.
+- **Verification from one Mac (SVC-010):** one lifecycle test body, run
+  natively on each OS and from macOS through Docker (Linux) and a UTM VM
+  over SSH (Windows).
+- **The default test run stays green (SVC-011)** and is documented (SVC-012).
+
+### Requirement evidence
+
+| Requirement | Evidence |
+|---|---|
+| SVC-001 | `test_project_profile.py`, `test_cli_port_resolution.py` |
+| SVC-002 to 005, 009, 013, 014 | `test_service_core.py`, `test_service_runner.py`, and the uninstall step of each lifecycle test |
+| SVC-006 | `test_service_macos_integration.py` (2 passed); login start waived by the user |
+| SVC-007 | `test_service_linux_docker.py` (lifecycle and boot start after a container restart) |
+| SVC-008 | `test_service_windows_integration.py` in the VM; at-logon start observed after a restart |
+| SVC-010 | the three routes above, all run from this Mac |
+| SVC-011 | application default run 813 passed, core default run 698 passed |
+| SVC-012 | `application/python/docs/service.md`, `docs/development/service-verification.md` |
+
+### Verification performed
+
+- Lifecycle tests against the real service managers: macOS natively, Linux
+  in Docker, Windows in the VM; each repeated after later changes, last on
+  2026-12-14 to 2026-12-16.
+- Boot and logon starts: Linux through a container restart (automated);
+  Windows through a VM restart and sign-in (2026-12-16).
+
+### Deviations and findings
+
+- On Windows, Task Scheduler does not restart a task whose program exits
+  non-zero and `/end` leaves child processes alive; the supervisor restarts
+  the server there and the server exits with its supervisor. WI-003 was
+  reworded with the user's approval to say what is required, not how.
+- Made on this branch beyond the task, at the user's request and recorded
+  under "Why SVC-011 was open": the application's async runtime is released
+  with its application; quick tests are fenced off the network and
+  plugin-install tests are gated; a regression in the terminal's message
+  path (`3aa1cf9df`) is fixed; `tool_partial` events no longer repeat the
+  tool output; three environment-dependent tests were made deterministic;
+  plugin `setup.py` files tolerate paths with a space.
+- The user closed the macOS part without the reboot and Bonjour/bridge
+  checks and will reopen it on an issue.
+
+### Unresolved or deferred
+
+- `pywin32` is not importable from a `pip install --target` plugin cache on
+  Windows (found in the VM; affects source setups and runtime-installed
+  plugins). Recorded in `040`, not fixed.
+- Whether automatically selected ports should avoid the OS ephemeral range
+  (specification, marked Not resolved).
+- An optional pre-logon Windows service (`050`) is not planned.
+- The audit of tests that depend on the developer's machine is a separate
+  Draft task (`tasks/20261214-developer-machine-test-isolation.md`), not
+  approved.

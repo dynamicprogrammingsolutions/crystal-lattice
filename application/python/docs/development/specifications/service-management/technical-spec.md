@@ -255,8 +255,10 @@ and requires nothing beyond what the server already applies to its routes.
 The port rules, the command group, the definition store, the `run`
 supervisor, `/api/health`, and all three backends are implemented and
 verified: macOS natively, Linux through Docker, Windows in a Windows 11 for
-ARM virtual machine. Not yet verified by a human: the start after a reboot
-or sign-in on each platform. See [requirements.md](requirements.md) for the
+ARM virtual machine. The start after a reboot or sign-in was not observed on
+macOS (closed by the user without that check) or Windows (a service is
+installed in the VM; the check needs a sign-in). Linux boot start is proven
+by a container restart. See [requirements.md](requirements.md) for the
 current state.
 
 ## Backends
@@ -363,8 +365,9 @@ current state.
   declared `HANDLE` types (`os.kill(pid, 0)` terminates the process on
   Windows, and a default-sized handle truncates on 64-bit Windows).
 
-Not resolved: the logon start itself (sign out and in, then `status`
-reports `running`); needs a person in the VM.
+Verified on 2026-12-16: after a restart of the VM and the user's sign-in,
+Task Scheduler started the task and `status` reported `running` and
+healthy, with nobody starting it.
 
 ## Files and locations (resolved)
 
@@ -404,9 +407,9 @@ One shared lifecycle body (install → start → health → forced kill → rest
 Start at login or boot on real hardware is human verification and is
 recorded in the owning task's completion notes.
 
-Not resolved: whether the Windows VM harness also runs on a CI runner in
-this task; whether a Linux VM route (Lima/Colima) is documented in addition
-to Docker.
+Decided (2026-12-15): integration tests, the VM harness among them, do not
+run in CI. Docker is the documented route from other operating systems to
+Linux; no Linux VM route is documented.
 
 ## Related specifications
 

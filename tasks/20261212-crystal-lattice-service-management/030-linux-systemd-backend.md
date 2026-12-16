@@ -149,7 +149,9 @@ otherwise it skips with a reason.
 - [x] Docker fixture `tests/fixtures/service-docker/` + `test_service_linux_docker.py`
 - [x] Run Docker route from macOS; resolve findings
 - [x] Documentation (user Linux section, verification page); specification update
-- [ ] Optional CI job / native Linux run
+- [x] Optional CI job / native Linux run
+      *(Not done, by decision of 2026-12-15: integration tests do not run in
+      CI. The Docker route runs the native test file on Linux from any OS.)*
 
 ### Requirement verification
 
@@ -249,3 +251,47 @@ Started 2026-12-14, in parallel with `040`.
 - systemd still does the crash restart itself (`Restart=on-failure`); the
   supervisor-side restart (`--restart-on-failure`) is used by the Windows
   backend only.
+
+## Completion Notes
+
+Closed on 2026-12-16 (work completed 2026-12-14; the optional CI job was
+dropped by decision).
+
+### Outcome
+
+- `crystal-lattice service` on Linux is implemented on systemd user units:
+  the unit file lives with the service and is linked into the user's unit
+  path; `install` enables it and turns on lingering so the service starts at
+  boot without a login; systemd restarts the server after a crash.
+- All verbs work through `systemctl --user`; `uninstall` stops, disables and
+  removes the unit and its link.
+
+### Requirement evidence
+
+- LI-001 to LI-005, LI-007, LI-009: automated —
+  `application/python/tests/test_service_linux_docker.py` from macOS runs
+  the native `test_service_linux_integration.py` in a systemd container;
+  `application/python/tests/test_service_systemd_backend.py` (20 unit tests).
+- LI-006 (boot start): `test_boot_start` — install, `docker restart`, the
+  service is running and healthy with no manual start.
+- DOC-002 (Linux part): `application/python/docs/service.md`, section
+  "Linux (systemd user units)"; `docs/development/service-verification.md`.
+
+### Verification performed
+
+- Docker route last run on 2026-12-14 after the shared service changes:
+  1 passed (lifecycle and boot start in about two minutes).
+
+### Deviations and findings
+
+- The user manager loads units only from its own unit path, which is derived
+  from the account's home directory: the unit is stored with the service and
+  linked with `systemctl --user link`.
+- Enabling one's own lingering needs polkit; when it is denied the install
+  still succeeds and `status` reports that the service will not start at
+  boot.
+
+### Unresolved or deferred
+
+- A boot on real Linux hardware was not performed; the container restart is
+  the evidence. Nothing else is deferred.

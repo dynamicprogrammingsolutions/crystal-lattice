@@ -253,9 +253,8 @@ the service directory. `status` reads the task state through PowerShell,
 because the text output of `schtasks /query` depends on the display
 language.
 
-`install` is verified on Windows 11 for ARM in a virtual machine (see
-[Verifying](development/service-verification.md)); the logon start has not
-been verified by signing in yet.
+`install` and the logon start are verified on Windows 11 for ARM in a
+virtual machine (see [Verifying](development/service-verification.md)).
 
 
 ## Upgrades
