@@ -4,7 +4,8 @@
   "license": "Apache-2.0",
   "workspaces": [
     "packages/*",
-    "web/*"
+    "web/*",
+    "desktop/crystal-lattice-desktop-electron"
   ],
   "scripts": {
     "test:core": "python scripts/repo_run.py pytest core/python/tests -q",
@@ -112,6 +113,15 @@
     "web:tsc": "npm --workspace @crystal-lattice/crystal-lattice-web run tsc",
     "web:lint": "npm --workspace @crystal-lattice/crystal-lattice-web run lint",
     "web:format": "npm --workspace @crystal-lattice/crystal-lattice-web run format",
+    "electron:dev": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run dev",
+    "electron:build": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run build",
+    "electron:start": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run start",
+    "electron:package": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run package",
+    "electron:test": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run test",
+    "electron:test:e2e": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run test:e2e",
+    "electron:tsc": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run tsc",
+    "electron:lint": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run lint",
+    "electron:format": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run format",
     "roadmap:release:generate": "python roadmaps/generate.py release",
     "roadmap:release:check": "python roadmaps/generate.py --check release",
     "roadmap:release:test": "python -m unittest discover -s roadmaps/tests -p 'test_*.py'",

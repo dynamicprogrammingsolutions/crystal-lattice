@@ -1,0 +1,20 @@
+# Packaging of the desktop build. Signing, notarization, and publication are
+# owned by the release work; this subtask produces an unsigned build.
+appId: com.crystallattice.desktop
+productName: Crystal Lattice
+directories:
+  output: release
+files:
+  - out/**
+mac:
+  category: public.app-category.productivity
+  # One build that runs on Apple silicon and on Intel. The disk image and the
+  # other installers come with the release work.
+  target:
+    - target: zip
+      arch:
+        - universal
+  # Unsigned until the release work sets up signing.
+  identity: null
+electronLanguages:
+  - en

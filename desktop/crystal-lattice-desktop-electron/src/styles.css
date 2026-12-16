@@ -1,0 +1,14 @@
+/* The shared UI: tokens, utilities detected over the package's sources, and base styles. */
+@import '@crystal-lattice/frontend-web-ui/src/styles/index.css';
+
+/* The application fills the window; each layout manages its own scrolling. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}

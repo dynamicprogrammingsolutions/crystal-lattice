@@ -1,0 +1,5 @@
+# Build output of electron-vite.
+out/
+# Packaged application and its intermediates.
+release/
+node_modules/
