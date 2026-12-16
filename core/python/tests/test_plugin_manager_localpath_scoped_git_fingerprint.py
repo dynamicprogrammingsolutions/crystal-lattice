@@ -189,15 +189,17 @@ def test_localpath_git_fingerprint_includes_declared_sibling_dependency(
         textwrap.dedent(
             """
             from pathlib import Path
+            from urllib.parse import quote
             from setuptools import setup
 
             sibling = (Path(__file__).resolve().parents[1] / "tool-compat-shared").resolve()
+            location = quote(sibling.as_posix().lstrip("/"), safe="/:")
 
             setup(
                 name="qwen-tools",
                 version="0.0.1",
                 packages=["dep_fingerprint_plugin"],
-                install_requires=[f"tool-compat-shared @ file://{sibling}"],
+                install_requires=[f"tool-compat-shared @ file:///{location}"],
             )
             """
         ).lstrip(),
@@ -302,15 +304,17 @@ def test_localpath_file_dependency_requires_descriptor_metadata(tmp_path: Path) 
         textwrap.dedent(
             """
             from pathlib import Path
+            from urllib.parse import quote
             from setuptools import setup
 
             sibling = (Path(__file__).resolve().parents[1] / "tool-compat-shared").resolve()
+            location = quote(sibling.as_posix().lstrip("/"), safe="/:")
 
             setup(
                 name="qwen-tools",
                 version="0.0.1",
                 packages=["missing_dep_metadata_plugin"],
-                install_requires=[f"tool-compat-shared @ file://{sibling}"],
+                install_requires=[f"tool-compat-shared @ file:///{location}"],
             )
             """
         ).lstrip(),
