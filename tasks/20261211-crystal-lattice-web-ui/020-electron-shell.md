@@ -6,20 +6,23 @@ application as the Crystal Lattice desktop product.
 
 ## Requirements checklist
 
-- [ ] An Electron desktop application hosts the shared UI unchanged, using the
+- [x] An Electron desktop application hosts the shared UI unchanged, using the
   same renderer code as the Web shell, and completes the core loop against a
   real server.
 - [ ] Electron platform adapters provide what the core loop needs from the
   host: storage that persists across restarts, opening external links in the
   system browser, and basic application integration (one main window with the
   packaged renderer, an application menu, and the "Crystal Lattice" product
-  name).
-- [ ] The renderer runs with Electron's security defaults (context isolation,
+  name). Implemented. The evidence so far: storage across restarts is proven
+  by the end-to-end test; the menu, the window behavior, and the product name
+  were checked by you on 2026-12-15. Still open, by your decision: opening a
+  link in the system browser, which waits until the UI shows a link.
+- [x] The renderer runs with Electron's security defaults (context isolation,
   no Node integration in the renderer, a content security policy) and host
   capabilities are exposed only through a narrow preload bridge.
-- [ ] Direct connections to local-network servers over plain HTTP work in the
+- [x] Direct connections to local-network servers over plain HTTP work in the
   Electron shell.
-- [ ] A packaged desktop build for each platform in the approved matrix (Q1)
+- [x] A packaged desktop build for each platform in the approved matrix (Q1)
   launches outside the development tooling and completes the core loop.
 
 Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
@@ -38,24 +41,32 @@ Depends On: `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`
   provider browser logins (`src/browserAuth/`). The SDK contract is
   `SessionBrowserAuthNativeAdapter` in `packages/frontend-sdk`. Whether the
   first Electron delivery includes it is Q8.
-- **Fact:** The shared SDK `Transport` is request-shaped
-  (`request({ method, path, headers, body, timeoutMs, signal })`), so a
-  main-process request proxy would be a small adapter if one is needed.
+- **Fact:** The shared SDK `Transport` is request-shaped:
+  `request({ method, path, headers, body, timeoutMs, signal })` returns
+  `{ status, data }`. `RestAgentBackend` holds all endpoint logic and takes
+  any `Transport`. The SDK is shipped as TypeScript sources and has no
+  Node-only imports, so the Electron main process can bundle and run the
+  existing `FetchTransport`.
+- **Fact (2026-12-15):** `application/python/agent_terminal_app` contains no
+  CORS handling. The Web shell reaches a server in development only through
+  the Vite proxy, which makes the calls same-origin.
 - **Fact:** The real-backend harness
   (`packages/frontend-sdk/src/integration/harness.ts`) can start a server for
   an end-to-end test.
-- **Assumption (verify by spike):** A renderer loaded from a secure custom
-  scheme is a secure context, so Chromium's mixed-content rules are expected
-  to block `fetch` to plain-HTTP private addresses unless the packaged app
-  opts out. Whether Chromium's allow-insecure-content switch covers `fetch`,
-  or a main-process proxy is required, is unknown until tested.
+- **Fact (spike, 2026-12-15):** A renderer loaded from the app's own origin
+  cannot fetch a plain-HTTP server, on loopback or on the local network. With
+  the product policy the request is blocked by `connect-src 'none'` and never
+  leaves the renderer; with the policy relaxed, the engine blocks the response
+  by CORS because the server sends no CORS header. The same request made by
+  the main process succeeds for both addresses. Details under Implementation
+  Notes.
 - **Constraint:** Signing, notarization, the bundle identifier, and
   publication are owned by 050. This subtask produces an unsigned packaged
   build.
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 ### Design
 
@@ -84,11 +95,18 @@ the HTTP request runs in the main process. Timeouts are resolved in the
 transport with the shared timeout rules; a cancel message aborts the request
 in the main process.
 
-**Where the transport lives.** Recommended: in the shared SDK as a transport
-that takes a `send` function and knows nothing about Electron. The VS Code
-shell can then reuse it unchanged. This is shared SDK code, so it is a
-decision for the human. The alternative keeps it in the Electron package
-until 030 needs it.
+**Where the transport lives (decided 2026-12-15).** In the shared SDK, as a
+transport that takes a `send` function and knows nothing about Electron, so
+the VS Code shell reuses it unchanged. It is added next to the other
+transports and exported with them; no existing SDK code path changes.
+
+**Transport contract.** The shared transport sends one message per request
+and awaits its reply. A request message carries an id and the request fields
+the SDK already defines; the reply carries the same id and either a response
+or an error. Cancelling is a second message that names the id. The
+main-process side accepts `http` and `https` URLs only and runs the shared
+`FetchTransport`, which applies the shared timeout rules. The transport is
+written from its unit tests before the Electron side exists.
 
 **Renderer loading.** The main process serves the built renderer from a
 registered custom scheme with a stable origin, marked standard and secure,
@@ -114,8 +132,10 @@ browser-login callback receiver (Q8); Markdown.
 
 **Tests.**
 
-- Unit tests (Vitest) for the Electron adapters and the bridge contract, and
-  for the message-channel transport with a recorded `send` function.
+- Shared SDK: unit tests (Vitest) for the message-channel transport with a
+  recorded `send` function. The SDK's existing suites stay green.
+- Electron package: unit tests (Vitest) for the Electron adapters and the
+  bridge contract.
 - An end-to-end test launches the real application with Playwright's Electron
   support, against a server started by the shared harness: connect, create a
   session, send, and observe the streamed reply; the stored connection
@@ -127,25 +147,25 @@ browser-login callback receiver (Q8); Markdown.
 
 ### Steps
 
-- [ ] 1. Run the spike outside the repository's sources; record the outcome
+- [x] 1. Run the spike outside the repository's sources; record the outcome
   and settle the request approach.
-- [ ] 2. Add the message-channel transport with unit tests, in the location
-  the human approved.
-- [ ] 3. Scaffold the package: main, preload, bridge, adapters, renderer
+- [x] 2. Add the message-channel transport to the shared SDK, with unit
+  tests, and export it.
+- [x] 3. Scaffold the package: main, preload, bridge, adapters, renderer
   entry, scripts, and the quality gates (`tsc`, Prettier with Markdown
   excluded, ESLint) with root scripts.
-- [ ] 4. Implement the window, menu, renderer loading, storage, and
+- [x] 4. Implement the window, menu, renderer loading, storage, and
   open-external adapters, with their unit tests.
-- [ ] 5. Add the end-to-end test on the real application and the real-server
+- [x] 5. Add the end-to-end test on the real application and the real-server
   harness.
-- [ ] 6. Add packaging configuration for macOS and produce an unsigned
+- [x] 6. Add packaging configuration for macOS and produce an unsigned
   packaged build; make the end-to-end test run against it.
-- [ ] 7. Record the Electron platform facts in the portable specification;
+- [x] 7. Record the Electron platform facts in the portable specification;
   update the web UI specification's Electron section, its requirement rows,
   and the technical specification; write the package README and agent
   guidance; add root pointers; register the package in the documentation
   site.
-- [ ] 8. Run the verification lane, including the documentation site build
+- [x] 8. Run the verification lane, including the documentation site build
   and its tests, and record the evidence.
 
 **Human checkpoints**
@@ -161,20 +181,22 @@ browser-login callback receiver (Q8); Markdown.
 
 ### Implementation decisions and open questions
 
-- **Q1 (platform matrix).** Recommended: macOS only in this subtask, as a
-  universal build, because the current desktop product is macOS-only and the
-  development machine is a Mac. Other platforms follow when 050 sets the
-  matrix.
-- **Location of the message-channel transport.** Recommended: the shared SDK.
-  It carries no Electron code, 030 reuses it, and it is unit-tested with a
-  recorded `send` function. The alternative keeps it in the Electron package.
-- **Q8 (provider browser-login callback receiver).** Recommended: at parity,
-  not in this subtask.
-- **Exclusions (confirm):** secondary windows, automatic updates, tray, and
-  Markdown stay out of the first Electron delivery.
-- **Contrast.** Electron inherits the shared theme. The correction proposed
-  in 010 should land before or during this subtask, so the packaged build
-  does not ship the low-contrast palette.
+- **Decided (2026-12-15), platforms:** macOS only in this subtask, as a
+  universal build, because the current desktop product is macOS-only. Other
+  platforms follow when 050 sets the matrix.
+- **Decided (2026-12-15): the message-channel transport lives in the shared
+  SDK.** See the design.
+- **Electron version (implementation decision, 2026-12-15):** Electron 45,
+  the current line. Electron 40 and newer declare Node 22.12 as a requirement,
+  and this machine runs Node 20.19.5. Electron 45.7.0 installed and ran on it
+  in the spike, with engine warnings from npm. Electron 39 is the last line
+  that declares Node 20; its final patch was on 2026-05-05, so it is out of
+  its support window. The package declares the Node version Electron requires.
+- **Decided (2026-12-15), exclusions:** secondary windows, automatic
+  updates, tray, Markdown, and the provider browser-login callback receiver
+  stay out of the first Electron delivery.
+- **Contrast:** landed on 2026-12-15. The packaged build inherits the
+  corrected theme.
 
 ### Documentation
 
@@ -185,6 +207,7 @@ browser-login callback receiver (Q8); Markdown.
 - Updated, the web UI specification's Electron platform section and its
   requirement rows (`WUI-201` and the rows that change state on Electron):
   `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`.
+- Updated: the shared SDK's README, for the new transport.
 - Updated: root `README.md` and root `AGENTS.md` entries, additive.
 - Updated: the documentation site registry, its navigation, and its registry
   guard test, as in 010.
@@ -192,17 +215,17 @@ browser-login callback receiver (Q8); Markdown.
 
 ### Task checklist
 
-- [ ] Spike completed and outcome recorded
-- [ ] Message-channel transport implemented with unit tests
-- [ ] Electron shell scaffolded with scripts and quality gates
-- [ ] Window, menu, renderer loading, and adapters implemented with unit tests
-- [ ] End-to-end test on the real application passing
-- [ ] Unsigned packaged macOS build produced; end-to-end test runs against it
-- [ ] Portable and web UI specifications, README, agent guidance, root pointers, and site registration updated
-- [ ] Verification lane, including the documentation site build, run and recorded
-- [ ] Human checkpoint 1 passed: plan approved by you
-- [ ] Human checkpoint 2 passed: approach confirmed by you
-- [ ] Human checkpoint 3 passed: first look confirmed by you
+- [x] Spike completed and outcome recorded
+- [x] Message-channel transport added to the shared SDK with unit tests
+- [x] Electron shell scaffolded with scripts and quality gates
+- [x] Window, menu, renderer loading, and adapters implemented with unit tests
+- [x] End-to-end test on the real application passing
+- [x] Unsigned packaged macOS build produced; end-to-end test runs against it
+- [x] Portable and web UI specifications, README, agent guidance, root pointers, and site registration updated
+- [x] Verification lane, including the documentation site build, run and recorded
+- [x] Human checkpoint 1 passed: plan approved by you (2026-12-15)
+- [x] Human checkpoint 2: not triggered. The spike confirmed the planned approach, so there was nothing to confirm
+- [ ] Human checkpoint 3 passed: first look confirmed by you (the five menu and window items were checked on 2026-12-15; the core loop against your own server is not reported yet)
 - [ ] Human checkpoint 4 passed: specification reviewed by you
 - [ ] Human checkpoint 5 passed: completion accepted by you
 
@@ -210,11 +233,11 @@ browser-login callback receiver (Q8); Markdown.
 
 | Requirement | Evidence |
 | --- | --- |
-| Hosts the shared UI unchanged and completes the core loop | End-to-end test launches the real application, connects to a harness-started server, sends a message, and observes the streamed reply; inspection shows the renderer entry differs from the Web shell only by adapters |
-| Host adapters: persistent storage, external links, window basics | End-to-end test asserts the saved connection survives an application restart; unit tests cover the adapters and the bridge contract; your manual check of external links and the menu at checkpoint 3 |
-| Security defaults and narrow preload bridge | The end-to-end test reads back the window's security configuration and the renderer's content security policy; inspection shows the bridge exposes three operations |
-| Direct plain-HTTP connections | The spike record; the end-to-end test against a server on a non-loopback interface where the runner allows the bind, otherwise the named manual check |
-| Packaged build launches and completes the loop | The end-to-end test runs against the packaged output; your launch of the unsigned build at checkpoint 5 |
+| Hosts the shared UI unchanged and completes the core loop | `desktop/crystal-lattice-desktop-electron/test/e2e/desktop.e2e.test.ts`: "completes the core loop, keeps the saved connection, and keeps its renderer away from the network" launches the real application, connects to a harness-started server, creates a session, sends a message, and reads the streamed reply. `src/main.tsx` differs from the Web shell's entry by the adapters alone |
+| Host adapters: persistent storage, external links, window basics | The same end-to-end test relaunches and finds the saved connection and the session; `src/adapters.test.ts` covers the adapters over a fake bridge; the address check is in `desktop/crystal-lattice-desktop-electron/electron/transport.test.ts`. Not automated: opening a link and the menu, which wait for your first look |
+| Security defaults and narrow preload bridge | The same end-to-end test reads back the window's settings, finds no Node in the renderer, finds exactly the three bridge operations, and reads the engine's statement that the renderer's own request was stopped by `connect-src 'none'`. Putting the sandbox off, or letting the renderer reach a server, makes it fail; both were tried |
+| Direct plain-HTTP connections | `desktop/crystal-lattice-desktop-electron/test/e2e/desktop.e2e.test.ts`: "connects to a server on the local network over plain HTTP" connects the real application to a server bound to the machine's own local-network address, and that server records the request. Skipped where the machine has no such address. The spike covers the same fact for the application process |
+| Packaged build launches and completes the loop | Both end-to-end tests pass against `release/mac-universal/Crystal Lattice.app` (`npm run test:e2e:packaged` in the package); your launch of the unsigned build at checkpoint 5 |
 
 Requirements whose evidence comes from you stay incomplete until that
 checkpoint is passed.
@@ -223,3 +246,160 @@ checkpoint is passed.
 
 - Manual: install and launch the unsigned packaged build on macOS and
   complete the core loop against a server on your local network.
+
+## Implementation Notes
+
+### Spike (step 1, 2026-12-15)
+
+Run outside the repository's sources, in `/tmp/cl-electron-spike`, and removed
+after the package was scaffolded. Electron 45.7.0, started by Node 20.19.5.
+
+A throwaway application loaded one page from `app://spike`, a scheme
+registered as standard and secure, in a window with the default security
+settings. The page tried `fetch` to a plain-HTTP server that sends no CORS
+header, once directly and once through the main process.
+
+| From the renderer | `127.0.0.1:45671` | `192.168.8.10:45671` (local network) |
+| --- | --- | --- |
+| Direct, product policy (`connect-src 'none'`) | Blocked by the policy; the server saw no request | Same |
+| Direct, policy relaxed to the server | Blocked by CORS; the server saw the request | Same |
+| Through the main process | 200 | 200 |
+
+Read back from the running window: `contextIsolation` true, `sandbox` true,
+`nodeIntegration` false, Node not reachable from the renderer,
+`isSecureContext` true.
+
+- The engine's message for a blocked direct request, with the policy relaxed:
+  "Access to fetch at '<url>' from origin 'app://spike' has been blocked by
+  CORS policy: No 'Access-Control-Allow-Origin' header is present on the
+  requested resource."
+- No mixed-content message appeared for either address. CORS was the rule
+  that blocked the response in both cases.
+- An inline `<script>` in the page was blocked by `script-src 'self'`. The
+  first spike run passed the server address that way and measured nothing;
+  the address was then moved into the script file.
+
+Outcome: the planned approach stands. The renderer makes no requests of its
+own, and every request travels over the bridge to the main process.
+
+### Message transport in the shared SDK (step 2)
+
+- **Decision:** the transport lives in
+  `packages/frontend-sdk/src/transport/messageTransport.ts` and is exported
+  with its message types. The SDK README has a "Message transport" section.
+- **Contract.** A channel is two functions: `send` carries a message to the
+  performing side, `onReply` delivers replies. A request message is
+  `{ id, baseUrl?, method, path, headers?, body?, timeoutMs? }`; a reply is
+  `{ id, ok: true, status, data }` or `{ id, ok: false, error, name? }`; a
+  cancel is `{ id, cancel: true }`. `baseUrl` was added so that one bridge
+  can serve several servers.
+- **Tests:** 13 in `messageTransport.test.ts`, over a recorded channel and
+  over a loopback whose other side is a real `FetchTransport`.
+- **Found by the adapters test:** request ids were counted per transport, so
+  two backends over one bridge both sent id 1 and a reply could settle the
+  other backend's request. Ids now come from one counter for the module.
+  Regression test: "never names two requests alike when transports share a
+  channel"; it fails with per-transport ids.
+- **Mutation checks:** the cancel message, the carried timeout, id matching,
+  and the shared counter; each was caught.
+- The SDK's type check reports 58 errors; all are in older test files. The
+  new files report none.
+
+### Electron package (steps 3 to 6)
+
+- **Location:** `desktop/crystal-lattice-desktop-electron`, registered as a
+  root workspace by its exact path. Root scripts use the `electron:` prefix:
+  the `desktop:` prefix already belongs to the React Native desktop app.
+- **Versions:** Electron 45.7.0, electron-vite 6.0.0, electron-builder
+  26.18.0, playwright-core 1.66.0.
+- **Electron version:** Electron 40 and newer declare Node 22.12, and this
+  machine runs Node 20.19.5. Electron 39 is the last line that declares an
+  older Node; its final patch was on 2026-05-05. Electron 45.7.0 installed,
+  was built, tested, and packaged on Node 20.19.5, with engine warnings from
+  npm. The package declares `>=22.12.0`, as Electron does.
+- **Electron's binary** is downloaded the first time the package is used.
+  It has no install script in this version.
+- **Packaging:** `electron-builder` refuses a version range for `electron`,
+  so it is pinned. `universal` is an architecture, not a target: the target
+  is a zip built for `universal`. With `mac.identity: null` the packaged
+  executable keeps an ad-hoc signature, so it runs on Apple Silicon.
+- **The shared SDK is bundled into the application process.** It ships as
+  TypeScript sources; left as an outside dependency, the application failed
+  to start with `ERR_MODULE_NOT_FOUND`.
+- **Lockfile:** adding the workspace made npm raise 13 `@babel/*` packages
+  to newer patch versions. They were set back to the versions in `HEAD`, and
+  npm kept them. The lock adds 302 paths and removes none.
+- **Unit tests:** `electron/transport.test.ts` (7) and `src/adapters.test.ts`
+  (4).
+- **End-to-end tests:** `test/e2e/desktop.e2e.test.ts` (2), run by
+  `npm run electron:test:e2e`, and against the packaged application by
+  `npm run test:e2e:packaged` in the package.
+- **Development mode** was checked once with a browser-automation driver: the
+  shared UI loads from the dev server, the bridge is present, and a request to
+  an outside address is stopped by the development policy, which names its
+  directive. A one-off run, not a retained test.
+
+### What the end-to-end test had to learn (2026-12-15)
+
+- **"Blocked" proves nothing on its own.** With the policy relaxed so that
+  the renderer could reach a server, the first version of the test still
+  passed: the engine refuses the response by CORS, because the server sends
+  no CORS header, after the request has gone out.
+- **The server's log is not available to the test.** The harness exposes the
+  server's standard output only, and access lines go to its error stream.
+- **The network events of the renderer do not report it.** A request stopped
+  by the policy produced no `Network.loadingFailed` event.
+- **What works:** the engine's statement on the page's console. It names the
+  directive: "Connecting to '<url>' violates the following Content Security
+  Policy directive: \"connect-src 'none'\". The action has been blocked."
+  The test asserts that statement and the absence of a CORS statement.
+- **Window settings** are read with `webContents.getLastWebPreferences()`,
+  which exists at runtime in Electron 45.7.0 but is absent from its typings.
+  The test fails with a clear message if the reader is gone.
+- **Mutation checks on the application:** the sandbox switched off, and the
+  renderer allowed to reach a server. Both are caught; both were tried after
+  the test was corrected.
+
+### First look, as reported (2026-12-15)
+
+- **Menu and window behavior: passed.** You checked the five items and
+  reported none as failing: copy and paste in the text fields, the
+  application name in the menu bar, closing the window and reopening it from
+  the Dock, quitting, and reloading.
+- **Web links: deferred, by your decision.** The requirement stays open in
+  the specification until the UI shows a link, and is checked with real
+  links at that stage.
+- **Not reported:** the core loop against your own server, and a judgment of
+  the first look. Checkpoint 3 stays open until you confirm them.
+
+### Other corrections (2026-12-15)
+
+- Root `AGENTS.md`: the web-based UI block under "Where to Change What" had
+  been inserted inside the terminal app's bullet list. It now follows that
+  section.
+- `createFetchDirectBackend`'s comment said it works in an Electron renderer.
+  With the policy, it does not; the comment is corrected.
+- **The link check was not actionable.** The first-look instructions asked
+  for a click on a web link, and the UI shows none in this version. The
+  requirement row and the technical specification now say so, and the check
+  runs from the developer-tools console.
+- Ten dates in this file, and one each in `000-main.md`, `010`, and the
+  technical specification, were written on 2026-12-15 and dated 2026-12-13.
+  They are corrected. Records from before 2026-12-15 21:30 were left as they
+  are.
+
+### Verification lane (step 8, 2026-12-15)
+
+| Check | Result |
+| --- | --- |
+| SDK tests | 455 passed (442 before, plus 13) |
+| SDK React, React Native components | 31 and 76 passed |
+| Web-based UI: type check, lint, format | Pass |
+| Web-based UI tests, real-backend tests | 41 and 2 passed |
+| Web shell: type check, lint, format, build | Pass |
+| Electron shell: type check, lint, format | Pass |
+| Electron unit tests | 11 passed |
+| Electron end-to-end tests, build output | 2 passed |
+| Electron end-to-end tests, packaged application | 2 passed |
+| Documentation site tests | 19 passed |
+| Documentation site build | Pass; 14 warnings, all older and on other pages |

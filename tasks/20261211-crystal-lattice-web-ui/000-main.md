@@ -165,6 +165,17 @@ first, desktop second) in small steps together with the implementation.
 - **2026-12-13 — SDK browser fix:** the shared SDK's transports default to a
   function that calls the global `fetch`, so they run in a browser. Approved
   after a real-browser run showed that the detached default fails there.
+- **2026-12-15 — Electron requests:** the message-channel transport lives in
+  the shared SDK, as a transport that takes a `send` function and carries no
+  Electron code, so the VS Code shell reuses it unchanged. In the Electron
+  shell a request travels from the renderer over a narrow bridge to the main
+  process, which performs it; the renderer has no network access.
+- **2026-12-15 — Web links in the desktop application:** the requirement to
+  open a web link in the system browser stays open in the specification until
+  the UI shows a link. It is checked with real links at that stage.
+- **2026-12-15 — Electron plan approved:** macOS only, as a universal build.
+  Secondary windows, automatic updates, tray, Markdown, and the provider
+  browser-login callback receiver stay out of the first Electron delivery.
 
 ## Supporting details
 

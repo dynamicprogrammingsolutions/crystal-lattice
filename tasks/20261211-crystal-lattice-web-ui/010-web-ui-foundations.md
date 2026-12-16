@@ -674,7 +674,7 @@ checkpoint is passed.
   - Evidence boundary: the preview is tested. The other three are visual.
     The built stylesheet contains the new rules and the old width cap is
     gone, and they await the human's look.
-- **Box standard (2026-12-13).** The human set one standard for every box and
+- **Box standard (2026-12-15).** The human set one standard for every box and
   had it applied to the messages: 8px padding inside the box, the box edge
   8px from its list edge, and text 16px in; other values kept. The padding is
   one named value, `--cl-box-padding`, read by the session row and every
