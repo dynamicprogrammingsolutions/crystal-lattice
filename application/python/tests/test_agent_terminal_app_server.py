@@ -1281,6 +1281,8 @@ def test_get_session_base_config_returns_mapping(tmp_path: Path) -> None:
     assert isinstance(cfg, dict)
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("offline_model_discovery")
 @pytest.mark.usefixtures("isolated_plugin_installs")
 def test_get_session_effective_config_resolves_rules_and_overrides(

@@ -49,6 +49,8 @@ def _set_default_config_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLOUD_ORCHESTRATOR_TOKEN", "test-cloud-token")
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("offline_model_discovery")
 @pytest.mark.usefixtures("isolated_plugin_installs")
 def test_default_config_openrouter_expands_tool_asset_refs_after_system_message_rewrite(

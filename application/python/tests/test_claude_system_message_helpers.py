@@ -90,6 +90,8 @@ def test_claude_environment_helper_renders_effective_working_directory(
     )
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("offline_model_discovery")
 @pytest.mark.usefixtures("isolated_plugin_installs", "system_message_plugin")
 def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
@@ -168,6 +170,8 @@ def test_default_config_claude_system_message_renders_sections_tasks_and_agents(
     assert "Workspace agent instructions." in compiled
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("offline_model_discovery")
 @pytest.mark.usefixtures("isolated_plugin_installs")
 def test_default_config_claude_agent_uses_claude_tools(
@@ -399,6 +403,8 @@ def test_default_config_claude_bash_presets_resolve_coherent_combinations(
         assert "tool_schema_overrides" not in effective
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("isolated_plugin_installs", "system_message_plugin")
 def test_claude_bash_preset_applies_to_agent_and_renders_system_message(
     monkeypatch,
