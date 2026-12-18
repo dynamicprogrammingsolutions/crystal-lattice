@@ -8,6 +8,10 @@ import { ConnectionView } from './connection/ConnectionView';
 import { useConnection, type ConnectionAddress } from './connection/useConnection';
 import { ConversationPlaceholder, ConversationView } from './conversation/ConversationView';
 import type { MessageRangeText } from './conversation/MessageRangeDialog';
+import { PlusIcon } from 'lucide-react';
+
+import { ConnectionIndicator } from './connection/ConnectionIndicator';
+import { Button } from '../ui/button';
 import { DesktopLayout } from './layout/DesktopLayout';
 import type { LayoutComponent } from './layout/types';
 import { AgentPickerDialog } from './sessions/AgentPickerDialog';
@@ -125,6 +129,19 @@ export function CrystalLatticeApp({
             onRefresh={loadSessions}
             onNewSession={() => void handleNewSession()}
           />
+        }
+        connectionStatus={<ConnectionIndicator connection={connection} />}
+        newSessionAction={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New session"
+            data-testid="new-session-action"
+            onClick={() => void handleNewSession()}
+          >
+            <PlusIcon />
+          </Button>
         }
         conversation={
           backend && selectedSessionId ? (

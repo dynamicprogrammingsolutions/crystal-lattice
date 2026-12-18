@@ -11,6 +11,17 @@ export interface LayoutSlots {
   sessions: ReactNode;
   /** The transcript and composer of the selected session. */
   conversation: ReactNode;
+  /**
+   * A compact status of the connection, for a layout that keeps an action
+   * bar. Optional: a layout that shows the connection view all the time does
+   * not need it.
+   */
+  connectionStatus?: ReactNode;
+  /**
+   * The action that starts a new session, for a layout that keeps an action
+   * bar. Optional.
+   */
+  newSessionAction?: ReactNode;
 }
 
 /**

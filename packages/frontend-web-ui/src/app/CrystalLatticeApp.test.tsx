@@ -10,6 +10,7 @@ import type {
 
 import { CrystalLatticeApp } from './CrystalLatticeApp';
 import type { PlatformAdapters } from '../platform/platformAdapters';
+import { NarrowLayout } from './layout/NarrowLayout';
 import type { LayoutComponent } from './layout/types';
 
 afterEach(cleanup);
@@ -539,6 +540,33 @@ describe('CrystalLatticeApp', () => {
     );
     expect(harness.backends[0].listMessages).toHaveBeenCalledTimes(loadsBefore);
     expect(screen.getByTestId('message-range-dialog')).toBeTruthy();
+  });
+
+  it('runs the core loop under the narrow layout from its action bar', async () => {
+    renderApp({ layout: NarrowLayout });
+    expect(screen.getByTestId('connection-indicator').dataset.state).toBe('disconnected');
+    expect(screen.queryByTestId('layout-desktop')).toBeNull();
+
+    // The connection view opens over the conversation.
+    fireEvent.click(screen.getByTestId('narrow-connection'));
+    await connectTo('127.0.0.1', '57889');
+    expect(screen.getByTestId('connection-indicator').dataset.state).toBe('connected');
+    fireEvent.click(screen.getByTestId('narrow-connection-close'));
+    expect(screen.queryByTestId('narrow-connection-dialog')).toBeNull();
+    expect(screen.getByTestId('connection-indicator').dataset.state).toBe('connected');
+
+    // A new session starts from the action bar, and the conversation fills the main area.
+    fireEvent.click(screen.getByTestId('new-session-action'));
+    await within(screen.getByTestId('narrow-main')).findByTestId('conversation-view');
+
+    // The session list opens from the action bar, and choosing a session closes it.
+    fireEvent.click(screen.getByTestId('narrow-sessions'));
+    const row = await within(screen.getByTestId('narrow-sessions-dialog')).findByTestId(
+      'session-row-session-1',
+    );
+    fireEvent.click(row);
+    await waitFor(() => expect(screen.queryByTestId('narrow-sessions-dialog')).toBeNull());
+    expect(within(screen.getByTestId('narrow-main')).getByTestId('conversation-view')).toBeTruthy();
   });
 
   it('arranges the same views through the layout the host selects', async () => {

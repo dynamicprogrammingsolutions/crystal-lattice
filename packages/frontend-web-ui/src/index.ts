@@ -25,6 +25,8 @@ export type { ThemeProviderProps } from './theme/ThemeContext';
 
 export type { LayoutComponent, LayoutSlots } from './app/layout/types';
 export { DesktopLayout } from './app/layout/DesktopLayout';
+export { NarrowLayout } from './app/layout/NarrowLayout';
+export { ConnectionIndicator } from './app/connection/ConnectionIndicator';
 
 export { CrystalLatticeApp } from './app/CrystalLatticeApp';
 export type { CrystalLatticeAppProps } from './app/CrystalLatticeApp';

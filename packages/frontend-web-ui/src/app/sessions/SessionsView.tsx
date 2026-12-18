@@ -124,6 +124,7 @@ export function SessionsView({
                 <button
                   type="button"
                   data-testid={`session-row-${session.session_id}`}
+                  data-session-id={session.session_id}
                   aria-current={selected ? 'true' : undefined}
                   className={cn(
                     'flex w-full flex-col items-stretch rounded-md px-(--cl-box-padding) py-1.5 text-left hover:bg-(--cl-surface-alt) focus-visible:outline-2 focus-visible:outline-(--cl-ring)',
