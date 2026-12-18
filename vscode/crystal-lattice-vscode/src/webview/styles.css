@@ -1,0 +1,18 @@
+/* The shared UI: tokens, utilities detected over the package's sources, and base styles. */
+@import '@crystal-lattice/frontend-web-ui/src/styles/index.css';
+/* The colors of the shared UI follow the VS Code theme. */
+@import './theme.css';
+
+/* The page fills the view; the layout manages its own scrolling. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* A webview page comes with side padding of its own, which the UI does not want. */
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}

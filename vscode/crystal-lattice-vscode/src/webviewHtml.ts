@@ -1,0 +1,85 @@
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+/** The files of the built page, as the build's manifest names them. */
+export interface WebviewAssets {
+  /** The script of the page, relative to the webview's directory. */
+  script: string;
+  /** The stylesheet of the page, when the build made one. */
+  stylesheet: string | null;
+}
+
+/**
+ * Reads the page's files from the manifest of the webview build.
+ *
+ * VS Code does not serve the build's folder, so the page cannot use the
+ * built `index.html`: its relative references would resolve against the
+ * webview's own origin. The extension composes the page instead, with every
+ * reference turned into a webview URI.
+ */
+export function readWebviewAssets(webviewDirectory: string): WebviewAssets {
+  interface ManifestEntry {
+    file: string;
+    css?: string[];
+    isEntry?: boolean;
+  }
+  const manifestPath = path.join(webviewDirectory, '.vite', 'manifest.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, ManifestEntry>;
+  const entry = Object.values(manifest).find((candidate) => candidate.isEntry);
+  if (!entry) {
+    throw new Error(`The webview build has no entry in ${manifestPath}.`);
+  }
+  return { script: entry.file, stylesheet: entry.css?.[0] ?? null };
+}
+
+export interface WebviewPageOptions {
+  /** A webview URI of the page's script. */
+  scriptUri: string;
+  /** A webview URI of the page's stylesheet, when there is one. */
+  styleUri: string | null;
+  /** The source the policy admits for the extension's own files: `webview.cspSource`. */
+  cspSource: string;
+  /** The nonce of the page's script. */
+  nonce: string;
+}
+
+/**
+ * Composes the page of the webview.
+ *
+ * The policy admits the extension's own files for styles, images, and fonts;
+ * inline style attributes, which React writes; one script, by its nonce; and
+ * no network connection. The page talks to the extension host by messages.
+ */
+export function renderWebviewPage(options: WebviewPageOptions): string {
+  const policy = [
+    "default-src 'none'",
+    `style-src ${options.cspSource} 'unsafe-inline'`,
+    `img-src ${options.cspSource} data:`,
+    `font-src ${options.cspSource}`,
+    `script-src 'nonce-${options.nonce}'`,
+  ].join('; ');
+  const stylesheet =
+    options.styleUri === null ? '' : `<link rel="stylesheet" href="${options.styleUri}">`;
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="${policy}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    ${stylesheet}
+    <title>Crystal Lattice</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="${options.scriptUri}" nonce="${options.nonce}"></script>
+  </body>
+</html>
+`;
+}
+
+/** A fresh nonce for one page. */
+export function createNonce(): string {
+  return randomBytes(16).toString('base64');
+}

@@ -1,0 +1,49 @@
+/*
+ * The shared UI's colors follow the VS Code color theme.
+ *
+ * Each role takes the VS Code color that theme authors design for the same
+ * purpose, and colors that come in pairs keep their pair: the primary with
+ * its label, the user's bubble with its text. So each pair keeps the contrast
+ * the theme's author intended.
+ *
+ * The mapping is applied only when the page finds the theme's variables (see
+ * `main.tsx`). Where they are absent, the shared default theme stays.
+ *
+ * Roles without a VS Code counterpart keep their shared value, which reads
+ * well on light and dark backgrounds alike: success, warning, highlight,
+ * notification, message, the modal backdrop, and the navigation roles of the
+ * React Native applications.
+ */
+:root.crystal-lattice-vscode-theme {
+  --cl-background: var(--vscode-editor-background);
+  --cl-background-alt: var(--vscode-editor-background);
+  --cl-surface: var(--vscode-editorWidget-background);
+  --cl-surface-alt: var(--vscode-textCodeBlock-background);
+  --cl-text: var(--vscode-foreground);
+  --cl-text-secondary: var(--vscode-descriptionForeground);
+  --cl-text-muted: var(--vscode-descriptionForeground);
+  --cl-primary: var(--vscode-button-background);
+  --cl-text-on-primary: var(--vscode-button-foreground);
+  --cl-primary-muted: color-mix(in srgb, var(--vscode-button-background) 14%, transparent);
+  --cl-danger: var(--vscode-errorForeground);
+  --cl-danger-muted: color-mix(in srgb, var(--vscode-errorForeground) 12%, transparent);
+  --cl-border: var(--vscode-panel-border);
+  --cl-divider: var(--vscode-panel-border);
+  --cl-bubble-user-bg: var(--vscode-list-activeSelectionBackground);
+  --cl-bubble-user-text: var(--vscode-list-activeSelectionForeground);
+  /* An outline that can be seen on either background: the theme's text color, at half strength. */
+  --cl-bubble-system-border: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+  --cl-bubble-tool-bg: var(--vscode-textCodeBlock-background);
+  --cl-inline-code-bg: var(--vscode-textCodeBlock-background);
+  --cl-code-block-bg: var(--vscode-textCodeBlock-background);
+}
+
+/* Scroll bars and form controls follow the theme's kind. VS Code marks the page's body with it. */
+body.vscode-light {
+  color-scheme: light;
+}
+
+body.vscode-dark,
+body.vscode-high-contrast {
+  color-scheme: dark;
+}

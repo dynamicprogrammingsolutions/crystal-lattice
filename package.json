@@ -5,7 +5,8 @@
   "workspaces": [
     "packages/*",
     "web/*",
-    "desktop/crystal-lattice-desktop-electron"
+    "desktop/crystal-lattice-desktop-electron",
+    "vscode/crystal-lattice-vscode"
   ],
   "scripts": {
     "test:core": "python scripts/repo_run.py pytest core/python/tests -q",
@@ -122,6 +123,13 @@
     "electron:tsc": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run tsc",
     "electron:lint": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run lint",
     "electron:format": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run format",
+    "vscode:build": "npm --workspace crystal-lattice run build",
+    "vscode:package": "npm --workspace crystal-lattice run package",
+    "vscode:tsc": "npm --workspace crystal-lattice run tsc",
+    "vscode:lint": "npm --workspace crystal-lattice run lint",
+    "vscode:format": "npm --workspace crystal-lattice run format",
+    "vscode:test": "npm --workspace crystal-lattice run test",
+    "vscode:test:e2e": "npm --workspace crystal-lattice run test:e2e",
     "roadmap:release:generate": "python roadmaps/generate.py release",
     "roadmap:release:check": "python roadmaps/generate.py --check release",
     "roadmap:release:test": "python -m unittest discover -s roadmaps/tests -p 'test_*.py'",

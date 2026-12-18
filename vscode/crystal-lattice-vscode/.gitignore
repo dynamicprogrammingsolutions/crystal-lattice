@@ -1,0 +1,6 @@
+# Build output, the packaged extension, and the VS Code build the end-to-end tests download.
+dist/
+release/
+*.vsix
+.vscode-test/
+node_modules/

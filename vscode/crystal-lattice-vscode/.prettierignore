@@ -1,0 +1,7 @@
+dist/
+release/
+node_modules/
+.vscode-test/
+*.vsix
+# Markdown is hand-formatted.
+*.md

@@ -1,0 +1,81 @@
+{
+  "name": "crystal-lattice",
+  "displayName": "Crystal Lattice",
+  "description": "Crystal Lattice sessions and conversations inside VS Code.",
+  "publisher": "crystal-lattice",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.100.0",
+    "node": ">=22.12.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "crystalLattice.open",
+        "title": "Crystal Lattice: Open"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "crystalLattice",
+          "title": "Crystal Lattice",
+          "icon": "icons/crystal-lattice.svg"
+        }
+      ]
+    },
+    "views": {
+      "crystalLattice": [
+        {
+          "id": "crystalLattice.chat",
+          "name": "Crystal Lattice",
+          "type": "webview"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "npm run build:extension && npm run build:webview",
+    "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --sourcemap --outfile=dist/extension.js --log-level=warning",
+    "build:webview": "vite build --config vite.webview.config.mts",
+    "package": "npm run build && mkdir -p release && vsce package --allow-missing-repository --no-dependencies --out release/crystal-lattice-0.0.0.vsix",
+    "tsc": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --check .",
+    "format:write": "prettier --write .",
+    "test": "vitest run",
+    "test:e2e": "npm run build && vitest run --config vitest.e2e.config.mts",
+    "test:e2e:packaged": "vitest run --config vitest.e2e.config.mts"
+  },
+  "devDependencies": {
+    "@crystal-lattice/frontend-sdk": "0.0.0",
+    "@crystal-lattice/frontend-web-ui": "0.0.0",
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.9.0",
+    "@types/react": "^19.2.10",
+    "@types/react-dom": "^19.2.3",
+    "@types/vscode": "1.100.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.2",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,15 @@
+# Only the build output, the icon, and the documents belong in the VSIX.
+.vscodeignore
+.gitignore
+.vscode-test/**
+.prettierignore
+.prettierrc.json
+AGENTS.md
+eslint.config.mjs
+src/**
+test/**
+tsconfig.json
+vite.webview.config.mts
+vitest.config.mts
+vitest.e2e.config.mts
+**/*.map
