@@ -174,6 +174,21 @@ first, desktop second) in small steps together with the implementation.
   Electron code, so the VS Code shell reuses it unchanged. In the Electron
   shell a request travels from the renderer over a narrow bridge to the main
   process, which performs it; the renderer has no network access.
+- **2026-12-15 — After the first look at the VS Code shell:** three
+  observations became approved changes. (1) In the narrow layout, the
+  conversation, the sessions, and the connection become pages of their own,
+  and the message range and the agent choice become popovers. (2) Text comes
+  from an open set of named roles, derived from two bases; in VS Code,
+  message text takes the editor's font size and the other text
+  `window.fontSize`; Markdown headings follow a named heading scale. (3)
+  Markdown is added as a task of its own (035), with react-markdown and
+  remark-gfm, KaTeX for math, and highlight.js with a chosen list of
+  languages; which packages render it and with what parameters is each
+  shell's choice. In VS Code, file references open, including file names in
+  backticks. A command opens the UI in an editor tab, which reverses an
+  exclusion of the VS Code plan. Thirteen portable requirements were added
+  for this, FUI-031 to FUI-043. The first two groups are executed by 030's
+  adjustment plan.
 - **2026-12-15 — VS Code plan approved:** the extension host performs every
   request; the UI opens as a view in the side bar; the theme follows the VS
   Code theme by mapping the shared tokens, judged at the first look, with the
@@ -346,6 +361,7 @@ Requirement IDs:
 - [ ] `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`
 - [x] `tasks/20261211-crystal-lattice-web-ui/020-electron-shell.md` (closed 2026-12-15; opening a web link is deferred until the UI shows a link)
 - [ ] `tasks/20261211-crystal-lattice-web-ui/030-vscode-shell.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/035-markdown-rendering.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md`
 
@@ -365,6 +381,10 @@ Requirement IDs:
 | F8 | 010 creates version 1 of the portable specification; 020, 030, and 040 each add portable behavior |
 | F9 | 010 creates the web UI specification; 020, 030, 040, and 050 each record their application, platform requirements, and state in it |
 | N1, N2, N4 | 010 |
+
+Portable requirements added on 2026-12-15: FUI-031, FUI-032, and FUI-040 to
+FUI-042 are owned by the adjustment plan of 030; FUI-033 to FUI-039 and
+FUI-043 by 035.
 | N3 | All subtasks |
 | N5 | All subtasks |
 

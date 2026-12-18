@@ -22,14 +22,30 @@ approach (Q2).
   unit tests of the page composition and the end-to-end test's reading of
   the live page cover it.
 - [ ] The VS Code shell uses a narrow layout suited to a side panel, with the
-  important actions at the top. Implemented, and tested; what is open is
-  whether it is usable at side-panel width, which is yours to judge at the
-  first look.
+  important actions at the top. Implemented, and tested. Your first look
+  found the dialogs over the conversation strange, so the layout changes
+  under the requirement below.
 - [x] The extension contributes a command that opens the UI, and activates on
   that command. Every end-to-end test opens the view with it.
 - [x] The extension can be packaged into a VSIX that installs into VS Code and
   runs the core loop. Both end-to-end tests pass against the VSIX installed
   into a temporary profile.
+
+Added on 2026-12-15, after your first look. Approved, not started:
+
+- [ ] In the narrow layout, the conversation, the sessions, and the
+  connection are pages of their own, reached from the action bar; the message
+  range and the agent choice open next to their control. (`WUI-008`,
+  `WUI-009`)
+- [ ] Text comes from an open set of named roles, each derived from the `ui`
+  or the `content` base, and new roles can be added without changing
+  components. Markdown headings follow a named heading scale. (`WUI-040` to
+  `WUI-042`)
+- [ ] In VS Code, message text takes the editor's font size and the other
+  text `window.fontSize`; both follow the settings while the view is open;
+  code and message text use the editor's font family. (`WUI-312`)
+- [ ] A command opens the UI in an editor tab, which can be moved into a
+  window of its own. (`WUI-311`)
 
 Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
 
@@ -320,7 +336,7 @@ of secret storage (040), more than one view, and publication (050).
 - [x] Verification lane, including the documentation site build, run and recorded
 - [x] Human checkpoint 1 passed: plan approved by you (2026-12-15)
 - [x] Human checkpoint 2: not triggered. The spike confirmed the plan on 2026-12-15
-- [ ] Human checkpoint 3 passed: first look and theme decided by you
+- [ ] Human checkpoint 3 passed: first look and theme decided by you. The look brought three observations, which became approved changes; whether the colors that follow the theme are good enough is still open
 - [ ] Human checkpoint 4 passed: specification reviewed by you
 - [ ] Human checkpoint 5 passed: completion accepted by you
 
@@ -576,3 +592,131 @@ answering storage calls; inside the packaged VSIX, the theme ignored again.
   leave one under the system's temporary directory.
 - The end-to-end test briefly binds a test server to the machine's
   local-network address.
+
+## Adjustment plan
+
+Status: Approved
+
+Approved on 2026-12-15, with all of the recommended decisions.
+
+Covers the scope added after your first look. The Markdown work, including
+file references that open, is `035-markdown-rendering.md`.
+
+### Design
+
+**Typography as one table.** `src/theme/typography.ts` in the shared UI
+becomes the only source of the text roles: two bases (`ui`, `content`), the
+roles with a short rule each for its size and line height, a floor for the
+smallest steps, and the heading scales. A script writes the CSS variables
+and the style utilities from the table, so they cannot drift, and a test
+fails when the generated file is out of date. Adding a role is adding a row.
+
+- The rules give today's values on Web and Electron: `ui` 14px, `content`
+  15px.
+- The thirteen places that use the style framework's text sizes directly go
+  through the roles.
+- Font families become roles: the UI font and the code font.
+- The `Theme` object keeps its shape, with the role names it has today.
+- Spacing, icon sizes, and corner radii get the same treatment, as open
+  sets. This is what the React Native theme's layout sizes correspond to.
+
+**VS Code bases from the extension host.** The host reads `window.fontSize`
+and `editor.fontSize`, sends both when the view appears and when either
+changes, and the page sets the two bases. The shell's stylesheet maps the
+code font to the editor's font family and the UI font to the workbench's.
+
+**Pages in the narrow layout.** The action bar becomes a switch with three
+pages: conversation, sessions, connection. A page stays mounted while
+another is shown, so it keeps its place. The connection page's entry shows
+its status. The new-session action stays in the bar.
+
+**Popovers.** A popover component is added to the shared UI, from the
+component library it already uses. The message range and the agent choice
+use it in every layout, anchored to the control that opens them.
+
+**An editor tab.** The command "Crystal Lattice: Open in Editor Tab" opens
+the same page with `createWebviewPanel`. The code that composes the page and
+answers its messages is shared with the view. The two do not share state.
+
+### Steps
+
+- [ ] 11. Put the text roles in one table with its generator, in the shared
+  UI; route the direct uses through it; check that Web and Electron are
+  unchanged.
+- [ ] 12. In the VS Code shell, send the two font sizes from the extension
+  host and set the bases; map the font families.
+- [ ] 13. Make the narrow layout's three pages, with component tests.
+- [ ] 14. Add the popover and move the message range and the agent choice
+  onto it, in every layout, with component tests.
+- [ ] 15. Add the editor tab, sharing the page composition and the bridge
+  with the view.
+- [ ] 16. Extend the end-to-end test: the sizes under two set font sizes,
+  the pages, the popovers, and the core loop in the editor tab.
+- [ ] 17. Update the specifications, the package documents, and the root
+  pointers; run the verification on the final sources and record it.
+
+**Human checkpoints**
+
+| Checkpoint | When | What you do | Execution |
+| --- | --- | --- | --- |
+| 1. Plan approval | Before step 11 | Approve this plan and its decisions below | Waits |
+| 2. Second look | After step 16 | Open the view in your VS Code: the text sizes under your settings, the pages, the popovers, and the editor tab; judge the colors that follow the theme | Waits |
+| 3. Specification review | After step 17 | Review the rows that changed state and the technical specification's section | Waits |
+| 4. Completion acceptance | After checkpoint 2 | Accept the VS Code shell as complete | Ends |
+| On demand | Any step | Answer a question I raise: a change to shared code outside this plan, or a finding that contradicts an approved decision | Waits |
+
+### Implementation decisions and open questions
+
+- **Generated tokens (decide).** Recommended: the table is the source and a
+  script writes the CSS and the style utilities. The alternative is a hand-
+  written file with a test that keeps it in step with the table, as today.
+- **Pages stay mounted (decide).** Recommended: yes, so each keeps its
+  scroll position and state. The alternative is to mount a page when it is
+  shown, which loses the transcript's position on every switch.
+- **View and editor tab share nothing (decide).** Recommended: each has its
+  own bridge and loads the saved connections for itself. The alternative is
+  to keep one active connection for both, which needs a shared state that
+  does not exist yet.
+- **Heading scale in VS Code (decide).** Recommended: the normal scale, with
+  no setting of its own in this step. Headings exist only with Markdown, and
+  a setting can follow there.
+- **Exclusion reversed.** The editor tab was excluded with the VS Code plan.
+  You approved it on 2026-12-15.
+
+### Documentation
+
+- Updated: the theme and layout sections of the technical specification,
+  and its section "Decided adjustments, not implemented", which then
+  describes what exists.
+- Updated: the VS Code shell's README and agent guidance, for the editor tab
+  and the two font sizes.
+- Updated: the root README and agent guidelines, for the editor tab.
+
+### Task checklist
+
+- [x] Human checkpoint 1 passed: adjustment plan approved by you (2026-12-15)
+- [ ] Text roles in one table, with its generator; Web and Electron unchanged
+- [ ] VS Code sends the two font sizes and sets the bases
+- [ ] Narrow layout has three pages, with component tests
+- [ ] Message range and agent choice are popovers, with component tests
+- [ ] Editor tab opens the UI
+- [ ] End-to-end test covers sizes, pages, popovers, and the editor tab
+- [ ] Specifications and documents updated
+- [ ] Verification on the final sources run and recorded
+- [ ] Human checkpoint 2 passed: second look
+- [ ] Human checkpoint 3 passed: specification reviewed by you
+- [ ] Human checkpoint 4 passed: completion accepted by you
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| Pages of their own in the narrow layout; choices open next to their control | Component tests render the three pages from the action bar, check that a page keeps its scroll position, and check that the popover opens on its control and leaves the conversation in place. The end-to-end test switches pages in the real view |
+| An open set of text roles | A unit test lists the roles and checks that each defines a size and a line height from one base, and that the generated file matches the table. A component test adds a role and uses it without touching a component |
+| VS Code sizes follow the two settings | The end-to-end test sets `window.fontSize` and `editor.fontSize` in its profile and reads the computed size of a label and of a message |
+| An editor tab | The end-to-end test runs the command and completes the core loop in the tab |
+
+### Additional implementation verification
+
+- Manual: the pages, the popovers, and the sizes in a light and a dark
+  theme, in your own VS Code.
