@@ -61,11 +61,15 @@ first, desktop second) in small steps together with the implementation.
 
 - **Q1 — Electron platform matrix:** Which platforms must the first Electron
   release cover: macOS only, or macOS and Windows? This fixes the signing,
-  packaging, and acceptance matrix in 020 and 050.
+  packaging, and acceptance matrix in 020 and 050. Resolved on 2026-12-15:
+  macOS only, as a universal build; other platforms follow when 050 sets the
+  matrix.
 - **Q2 — VS Code transport:** Should the extension route requests through the
   extension host (recommended: no CORS or mixed-content constraints, and
   credentials can live in VS Code secret storage) or let the webview call
-  HTTP directly?
+  HTTP directly? Partly decided on 2026-12-15: the message-channel transport
+  lives in the shared SDK. Resolved on 2026-12-15: the extension host
+  performs every request.
 - **Q3 — Published Web app delivery:** Bridge-hosted path or sidecar, or a
   separate static site on the CDN? 040 evaluates and recommends. The choice
   fixes the app origin, the login redirect URIs registered with the identity
@@ -92,7 +96,7 @@ first, desktop second) in small steps together with the implementation.
   loopback receiver (provider logins owned by the desktop app for remote
   servers) required in the first Electron delivery, or deferred to parity?
   Recommended: defer; the backend-owned path already works for same-host
-  servers.
+  servers. Resolved on 2026-12-15: deferred to parity.
 - **Q9 — Bridge login beyond the Web app:** Should bridge login also be wired
   into the Electron and VS Code shells in this delivery? Recommended: yes,
   because the shared core (040) makes the per-host adapters small and a
@@ -170,6 +174,15 @@ first, desktop second) in small steps together with the implementation.
   Electron code, so the VS Code shell reuses it unchanged. In the Electron
   shell a request travels from the renderer over a narrow bridge to the main
   process, which performs it; the renderer has no network access.
+- **2026-12-15 — VS Code plan approved:** the extension host performs every
+  request; the UI opens as a view in the side bar; the theme follows the VS
+  Code theme by mapping the shared tokens, judged at the first look, with the
+  shared default theme as the fallback; the current packaging and test tools
+  are used, with Node 22.12 declared, as in the Electron shell. The narrow
+  layout is an action bar, the conversation, and two dialogs. Excluded: an
+  editor-area panel, a status-bar item, contributed keybindings and settings,
+  workspace-trust customization, secret storage, more than one view, and
+  publication.
 - **2026-12-15 — Web links in the desktop application:** the requirement to
   open a web link in the system browser stays open in the specification until
   the UI shows a link. It is checked with real links at that stage.
@@ -314,9 +327,12 @@ Approved 2026-12-13:
 - `packages/frontend-web-ui` — `@crystal-lattice/frontend-web-ui`
 - `web/crystal-lattice-web`
 
-Proposed, confirm with the 020 and 030 plans:
+Confirmed with the 020 plan, 2026-12-15:
 
 - `desktop/crystal-lattice-desktop-electron`
+
+Confirmed with the 030 plan, 2026-12-15:
+
 - `vscode/crystal-lattice-vscode`
 
 Requirement IDs:
@@ -328,7 +344,7 @@ Requirement IDs:
 ## Subtasks
 
 - [ ] `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`
-- [ ] `tasks/20261211-crystal-lattice-web-ui/020-electron-shell.md`
+- [x] `tasks/20261211-crystal-lattice-web-ui/020-electron-shell.md` (closed 2026-12-15; opening a web link is deferred until the UI shows a link)
 - [ ] `tasks/20261211-crystal-lattice-web-ui/030-vscode-shell.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md`

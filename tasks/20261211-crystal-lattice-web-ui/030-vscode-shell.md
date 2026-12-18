@@ -1,163 +1,578 @@
 # VS Code shell
 
 Provide the same UI inside VS Code as an extension that hosts the shared
-renderer in a webview panel and connects to servers through an approved
-transport approach (Q2).
+renderer in a webview and connects to servers through an approved transport
+approach (Q2).
 
 ## Requirements checklist
 
-- [ ] A VS Code extension hosts the shared UI unchanged in a webview panel and
-  completes the core loop against a real server.
-- [ ] Extension requests reach servers through the approved transport
+- [x] A VS Code extension hosts the shared UI unchanged in a webview panel and
+  completes the core loop against a real server. The end-to-end test runs the
+  core loop in the real webview against a server started by the shared
+  harness, from the sources and from the installed VSIX.
+- [x] Extension requests reach servers through the approved transport
   approach (Q2), implemented against the shared SDK `Transport` contract.
-- [ ] The webview loads only the extension's own scripts and styles under a
-  content security policy, with assets resolved through webview URIs.
+  The extension host performs every request over the shared
+  `MessageTransport` and `MessageRequestHandler`; the unit tests of the
+  bridge cover a round trip, an error, a timeout, and an abort against a real
+  server, and the end-to-end test shows that the page's own attempt is
+  stopped by its policy.
+- [x] The webview loads only the extension's own scripts and styles under a
+  content security policy, with assets resolved through webview URIs. The
+  unit tests of the page composition and the end-to-end test's reading of
+  the live page cover it.
 - [ ] The VS Code shell uses a narrow layout suited to a side panel, with the
-  important actions at the top.
-- [ ] The extension contributes a command that opens the UI, and activates on
-  that command.
-- [ ] The extension can be packaged into a VSIX that installs into VS Code and
-  runs the core loop.
+  important actions at the top. Implemented, and tested; what is open is
+  whether it is usable at side-panel width, which is yours to judge at the
+  first look.
+- [x] The extension contributes a command that opens the UI, and activates on
+  that command. Every end-to-end test opens the view with it.
+- [x] The extension can be packaged into a VSIX that installs into VS Code and
+  runs the core loop. Both end-to-end tests pass against the VSIX installed
+  into a temporary profile.
 
 Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
 
 Depends On: `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`
+(views and layout boundary), `tasks/20261211-crystal-lattice-web-ui/020-electron-shell.md`
+(the shared message transport)
 
 ## Supporting details
 
-- **Fact:** The SDK `Transport` contract is a single request-shaped method
-  (`request({ method, path, headers, body, timeoutMs, signal })`), and the
-  SDK's event streaming is polling-based (`PollingEventSource`). A message
-  bridge that carries requests and responses therefore needs no streaming
-  channel.
-- **Fact:** VS Code webviews run in an isolated origin, must load scripts and
-  styles through `asWebviewUri`, and require a nonce-based content security
-  policy for scripts. Webview state is not reliably persisted across updates,
-  so durable state belongs in the extension host.
-- **Fact:** From an extension host, Node `fetch` is not subject to browser
-  CORS or mixed-content rules, and `SecretStorage` holds secrets outside the
-  webview.
+- **Fact (2026-12-15):** The shared SDK exports `MessageTransport`, for a
+  frontend that cannot reach the network itself. Its channel is two functions,
+  `send` and `onReply`. A request message carries an id, the server's base
+  URL, and the request's fields; the reply carries the same id. The Electron
+  shell's adapters use it unchanged.
+- **Fact (2026-12-15):** The piece that reads, checks, and performs such
+  messages lives in the Electron shell: `electron/transport.ts` and
+  `electron/urlPolicy.ts`. It holds no Electron code; it takes a `fetch`
+  implementation.
+- **Fact:** A webview runs in an isolated origin. It loads scripts and styles
+  only through `asWebviewUri`, under a content security policy that admits
+  scripts by nonce. The page calls `acquireVsCodeApi()` once and exchanges
+  serialized messages with the extension host, which posts messages back.
+- **Fact:** A view in a side bar (`WebviewView`) is created when it becomes
+  visible and is disposed when it is hidden, unless it retains its context. A
+  panel in the editor area (`WebviewPanel`) lives while its tab is open.
+- **Fact:** VS Code theme colors reach a webview as CSS custom properties
+  named `--vscode-*`. The shared UI declares its tokens as custom properties
+  on `:root` (`src/styles/tokens.css`) and writes no token styles inline, so
+  a shell can map them with a stylesheet.
+- **Fact:** The extension host runs on Node with a global `fetch`, outside
+  the browser's cross-origin and mixed-content rules.
+  `ExtensionContext.globalState` persists across restarts; `SecretStorage`
+  holds secrets.
+- **Fact (2026-12-15):** The layout boundary is
+  `LayoutSlots { connection, sessions, conversation }` in
+  `packages/frontend-web-ui/src/app/layout/types.ts`. The desktop layout is
+  the only layout.
+- **Fact (2026-12-15):** VS Code stable is 1.151.0, and VS Code 1.142.0 is
+  installed on the development machine. `@vscode/vsce` 4.1.1 and
+  `@vscode/test-electron` 3.1.0 declare Node 22; their previous majors, 3.9.2
+  and 2.5.2, declare Node 20 and Node 16. The machine runs Node 20.19.5.
 - **Fact:** The real-backend harness
   (`packages/frontend-sdk/src/integration/harness.ts`) can start a server for
   tests.
-- **Constraint:** Packaging publication is owned by 050. This subtask
-  produces a locally packageable VSIX.
+- **Assumption (verify by spike):** Playwright can launch the VS Code build
+  that the test tool downloads, with a temporary profile, and drive the
+  workbench and the webview of an extension. If it cannot, the core loop in
+  the real webview is a manual check.
+- **Assumption (verify by spike):** `@vscode/vsce` 4 and
+  `@vscode/test-electron` 3 run on Node 20.19.5, as Electron 45 does.
+- **Assumption (verify by spike):** Keys typed into a text field inside the
+  webview reach it, and Enter and Shift+Enter are not captured by VS Code.
+- **Constraint:** Publication, the publisher identity, and the marketplace
+  are owned by 050 (Q6). This subtask produces a VSIX with a provisional
+  publisher, which installs into VS Code.
+- **Constraint:** Automated tests do not touch the VS Code installation or
+  the profile of the person running them. They use a downloaded build and
+  temporary profile directories.
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
 
 ### Design
 
-**Package layout.** `vscode/crystal-lattice-vscode/` with:
+**Package.** `vscode/crystal-lattice-vscode`, a root workspace by its exact
+path, with root scripts under the `vscode:` prefix. The identity is
+provisional until 050 sets it: publisher `crystal-lattice`, name
+`crystal-lattice`. The extension requires VS Code 1.100 or newer, so the
+VS Code on the development machine can install it.
 
-- `src/extension.ts`: activation, the open command, and the webview panel
-  provider that generates the webview HTML with a nonce and resolved URIs.
-- `src/hostBridge.ts`: request and response correlation over webview
-  messages, abort forwarding, and execution of requests in the extension host
-  (the recommended approach for Q2).
-- `src/stateBridge.ts`: key-value storage backed by extension host global
-  state, and credential storage backed by `SecretStorage` for 040.
-- `webview/`: a Vite build that renders `CrystalLatticeApp` with VS Code
-  adapters: `VsCodeMessageTransport` (implements the SDK `Transport`) and the
-  host-backed key-value store.
-- Packaging configuration for a VSIX.
+- `src/extension.ts`: activation, the open command, the view provider.
+- `src/webviewHtml.ts`: composes the page: a nonce, the policy, and asset
+  URIs.
+- `src/hostBridge.ts`: routes what the webview sends. Requests go to the
+  request handler, storage to the host store, and links to
+  `env.openExternal`.
+- `src/hostStore.ts`: the SDK's three-method `KeyValueStore` over
+  `globalState`.
+- `src/webview/`: the renderer entry, the adapters, the host-call helper,
+  and the theme mapping.
+- `icons/`: the Activity Bar icon. A simple glyph until branding assets
+  exist.
+- `test/`: the unit tests, the extension-host test, and the end-to-end test.
 
-**If Q2 selects direct webview HTTP instead:** the webview uses
-`FetchTransport`, and the server CORS allowlist must admit the webview origin.
-Webview origins are not stable or predictable, which makes an exact-origin
-allowlist impractical. That is the main reason for the recommendation.
+**Transport (Q2).** The extension host performs every request, and the
+webview makes none. The webview uses the shared `MessageTransport` over the
+webview channel: `send` posts a message to the host, and `onReply` listens to
+the page's `message` events. A direct request from the webview would also
+need the server to admit a webview origin, which is neither stable nor
+predictable.
 
-**Theme.** The webview maps the shared CSS-variable tokens to VS Code theme
-variables so the UI follows the user's color theme.
+**One channel, two kinds of message.** The page and the host exchange
+transport messages and host calls on the same channel. A host call carries a
+`kind` (`storage.get`, `storage.set`, `storage.delete`, `openExternal`) and a
+string id. A transport message carries no `kind`, and its ids are numbers.
+Each side routes by that rule, so a reply cannot reach the wrong waiter.
 
-**Narrow layout.** The extension selects VS Code's narrow layout on the
-layout boundary from 010: one column with the conversation as the main
-content and the important actions (send, new session, connection) in a bar at
-the top, because a side panel has no room for a sidebar beside the
-conversation. The session list and the connection view are reached from that
-bar. The views themselves are the ones built in 010.
+**Storage.** Saved connections live in `globalState` and outlive VS Code. The
+webview's storage adapter sends the three storage calls to the host.
 
-**Tests.** A Vitest suite drives the real host-bridge module with a simulated
-webview message channel against a server started by the shared harness: a
-request/response round trip, an HTTP error, a timeout, and an abort. An
-extension-host test (`@vscode/test-electron`) opens the panel through the
-registered command. The visual core loop inside the real webview is a named
-manual check because no maintained tool drives real webview content here.
+**Placement.** A view in a side bar: a Crystal Lattice container in the
+Activity Bar with one view, which can also be dragged into the Secondary Side
+Bar. The view retains its context while it is hidden, so an open conversation
+and a draft survive; VS Code documents a memory cost for that. The command
+"Crystal Lattice: Open" shows the view and focuses it. The extension activates
+on that command and when the view becomes visible.
+
+**Narrow layout.** It is built in the shared UI package, on the layout
+boundary:
+
+```text
++----------------------------------+
+| o Not connected v   Sessions   + |   action bar
++----------------------------------+
+| Session title             limit  |   conversation header, as on the desktop
+|                                  |
+| transcript                       |
+|                                  |
+| composer                         |
++----------------------------------+
+```
+
+- The action bar is always at the top. The connection button shows the
+  status and opens the connection view. "Sessions" opens the session list.
+  "+" creates a session.
+- The session list and the connection view open in a dialog that fills the
+  width and most of the height. Choosing a session closes the list. They are
+  the views built in 010, unchanged.
+- Without an open session, the main area shows the conversation placeholder,
+  as on the desktop.
+- `LayoutSlots` gains three optional members: `connectionStatus` and
+  `newSessionAction`, which are nodes for an action bar, and
+  `selectedSessionId`, which lets the layout close the list when the
+  selection changes. The desktop layout ignores them.
+
+**Theme.** The shell maps the shared tokens to VS Code's theme colors in one
+stylesheet. Background, surface, text, secondary text, primary with its
+label, danger, borders, and the three bubble roles take the VS Code colors
+that theme authors design as pairs, so each pair keeps its intended contrast.
+Typography stays the shared one. You judge the result in your own light and
+dark themes at the first look. If it is not good enough, the mapping file is
+removed, and the shell ships the shared default theme.
+
+**Page and policy.** The host composes the page: one script with a nonce and
+one stylesheet, both through webview URIs. The policy admits the extension's
+own resources for styles, images, and fonts; inline style attributes, which
+React writes; and no network connection.
+
+**Request handler.** It moves from the Electron shell into the shared SDK,
+next to the transport, with its tests. Both shells then use the same code,
+and the Electron shell imports it.
+
+**Toolchain.** The current tools: `@vscode/vsce` 4 and
+`@vscode/test-electron` 3, which declare Node 22. The package declares the
+same, as the Electron shell does. If the spike shows that they do not run on
+Node 20, the fallback is their previous majors, which declare Node 20. The
+extension is bundled as CommonJS; the webview is built with Vite.
+
+**Tests.**
+
+- **Unit tests** (Vitest): the page composition (nonce, policy, URIs); the
+  host bridge over a simulated channel; the host store; the webview adapters
+  over a fake `acquireVsCodeApi`; the narrow layout.
+- **Host bridge against a real server:** a round trip, an error, a timeout,
+  and an abort, with a server started by the shared harness.
+- **The real webview, if the spike succeeds:** Playwright launches the
+  downloaded VS Code build with a temporary profile and the extension from
+  source, opens the view, and drives the real webview. It connects, creates a
+  session, sends, reads the streamed reply, and finds the saved connection
+  after the view is closed and reopened. It reads the webview's policy and
+  the engine's statement for a request the page tries to make.
+- **If the spike does not succeed:** an extension-host test
+  (`@vscode/test-electron`) runs the open command and checks that the view
+  was resolved with the expected page. The core loop in the real webview is
+  then your manual check, with these steps: install the VSIX, run "Crystal
+  Lattice: Open", connect to a server, send a message, and read the reply.
+- **The built artifact:** the VSIX is installed into a temporary profile with
+  the command-line tool of the downloaded build, and the core-loop test runs
+  on the installed extension.
+
+**Spike (step 1).** Run outside the repository's sources, with a throwaway
+extension:
+
+1. Do the current packaging and test tools run on Node 20.19.5?
+2. Can Playwright drive the downloaded VS Code build and the webview of an
+   extension?
+3. Do Enter and Shift+Enter reach a text field inside the webview?
+4. Does `fetch` in an extension host reach a server started by the harness?
+
+The outcomes are recorded here. If (2) fails, the plan keeps the manual
+check for the core loop and says so.
+
+**Exclusions.** An editor-area panel, a status-bar item, keybindings and
+settings contributed by the extension, workspace-trust customization, the use
+of secret storage (040), more than one view, and publication (050).
 
 ### Steps
 
-- [ ] Resolve Q2; if the recommendation is kept, proceed as designed.
-- [ ] Scaffold the extension and webview build with scripts (dev, build,
-  package, test, typecheck, lint).
-- [ ] Implement the host bridge (correlation, abort, timeouts) and its tests
-  against a harness-started server.
-- [ ] Implement the webview panel provider (HTML, content security policy,
-  asset URIs) and the open command.
-- [ ] Implement the VS Code adapters (`VsCodeMessageTransport`, host-backed
-  storage, theme mapping) and the renderer entry.
-- [ ] Design and implement the narrow layout on the layout boundary from 010,
-  with its component tests.
-- [ ] Add the extension-host test that opens the panel.
-- [ ] Package a VSIX and verify it installs and runs.
-- [ ] Add the VS Code capability row to the portable specification; record the
-  transport approach, theme mapping, how the portable requirements apply to
-  VS Code, platform-specific requirements, and state in the web UI
-  specification's VS Code platform section; write package README and agent
-  guidance.
+- [x] 1. Run the spike; record the outcomes; settle the toolchain and whether
+  the core loop can be automated.
+- [x] 2. Move the request handler and the address check into the shared SDK
+  with their tests; point the Electron shell at it; run both shells' checks.
+- [x] 3. Build the narrow layout in the shared UI package, with the three
+  optional slots and its component tests.
+- [x] 4. Scaffold the extension package: workspace, scripts, quality gates,
+  and the build of the extension and the webview.
+- [x] 5. Implement the host side: page composition, host bridge, host store,
+  view provider, and command, with unit tests.
+- [x] 6. Implement the webview side: adapters, host-call helper, renderer
+  entry, and theme mapping, with unit tests.
+- [x] 7. Add the real-webview test, or the extension-host test and the named
+  manual check, as the spike decided.
+- [x] 8. Package the VSIX; install it into a temporary profile and run the
+  core-loop test on the installed extension.
+- [x] 9. Record VS Code in the portable specification's platform facts;
+  write the VS Code platform rows and the technical specification section;
+  write the package README and agent guidance; add root pointers; register
+  the package in the documentation site.
+- [x] 10. Run the verification lane, including the documentation site build
+  and its tests, and record the evidence.
+
+**Human checkpoints**
+
+| Checkpoint | When | What you do | Execution |
+| --- | --- | --- | --- |
+| 1. Plan approval | Before step 1 | Approve this plan and decide the open items below | Waits |
+| 2. After the spike | After step 1 | Confirm the approach if the spike changed the picture | Waits if it changed |
+| 3. First look and theme | After step 7 | Open the view in your VS Code, in your light and dark themes; complete the core loop against your server; decide whether the theme mapping stays | Waits |
+| 4. Specification review | After step 9 | Review the VS Code section of the web UI specification and the README and agent guidance | Waits |
+| 5. Completion acceptance | After step 10 | Install the VSIX and complete the core loop; accept completion | Ends |
+| On demand | Any step | Answer a question I raise: a change to shared code, a change outside the planned locations, or a finding that contradicts an approved decision | Waits |
 
 ### Implementation decisions and open questions
 
-- **Q2 (from the parent):** transport approach. Recommended: extension-host
-  bridge.
-- **Theme (user-visible, confirm):** follow the VS Code color theme through
-  variable mapping (recommended) versus fixed default tokens.
-- **Narrow layout (decided 2026-12-13; arrangement designed here):** the
-  arrangement described in Design is confirmed when this plan is approved.
-- **Placement (user-visible, confirm):** the UI opens through a command. A
-  narrow layout suits a sidebar view, an editor-area panel, or both; the
-  recommended first delivery is an editor-area panel, with a sidebar entry
-  point added later.
-- **Keyboard (risk to verify):** confirm that composer shortcuts are not
-  captured by VS Code inside the webview; record any limitation.
-- **Exclusions (confirm):** no sidebar view, status-bar item, or
-  workspace-trust customization in the first delivery.
+- **Decided (2026-12-15), transport:** the extension host performs every
+  request. The webview makes none.
+- **Decided (2026-12-15), placement:** a view in the side bar.
+- **Decided (2026-12-15), narrow layout:** the action bar, the conversation,
+  and the two dialogs as drawn above.
+- **Decided (2026-12-15), theme:** the tokens are mapped to the VS Code
+  theme, and you judge the result at the first look. If it is not good
+  enough, the mapping is removed and the shell ships the shared default
+  theme.
+- **Request handler: not a decision.** It is platform-neutral logic, so the
+  task's requirement N2 places it in a shared package. The Electron plan put
+  it in the Electron shell on the expectation that it would be a small,
+  Electron-specific piece; it is not. Step 2 corrects that.
+- **Decided (2026-12-15), toolchain:** the current tools, with Node 22.12
+  declared, as in the Electron shell. The fallback to their previous majors
+  stays available if the spike shows that they do not run on Node 20.
+- **Decided (2026-12-15), name:** `vscode/crystal-lattice-vscode`. The
+  publisher and the extension id are provisional until 050.
+- **Decided (2026-12-15), exclusions:** as listed under Design.
+- **Keyboard (risk).** The spike settles it. Any limitation is recorded and
+  shown to you at the first look.
 
 ### Documentation
 
-- New: `vscode/crystal-lattice-vscode/README.md` and `AGENTS.md`.
-- Updated, portable: `docs/development/specifications/frontend-ui/`
-  (VS Code capability row and portable behavior notes; no completion state).
-- Updated, the web UI specification's VS Code platform section:
-  `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`
-  (how the portable requirements apply to VS Code, the transport approach,
-  and platform-specific requirements with completion state).
-- Updated: root `README.md` and root `AGENTS.md` entries added in 010.
+- New: `vscode/crystal-lattice-vscode/README.md`, `AGENTS.md`, and `LICENSE`
+  (Apache-2.0, which the packaging tool requires).
+- Updated, portable: `docs/development/specifications/frontend-ui/` gains
+  the VS Code facts the spike establishes, in the platform table. No
+  completion state.
+- Updated, the web UI specification: the VS Code platform rows (`WUI-301`
+  and the rows that change state), `WUI-007` for the narrow layout, and the
+  technical specification (a VS Code shell section, the narrow layout, and
+  the optional slots of the layout contract).
+- Updated: the Electron shell's README, agent guidance, and the text about
+  the request handler's home, since it moves to the shared SDK.
+- Updated: the shared SDK README, for the request handler.
+- Updated: root `README.md` and root `AGENTS.md` entries, additive.
+- Updated: the documentation site registry, its navigation, and its registry
+  guard test.
 - Release and marketplace documentation is owned by 050.
 
 ### Task checklist
 
-- [ ] Q2 resolved
-- [ ] Extension and webview build scaffolded with scripts
-- [ ] Host bridge implemented and tested against a real server
-- [ ] Panel provider and open command implemented
-- [ ] VS Code adapters and renderer entry implemented
-- [ ] Narrow layout implemented with its component tests
-- [ ] Extension-host test passing
-- [ ] VSIX packaged and verified
-- [ ] Portable and web UI specifications, README, and agent guidance updated
+- [x] Spike completed and outcomes recorded
+- [x] Request handler in the shared SDK; the Electron shell uses it
+- [x] Narrow layout implemented with component tests
+- [x] Extension package scaffolded with scripts and quality gates
+- [x] Host side implemented with unit tests
+- [x] Webview side implemented with unit tests
+- [x] Real-webview test, or the extension-host test and the named manual check, in place
+- [x] VSIX packaged, installed into a temporary profile, and tested
+- [x] Specifications, README, agent guidance, root pointers, and site registration updated
+- [x] Verification lane, including the documentation site build, run and recorded
+- [x] Human checkpoint 1 passed: plan approved by you (2026-12-15)
+- [x] Human checkpoint 2: not triggered. The spike confirmed the plan on 2026-12-15
+- [ ] Human checkpoint 3 passed: first look and theme decided by you
+- [ ] Human checkpoint 4 passed: specification reviewed by you
+- [ ] Human checkpoint 5 passed: completion accepted by you
 
 ### Requirement verification
 
 | Requirement | Evidence |
 | --- | --- |
-| Hosts the shared UI and completes the core loop | Manual check in the Extension Development Host: open the panel, connect to a harness-started or local server, send a message, observe the streamed reply; inspection shows the renderer entry differs from the Web shell only by adapters |
-| Requests use the approved transport | Host-bridge tests: request and response round trip, error, timeout, and abort against a real server started by the harness |
-| Narrow layout with the important actions at the top | Component tests render the shared views under the narrow layout and assert that the action bar precedes the main content; the manual core-loop check confirms it is usable at side-panel width |
-| Content security policy and webview URIs | Extension-host test asserts the generated HTML references only webview URIs and a nonce-based policy; the manual check confirms the panel renders with the policy enforced |
-| Open command and activation | Extension-host test runs the registered command and asserts the panel opens |
-| Packageable VSIX that installs and runs | Packaged VSIX installed into VS Code; the manual core-loop check repeated on the installed extension |
+| Hosts the shared UI and completes the core loop | The real-webview test, if the spike succeeds: connect, create a session, send, and read the streamed reply against a harness-started server. Otherwise your manual check: install the VSIX, run "Crystal Lattice: Open", connect to a server, send a message, read the reply. In both cases, inspection shows the renderer entry differs from the Web shell's by the adapters and the layout |
+| Requests reach servers through the approved approach over the shared `Transport` | The host-bridge tests against a harness-started server: a round trip, an error, a timeout, and an abort. The real-webview test or your manual check covers the whole path |
+| Only the extension's own scripts and styles, under a policy, through webview URIs | The unit test of the page composition: the nonce, the policy, and that every reference is a webview URI. The real-webview test reads the policy of the live page and the engine's statement for a request the page tries to make |
+| Narrow layout with the important actions at the top | Component tests: the action bar precedes the main content, "Sessions" and the connection button open their views, and choosing a session closes the list. Your check that it is usable at side-panel width |
+| A command opens the UI, and the extension activates on it | The extension-host test or the real-webview test runs the command and finds the view resolved |
+| A VSIX installs and runs the core loop | The VSIX is installed into a temporary profile and the core-loop test runs on the installed extension, or you install it and run the manual check |
+
+Requirements whose evidence comes from you stay incomplete until that
+checkpoint is passed.
 
 ### Additional implementation verification
 
-- Manual: confirm the UI is usable under a light and a dark VS Code theme.
+- Manual: the UI is usable at side-panel width, in a light and in a dark
+  theme.
+- Manual: typing, Enter, and Shift+Enter in the composer behave as on the
+  desktop.
+
+## Implementation Notes
+
+### Spike (step 1, 2026-12-15)
+
+Run outside the repository's sources, in `/tmp/cl-vscode-spike`, and removed
+after the package was scaffolded. Host Node 20.19.5; VS Code 1.142.0, the
+version installed on the development machine, downloaded by
+`@vscode/test-electron` 3.1.0.
+
+| Question | Outcome |
+| --- | --- |
+| Do the current tools run on Node 20.19.5? | Yes. `@vscode/vsce` 4.1.1 reports its version, and `@vscode/test-electron` 3.1.0 downloaded VS Code |
+| Can Playwright drive the downloaded build and a webview? | Yes. With a temporary profile and a throwaway extension loaded from source, the workbench came up in 16 seconds, the Command Palette ran the extension's command, and the webview's frame was reachable |
+| Do keys reach a text field in the webview? | Yes. Typed text arrived, and the field saw Enter, Shift+Enter, and Tab |
+| Does `fetch` in an extension host reach a server? | Yes: status 200, and the server logged the request |
+
+Read back from the running webview:
+
+- The page's policy was readable, and a `fetch` from the page was blocked by
+  it.
+- The extension host of VS Code 1.142.0 runs Node v24.21.0.
+- About 930 theme variables (`--vscode-*`) are available in the webview and
+  follow the theme. Under Default Dark Modern: `editor-background`
+  `#1f1f1f`, `foreground` `#cccccc`, `button-background` `#0078d4`,
+  `button-foreground` `#ffffff`, `errorForeground` `#f85149`. Under Default
+  Light Modern: `#ffffff`, `#3b3b3b`, `#005fb8`, `#ffffff`, `#f85149`.
+
+Outcome: the toolchain stays as planned, and the core loop in the real webview
+is automated.
+
+### Request handler in the shared SDK (step 2, 2026-12-15)
+
+`electron/transport.ts`, `electron/urlPolicy.ts`, and the handler's tests
+moved to `packages/frontend-sdk/src/transport/` as
+`messageRequestHandler.ts`, `httpUrl.ts`, and
+`messageRequestHandler.test.ts`. Two tests for `parseHttpUrl` were added. The
+refusal message no longer names the desktop application. The Electron shell
+imports the handler from the SDK; its bundle still requires only Electron and
+two Node built-ins.
+
+### Narrow layout (step 3, 2026-12-15)
+
+Built in `packages/frontend-web-ui/src/app/layout/NarrowLayout.tsx` and
+exported from the package, with `ConnectionIndicator`.
+
+- **A deviation from the plan: two optional slots, not three.** `LayoutSlots`
+  gains `connectionStatus` and `newSessionAction`. The planned third member,
+  `selectedSessionId`, was not needed: the layout closes the session list
+  when a row in it is clicked. That also covers tapping the session that is
+  already open, which a change of the selection would not have noticed.
+  Session rows carry `data-session-id`.
+- **An addition: a "Back to conversation" bar.** Planning the end-to-end
+  steps showed that a dialog which fills the view has no visible way back.
+  Both dialogs now end with that bar.
+- **Tests:** six for the layout and one in the application that runs the core
+  loop under it. Three deliberate breaks were caught: the conversation above
+  the action bar, the list not closing on a choice, and rows without their
+  id.
+
+### Extension package (steps 4 to 6, 2026-12-15)
+
+`vscode/crystal-lattice-vscode`, a root workspace by its exact path, with
+seven `vscode:*` scripts at the root. Its identity is provisional: publisher
+`crystal-lattice`, name `crystal-lattice`.
+
+- `src/extension.ts` registers the view and the command, composes the page,
+  and answers the page's messages.
+- `src/webviewHtml.ts` composes the page from the webview build's manifest.
+- `src/hostBridge.ts` routes what the page sends. A host call carries a
+  `kind` and a string id; a transport message carries neither. A malformed
+  host call is answered with an error, so the page stops waiting.
+- `src/hostStore.ts` keeps the shared storage in `globalState`, under the
+  prefix `keyValue.`.
+- `src/webview/` holds the page: `bridge.ts` (the page's side, with a
+  ten-second wait for the answer to a host call), `adapters.ts`, `theme.css`,
+  and `main.tsx`.
+- **Theme mapping.** Twenty color roles are mapped to VS Code colors and
+  thirteen keep their shared value. A unit test fails when a role is neither
+  mapped nor listed as kept. The mapping applies under a class that the page
+  adds only when it finds the theme's variables.
+- `@types/vscode` is pinned to 1.100.0, the version in `engines.vscode`.
+- The Vite and Vitest configuration files carry the `.mts` extension, because
+  the package is CommonJS and the configurations are ESM.
+- **Unit tests: 26.** Six deliberate breaks were caught on the two sides of
+  the bridge, on the page composition, and on the adapters. The first
+  version of one test let a wrong route through, because no host call was
+  pending when the reply arrived; the test now has one pending, and the
+  break is caught.
+
+### What the end-to-end test had to learn (step 7, 2026-12-15)
+
+- **The policy's evidence comes from the page.** The test has the page try
+  to reach the server by itself, and reads the violation event that the
+  browser fires in the page. A cross-origin stop fires no such event, so
+  this tells the two apart. The event names the directive that was in
+  effect, `connect-src`, and the full address.
+- **Opening the view was not reliable.** With Enter pressed after a fixed
+  delay, the view failed to open in about two of a dozen launches: keys
+  typed while the palette is still opening can be dropped, and Enter then
+  runs whichever command is focused. Setting the query in one action did
+  not make VS Code filter as typed keys do. The test now types, waits
+  briefly for the focused row to be the command, and otherwise opens the
+  palette again; if the palette does not offer the command, it presses the
+  view's entry in the Activity Bar.
+- **A false "caught".** The break "the host does not answer storage calls"
+  was first reported as caught, because the view had failed to open, not
+  because of the break. A timeline diagnostic on both builds showed it.
+  After the opening step was fixed, the same break was caught for the right
+  reason: the saved connection is missing after the relaunch.
+- **A frame that disappears.** A webview's content frame is replaced while
+  it loads. The test's polling skipped it badly once and failed; it now
+  skips such a frame on purpose.
+- **Three other breaks were caught:** the page ignoring the theme, the
+  policy letting the page connect, and, inside the packaged VSIX, the theme
+  again.
+- **The machine was busy.** The development machine ran virtual machines and
+  a simulator, with a load average up to 780, and VS Code took longer than
+  90 seconds to start once. The test allows 240 seconds for a launch and 60
+  for a step.
+- **ESLint ran out of its heap** on the downloaded VS Code build, about 300
+  MB of scripts. `.vscode-test/` is now kept from the linter, the
+  formatter, and the VSIX.
+
+### Packaging (step 8, 2026-12-15)
+
+- The packaging tool refused the relative links in the README, which would
+  be broken in an installed extension's page. The README names the other
+  packages by path instead: the repository has no address in this package.
+- The tool does not create its output directory; the script does.
+- `release/crystal-lattice-0.0.0.vsix` holds 11 files, 141 KB: the
+  extension bundle, the page and its manifest, the icon, and the documents.
+  No test build, source map, source, test, or dependency.
+- Both end-to-end tests pass against the VSIX installed into a temporary
+  profile with the downloaded build's own command-line tool. A VSIX packaged
+  with the theme removed fails them, so the tests exercise the package.
+
+### Specifications and documents (step 9, 2026-12-15)
+
+- Portable specification: the VS Code column of the platform facts is
+  corrected from the spike, and two rows are added: the theme's colors, and
+  typing in a text field.
+- Web UI specification: the status line, the layout model row, the shells
+  table, and the VS Code platform bullets. `WUI-007` and `WUI-301` to
+  `WUI-309` are implemented with their evidence linked to the tests.
+  `WUI-308`, the colors that follow the theme, is in progress until the
+  first look. `WUI-310`, opening a web link, stays open by decision, as
+  `WUI-202` does.
+- Technical specification: a VS Code shell section, the two optional slots
+  and the narrow layout in the layout model, the VS Code adapters in the
+  contract, the toolchain and the quality gates, the verification
+  boundaries, and three limitations. The request handler's home is now the
+  shared SDK.
+- The Electron shell's README, agent guidelines, and requirement link follow
+  the request handler to the shared SDK.
+- Root README and agent guidelines: the VS Code shell, its commands, and
+  where to change what. The documentation site registers the package.
+
+### First look, as reported (2026-12-15)
+
+Three observations, to be turned into approved changes. Nothing is changed
+yet; the investigation is reported in the conversation.
+
+1. **Dialogs over the conversation are strange.** Sessions and connection
+   should be pages of their own, and the message range a popover.
+2. **The text is too large.** VS Code's UI font size setting should be the
+   base font size, with an architecture that lets each platform customize
+   it.
+3. **Markdown** is to be added: renderer, code highlighter, tables, and
+   math, with the packages and parameters selectable per platform. In VS
+   Code, file references, including file names in backticks, should open.
+
+**Refinement, the same day.** Most of the proposal is agreed, with one
+change. The text-size variables must be easy to extend, as the React Native
+theme's are (`packages/frontend-rn-components/src/theme.ts` and
+`src/markdownDisplayPreferences.tsx`: ten text steps, a preset per base
+size of 14 to 17, a Markdown body and six headings, and a normal or small
+heading size). On VS Code, message text should take the **editor** font size
+and the other UI text the **layout** font size. A shell should be able to
+choose the size of each Markdown heading, for flatter scales.
+
+Facts established by the investigation (2026-12-15), in VS Code 1.142.0:
+
+- A view in the side bar cannot be moved into a window of its own; an
+  editor tab can ("View: Move Editor Group into New Window", or dragging
+  the tab out).
+- The webview receives `--vscode-font-size` (13px), which did not change
+  when `window.fontSize` was set to 16; `--vscode-editor-font-size`, which
+  followed `editor.fontSize`; `--vscode-font-family`;
+  `--vscode-editor-font-family`; and a type scale (`--vscode-fontSize-body1`
+  13px to `label3` 10px, `heading2` 18px, `heading1` 26px), a spacing scale
+  (`--vscode-spacing-size20` 2px to `size400` 40px), and corner radii
+  (`--vscode-cornerRadius-small` 4px to `xLarge` 12px), all fixed values.
+- The Agents window is a preview whose extension API is experimental.
+- The page's message text is a fixed 15px and its UI text 14px.
+
+### Verification lane (step 10, 2026-12-15)
+
+Run on the final sources. The development machine was busy with other work
+throughout, and the limits of the VS Code tests were chosen for that.
+
+| Check | Result |
+| --- | --- |
+| Shared SDK unit tests | 464 passed |
+| sdk-react, rn-components | 31 and 76 passed |
+| Shared UI: type check, lint, format | Passed |
+| Shared UI component tests | 49 passed |
+| Shared UI against a real server | 2 passed |
+| Web shell: type check, lint, format, build | Passed |
+| Electron shell: type check, lint, format | Passed |
+| Electron shell unit tests | 4 passed |
+| Electron end-to-end, build output and repackaged application | 2 and 2 passed |
+| VS Code shell: type check, lint, format | Passed |
+| VS Code shell unit tests | 26 passed |
+| VS Code end-to-end, sources | 2 passed, in three consecutive runs on the final test |
+| VS Code end-to-end, installed VSIX | 2 passed, in three consecutive runs on the final test |
+| Documentation site | 19 tests passed; build passed with the same 14 warnings as before |
+| Every relative link in the three specification documents | 69 checked, none broken |
+
+Deliberate breaks, each caught by the final test: on the page's side, the
+theme ignored, the policy letting the page connect, and the host not
+answering storage calls; inside the packaged VSIX, the theme ignored again.
+
+### Outside the repository
+
+- The spike's directory under `/tmp` was removed.
+- The VS Code build that the tests download, 866 MB, is kept in the package's
+  `.vscode-test/`, which is not committed.
+- The tests' temporary profiles are removed by the tests. A failed run can
+  leave one under the system's temporary directory.
+- The end-to-end test briefly binds a test server to the machine's
+  local-network address.

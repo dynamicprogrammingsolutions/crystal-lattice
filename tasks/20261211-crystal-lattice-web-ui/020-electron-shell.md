@@ -13,10 +13,10 @@ application as the Crystal Lattice desktop product.
   host: storage that persists across restarts, opening external links in the
   system browser, and basic application integration (one main window with the
   packaged renderer, an application menu, and the "Crystal Lattice" product
-  name). Implemented. The evidence so far: storage across restarts is proven
-  by the end-to-end test; the menu, the window behavior, and the product name
-  were checked by you on 2026-12-15. Still open, by your decision: opening a
-  link in the system browser, which waits until the UI shows a link.
+  name). Implemented, except for one part that is deferred. Storage across
+  restarts is proven by the end-to-end test; the menu, the window behavior,
+  and the product name were checked by you on 2026-12-15. Deferred, by your
+  decision: opening a link in the system browser, until the UI shows a link.
 - [x] The renderer runs with Electron's security defaults (context isolation,
   no Node integration in the renderer, a content security policy) and host
   capabilities are exposed only through a narrow preload bridge.
@@ -225,9 +225,9 @@ browser-login callback receiver (Q8); Markdown.
 - [x] Verification lane, including the documentation site build, run and recorded
 - [x] Human checkpoint 1 passed: plan approved by you (2026-12-15)
 - [x] Human checkpoint 2: not triggered. The spike confirmed the planned approach, so there was nothing to confirm
-- [ ] Human checkpoint 3 passed: first look confirmed by you (the five menu and window items were checked on 2026-12-15; the core loop against your own server is not reported yet)
-- [ ] Human checkpoint 4 passed: specification reviewed by you
-- [ ] Human checkpoint 5 passed: completion accepted by you
+- [x] Human checkpoint 3 passed: first look confirmed by you (2026-12-15: the five menu and window items, and a send against your own server)
+- [x] Human checkpoint 4 passed: you commented on the Electron requirement rows, with WUI-202 staying open by your decision, and asked for the task to be closed (2026-12-15)
+- [x] Human checkpoint 5 passed: completion accepted by you (2026-12-15)
 
 ### Requirement verification
 
@@ -369,8 +369,10 @@ own, and every request travels over the bridge to the main process.
 - **Web links: deferred, by your decision.** The requirement stays open in
   the specification until the UI shows a link, and is checked with real
   links at that stage.
-- **Not reported:** the core loop against your own server, and a judgment of
-  the first look. Checkpoint 3 stays open until you confirm them.
+- **Core loop: confirmed.** You tried a send against your own server and
+  asked for the task to be closed. Which build you launched was not stated.
+- **Completion: accepted.** You asked for the task to be closed on
+  2026-12-15.
 
 ### Other corrections (2026-12-15)
 
@@ -403,3 +405,65 @@ own, and every request travels over the bridge to the main process.
 | Electron end-to-end tests, packaged application | 2 passed |
 | Documentation site tests | 19 passed |
 | Documentation site build | Pass; 14 warnings, all older and on other pages |
+
+## Completion Notes
+
+### Outcome
+
+The Crystal Lattice desktop application exists as an Electron shell at
+`desktop/crystal-lattice-desktop-electron`: the shared UI, unchanged, in an
+application for Apple silicon and Intel. It was accepted and closed on
+2026-12-15, with one part of one requirement deferred by decision.
+
+### Requirement evidence
+
+| Requirement | State | Evidence |
+| --- | --- | --- |
+| Hosts the shared UI unchanged and completes the core loop | Complete | The end-to-end test "completes the core loop, keeps the saved connection, and keeps its renderer away from the network"; your send against your own server |
+| Host adapters: storage, external links, window, menu, product name | Complete, except opening a link | Storage: the same test relaunches and finds the saved connection. Menu, window behavior, and product name: you checked the five items. Opening a link is deferred, because the UI shows no link |
+| Security defaults and a narrow bridge | Complete | The same test reads back the window settings, finds no Node and exactly three bridge operations in the renderer, and reads the engine's statement that the renderer's own request was stopped by `connect-src 'none'`. Two weakenings of the product make it fail |
+| Direct plain-HTTP connections to local-network servers | Complete | The end-to-end test "connects to a server on the local network over plain HTTP"; the spike |
+| Packaged build launches and completes the loop | Complete | Both end-to-end tests pass against `release/mac-universal/Crystal Lattice.app` |
+
+### Verification performed
+
+Recorded in full under "Verification lane (step 8, 2026-12-15)" in the
+Implementation Notes. In short: the SDK's 455 tests, the other shared
+packages, the web-based UI and the Web shell, the Electron shell's type
+check, lint, format, 11 unit tests, and 2 end-to-end tests on both the build
+output and the packaged application, and the documentation site's 19 tests
+and its build.
+
+### Plan deviations and findings
+
+- The spike confirmed the planned request approach. The design did not
+  change.
+- Electron 45 is used on Node 20.19.5, and the package declares Node 22.12
+  as Electron does. Recorded as an implementation decision.
+- A defect in the shared transport was found by the Electron adapters test
+  and fixed in the SDK: request ids are now unique across transports.
+- The first version of the end-to-end test passed while the renderer could
+  reach a server. It now reads the engine's own statement.
+- The first-look instruction to click a web link was not actionable: the UI
+  shows no link.
+- Thirteen dates written on 2026-12-15 had been dated 2026-12-13, and were
+  corrected.
+
+### Deferred
+
+- Opening a web link in the system browser (`WUI-202`). By your decision the
+  requirement stays open in the specification until the UI shows a link, and
+  is checked with real links at that stage.
+- By the approved exclusions: secondary windows, automatic updates, tray
+  integration, Markdown, and the provider browser-login callback receiver.
+- By ownership: signing, notarization, the disk image, the release identity,
+  and publication, which belong to 050.
+
+## Post-completion follow-up
+
+- **The request handler moves to the shared SDK (030, step 2).** The plan
+  placed the piece that reads, checks, and performs the renderer's requests
+  in this package, on the expectation that it would be a small,
+  Electron-specific piece. It holds no Electron code, and the VS Code shell
+  needs the identical piece, so by the task's requirement N2 it belongs in
+  the shared SDK. This shell will import it from there.

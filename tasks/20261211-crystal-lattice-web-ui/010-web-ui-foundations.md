@@ -687,3 +687,65 @@ checkpoint is passed.
     different class than the other boxes. It is 8px now.
   - A system bubble was not in the measured session. It uses the same
     classes as a tool bubble.
+
+## Completion Notes
+
+### Outcome
+
+The web-based UI foundations are complete: the shared package
+`packages/frontend-web-ui`, the Web shell `web/crystal-lattice-web`, the two
+specifications, and the documentation and site registration. Completion was
+accepted at checkpoint 4, and the look was accepted on 2026-12-15 after the
+palette correction and the first-look adjustments. The Electron shell (020)
+and the VS Code shell (030) build on this.
+
+### Requirement evidence
+
+| Requirement | State | Evidence |
+| --- | --- | --- |
+| Shared package with the approved stack | Complete | `packages/frontend-web-ui`; type check, lint, and build pass |
+| Web shell completes the core loop on the production SDK path | Complete | Real-backend tests in `src/integration/coreLoop.integration.test.tsx`; your first look at checkpoint 2 |
+| Capabilities injected through adapters | Complete | The `PlatformAdapters` contract; the Electron shell consumes it unchanged |
+| Views separated from layout; desktop layout first | Complete | Component tests render the same views under a layout; your first look |
+| Portable specification without completion state | Complete | `docs/development/specifications/frontend-ui/`; your review at checkpoint 3 |
+| Web UI specification with completion state and a separated platform layer | Complete | `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`; your review at checkpoint 3 |
+| Component tests and a real-backend integration test | Complete | 41 component tests and 2 real-backend tests pass |
+| Agent choice for a new session | Complete | Component tests for the picker; the real-backend test |
+| User-set message range | Complete | Component tests for the dialog; the real-backend test |
+| README, agent guidance, and site registration | Complete | Your review at checkpoint 4; the documentation site builds and its 19 tests pass |
+
+### Verification performed
+
+Recorded in the Implementation Notes and in the commit history of 010: type
+check, lint, format, and build for the package and the Web shell; the
+component and real-backend tests; the documentation site tests and build;
+and real-browser runs for the subpath mount, the SDK `fetch` fix, and the
+box spacing.
+
+### Plan deviations and findings
+
+- The SDK's transports called a detached `fetch`, which fails in a browser.
+  Fixed in the SDK, with a regression test.
+- A race in the connection hook could drop a connection made before the
+  saved connections loaded. Fixed, with a regression test.
+- The palette was corrected on your direction after the first look, and
+  four visual adjustments followed. A one-line reasoning preview became a
+  requirement change.
+- Markdown is excluded from the shared Prettier run in both packages,
+  because Prettier pads requirement tables.
+- An `@/` alias import from a generated component broke the Web shell's
+  build; package sources use relative imports, and lint enforces it.
+- A helper of mine truncated this task file once; it was restored from the
+  last commit and nothing was lost.
+
+### Deferred
+
+- `WUI-029`: primary and danger used as text, the white label on the primary
+  fill, and input outlines, remain below what WCAG AA asks. You accepted the
+  palette as it is on 2026-12-15; the measured values stay recorded.
+- `WUI-030`: a fixed-width font for code blocks and a plain-text view waits
+  for Markdown.
+- `WUI-101`: serving the build from a subpath rests on a one-off
+  real-browser run, not a retained test.
+- A narrow layout for small browser windows.
+- Per-view passes on the specification: not part of this task, by decision.
