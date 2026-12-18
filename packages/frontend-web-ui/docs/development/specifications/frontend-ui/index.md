@@ -5,6 +5,12 @@ Code shells, with agent choice for new sessions, a user-set message range,
 and the narrow layout. Markdown is not implemented. Whether the colors that
 follow the VS Code theme are good enough waits for a first look.
 
+After a first look at the VS Code shell, adjustments are decided and not
+implemented: pages instead of dialogs in the narrow layout, popovers for the
+message range and the agent choice, text roles that follow the host's font
+sizes, an editor tab in VS Code, and Markdown. Their rows are marked `Not
+started`.
+
 This specification records how the portable frontend UI requirements apply to
 the web-based UI: the shared package `@crystal-lattice/frontend-web-ui` and the
 shells that mount it. The portable requirements are at
@@ -49,7 +55,7 @@ This specification has three layers:
 | --- | --- | --- | --- |
 | Web | `web/crystal-lattice-web` | Desktop | Core loop implemented |
 | Electron | `desktop/crystal-lattice-desktop-electron` | Desktop | Core loop implemented; an unsigned macOS build |
-| VS Code | `vscode/crystal-lattice-vscode` | Narrow | Core loop implemented; an unsigned VSIX; the theme mapping awaits its first look |
+| VS Code | `vscode/crystal-lattice-vscode` | Narrow | Core loop implemented; an unsigned VSIX; adjustments after the first look are decided and not implemented; the theme mapping awaits its judgment |
 
 ## Platform-specific requirements
 
@@ -77,6 +83,9 @@ This specification has three layers:
   request, after reading and checking it.
 - Saved connections live in the extension's state and outlive VS Code.
 - The UI's colors follow the VS Code color theme.
+- Decided, not implemented: pages instead of dialogs, text sizes from the
+  editor's font size and `window.fontSize`, an editor tab, and file
+  references that open (`WUI-311` to `WUI-313`).
 
 ## State vocabulary
 

@@ -28,6 +28,8 @@ reference implementations to replace first-draft wording with the real rules.
 | --- | --- |
 | FUI-006 | A layout for a wide window shows the session list and the conversation at the same time. |
 | FUI-007 | A layout for a narrow window keeps the important actions at the top, within reach. |
+| FUI-031 | In a narrow layout, the conversation, the sessions, and the connection are pages of their own, reached from the actions at the top. Each keeps its place while the UI runs. |
+| FUI-032 | A choice that changes one value, such as the loaded message range or the agent of a new session, opens next to its control, and leaves the conversation in place behind it. |
 
 ## Connection
 
@@ -49,6 +51,13 @@ specification. These are the parts every UI shows.
 | FUI-013 | User, system, and assistant messages are visually distinct from each other. |
 | FUI-014 | Tool output is collapsed by default and shows a short hint. The user can open it. |
 | FUI-015 | An assistant message always shows its final content. Its reasoning, when present, is a separate part that is collapsed by default, shows a one-line preview, and can be opened. |
+| FUI-033 | Rendered Markdown covers paragraphs, emphasis, lists and task lists, quotations, headings, tables, links, inline code, and fenced code blocks with their language. |
+| FUI-034 | A message that is still arriving is rendered as it arrives, and settles once its Markdown is complete. The user does not see broken markup while it is incomplete. |
+| FUI-035 | A code block is highlighted by its language, shows the language, and can be copied. |
+| FUI-036 | Mathematical notation written in LaTeX is rendered, inline and in display blocks. |
+| FUI-037 | Content is never executed. Raw HTML in a message is shown as text, and a link opens only when the user activates it. |
+| FUI-038 | The user can switch a message between its rendered form and its source text. |
+| FUI-039 | Where the host has an editor, a file reference in a message opens the file: a relative path, an absolute path, and a position after the path, as in `path:line:column`. A file name in inline code is a reference too when the host can find the file. |
 
 ## Transcript
 
@@ -76,6 +85,9 @@ specification. These are the parts every UI shows.
 | --- | --- |
 | FUI-026 | The theme roles are the same in every frontend. |
 | FUI-027 | The default light theme uses the reference values. |
+| FUI-040 | Text comes from an open set of named roles. Each role has a size and a line height derived from one of the named bases. New roles can be added without changing components. |
+| FUI-041 | On a host that offers font size settings, the text follows them: message text follows the editor's font size, and the other text follows the host's interface font size. |
+| FUI-042 | The size of each Markdown heading follows a named heading scale. A frontend, or a setting, may choose a flatter scale or set each heading's size. |
 
 ## Nonfunctional requirements
 
@@ -87,3 +99,4 @@ own choice.
 | FUI-028 | Colors and typography can be changed through the theme without changing components. |
 | FUI-029 | Text is legible in the default theme: it has enough contrast with its background, and it wraps instead of running off the screen. |
 | FUI-030 | Code blocks, and a plain-text view of message content, use a fixed-width font. |
+| FUI-043 | Markdown renders the same way in every frontend. Which packages render it, and with what parameters, is each frontend's choice. |

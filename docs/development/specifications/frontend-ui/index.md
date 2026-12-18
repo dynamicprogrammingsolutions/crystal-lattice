@@ -100,7 +100,9 @@ panels and a conversation pane.
 
 A wide window shows the session list and the conversation together. A narrow
 host, such as a side panel, cannot, so its layout keeps the important actions
-at the top.
+at the top. There the conversation, the sessions, and the connection are
+pages of their own, and a choice that changes one value opens next to its
+control.
 
 ### Connection
 
@@ -112,8 +114,10 @@ specification.
 ### Message rendering
 
 Each message is rendered for its role, and its content is always shown. User
-and assistant content is Markdown. Tool output and reasoning are blocks that
-are collapsed by default and keep their place in the transcript when opened.
+and assistant content is Markdown, rendered as it arrives. Nothing in a
+message is executed, and where the host has an editor, a file reference in a
+message opens the file. Tool output and reasoning are blocks that are
+collapsed by default and keep their place in the transcript when opened.
 
 ### Transcript
 
@@ -129,7 +133,7 @@ request on the existing history, and cancel the active request.
 
 ### Theme tokens
 
-The color roles and the typography steps are the same in every frontend:
+The color roles and the text roles are the same in every frontend:
 
 - Color roles: `background`, `backgroundAlt`, `surface`, `surfaceAlt`,
   `primary`, `primaryMuted`, `border`, `divider`, `text`, `textSecondary`,
@@ -138,9 +142,18 @@ The color roles and the typography steps are the same in every frontend:
   `notificationMuted`, `message`, `bubbleUserBg`, `bubbleUserText`,
   `bubbleSystemBorder`, `bubbleToolBg`, `modalBackdrop`, `inlineCodeBg`,
   `codeBlockBg`, `navBarBg`, `navBarBorder`, `navIconActive`, `navIconInactive`.
-- Typography steps, each with a font size and a line height: `tiny`, `small`,
-  `secondary`, `normal`, `message`, `large`, `title`, `screenTitle`,
-  `display`, `code`.
+- Bases of the text sizes, which a frontend sets from what its host offers:
+  `ui`, for the text around the content, and `content`, for message and
+  Markdown text.
+- Text roles, an open set. Each has a font size and a line height derived
+  from one base. The ten that every frontend has: `tiny`, `small`,
+  `secondary`, `normal`, `large`, `title`, `screenTitle`, `display`, and, on
+  the `content` base, `message` and `code`. The Markdown roles follow the
+  `content` base: `markdownBody`, `markdownH1` to `markdownH6`. New roles
+  are added to the set, not to components.
+- Heading scales for the Markdown headings: six multiples of the `content`
+  base. A normal scale and a flatter one are named; a frontend or a setting
+  may choose.
 
 ## Platform facts
 
@@ -157,6 +170,9 @@ state. They decide what a shell must provide.
 | Keep page content from the network and the system | The page's own origin and its content security policy | The renderer's content security policy, a narrow bridge, and a second check in the main process |  The webview's content security policy, the messages it exchanges with the extension host, and a second check there  |
 | Colors of the host's theme | Not available to a page | Not available | About 930 theme colors reach the webview as CSS custom properties named `--vscode-*`, and the page's body is marked light, dark, or high contrast |
 | Typing in a text field of the page | Reaches the page | Reaches the page | Reaches the page: Enter, Shift+Enter, and Tab included |
+| Font size settings of the host | None of its own; the page follows the browser's zoom | None of its own; the page follows the application's zoom | `window.fontSize` for the text around the content, which the extension host must read, because it does not reach the webview; `editor.fontSize` for message text, which reaches the webview as a variable |
+| Editor that can open a file reference | None | None | Yes: the extension host opens the file and places the cursor |
+| The UI in a window of its own | A browser window | An application window | An editor tab can be moved into a window of its own; a view in the side bar cannot |
 
 ## Ownership
 

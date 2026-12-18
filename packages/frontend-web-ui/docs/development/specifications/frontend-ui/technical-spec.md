@@ -612,6 +612,65 @@ elements.
 | Message range | `conversation-message-limit`, `message-range-dialog`, `range-start`, `range-end`, `range-apply`, `range-cancel`, `range-error` |
 | Composer | `composer`, `composer-input`, `composer-send`, `composer-append`, `composer-resend`, `composer-cancel` |
 
+## Decided adjustments, not implemented
+
+Decided on 2026-12-15, after a first look at the VS Code shell. Nothing in
+this section exists yet. The requirement rows that carry it are marked `Not
+started`.
+
+**Typography.** Today the ten text steps are fixed pixel values, and thirteen
+places use the style framework's text sizes directly. The target:
+
+- One table, `src/theme/typography.ts`, is the only source of the text
+  roles. A script writes the CSS variables and the style utilities from it.
+  Adding a role is adding a row.
+- Two bases: `ui` for the text around the content, `content` for message
+  and Markdown text. Web and Electron use 14px and 15px, which gives today's
+  values. A role's size is a short rule on its base, with a floor for the
+  smallest steps.
+- Markdown roles follow the `content` base. The six headings take a named
+  heading scale of six multiples: a normal one, and a flatter one.
+- A platform stylesheet sets the bases and may override any role. A theme
+  object may set roles for a user setting, and wins over the platform.
+- Font families become roles as well: the UI font, and the code font.
+- Spacing, icon sizes, and corner radii get the same treatment, as open sets.
+
+**Narrow layout.** The conversation, the sessions, and the connection become
+pages, switched from the action bar. Each page stays mounted and keeps its
+place. The message range and the agent choice become popovers anchored to
+their control, in every layout. The popover comes from the component library
+the UI already uses.
+
+**An editor tab in VS Code.** A command opens the same page in an editor tab
+with `createWebviewPanel`. The code that composes the page and answers its
+messages is shared with the view. The two do not share state: each loads the
+saved connections for itself.
+
+**VS Code font sizes.** The extension host reads `window.fontSize` and
+`editor.fontSize`, sends both to the page when the view appears and when
+either changes, and the page sets the two bases. `window.fontSize` has to go
+this way, because it does not reach the webview as a variable.
+
+**Markdown.** The recommendation, with sizes measured on 2026-12-15 by
+bundling each stack, minified and gzipped:
+
+| Part | Choice | Size |
+| --- | --- | --- |
+| Markdown to React elements | react-markdown with remark-gfm | 50 KB |
+| Math | remark-math with KaTeX | 80 KB, plus 24 KB of CSS and 254 KB of fonts |
+| Code highlighting | highlight.js through rehype-highlight, with a chosen list of languages | 24 KB for 12 languages, 39 KB for the common set |
+
+react-markdown renders to React elements and never to raw HTML, which suits
+content that comes from a model. Links are sanitized by default. The whole
+stack is about 170 KB gzipped, against 119 KB for the page today. The fonts
+ship with the page, as its policy requires. Shiki, which highlights with the
+editor's own grammars, can replace highlight.js per platform later.
+
+The shared UI defines the behavior and the look of code blocks, tables, and
+links. Each shell's adapters supply the renderer and its parameters. The
+detection of file references is shared and tested as pure functions; how a
+reference opens is the platform's.
+
 ## Known limitations and follow-ups
 
 - **Direct connections from another origin.** A page that is not served by the
@@ -627,15 +686,16 @@ elements.
   `crystal-lattice`. Its identity and its publication are the release
   work's.
 - **One view, in the side bar.** The VS Code shell has one view and no
-  panel in the editor area, no status-bar item, and no keybindings or
-  settings of its own.
+  panel in the editor area yet, no status-bar item, and no keybindings or
+  settings of its own. The editor tab is decided and planned.
 - **Theme mapping awaits judgment.** The colors of the UI follow the VS
   Code theme since 2026-12-15. Whether they look right under a person's own
   themes waits for the first look (`WUI-308`).
 - **No link to open yet.** The UI shows no web link in this version, so
   opening one in the system browser (`WUI-202`, `WUI-310`) stays open until
   it does.
-- **Plain text.** Markdown is not rendered.
+- **Plain text.** Markdown is not rendered. It is decided and planned; see
+  "Decided adjustments, not implemented".
 - **Session list currency.** The list reloads on connect, on manual refresh,
   after creating a session, and when a request settles; it does not update live.
 - **Hard cancel only.** The composer's Cancel calls `cancelActiveRequest()`.
