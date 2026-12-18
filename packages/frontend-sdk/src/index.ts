@@ -120,6 +120,12 @@ export type {
 
 export { FetchTransport } from "./transport/fetchTransport";
 export { MessageTransport } from "./transport/messageTransport";
+export {
+  MessageRequestHandler,
+  REFUSED_MESSAGE_ERROR,
+} from "./transport/messageRequestHandler";
+export type { IncomingRequest } from "./transport/messageRequestHandler";
+export { parseHttpUrl } from "./transport/httpUrl";
 export type {
   MessageTransportChannel,
   MessageTransportRequestMessage,

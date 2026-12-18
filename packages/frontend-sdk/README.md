@@ -58,7 +58,12 @@ shared rules; the reply carries the same id and either the response or the
 error. A request that aborts or times out sends a cancel message, so the
 performing side can stop it.
 
-The Electron desktop shell uses it: `desktop/crystal-lattice-desktop-electron`.
+The other side is `MessageRequestHandler`. It reads and checks each message
+that arrives, because the page is not trusted, and performs the request with
+`FetchTransport`. Every address passes through `parseHttpUrl`, which admits
+plain `http` and `https` addresses only.
+
+The Electron desktop shell uses both: `desktop/crystal-lattice-desktop-electron`.
 
 ## Session request status
 

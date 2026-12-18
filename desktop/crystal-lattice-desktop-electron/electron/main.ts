@@ -2,9 +2,9 @@ import { BrowserWindow, Menu, app, ipcMain, net, protocol, session, shell } from
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { MessageRequestHandler, parseHttpUrl } from '@crystal-lattice/frontend-sdk';
+
 import { OPEN_EXTERNAL_CHANNEL, REQUEST_CHANNEL, REPLY_CHANNEL } from './channels';
-import { MessageRequestHandler } from './transport';
-import { parseHttpUrl } from './urlPolicy';
 
 const PRODUCT_NAME = 'Crystal Lattice';
 

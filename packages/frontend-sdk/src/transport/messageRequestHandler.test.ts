@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { MessageRequestHandler, REFUSED_MESSAGE_ERROR } from './transport';
+import { parseHttpUrl } from './httpUrl';
+import { MessageRequestHandler, REFUSED_MESSAGE_ERROR } from './messageRequestHandler';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -154,5 +155,32 @@ describe('MessageRequestHandler', () => {
 
     expect(hanging.wasAborted()).toBe(true);
     expect(await pending).toMatchObject({ id: 1, ok: false });
+  });
+});
+
+describe('parseHttpUrl', () => {
+  it('normalizes a server address and keeps the parts of a link', () => {
+    expect(parseHttpUrl('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080');
+    expect(parseHttpUrl('http://127.0.0.1:8080/')).toBe('http://127.0.0.1:8080');
+    expect(parseHttpUrl('https://example.com/docs?a=1#part')).toBe('https://example.com/docs?a=1#part');
+    expect(parseHttpUrl('HTTPS://example.com/a/')).toBe('https://example.com/a/');
+  });
+
+  it('refuses anything that is not a plain web address', () => {
+    for (const value of [
+      'file:///Applications',
+      'ftp://127.0.0.1/',
+      'mailto:a@example.com',
+      'vscode://x/y',
+      'http://user:secret@example.com/',
+      'not an address',
+      '',
+      42,
+      null,
+      undefined,
+      'https://example.com/' + 'a'.repeat(2100),
+    ]) {
+      expect(parseHttpUrl(value)).toBeNull();
+    }
   });
 });

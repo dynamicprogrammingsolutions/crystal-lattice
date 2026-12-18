@@ -70,8 +70,7 @@ npm run test:e2e:packaged
 | `electron/main.ts` | The application process: window, menu, renderer loading, and the handlers behind the bridge |
 | `electron/preload.ts` | The bridge exposed to the renderer |
 | `electron/channels.ts` | The channel names of the bridge |
-| `electron/transport.ts` | Reading, checking, and performing the renderer's requests |
-| `electron/urlPolicy.ts` | The one check every address passes through |
+| `@crystal-lattice/frontend-sdk` | The shared pieces: `MessageTransport`, `MessageRequestHandler`, which reads, checks, and performs the renderer's requests, and `parseHttpUrl`, the one check every address passes through |
 | `src/bridge.ts` | The typed bridge on the renderer's side |
 | `src/adapters.ts` | The platform adapters for the shared UI |
 | `src/main.tsx` | The renderer entry |
@@ -84,11 +83,13 @@ renderer                                               application process
 RestAgentBackend ─► MessageTransport ─► bridge ─► MessageRequestHandler ─► FetchTransport ─► server
                     (shared SDK)      preload       reads and checks          (shared SDK)
                                                       each message
+                                                   (shared SDK)
 ```
 
 `MessageTransport` is the shared SDK's transport for a frontend that cannot
 reach the network itself. A request message carries an id, the server to call,
-and the request's fields; the reply carries the same id.
+and the request's fields; the reply carries the same id. `MessageRequestHandler`
+is its other side, also in the shared SDK; the VS Code shell uses the same two.
 
 ## What is not in this version
 

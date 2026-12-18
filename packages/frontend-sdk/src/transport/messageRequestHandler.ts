@@ -4,13 +4,13 @@ import {
   type MessageTransportReplyMessage,
 } from '@crystal-lattice/frontend-sdk';
 
-import { parseHttpUrl } from './urlPolicy';
+import { parseHttpUrl } from './httpUrl';
 
 /** The methods the shared SDK sends. A message with another method is not a request. */
 const METHODS: readonly string[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 /** The reply for a message that names a request this process will not perform. */
-export const REFUSED_MESSAGE_ERROR = 'The desktop application refused the request.';
+export const REFUSED_MESSAGE_ERROR = 'The application refused the request.';
 
 /** A request as this process performs it: every field has been read and checked. */
 export interface IncomingRequest {
@@ -134,13 +134,13 @@ function describeError(error: unknown): { message: string; name?: string } {
 }
 
 /**
- * Performs the renderer's requests in the application process.
+ * The other side of `MessageTransport`: it performs, in the process that can
+ * reach the network, the requests a frontend sends from a page that cannot.
  *
- * The renderer cannot reach the network, so it hands over the requests of the
- * shared SDK and this handler performs each one with the shared HTTP
- * transport. Every message is read and checked before anything is sent, and a
- * message that is not a request, or not one this process will perform, gets
- * nothing.
+ * Every message is read and checked before anything is sent, because the page
+ * is not trusted. A message that is not a request gets nothing. A message
+ * that names a request this handler will not perform gets an error reply, so
+ * its sender stops waiting.
  */
 export class MessageRequestHandler {
   private readonly fetchImpl: typeof fetch | undefined;
@@ -192,7 +192,7 @@ export class MessageRequestHandler {
     }
   }
 
-  /** Stops every request in flight, for when the window closes. */
+  /** Stops every request in flight, for when the page that sent them is gone. */
   dispose(): void {
     for (const controller of this.controllers.values()) {
       controller.abort();

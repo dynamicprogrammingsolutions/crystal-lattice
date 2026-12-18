@@ -9,8 +9,9 @@ package.
   serves the renderer, and installs the handlers behind the bridge.
 - `electron/preload.ts` and `electron/channels.ts`: the bridge between the
   renderer and the application process.
-- `electron/transport.ts` and `electron/urlPolicy.ts`: reading, checking, and
-  performing the renderer's requests.
+- `@crystal-lattice/frontend-sdk`: the bridge's two ends. `MessageTransport`
+  on the renderer's side; `MessageRequestHandler` and `parseHttpUrl` on the
+  application process's side.
 - `src/`: the renderer side. `adapters.ts` satisfies the shared UI's
   `PlatformAdapters`; `main.tsx` mounts the shared UI; `bridge.ts` is the
   typed bridge.
@@ -26,8 +27,10 @@ package.
 - **Something the renderer needs from the application process:** one
   operation in `electron/preload.ts`, one handler in `electron/main.ts`, and
   the check that goes with it. See the security rules.
-- **How a request is performed:** `electron/transport.ts`. How an address is
-  judged: `electron/urlPolicy.ts`.
+- **How a request is performed:** in the shared SDK
+  (`packages/frontend-sdk/src/transport/messageRequestHandler.ts`); the VS
+  Code shell uses the same handler. How an address is judged: `parseHttpUrl`,
+  there too. Changing either is a change to shared code.
 - **Specifications:** the Electron platform section of the web UI
   specification, in `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`,
   and its technical specification. Portable platform facts are in
@@ -60,9 +63,8 @@ The renderer is not trusted. Keep these when changing the package:
 
 ## Tests
 
-- **Unit tests** (`npm test`): `electron/transport.test.ts` and
-  `src/adapters.test.ts`. Run them for any change to the request handler, the
-  address checks, or the adapters.
+- **Unit tests** (`npm test`): `src/adapters.test.ts`. The tests of the
+  request handler and the address check live with them in the shared SDK.
 - **End-to-end tests** (`npm run test:e2e`): they launch the real application
   and a real server. Run them for any change under `electron/` or `src/`.
   They assert the window's security settings, that the renderer's own request
