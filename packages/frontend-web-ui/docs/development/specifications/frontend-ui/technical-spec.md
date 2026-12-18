@@ -50,6 +50,11 @@ The Electron shell mounts the same component with
 `createElectronPlatformAdapters()` and the default layout. Its entry differs
 from the Web shell's by the adapters alone. See [Electron shell](#electron-shell).
 
+The VS Code shell mounts the same component with
+`createVsCodePlatformAdapters()` and the narrow layout. Its entry differs
+from the Web shell's by the adapters and the layout. See
+[VS Code shell](#vs-code-shell).
+
 ## Platform adapter contract
 
 ```ts
@@ -84,6 +89,15 @@ The Electron implementation (`createElectronPlatformAdapters`) provides:
   links only; the adapter throws when it refuses the link.
 - **Direct backend.** `RestAgentBackend` over the shared SDK's
   `MessageTransport`. The application process performs the requests.
+
+The VS Code implementation (`createVsCodePlatformAdapters`) provides:
+
+- **Storage.** In the extension host's durable state, reached by host calls.
+  A webview's own storage does not outlive it.
+- **Link opening.** Through a host call. The extension host opens web links
+  only; the adapter throws when it refuses the link.
+- **Direct backend.** `RestAgentBackend` over the shared SDK's
+  `MessageTransport`. The extension host performs the requests.
 
 ## Electron shell
 
@@ -159,6 +173,84 @@ work sets it. The application keeps Electron's default icon.
 - Electron 45 declares Node 22.12, and the package declares the same. It was
   built, tested, and packaged on Node 20.19.5, where npm reports the
   difference as a warning.
+
+## VS Code shell
+
+`vscode/crystal-lattice-vscode` is the Crystal Lattice extension for VS Code.
+It has two sides. The page, in a webview, holds the shared UI with the narrow
+layout and the SDK's backend logic. The extension host holds the view, the
+composition of the page, and everything that touches the system.
+
+**Placement.** One view in the side bar, in a Crystal Lattice container of
+the Activity Bar. It can be dragged elsewhere, into the Secondary Side Bar
+for example. The command "Crystal Lattice: Open" shows the view and focuses
+it. The view keeps its page while it is hidden, so an open conversation and
+a draft survive; VS Code documents a memory cost for that.
+
+**Requests.** The page makes no request of its own; its policy allows no
+connection. A request travels over the webview's messages to the extension
+host, which performs it with the shared `FetchTransport`:
+
+```text
+page (webview)                                             extension host
+RestAgentBackend ─► MessageTransport ─► messages ─► MessageRequestHandler ─► FetchTransport ─► server
+                    (shared SDK)                          reads and checks each
+                                                          message
+```
+
+This is the arrangement of the Electron shell, with the same two classes of
+the shared SDK: `MessageTransport` on the page's side, and
+`MessageRequestHandler`, which reads, checks, and performs, on the other.
+
+**Two kinds of message on one channel.** The page and the extension host
+exchange transport messages and host calls on the same channel.
+
+| Kind | Carries | Answered with |
+| --- | --- | --- |
+| Transport message | An id that is a number, and no `kind` | The same id, and the response or the error |
+| Host call | A `kind` (`storage.get`, `storage.set`, `storage.delete`, `openExternal`) and an id that is a string | The same `kind` and id, `ok`, and the result or the error |
+
+Each side routes by that rule, so a reply cannot reach the wrong waiter. A
+page waits ten seconds for the answer to a host call, and then gives up.
+
+**Security boundary.** The page is not trusted.
+
+- The page's policy admits the extension's own files for styles, images, and
+  fonts; inline style attributes, which React writes; and one script, by its
+  nonce. It admits no network connection.
+- The extension host composes the page, because the built `index.html`
+  cannot be used as it is: its relative references would resolve against
+  the webview's own origin. It reads the build's manifest and turns each
+  reference into a webview URI. `localResourceRoots` names the page's build
+  directory and nothing else.
+- Every message is read and checked in `src/hostBridge.ts` before anything
+  is done. A host call is answered even when it is malformed, so the page
+  stops waiting. A message that is not shaped like anything known gets no
+  reply.
+- Only `http` and `https` addresses leave the extension host: to call a
+  server, or to open a link. Every address passes through the shared
+  `parseHttpUrl`.
+
+**Storage.** Saved connections live in the extension's `globalState`, under
+a prefix of the store's own, and outlive VS Code.
+
+**Theme.** The page finds VS Code's theme colors, about 930 CSS custom
+properties named `--vscode-*`, and marks its root element. One stylesheet,
+`src/webview/theme.css`, maps the shared color roles to them under that
+mark: background, surface, text, primary with its label, danger, borders,
+the bubbles, and code backgrounds. Colors that come in pairs take VS Code's
+pair, so each keeps the contrast its author intended. Roles with no VS Code
+counterpart keep their shared value, and a unit test fails when a role is
+neither mapped nor listed as kept. Where the theme's variables are absent,
+the shared default theme stays. Scroll bars and form controls follow the
+theme's kind through `color-scheme`.
+
+**Build and packaging.** esbuild bundles the extension host's side into
+`dist/extension.js`, as CommonJS, with `vscode` as the one dependency left
+outside. Vite builds the page into `dist/webview/`, with a manifest.
+`@vscode/vsce` packages `dist/`, the icon, and the documents into
+`release/crystal-lattice-0.0.0.vsix`: 11 files, 141 KB. The build is not
+signed, and the publisher is provisional.
 
 ## Connection handling
 
@@ -295,15 +387,30 @@ interface LayoutSlots {
   connection: ReactNode; // status, connect form, saved connections
   sessions: ReactNode; // the session list
   conversation: ReactNode; // transcript and composer of the selected session
+  connectionStatus?: ReactNode; // a compact status, for an action bar
+  newSessionAction?: ReactNode; // the action that starts a session, for an action bar
 }
 type LayoutComponent = ComponentType<LayoutSlots>;
 ```
 
-The **desktop layout** is the only layout in this version. A 18rem sidebar
-holds the connection area above the session list, beside the conversation.
-There are no session tabs and no history or watchlist rail. The Web shell uses
-it by default. The narrow layout that VS Code needs, with the important actions
-at the top, is designed in the VS Code subtask against this boundary.
+The two optional slots exist for a layout that keeps an action bar. A layout
+that shows the connection view all the time does not need them.
+
+The **desktop layout** is the default. A 18rem sidebar holds the connection
+area above the session list, beside the conversation. There are no session
+tabs and no history or watchlist rail. The Web shell and the Electron shell
+use it.
+
+The **narrow layout** (`NarrowLayout`) is for a host with little width, such
+as a side panel. An action bar at the top holds three things: the connection
+button, which shows the status and opens the connection view; "Sessions",
+which opens the session list; and the new-session action, which the
+application supplies. The conversation fills the rest. The session list and
+the connection view open over it, in a dialog that fills the view, with a
+"Back to conversation" bar that closes them. Choosing a session closes the
+list. Without an open session, the main area shows the conversation
+placeholder, as on the desktop. The views are the same nodes the desktop
+layout receives. The VS Code shell uses this layout.
 
 ## Theme tokens
 
@@ -372,6 +479,11 @@ Dark mode is not implemented: no dark values are mapped.
 | Electron | 45.7 | Pinned exactly, as `electron-builder` requires. Declares Node 22.12 |
 | electron-vite | 6 | Builds the application process, the preload script, and the renderer |
 | electron-builder | 26 | Packages the universal macOS build |
+| VS Code | 1.142.0 | The version the end-to-end tests download, which is also the one installed on the development machine. Stable is 1.151.0. Its extension host runs Node 24 |
+| `@types/vscode` | 1.100 | Pinned to the version in `engines.vscode`, so the extension cannot use an API that an older VS Code lacks |
+| esbuild | 0.28 | Bundles the extension host's side of the VS Code shell |
+| `@vscode/vsce` | 4.1 | Packages the VSIX. Declares Node 22 |
+| `@vscode/test-electron` | 3.1 | Downloads VS Code for the end-to-end tests. Declares Node 22 |
 | playwright-core | 1.66 | Launches the real application in the end-to-end tests |
 | jsdom | 26 | The current major, 31, requires Node 22 |
 | ESLint | 10 | With typescript-eslint 8 and eslint-plugin-react-hooks 7 |
@@ -393,11 +505,17 @@ From the repository root:
 | `npm run electron:tsc` | Type-check of the Electron shell, which includes the shared SDK sources it imports |
 | `npm run electron:lint` | ESLint, warnings fail |
 | `npm run electron:build` | Build of the application process, the preload script, and the renderer |
-| `npm run electron:test` | Unit tests of the request handler and the platform adapters |
+| `npm run electron:test` | Unit tests of the platform adapters; the tests of the request handler and of the address check live in the shared SDK |
 | `npm run electron:test:e2e` | The real application against a real server started by the shared harness; builds first, and downloads Electron on first use |
 | `npm run electron:package` | The unsigned packaged macOS build |
+| `npm run vscode:tsc` | Type-check of the VS Code shell, which includes the shared SDK sources it imports |
+| `npm run vscode:lint` | ESLint, warnings fail |
+| `npm run vscode:test` | Unit tests of the page composition, the bridge on both sides, the storage, the adapters, and the theme mapping |
+| `npm run vscode:build` | Build of the extension host's side and of the page |
+| `npm run vscode:test:e2e` | The real VS Code against a real server started by the shared harness; builds first, and downloads VS Code on first use. With `CRYSTAL_LATTICE_E2E_PACKAGED=1`, it installs the packaged VSIX into a temporary profile instead of loading the sources |
+| `npm run vscode:package` | The unsigned VSIX |
 | `npm run ui:lint` also rejects `@/` alias imports | Package sources use relative imports; each shell resolves the alias against its own sources, so it breaks there |
-| `npm run ui:format`, `npm run web:format`, `npm run electron:format` | Prettier check (run `format:write` in a package to fix) |
+| `npm run ui:format`, `npm run web:format`, `npm run electron:format`, `npm run vscode:format` | Prettier check (run `format:write` in a package to fix) |
 
 `noUnusedLocals` and `noUnusedParameters` are deliberately off in both
 `tsconfig.json` files: the type-check includes shared SDK sources, which do not
@@ -428,10 +546,13 @@ follow those flags. Unused variables are an ESLint concern instead.
 - The shared SDK's `MessageTransport` is unit-tested over a recorded channel
   and against a real `FetchTransport` on the other side
   (`packages/frontend-sdk/src/transport/messageTransport.test.ts`).
+- The shared SDK's `MessageRequestHandler` and `parseHttpUrl` are unit-tested
+  next to the transport
+  (`packages/frontend-sdk/src/transport/messageRequestHandler.test.ts`): a
+  performed request, a refused message, a cancel, the carried timeout, and
+  the address check. The Electron and VS Code shells both use them.
 - **Electron unit tests** (`desktop/crystal-lattice-desktop-electron`,
-  `vitest.config.ts`) cover the request handler: a performed request, a
-  refused message, a cancel, the carried timeout, and the platform adapters
-  over a fake bridge.
+  `vitest.config.ts`) cover the platform adapters over a fake bridge.
 - **Electron end-to-end tests** (`vitest.e2e.config.ts`) launch the real
   application with Playwright and a server started by the shared harness.
   They read back the window's security settings, check that the renderer has
@@ -450,6 +571,26 @@ follow those flags. Unused variables are an ESLint concern instead.
   link in the system browser, and the application menu. Both need a person.
   The UI shows no link in this version, so a link cannot be clicked; the
   bridge operation can be called from the developer-tools console.
+- **VS Code unit tests** (`vscode/crystal-lattice-vscode`) cover the page
+  composition, the bridge on both sides, the storage of the extension host,
+  the adapters over a fake bridge, and the theme mapping, including that
+  every color role of the shared theme is mapped or listed as kept.
+- **VS Code end-to-end tests** (`vitest.e2e.config.mts`) launch the VS Code
+  build that the test tool downloads, with a temporary profile, and drive
+  the workbench and the webview with Playwright against a server started by
+  the shared harness. They open the view with the extension's command, read
+  the page's policy and every reference, find no Node in the page, check
+  that the page's own request is stopped by its policy (the page reports the
+  violation, which a cross-origin stop would not), that the background color
+  equals the editor's, complete the core loop with a streamed reply, relaunch
+  VS Code and find the saved connection and the session, and connect to a
+  server on the machine's local-network address. They pass against the
+  sources and against the VSIX installed into the temporary profile.
+- The end-to-end tests do not touch the VS Code installation or the profile
+  of the person running them.
+- **Not covered by an automated test in the VS Code shell:** opening a web
+  link, the usability at side-panel width, and how the colors look under a
+  person's own themes. These need a person.
 
 ## Test identifiers
 
@@ -481,8 +622,19 @@ elements.
   identity yet. Signing, notarization, and publication are the release work's.
 - **One window, default icon.** The Electron application opens one window,
   keeps Electron's icon, and has no tray integration.
+- **Unsigned VSIX, provisional publisher.** The VS Code extension is
+  packaged without a signature, under the provisional publisher
+  `crystal-lattice`. Its identity and its publication are the release
+  work's.
+- **One view, in the side bar.** The VS Code shell has one view and no
+  panel in the editor area, no status-bar item, and no keybindings or
+  settings of its own.
+- **Theme mapping awaits judgment.** The colors of the UI follow the VS
+  Code theme since 2026-12-15. Whether they look right under a person's own
+  themes waits for the first look (`WUI-308`).
 - **No link to open yet.** The UI shows no web link in this version, so
-  opening one in the system browser (`WUI-202`) stays open until it does.
+  opening one in the system browser (`WUI-202`, `WUI-310`) stays open until
+  it does.
 - **Plain text.** Markdown is not rendered.
 - **Session list currency.** The list reloads on connect, on manual refresh,
   after creating a session, and when a request settles; it does not update live.

@@ -156,6 +156,7 @@ def test_production_registry_contains_approved_package_metadata() -> None:
         "crystal-lattice-control-mobile",
         "crystal-lattice-control-desktop",
         "crystal-lattice-desktop-electron",
+        "crystal-lattice-vscode",
         "tool-host-node",
         "bridge-elixir",
         "cloud-orchestrator",

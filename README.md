@@ -442,9 +442,12 @@ Electron shell, the Crystal Lattice desktop application for macOS. The first
 version completes the core loop: connect to a server by address, list
 sessions, read a transcript with streamed replies, set the loaded message
 range, and send messages. The desktop application is built as an unsigned
-macOS build. The VS Code shell is planned. See
-`packages/frontend-web-ui/README.md` and
-`desktop/crystal-lattice-desktop-electron/README.md`.
+macOS build. `vscode/crystal-lattice-vscode` is its VS Code shell, an
+extension that shows the same UI in a view of the side bar, packaged as an
+unsigned VSIX. See
+`packages/frontend-web-ui/README.md`,
+`desktop/crystal-lattice-desktop-electron/README.md`, and
+`vscode/crystal-lattice-vscode/README.md`.
 
 ### Bridge Service
 
@@ -462,7 +465,7 @@ authorizes proxied HTTP requests.
 - `application/python/agent_terminal_app` - CLI, terminal, FastAPI server, mobile glue.
 - `application/python/tests` - terminal/server tests.
 - `mobile/crystal-lattice-control-rn` - React Native app.
-- `packages/frontend-web-ui` - shared web-based UI; `web/crystal-lattice-web` - its Web shell; `desktop/crystal-lattice-desktop-electron` - its Electron shell, the Crystal Lattice desktop application.
+- `packages/frontend-web-ui` - shared web-based UI; `web/crystal-lattice-web` - its Web shell; `desktop/crystal-lattice-desktop-electron` - its Electron shell, the Crystal Lattice desktop application; `vscode/crystal-lattice-vscode` - its VS Code shell, the Crystal Lattice extension.
 - `bridge-elixir` - bridge service and Docker/HAProxy setup.
 - `plugins` - built-in plugin projects for the current runtime layout, plus templates and shared plugin docs.
 - `docs` - MkDocs/API reference docs.

@@ -111,6 +111,17 @@ include_docs = false
 publish_development = false
 
 [[package]]
+id = "crystal-lattice-vscode"
+title = "Crystal Lattice for VS Code"
+group = "Applications"
+summary = "Use the Crystal Lattice extension for VS Code, built on the shared web-based UI."
+source = "vscode/crystal-lattice-vscode"
+destination = "packages/crystal-lattice-vscode"
+include_readme = true
+include_docs = false
+publish_development = false
+
+[[package]]
 id = "tool-host-node"
 title = "Node Tool Host"
 group = "Services and integrations"
