@@ -76,6 +76,39 @@ rollback before extending capacity claims to a five-service deployment.
 
 ### Five-service capacity and isolation
 
+A disposable single-host run in `eu-west-1` used an x86_64 `t3.small`, two
+vCPUs, 1,909 MiB visible memory and a temporary 2 GiB swap file. The base
+installer does not configure swap. Both samples included the private test
+relay. CodeBuild built the images away from the runtime. Three browser logins
+ran alongside the Python/SDK test with a 2 MiB upload and eight concurrent
+verified downloads. With the portal running, six simultaneous authenticated
+directory requests added load. The sampler took one reading per second.
+
+| Observation | Portal stopped | Portal running with burst |
+|---|---:|---:|
+| Samples | 51 | 64 |
+| Minimum available RAM | 416 MiB | 153 MiB |
+| Final available RAM | 432 MiB | 304 MiB |
+| Full memory pressure stalls | 0.14 s | 2.34 s |
+| Maximum swap in use | 0 MiB | 30.5 MiB |
+| Portal working set before / maximum / after | — | 121 / 175 / 141 MiB |
+| Portal anonymous memory before / maximum / after | — | 78 / 135 / 103 MiB |
+| Whole SDK test duration | 11.32 s | 12.28 s |
+| Slowest of three sign-ins | 12.10 s | 17.65 s |
+
+All six requests succeeded in 9.50–10.25 seconds. There were no OOM kills
+or container restarts during the samples. The small sample, cold caches and
+simultaneous workloads limit interpretation. These timings include browser
+and SDK setup and do not establish a sustained throughput or concurrency
+limit. The SSH qualification used the same host and a fresh project.
+
+Two subsequent fresh CloudFormation runs reached 175 and 161 MiB minimum
+available memory. Each burst completed all six directory reads. The slowest
+requests took 12.19 and 11.97 seconds. The latter run observed a 175 MiB
+portal cgroup peak and no OOM kills or restarts. Allow extra headroom for
+shared workloads and schedule identity changes away from active sign-ins.
+
+
 Exercise the production image on the selected deployment paths. Verify that
 Phoenix serves the matching assets and API, then update and roll back the
 portal while the bridge continues serving requests.

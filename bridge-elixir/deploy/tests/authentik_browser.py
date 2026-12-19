@@ -41,9 +41,11 @@ def page_session(base, operation):
         page.on("pageerror", lambda _: errors.append("uncaught page error"))
         page.on(
             "console",
-            lambda msg: errors.append("mixed content")
-            if "mixed content" in msg.text.lower()
-            else None,
+            lambda msg: (
+                errors.append("mixed content")
+                if "mixed content" in msg.text.lower()
+                else None
+            ),
         )
         try:
             yield page
@@ -133,7 +135,7 @@ class Callback(BaseHTTPRequestHandler):
         pass  # The query string contains the authorization code.
 
 
-def grant(base, client, username, password, *, denied=False):
+def grant(base, client, username, password, *, denied=False, authenticate=None):
     discovery = requests.get(
         base + "/application/o/crystal-bridge/.well-known/openid-configuration",
         timeout=20,
@@ -166,7 +168,10 @@ def grant(base, client, username, password, *, denied=False):
         thread.start()
         try:
             page.goto(discovery["authorization_endpoint"] + "?" + urlencode(params))
-            sign_in(page, username, password)
+            if authenticate:
+                authenticate(page)
+            else:
+                sign_in(page, username, password)
             if denied:
                 page.get_by_text(
                     re.compile(

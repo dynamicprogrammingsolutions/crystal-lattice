@@ -81,6 +81,7 @@ sheet.
 - [ ] `tasks/20260821-modular-bridge-access-platform/176-account-routed-push-notification-delivery.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/178-android-login-acceptance.md`
+- [ ] `tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/180-public-aws-bridge-template-modularization.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/200-production-autoscaling-public-metrics-and-validation-tools.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/210-public-privacy-terms-store-and-e2ee-documentation.md`
@@ -121,6 +122,13 @@ Task 178 owns physical Android acceptance for bridge, Apple/Google, Codex
 and Anthropic login. Its results are tracked independently of the invited
 release in 175.
 
+The signed iOS social-login test in
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+uses the system browser and hosted Authentik chooser. Native Apple and Google
+sign-in is a separate follow-up in
+`tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`.
+The invited release can finish independently of native iOS integration.
+
 Task 176 owns the optional account-routed remote-push vertical slice after 175.
 The application plugin selects push-worthy lifecycle actions; the bridge owns
 device routing and provider delivery.
@@ -131,8 +139,11 @@ operator access, invitations, open-registration review, welcome and pending
 pages and Authentik email. The earlier CLI proposal is independent of hosted
 acceptance. The portal adds no relay authorization dependency to 175 or 176.
 The December 15 local release verified scoped operator actions, captured
-mail, invitation-to-SDK connectivity and registration review. Hosted checks
-and live mail delivery remain open in
+mail, invitation-to-SDK connectivity and registration review. The subsequent
+disposable CloudFormation and prepared-host checks verified the same workflows,
+real access expiry, rollback, isolated database recovery and cleanup. The
+invitation-only portal went live on December 16. The owner accepted the
+hosted workflow on December 18. Final evidence review remains open in
 `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`.
 
 Commercial account/control-plane storage, payment-provider adapters,

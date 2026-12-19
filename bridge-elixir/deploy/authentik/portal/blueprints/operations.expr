@@ -99,7 +99,7 @@ def dispatch(operator, access, pending):
         expires__gt=now(),
     )
     if action == "list" and args == {}:
-        users = User.objects.filter(type="external", path="users/bridge").order_by("username")
+        users = User.objects.filter(type="external", path="users/bridge").order_by("email", "pk")
         return {
             "invitations": [
                 dict(id=i.name, email=i.fixed_data["email"], expires=i.expires.isoformat())

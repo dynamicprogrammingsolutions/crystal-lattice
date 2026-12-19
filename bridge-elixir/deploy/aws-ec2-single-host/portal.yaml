@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Add a separately managed administration endpoint to an existing single-host bridge.
+Parameters:
+  OriginHost:
+    Type: String
+  HostRole:
+    Type: String
+  SourceBucket:
+    Type: String
+  ProfilePrefix:
+    Type: String
+Resources:
+  PortalSettings:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Private portal runtime configuration
+  MailSettings:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Authentik SMTP settings
+  PortalAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub '${AWS::StackName}-read'
+      Roles: [!Ref HostRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource: [!Ref PortalSettings, !Ref MailSettings]
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub 'arn:${AWS::Partition}:s3:::${SourceBucket}/${ProfilePrefix}/*/profile.tar.gz'
+  PortalDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Origins:
+          - Id: portal
+            DomainName: !Ref OriginHost
+            CustomOriginConfig:
+              HTTPPort: 9000
+              OriginProtocolPolicy: http-only
+        DefaultCacheBehavior:
+          TargetOriginId: portal
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD, OPTIONS]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+        CustomErrorResponses:
+          - {ErrorCode: 403, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 404, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 500, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 502, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 503, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 504, ErrorCachingMinTTL: 0}
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+Outputs:
+  PortalUrl:
+    Value: !Sub 'https://${PortalDistribution.DomainName}'
+  PortalSecretArn:
+    Value: !Ref PortalSettings
+  MailSecretArn:
+    Value: !Ref MailSettings

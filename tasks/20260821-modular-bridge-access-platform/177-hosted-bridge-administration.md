@@ -2,7 +2,7 @@
 
 Give bridge administrators a hosted Crystal Lattice page for inviting people,
 reviewing registrations and managing bridge access. Authentik owns enrollment,
-identity and email delivery. Implementation is in progress. The portal has not been deployed.
+identity and email delivery. Disposable hosted deployments passed. Live rollout is pending.
 
 ## Requirements checklist
 
@@ -53,12 +53,14 @@ The [account specification](../../docs/development/specifications/bridge-account
 ## Current position
 
 Steps 1–4 have local implementation and automated evidence. The owner
-reviewed the local portal on December 15. Hosted qualification
-and operator rollout remain open. See [the local release check](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
+reviewed the local portal on December 15. Step 5 passed on both disposable deployment
+paths. The invitation-only portal is live as of December 16 at `https://admindemo.crystallattice.dev`.
+The owner accepted the hosted administration and invitation experience on
+December 18. The first server connection was not individually reported.
+Retain that distinction in the final evidence review. See [the local release check](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
 and [the execution order](#implementation-order). On December 15 the owner
-confirmed the initial implementation commit `5cdc4bd5d`. The preview now
-includes the subsequent enrollment, email and administration layout changes.
-Include these changes in the deployment revision before step 5.
+confirmed the initial implementation commit `5cdc4bd5d`. Step 5 started
+with `ec2618c46`, including the approved layout and email fixes.
 
 ## Open decisions by stage
 
@@ -79,13 +81,15 @@ upgrade testing. A broader invitation grant violates the required isolation.
   account creation, password recovery, account-wide deactivation and a
   self-registration toggle belong on the first operator surface. Explicit
   approval and decline of pending registrations are already in scope.
-- **Steps 5–6.** Choose the public portal address and deployment targets. The proposed layout
-  serves `/` on a dedicated HTTPS origin and keeps `AuthentikUrl`, OIDC,
-  bridge and Apple/Google callback addresses stable. Keep the existing
-  Authentik admin site for superuser recovery and diagnosis.
-- **Step 6.** Collect the approved sender, SMTP relay settings, private credentials and
-  reviewer mailbox through operator configuration. Decide how to expose
-  failures and reissue mail without retaining a second user directory.
+- **Steps 5–6.** The disposable deployments used separate HTTPS origins.
+  The owner confirmed `admindemo.crystallattice.dev` on the existing
+  demo host. Serve `/` there and keep `AuthentikUrl`, OIDC, bridge and Apple/Google
+  callbacks stable. Keep the existing Authentik admin site for recovery and
+  diagnosis. Confirm live operations separately.
+- **Step 6.** Use Oregon SES (`us-west-2`) for the Ireland demo host. The owner
+  supplied the operator, sender and invitation recipient through private settings.
+  Oregon SMTP authentication passed. The owner reported success with the
+  live portal workflow. Agent-initiated external delivery requires explicit approval.
 - **Future direction.** Decide whether to retain a CLI for automation. The original CLI scope
   and AWS-specific discovery details are preserved below.
 
@@ -373,10 +377,19 @@ keep requirement evidence with each owner.
 - [x] **4a** — Verify registration, competing reviews, access changes, closed registration and SMTP recovery locally.
 - [x] **4b** — Verify revoked refresh grants and real access expiry.
 - [x] **Local preview follow-up · 3–4** — Fix the verification label and mail branding, apply the approved administration layout and rerun the browser flow.
-- [ ] **5** — Qualify deployment, capacity, migration, restore, rollback and cleanup.
-- [ ] **Approval · 6** — Confirm the live deployment actions and designated mail recipients.
-- [ ] **6** — Deploy to the approved host and verify receipt and onboarding.
-- [ ] **Human acceptance · 6** — Review the hosted administration and applicant journeys.
+- [x] **5a** — Build the release off-host and add a separate portal origin to a fresh single-host CloudFormation installation.
+- [x] **5b** — Run the hosted browser, SDK, private mail and capacity checks on EC2.
+- [x] **5c** — Verify prior invitations, upgrade, rollback, restore and cleanup.
+- [x] **5d** — Verify the prepared Compose host path independently and finish the operator instructions.
+- [x] **5e** — Run the consolidated AWS fixture with both real token expiry waits and verify teardown.
+- [x] **6a** — Confirm the portal hostname, inspect the live installation read-only and prepare the x86_64 image off-host.
+- [x] **6b** — Owner approved Oregon SMTP identity creation and the portal DNS record. Verify IAM scope, SMTP authentication and DNS propagation.
+- [x] **Approval · 6c** — Owner confirmed the separate HTTP and HTTPS Nginx sites, certificate issuance and guarded reloads.
+- [x] **6c** — Verify the live redirect, separate certificate, renewal configuration, uncached 503 and existing service health.
+- [x] **Approval · 6d** — Owner confirmed backup, configuration, identity changes, operator grant and portal startup. The first invitation is reserved for the owner.
+- [x] **6d** — Deploy to the approved host, verify the restricted reader and reach the login screen from the public portal.
+- [ ] **6e** — Record individual evidence for live invitation and verification mail receipt, onboarding and the first bridge connection at closeout. The owner accepted the workflow as a whole.
+- [x] **Human acceptance · 6** — The owner reported the hosted workflow worked well on December 18.
 - [ ] **6** — Finalize guides, requirement evidence, parent status and completion notes.
 
 ### Requirement verification
@@ -562,3 +575,219 @@ recorded under 4b. Chromium and WebKit checks used sample directory data at
 updated portal container in this layout change. A separate Chrome check
 verified sign-in, navigation and logout on that instance. Hosted acceptance
 and physical-device review are separate from these local browser checks.
+
+### Step 5 · Isolated EC2 qualification
+
+On December 15 the existing installer created a disposable single-host bridge
+in `eu-west-1` using `t3.small`. A separate builder and portal stack reused
+the host, role and ECR repository. CodeBuild built the committed portal and
+CloudFront published its own endpoint. Only the test host was targeted.
+The local preview remains independent. No live mailbox or demo host was used.
+
+The first installation changes Authentik's mounts and worker configuration.
+One overlapping PKCE attempt timed out during recreation of those services.
+Exclude that run from the capacity comparison and allow a maintenance window
+for first installation. Repeat measurements with the portal stopped and
+running on the same host and swap configuration. The relay stayed up.
+
+The staged run completed with verified teardown of `cl-oidc-e2e-94ca143dac`.
+The [capacity evidence](../../bridge-elixir/docs/development/specifications/bridge-deployment/testing-strategy.md#five-service-capacity-and-isolation)
+compares portal stopped and running at the same instance size and swap setting.
+At peak, the five-service run retained 153 MiB available and its six directory
+requests took 9.50–10.25 seconds. Do not extrapolate to production traffic.
+No capacity change was made to the demo host.
+
+The original issuer accepted a pre-upgrade invitation. The hosted release
+verified branded mail through an SSM-only Mailpit inbox, approval, decline,
+competing reviewers, replay protection, recovery from failed SMTP, ordinary
+user denial, operator removal and Python server registration plus SDK proxying.
+The separate database restore reproduced five original account IDs. Switching
+back to `5cdc4bd5d` and forward to `ec2618c46` retained account identifiers,
+portal secrets and an outstanding invitation link. The database and bridge
+container IDs stayed fixed and all 63 bridge health probes succeeded. This
+checks endpoint availability, not uninterrupted traffic on a single socket.
+
+A fresh prepared Compose project on the same disposable host used its own
+identity database and keys. The SSH user needed access to the Compose plugin.
+The first two managed blueprints raced default setup. Ordered reapplication
+recovered discovery. The SSH deployment now checks those prerequisites.
+The prepared deployment passed enrollment, review, SDK, revocation and
+reapplication with no replacement of the original four service containers.
+
+The [consolidated run](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#hosted-workflow)
+`cl-oidc-e2e-520d5ef301` passed the CloudFormation workflow including the
+real bearer expiry, restore and release rollback. It failed during fresh SSH
+setup at the base blueprint gate. Cleanup completed. The prepared host now
+waits for the original managed imports and retries failed definitions in
+order through the issuer task queue. The earlier direct management command
+applied content without updating the tracked instance status.
+
+The December 16 rerun `cl-oidc-e2e-a9ceff35f6` exited 0 from the documented
+entry point with `PORTAL_WAIT_FOR_EXPIRY=1` and previous revision
+`5cdc4bd5d05bac7a2eaeaa04cf280d5b7cf359dd`. Both test paths rejected a revoked
+user’s original bearer at expiry plus skew, preserved the other user’s access
+and passed browser enrollment, mail, reviewer and SDK checks. Database restore,
+rollback and return to the approved layout passed with 61 successful bridge
+health probes. The separate prepared Compose project reused the disposable
+host, edge and images and created new identities and storage. Reapplying that
+release kept all four base services and operator sign-in working. The SSH
+client reported legacy key exchange on the disposable image. Cleanup was
+verified for all three AWS runs. No live service or external mail was used.
+
+The local portal integration, 35 deployment tests with the Docker credential
+check enabled, AWS recording and image archive checks, 437 SDK tests, 20 docs
+tests, strict site build, lint and format checks passed. The local fixture
+now discovers Mailpit's Docker-assigned loopback port after start and restart.
+The EC2 bridge update now uses `--no-deps` to avoid applying base-only settings
+to the managed identity services. The task 5 deployment changes remain in the
+working tree, separate from the approved `ec2618c46` application commit.
+
+### Step 6 preparation · Pending approval
+
+Use the prepared Docker host path for the existing demo. Keep the existing
+issuer and public bridge addresses. Confirm the administrator username,
+monitored reviewer mailbox, sender, relay, protected SMTP settings location,
+recipient for the first test invitation and whether registration stays closed.
+Recommend the reviewed seven-day invitation default, invitation-only access
+at launch, no decline email and manual follow-up for declined applicants.
+
+After authorization, inspect the existing project, profile overrides, issuer,
+current invitations, DNS, Nginx routing, swap and service health. Prepare the
+image off-host, capture a backup and retain the prior effective configuration.
+Show the specific high-impact commands and Nginx changes for confirmation
+before applying them. Schedule the identity service restart. Verify live
+login, invitation delivery and onboarding only for approved recipients.
+Check existing account access and server connectivity, then obtain operator
+and applicant acceptance. Keep provider activation separate from this work.
+
+### Live preflight · December 16, 2026
+
+The owner confirmed the portal hostname and invitation-only launch with a
+seven-day default. Only read-only remote inspection has taken place. The
+existing bridge and issuer returned HTTP 200. Both login blueprints match
+the tested revision. The running profile stores branding on the persistent
+data mount. Preserve it and the private Compose overrides. There were no
+unexpired invitations and no existing portal client or administrator group.
+
+The `t3a.small` is in unlimited mode. The snapshot showed 379 MiB available,
+2,042 MiB swap free, zero OOM kills and 5.2 GiB free disk space (92% used).
+Port 4100 was unused. Keep the build off-host and check space before backups.
+The local Linux amd64 release from `ec2618c46` passed isolated startup, health,
+public configuration and web asset routing as UID 10001. Its private archive
+is `.crystal/bridge-portal-release/portal-ec2618c46-amd64.tar.gz` in this
+worktree. No image was transferred. The local emulation flag is absent from
+the runtime image.
+
+The proposed DNS record does not exist. The current certificate covers only
+the bridge and issuer. Plan a separate portal virtual host and certificate
+so neither existing hostname needs replacement. Route 53 CREATE input is
+staged locally under `.crystal/bridge-portal-release/portal-dns.json`.
+The blank private settings template is `~/.config/crystal-lattice/bridge-portal.env`.
+No SMTP settings were present in the running worker. SES in `eu-west-1` is
+sandboxed and its sole verified address already belongs to an Authentik
+account. A new recipient and approved mail configuration are still required.
+No DNS, TLS, Nginx, identity, user, mail or production runtime changes were made.
+
+### Oregon SES selection · December 16, 2026
+
+The owner selected SES in `us-west-2`. Keep EC2 and the existing deployment
+in Ireland. The private portal settings now use `email-smtp.us-west-2.amazonaws.com`
+on port 587 with STARTTLS. The Oregon account has production sending enabled.
+Both sender and domain are verified, with successful DKIM. The Ireland host
+negotiated TLS 1.3 and the relay offered authentication. No authentication
+or delivery has taken place. There is one exact active regular operator match
+with an email address. The proposed recipient is separate and unregistered.
+Check the full non-superuser constraint during bootstrap.
+
+The SMTP username and password are empty. A private one-time setup script and
+sender-restricted IAM policy are staged under `.crystal/bridge-portal-release/`.
+Approval for a new SMTP-only identity, credentials and the staged DNS CREATE
+is pending. No IAM, DNS, Nginx or production service changes were made.
+
+### Step 6b · DNS and mail authentication · December 16, 2026
+
+The owner approved the two proposed operations. The Route 53 CREATE for
+`admindemo.crystallattice.dev` reached `INSYNC`. All four authoritative servers
+and the demo host returned `34.241.86.46` (TTL 300 for the authoritative A record).
+The single IAM user `crystal-bridge-demo-smtp` has one active key, the approved
+`SendBridgeMail` policy for the selected sender and Oregon, and no additional
+policies or groups. Derived SMTP credentials were saved in the local private
+`bridge-portal.env` (0600). Do not rerun creation. The Ireland host verified
+TLS connectivity. Local login with the project CA bundle received SMTP 235
+over verified TLS 1.3. The default local Python CA store failed verification.
+Authentication alone does not establish sending permission or delivery.
+
+The existing host configuration passed `nginx -t`. Both proposed site names
+and the certificate lineage were unused. Local Docker tests with a temporary
+certificate exercised ACME file serving, HTTP redirect, unavailable upstream
+503 and a simulated upstream 200. Scripts in the private worktree directory
+`.crystal/bridge-portal-release/nginx/` are staged for sequential approval.
+No Nginx site or certificate has been installed. No mail has been sent.
+
+### Step 6c · Live portal HTTPS · December 16, 2026
+
+The owner confirmed the three staged operations. The two additional Nginx
+sites and the dedicated `crystal-bridge-portal` certificate are installed.
+All three SSM invocations succeeded. HTTP redirected `/health` to the exact
+portal HTTPS path and the ACME challenge path bypassed redirection. The
+portal certificate covers only `admindemo.crystallattice.dev` and expires
+March 16, 2027. The Certbot timer is active, with a webroot renewal and a
+validation/reload hook. Renewal itself has not been exercised. HTTPS at `/`
+returned 503 with `Cache-Control: no-store`, expected until the container
+starts. The existing bridge and issuer returned 200 before and after each
+operation and their certificate fingerprints did not change. All four
+existing containers remained healthy without restarting. Nginx reported the
+same nonblocking protocol-options warning for a separate cloud site before
+and after enabling the portal TLS site. Leave the unrelated site alone.
+
+The local private rollout helper is `.crystal/bridge-portal-release/rollout.py`.
+Only `validate-local` has run. The proposed sequence is `backup`, `configure`,
+`identity`, `bootstrap`, `up`, with independent checks after each step.
+Before proceeding obtain explicit approval for those commands and effects.
+The helper never sends mail. The operator can perform first delivery from
+the live UI after login. No portal container, operator grant, backup, SMTP
+configuration transfer or invitation has been applied by this checkpoint.
+
+### Step 6d · Live installation · December 16, 2026
+
+All five confirmed operations completed for `ec2618c46`. The private pre-change
+backup is `/home/irelandsrv/crystal-bridge-demo/before-portal-ec2618c46` on
+the host. The dump catalog, archive integrity and checksums passed. No live
+restore was attempted. The release image hash matched the local build.
+The original environment values and Compose override were preserved. Do not
+repeat first-time setup or bootstrap on this installation.
+
+The first identity command stopped locally before SSH on macOS Bash 3.2
+with an empty options array. The retry used explicit SSH options. The updated
+portal helper now appends the destination and command before array expansion.
+The default invocation regression failed before the fix. Both SSH option
+cases and all 37 local deployment tests passed with the Compose gate enabled.
+Docker Desktop was started locally for the Compose check.
+
+The bridge returned 200 on 33 of 33 public samples during the issuer update.
+Discovery returned 502 or 503 on nine samples between 15:11:51 and 15:12:35
+UTC and recovered by 15:12:42. The bridge and PostgreSQL container IDs were
+unchanged. All five managed blueprints applied. The isolated administrator
+group has only the selected active non-superuser. The service reader saw that
+one group and its own token metadata. User and invitation collections returned
+403. SMTP credentials are confined to identity services. Registration remains
+closed. All five containers were healthy at final inspection, with zero OOM
+kills and roughly 2 GiB free swap.
+
+The public home page, JavaScript, CSS, public configuration and health endpoint
+returned 200. A fresh browser reached the Authentik account entry screen
+through **Sign in**. The expected HTTPS callback was verified. No operator
+session or real invitation was created by the agent. The owner should sign in
+with the designated regular account, use **Invitations** → **Invite user**,
+keep seven days and send to the intended unused address. Use a separate
+browser profile for acceptance, email verification, welcome instructions
+and connecting a server with the new account. Record results before closing.
+
+### Step 6 · Owner review · December 18, 2026
+
+The owner reported that the hosted workflow worked well in response to the
+acceptance steps. No defect or repeat deployment was requested. Do not require
+another run of the same journey. The report did not separately enumerate the
+mailbox steps or the first connection. Keep the final evidence review distinct
+from the social-provider tests in task 175. In particular, check expired
+invitation handling separately from the verified access-token expiry tests.

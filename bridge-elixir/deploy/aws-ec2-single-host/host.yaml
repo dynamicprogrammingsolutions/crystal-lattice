@@ -361,7 +361,7 @@ Resources:
             YAML
             aws ecr get-login-password --region '${AWS::Region}' | docker login --username AWS --password-stdin '${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}'
             docker compose --env-file .env -f compose.yml -f compose.bridge-image.yml pull bridge
-            docker compose --env-file .env -f compose.yml -f compose.bridge-image.yml up -d --no-build bridge
+            docker compose --env-file .env -f compose.yml -f compose.bridge-image.yml up -d --no-build --no-deps bridge
 Outputs:
   AuthentikUrl:
     Value: !Sub https://${Distribution.DomainName}

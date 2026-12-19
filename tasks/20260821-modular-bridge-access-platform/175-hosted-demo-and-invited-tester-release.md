@@ -162,6 +162,18 @@ Coordinates With:
 - `tasks/20260610-mobile-message-refresh-performance/050-plain-http-bridge-large-payload-path.md`
 - `tasks/20260823-frontend-connection-lifecycle/030-mobile-connection-race-and-cancellation-cleanup.md`
 
+## Approved identity refinement before step 12.5
+
+The owner approved email-only local sign-in and the staged provider policy on
+December 18. Existing issuer subjects and ownership remain stable. Only an
+eligible ordinary account with a unique, verified address may automatically
+link a verified Gmail identity. Workspace and external addresses require
+additional proof. Apple requires explicit confirmation. Relay addresses require
+consent and ownership proof. Privileged accounts must authenticate with an
+existing method. Refuse ambiguous, disabled or conflicting identities. Notify
+an existing account when a new provider is added. Enrollment and approval
+remain independent of provider success. Apply this same contract to native iOS.
+
 ## Approved scope and ownership
 
 The revised outcome and simplification were approved on November 12, 2026.
@@ -1040,14 +1052,24 @@ under [Stage C](#stage-c--deployment-acceptance).
        the already accepted phone connection result. The owner must resolve
        the Apple team agreement before a signed/notarized Desktop acceptance
        bundle can be produced; do not change signing keys to work around it.
-    6. **12.5 — Provider-owner preparation and activation.** The owner can
+    6. **12.5 — Email, linking, enrollment and provider activation.**
+       In the managed portal deployment, remove visible usernames and verify
+       email uniqueness and recovery first. Then apply the approved linking
+       policy, integrate invitation and request flows, and verify both source
+       configurations together in isolation. Keep local password access.
+       Roll out to the live issuer only after the operational checkpoint.
+       The owner can
        [prepare Apple and Google registrations](#prepare-apple-and-google-sign-in)
        alongside development. After local-account acceptance, approve the
        callbacks/activation and supply credentials privately. Enable both
        hosted sources together.
-    7. **12.6 — Social-login product checkpoint.** Repeat signed iOS login
-       through both hosted providers and verify group-gated access. Physical
-       Android acceptance is tracked in task 178.
+    7. **12.6 — Social-login product checkpoint.** Use the existing iOS
+       system browser session and hosted Authentik chooser (Option A). On the
+       signed build complete both Apple and Google sign-in, verify the expected
+       account's servers and check group-gated access. Native sign-in (Option C)
+       is a later delivery in
+       `tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`.
+       Physical Android acceptance is tracked in task 178.
     8. **12.7 — Release evidence and invitations.** Resume the deferred
        automated account-disablement check, demonstrate isolated backup restore,
        and review isolation, redaction, support/recovery and actual per-method
@@ -1690,6 +1712,9 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **Human test · step 12.4, mobile account UX:** Accept settings persistence,
   top-right account menu, matching/separate bridge profiles, targeted row and
   Sessions login, and the standard notification follow-up on physical iOS.
+- [x] **12.5a · local** — Email-only managed sign-in and registration, uniqueness and operator recovery.
+- [x] **12.5b · local** — Secure account recognition, linking and notification.
+- [x] **12.5c · local** — Social invitation acceptance and optional registration review.
 - [x] **Step 12.5 · local chooser:** Verify both labels and the password
   fallback using a disposable issuer and dummy provider registrations.
 - [ ] **Owner approval · step 12.5, provider setup:** Follow
@@ -1697,7 +1722,7 @@ in the implementation order govern any new actions outside the recorded scope.
   Approve both registrations, callbacks, and activation after local-account
   acceptance. Enter credentials through the private operator channel.
 - [ ] **Step 12.5 · social providers:** Configure Apple and Google together.
-- [ ] **Human test · step 12.6, social login on iOS:** On the signed build, confirm Apple and Google are both visible and complete a real login with each.
+- [ ] **Human test · step 12.6, social login on iOS:** On the signed build, verify both choices in the hosted chooser, complete both logins via `ASWebAuthenticationSession` and check server ownership and access.
 - [ ] **Automated test · step 12.7, account disablement (deferred):** Exercise
   disablement and expired-access rejection in real integration/E2E. No owner
   manual account-disablement test is required. Resume this check before the
@@ -4165,3 +4190,109 @@ both identity services. No credential values were printed or persisted in
 source. Production activation and real provider logins remain unverified.
 Use the [social deployment instructions](../../bridge-elixir/docs/authentik-deployment.md#enable-both-sources-in-authentik)
 with the actual prepared host's existing Compose arguments after approval.
+
+### Step 12.5 · Provider readiness check · December 18, 2026
+
+The two public identification flows still showed local sign-in only. OIDC
+discovery returned the configured issuer. The local Apple signing check passed
+and the Google web registration matched both configured values and the demo
+callback. Apple's remote Services ID association remains unverified.
+
+A disposable run combined the portal and social Compose profiles using dummy
+provider values. Both buttons appeared on both screens, password login passed
+and the two base and three portal blueprints reported successful imports.
+The temporary project was removed. This did not exercise a provider callback.
+
+The social blueprint currently selects default source enrollment. A previously
+unlinked provider can produce a separate identity. Confirm source enrollment
+and linking behavior for the invitation-only demo before activating both
+providers. Preserve the existing portal settings and mounts on future issuer
+updates. No hosted provider or account settings were changed.
+
+### Email and source matching review · December 18, 2026
+
+The hosted test uses Option A. The native follow-up has its own handoff.
+Email can be the only user-facing local identifier while existing internal
+usernames and the issuer subject remain stable. The shared identification
+stage also serves administrative login. Preserve operator recovery. Both portal
+registration paths still prompt for a username and `complete.expr` reads it.
+The managed invitation flow, mail templates and client account labels also
+reference usernames. Check existing missing and duplicate addresses before
+changing identification. Recheck verification whenever the saved address changes.
+
+The pinned Authentik 2026.8.5 `SourceMatcher.get_action` first looks up the
+provider identifier. Its email-link mode then uses the first exact matching
+record and does not itself verify mailbox ownership or uniqueness. The current
+source selector requires identifier matching. The social source example uses
+default source enrollment, distinct from the portal's invitation and approval
+flows. Neither an unlinked identity nor an email match grants bridge access.
+No linking policy, host configuration or provider registration changed in this review.
+
+### Step 12.5a · Managed email login · December 18, 2026
+
+The owner approved the sequence and first-link rules. The managed profile
+now keeps usernames internal, preserves existing subjects and reserves a
+separate MFA-protected superuser recovery entry. The original login field
+regression failed on the previous issuer configuration. The disposable
+browser run passed email-only identification, administrator recovery,
+verified invitation and registration, review, password sign-in, PKCE grants,
+SDK server access and revocation. No production changes have been made.
+
+### Steps 12.5a–c · Local qualification and activation handoff · December 19, 2026
+
+The owner approved managed email-only sign-in and the risk-based linking
+policy. Option A is the signed-device checkpoint. Native iOS remains separate in
+`tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`.
+The current base issuer and pre-portal invitation profile retain their legacy
+behavior. The managed profile adds an email identification stage to each
+public login flow. Editing Authentik's own identification stage in place was
+unstable during cold bootstrap. A separate managed stage and a guard after
+password verification passed duplicate and fallback checks. Existing IDs and
+username values stay in place. The bootstrap superuser can recover through
+`/if/flow/crystal-operator-recovery/?next=/if/admin/` with password and MFA.
+
+The pinned Authentik 2026.8.5 source manager's authenticated branch can link
+before the enrollment flow. The managed profile uses the `data.user_settings`
+entry point to install a scoped callback handler for the two managed sources.
+Recheck this version-specific integration on every issuer upgrade. The app
+and bridge still use Authentik OIDC. The first new link to a privileged
+account requires its password. Existing users without a current verification
+stamp need extra proof. An invitation or request always verifies the intended
+mailbox before offering a sign-in method. This keeps the invited address
+independent of private relay and provider address changes. New social users
+have no local password. Pending or disabled access cannot be restored by a
+new provider link.
+
+The final disposable runs with and without `PORTAL_SOCIAL_TESTS=1` exited 0
+and cleaned up. The full command from the worktree is
+`BRIDGE_ADMIN_IMAGE=cl-portal:preview-layout PORTAL_SOCIAL_TESTS=1 .venv/bin/python bridge-elixir/deploy/tests/portal_login.py`.
+The local image is the approved portal layout. The test substitutes upstream
+provider responses with one-use synthetic codes and a locally signed Apple
+ID token, retaining real Authentik exchange, storage, policy and the public
+OAuth callback. Both providers returned the same subject as password login
+and renewed it. The refreshed Apple grant passed Python server registration,
+SDK discovery, proxying and owner isolation. Other checks included consent,
+wrong issuer and audience, relay, conflicting provider subjects, administrator
+proof, notification capture, registration approval, closed registration,
+revocation and password fallback. No real Apple or Google login is claimed.
+The 48 deployment tests with the Docker gate, 20 site tests, strict build,
+437 SDK tests, recording-CLI tests, shell and Python checks passed. Compose
+configuration validated both social mounts and synthetic provider credential
+isolation. No new cloud deployment was run for this refinement.
+
+The live demo still runs `ec2618c46`. No live change or external mail was
+initiated for this refinement. The deployment helper archives a committed
+revision. The owner must request a commit and confirm the live actions.
+The private worktree helper `.crystal/bridge-portal-release/social-release.py`
+passed `validate-local` only. Run its `backup`, `settings`, then `identity`
+steps separately after confirmation. The first validates target and email
+readiness, checks for conflicting mounts and saves the private configuration,
+PostgreSQL and identity data. The second exclusively creates `bridge-social.env`
+beside the remote runtime file with mode 0600. The third applies the reviewed
+profile using `bridge-elixir/deploy/remote-docker/portal.sh identity`, recreates
+only the two Authentik services and selects both providers. Keep registration
+closed. Check portal and bridge health, issuer discovery, source selection and
+fallback before handoff. Never print tokens, private keys or rendered settings.
+The owner then verifies both real sign-ins and the same servers on a signed
+iPhone. No automatic mail should be sent by the deployment itself. User-driven
+first links may send a verification code and a security alert.

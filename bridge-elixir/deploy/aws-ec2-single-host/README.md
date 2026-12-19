@@ -11,3 +11,11 @@ the default `t3.small`; `BRIDGE_SINGLE_HOST_STATE_DIR` changes the private local
 state directory. `--json` on `up` emits the endpoints and instance ID for
 integration consumers. `admin-password` and `admin-token` explicitly reveal
 administrator credentials; keep their output private.
+
+
+For the [administration add-on](../../docs/ec2-single-host.md#add-the-administration-portal),
+`portal-build.sh` packages the committed portal image and managed identity
+profile. `portal.py edge` creates the dedicated distribution and secret
+references. `portal.py up` deploys the profile and matching image with SSM.
+The add-on reuses the original host and requires separate removal before
+retiring the base stack.

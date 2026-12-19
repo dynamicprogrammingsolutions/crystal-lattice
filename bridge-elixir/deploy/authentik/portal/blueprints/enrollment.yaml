@@ -62,7 +62,6 @@ entries:
       validation_policies: [!KeyOf complete]
       fields:
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-name]]
-        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-username]]
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password]]
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password-repeat]]
   - model: authentik_stages_email.emailstage
@@ -143,3 +142,66 @@ entries:
   - model: authentik_flows.flowstagebinding
     state: absent
     identifiers: {target: !KeyOf join, order: 50}
+
+  - model: authentik_stages_prompt.prompt
+    id: method
+    identifiers: {name: crystal-admin-method}
+    attrs:
+      field_key: signin_method
+      type: radio-button-group
+      label: Choose how to sign in
+      required: true
+      initial_value: password
+      placeholder_expression: true
+      placeholder: |
+        return [dict(value="password",label="Email and password"),dict(value="apple",label="Continue with Apple"),dict(value="google",label="Continue with Google")]
+  - model: authentik_policies_expression.expressionpolicy
+    id: select-method
+    identifiers: {name: Crystal Lattice select sign-in method}
+    attrs:
+      expression: !File /blueprints/bridge-admin/method.expr
+  - model: authentik_stages_prompt.promptstage
+    id: choose
+    identifiers: {name: crystal-admin-choose-method}
+    attrs:
+      fields: [!KeyOf method]
+      validation_policies: [!KeyOf select-method]
+  - model: authentik_policies_expression.expressionpolicy
+    id: available
+    identifiers: {name: Crystal Lattice social sign-in enabled}
+    attrs:
+      expression: |
+        from authentik.stages.identification.models import IdentificationStage
+        stage = IdentificationStage.objects.get(name='crystal-email-identification')
+        return stage.sources.filter(slug__in=['crystal-bridge-apple','crystal-bridge-google'],enabled=True).count() == 2
+  - model: authentik_flows.flowstagebinding
+    id: join-choose
+    identifiers: {target: !KeyOf join, stage: !KeyOf choose, order: 42}
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_flows.flowstagebinding
+    id: request-choose
+    identifiers: {target: !KeyOf registration, stage: !KeyOf choose, order: 35}
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf join-choose, policy: !KeyOf available, order: 0}
+    attrs: {failure_result: false}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf request-choose, policy: !KeyOf available, order: 0}
+    attrs: {failure_result: false}
+  - model: authentik_stages_prompt.prompt
+    id: consent
+    identifiers: {name: crystal-confirm-social-enrollment}
+    attrs:
+      field_key: consent
+      type: checkbox
+      label: Connect this provider to my verified email, including my Apple private relay address if used
+      required: true
+      order: 1
+  - model: authentik_stages_prompt.promptstage
+    identifiers: {name: crystal-social-enrollment}
+    attrs:
+      validation_policies: [!KeyOf complete]
+      fields:
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-name]]
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-link-account]]
+        - !KeyOf consent

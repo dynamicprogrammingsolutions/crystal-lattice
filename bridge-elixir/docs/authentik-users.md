@@ -7,7 +7,14 @@ enrollment flow.
 
 An active Authentik account and membership of `bridge-users` are both required
 for bridge access. Creating an account does not grant administrator privileges.
-The initial setup uses local usernames and passwords. Apple and Google can
+The base installation uses local usernames and passwords. The managed
+[administration portal](../../bridge-admin/docs/index.md) uses email addresses
+for sign-in and creates internal usernames automatically. Every ordinary
+account needs its own email address. Resolve duplicates before upgrading.
+A superuser without a usable email can open `/if/flow/crystal-operator-recovery/?next=/if/admin/`
+on the issuer and use the existing username, password and configured MFA.
+This recovery entry is available with the managed portal profile.
+Apple and Google can
 be configured separately.
 
 ## Sign in as the first administrator

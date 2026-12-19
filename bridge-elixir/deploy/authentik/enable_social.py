@@ -32,9 +32,15 @@ def select_sources():
                 "Check the provider configuration and identifier matching"
             )
     with transaction.atomic():
-        stage = IdentificationStage.objects.select_for_update().get(
-            name="default-authentication-identification"
-        )
+        stages = IdentificationStage.objects.select_for_update()
+        stage = stages.filter(name="crystal-email-identification").first()
+        if stage is None:
+            stage = stages.get(name="default-authentication-identification")
+        else:
+            from django.conf import settings
+
+            if "data.crystal_identity.ManagedSources" not in settings.MIDDLEWARE:
+                raise RuntimeError("The managed callback handler is missing")
         stage.sources.add(*sources)
         if not stage.show_source_labels:
             stage.show_source_labels = True

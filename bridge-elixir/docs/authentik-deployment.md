@@ -276,6 +276,11 @@ Choose a new file in a private directory. This reads a saved copy only.
 
 ### Enable both sources in Authentik
 
+For a host running the administration portal, follow the
+[managed portal update](remote-docker-deployment.md#enable-apple-and-google-for-the-portal)
+to preserve its email, account and invitation policies. The following example
+applies to a standalone issuer without the administration portal.
+
 On a Compose host, start from the existing managed identity installation.
 Keep its project name, env file and private overrides. Export the two Google
 values `BRIDGE_GOOGLE_CLIENT_ID` and `BRIDGE_GOOGLE_CLIENT_SECRET`, the three

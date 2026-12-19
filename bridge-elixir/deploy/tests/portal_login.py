@@ -119,6 +119,58 @@ def account(issuer, username, password):
     return row["pk"]
 
 
+def email_login_checks(browser, issuer, password, recovery_password):
+    origin = issuer.base.removesuffix("/api/v3/")
+    for slug in ("default-authentication-flow", "crystal-bridge-authentication"):
+        page = browser.new_page(locale="en-US")
+        page.goto(f"{origin}/if/flow/{slug}/?next=/if/user/")
+        field = page.locator("ak-stage-identification input[name=uidField]")
+        field.wait_for()
+        assert field.get_attribute("type") == "email", (
+            slug,
+            field.get_attribute("type"),
+        )
+        page.context.close()
+    page = browser.new_page(locale="en-US")
+    page.goto(origin + "/if/flow/crystal-operator-recovery/?next=/if/admin/")
+    sign_in(page, "akadmin", recovery_password)
+    page.wait_for_url(origin + "/if/admin/**")
+    page.context.close()
+    # Even a correct password must not let an ordinary account take the
+    # issuer-only recovery route or select one of several email matches.
+    for key in ("shadow1", "shadow2"):
+        pk = account(issuer, key, password)
+        response = issuer.session.patch(
+            issuer.base + f"core/users/{pk}/",
+            json={
+                "email": (
+                    "shared@example.org" if key == "shadow1" else "SHARED@example.org"
+                )
+            },
+            timeout=10,
+        )
+        response.raise_for_status()
+    for flow, login in (
+        ("crystal-operator-recovery", "ordinary"),
+        ("crystal-bridge-authentication", "shared@example.org"),
+        ("default-authentication-flow", "shared@example.org"),
+    ):
+        page = browser.new_page(locale="en-US")
+        page.goto(f"{origin}/if/flow/{flow}/?next=/if/user/")
+        sign_in(page, login, password)
+        page.get_by_text(
+            "Unable to sign in with these details.", exact=False
+        ).first.wait_for()
+        assert page.evaluate(
+            "async () => (await fetch('/api/v3/core/users/me/')).status"
+        ) in (401, 403)
+        page.context.close()
+    print(
+        "Email-only sign-in, ambiguity denial and administrator recovery passed",
+        flush=True,
+    )
+
+
 def login_checks(browser, admin, issuer, operator, password):
     group = issuer.one("core/groups/", "name", "bridge-administrators")["pk"]
     for scenario in ("ordinary", "logout", "revoke"):
@@ -127,7 +179,13 @@ def login_checks(browser, admin, issuer, operator, password):
             page.goto(admin)
             page.get_by_role("link", name="Sign in").click()
             sign_in(
-                page, "ordinary" if scenario == "ordinary" else "operator", password
+                page,
+                (
+                    "ordinary@example.org"
+                    if scenario == "ordinary"
+                    else "operator@example.org"
+                ),
+                password,
             )
             if scenario == "ordinary":
                 page.get_by_text(
@@ -169,7 +227,7 @@ def sign_in_portal(browser, admin, password, username="operator"):
     )
     page.goto(admin)
     page.get_by_role("link", name="Sign in", exact=True).click()
-    sign_in(page, username, password)
+    sign_in(page, username + "@example.org", password)
     page.get_by_role("button", name="Sign out").wait_for()
     return page
 
@@ -234,12 +292,16 @@ def confirm_mailbox(page, address):
     consent.get_by_text(address, exact=True).wait_for(state="visible", timeout=8000)
     assert not consent.get_by_text(re.compile(r"pending-[0-9a-f]{64}")).count()
     consent.locator("button[name=continue]").click()
+    if os.environ.get("PORTAL_SOCIAL_TESTS") == "1":
+        page.get_by_text("Email and password", exact=True).first.wait_for()
+        page.locator("button[type=submit]:visible").click()
 
 
 def finish_credentials(page, address, username, password, destination):
     confirm_mailbox(page, address)
+    page.locator("input[name=name]:visible").wait_for()
+    assert not page.locator("input[name=username]").count()
     for field, value in [
-        ("username", username),
         ("name", username),
         ("password", password),
         ("password_repeat", password),
@@ -273,8 +335,9 @@ def interrupted_check(browser, admin, issuer, inbox, password):
     page = browser.new_page(locale="en-US")
     page.goto(confirmations[0])
     confirm_mailbox(page, address)
+    page.locator("input[name=name]:visible").wait_for()
+    assert not page.locator("input[name=username]").count()
     for field, value in [
-        ("username", username),
         ("name", username),
         ("password", password),
         ("password_repeat", password),
@@ -299,7 +362,7 @@ def interrupted_check(browser, admin, issuer, inbox, password):
 def competing_reviews(browser, admin, issuer, inbox, password):
     identity = issuer.base.removesuffix("/api/v3/")
     username = register(browser, admin, identity, inbox, password)
-    applicant = issuer.one("core/users/", "username", username)
+    applicant = issuer.one("core/users/", "email", username + "@example.org")
     link = admin + "/?review=" + applicant["attributes"]["crystal_review"]["id"]
     pages = [
         sign_in_portal(browser, link, password, u) for u in ("operator", "reviewer")
@@ -317,7 +380,7 @@ def competing_reviews(browser, admin, issuer, inbox, password):
         outcomes.append(page.locator("body").inner_text())
         page.context.close()
     assert sum("already changed" in text for text in outcomes) == 1
-    user = issuer.one("core/users/", "username", username)
+    user = issuer.one("core/users/", "email", username + "@example.org")
     approved = "Access approved" in outcomes[0]
     assert (
         issuer.one("core/groups/", "name", "bridge-users")["pk"] in user["groups"]
@@ -409,18 +472,22 @@ def enrollment_check(browser, admin, issuer, inbox, password):
     page.goto(confirmation)
     finish_credentials(page, address, username, password, admin + "/welcome")
     page.get_by_role("heading", name="Welcome to Crystal Lattice").wait_for()
-    assert current()["pk"] == user["pk"] and current()["username"] == username
+    assert (
+        current()["pk"] == user["pk"]
+        and current()["username"] != username
+        and current()["name"] == username
+    )
     assert current()["is_active"] and group in current()["groups"]
     page.context.close()
     page = browser.new_page(locale="en-US")
     page.goto(identity + "/if/flow/default-authentication-flow/?next=/if/user/")
-    sign_in(page, username, password)
+    sign_in(page, address.upper(), password)
     page.wait_for_url(identity + "/if/user/**")
     assert (
         page.evaluate(
             "async()=> (await (await fetch('/api/v3/core/users/me/')).json()).user.username"
         )
-        == username
+        == current()["username"]
     )
     page.context.close()
     page = browser.new_page(locale="en-US")
@@ -550,7 +617,7 @@ def request_check(browser, admin, issuer, inbox, password):
     username = register(browser, admin, identity, inbox, password)
 
     def user():
-        return issuer.one("core/users/", "username", username)
+        return issuer.one("core/users/", "email", username + "@example.org")
 
     address = username + "@example.org"
     link = email_link(
@@ -615,7 +682,7 @@ def request_check(browser, admin, issuer, inbox, password):
     page.get_by_text(re.compile("Request declined")).wait_for()
     page.context.close()
     assert not {pending, access}.intersection(
-        issuer.one("core/users/", "username", declined)["groups"]
+        issuer.one("core/users/", "email", declined + "@example.org")["groups"]
     )
     print(
         "Review link, approve, decline, mail and independent group changes passed",
@@ -636,7 +703,9 @@ def mail_outage(browser, admin, issuer, inbox, password, compose):
         page.get_by_text("Invitation link copied.").wait_for()
         url = page.evaluate("navigator.clipboard.readText()")
     finally:
-        compose("start", "inbox")
+        # Docker can assign a new loopback port after a restart. AWS uses
+        # a stable SSM port forward and returns no replacement URL.
+        inbox = compose("start", "inbox") or inbox
     wait_for(lambda: requests.get(inbox + "/api/v1/messages", timeout=5).ok, 30)
     row.get_by_role("button", name="Resend").click()
     page.get_by_text(re.compile("Invitation saved")).wait_for()
@@ -671,14 +740,34 @@ def sdk_check(root, env, origin, spki, owner, other, denied, password):
     from authentik_browser import grant
     from unittest.mock import patch
 
-    ca = str(root / "ca.pem")
+    trust = {}
+    if spki:
+        ca = str(root / "ca.pem")
+        trust = dict(
+            REQUESTS_CA_BUNDLE=ca,
+            AUTHENTIK_E2E_TRUSTED_SPKI=spki,
+            SSL_CERT_FILE=ca,
+            NODE_EXTRA_CA_CERTS=ca,
+        )
     client = env["BRIDGE_OIDC_CLIENT_ID"]
-    with patch.dict(os.environ, REQUESTS_CA_BUNDLE=ca, AUTHENTIK_E2E_TRUSTED_SPKI=spki):
+    with patch.dict(os.environ, trust):
         grants = {
-            k: grant(origin, client, u, password)
+            k: grant(origin, client, u + "@example.org", password)
             for k, u in [("owner", owner), ("other", other)]
         }
-        assert grant(origin, client, denied, password, denied=True) is None
+        assert (
+            grant(origin, client, denied + "@example.org", password, denied=True)
+            is None
+        )
+        if spki and os.environ.get("PORTAL_SOCIAL_TESTS") == "1":
+            from portal_social import social_grants
+
+            grants["owner"] = social_grants(root, origin, client, grants["owner"])
+    proxy_check(root, {**env, **trust}, grants)
+    return grants
+
+
+def proxy_check(root, env, grants):
     file = root / "grants.json"
     file.write_text(json.dumps(grants))
     file.chmod(0o600)
@@ -705,9 +794,6 @@ def sdk_check(root, env, origin, spki, owner, other, denied, password):
             "BRIDGE_HOSTED_AUTH_TOKEN_FILE": str(file),
             "BRIDGE_E2E_URL": env["BRIDGE_PUBLIC_URL"].replace("https:", "wss:")
             + "/ws/websocket",
-            "SSL_CERT_FILE": ca,
-            "REQUESTS_CA_BUNDLE": ca,
-            "NODE_EXTRA_CA_CERTS": ca,
         },
     )
     if result.returncode or b"1 passed" not in re.sub(
@@ -717,8 +803,6 @@ def sdk_check(root, env, origin, spki, owner, other, denied, password):
     print(
         "Python server, SDK discovery, proxy and account isolation passed", flush=True
     )
-
-    return grants
 
 
 def disable_check(browser, admin, bridge, issuer, username, password, grants):
@@ -730,7 +814,7 @@ def disable_check(browser, admin, bridge, issuer, username, password, grants):
     row.get_by_role("button", name="Confirm").click()
     row.get_by_text("Disabled", exact=True).wait_for()
     page.context.close()
-    current = issuer.one("core/users/", "username", username)
+    current = issuer.one("core/users/", "email", username + "@example.org")
     assert (
         current["is_active"]
         and issuer.one("core/groups/", "name", "bridge-users")["pk"]
@@ -811,14 +895,13 @@ def run(root: Path):
     for asset in root.rglob("*.yaml"):
         asset.chmod(0o644)
     ports = []
-    for _ in range(4):
+    for _ in range(3):
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         ports.append(sock)
-    auth, web, mail, relay = (s.getsockname()[1] for s in ports)
+    auth, web, relay = (s.getsockname()[1] for s in ports)
     origin = f"https://issuer.localhost:{auth}"
     admin = f"https://127.0.0.1:{web}"
-    inbox = f"http://127.0.0.1:{mail}"
     name = "portal" + secrets.token_hex(5)
     env = {
         k: v
@@ -870,7 +953,7 @@ def run(root: Path):
     volumes: ['./ca.pem:/app/deps/castore/priv/cacerts.pem:ro']
   inbox:
     image: axllent/mailpit:v1.27.8
-    ports: ['127.0.0.1:{mail}:8025']
+    ports: ['127.0.0.1:0:8025']
   bridge-admin:
     environment:
       BRIDGE_ADMIN_CA_FILE: /cert/ca.pem
@@ -909,8 +992,14 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
 """
     )
 
-    def compose(*args):
-        subprocess.run(
+    social = os.environ.get("PORTAL_SOCIAL_TESTS") == "1"
+    if social:
+        import portal_social
+
+        portal_social.prepare(root, PROFILE, env)
+
+    def compose(*args, script=None):
+        result = subprocess.run(
             [
                 "docker",
                 "compose",
@@ -920,6 +1009,7 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
                 "compose.yml",
                 "-f",
                 "portal/compose.yml",
+                *(["-f", "social.yml"] if social else []),
                 "-f",
                 "test.yml",
                 *args,
@@ -928,7 +1018,20 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             cwd=root,
             check=True,
             timeout=420,
+            stdout=subprocess.PIPE if args[0] == "port" or script else None,
+            stderr=subprocess.PIPE if script else None,
+            text=script is None,
+            input=script,
         )
+        if script:
+            assert b"CRYSTAL_SOCIAL_SOURCES_READY" in result.stdout.splitlines()
+        if args[0] == "port":
+            bound = result.stdout.strip()
+            if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", bound):
+                raise RuntimeError("Unexpected inbox interface")
+            return "http://" + bound
+        if args == ("start", "inbox"):
+            return compose("port", "inbox", "8025")
 
     for sock in ports:
         sock.close()
@@ -944,6 +1047,7 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             "bridge",
             "edge",
         )
+        inbox = compose("port", "inbox", "8025")
         ca = str(root / "ca.pem")
         issuer = Issuer(
             f"https://localhost:{auth}", env["AUTHENTIK_BOOTSTRAP_TOKEN"], ca
@@ -975,12 +1079,28 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             args=[f"--ignore-certificate-errors-spki-list={spki}"]
         ) as browser:
             public = Issuer(origin, env["AUTHENTIK_BOOTSTRAP_TOKEN"], ca)
+            if social:
+                portal_social.check(
+                    browser, root, public, inbox, password, compose, PROFILE
+                )
+            email_login_checks(
+                browser, public, password, env["AUTHENTIK_BOOTSTRAP_PASSWORD"]
+            )
             command_checks(public, token, env["BRIDGE_ADMIN_ACTION_KEY"])
             owner = enrollment_check(browser, admin, public, inbox, password)
+            if social:
+                portal_social.link_checks(
+                    browser, root, public, inbox, owner + "@example.org"
+                )
             other, denied = request_check(browser, admin, public, inbox, password)
             competing_reviews(browser, admin, public, inbox, password)
             interrupted_check(browser, admin, public, inbox, password)
             mail_outage(browser, admin, public, inbox, password, compose)
+            inbox = compose("port", "inbox", "8025")
+            if social:
+                portal_social.enrollment_checks(
+                    browser, root, public, admin, inbox, password
+                )
             login_checks(browser, admin, issuer, operator, password)
         previous = sdk_check(root, env, origin, spki, owner, other, denied, password)
         env["BRIDGE_ADMIN_OPEN_REGISTRATION"] = "false"
@@ -998,6 +1118,33 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             args=[f"--ignore-certificate-errors-spki-list={spki}"]
         ) as browser:
             closed_check(browser, admin, origin)
+            if social:
+                page = portal_social.signin(browser, origin)
+                assert (
+                    portal_social.callback(
+                        page,
+                        root,
+                        origin,
+                        "google",
+                        {
+                            "id": "new-visitor",
+                            "email": "unknown@gmail.com",
+                            "verified_email": True,
+                        },
+                    )
+                    == 403
+                )
+                assert (
+                    public.api("core/users/", params={"email": "unknown@gmail.com"})[
+                        "pagination"
+                    ]["count"]
+                    == 0
+                )
+                page.context.close()
+                print(
+                    "Closed registration rejected an unknown social identity",
+                    flush=True,
+                )
             disable_check(
                 browser,
                 admin,
@@ -1015,7 +1162,11 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
         ):
             assert (
                 grant(
-                    origin, env["BRIDGE_OIDC_CLIENT_ID"], other, password, denied=True
+                    origin,
+                    env["BRIDGE_OIDC_CLIENT_ID"],
+                    other + "@example.org",
+                    password,
+                    denied=True,
                 )
                 is None
             )

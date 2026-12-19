@@ -207,7 +207,7 @@ not imply autoscaling or independent failure domains for identity and relay.
 
 ## Hosted portal and Authentik email
 
-**Local Compose preview · Hosted rollout pending.** The [administration design](../../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
+**Disposable AWS and SSH deployments verified · Live rollout pending.** The [administration design](../../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
 adds a fifth service to the managed single-host profile. PostgreSQL,
 Authentik server, Authentik worker and the bridge retain their roles. One
 additional container runs Phoenix and serves the compiled React application.
@@ -267,7 +267,7 @@ resulting `BRIDGE_ADMIN_API_TOKEN` belongs only to the portal and remains
 valid until revoked. Running bootstrap again would create a new identity.
 Inspect partial resources before retrying. Keep the privileged token out of
 the portal container. The [local release check](../../../../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
-exercises this setup in isolation. Hosted provisioning is still pending.
+exercises this setup in isolation. The separate [single-host portal deployment](../../../ec2-single-host.md#add-the-administration-portal) provisions the operator once.
 
 ### Start an isolated preview
 
@@ -312,13 +312,32 @@ Terminate TLS at the portal's configured origin and proxy to the loopback
 listener on port 4100. Check `/health` and the complete administrator sign-in
 separately. A healthy static page does not establish a working identity
 connection. Keep the public identity service reachable from the portal.
-The EC2 helper currently provisions the original two endpoints only.
+The base EC2 helper provisions two endpoints. The separate portal stack
+adds a third distribution. It forwards the viewer host to a named server on
+the existing Nginx origin port 9000. The portal container listens on loopback
+port 4100. CloudFront terminates viewer TLS and contacts the EC2 origin over
+HTTP, as in the managed bridge and identity stacks. This layout does not
+provide end-to-end TLS to the origin. Use a prepared host with direct HTTPS
+termination when that boundary matters.
+
+The portal builder uploads Git archives for the image and identity profile
+under the stack’s `portal/<revision>` prefix. CodeBuild uses the existing ECR
+repository with separate tags. The installer resolves the tag to a digest.
+The portal stack attaches a read policy for the managed profile and two
+Secrets Manager references to the original instance role. SSM transfers
+references only. On the host, Compose reads the protected `.portal.env` file.
+Identity services receive SMTP, the client secret and the action key. The
+portal gets the service reader, client secret, session secret and action key.
+A profile change restarts Authentik and can interrupt sign-in. An application
+update with the same profile keeps existing identity service configuration.
+Use [the SSH release procedure](../../../remote-docker-deployment.md#add-the-administration-portal)
+for a prepared Compose project with its own image and private settings.
 
 ### Addresses and bootstrap
 
 | Address | Purpose |
 |---|---|
-| `PortalUrl` (proposed), e.g. `https://admin.example.com/` | Main administrator entry, restricted pages, portal callback and public completion pages |
+| `PortalUrl`, e.g. `https://admin.example.com/` | Main administrator entry, restricted pages, portal callback and public completion pages |
 | `AuthentikUrl`, e.g. `https://auth.example.com/` | Existing identity origin, flows, API and privileged diagnostic interface |
 | Existing bridge endpoint, e.g. `wss://bridge.example.com/ws/websocket` | Server registration and client discovery. Use the actual deployment URL in onboarding. |
 

@@ -14,7 +14,15 @@
             <td style="padding-left:12px;color:#192b42;font-size:21px;font-weight:bold">Crystal Lattice</td>
           </tr>
         </table>
-        {% if kind == "invite" %}
+        {% if kind == "verify-link" %}
+          <h1 style="font-size:24px">Confirm your sign-in</h1>
+          <p>Enter this code to connect {{ provider }} to your Crystal Lattice account. It expires in 10 minutes. Never share it.</p>
+          <p style="font-size:24px;letter-spacing:2px"><strong>{{ code }}</strong></p>
+          <p>If you didn’t start this request, ignore this message.</p>
+        {% elif kind == "linked" %}
+          <h1 style="font-size:24px">New sign-in method</h1>
+          <p>You can now sign in to Crystal Lattice with {{ provider }}. If you did not connect this account, contact your bridge administrator immediately.</p>
+        {% elif kind == "invite" %}
           <h1 style="font-size:24px;margin:28px 0 12px">You’re invited</h1>
           <p>Join the Crystal Lattice bridge at <strong style="overflow-wrap:anywhere">{{ bridge }}</strong>. Accept your invitation, then check your inbox for a verification email.</p>
         {% elif kind == "review" %}
@@ -25,14 +33,16 @@
           <p>Your administrator approved your request. Follow the setup instructions to connect your first server.</p>
         {% else %}
           <h1 style="font-size:24px;margin:28px 0 12px">Verify your email address</h1>
-          <p>Confirm this address to continue setting up your Crystal Lattice account. You’ll choose your username and password next.</p>
+          <p>Confirm this address to continue setting up your Crystal Lattice account. You’ll use this address to sign in.</p>
         {% endif %}
+        {% if url %}
         <p style="margin:24px 0"><a id="confirm" href="{{ url }}" style="display:inline-block;padding:12px 20px;background:#006a62;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold">{% if kind == "invite" %}Accept invitation{% elif kind == "review" %}Review request{% elif kind == "approved" %}Get started{% else %}Verify email address{% endif %}</a></p>
         {% if expires %}<p style="font-size:14px;color:#52666d">This link expires {{ expires|date:"M j, Y, H:i T" }}.</p>{% endif %}
         <div style="border-top:1px solid #dfe7ea;font-size:13px;color:#52666d;overflow-wrap:anywhere">
           <p>If the button doesn’t work, copy this link into your browser.</p>
           <p style="word-break:break-all">{{ url }}</p>
         </div>
+        {% endif %}
       </div>
     </div>
   </body>

@@ -123,6 +123,35 @@ write operations require the same check and independent issuer enforcement.
    Verify the configured issuer's HTTPS certificate. Keep the key independent
    of the session secret, OIDC client secret and reader token.
 
+### Email and social sign-in
+
+The managed Authentik profile uses `crystal-email-identification` in both
+public flows. Check the original input against the authenticated user and
+reject ambiguous email matches. Keep the separate bootstrap recovery flow
+restricted to active superusers with the normal password and MFA stages.
+The portal's registration flows generate an internal username and store a
+mailbox verification stamp bound to the identity UUID and address. Existing
+accounts without a stamp must prove control when adding a provider.
+
+`data.user_settings` registers the pinned issuer extension for the managed
+Apple and Google callbacks. It delegates state checking, code redemption and
+profile verification to Authentik's provider clients, validates the Apple
+issuer and applies the local account policy before creating a connection.
+An existing source and provider identifier resolve to their original account.
+Reject missing, disabled, conflicting or ambiguous accounts and never use an
+ambient browser session to pick a different target. Require MFA when configured.
+
+For a new connection, only a verified consumer Gmail address on a verified,
+ordinary managed account qualifies for automatic linking. A verified Apple
+match needs confirmation. Workspace, external and previously unverified
+addresses need a one-use mailbox code. Apple private relay requires explicit
+consent and proof of the original account. Privileged users must authenticate
+with their existing password. Issuer superusers remain outside the social
+login surface. Recheck the target and source under lock, queue a security
+notification through Authentik and preserve the original authorization
+request. The public bridge client continues using PKCE and rotating refresh
+tokens. The social source receives no ownership or administration authority.
+
 ### Signed authorization boundary
 
 The pinned Authentik 2026.8.5 API accepted invitation creation for unrelated
@@ -179,8 +208,10 @@ Existing invitations from the original profile retain their original flow.
    rotates the reservation generation, invalidating a previous verification
    even in an open browser.
 3. After verification `complete.expr` checks the restored flow token, target,
-   reservation and address under a row lock. Only the recipient chooses
-   credentials. The final transaction activates the user under `users/bridge`
+   reservation and address under a row lock. The verified recipient can choose
+   a password or, when enabled, an Apple or Google identity. Bind the provider
+   callback to that reservation, confirm the address and reject existing
+   connections. A social account begins with an unusable local password. The final transaction activates the user under `users/bridge`
    and grants `bridge-users` for an invitation. Existing completed accounts
    cannot be claimed by an email match. The fixed redirect opens `/welcome`.
 

@@ -1,7 +1,9 @@
 # Bridge administration
 
-**Development preview.** The portal has been exercised in a disposable HTTPS
-deployment. Hosted rollout and external mail delivery are pending. Existing
+**Deployment preview.** Install on [single-host EC2](../../bridge-elixir/docs/ec2-single-host.md#add-the-administration-portal)
+or a [prepared Docker host](../../bridge-elixir/docs/remote-docker-deployment.md#add-the-administration-portal).
+Both paths have been tested with a private inbox. External delivery and the
+live demo rollout remain pending. Existing
 installations can continue to [manage users through Authentik](../../bridge-elixir/docs/authentik-users.md).
 
 ## Invite someone
@@ -27,10 +29,25 @@ invitation. An existing completed account requires a separate access decision.
 ## Accept an invitation
 
 Open the invitation, continue and check the read-only email address. Use the
-second message to confirm your mailbox, choose a username and password, and
-follow the welcome page. Sign in to the server and Control with the same
+second message to confirm your mailbox. With Apple and Google enabled, choose
+**Continue with Apple**, **Continue with Google** or **Email and password**.
+Enter your display name. For a provider, confirm the account shown on screen.
+For local sign-in, choose a password. Follow the welcome page. Sign in to the server and Control with the same
 account and bridge address. If you see no servers, check that your server is
 running and signed in.
+
+## Sign in with an existing account
+
+Use your email address and password, or select a connected provider. The
+first time you choose a new provider, you may need to confirm the connection,
+enter a code sent to your existing email or authenticate with your existing
+password. A verification code works once for ten minutes. Keep it private.
+
+If you use **Hide My Email**, enter your existing account address and agree
+to connect the Apple relay identity. Verify the original mailbox when asked.
+A new connection triggers a security email. Contact the administrator if you
+did not authorize it. If you have no account, use your invitation or select
+**Request access** when available.
 
 ## Review registrations
 

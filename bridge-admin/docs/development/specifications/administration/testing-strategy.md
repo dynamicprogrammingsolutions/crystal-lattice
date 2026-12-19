@@ -14,6 +14,12 @@ docker build -t crystal-lattice-bridge-admin:local bridge-admin
 python bridge-elixir/deploy/tests/portal_login.py
 ```
 
+To inspect SMTP password escaping and which containers receive each secret,
+run `RUN_PORTAL_COMPOSE_TESTS=1 python -m pytest bridge-elixir/deploy/tests/test_portal_deploy.py`
+with Docker Compose and the `postgres:16-alpine` image available. The test
+creates containers with synthetic settings and inspects their actual environment
+without starting the services. It removes its own project and volumes.
+
 The fixture exercises operator sign-in, ordinary-user denial, live role removal,
 CSRF, signed command rejection and real portal actions. It uses a private test
 CA for the TLS edge, browser, Python server, bridge and Node SDK. Install the
@@ -63,9 +69,42 @@ Use the portal's normal production build for browser acceptance.
   browser history, direct review links, reloads, missing assets and API errors.
   An HTML fallback must never mask an API or callback failure.
 
+Set `PORTAL_SOCIAL_TESTS=1` on the local `portal_login.py` run to include
+both providers. The disposable fixture supplies synthetic upstream responses,
+including a locally signed Apple ID token. It exercises the pinned issuer's
+callback, account checks, email capture, invitation, approval, PKCE, refresh
+and SDK paths. Signed-device provider UI and real callback registration
+remain separate acceptance checks. Run the same suite without the flag to
+cover an issuer with password sign-in only.
+
 ## Hosted workflow
 
-**Planned check · `bridge-admin-hosted-e2e`** covers
+Run the paid AWS test only in an account where you can create and remove
+the [single-host installation](../../../../../bridge-elixir/docs/ec2-single-host.md).
+Use Python 3.11, boto3, the local test dependencies above, the AWS CLI and
+Session Manager plugin, OpenSSH, a free loopback port 1455 and a Git checkout
+with the previous release available. Use a private terminal. The test creates
+its own stacks, bucket, ECR repository, account data and private SMTP capture.
+It uses SSH through SSM on the disposable host. It does not read the normal
+remote deployment file. The SSH phase reuses the test host, HTTPS endpoints
+and built images. It starts a separate Compose project with a new database,
+secrets and operators after stopping the CloudFormation services. The following example includes two real expiry waits
+and a switch to an earlier compatible release and back.
+
+```bash
+RUN_AWS_BRIDGE_TESTS=1 AWS_REGION=eu-west-1 PORTAL_WAIT_FOR_EXPIRY=1 \
+  BRIDGE_PORTAL_PREVIOUS_REVISION="$(git rev-parse 5cdc4bd5d)" \
+  python bridge-elixir/deploy/tests/hosted_portal_aws.py
+```
+
+Without the previous revision, the rollback phase is omitted. Without the
+expiry flag, the test checks renewal denial and immediately valid access.
+After interruption, use the same test and account with `RUN_AWS_BRIDGE_TESTS=1`
+and `--cleanup-receipt` followed by the printed local JSON path. Cleanup checks
+stack ownership, removes the portal before its host role, then verifies removal
+of the instance, volumes, interfaces, secrets, distributions and build resources.
+
+**`bridge-admin-hosted-e2e`** covers
 [BRG-028 through BRG-032](requirements.md).
 Use a disposable public HTTPS portal, real Authentik server, worker and
 PostgreSQL, a test SMTP inbox, production bridge, Python server and SDK.

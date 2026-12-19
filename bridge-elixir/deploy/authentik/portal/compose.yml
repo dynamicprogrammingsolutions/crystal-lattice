@@ -18,11 +18,17 @@ services:
   authentik-server:
     environment: *portal-identity
     volumes:
+      - ./portal/social/user_settings.py:/data/user_settings.py:ro
+      - ./portal/social/crystal_identity.py:/data/crystal_identity.py:ro
+      - ./portal/social/policy.py:/data/crystal_policy.py:ro
       - ./portal/blueprints:/blueprints/bridge-admin:ro
       - ./portal/templates:/templates/crystal-lattice:ro
   authentik-worker:
     environment: *portal-identity
     volumes:
+      - ./portal/social/user_settings.py:/data/user_settings.py:ro
+      - ./portal/social/crystal_identity.py:/data/crystal_identity.py:ro
+      - ./portal/social/policy.py:/data/crystal_policy.py:ro
       - ./portal/blueprints:/blueprints/bridge-admin:ro
       - ./portal/templates:/templates/crystal-lattice:ro
       # Authentik 2026.8.5 attaches this PNG for messages using cid:logo.

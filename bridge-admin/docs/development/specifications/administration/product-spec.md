@@ -72,7 +72,9 @@ state. Names and addresses are illustrative.
 1. Alice receives a Crystal Lattice email identifying the deployment, expiry
    and **Accept invitation** link. Opening a preview or loading the first page
    leaves the invitation usable. Alice chooses **Continue** to enroll.
-2. Authentik verifies the intended mailbox and handles credentials. Display
+2. Authentik verifies the intended mailbox. The recipient chooses a display
+   name and a password or an enabled social sign-in method. No username is
+   requested. Confirm the association before linking a private relay. Display
    the intended address without allowing substitution. A completed invitation
    enables this user's bridge access without a second approval. An expired,
    withdrawn or used invitation cannot enroll another person. Offer a way to

@@ -34,7 +34,13 @@ describe.runIf(enabled)('hosted Authentik bridge public path', () => {
       },
     });
     try {
-      await verifyHostedBridgeAccounts(bridgeUrl, serverId, tokenFile);
+      await verifyHostedBridgeAccounts(
+        bridgeUrl,
+        serverId,
+        tokenFile,
+        undefined,
+        process.env.BRIDGE_HOSTED_AUTH_TRANSFERS === '1',
+      );
     } finally {
       await backend.stop();
     }

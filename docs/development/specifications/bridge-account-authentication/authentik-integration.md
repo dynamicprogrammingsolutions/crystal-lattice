@@ -18,7 +18,11 @@ request through source login and enrollment.
 
 The managed application requires an active user with `bridge-users` membership.
 A social login cannot bypass membership. Match the source identity by its
-stable identifier. Never merge accounts solely by email. See the
+stable identifier. In the managed portal profile the first connection may use
+a verified, authoritative Gmail address on an eligible account with a matching
+verified mailbox. A provider email alone never grants access. Preserve the
+original Authentik subject and require additional proof for other cases.
+The issuer owns this policy for every client. See the
 [administered enrollment policy](../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md) and
 [operator setup](../../../../bridge-elixir/docs/authentik-deployment.md#social-login).
 The real-provider checkpoint is tracked in [requirements](requirements.md).
