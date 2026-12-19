@@ -16,3 +16,5 @@ dist
 htmlcov
 node_modules
 site
+.agents/skills
+scratch
