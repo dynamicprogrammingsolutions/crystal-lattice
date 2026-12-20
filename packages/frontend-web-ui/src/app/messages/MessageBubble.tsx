@@ -184,7 +184,7 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
           className="-mx-(--cl-box-padding) rounded-md bg-(--cl-bubble-user-bg) px-(--cl-box-padding) py-2 text-(--cl-bubble-user-text)"
         >
           <article data-testid={`message-${index}`} data-role="user">
-            <div className="-mx-(--cl-box-padding) rounded-md bg-(--cl-bubble-user-bg) px-(--cl-box-padding) py-2 font-mono text-cl-message text-(--cl-bubble-user-text)">
+            <div className="-mx-(--cl-box-padding) rounded-md bg-(--cl-bubble-user-bg) px-(--cl-box-padding) py-2 text-cl-message text-(--cl-bubble-user-text)">
               <ui.Markdown source={content} streaming={streaming} />
             </div>
           </article>
@@ -225,7 +225,7 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
           <article
             data-testid={`message-${index}`}
             data-role="assistant"
-            className="flex flex-col gap-1 font-mono"
+            className="flex flex-col gap-1"
           >
             {reasoning && (
               <CollapsibleBlock
