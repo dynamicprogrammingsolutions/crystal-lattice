@@ -101,6 +101,34 @@ first, desktop second) in small steps together with the implementation.
   into the Electron and VS Code shells in this delivery? Recommended: yes,
   because the shared core (040) makes the per-host adapters small and a
   desktop product without bridge connections is not a replacement.
+- **Q10 — Saved state and cache (proposed 2026-12-19):** Which state must
+  return on a restart: the open connection and session, the position in the
+  transcript, and the message composed but not sent; with a cache of
+  messages that shows a transcript before the server answers. Planned on
+  2026-12-19 as `110-saved-state-and-cache.md` (Draft; not started). Not a
+  requirement of this file yet.
+- **Q11 — Inventory of features (proposed 2026-12-19):** An order of
+  implementation by what most affects usability: footers of session and
+  message, the bar of pinned actions at each level with the platform's own
+  actions, notifications and their errors on desktop and mobile too, the
+  display of action results and login actions, rich UI elements, and what is
+  hidden, as the cache. Planned on 2026-12-19 as `100-feature-inventory.md`,
+  which decides the order of `120` to `160`; those were created the same day
+  with the features the user named (Draft; not started).
+- **Q12 — Features specific to VS Code (proposed 2026-12-19):** Context in
+  chat, inline chat, code completion, and a helper for the configuration
+  file. Planned on 2026-12-19 as `200` to `230`, with what the stable API of
+  VS Code 1.142 allows and what open-source extensions do (Draft; not
+  started).
+- **Q13 — Do the new subtasks gate this task's completion?** `100` to `230`
+  were added on 2026-12-19 as subtasks of this task. Does it complete only
+  with them, or may it complete with some of them open? Recommended: they
+  gate it, unless the user names a cut.
+- **Q14 — The correction of error notifications in the desktop and mobile
+  apps** reaches into two apps outside the rest of this task. It is the
+  subtask `145-notification-errors-in-rn-apps.md`, on the user's word of
+  2026-12-19; it lists the defects for the user's confirmation before it
+  changes anything.
 
 ## Approved decisions
 
@@ -364,6 +392,18 @@ Requirement IDs:
 - [ ] `tasks/20261211-crystal-lattice-web-ui/035-markdown-rendering.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/100-feature-inventory.md` (the inventory; it decides the order of `110` to `160`)
+- [ ] `tasks/20261211-crystal-lattice-web-ui/110-saved-state-and-cache.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/120-pinned-actions.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/130-footers.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/140-notifications.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/145-notification-errors-in-rn-apps.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/150-action-results-and-login.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/160-rich-ui-elements.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/200-vscode-chat-context.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/210-vscode-inline-chat.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/220-vscode-code-completion.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/230-vscode-config-helper.md`
 
 ## Scope and ownership
 

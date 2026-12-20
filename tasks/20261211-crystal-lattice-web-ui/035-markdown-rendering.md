@@ -113,6 +113,234 @@ bridge, which carries the opener of file references, and the text roles)
   them, and they follow the same rule as every role: added to the set, not
   to components.
 
+## Implementation Notes
+
+### Steps 1 to 7 (2026-12-18)
+
+Steps 1 to 7 are done. The documents (step 8) and the verification on the
+final sources (step 9) wait for the first look.
+
+**Fact: the risk of the plan is resolved.** The deterministic provider echoes
+what it was sent (`SYS=… | USER=…`), so a user message written in Markdown
+makes a real server send Markdown back, in chunks as it streams. The
+provider was not changed. The reply puts the user's text after `USER=` on
+the same line, so the Markdown of a test message starts on the next line.
+
+**The boundary.** `src/markdown/` in the shared UI: the contract (`types.ts`),
+the provider and the content component, the default renderer, the parts
+(code block, file-reference link), the recognition of references, the
+streaming step, the styles, and KaTeX's stylesheet with its fonts.
+
+- `PlatformAdapters` takes three optional members: `markdown`, the renderer,
+  `openFileReference`, and `copyText`. A shell that gives no renderer gets the
+  default one. All three shells now state the default renderer explicitly.
+- The default renderer is react-markdown with remark-gfm, remark-math and
+  rehype-katex, and rehype-highlight with its common language set and no
+  guessing. It renders to elements and never to raw HTML.
+- What the parts may ask of the platform comes from the page's
+  `MarkdownProvider`, not from the renderer. **Deviation from the first
+  draft:** the renderer had an environment of its own, and a test that gave
+  the two different ones showed the duplication. The renderer's option is
+  gone.
+
+**Step 2 without new color roles.** Highlighted tokens take their colors from
+the roles that exist (`primary`, `success`, `warning`, `notification`,
+`danger`, `text-muted`). The plan said "add syntax color roles"; the portable
+specification lists the color roles as the same in every frontend, so new
+ones would have reached the React Native theme too. **Deviation, reported.**
+
+**Math.** The stylesheet of KaTeX offers each font in three formats. A
+script, `npm run prepare:katex`, writes `src/markdown/katex.css` with the
+`woff2` fonts only and copies the twenty files (296 KB) next to it, so that
+the stylesheet does not depend on where the package is installed. A test
+keeps the file honest. **Fact:** the parser treats `$$…$$` as a display block
+only with its fences on lines of their own; on one line it is inline math.
+The renderer puts the one-line form into the block form first, outside code
+blocks.
+
+**Streaming.** The content component defers the text to React and tells the
+renderer that the message is arriving; the renderer closes what is
+incomplete. **Fact:** a code fence with no closing fence is already a code
+block by the rules of Markdown, streaming or not, so it needs no closing;
+the closing that matters is a bold mark's, and it has to land where its
+paragraph ends, not at the end of the text. The first version appended at
+the end and a test showed it did nothing for an earlier paragraph. A second
+closing in the content component was removed: two owners let a break of the
+renderer's pass the tests.
+
+**File references.** Recognition is shared (`references.ts`), as pure
+functions: a path with a directory part is taken as written; a bare name
+counts only with an extension that marks a file, so `example.com` and
+`npm install` stay text. A position is `path:42`, `path:42:7`, or
+`path#L42`. The opening is the platform's. VS Code: `src/fileReference.ts`,
+apart from the calls to VS Code and tested with a host of the test's own.
+Relative paths resolve against each folder of the workspace; a bare name is
+looked for in the files of the workspace, without `node_modules`, and several
+matches offer a choice; an absolute path opens only inside the workspace.
+The page asks with the host call `reference.open`, and the clipboard with
+`clipboard.write`. Web and Electron offer no opener, so a reference is text
+there.
+
+**Sizes, measured.** The page of the VS Code shell grew from 381 KB (119 KB
+gzipped) to 1,095 KB (328 KB gzipped), with 256 KB of fonts in 19 files; the
+VSIX from 144 KB to 628 KB.
+
+**Open item for step 9.** The web shell's build now warns that its main
+chunk is over 500 KB, which it did not before. Splitting the Markdown
+libraries into chunks of their own would remove the warning without changing
+what loads; the limit could also be raised. Not done; to decide at the look.
+
+**Breaks, each one alone.** Caught: one-line display math not normalized; a
+web link that also opens in the page; a declined choice reported; a
+backticked file name never a link; highlighting dropped; math dropped; the
+source toggle changing nothing; a file outside the workspace opening; a
+position passed on unchecked; incomplete Markdown not closed; the renderer
+not told that the message arrives.
+
+**Verification on these sources.** Shared UI: 126 tests, types, lint,
+format, and the 3 real-backend tests, one of which has a real server send
+Markdown. VS Code shell: 45 unit tests, types, lint, format, the 3
+end-to-end tests from the sources and against the VSIX installed into a
+fresh profile. Electron shell: types, lint, format, 4 unit tests, 2
+end-to-end tests on the build. Web shell: types, lint, format, build.
+
+
+### Fixes after the first look (2026-12-19)
+
+*The link element and the recognition of file references described below were
+rebuilt the same day on React's own mechanisms; see the next section for what
+stands.*
+
+Three things the look found, done at once with the shared code.
+
+**A link can be shown, copied, and opened.** A platform now says how: the
+adapters list the ways a web link can open (`linkOpeners`), in their
+preferred order, and give the icon of the element beside a link
+(`linkIcon`). The element is shared: the text of the link opens it the first
+way; hovering shows where it leads; the icon beside it opens a popover with
+the whole address (one press selects it, to copy by hand), a copy button,
+and one button per way. A right click gives a menu with the same choices.
+
+- **Fact:** a right click in a VS Code webview gets the workbench's menu of
+  cut, copy, and paste, which copies the selected text, not the link. The
+  frame's handler gives way to a page handler that cancels the event ("extension
+  code has already handled this event"), so the page's menu replaces it.
+- VS Code follows its own conventions: the codicon `link-external` beside
+  the link (from `@vscode/codicons`, loaded into the page), and two ways:
+  "Open" in the system browser, and "Open in VS Code" through the built-in
+  command `simpleBrowser.show`, which shows a tab named after the address.
+  The host call `openInEditor` takes only a web address.
+- Web and Electron list nothing, so they get one way, "Open", from
+  `openExternalUrl`. **Open:** "Open in editor" on the desktop shell awaits
+  a place in that application where a page can be shown; it is one entry
+  in the list once there is.
+
+**Lists have their markers.** **Fact:** the base stylesheet (Tailwind's)
+removes the markers of lists; a rendered list had none. The Markdown
+stylesheet gives them back, and a task list keeps a box instead of a
+marker. A test reads the stylesheet; the end-to-end test reads the computed
+marker in the real page.
+
+**The way to the source is a row below the message**, not over it, until
+the bar of actions of a message exists.
+
+**Breaks, each one alone.** Caught: a click opening the last way instead of
+the first; a link with no element and no menu; a menu that does not copy;
+lists without markers; the way to the source over the message again; a page
+that is not a web address shown inside VS Code; VS Code listing the browser
+inside first.
+
+**Verification on these sources.** Shared UI: 134 tests, types, lint,
+format. VS Code shell: 47 unit tests, types, lint, format; the 3 end-to-end
+tests from the sources and against the VSIX installed into a fresh profile;
+the first of them covers the icon, the popover, the copy, the menu, the
+markers, and the page shown inside VS Code on the test's own server.
+Electron shell: 2 end-to-end tests on the build. Web shell: types, lint,
+build. The VSIX is 721 KB.
+
+**For the documents (step 8).** The specification needs a requirement for
+showing, copying, and opening a link, and the rows numbered WUI-008 and
+WUI-009 appear twice in the web UI specification (once for connections,
+once for pages and popovers, a slip of the earlier spec change): the pages
+and popovers rows should be WUI-031 and WUI-032, as their FUI numbers.
+
+### Rebuilt on React's own mechanisms (2026-12-19)
+
+After the direction above, the Markdown layer was rebuilt. What stands:
+
+**Shared package.** Components, each with its props, and nothing central.
+
+- `Link`: the element of a link in a message. Props: the text it leads to,
+  a list of actions in their order, an icon, how the text looks, a line of
+  detail for the popover, a word on what became of an action. A click does
+  the first action that opens; the icon and a right click give all of them.
+  It does not know what a web address or a file is.
+- `createDefaultMarkdownRenderer(options)`: the default renderer, adjusted
+  by options that belong to it: the pattern for a path in prose, the pattern
+  for a file name alone, the way to the clipboard, a way to show a web link
+  and a file reference with the shell's element, and the Markdown library's
+  own `components` for replacing a part of the rendering outright.
+- `MarkdownContent`, which takes a renderer as a prop.
+- `parseFileReference` only parses: the path, and a position after it. What
+  counts as a file name alone is the shell's pattern, an argument.
+- The app takes `components`, a map of the components a shell replaces by
+  name (`Layout`, `Markdown`). It replaced the `layout` prop. A component
+  reads the map through `useUiComponents`.
+- `PlatformAdapters` is back to two services the UI needs to function:
+  storage and the way to a server. The link-related members are gone, and
+  so are `MarkdownEnvironment`, `LinkOpener`, `FileReferenceRules`, and the
+  Markdown context.
+
+**Shells.** Each composes its Markdown in one file and passes it at its
+entry point.
+
+- VS Code: `webview/linkRules.ts` (the patterns, with the lists of
+  extensions and known file names), `webview/hostActions.ts` (what the host
+  does: browser, the browser inside VS Code, clipboard, open a file), and
+  `webview/markdown.tsx` (the renderer with the shared element, and the two
+  lists of actions). The way a click opens comes first in a list; the copy
+  is last.
+- Web and Electron: `markdown.tsx` with a web link's two actions. A file
+  reference is text there, as before: no editor.
+- When a file does not open in VS Code, the host says so with one of its own
+  notifications; the page adds no word.
+
+**Fact.** The Markdown pipeline takes a plugin as a maker with its settings
+(`[maker, settings]`), not as the made step. A made step handed to it is
+called as a maker, with nothing, and fails.
+
+**Verified.** Shared UI: 126 tests, the 3 real-backend tests, types, lint,
+format. VS Code: 72 unit tests, the 3 end-to-end tests from the sources and
+against the VSIX installed into a fresh profile. Electron: 3 unit tests,
+2 end-to-end tests on the build. Web: types, lint, build. Eight breaks, each
+one alone, were caught: a shell's prose pattern dropped, its copy first, a
+position dropped by the host, a known file name forgotten, a phrase taken
+for a path, a replaced Markdown ignored by the app, a click running the last
+way that opens, and a link without a menu.
+
+### Direction set by the user (2026-12-19): no contract for each customizable thing
+
+After the first look, the user set the line between the shared package and
+the shells for Markdown and links:
+
+- **Shared:** the component that shows a link, and the code that renders it
+  where it belongs in Markdown.
+- **Shell:** what becomes a link (the pattern), which actions are shown, and
+  what each action does. A shell can also replace the Markdown renderer and
+  the link component as a whole.
+- **Decision (2026-12-19):** there is no interface between a shell and the
+  UI for each thing a shell may customize. The mechanism is React's own:
+  props for what one component needs, a map of replacement components at
+  the root (as the layout is replaced), and context for settings and state.
+  If the Markdown or the link component is replaced, nothing built around
+  it has to be replaced with it.
+
+**What this reverses.** The first Markdown work had put the patterns of a
+file reference in the shared package, and then, for the link element, a
+growing environment (`linkOpeners`, `linkIcon`, `fileReferenceIcon`,
+`copyText`, `openFileReference`, `FileReferenceRules`). A proposal of a
+`MarkdownLinks` contract on top of those was withdrawn for the same reason.
+
 ## Execution plan
 
 Status: Approved
@@ -179,20 +407,20 @@ platform's:
 
 ### Steps
 
-- [ ] 1. Add the contract and the default renderer with remark-gfm; the
+- [x] 1. Add the contract and the default renderer with remark-gfm; the
   shared table, link, and code block parts; a real server that sends
   Markdown in the real-backend tests; update the assertion of the Electron
   end-to-end test.
-- [ ] 2. Add syntax color roles, code highlighting, the language label, and
+- [x] 2. Add syntax color roles, code highlighting, the language label, and
   the copy button.
-- [ ] 3. Add math, with the stylesheet and the fonts shipped by the page;
+- [x] 3. Add math, with the stylesheet and the fonts shipped by the page;
   check the page policy of the VS Code shell.
-- [ ] 4. Add the streaming step and the source view.
-- [ ] 5. Recognize file references in the shared UI; add the VS Code opener
+- [x] 4. Add the streaming step and the source view.
+- [x] 5. Recognize file references in the shared UI; add the VS Code opener
   and its host call.
-- [ ] 6. Give each shell its renderer and parameters: Web and Electron with
+- [x] 6. Give each shell its renderer and parameters: Web and Electron with
   the defaults, VS Code with the opener.
-- [ ] 7. Extend the end-to-end tests: Markdown, math, a table, and a
+- [x] 7. Extend the end-to-end tests: Markdown, math, a table, and a
   highlighted code block in the real view, and a file reference that opens
   the file in VS Code.
 - [ ] 8. Update the specifications and the documents: the rows that change
@@ -247,13 +475,13 @@ platform's:
 ### Task checklist
 
 - [x] Human checkpoint 1 passed: plan approved by you (2026-12-15)
-- [ ] Contract, default renderer, shared parts, and a real server that sends Markdown
-- [ ] Code highlighting, language label, and copy button
-- [ ] Math
-- [ ] Streaming and the source view
-- [ ] File references recognized; VS Code opener
-- [ ] Each shell has its renderer and parameters
-- [ ] End-to-end tests extended
+- [x] Contract, default renderer, shared parts, and a real server that sends Markdown
+- [x] Code highlighting, language label, and copy button
+- [x] Math
+- [x] Streaming and the source view
+- [x] File references recognized; VS Code opener
+- [x] Each shell has its renderer and parameters
+- [x] End-to-end tests extended
 - [ ] Specifications and documents updated
 - [ ] Verification on the final sources run and recorded
 - [ ] Human checkpoint 2 passed: first look

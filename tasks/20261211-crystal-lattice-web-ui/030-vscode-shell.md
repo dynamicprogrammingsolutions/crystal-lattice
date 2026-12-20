@@ -593,6 +593,102 @@ answering storage calls; inside the packaged VSIX, the theme ignored again.
 - The end-to-end test briefly binds a test server to the machine's
   local-network address.
 
+### Adjustments after the first look (steps 11 to 16, 2026-12-18)
+
+Steps 11 to 16 are done. Step 17, the documents and the verification on the
+final sources, waits for the second look, so that it describes what the look
+leaves.
+
+**The text roles.** One table, `src/theme/typography.ts`, imports nothing. A
+script, `npm run generate:typography`, transpiles it with the TypeScript
+compiler the package already has and writes `src/styles/typography.css`: the
+two bases, the two font families, every role, the two heading scales, and one
+style utility per role. A test fails when the file is out of date. At the
+default bases the rules give today's values exactly.
+
+- **Fact.** Chromium 142 resolves a custom property that refers to another
+  where it is declared, lazily: the computed value of a role on the root is
+  still `max(calc(16px - 2px), 11px)` with the inline base substituted. The
+  roles are nevertheless declared wherever a base or a heading scale can be
+  set (`:root` and `[data-cl-typography]`), which is correct either way.
+- **Fact.** The style framework's own `text-xs`, `text-sm`, and `text-base`
+  now take their size from the roles `small`, `normal`, and `large`, and keep
+  the framework's line-height ratios, which is what they had. One text had a
+  size of its own: the small button, `0.8rem`, 12.8px. It takes the `small`
+  role now, 12px: a fifth of a pixel less on Web and Electron. **Deviation,
+  reported.**
+- **Fact.** The class merge did not know the roles: it takes `text-cl-small`
+  for a color, keeps both it and `text-sm`, and the later rule wins, so the
+  small button rendered at the normal size. The UI package now owns its merge,
+  `src/ui/cn.ts`, made with the helper's own factory and told that every
+  `text-cl-<role>` is a size. The helper package stays; it accepts the object
+  and function values the components pass. My first attempt replaced it with
+  the other merge tool, which does not; that was reverted.
+- The provider writes a theme's own lengths as inline properties on an
+  element that carries the roles, and marks a named heading scale there. A
+  theme of references alone adds no element, so nothing changed for the
+  shells.
+
+**The two font sizes of VS Code.** The page asks for them when it starts,
+with the host call `settings.get`; the host sends them again when either
+setting changes. **Fact:** a message the host posts right after composing the
+page is not heard, since the page's script is not listening yet. That was
+the first design, and it did not work. **Fact:** the content base follows
+`editor.fontSize` by two paths, the webview's own variable and the host, so
+only the interface base depends on the host: `window.fontSize` does not
+reach the webview. A break that drops the host's interface base is caught;
+one that drops the content base is not, because nothing is lost.
+
+**Pages, popovers, and the editor tab.** Three pages stay mounted and are
+hidden; the arrow keys move between them; choosing a session shows the
+conversation. The message range is a popover on its own header button; the
+agent choice is a popover on whichever control asked for it, the "New
+session" button of the list in the desktop layout and the new-session action
+in the narrow one, because the desktop layout shows neither optional slot.
+The editor tab has a button in the title bar of the view and the command
+"Crystal Lattice: Open in Editor Tab"; there is one tab, and the command
+shows the one that exists, where it is.
+
+**What the end-to-end test had to learn, the second time.**
+
+- A profile under the system's temporary folder with the label `editor-tab`
+  made a path past 104 characters, and VS Code cannot keep its socket there:
+  it exited at once. The labels stay short.
+- The palette: the title is inserted as one input event, as a paste is; keys
+  typed one by one are dropped while it opens. The field holds the previous
+  query when it reopens, so it is selected first, and the `>` that keeps the
+  palette in its command mode comes back with the title. A row's accessible
+  label is the title, with a badge after a comma once a command was used.
+  With one of the extension's pages in focus, F1 goes to that page: the
+  focus is given to the active editor tab first.
+- A tooltip of the workbench intercepts a click: the pointer that pressed
+  the view's button stays on it, and the tooltip opens over the top of the
+  tab. The pointer moves away, as a person's would.
+- In this VS Code, a webview's frames are in one layer over the workbench,
+  not inside the part that shows them. Where a page is shown is read from
+  its box and the part it lies over. The view's own header is hidden; its
+  title and buttons are merged into the bar at the top of the side bar.
+- A box the automation reports is in the coordinates of the whole workbench,
+  where the side bar starts 49 pixels from the left. The popover's place is
+  read in the page's own coordinates. A first assertion mixed the two and
+  reported an overflow that did not exist; a sizing change made on that
+  false premise was reverted.
+
+**Breaks, each one alone, on the final test.** Caught: the host does not
+resend on a change; the page sets no interface base; the conversation page is
+unmounted while hidden (the draft is gone); the popover far from its control;
+the tab that exists is not shown; a tab for every call. Not caught, for the
+reasons above: the content base dropped; the popover's edge aligned with the
+start instead of the end, which in a panel this narrow lands in the same
+place. **Not verified by any test:** which edge of the popover lines up with
+its control.
+
+**Verification on these sources.** Shared UI: 76 tests, types, lint, format.
+VS Code shell: 37 unit tests, types, lint, format; the three end-to-end
+tests from the sources in three consecutive runs, about 20 seconds each, and
+the three against the VSIX installed into a fresh profile. The Electron and
+Web shells are checked again with step 17.
+
 ## Adjustment plan
 
 Status: Approved
@@ -640,17 +736,17 @@ answers its messages is shared with the view. The two do not share state.
 
 ### Steps
 
-- [ ] 11. Put the text roles in one table with its generator, in the shared
+- [x] 11. Put the text roles in one table with its generator, in the shared
   UI; route the direct uses through it; check that Web and Electron are
   unchanged.
-- [ ] 12. In the VS Code shell, send the two font sizes from the extension
+- [x] 12. In the VS Code shell, send the two font sizes from the extension
   host and set the bases; map the font families.
-- [ ] 13. Make the narrow layout's three pages, with component tests.
-- [ ] 14. Add the popover and move the message range and the agent choice
+- [x] 13. Make the narrow layout's three pages, with component tests.
+- [x] 14. Add the popover and move the message range and the agent choice
   onto it, in every layout, with component tests.
-- [ ] 15. Add the editor tab, sharing the page composition and the bridge
+- [x] 15. Add the editor tab, sharing the page composition and the bridge
   with the view.
-- [ ] 16. Extend the end-to-end test: the sizes under two set font sizes,
+- [x] 16. Extend the end-to-end test: the sizes under two set font sizes,
   the pages, the popovers, and the core loop in the editor tab.
 - [ ] 17. Update the specifications, the package documents, and the root
   pointers; run the verification on the final sources and record it.
@@ -695,12 +791,12 @@ answers its messages is shared with the view. The two do not share state.
 ### Task checklist
 
 - [x] Human checkpoint 1 passed: adjustment plan approved by you (2026-12-15)
-- [ ] Text roles in one table, with its generator; Web and Electron unchanged
-- [ ] VS Code sends the two font sizes and sets the bases
-- [ ] Narrow layout has three pages, with component tests
-- [ ] Message range and agent choice are popovers, with component tests
-- [ ] Editor tab opens the UI
-- [ ] End-to-end test covers sizes, pages, popovers, and the editor tab
+- [x] Text roles in one table, with its generator; Web and Electron unchanged
+- [x] VS Code sends the two font sizes and sets the bases
+- [x] Narrow layout has three pages, with component tests
+- [x] Message range and agent choice are popovers, with component tests
+- [x] Editor tab opens the UI
+- [x] End-to-end test covers sizes, pages, popovers, and the editor tab
 - [ ] Specifications and documents updated
 - [ ] Verification on the final sources run and recorded
 - [ ] Human checkpoint 2 passed: second look
