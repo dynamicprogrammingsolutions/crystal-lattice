@@ -10,9 +10,7 @@ import type { CrystalLatticeBridge } from './bridge';
 /** A bridge whose other side is under the test's control. */
 function createFakeBridge() {
   const sent: MessageTransportOutgoingMessage[] = [];
-  const opened: string[] = [];
   let deliver: ((reply: MessageTransportReplyMessage) => void) | null = null;
-  let acceptsExternalUrl = true;
   const bridge: CrystalLatticeBridge = {
     send(message) {
       sent.push(message);
@@ -20,20 +18,15 @@ function createFakeBridge() {
     onReply(handler) {
       deliver = handler;
     },
-    async openExternalUrl(url) {
-      opened.push(url);
-      return acceptsExternalUrl;
+    async openExternalUrl() {
+      return true;
     },
   };
   return {
     bridge,
     sent,
-    opened,
     replyTo(message: MessageTransportOutgoingMessage, body: MessageTransportReplyMessage) {
       deliver!({ ...body, id: message.id } as MessageTransportReplyMessage);
-    },
-    refuseExternalUrls() {
-      acceptsExternalUrl = false;
     },
   };
 }
@@ -74,19 +67,6 @@ describe('Electron platform adapters', () => {
 
     fake.replyTo(fake.sent[0], { id: 0, ok: true, status: 200, data: { agents: ['default'] } });
     await expect(first).resolves.toEqual(['default']);
-  });
-
-  it('opens a web link through the bridge, and reports when the application refuses it', async () => {
-    const fake = createFakeBridge();
-    const adapters = createElectronPlatformAdapters({ bridge: fake.bridge });
-
-    await adapters.openExternalUrl('https://example.com/docs');
-    expect(fake.opened).toEqual(['https://example.com/docs']);
-
-    fake.refuseExternalUrls();
-    await expect(adapters.openExternalUrl('file:///Applications')).rejects.toThrow(
-      'The desktop application did not open file:///Applications.',
-    );
   });
 
   it('works with the storage it is given', () => {

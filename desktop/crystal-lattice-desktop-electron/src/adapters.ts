@@ -22,8 +22,7 @@ export interface ElectronPlatformAdaptersOptions {
  *
  * The renderer makes no request of its own: the application process performs
  * every request on its behalf. Storage stays in the renderer, which keeps its
- * data with the application across launches, and web links open in the system
- * browser.
+ * data with the application across launches.
  */
 export function createElectronPlatformAdapters(
   options: ElectronPlatformAdaptersOptions = {},
@@ -52,12 +51,6 @@ export function createElectronPlatformAdapters(
 
   return {
     storage: options.storage ?? createWebKeyValueStore(),
-    openExternalUrl: async (url: string) => {
-      const opened = await bridge.openExternalUrl(url);
-      if (!opened) {
-        throw new Error(`The desktop application did not open ${url}.`);
-      }
-    },
     createDirectBackend: (baseUrl: string): AgentBackend =>
       new RestAgentBackend({ transport: new MessageTransport({ baseUrl, channel }) }),
   };

@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 
 import { CrystalLatticeApp, createWebPlatformAdapters } from '@crystal-lattice/frontend-web-ui';
 
+import { WebMarkdown } from './markdown';
+
 import './styles.css';
 
 const rootElement = document.getElementById('root');
@@ -19,6 +21,10 @@ const defaultAddress = import.meta.env.DEV
 
 createRoot(rootElement).render(
   <StrictMode>
-    <CrystalLatticeApp adapters={createWebPlatformAdapters()} defaultAddress={defaultAddress} />
+    <CrystalLatticeApp
+      adapters={createWebPlatformAdapters()}
+      components={{ Markdown: WebMarkdown }}
+      defaultAddress={defaultAddress}
+    />
   </StrictMode>,
 );
