@@ -232,6 +232,38 @@ describe('the desktop application', () => {
           { timeout: UI_TIMEOUT_MS },
         )
         .toMatch(/\S/);
+
+      // A web link opens in the system browser, through the application
+      // process. The one call that would open the browser is replaced in that
+      // process for the rest of the run, so that the test proves the whole
+      // path and touches nothing outside the application.
+      await application.evaluate((electron) => {
+        const record = globalThis as unknown as { openedByTheApplication: string[] };
+        record.openedByTheApplication = [];
+        electron.shell.openExternal = (async (url: string) => {
+          record.openedByTheApplication.push(url);
+        }) as typeof electron.shell.openExternal;
+      });
+      await page
+        .getByTestId('composer-input')
+        .fill('Read [the docs](https://example.com/docs), please');
+      await page.getByTestId('composer-send').click();
+      const link = page.locator('[data-testid="message-2"]').getByTestId('link');
+      await link.waitFor({ timeout: UI_TIMEOUT_MS });
+      await link.click();
+      await expect
+        .poll(
+          () =>
+            application.evaluate(
+              () =>
+                (globalThis as unknown as { openedByTheApplication: string[] })
+                  .openedByTheApplication,
+            ),
+          { timeout: UI_TIMEOUT_MS },
+        )
+        .toEqual(['https://example.com/docs']);
+      // The page itself went nowhere.
+      expect(page.url()).toBe('app://crystal-lattice/index.html');
     } finally {
       await application.close();
     }
