@@ -28,12 +28,25 @@ export interface Workspace {
   /** What the user can do, in the order the application offers them. */
   actions: WorkspaceAction[];
   logFile: string | null;
+  /** The service's own log level, when it has one. */
+  logLevel: string | null;
+  /** Where the server writes its application log, when it writes one. */
+  applicationLogFile: string | null;
 }
+
+/** The two logs of a workspace: what the person would have seen, and what diagnosis needs. */
+export type LogSource = 'service' | 'application';
+
+export const LOG_LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR'] as const;
 
 /** What the application knows about the command-line tool it uses. */
 export interface CliInfo {
   found: boolean;
+  /** The launcher that was found. */
   path: string | null;
+  /** The release of the tool, when it says. */
+  version: string | null;
+  /** How the tool describes its installation. */
   layout: string | null;
   /** Why no tool is in use, when one was found that cannot be used. */
   problem: string | null;
@@ -61,9 +74,13 @@ export const api = {
     invoke<ActionOutcome>('install_workspace', { request }),
   serviceAction: (name: string, action: WorkspaceAction): Promise<ActionOutcome> =>
     invoke<ActionOutcome>('service_action', { name, action }),
-  readLog: (name: string, lines: number): Promise<string> =>
-    invoke<string>('read_log', { name, lines }),
-  revealLogFile: (name: string): Promise<void> => invoke<void>('reveal_log_file', { name }),
+  readLog: (name: string, lines: number, source: LogSource = 'service'): Promise<string> =>
+    invoke<string>('read_log', { name, lines, source }),
+  revealLogFile: (name: string, source: LogSource = 'service'): Promise<void> =>
+    invoke<void>('reveal_log_file', { name, source }),
+  /** Sets the log level of a workspace; null is the server's own default. A restart applies it. */
+  setLogLevel: (name: string, level: string | null): Promise<ActionOutcome> =>
+    invoke<ActionOutcome>('set_log_level', { name, level }),
   copyText: (text: string): Promise<void> => invoke<void>('copy_text', { text }),
   pickFolder: (): Promise<string | null> => invoke<string | null>('pick_folder'),
   confirm: (title: string, message: string, okLabel: string): Promise<boolean> =>

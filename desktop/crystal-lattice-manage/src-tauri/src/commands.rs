@@ -35,8 +35,8 @@ pub struct AppState {
     pub cli: Mutex<Option<Cli>>,
     /// Why none is in use, when one was found that cannot be used.
     pub cli_problem: Mutex<Option<String>>,
-    /// How the tool in use describes its installation, read once.
-    pub cli_layout: Mutex<Option<String>>,
+    /// What the tool in use says about itself, read once.
+    pub cli_description: Mutex<Option<lookup::Description>>,
     /// The workspaces as last listed.
     pub workspaces: Mutex<Vec<Workspace>>,
 }
@@ -119,27 +119,68 @@ pub async fn service_action(
     .await
 }
 
-#[tauri::command]
-pub fn read_log(app: AppHandle, name: String, lines: usize) -> Result<String, String> {
-    let workspace = find_workspace(&app, &name)?;
-    let path = workspace
-        .log_file
-        .as_deref()
-        .ok_or_else(|| format!("There is no log for {name} yet."))?;
-    services::read_log_tail(Path::new(path), lines.clamp(1, 5000))
-        .map_err(|error| format!("The log of {name} could not be read: {error}"))
+/// The application log of a workspace, as opposed to its service log, which
+/// is what `read_log` shows by default.
+pub const APPLICATION_LOG: &str = "application";
+
+/// The path of a workspace's log: the service log, what the person would
+/// have seen, or the application log, what diagnosis needs.
+fn log_path<'a>(workspace: &'a Workspace, source: Option<&str>) -> Result<(&'static str, &'a str), String> {
+    let (label, path, missing) = match source {
+        Some(APPLICATION_LOG) => (
+            "application log",
+            workspace.application_log_file.as_deref(),
+            format!("{} writes no application log.", workspace.name),
+        ),
+        _ => (
+            "service log",
+            workspace.log_file.as_deref(),
+            format!("There is no service log for {} yet.", workspace.name),
+        ),
+    };
+    path.map(|path| (label, path)).ok_or(missing)
 }
 
 #[tauri::command]
-pub fn reveal_log_file(app: AppHandle, name: String) -> Result<(), String> {
+pub fn read_log(
+    app: AppHandle,
+    name: String,
+    lines: usize,
+    source: Option<String>,
+) -> Result<String, String> {
     let workspace = find_workspace(&app, &name)?;
-    let path = workspace
-        .log_file
-        .as_deref()
-        .ok_or_else(|| format!("There is no log for {name} yet."))?;
+    let (label, path) = log_path(&workspace, source.as_deref())?;
+    services::read_log_tail(Path::new(path), lines.clamp(1, 5000))
+        .map_err(|error| format!("The {label} of {name} could not be read: {error}"))
+}
+
+#[tauri::command]
+pub fn reveal_log_file(
+    app: AppHandle,
+    name: String,
+    source: Option<String>,
+) -> Result<(), String> {
+    let workspace = find_workspace(&app, &name)?;
+    let (label, path) = log_path(&workspace, source.as_deref())?;
     app.opener()
         .reveal_item_in_dir(Path::new(path))
-        .map_err(|error| format!("The log of {name} could not be shown: {error}"))
+        .map_err(|error| format!("The {label} of {name} could not be shown: {error}"))
+}
+
+/// Sets the log level of a workspace; `None` is the server's own default.
+/// The outcome's words are the service command's: it says that a restart
+/// applies the level.
+#[tauri::command]
+pub async fn set_log_level(
+    app: AppHandle,
+    name: String,
+    level: Option<String>,
+) -> Result<ActionOutcome, String> {
+    in_background(app, move |_app, cli| {
+        let document = services::set_log_level(&cli, &name, level.as_deref())?;
+        Ok(services::outcome("set-log-level", &document).into())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -153,9 +194,12 @@ pub fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
 pub fn cli_info(app: AppHandle) -> CliInfo {
     let state = app.state::<AppState>();
     let cli = state.cli.lock().unwrap_or_else(|e| e.into_inner());
-    let layout = state.cli_layout.lock().unwrap_or_else(|e| e.into_inner());
+    let description = state
+        .cli_description
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let problem = state.cli_problem.lock().unwrap_or_else(|e| e.into_inner());
-    lookup::info(cli.as_ref(), layout.as_deref(), problem.as_deref())
+    lookup::info(cli.as_ref(), description.as_ref(), problem.as_deref())
 }
 
 /// Lets the user choose the command-line tool.
@@ -180,7 +224,8 @@ pub fn choose_cli(app: AppHandle) -> Result<CliInfo, String> {
     };
     {
         let state = app.state::<AppState>();
-        *state.cli_layout.lock().unwrap_or_else(|e| e.into_inner()) = lookup::layout(&cli);
+        *state.cli_description.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(lookup::description(&cli));
         *state.cli.lock().unwrap_or_else(|e| e.into_inner()) = Some(cli);
         *state.cli_problem.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let mut settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
@@ -346,10 +391,13 @@ pub fn spawn_startup(app: AppHandle) {
             let state = app.state::<AppState>();
             let mut cli = state.cli.lock().unwrap_or_else(|e| e.into_inner());
             let mut problem = state.cli_problem.lock().unwrap_or_else(|e| e.into_inner());
-            let mut layout = state.cli_layout.lock().unwrap_or_else(|e| e.into_inner());
+            let mut description = state
+                .cli_description
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             match found {
                 Some(lookup::Found::Ready(tool)) => {
-                    *layout = lookup::layout(&tool);
+                    *description = Some(lookup::description(&tool));
                     *cli = Some(tool);
                     *problem = None;
                 }

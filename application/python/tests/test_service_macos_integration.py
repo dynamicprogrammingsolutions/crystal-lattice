@@ -146,9 +146,10 @@ def test_install_rolls_back_when_server_never_becomes_healthy(
     """A registered service whose server cannot run leaves no agent behind.
 
     The project has an invalid local config, so every launchd start of the
-    server fails. ``install`` waits for health, then removes the launchd
-    registration (otherwise launchd would keep restarting it) and keeps the
-    definition and log for inspection.
+    server fails. ``install`` waits for health and gives up once the server
+    has been started again and again without answering, then removes the
+    launchd registration (otherwise launchd would keep restarting it) and
+    keeps the definition and log for inspection.
     """
     name = str(workspace["name"])
     project = workspace["project"]
@@ -169,8 +170,15 @@ def test_install_rolls_back_when_server_never_becomes_healthy(
     assert result.code == 1, result
     document = result.json
     assert document["success"] is False
-    assert "did not become healthy" in document["error"]
-    assert "unit was removed" in document["error"]
+    error = document["error"]
+    # The wait names why it ended: the server kept starting without answering
+    # (here), no process is running, or the time was up.
+    assert (
+        "times without answering" in error
+        or "no process is running" in error
+        or "did not become healthy" in error
+    ), error
+    assert "unit was removed" in error
     # Registration rolled back; definition and log kept for inspection.
     assert _launchctl("print", _service_target(name)).returncode != 0
     assert not workspace["plist"].exists()  # type: ignore[union-attr]

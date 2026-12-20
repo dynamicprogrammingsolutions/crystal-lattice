@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type CliInfo, type Workspace } from './api';
 
 vi.mock('./api', () => ({
+  LOG_LEVELS: ['DEBUG', 'INFO', 'WARNING', 'ERROR'],
   api: {
     listWorkspaces: vi.fn(),
     cliInfo: vi.fn(),
@@ -12,6 +13,7 @@ vi.mock('./api', () => ({
     readLog: vi.fn(),
     revealLogFile: vi.fn(),
     copyText: vi.fn(),
+    setLogLevel: vi.fn(),
     pickFolder: vi.fn(),
     confirm: vi.fn(),
     chooseCli: vi.fn(),
@@ -29,10 +31,17 @@ const mocked = vi.mocked(api);
 const tool: CliInfo = {
   found: true,
   path: '/Users/me/bin/crystal-lattice',
+  version: '0.2.4',
   layout: 'python-runtime',
   problem: null,
 };
-const none: CliInfo = { found: false, path: null, layout: null, problem: null };
+const none: CliInfo = {
+  found: false,
+  path: null,
+  version: null,
+  layout: null,
+  problem: null,
+};
 
 function workspace(overrides: Partial<Workspace> = {}): Workspace {
   return {
@@ -43,6 +52,8 @@ function workspace(overrides: Partial<Workspace> = {}): Workspace {
     address: null,
     actions: ['start', 'restart', 'logs'],
     logFile: '/Users/me/.crystal/services/iocharts/service.log',
+    logLevel: null,
+    applicationLogFile: '/Users/me/Dev/iocharts/.crystal/crystal.log',
     ...overrides,
   };
 }
@@ -90,6 +101,28 @@ describe('the window', () => {
     render(<App />);
     expect(await screen.findAllByRole('row')).toHaveLength(3);
     expect(screen.getByText('/Users/me/bin/crystal-lattice')).toBeTruthy();
+    expect(screen.getByTestId('tool-line').textContent).toContain('Command-line tool 0.2.4:');
+  });
+
+  it('says when the tool does not tell its version', async () => {
+    mocked.cliInfo.mockResolvedValue({ ...tool, version: null });
+    render(<App />);
+    await screen.findByText(/version unknown/);
+  });
+
+  it('sets a log level from the log view and shows the service command note', async () => {
+    const note =
+      'applies when the server starts again: crystal-lattice service restart --name iocharts';
+    mocked.listWorkspaces.mockResolvedValue([workspace()]);
+    mocked.readLog.mockResolvedValue('log');
+    mocked.setLogLevel.mockResolvedValue({ ok: true, message: note });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Logs' }));
+    await screen.findByText('log');
+    fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'DEBUG' } });
+    // Beside the choice, and in the window's message line.
+    expect((await screen.findAllByText(note)).length).toBe(2);
+    expect(mocked.setLogLevel).toHaveBeenCalledWith('iocharts', 'DEBUG');
   });
 
   it('says so when no command-line tool was found', async () => {

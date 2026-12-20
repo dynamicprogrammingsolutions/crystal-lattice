@@ -19,7 +19,17 @@ import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.events import InMemoryEventStore
 from agent_core import AgentCore
+from agent_core.plugin.context_helper import reset_reported_clashes
 from fixtures.plugin_sources import plugin_sources
+
+
+@pytest.fixture(autouse=True)
+def _fresh_clash_memory() -> Iterator[None]:
+    """Each test reports the clashes it causes as a first occurrence."""
+    reset_reported_clashes()
+    yield
+    reset_reported_clashes()
+
 
 # Path to the test fixture plugin
 # From application/python/tests/ we need to go up 4 levels to reach repo root

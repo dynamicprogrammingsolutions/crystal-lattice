@@ -34,6 +34,10 @@ installed with. "Workspace" means a project directory whose server is run by
 - [ ] **FR-5 — Home page and documentation.** The home page presents the
       installation routes that exist, and the documentation of the first-user
       path is current, agrees with the product, and is reachable online.
+- [x] **FR-6 — Logging.** The console shows what a person needs and the
+      application log what diagnosis needs; plugin installation is logged
+      and not printed; both logs are bounded; the log level can be set for
+      one application.
 
 ### Constraints
 
@@ -70,17 +74,12 @@ These change required outcomes, so they stay open until you decide.
   `crystal-lattice-cli`, first-party plugins)? What must work from a pip
   install, and what does "used as a dependency" mean for you? Affects 040,
   030.
-- **Q-4 — macOS CLI location.** Per-user, as on Windows, or the system-wide
-  location planned in `tasks/20260820-macos-desktop-distribution/`? Affects
-  010.
-- **Q-5 — Linux package format for the application.** deb, AppImage, or
-  both? Affects 010, 030.
 - **Q-7 — "Easily accessible online".** Is it enough that every first-user
   page is published and linked from the home page, or is there a specific gap
   to close? Affects 050.
-- Questions raised inside the subtasks stay there: Q-9b and Q-11b in 010,
-  Q-20-1 and Q-20-2 in 020, Q-30-1 to Q-30-3 in 030, Q-40-1 in 040, and
-  Q-50-1 in 050.
+- Questions raised inside the subtasks stay there: Q-20-1 and
+  Q-20-2 in 020, Q-25-1 and Q-25-2 in 025, Q-30-1 to Q-30-3 in 030, Q-40-1 in
+  040, and Q-50-1 in 050.
 
 ### Answered on 2026-12-18
 
@@ -92,6 +91,11 @@ These change required outcomes, so they stay open until you decide.
 - **Q-3** The first run shows how to connect the mobile application and, when
   the server offers the web application, offers to open it. A workspace's
   bare address is not something to open.
+- **Q-4** Per-user on all three systems: versioned directories behind a
+  `current` link, the command in the user's bin directory.
+- **Q-5** A `.deb` and an AppImage.
+- **Q-9b** Start at sign-in is off in the application-only form and on in
+  the combined installer; asked at first run in both.
 
 ## Decisions recorded
 
@@ -124,11 +128,23 @@ Approved by the user on 2026-12-18 unless noted.
       can stop, restart, and read errors meanwhile (Q-11; STA-105 in 010).
 - **D-14** A workspace is an installed service; the management application
       keeps no list of its own (confirmed at Checkpoint 1).
+- **D-17** The command-line tool's stable location is per-user on all three
+      systems (Q-4).
+- **D-18** On Linux the management application ships as a `.deb` and an
+      AppImage (Q-5).
+- **D-19** Preset-dependent defaults are one constant per build preset
+      (Q-9b, Q-16).
+- **D-20** Two outputs with two jobs: the console for the person (warnings
+      and errors plus deliberate progress), the application log for
+      diagnosis (information and above by default). Plugin installation is
+      logged, not printed. Both logs are rotated. The log level is a
+      property of a service.
 
 ## Subtasks
 
 - [ ] `tasks/20261218-first-run-install-and-start/010-management-app-and-installers.md`
 - [ ] `tasks/20261218-first-run-install-and-start/020-terminal-startup-visibility.md`
+- [x] `tasks/20261218-first-run-install-and-start/025-application-logging.md`
 - [ ] `tasks/20261218-first-run-install-and-start/030-package-managers.md`
 - [ ] `tasks/20261218-first-run-install-and-start/040-pypi-publication.md`
 - [ ] `tasks/20261218-first-run-install-and-start/050-home-page-and-online-docs.md`
@@ -136,7 +152,8 @@ Approved by the user on 2026-12-18 unless noted.
 | Requirement | Owning subtask |
 |---|---|
 | FR-1, FR-2 | 010 |
-| FR-3 | 010 for the server phase, `service status`, and the application; 020 for the terminal |
+| FR-3 | 010 for the server phase, `service status`, and the application; 020 for the terminal; 025 for the startup phase's record and the events it is built from |
+| FR-6 | 025, with 010 for the management application's level choice and log view |
 | FR-4 | 030 for Scoop, Homebrew, winget, AUR, pipx, and uv; 040 for PyPI publication and dependency use |
 | FR-5 | 050 |
 | C-1, C-2, C-3, C-7 | 010 |

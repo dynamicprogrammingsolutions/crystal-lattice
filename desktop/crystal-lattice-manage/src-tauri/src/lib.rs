@@ -37,7 +37,7 @@ pub fn run() {
                 settings: Mutex::new(settings),
                 cli: Mutex::new(None),
                 cli_problem: Mutex::new(None),
-                cli_layout: Mutex::new(None),
+                cli_description: Mutex::new(None),
                 workspaces: Mutex::new(Vec::new()),
             });
             tray::install(app.handle())?;
@@ -51,6 +51,7 @@ pub fn run() {
             commands::service_action,
             commands::read_log,
             commands::reveal_log_file,
+            commands::set_log_level,
             commands::copy_text,
             commands::cli_info,
             commands::choose_cli,

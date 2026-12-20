@@ -52,6 +52,7 @@ from .bridge_auth_registry import (
     RevisionProvider,
     retry_delay,
 )
+from .log_repeats import RepeatingLog
 from .server_integration_settings import (
     DEFAULT_BRIDGE_DEBUG,
     DEFAULT_BRIDGE_HTTP_CHUNK_SIZE_BYTES,
@@ -63,6 +64,11 @@ from .server_integration_settings import (
 
 
 log = logging.getLogger(__name__)
+
+# A failed request repeats while the bridge is unreachable. The first failure
+# keeps its traceback; the repeats are counted.
+_repeats = RepeatingLog(log)
+_FAILED_REQUEST_KEYS = ("http_task_failed", "http_v2_task_failed", "http_v2_request_failed")
 
 BridgeAccessTokenProvider = Callable[[], str | None | Awaitable[str | None]]
 
@@ -242,6 +248,9 @@ class BridgeClient:
                     break
                 if self._failure:
                     self._notice("Bridge reconnected", logging.INFO)
+                _repeats.recovered_all(
+                    _FAILED_REQUEST_KEYS, "Bridge requests are being served again"
+                )
                 if self.on_login_state:
                     self.on_login_state("authenticated")
                 self._failure = None
@@ -458,7 +467,8 @@ class BridgeClient:
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # pragma: no cover - defensive logging
-                log.error(
+                _repeats.error(
+                    "http_task_failed",
                     "Bridge HTTP task failed event=%s request_id=%s: %s",
                     event,
                     request_id,
@@ -490,7 +500,8 @@ class BridgeClient:
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # pragma: no cover - defensive logging
-                log.error(
+                _repeats.error(
+                    "http_v2_task_failed",
                     "Bridge HTTP v2 task failed request_id=%s: %s",
                     request_id,
                     exc,
@@ -804,7 +815,8 @@ class BridgeClient:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            log.exception(
+            _repeats.error(
+                "http_v2_request_failed",
                 "Bridge HTTP v2 request failed request_id=%s method=%s path=%s",
                 request_id,
                 method,

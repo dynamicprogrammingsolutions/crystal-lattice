@@ -24,7 +24,7 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 
 | ID | Requirement | Implementation | Verification | Documentation | Primary evidence |
 |---|---|---|---|---|---|
-| SC-001 | `crystal-lattice service` is a builtin, reserved command group with `install`, `uninstall`, `list`, `start`, `stop`, `restart`, `status`, `logs`, and `run`. | Implemented | Automated | Documented | `application/python/tests/test_service_core.py` parser tests; `service` wiring in `__main__.py` |
+| SC-001 | `crystal-lattice service` is a builtin, reserved command group with `install`, `uninstall`, `list`, `start`, `stop`, `restart`, `status`, `logs`, `set-log-level`, and `run`. | Implemented | Automated | Documented | `application/python/tests/test_service_core.py` parser tests; `service` wiring in `__main__.py` |
 | SC-002 | Every verb except `run` supports `--json` with stable output. | Implemented | Automated | Documented | `application/python/tests/test_service_core.py` (every verb emits JSON) |
 | SC-003 | A definition is stored per service under `~/.crystal/services/<name>/definition.json` with name, project directory, executable, server flags, port, backend, and allowlisted environment. | Implemented | Automated | Documented | `test_definition_round_trip`, install tests in `application/python/tests/test_service_core.py` |
 | SC-004 | `install` requires `--project-dir <path>` or `--here`; the project directory is never assumed. The default service name is the slug of the project profile name; names are unique across services. | Implemented | Automated | Documented | `test_install_requires_explicit_project_directory`, name tests in `application/python/tests/test_service_core.py` |
@@ -39,6 +39,11 @@ Rows whose behavior depends on an item marked **Not resolved** there stay
 | SC-013 | Service lifecycle tests are gated by `integration` and `service` (plus `docker` or the VM harness where used); default package runs are unchanged. | Implemented | Automated | Not applicable | `service` marker in `pyproject.toml`; `test_service_runner.py` gated |
 | SC-014 | No regression: the default package test run passes and non-service startup and headless commands are unchanged. | Implemented | Automated | Not applicable | `pytest application/python/tests -q`: 759 passed; 6 pre-existing failures unrelated |
 | SC-015 | On a platform whose backend is not implemented, verbs other than `list`, `status`, and `uninstall` report clearly that the backend is unsupported and exit non-zero. | Implemented | Automated | Documented | `test_unknown_platform_is_unsupported`, `test_unsupported_backend_is_reported_before_anything_is_written` |
+| SC-016 | `install`, `start`, and `restart` wait for health for up to an hour while the server is alive, and end the wait earlier when no process is running or the server was started three times without answering; `Ctrl+C` ends the waiting and leaves the service in place. | Implemented | Automated | Documented | `application/python/tests/test_service_startup_phase.py` |
+| SC-017 | `status` reports the running server's startup phase; a server that reports it is preparing plugins is `starting` for as long as it does. | Implemented | Automated | Documented | `application/python/tests/test_service_startup_phase.py` |
+| SC-018 | `status` reports a service whose recorded Python no longer exists as `runtime_missing`, and its detail says so. | Implemented | Automated | Documented | `application/python/tests/test_service_startup_phase.py` |
+| SC-019 | A service has a log level: `install --log-level`, `set-log-level`, passed to the server as `LOG_LEVEL`, reported by `status`. | Implemented | Automated | Documented | `application/python/tests/test_service_startup_phase.py`; `application/python/tests/test_service_macos_integration.py` |
+| SC-020 | A service log above 10 MB is moved aside as `service.log.1` at the next start of the service. | Implemented | Automated | Documented | `application/python/tests/test_service_startup_phase.py` |
 
 ## macOS launchd backend (MA)
 

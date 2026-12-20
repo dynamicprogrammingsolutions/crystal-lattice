@@ -33,6 +33,8 @@ pub struct CliInfo {
     pub found: bool,
     /// The launcher that was found.
     pub path: Option<String>,
+    /// The release of the tool, such as `0.2.5`.
+    pub version: Option<String>,
     /// How the tool describes its installation, for the settings page.
     pub layout: Option<String>,
     /// Why no tool is in use, when one was found that cannot be used.
@@ -62,7 +64,7 @@ pub fn find(settings: &Settings) -> Option<Found> {
     let mut without_service: Option<Found> = None;
     for launcher in candidates(settings) {
         let cli = Cli::new(launcher);
-        if !cli.launcher.is_file() || verify(&cli).is_none() {
+        if !cli.launcher.is_file() || describe(&cli).is_none() {
             continue;
         }
         if supports_service(&cli) {
@@ -78,7 +80,8 @@ pub fn find(settings: &Settings) -> Option<Found> {
 /// Whether the tool can be used by the application: it answers as Crystal
 /// Lattice and it has the `service` command.
 pub fn accept(cli: &Cli) -> Option<Cli> {
-    (cli.launcher.is_file() && verify(cli).is_some() && supports_service(cli)).then(|| cli.clone())
+    (cli.launcher.is_file() && describe(cli).is_some() && supports_service(cli))
+        .then(|| cli.clone())
 }
 
 /// Whether the tool has the `service` command: listing the services answers
@@ -89,14 +92,51 @@ pub fn supports_service(cli: &Cli) -> bool {
         .unwrap_or(false)
 }
 
+/// What a tool says about itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Description {
+    pub layout: Option<String>,
+    pub version: Option<String>,
+}
+
 /// Asks a candidate what it is, and returns its answer when it is Crystal
 /// Lattice.
-pub fn verify(cli: &Cli) -> Option<Value> {
-    let answer = cli
-        .json::<Value>(&["--runtime-layout-json"], Duration::from_secs(15))
-        .ok()?;
+///
+/// A current tool answers `version --json` with its release. An older one
+/// knows only `--runtime-layout-json`.
+pub fn describe(cli: &Cli) -> Option<Description> {
+    let timeout = Duration::from_secs(15);
+    if let Ok(answer) = cli.json::<Value>(&["version", "--json"], timeout) {
+        let text = |key: &str| {
+            answer
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        if text("version").is_some() {
+            return Some(Description {
+                layout: text("layout"),
+                version: text("version"),
+            });
+        }
+    }
+    let answer = cli.json::<Value>(&["--runtime-layout-json"], timeout).ok()?;
     answer.get("schema_version")?;
-    Some(answer)
+    Some(Description {
+        layout: answer
+            .get("layout")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        version: None,
+    })
+}
+
+/// What a tool says about itself, read once.
+pub fn description(cli: &Cli) -> Description {
+    describe(cli).unwrap_or(Description {
+        layout: None,
+        version: None,
+    })
 }
 
 /// Why a tool that was found cannot be used.
@@ -110,30 +150,26 @@ pub fn problem(found: &Found) -> String {
     }
 }
 
-/// How the tool describes its installation, read once when it is found.
-pub fn layout(cli: &Cli) -> Option<String> {
-    verify(cli).and_then(|answer| {
-        answer
-            .get("layout")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    })
-}
-
 /// What the application shows about the tool in use. Nothing here runs the
-/// tool: `layout` is what was read when the tool was found.
-pub fn info(cli: Option<&Cli>, layout: Option<&str>, problem: Option<&str>) -> CliInfo {
+/// tool: `description` is what was read when the tool was found.
+pub fn info(cli: Option<&Cli>, description: Option<&Description>, problem: Option<&str>) -> CliInfo {
+    let (layout, version) = match description {
+        Some(description) => (description.layout.clone(), description.version.clone()),
+        None => (None, None),
+    };
     match cli {
         None => CliInfo {
             found: false,
             path: None,
+            version: None,
             layout: None,
             problem: problem.map(str::to_string),
         },
         Some(cli) => CliInfo {
             found: true,
             path: Some(cli.launcher.to_string_lossy().into_owned()),
-            layout: layout.map(str::to_string),
+            version,
+            layout,
             problem: None,
         },
     }
@@ -295,7 +331,7 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    #[test]
+#[test]
     fn a_candidate_that_is_not_a_file_is_not_accepted() {
         assert!(accept(&Cli::new("/nonexistent/crystal-lattice")).is_none());
     }
@@ -307,6 +343,7 @@ mod tests {
             CliInfo {
                 found: false,
                 path: None,
+                version: None,
                 layout: None,
                 problem: None,
             }

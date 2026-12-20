@@ -79,8 +79,8 @@ Common options: `--json` on every verb except `run`.
 - A project is identified by its directory, not by project name: project
   settings resolve from the directory and names are not unique.
 - The directory must exist; it is stored resolved and absolute.
-- `uninstall`, `start`, `stop`, `restart`, `status`, `logs`, and `run` address
-  a service by `--name`, not by directory.
+- `uninstall`, `start`, `stop`, `restart`, `status`, `logs`, `set-log-level`,
+  and `run` address a service by `--name`, not by directory.
 
 ### Service name and label (resolved)
 
@@ -107,10 +107,14 @@ Common options: `--json` on every verb except `run`.
    (ask for `--name`).
 4. Record the definition (see below).
 5. Create the backend unit and register it with the backend, start it, and
-   wait up to 30 seconds for `GET /api/health`. If health is not reached,
-   the backend's registration is removed again (otherwise the service
-   manager would keep restarting a service that never came up); the
-   definition and log are kept for inspection and the command exits `1`.
+   wait for `GET /api/health` for up to an hour while the server is alive:
+   preparing plugins can take that long. The wait ends earlier when no
+   process has been running for 15 seconds, or when the server was started
+   three times without answering. If health is not reached, the backend's
+   registration is removed again (otherwise the service manager would keep
+   restarting a service that never came up); the definition and log are kept
+   for inspection and the command exits `1`. `Ctrl+C` ends the waiting with
+   exit code `0` and leaves the service as it is.
 6. On a platform without a backend, fail before anything is written.
 
 `install` does not accept `--config` or `--sessions-dir`; the supervised
@@ -126,26 +130,44 @@ Reports, in text and as JSON:
   `ActiveState`/`SubState`/`MainPID`, or task state and last run result;
 - whether the supervisor process and the server process are alive;
 - whether `GET /api/health` answers on the recorded port;
+- what the running server says it is doing before it answers, from its
+  startup record: `startup_phase`, `startup_detail`, `startup_plugin`,
+  `startup_index`, `startup_total`, and `startup_action`; a record is
+  used only when its pid is the running server's;
+- whether the Python of the launch command still exists (`runtime_missing`),
+  and the service's log level (`log_level`);
 - the project directory, port, log path, and a combined state.
 
 Combined state values: `not_installed`, `stopped`, `starting` (processes up
-for less than 30 seconds without health), `degraded` (processes up, no
-health), `failed` (last exit status non-zero), `running`. Exit code is `0`
-for `running`, `1` otherwise.
+for less than 30 seconds without health, or for as long as the running
+server reports that it is preparing its plugins), `degraded` (processes up,
+no health), `failed` (last exit status non-zero), `running`. A service whose
+Python no longer exists is `stopped` and its detail says so. Exit code is
+`0` for `running`, `1` otherwise.
 
 Without `--name`, `status` lists every installed service like `list`.
 
 JSON keys (every verb): `success`, `error` (on failure), `name`, `state`,
 `detail`, `backend`, `backend_installed`, `backend_running`,
 `last_exit_status`, `supervisor_pid`, `pid` (the server), `healthy`, `port`,
-`project_dir`, `log_file`, `services_root`, and `action` for the verb that
-produced the document.
+`project_dir`, `log_file`, `services_root`, `application_log_file` (where the
+server writes its application log, or `null`), `runtime_missing`, `log_level`,
+the `startup_*` fields, and `action` for the verb that produced the document.
+
+### `set-log-level`
+
+Sets the log level of an installed service: `--level DEBUG`, `INFO`,
+`WARNING`, `ERROR`, or `default` for the server's own default. The level is
+stored in the definition, reaches the server as `LOG_LEVEL` when it next
+starts, and is reported by `status` as `log_level`. `install` takes the same
+values with `--log-level`. The running server is not touched.
 
 ### `logs`
 
 Prints the service log. `--follow` streams it until interrupted; `--lines N`
 limits the initial output. The service log is the stdout and stderr of the
-supervisor and server processes.
+supervisor and server processes. At each start of the service, a log above
+10 MB is moved aside as `service.log.1`, replacing the previous one.
 
 ### `uninstall` (resolved)
 

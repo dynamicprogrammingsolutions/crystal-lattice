@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import getpass
 import json
 import logging
@@ -37,72 +38,111 @@ from .server_integration_settings import (
 )
 
 
+CLI_DISTRIBUTION = "crystal-lattice-cli"
+
+
+def _cli_version() -> str:
+    """The release of the command-line tool that is installed."""
+    import importlib.metadata
+
+    try:
+        return importlib.metadata.version(CLI_DISTRIBUTION)
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _version_document(runtime_layout: Any) -> dict[str, Any]:
+    """What ``crystal-lattice version`` reports about the installation."""
+    import platform
+
+    layout = getattr(runtime_layout, "layout", None)
+    if not isinstance(layout, str):
+        layout = runtime_layout.to_resolved_dict().get("layout")
+    return {
+        "name": CLI_DISTRIBUTION,
+        "version": _cli_version(),
+        "layout": layout,
+        "python": platform.python_version(),
+        "platform": f"{sys.platform}-{platform.machine()}",
+    }
+
+
+def _run_version_command(arguments: list[str], runtime_layout: Any) -> int:
+    json_output = "--json" in arguments
+    document = _version_document(runtime_layout)
+    if json_output:
+        print(json.dumps(document, indent=2, sort_keys=True))
+        return 0
+    print(f"crystal-lattice {document['version']}")
+    for key in ("layout", "python", "platform"):
+        print(f"{key}: {document.get(key)}")
+    return 0
+
+
+# Records of the standard library's loggers, such as uvicorn and the bridge
+# client, are rendered like the structured log, so that each destination
+# holds one format.
+_RECORD_FORMAT = "%(asctime)s [%(levelname)-8s] %(message)s logger=%(name)s"
+_RECORD_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+# The console shows what a person needs by default; the application log holds
+# what diagnosis needs.
+_DEFAULT_CONSOLE_LEVEL = "WARNING"
+_DEFAULT_FILE_LEVEL = "INFO"
+
+
+class _RecordFormatter(logging.Formatter):
+    """Renders a library's records and passes the structured log's lines through."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        if getattr(record, "structured_rendered", False):
+            return record.getMessage()
+        return super().format(record)
+
+
+def _resolve_log_levels(
+    log_level: Optional[str], log_file_level: Optional[str]
+) -> tuple[int, int]:
+    """Return the console level and the application log's level.
+
+    The console: ``--log-level``, then ``LOG_LEVEL``, else WARNING. The
+    application log: ``--log-file-level``, then ``LOG_FILE_LEVEL``, else INFO.
+    A console level below the file's default lowers the file level too, so
+    that asking for debug gives debug in both places; a file level that was
+    set explicitly is kept.
+    """
+    console_name = (log_level or os.getenv("LOG_LEVEL") or _DEFAULT_CONSOLE_LEVEL).upper()
+    console_level = getattr(logging, console_name, logging.WARNING)
+    file_level_is_set = bool(log_file_level or os.getenv("LOG_FILE_LEVEL"))
+    file_name = (log_file_level or os.getenv("LOG_FILE_LEVEL") or _DEFAULT_FILE_LEVEL).upper()
+    file_level = getattr(logging, file_name, logging.INFO)
+    if not file_level_is_set and console_level < file_level:
+        file_level = console_level
+    return console_level, file_level
+
+
 def _configure_logging(
     log_file: Optional[str],
     *,
     log_level: Optional[str] = None,
+    log_file_level: Optional[str] = None,
     disable_structlog_colors: bool,
     structlog_output_stream: Any | None = None,
 ) -> None:
     """Configure logging for the terminal application.
 
-    Stdout logging remains enabled by default; when ``log_file`` is
-    provided, a file handler is added so that server and terminal
-    output can be captured in a separate file. Structlog (used by the
-    core SDK) is configured so that its output can also be routed to
-    this file, and ANSI colors can be disabled when sharing a terminal
-    with the interactive console.
+    Two destinations, each with its own level. The console is the stream the
+    caller gives, at the console level. The application log is ``log_file``
+    at the file level, rotated by size, and holds everything the console
+    shows. The structured log and the records of the standard library's
+    loggers take both.
     """
+    console_level, file_level = _resolve_log_levels(log_level, log_file_level)
 
-    # Determine effective level:
-    # - CLI flag takes precedence
-    # - then LOG_LEVEL env var
-    # - finally default to WARNING for this application
-    current_env_level = os.getenv("LOG_LEVEL")
-    if log_level:
-        effective_level_name = log_level.upper()
-    elif current_env_level:
-        effective_level_name = current_env_level.upper()
-    else:
-        effective_level_name = "WARNING"
+    # The structured log reads its levels from the environment, and so do
+    # child processes, such as tool hosts.
+    os.environ["LOG_LEVEL"] = logging.getLevelName(console_level)
+    os.environ["LOG_FILE_LEVEL"] = logging.getLevelName(file_level)
 
-    effective_level = getattr(logging, effective_level_name, logging.WARNING)
-
-    # Keep stdlib logging root configured at the chosen level so
-    # uvicorn and other libraries respect it.
-    root = logging.getLogger()
-    root.setLevel(effective_level)
-
-    # Ensure structlog picks up the same default level:
-    # - Respect explicit CLI override even when LOG_LEVEL was already set.
-    # - Otherwise, don't overwrite an existing LOG_LEVEL env var.
-    if log_level:
-        os.environ["LOG_LEVEL"] = effective_level_name
-    elif current_env_level is None:
-        os.environ["LOG_LEVEL"] = effective_level_name
-
-    # Standard library logging: always keep stdout; optionally add file.
-    if log_file:
-        # Ensure the parent directory exists (e.g. .crystal/ may not
-        # have been created yet when logging is configured).
-        parent = Path(log_file).parent
-        if str(parent) and not parent.exists():
-            parent.mkdir(parents=True, exist_ok=True)
-        handler = logging.FileHandler(log_file)
-        handler.setLevel(effective_level)
-        formatter = logging.Formatter(
-            "%(asctime)s %(levelname)s %(name)s - %(message)s"
-        )
-        handler.setFormatter(formatter)
-        root.addHandler(handler)
-
-    # Structlog / core logging:
-    # - Always configure structlog after setting LOG_LEVEL so that
-    #   core loggers pick up the correct minimum level before any
-    #   calls to ``get_logger``.
-    # - For console runs, callers may choose to disable colors to
-    #   avoid raw ANSI codes in prompt_toolkit's patched stdout.
-    # - When ``log_file`` is provided, route structlog output there.
     try:
         from agent_core.utils import configure_logging as configure_structlog
 
@@ -111,10 +151,34 @@ def _configure_logging(
             colors=structlog_colors,
             log_file_path=log_file,
             output_stream=structlog_output_stream,
+            log_file_level=logging.getLevelName(file_level),
         )
     except Exception:
         # Defensive: never let logging configuration prevent startup.
         pass
+
+    # Records of the standard library's loggers take the same two destinations.
+    from agent_core.utils import log_file_handler
+
+    root = logging.getLogger()
+    for existing in list(root.handlers):
+        if getattr(existing, "_crystal_lattice_handler", False):
+            root.removeHandler(existing)
+            existing.close()
+    root.setLevel(min(console_level, file_level))
+    formatter = _RecordFormatter(_RECORD_FORMAT, _RECORD_DATE_FORMAT)
+    console_handler = logging.StreamHandler(structlog_output_stream or sys.stdout)
+    console_handler.setLevel(console_level)
+    console_handler.setFormatter(formatter)
+    console_handler._crystal_lattice_handler = True  # type: ignore[attr-defined]
+    root.addHandler(console_handler)
+    # The application log is written by one rotating handler; the structured
+    # log's lines pass through the formatter unchanged.
+    file_handler = log_file_handler()
+    if file_handler is not None:
+        file_handler.setFormatter(formatter)
+        file_handler._crystal_lattice_handler = True  # type: ignore[attr-defined]
+        root.addHandler(file_handler)
 
 
 def _configure_fastapi_logging(fastapi_log_file: Optional[str]) -> None:
@@ -139,18 +203,19 @@ def _configure_fastapi_logging(fastapi_log_file: Optional[str]) -> None:
         # If the directory can't be created, let FileHandler raise with a clear error.
         pass
 
-    root_level = logging.getLogger().getEffectiveLevel()
+    # The web server's own records follow the console level: by default a
+    # request does not add a line to the log.
+    web_level = getattr(logging, os.getenv("LOG_LEVEL", _DEFAULT_CONSOLE_LEVEL), logging.WARNING)
 
     handler = logging.FileHandler(fastapi_log_file)
-    handler.setLevel(root_level)
-    formatter = logging.Formatter("%(asctime)s %(levelname)s %(name)s - %(message)s")
-    handler.setFormatter(formatter)
+    handler.setLevel(web_level)
+    handler.setFormatter(_RecordFormatter(_RECORD_FORMAT, _RECORD_DATE_FORMAT))
 
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access", "fastapi", "starlette"):
         logger = logging.getLogger(name)
         logger.handlers = []
         logger.addHandler(handler)
-        logger.setLevel(root_level)
+        logger.setLevel(web_level)
         logger.propagate = False
 
 
@@ -2101,14 +2166,14 @@ def main() -> None:  # pragma: no cover - manual execution only
         type=str,
         default=None,
         help=(
-            "optional path to a log file; output still goes to stdout. "
-            "Defaults to .crystal/crystal.log when not specified."
+            "path of the application log, in addition to the console; rotated "
+            "by size (default: .crystal/crystal.log in the workspace)"
         ),
     )
     parser.add_argument(
         "--no-log-file",
         action="store_true",
-        help="disable default file logging (overrides the default .crystal/crystal.log)",
+        help="write no application log; the console keeps showing warnings and errors",
     )
     parser.add_argument(
         "--no-tty",
@@ -2136,8 +2201,19 @@ def main() -> None:  # pragma: no cover - manual execution only
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
         default=None,
         help=(
-            "log level for application and core logs "
-            "(default: WARNING; overridden by LOG_LEVEL env var)"
+            "log level for the console: application and core logs "
+            "(default: WARNING; set by the LOG_LEVEL environment variable). "
+            "A level below the log file's default lowers that too."
+        ),
+    )
+    parser.add_argument(
+        "--log-file-level",
+        type=str,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+        default=None,
+        help=(
+            "log level for the log file (default: INFO; set by the "
+            "LOG_FILE_LEVEL environment variable)"
         ),
     )
     parser.add_argument(
@@ -2168,6 +2244,12 @@ def main() -> None:  # pragma: no cover - manual execution only
         action="store_true",
         help="print resolved Crystal Lattice runtime layout paths as JSON and exit",
     )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"crystal-lattice {_cli_version()}",
+        help="print the version of the command-line tool and exit",
+    )
 
     parser.add_argument(
         "command",
@@ -2189,6 +2271,9 @@ def main() -> None:  # pragma: no cover - manual execution only
     if args.command == "bundle":
         _run_builtin_bundle_command(args, runtime_layout, parser)
         return
+
+    if args.command == "version":
+        raise SystemExit(_run_version_command(list(args.command_args or []), runtime_layout))
 
     if args.command == "service":
         if args.console or args.server:
@@ -2223,6 +2308,7 @@ def main() -> None:  # pragma: no cover - manual execution only
         _configure_logging(
             log_file,
             log_level=args.log_level,
+            log_file_level=args.log_file_level,
             disable_structlog_colors=False,
             structlog_output_stream=sys.stderr,
         )
@@ -2269,9 +2355,27 @@ def main() -> None:  # pragma: no cover - manual execution only
     # any module-level loggers created during import respect the
     # selected level (CLI or environment).
     _configure_logging(
-        log_file, log_level=args.log_level, disable_structlog_colors=False
+        log_file,
+        log_level=args.log_level,
+        log_file_level=args.log_file_level,
+        disable_structlog_colors=False,
     )
     _configure_fastapi_logging(fastapi_log_file)
+
+    # What the server is doing before it answers: written for ``service
+    # status`` when it runs under a supervisor, and shown as one line per
+    # plugin when a person is looking at a terminal. The application log
+    # receives the same events from the plugin manager.
+    from .startup_phase import (
+        StartupProgress,
+        console_for_progress,
+        recorder_from_environment,
+    )
+
+    startup_progress = StartupProgress(
+        recorder=recorder_from_environment(), console=console_for_progress()
+    )
+    atexit.register(startup_progress.finished)
 
     if args.app_name:
         _set_terminal_title(args.app_name)
@@ -2376,7 +2480,10 @@ def main() -> None:  # pragma: no cover - manual execution only
                 replay_server_settings_on_startup=first_application,
                 application_control=control,
                 notification_owner_epoch=owner_epoch,
+                plugin_progress=startup_progress,
             )
+            # The plugins are prepared; the server starts now.
+            startup_progress.starting()
             first_application = False
             return application
 
@@ -2419,7 +2526,8 @@ def main() -> None:  # pragma: no cover - manual execution only
             str(session_root),
             config_env=config_env,
             env_overrides=env_overrides,
-        )
+            plugin_progress=startup_progress,
+                )
         try:
             commands = command_app.get_application_command_ui_elements(
                 "cli_command",

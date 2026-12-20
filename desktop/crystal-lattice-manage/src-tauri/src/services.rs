@@ -27,6 +27,16 @@ pub struct StatusDocument {
     /// Set by the service command when the interpreter a service was
     /// installed with no longer exists.
     pub runtime_missing: Option<bool>,
+    /// The service's own log level, when it has one.
+    pub log_level: Option<String>,
+    /// What the running server says it is doing before it answers:
+    /// `preparing_plugins` or `starting`, with its words and its plugin.
+    pub startup_phase: Option<String>,
+    pub startup_detail: Option<String>,
+    pub startup_index: Option<u32>,
+    pub startup_total: Option<u32>,
+    /// Where the server writes its application log.
+    pub application_log_file: Option<String>,
 }
 
 /// A workspace the user is adding.
@@ -53,6 +63,23 @@ pub struct Outcome {
 pub fn list(cli: &Cli) -> Result<Vec<StatusDocument>, CliError> {
     // `--json` belongs to the service command, so it comes after it.
     cli.json(&["service", "list", "--json"], READ_TIMEOUT)
+}
+
+/// Sets the log level of a service; `None` is the server's own default. The
+/// level applies when the server starts again.
+pub fn set_log_level(cli: &Cli, name: &str, level: Option<&str>) -> Result<Value, CliError> {
+    cli.json(
+        &[
+            "service",
+            "set-log-level",
+            "--name",
+            name,
+            "--level",
+            level.unwrap_or("default"),
+            "--json",
+        ],
+        READ_TIMEOUT,
+    )
 }
 
 /// Starts, stops, restarts, or removes a service.
@@ -112,6 +139,8 @@ pub fn outcome(verb: &str, document: &Value) -> Outcome {
             .to_string(),
         _ => document
             .get("detail")
+            // Some documents say what to do next instead of what happened.
+            .or_else(|| document.get("note"))
             .and_then(Value::as_str)
             .map(|detail| detail.to_string())
             .unwrap_or_else(|| format!("The service command {verb} finished.")),
@@ -240,6 +269,12 @@ mod tests {
         let empty = outcome("stop", &json!({"success": true}));
         assert!(empty.ok);
         assert_eq!(empty.message, "The service command stop finished.");
+
+        let noted = outcome(
+            "set-log-level",
+            &json!({"success": true, "note": "applies when the server starts again"}),
+        );
+        assert_eq!(noted.message, "applies when the server starts again");
     }
 
     #[test]

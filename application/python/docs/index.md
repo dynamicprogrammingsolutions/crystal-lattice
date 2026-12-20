@@ -24,6 +24,8 @@ terminal interface, HTTP API, local discovery, and bridge connectivity.
 - [Session and message queries](session-data-query.md): enumerate
   plugin-filtered sessions, project canonical message fields with JSONPath,
   and compose JSON or grep-friendly shell workflows.
+- [Logging](logging.md): what the console shows and what the application
+  log holds, their levels, where the log is, and a service's own level.
 - [Terminal guide](terminal.md): use slash commands, indexed message headers,
   progress indicators, compact tool results, message history, and terminal
   configuration.

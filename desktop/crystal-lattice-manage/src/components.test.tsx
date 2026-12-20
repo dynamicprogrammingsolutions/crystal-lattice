@@ -6,6 +6,7 @@ import { api, type Workspace, type WorkspaceAction } from './api';
 import { actionLabel, folderName, parsePort, slugify } from './words';
 
 vi.mock('./api', () => ({
+  LOG_LEVELS: ['DEBUG', 'INFO', 'WARNING', 'ERROR'],
   api: {
     listWorkspaces: vi.fn(),
     cliInfo: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('./api', () => ({
     readLog: vi.fn(),
     revealLogFile: vi.fn(),
     copyText: vi.fn(),
+    setLogLevel: vi.fn(),
     pickFolder: vi.fn(),
     confirm: vi.fn(),
     chooseCli: vi.fn(),
@@ -39,6 +41,8 @@ function workspace(overrides: Partial<Workspace> = {}): Workspace {
     address: 'http://127.0.0.1:8123',
     actions: ['stop', 'restart', 'copy_address', 'logs'],
     logFile: '/Users/me/.crystal/services/iocharts/service.log',
+    logLevel: null,
+    applicationLogFile: '/Users/me/Dev/iocharts/.crystal/crystal.log',
     ...overrides,
   };
 }
@@ -120,6 +124,26 @@ describe('the workspaces table', () => {
     render(<WorkspaceTable workspaces={[workspace()]} busy={null} onAction={onAction} />);
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     expect(onAction).toHaveBeenCalledWith('iocharts', 'restart');
+  });
+
+  it('shows a server that is preparing its plugins with the words of the service command', () => {
+    render(
+      <WorkspaceTable
+        workspaces={[
+          workspace({
+            state: 'preparing_plugins',
+            text: 'Installing plugin: /dev/tools (3 of 12)',
+            address: null,
+            actions: ['stop', 'restart', 'logs'],
+          }),
+        ]}
+        busy={null}
+        onAction={() => undefined}
+      />,
+    );
+    expect(screen.getByText('Installing plugin: /dev/tools (3 of 12)')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
   });
 
   it('disables every button while an operation runs', () => {
@@ -217,15 +241,25 @@ describe('the add-workspace dialog', () => {
 });
 
 describe('the log view', () => {
+  const onLogLevel = vi.fn().mockResolvedValue(undefined);
+
   it('reads the log of its workspace and can show the file', async () => {
     mocked.readLog.mockResolvedValue('[service iocharts] supervisor pid=1 starting');
     mocked.revealLogFile.mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<LogView workspace={workspace()} revision={0} onClose={onClose} />);
+    render(
+      <LogView
+        workspace={workspace()}
+        revision={0}
+        onLogLevel={onLogLevel}
+        onAction={() => undefined}
+        onClose={onClose}
+      />,
+    );
     await screen.findByText('[service iocharts] supervisor pid=1 starting');
-    expect(mocked.readLog).toHaveBeenCalledWith('iocharts', 200);
+    expect(mocked.readLog).toHaveBeenCalledWith('iocharts', 200, 'service');
     fireEvent.click(screen.getByRole('button', { name: 'Open log file' }));
-    await waitFor(() => expect(mocked.revealLogFile).toHaveBeenCalledWith('iocharts'));
+    await waitFor(() => expect(mocked.revealLogFile).toHaveBeenCalledWith('iocharts', 'service'));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onClose).toHaveBeenCalled();
   });
@@ -237,7 +271,13 @@ describe('the log view', () => {
       return (
         <>
           <button onClick={() => setRevision((value) => value + 1)}>refresh</button>
-          <LogView workspace={workspace()} revision={revision} onClose={() => undefined} />
+          <LogView
+            workspace={workspace()}
+            revision={revision}
+            onLogLevel={onLogLevel}
+            onAction={() => undefined}
+            onClose={() => undefined}
+          />
         </>
       );
     }
@@ -247,9 +287,96 @@ describe('the log view', () => {
     await waitFor(() => expect(mocked.readLog).toHaveBeenCalledTimes(2));
   });
 
+  it('offers the application log and reads it when chosen', async () => {
+    mocked.readLog.mockImplementation(async (_name, _lines, source) =>
+      source === 'application' ? 'the diagnosis' : 'the service log',
+    );
+    render(
+      <LogView
+        workspace={workspace()}
+        revision={0}
+        onLogLevel={onLogLevel}
+        onAction={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    await screen.findByText('the service log');
+    fireEvent.click(screen.getByRole('button', { name: 'Application log' }));
+    await screen.findByText('the diagnosis');
+    expect(mocked.readLog).toHaveBeenCalledWith('iocharts', 200, 'application');
+    expect(
+      screen.getByRole('button', { name: 'Application log' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('does not offer an application log the workspace does not write', async () => {
+    mocked.readLog.mockResolvedValue('service only');
+    render(
+      <LogView
+        workspace={workspace({ applicationLogFile: null })}
+        revision={0}
+        onLogLevel={onLogLevel}
+        onAction={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    await screen.findByText('service only');
+    expect(
+      (screen.getByRole('button', { name: 'Application log' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('sets the log level and shows what the service command says about it', async () => {
+    const note =
+      'applies when the server starts again: crystal-lattice service restart --name iocharts';
+    onLogLevel.mockResolvedValueOnce(note);
+    mocked.readLog.mockResolvedValue('log');
+    render(
+      <LogView
+        workspace={workspace({ logLevel: 'INFO' })}
+        revision={0}
+        onLogLevel={onLogLevel}
+        onAction={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    await screen.findByText('log');
+    const select = screen.getByLabelText('Log level') as HTMLSelectElement;
+    expect(select.value).toBe('INFO');
+    fireEvent.change(select, { target: { value: 'DEBUG' } });
+    await screen.findByText(note);
+    expect(onLogLevel).toHaveBeenCalledWith('iocharts', 'DEBUG');
+    expect(screen.getByText('Applies after a restart')).toBeTruthy();
+  });
+
+  it('restarts the workspace from the log view', async () => {
+    const onAction = vi.fn();
+    mocked.readLog.mockResolvedValue('log');
+    render(
+      <LogView
+        workspace={workspace()}
+        revision={0}
+        onLogLevel={onLogLevel}
+        onAction={onAction}
+        onClose={() => undefined}
+      />,
+    );
+    await screen.findByText('log');
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    expect(onAction).toHaveBeenCalledWith('iocharts', 'restart');
+  });
+
   it('shows why a log could not be read', async () => {
     mocked.readLog.mockRejectedValue('There is no log for iocharts yet.');
-    render(<LogView workspace={workspace()} revision={0} onClose={() => undefined} />);
+    render(
+      <LogView
+        workspace={workspace()}
+        revision={0}
+        onLogLevel={onLogLevel}
+        onAction={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
     await screen.findByText('There is no log for iocharts yet.');
   });
 });

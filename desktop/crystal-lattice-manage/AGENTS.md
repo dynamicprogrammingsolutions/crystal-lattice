@@ -16,6 +16,8 @@ package.
   without a console window; an `.exe` launcher is started directly.
 - `--json` belongs to the `service` command and comes after it. Before it,
   the command prints its usage text.
+- What a workspace's text is comes from the service command: the application
+  capitalizes the first letter of a detail and adds no words of its own.
 - A workspace is an installed service. The application keeps no list of its
   own; `~/.crystal/projects.json` is written whenever the CLI runs anywhere
   and is not a list of the user's workspaces.
@@ -37,7 +39,7 @@ package.
 | `src-tauri/src/commands.rs` | What the window and the tray can ask for, the refresh, and the refresh loop |
 | `src-tauri/src/lib.rs` | Start-up and the window's close behavior |
 | `src/api.ts` | The only file that imports from `@tauri-apps`; the types mirror the Rust structs |
-| `src/App.tsx`, `src/components/` | The window: workspaces, add-workspace dialog, log view |
+| `src/App.tsx`, `src/components/` | The window: workspaces, add-workspace dialog, log view with both logs and the level |
 | `src/words.ts` | The words of the actions and the service name made from a folder name |
 | `src/*.test.tsx` | Window tests with the application's interface mocked |
 | `src-tauri/tests/real_cli.rs` | The application's code against a real tool; ignored by default |
@@ -53,6 +55,11 @@ package.
 - **The lookup order:** `lookup.rs` and the "Finding and setting up the
   command-line tool" section of the specification.
 - **The menu:** `tray.rs`. Item ids are read back by `parse_item_id`.
+- **A log source or the log level:** `services.rs` for the call, `commands.rs`
+  for `read_log` and `set_log_level`, `LogView.tsx` for the choice.
+- **How the application learns what the server is doing:** nothing here; the
+  service command reads the server's startup record and reports
+  `startup_phase` with its words.
 - **How the window looks:** `src/styles.css`.
 
 ## Security rules
@@ -88,10 +95,13 @@ package:
 
 - Nothing has been run on Windows or Linux. The Windows batch command line
   is covered by unit tests only.
-- The window has been started on macOS and stayed up; its content has not
-  been checked by an automated test through the real application commands.
-  The window tests mock the application's interface, and the integration test
-  covers the application's code without the window.
+- The window has been started on macOS and stayed up, and its list and
+  actions were tried by hand; its content has not been checked by an
+  automated test through the real application commands. The window tests
+  mock the application's interface, and the integration test covers the
+  application's code without the window.
+- The log view's two sources and the log level choice are covered by the
+  window tests and by the real-tool test, and have not been tried by hand.
 
 ## Related specifications
 

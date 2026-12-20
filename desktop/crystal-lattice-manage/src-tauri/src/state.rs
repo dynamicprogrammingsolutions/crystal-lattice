@@ -36,6 +36,10 @@ pub struct Workspace {
     /// What the user can do, in the order the application offers them.
     pub actions: Vec<&'static str>,
     pub log_file: Option<String>,
+    /// The service's own log level, when it has one.
+    pub log_level: Option<String>,
+    /// Where the server writes its application log, when it writes one.
+    pub application_log_file: Option<String>,
 }
 
 /// Conditions the application can see and the service command does not
@@ -76,6 +80,13 @@ pub fn from_status(status: &StatusDocument, context: &Context) -> Workspace {
                 address.clone().unwrap_or_else(|| "an unknown address".to_string())
             ),
         )
+    } else if status.startup_phase.as_deref() == Some("preparing_plugins") {
+        // The server says which plugin it is preparing, and whether it is
+        // installing it. The words are the service command's.
+        (
+            WorkspaceState::PreparingPlugins,
+            capitalize(status.startup_detail.as_deref().unwrap_or("preparing plugins")),
+        )
     } else {
         match status.state.as_str() {
             "starting" => (WorkspaceState::Starting, "Starting…".to_string()),
@@ -101,15 +112,27 @@ pub fn from_status(status: &StatusDocument, context: &Context) -> Workspace {
         address: address.clone(),
         actions: actions_for(state),
         log_file: status.log_file.clone(),
+        log_level: status.log_level.clone(),
+        application_log_file: status.application_log_file.clone(),
+    }
+}
+
+/// The first letter in upper case: the service command's details start a
+/// sentence.
+fn capitalize(text: &str) -> String {
+    let mut characters = text.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + characters.as_str(),
+        None => String::new(),
     }
 }
 
 /// The actions that apply in a state.
 pub fn actions_for(state: WorkspaceState) -> Vec<&'static str> {
     match state {
-        // A server that prepares its plugins can be stopped, and its log
-        // shows what it is doing; restarting it would begin the same work again.
-        WorkspaceState::PreparingPlugins => vec!["stop", "logs"],
+        // A long start must not lock the user out: it can be stopped or
+        // restarted, and its log shows what it is doing.
+        WorkspaceState::PreparingPlugins => vec!["stop", "restart", "logs"],
         WorkspaceState::Starting | WorkspaceState::NotAnswering => vec!["stop", "restart", "logs"],
         WorkspaceState::Running => vec!["stop", "restart", "copy_address", "logs"],
         WorkspaceState::Stopped | WorkspaceState::Failed => vec!["start", "restart", "logs"],
@@ -140,6 +163,13 @@ mod tests {
 
     fn document(value: serde_json::Value) -> StatusDocument {
         serde_json::from_value(value).unwrap()
+    }
+
+    fn starting(value: &mut serde_json::Value, phase: &str) {
+        value["state"] = "starting".into();
+        value["healthy"] = false.into();
+        value["backend_running"] = true.into();
+        value["startup_phase"] = phase.into();
     }
 
     fn ok() -> Context {
@@ -177,6 +207,50 @@ mod tests {
         assert_eq!(workspace.actions, vec!["stop", "restart", "copy_address", "logs"]);
         assert_eq!(workspace.folder, "/Users/me/Dev/iocharts");
         assert_eq!(workspace.log_file.as_deref(), Some("/Users/me/.crystal/services/iocharts/service.log"));
+    }
+
+    #[test]
+    fn a_server_preparing_its_plugins_says_which_one_and_what_it_does() {
+        let mut value = base();
+        starting(&mut value, "preparing_plugins");
+        value["startup_detail"] = "preparing plugins: /dev/tools (3 of 12)".into();
+        value["startup_index"] = 3.into();
+        value["startup_total"] = 12.into();
+        value["log_level"] = "DEBUG".into();
+        value["application_log_file"] = "/Users/me/Dev/iocharts/.crystal/crystal.log".into();
+        let workspace = from_status(&document(value.clone()), &ok());
+        assert_eq!(workspace.state, WorkspaceState::PreparingPlugins);
+        assert_eq!(workspace.text, "Preparing plugins: /dev/tools (3 of 12)");
+        assert_eq!(workspace.actions, vec!["stop", "restart", "logs"]);
+        assert_eq!(workspace.log_level.as_deref(), Some("DEBUG"));
+        assert_eq!(
+            workspace.application_log_file.as_deref(),
+            Some("/Users/me/Dev/iocharts/.crystal/crystal.log")
+        );
+        value["startup_detail"] = "installing plugin: git+https://example.com/x (4 of 12)".into();
+        let workspace = from_status(&document(value), &ok());
+        assert_eq!(workspace.state, WorkspaceState::PreparingPlugins);
+        assert_eq!(workspace.text, "Installing plugin: git+https://example.com/x (4 of 12)");
+    }
+
+    #[test]
+    fn a_server_in_the_starting_phase_with_a_record_is_starting() {
+        let mut value = base();
+        starting(&mut value, "starting");
+        value["startup_detail"] = "starting; health check pending".into();
+        let workspace = from_status(&document(value), &ok());
+        assert_eq!(workspace.state, WorkspaceState::Starting);
+        assert_eq!(workspace.text, "Starting…");
+    }
+
+    #[test]
+    fn a_running_server_with_a_leftover_record_is_running() {
+        let mut value = base();
+        starting(&mut value, "preparing_plugins");
+        value["healthy"] = true.into();
+        value["state"] = "running".into();
+        let workspace = from_status(&document(value), &ok());
+        assert_eq!(workspace.state, WorkspaceState::Running);
     }
 
     #[test]
@@ -282,7 +356,17 @@ mod tests {
         // By name, not by position: the order of a JSON object is not a contract.
         assert_eq!(
             keys,
-            vec!["actions", "address", "folder", "logFile", "name", "state", "text"]
+            vec![
+                "actions",
+                "address",
+                "applicationLogFile",
+                "folder",
+                "logFile",
+                "logLevel",
+                "name",
+                "state",
+                "text",
+            ]
         );
         assert_eq!(json["state"], "running");
         assert_eq!(json["actions"], serde_json::json!(["stop", "restart", "copy_address", "logs"]));

@@ -42,6 +42,8 @@ the port, and fixes it.
 | Service | What `crystal-lattice service` installs for a workspace: the operating system's unit that runs and restarts the server. |
 | Command-line tool | The `crystal-lattice` command together with the runtime installed with it. |
 | Address | The `http://<host>:<port>` address of a workspace's running server. It is what a client connects to. By itself it is not a page to open. |
+| Service log | What the supervisor and the server print: the lifecycle of the service, and what the console would have shown. |
+| Application log | The log the server writes in its workspace for diagnosis. |
 | Startup phase | What a server is doing before it answers: preparing its plugins, or starting. |
 
 ## The tray
@@ -60,7 +62,7 @@ and its state, and contains the actions that apply in that state:
 | --- | --- | --- |
 | Start | Stopped, Failed | `crystal-lattice service start` |
 | Stop | Preparing plugins, Starting, Running, Not answering | `crystal-lattice service stop` |
-| Restart | Any state except Needs attention | `crystal-lattice service restart` |
+| Restart | Preparing plugins, Starting, Running, Not answering, Stopped, Failed | `crystal-lattice service restart` |
 | Open | Running, and the server offers the web application | Opens the web application's address in the default browser |
 | Logs | Always for an installed service | Shows the service log in the window |
 | Copy address | Running | Puts the address on the clipboard |
@@ -108,10 +110,22 @@ Selecting a row does not navigate away; the list stays visible.
 
 ## The log view
 
-**Logs** opens the log of one workspace in the window. It shows the last 200
-lines of the service log and follows the log while the view is open. Two
-buttons: **Open log file**, which opens the log with the default application
-for `.log` files, and **Back**.
+**Logs** opens the logs of one workspace in the window. Each shows the last
+200 lines and follows the log while the view is open:
+
+- the **service log**, what a person at a terminal would have seen;
+- the **application log**, what diagnosis needs: information and detail that
+  the console does not show. It is not offered for a workspace whose server
+  writes none.
+
+Buttons: **Open log file**, which opens the shown log with the default
+application for `.log` files, **Restart**, and **Back**.
+
+The view is also where a workspace's **log level** is chosen: the server's
+default, or `DEBUG`, `INFO`, `WARNING`, or `ERROR`. The level is a property
+of the service. It applies when the server starts again, which the view
+says, and **Restart** is at hand. The words of the service command are shown
+with the choice.
 
 Adding a workspace and the first run also show the log while the server is
 preparing or starting.
@@ -212,7 +226,7 @@ application shows that detail.
 
 | Application state | Reported state | When | Text | Actions |
 | --- | --- | --- | --- | --- |
-| Preparing plugins | `starting`, with a startup phase | The server reports a phase that checks or installs plugins | "Preparing plugins: <plugin> (3 of 12)" | Stop, Logs |
+| Preparing plugins | `starting`, with a startup phase | The server reports a phase that checks or installs plugins | "Preparing plugins: <plugin> (3 of 12)", or "Installing plugin: <plugin> (3 of 12)" while it installs one | Stop, Restart, Logs |
 | Starting | `starting` | The server is up, no phase is reported, and it has not answered yet | "Starting… (12 s)" | Stop, Restart, Logs |
 | Running | `running` | The server answers its health check | "Running on <address>" | Stop, Restart, Copy address, Logs; Open when the server offers the web application |
 | Not answering | `degraded` | The server is up and does not answer, with no phase reported | "Not answering; see the log" | Stop, Restart, Logs |
@@ -258,7 +272,7 @@ The application keeps its settings in its own data directory, apart from
 - Bridge options in the add-workspace dialog; the service command's bridge
   flags remain available on the command line.
 - Changing a workspace's options after it was added; remove it and add it
-  again.
+  again. The log level is the exception: it is changed in the log view.
 - Updating the application from within the application.
 - More than one window, and languages other than English.
 

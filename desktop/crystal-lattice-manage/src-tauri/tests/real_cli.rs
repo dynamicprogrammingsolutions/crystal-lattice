@@ -154,6 +154,49 @@ fn a_workspace_is_installed_seen_stopped_and_removed_through_a_real_tool() {
     let canonical_project = std::fs::canonicalize(&project.0).unwrap();
     assert_eq!(workspace.folder, canonical_project.to_string_lossy());
     assert!(workspace.actions.contains(&"stop"));
+    assert_eq!(workspace.log_level, None, "no level was asked for");
+    assert_eq!(
+        workspace.application_log_file.as_deref(),
+        Some(canonical_project.join(".crystal").join("crystal.log").to_string_lossy().as_ref())
+    );
+    assert!(installed.get("runtime_missing") == Some(&serde_json::json!(false)), "{installed}");
+
+    // The log level is a property of the service; the tool says a restart applies it.
+    let leveled = services::outcome(
+        "set-log-level",
+        &services::set_log_level(&cli, &name, Some("DEBUG")).expect("the tool answers"),
+    );
+    assert!(leveled.ok, "set-log-level failed: {}", leveled.message);
+    assert!(leveled.message.contains("restart"), "{}", leveled.message);
+    let workspaces: Vec<state::Workspace> = services::list(&cli)
+        .unwrap()
+        .iter()
+        .map(|status| {
+            state::from_status(
+                status,
+                &Context {
+                    cli_available: true,
+                    folder_exists: true,
+                },
+            )
+        })
+        .collect();
+    assert_eq!(workspace_named(&workspaces, &name).log_level.as_deref(), Some("DEBUG"));
+    assert!(services::set_log_level(&cli, &name, None).is_ok(), "the default level is accepted");
+    let workspaces: Vec<state::Workspace> = services::list(&cli)
+        .unwrap()
+        .iter()
+        .map(|status| {
+            state::from_status(
+                status,
+                &Context {
+                    cli_available: true,
+                    folder_exists: true,
+                },
+            )
+        })
+        .collect();
+    assert_eq!(workspace_named(&workspaces, &name).log_level, None);
     assert!(workspace.log_file.as_deref().is_some_and(|log| Path::new(log).is_file()), "{}", workspace.log_file.clone().unwrap_or_default());
 
     let stopped = services::outcome("stop", &services::control(&cli, "stop", &name).unwrap());

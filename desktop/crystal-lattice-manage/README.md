@@ -14,9 +14,11 @@ operation goes through `crystal-lattice service`.
 
 In development; not released. The application starts, lists the installed
 services as workspaces with their state, and starts, stops, restarts, and
-removes them through the service command. There is no installer yet, the
-first run and the command-line tool setup are not built, and nothing has
-been run on Windows or Linux yet.
+removes them through the service command. While a server prepares its
+plugins, the workspace shows which plugin and where it stands. Each
+workspace's service log and application log can be read, and its log level
+set. There is no installer yet, the first run and the command-line tool
+setup are not built, and nothing has been run on Windows or Linux yet.
 
 ## Who should use it
 
@@ -31,7 +33,8 @@ command-line tool is led through installing it in a later version.
 - The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for
   your system.
 - A `crystal-lattice` that has the `service` command, to do anything with
-  workspaces. From a source checkout:
+  workspaces. The phase while plugins are prepared, the log level, and the
+  version need a current tool. From a source checkout:
 
   ```bash
   npm run install:venv

@@ -136,6 +136,20 @@ export function App() {
     }
   };
 
+  /** Sets a workspace's log level; returns what the service command says about it. */
+  const setLogLevel = async (name: string, level: string | null): Promise<string | undefined> => {
+    try {
+      const result = await api.setLogLevel(name, level);
+      setNotice({ kind: result.ok ? 'info' : 'error', text: result.message });
+      return result.message;
+    } catch (reason) {
+      setNotice({ kind: 'error', text: String(reason) });
+      return undefined;
+    } finally {
+      await refresh();
+    }
+  };
+
   const chooseTool = async () => {
     try {
       const info = await api.chooseCli();
@@ -157,7 +171,8 @@ export function App() {
             'Looking for the Crystal Lattice command-line tool…'
           ) : tool.found ? (
             <>
-              Command-line tool: <span title={tool.path ?? undefined}>{tool.path}</span>
+              Command-line tool {tool.version ?? '(version unknown)'}:{' '}
+              <span title={tool.path ?? undefined}>{tool.path}</span>
             </>
           ) : (
             (tool.problem ?? 'The Crystal Lattice command-line tool was not found.')
@@ -194,7 +209,13 @@ export function App() {
         {logWorkspace === undefined ? (
           <WorkspaceTable workspaces={workspaces} busy={busy} onAction={onAction} />
         ) : (
-          <LogView workspace={logWorkspace} revision={revision} onClose={() => setLogFor(null)} />
+          <LogView
+            workspace={logWorkspace}
+            revision={revision}
+            onLogLevel={setLogLevel}
+            onAction={onAction}
+            onClose={() => setLogFor(null)}
+          />
         )}
       </main>
 

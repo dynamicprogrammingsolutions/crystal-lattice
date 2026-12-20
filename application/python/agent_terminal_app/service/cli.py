@@ -4,6 +4,13 @@ Every verb except ``run`` accepts ``--json`` and exits ``0`` on success
 (``status``: only when the service is running), ``1`` on failure, and ``2``
 on invalid usage (argparse). A busy configured port is reported the same way
 the server reports it, with exit code ``2``.
+
+``install``, ``start``, and ``restart`` wait for the server to answer its
+health check. Installing plugins can take a long time, so they wait for up to
+an hour while the server is alive; they give up earlier when no process is
+running or when the server has been started three times. In text mode they
+print each change of what the server is doing. ``Ctrl+C`` ends the waiting
+and leaves the service as it is.
 """
 
 from __future__ import annotations
@@ -25,6 +32,7 @@ from .backend import (
     backend_for_platform,
 )
 from .definition import (
+    LOG_LEVELS,
     ServiceDefinition,
     ServiceDefinitionError,
     ServiceNotFoundError,
@@ -35,14 +43,35 @@ from .definition import (
     load_definition,
     save_definition,
     services_root,
+    read_run_state,
+    set_log_level,
     slugify_name,
     validate_name,
 )
 from .env import capture_environment
 from .runner import run_service
-from .status import STATE_RUNNING, check_health, status_document
+from .status import (
+    STATE_RUNNING,
+    check_health,
+    pid_alive,
+    read_startup_record,
+    status_document,
+)
+from ..startup_phase import startup_phase_detail
 
-HEALTH_WAIT_SECONDS = 30.0
+# How long ``install``, ``start``, and ``restart`` wait for the server to
+# answer while it is alive. Preparing plugins can take a long time.
+HEALTH_WAIT_SECONDS = 3600.0
+# The wait ends earlier when no process has been running for this long.
+DEAD_GRACE_SECONDS = 15.0
+# ... or when the server was started this many times since the wait began.
+MAX_STARTS_DURING_WAIT = 3
+# While the server says nothing more precise than "still waiting", the wait
+# says so this often; each change of what the server is doing is said at once.
+QUIET_ANNOUNCE_SECONDS = 10.0
+# The service manager needs a moment to start the supervisor; a process that
+# is not there yet is not announced.
+START_GRACE_SECONDS = 2.0
 DEFAULT_LOG_LINES = 50
 
 
@@ -93,6 +122,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="service name (default: the project profile name as a slug)",
     )
     add_server_arguments(install)
+    install.add_argument(
+        "--log-level",
+        type=str.upper,
+        choices=LOG_LEVELS,
+        default=None,
+        help=(
+            "log level of the server (LOG_LEVEL); the server's default when omitted. "
+            "Change it later with: crystal-lattice service set-log-level"
+        ),
+    )
 
     for verb, help_text in (
         ("start", "start an installed service"),
@@ -135,6 +174,20 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall.add_argument("--name", required=True)
 
     sub.add_parser("list", parents=[json_flag], help="list installed services")
+
+    set_level = sub.add_parser(
+        "set-log-level",
+        parents=[json_flag],
+        help="set the log level a service's server runs at; a restart applies it",
+    )
+    set_level.add_argument("--name", required=True)
+    set_level.add_argument(
+        "--level",
+        type=str.upper,
+        choices=[*LOG_LEVELS, "DEFAULT"],
+        required=True,
+        help="a log level, or 'default' for the server's own default",
+    )
 
     run = sub.add_parser(
         "run",
@@ -273,6 +326,8 @@ def _dispatch(
         return _control(args, emit, backend=backend, health_wait=health_wait)
     if verb == "status":
         return _status(args, emit, backend=backend)
+    if verb == "set-log-level":
+        return _set_log_level(args, emit)
     if verb == "logs":
         return _logs(args, emit)
     if verb == "run":
@@ -304,13 +359,88 @@ def _load(
     return definition, _backend(backend)
 
 
-def _wait_for_health(port: int, *, timeout: float = HEALTH_WAIT_SECONDS) -> bool:
+class WaitInterrupted(Exception):
+    """The user ended the waiting; the service is left as it is."""
+
+
+def _wait_for_ready(
+    definition: ServiceDefinition,
+    *,
+    timeout: float,
+    announce: Callable[[str], None] | None = None,
+) -> tuple[bool, str | None]:
+    """Wait for the server of *definition* to answer its health check.
+
+    Returns whether it answered, and why not otherwise. The wait lasts up to
+    *timeout* while the server is alive, and ends earlier when no process has
+    been running for a while or when the server was started again and again.
+
+    *announce*, when given, is called with each change of what the server is
+    doing, and, while it says nothing more precise than that it is waiting,
+    every ten seconds.
+    """
     deadline = time.monotonic() + timeout
+    began = time.monotonic()
+    dead_since: float | None = None
+    last_detail: str | None = None
+    last_quiet_announce = began
+    first_started_at = (read_run_state(definition.name) or {}).get("started_at")
+    starts = 0
+
+    def current_detail() -> str:
+        record = read_startup_record(definition.name) or {}
+        return startup_phase_detail(record)
+
     while time.monotonic() < deadline:
-        if check_health(port):
-            return True
+        if check_health(definition.port):
+            return True, None
+        run_state = read_run_state(definition.name) or {}
+        server_alive = pid_alive(run_state.get("server_pid"))
+        supervisor_alive = pid_alive(run_state.get("supervisor_pid"))
+        started_at = run_state.get("started_at")
+        if started_at != first_started_at:
+            first_started_at = started_at
+            starts += 1
+            if starts >= MAX_STARTS_DURING_WAIT:
+                return False, (
+                    f"the server was started {starts} times without answering; "
+                    f"see {definition.log_file}"
+                )
+        now = time.monotonic()
+        if server_alive or supervisor_alive:
+            dead_since = None
+            detail = current_detail()
+            if detail:
+                # The server says what it is doing: each change is said at once.
+                if announce is not None and detail != last_detail:
+                    announce(detail)
+                    last_detail = detail
+            elif announce is not None and now - last_quiet_announce >= QUIET_ANNOUNCE_SECONDS:
+                announce(f"waiting for the health check ({now - began:.0f}s)")
+                last_quiet_announce = now
+                last_detail = None
+        else:
+            dead_since = now if dead_since is None else dead_since
+            if now - dead_since >= DEAD_GRACE_SECONDS:
+                return False, f"no process is running; see {definition.log_file}"
+            if announce is not None and now - began >= START_GRACE_SECONDS and now - last_quiet_announce >= QUIET_ANNOUNCE_SECONDS:
+                announce("no process is running")
+                last_quiet_announce = now
+                last_detail = None
         time.sleep(0.25)
-    return False
+    return False, f"the service did not become healthy within {timeout:.0f}s"
+
+
+def _announce(line: str) -> None:
+    """Show what the server is doing, on stderr: stdout holds the document."""
+    print(f"waiting: {line}", file=sys.stderr, flush=True)
+
+
+_INTERRUPTED_NOTE = (
+    "stopped waiting; the service is left as it is. Check with "
+    "'crystal-lattice service status --name {name}', stop it with "
+    "'crystal-lattice service stop --name {name}'."
+)
 
 
 def _install(
@@ -372,6 +502,7 @@ def _install(
         backend=selected_backend.kind,
         created_at=time.time(),
         environment=capture_environment(),
+        log_level=args.log_level,
     )
     save_definition(definition)
     try:
@@ -386,7 +517,24 @@ def _install(
         ) from exc
 
     selected_backend.start(definition)
-    healthy = _wait_for_health(definition.port, timeout=health_wait)
+    try:
+        healthy, reason = _wait_for_ready(
+            definition,
+            timeout=health_wait,
+            announce=None if args.json else _announce,
+        )
+    except KeyboardInterrupt:
+        document = _status_document_for(definition, selected_backend)
+        document.update(
+            {
+                "action": "install",
+                "success": True,
+                "waiting": "interrupted",
+                "note": _INTERRUPTED_NOTE.format(name=definition.name),
+            }
+        )
+        _emit(args, emit, document)
+        return 0
     document = _status_document_for(definition, selected_backend)
     document.update({"action": "install"})
     if not healthy:
@@ -403,8 +551,7 @@ def _install(
                 "action": "install",
                 "success": False,
                 "error": (
-                    f"the service did not become healthy within "
-                    f"{health_wait:.0f}s; the {selected_backend.kind} unit was removed "
+                    f"{reason}; the {selected_backend.kind} unit was removed "
                     f"and the definition kept; see {definition.log_file}"
                 ),
             }
@@ -472,25 +619,59 @@ def _control(
         selected_backend.stop(definition)
     else:
         selected_backend.restart(definition)
-    healthy = (
-        _wait_for_health(definition.port, timeout=health_wait)
-        if args.verb in {"start", "restart"}
-        else None
-    )
+    try:
+        healthy, reason = (
+            _wait_for_ready(
+                definition,
+                timeout=health_wait,
+                announce=None if args.json else _announce,
+            )
+            if args.verb in {"start", "restart"}
+            else (None, None)
+        )
+    except KeyboardInterrupt:
+        document = _status_document_for(definition, selected_backend)
+        document.update(
+            {
+                "action": args.verb,
+                "success": True,
+                "waiting": "interrupted",
+                "note": _INTERRUPTED_NOTE.format(name=definition.name),
+            }
+        )
+        _emit(args, emit, document)
+        return 0
     document = _status_document_for(definition, selected_backend)
     document.update({"action": args.verb})
     if healthy is False:
         document.update(
             {
                 "success": False,
-                "error": (
-                    f"the service did not become healthy within "
-                    f"{health_wait:.0f}s; see {definition.log_file}"
-                ),
+                "error": f"{reason}; see {definition.log_file}",
             }
         )
     _emit(args, emit, document)
     return 0 if healthy is not False else 1
+
+
+def _set_log_level(
+    args: argparse.Namespace,
+    emit: Callable[[str], None],
+) -> int:
+    level = None if args.level == "DEFAULT" else args.level
+    definition = set_log_level(args.name, level)
+    document = {
+        "success": True,
+        "action": "set-log-level",
+        "name": definition.name,
+        "log_level": definition.log_level,
+        "note": (
+            "applies when the server starts again: crystal-lattice service "
+            f"restart --name {definition.name}"
+        ),
+    }
+    _emit(args, emit, document)
+    return 0
 
 
 def _status(

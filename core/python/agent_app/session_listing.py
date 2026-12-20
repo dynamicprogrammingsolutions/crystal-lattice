@@ -24,6 +24,14 @@ from ._session_list_cache import (
 )
 from .sessions import SessionStore, SessionStoreRecord
 
+# The diagnostics already reported, as (plugin id, code).
+_reported_diagnostics: set[tuple[Any, Any]] = set()
+
+
+def reset_reported_diagnostics() -> None:
+    """Forget the diagnostics reported so far."""
+    _reported_diagnostics.clear()
+
 
 _RESERVED_SUMMARY_KEYS = frozenset(
     {
@@ -842,12 +850,21 @@ class SessionListService:
         with self._lock:
             self._last_diagnostics = tuple(diagnostics)
         for diagnostic in diagnostics:
-            log = getattr(self._logger, "warning", None)
-            if callable(log):
-                log(
-                    "session list contract diagnostic",
-                    **diagnostic.to_dict(),
-                )
+            warning = getattr(self._logger, "warning", None)
+            if not callable(warning):
+                continue
+            # A plugin that fails a contract fails it on every call. It is
+            # told once at WARNING, and afterwards at DEBUG.
+            fields = diagnostic.to_dict()
+            marker = (fields.get("plugin_id"), fields.get("code"))
+            first = marker not in _reported_diagnostics
+            _reported_diagnostics.add(marker)
+            if first:
+                warning("session list contract diagnostic", **fields)
+            else:
+                debug = getattr(self._logger, "debug", None)
+                if callable(debug):
+                    debug("session list contract diagnostic", **fields)
 
     @staticmethod
     def _contract_token(

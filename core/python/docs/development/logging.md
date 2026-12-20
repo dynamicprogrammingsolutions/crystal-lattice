@@ -6,6 +6,32 @@ Applications can call `agent_core.utils.configure_logging` directly, while
 Core loggers configure themselves on first use when the application has not
 already done so.
 
+## Two destinations
+
+There are two destinations, each with its own level:
+
+- the **console**, on the stream the application gives or on stdout, at
+  `LOG_LEVEL`;
+- the **application log**, when a log file is configured, at `LOG_FILE_LEVEL`
+  (default `INFO`), rendered without color codes and rotated by size.
+
+A record is written to each destination whose level it meets. The default
+levels follow two jobs: the console is for the person who is watching, so it
+shows warnings and errors; the application log is for diagnosis, so it holds
+information as well, and everything the console shows. A console level below
+the log's default lowers the log too, so that `LOG_LEVEL=DEBUG` gives debug
+detail in both places; a `LOG_FILE_LEVEL` that is set explicitly is kept.
+
+The application log is rotated: at 10 MB it is moved to `<name>.1`, up to
+`<name>.5`, and a new log is started. `configure_logging` takes the size and
+the number kept as `log_file_max_bytes` and `log_file_backup_count`.
+
+An application that routes the records of standard-library loggers into the
+same log calls `agent_core.utils.log_file_handler()` after configuring: the
+handler writes the application log and rotates it. Its formatter is the
+application's to set; a record that came from the structured log carries
+`structured_rendered` and passes through a formatter unchanged.
+
 ## Enable and filter logs
 
 Set environment variables before starting an application or test:
@@ -34,16 +60,18 @@ logger.debug("message received", event="partial")
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `LOG_LEVEL` | Minimum level such as `DEBUG`, `INFO`, `WARNING`, or `ERROR` | `INFO` |
+| `LOG_LEVEL` | Console level such as `DEBUG`, `INFO`, `WARNING`, or `ERROR` | `INFO` |
+| `LOG_FILE_LEVEL` | Level of the application log | `INFO` when a log file is configured |
 | `LOG_SCOPE` | Case-insensitive substring filter for the bound logger name | all scopes |
 | `LOG_DATA` | Comma-separated whitelist of extra fields | all fields |
 | `LOG_FILTER` | Comma-separated field conditions; every condition must match | no conditions |
 | `LOG_POS` | Add a repository-relative `file:line` position when truthy | disabled |
 | `LOG_COLORS` | Explicitly enable or disable ANSI colors | enabled |
-| `LOG_FILE` | Append output to this file instead of standard output | standard output |
+| `LOG_FILE` | Write the application log to this file, in addition to the console | none |
 
-`configure_logging(colors=..., log_file_path=...)` can override color and file
-settings. An explicit `log_file_path` takes precedence over `LOG_FILE`.
+`configure_logging(colors=..., log_file_path=..., log_file_level=...)` can
+override color, file, and file-level settings. An explicit `log_file_path`
+takes precedence over `LOG_FILE`, and `log_file_level` over `LOG_FILE_LEVEL`.
 
 ## Select output fields
 
@@ -106,10 +134,11 @@ Enable repository-relative source positions with:
 LOG_POS=true LOG_LEVEL=DEBUG python your_app.py
 ```
 
-Write logs to a file with:
+Write the application log to a file with:
 
 ```bash
 LOG_FILE=tmp/core-debug.log LOG_LEVEL=DEBUG python your_app.py
 ```
 
-If Core cannot open the requested file, it falls back to standard output.
+If Core cannot open the file, no application log is written; the console is
+not affected.

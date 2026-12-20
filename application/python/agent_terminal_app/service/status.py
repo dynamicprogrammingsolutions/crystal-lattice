@@ -4,10 +4,12 @@ The status merges three independent signals:
 
 - the OS service manager's view (from the backend),
 - whether the recorded supervisor and server processes are alive,
-- whether the server answers ``GET /api/health`` on its recorded port.
+- whether the server answers ``GET /api/health`` on its recorded port,
+- what the server says it is doing before it answers (its startup record).
 
 The health check is decisive for ``running``; the other signals explain why a
-service is not running.
+service is not running. A server that reports it is preparing its plugins is
+``starting`` for as long as it takes, and is not called ``degraded``.
 """
 
 from __future__ import annotations
@@ -17,7 +19,8 @@ import os
 import sys
 import urllib.error
 import urllib.request
-from typing import Any
+from pathlib import Path
+from typing import Any, Mapping
 
 from .backend import BackendState, ServiceBackend, backend_for_platform
 from .definition import (
@@ -25,7 +28,9 @@ from .definition import (
     load_definition,
     read_run_state,
     services_root,
+    startup_record_path,
 )
+from ..startup_phase import PHASE_PREPARING_PLUGINS, startup_phase_detail
 
 STATE_NOT_INSTALLED = "not_installed"
 STATE_STOPPED = "stopped"
@@ -35,7 +40,8 @@ STATE_DEGRADED = "degraded"
 STATE_FAILED = "failed"
 
 # A young process that does not answer health yet is "starting"; an old one
-# that does not answer is "degraded".
+# that does not answer is "degraded". The age counts from the process's start,
+# or from the last change of its startup phase.
 STARTING_WINDOW_SECONDS = 30.0
 HEALTH_TIMEOUT_SECONDS = 2.0
 HEALTH_PATH = "/api/health"
@@ -120,8 +126,17 @@ def evaluate_state(
     healthy: bool,
     started_at: float | None,
     now: float,
+    startup_phase: str | None = None,
+    startup_detail: str | None = None,
+    startup_updated_at: float | None = None,
+    runtime_missing_path: str | None = None,
 ) -> tuple[str, str]:
-    """Return the combined state and a short explanation."""
+    """Return the combined state and a short explanation.
+
+    ``startup_*`` come from the server's startup record when it belongs to
+    the running server. ``runtime_missing_path`` is the interpreter of the
+    launch command when it no longer exists.
+    """
     if healthy:
         return STATE_RUNNING, "HTTP health check passed"
     if not definition_present:
@@ -132,13 +147,26 @@ def evaluate_state(
             )
         return STATE_NOT_INSTALLED, "no service definition"
     if server_alive or supervisor_alive or backend_state.running:
-        age = None if started_at is None else max(0.0, now - started_at)
+        # A server that says it is preparing plugins is making progress,
+        # however long it takes.
+        if startup_phase == PHASE_PREPARING_PLUGINS:
+            return STATE_STARTING, startup_detail or "preparing plugins"
+        started = started_at
+        if startup_updated_at is not None:
+            started = startup_updated_at
+        age = None if started is None else max(0.0, now - started)
         if age is not None and age < STARTING_WINDOW_SECONDS:
             return (
                 STATE_STARTING,
                 f"processes are up; health check pending ({age:.0f}s)",
             )
         return STATE_DEGRADED, "processes are up but the HTTP health check fails"
+    if runtime_missing_path is not None:
+        return (
+            STATE_STOPPED,
+            "the Python this service was installed with no longer exists "
+            f"({runtime_missing_path}); install the service again",
+        )
     if backend_state.last_exit_status not in (None, 0):
         return (
             STATE_FAILED,
@@ -170,6 +198,67 @@ def collect_status(
     )
 
 
+def read_startup_record(name: str) -> dict[str, Any] | None:
+    """The server's startup record, or ``None`` when absent or unreadable."""
+    try:
+        data = json.loads(startup_record_path(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def live_startup_record(
+    record: Mapping[str, Any] | None, server_pid: Any, server_alive: bool
+) -> dict[str, Any] | None:
+    """The record when it belongs to the running server.
+
+    A record of an earlier server, or of one that is gone, says nothing.
+    """
+    if not record or not server_alive:
+        return None
+    if isinstance(server_pid, bool) or not isinstance(server_pid, int):
+        return None
+    return dict(record) if record.get("pid") == server_pid else None
+
+
+def missing_runtime_path(definition: ServiceDefinition) -> str | None:
+    """The interpreter of the launch command when it no longer exists.
+
+    A bare command name is looked up on ``PATH`` at start and is not judged.
+    """
+    if not definition.launch_command:
+        return None
+    program = definition.launch_command[0]
+    separators = [os.sep] + ([os.altsep] if os.altsep else [])
+    if not any(separator in program for separator in separators):
+        return None
+    return None if Path(program).exists() else program
+
+
+def application_log_path(definition: ServiceDefinition) -> Path | None:
+    """Where the server of the service writes its application log.
+
+    From the recorded ``--log-file``, which wins even next to
+    ``--no-log-file``; ``None`` with ``--no-log-file`` alone; otherwise the
+    server's default, ``.crystal/crystal.log`` in the project directory. A
+    relative path is relative to the project directory, where the server runs.
+    """
+    arguments = list(definition.server_args)
+    for index, argument in enumerate(arguments):
+        if argument == "--log-file" and index + 1 < len(arguments):
+            return _in_project(definition, arguments[index + 1])
+        if argument.startswith("--log-file=") and len(argument) > len("--log-file="):
+            return _in_project(definition, argument.split("=", 1)[1])
+    if "--no-log-file" in arguments:
+        return None
+    return Path(definition.project_dir) / ".crystal" / "crystal.log"
+
+
+def _in_project(definition: ServiceDefinition, path: str) -> Path:
+    resolved = Path(path).expanduser()
+    return resolved if resolved.is_absolute() else Path(definition.project_dir) / resolved
+
+
 def status_document(
     definition: ServiceDefinition,
     backend_state: BackendState,
@@ -183,6 +272,11 @@ def status_document(
     supervisor_alive = pid_alive(supervisor_pid)
     server_alive = pid_alive(server_pid)
     healthy = check_health(definition.port)
+    record = live_startup_record(read_startup_record(definition.name), server_pid, server_alive)
+    startup_updated_at = None
+    if record is not None and isinstance(record.get("updated_at"), (int, float)):
+        startup_updated_at = float(record["updated_at"])
+    runtime_missing_path = missing_runtime_path(definition)
     state, detail = evaluate_state(
         definition_present=True,
         backend_state=backend_state,
@@ -191,8 +285,12 @@ def status_document(
         healthy=healthy,
         started_at=started_at if isinstance(started_at, (int, float)) else None,
         now=now,
+        startup_phase=record.get("phase") if record is not None else None,
+        startup_detail=startup_phase_detail(record) if record is not None else None,
+        startup_updated_at=startup_updated_at,
+        runtime_missing_path=runtime_missing_path,
     )
-    return {
+    document: dict[str, Any] = {
         "name": definition.name,
         "state": state,
         "detail": detail,
@@ -207,7 +305,24 @@ def status_document(
         "project_dir": str(definition.project_dir),
         "log_file": str(definition.log_file),
         "services_root": str(services_root()),
+        "runtime_missing": runtime_missing_path is not None,
+        "log_level": definition.log_level,
+        "application_log_file": (
+            str(path) if (path := application_log_path(definition)) is not None else None
+        ),
     }
+    if record is not None:
+        document.update(
+            {
+                "startup_phase": record.get("phase"),
+                "startup_detail": startup_phase_detail(record),
+                "startup_plugin": record.get("plugin"),
+                "startup_index": record.get("index"),
+                "startup_total": record.get("total"),
+                "startup_action": record.get("action"),
+            }
+        )
+    return document
 
 
 __all__ = [
@@ -217,9 +332,13 @@ __all__ = [
     "STATE_RUNNING",
     "STATE_STARTING",
     "STATE_STOPPED",
+    "application_log_path",
     "check_health",
     "collect_status",
     "evaluate_state",
+    "live_startup_record",
+    "missing_runtime_path",
+    "read_startup_record",
     "pid_alive",
     "status_document",
 ]

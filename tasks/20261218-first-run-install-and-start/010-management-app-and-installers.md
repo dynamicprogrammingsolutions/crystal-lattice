@@ -115,17 +115,6 @@ on. Independent CLI improvements are in
 
 They are revisited when the stage that depends on them starts.
 
-- **Q-4 — macOS CLI location.** Per-user, as on Windows, or the system-wide
-  location planned in `tasks/20260820-macos-desktop-distribution/`?
-- **Q-5 — Linux package format for the application.** deb, AppImage, or
-  both?
-- **Q-9b — Start at sign-in in the application-only form.** The setting is
-  switched on in the combined installer. Its default in the application-only
-  form is not specified.
-- **Q-11b — Limit for one plugin installation.** If a single plugin's
-  installation can be limited, a shorter limit than the overall one may be
-  added. Whether to add it, its value, and what happens when it is reached
-  are not decided.
 
 ### Answered on 2026-12-18
 
@@ -141,6 +130,8 @@ They are revisited when the stage that depends on them starts.
   so; a separate choice removes them.
 - **Q-11** Any upper limit on the wait is at least one hour. The user stays in
   control during a long start (STA-105).
+- **Q-11b** No limit for one plugin's installation. The overall wait of an
+  hour stands.
 - **Q-12** Windows ARM64 is the acceptance system. Windows x64 is not
   exercised before release; real users test it, and the task can be reopened
   if an issue appears.
@@ -151,6 +142,13 @@ They are revisited when the stage that depends on them starts.
   preset. In a bundle that contains the desktop application, the Dock icon
   opens it. In the management-only build it may be a user setting; its
   default can change once it is known what most users want.
+- **Q-4** Per-user, as on Windows and Linux: versioned directories for the
+  tool under `~/.local/opt/crystal-lattice-cli/` behind a `current` link,
+  and the command in `~/.local/bin`.
+- **Q-5** A `.deb` and an AppImage.
+- **Q-9b** Start at sign-in is off in the application-only form and on in
+  the combined installer, asked at first run in both; one constant per
+  build preset.
 
 ## Decisions recorded
 
@@ -176,6 +174,13 @@ They are revisited when the stage that depends on them starts.
       not equivalent.
 - **D-16** Whether the application shows a Dock icon on macOS is set per
       build preset and kept easy to change (Q-16).
+- **D-17** The stable location of the command-line tool is per-user on all
+      three systems (Q-4). The system-wide plan of
+      `tasks/20260820-macos-desktop-distribution/` is not followed by this
+      task.
+- **D-18** On Linux the application ships as a `.deb` and an AppImage (Q-5).
+- **D-19** Defaults that differ between presets, such as start at sign-in
+      and the Dock icon, are one constant per build preset (Q-9b, Q-16).
 
 ## Scope
 
@@ -437,8 +442,7 @@ if any should be different.
   running and says so; a separate choice removes them.
 - **Q-11** Any upper limit on the wait is at least one hour; the plan uses one
   hour. The user can stop, restart, and read errors during a long start
-  (STA-105). A shorter limit for one plugin installation is an open option
-  (Q-11b).
+  (STA-105). No limit for one plugin's installation (Q-11b).
 - **Q-1** The application has its own release line. Its tag names a published
   CLI release to bundle.
 - **Q-6** The application is called "Crystal Lattice Manage".
@@ -450,7 +454,6 @@ if any should be different.
 
 **Still open, with a recommendation where useful:**
 
-- **Q-4, Q-5, Q-9b, Q-11b** No recommendation yet.
 
 **What each stage waits for:**
 
@@ -458,8 +461,8 @@ if any should be different.
 |---|---|
 | A | Nothing further |
 | B | Nothing further |
-| C | Q-4, Q-9b, Q-11b |
-| D | Q-4, Q-5, your signing account |
+| C | Nothing further for the CLI side |
+| D | Your signing account |
 | E | All answered |
 
 ### Documentation
@@ -507,10 +510,10 @@ exists.
 
 #### Stage C: CLI setup and startup phase
 
-- [ ] Add `--version` and `version --json`.
-- [ ] Add the progress reporter to plugin resolution and installation.
-- [ ] Write, update, and remove the phase record in the server.
-- [ ] Report the phase and `runtime_missing` in `service status`; extend the
+- [x] Add `--version` and `version --json`.
+- [x] Add the progress reporter to plugin resolution and installation.
+- [x] Write, update, and remove the phase record in the server.
+- [x] Report the phase and `runtime_missing` in `service status`; extend the
       wait.
 - [ ] Unit tests for each; extend the shared service lifecycle test body with
       a slow-start case.
@@ -661,7 +664,68 @@ only. The status, wait, and lifecycle rows rely on real processes.
   machine when the application needs a newer one. For local development you
   use `crystal-lattice-cli-dev`, so replacing the public one costs you
   nothing.
+- 2026-12-18: The application's icon set is generated from the approved
+  Crystal Lattice master (`mobile/crystal-lattice-control-rn/ios/.../
+  Icon-App-1024x1024@1x.png`, byte-identical to the desktop app's). The menu
+  bar glyph is still drawn in code, as a template image has to be one color.
+  Uncommitted.
+- 2026-12-18, logging investigation for your question (facts, from code and
+  from the six services on this machine; no message content was read):
+  - Two destinations exist: the console stream and a file, by default
+    `.crystal/crystal.log` in the workspace (`__main__.py:174-194`).
+  - The framework is structlog, but the file is not structured: the processor
+    chain ends in `ConsoleRenderer` for every destination
+    (`agent_core/utils.py:379-407`), so the file holds the same readable
+    lines as the terminal, with colour codes in them.
+  - One level filters both destinations before rendering
+    (`utils.py:403`): `--log-level`, then `LOG_LEVEL`, else WARNING
+    (`__main__.py:57-69`). Nothing below the level reaches the file. No
+    config-file or per-service setting exists; the definitions carry no
+    `LOG_*` variable.
+  - Plugin installation writes nothing to the log. pip's output goes to
+    stderr (`plugin_sources/install.py:109`), git and npm output is
+    inherited, and pip installs emit no start, finish, or failure event.
+    Other sources emit INFO events (`plugin_git_resolved`), which the
+    default level drops.
+  - What fills the files instead: six application logs from 7 MB to 343 MB,
+    the largest 168 days old with no rotation. In it: 2.79 million
+    continuation lines from 122 thousand tracebacks; 137 thousand ERROR
+    records from `agent_terminal_app.bridge_client`; 323 thousand structlog
+    WARNINGs, of which 240 thousand are `context_reserved_key_clash_external`
+    (`agent_core/plugin/context_helper.py:71`, a plugin-authoring warning
+    fired per request) and 82 thousand `session`. No INFO event at all.
 - 2026-12-18, at your request: `requirements.md` of the management
   application shows implementation, verification, documentation, and primary
   evidence in one State column, in that order. Keep that layout for this
   specification.
+- 2026-12-18: Stage C, the CLI side, is built (uncommitted): `--version` and
+  `version --json`; plugin progress events from the manager and the pip, git,
+  and npm installers, with the child processes' output captured; the startup
+  record (`startup.json` in the service directory, written by the server
+  through `CRYSTAL_SERVICE_STARTUP_RECORD`); `status` reporting the phase,
+  `runtime_missing`, `log_level`, and `application_log_file`; the wait of up
+  to an hour while the server is alive, ending early when no process runs or
+  the server was started three times, printing each change in text mode, and
+  leaving the service in place on Ctrl+C. The application shows the phase,
+  reads both logs, and sets the level.
+- Verified on the finished state: core 723 passed, application 867 passed,
+  the two macOS service integration tests, the window's 34 tests and the Rust
+  33, and the application's real-tool test.
+  Demonstrated for real on macOS: a service whose plugin takes 40 seconds to
+  install reported `installing plugin: slow_plugin (2 of 2)` as `starting`
+  for 38 seconds, `install` waited 43 seconds and exited 0, and printed one
+  line while waiting.
+- Not done in stage C: the slow-start case in the shared lifecycle test body
+  (unit tests and the demonstration stand in), `setup.rs` and the stable
+  location with the `current` link, the first-run screens, and start at
+  sign-in. The application part of the phase depends on a current tool; the
+  public 0.2.4 on this machine does not write the record.
+- Restart is offered while plugins are prepared (STA-105 asks for stop,
+  restart, and logs); the specification said Stop and Logs, and now says
+  Stop, Restart, Logs.
+- Found on this machine: the `metatrader` service was stopped cleanly
+  between two reads during this session (unit unloaded, no exit status). None
+  of this task's commands named it; it was only listed. Not restarted.
+- Found: neither development venv has the `wheel` package (the public
+  runtime has it), so a plugin that must be built from source fails to
+  install without network access for pip's build isolation.
