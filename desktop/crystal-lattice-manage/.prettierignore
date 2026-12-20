@@ -1,0 +1,6 @@
+src-tauri/target
+src-tauri/gen
+dist
+package-lock.json
+# Markdown is hand-formatted.
+*.md

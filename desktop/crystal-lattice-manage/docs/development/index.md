@@ -1,8 +1,8 @@
 # Development
 
-Crystal Lattice Manage is specified before it is built. This area holds the
-specification and, as the implementation starts, the material needed to
-build, test, and release it.
+This area holds the specification. Building and testing the
+application are described in the package's `README.md` and
+`AGENTS.md`.
 
 ## Specifications
 

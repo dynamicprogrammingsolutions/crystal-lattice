@@ -3,7 +3,8 @@
   "private": true,
   "license": "Apache-2.0",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "desktop/crystal-lattice-manage"
   ],
   "scripts": {
     "test:core": "python scripts/repo_run.py pytest core/python/tests -q",
@@ -86,6 +87,13 @@
     "desktop:test:macos-ui": "cd desktop/crystal-lattice-control-desktop-rn && npm run test:macos-ui",
     "desktop:test:macos-ui:session-filters": "cd desktop/crystal-lattice-control-desktop-rn && npm run test:macos-ui:session-filters",
     "desktop:lint": "cd desktop/crystal-lattice-control-desktop-rn && npm run lint",
+    "manage:build": "npm --prefix desktop/crystal-lattice-manage run tauri -- build",
+    "manage:dev": "npm --prefix desktop/crystal-lattice-manage run tauri -- dev",
+    "manage:format": "npm --prefix desktop/crystal-lattice-manage run format --",
+    "manage:lint": "npm --prefix desktop/crystal-lattice-manage run lint --",
+    "manage:test": "npm --prefix desktop/crystal-lattice-manage test --",
+    "manage:test:rust": "npm --prefix desktop/crystal-lattice-manage run test:rust --",
+    "manage:tsc": "npm --prefix desktop/crystal-lattice-manage run tsc --",
     "server": "crystal-lattice --server --console --enable-bonjour --enable-bridge",
     "server:basic": "crystal-lattice --server --console",
     "server:echo": "crystal-lattice --server --console --config-local",

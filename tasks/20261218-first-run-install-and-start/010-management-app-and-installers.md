@@ -68,6 +68,10 @@ on. Independent CLI improvements are in
       with Developer ID and notarized.
 - [ ] **INS-105 — Start at sign-in.** The application offers to start at
       sign-in, switched on when it was installed from the combined installer.
+- [ ] **INS-106 — Dock icon as a build setting.** On macOS, whether the
+      application shows a Dock icon is set for each build preset. In a bundle
+      with the desktop application, the icon opens that application. In the
+      management-only build it follows a setting.
 
 ### CLI changes the application depends on
 
@@ -143,6 +147,10 @@ They are revisited when the stage that depends on them starts.
 - **Q-13** You open the Azure Artifact Signing account; you are told when
   stage D reaches signing.
 - **Q-14** The existing Developer ID credentials are reused.
+- **Q-16** The Dock icon on macOS is a build setting, set for each build
+  preset. In a bundle that contains the desktop application, the Dock icon
+  opens it. In the management-only build it may be a user setting; its
+  default can change once it is known what most users want.
 
 ## Decisions recorded
 
@@ -166,6 +174,8 @@ They are revisited when the stage that depends on them starts.
 - **D-15** The application calls the CLI through its launcher. The launcher
       sets the environment a service records, so a bare interpreter call is
       not equivalent.
+- **D-16** Whether the application shows a Dock icon on macOS is set per
+      build preset and kept easy to change (Q-16).
 
 ## Scope
 
@@ -482,18 +492,18 @@ exists.
 
 #### Stage B: basic application
 
-- [ ] Add the package to the npm workspace with its scripts (dev, build,
+- [x] Add the package to the npm workspace with its scripts (dev, build,
       type-check, lint, format, unit tests).
-- [ ] Implement `cli.rs`, `services.rs`, `state.rs`, and `settings.rs` with
+- [x] Implement `cli.rs`, `services.rs`, `state.rs`, and `settings.rs` with
       unit tests over recorded status documents.
-- [ ] Implement `tray.rs` from the prototype.
-- [ ] Implement the window: workspace list, add-workspace dialog, log view,
+- [x] Implement `tray.rs` from the prototype.
+- [x] Implement the window: workspace list, add-workspace dialog, log view,
       and the start, stop, restart, copy-address, and remove actions. Open
       waits until the server offers the web application.
-- [ ] Add a Rust integration test, excluded from the default run, that uses
+- [x] Add a Rust integration test, excluded from the default run, that uses
       the application's own code to install, check, and remove a service
       through a real CLI.
-- [ ] Checkpoint 2: you see the application working on macOS.
+- [x] Checkpoint 2: you see the application working on macOS.
 
 #### Stage C: CLI setup and startup phase
 
@@ -516,6 +526,8 @@ exists.
 #### Stage D: installers and release build
 
 - [ ] Configure the bundler for Windows (x64, ARM64), macOS, and Linux.
+- [ ] Make the Dock icon a build setting per preset (INS-106, Q-16).
+- [ ] Replace the placeholder icon with the Crystal Lattice icon.
 - [ ] Create the shared specification "Distribution and first run", approved
       with the parent task, once Q-4 and Q-5 are decided.
 - [ ] Produce the three forms from one build: application, CLI installer,
@@ -608,6 +620,47 @@ only. The status, wait, and lifecycle rows rely on real processes.
   A bare interpreter call would therefore install services with a different
   environment. Plan decision M-1 and the component table are corrected: the
   application calls the launcher.
+- 2026-12-18, stage B built (uncommitted in the worktree): the npm
+  workspace entry and root scripts `manage:*`; the Tauri crate (`cli.rs`,
+  `services.rs`, `state.rs`, `settings.rs`, `lookup.rs`, `tray.rs`,
+  `commands.rs`, `lib.rs`) and the window (`src/`), each with tests; and an
+  integration test that runs the application's own code against a real tool.
+- Versions chosen for the machine's tools: Node 20.19 and the default Rust
+  1.93. The dialog plugin is pinned to 2.8 on both sides because 2.9.0 needs
+  Rust 1.94; current test packages that need Node 22 were avoided.
+- Verified: from the repository root, `manage:tsc`, `manage:lint`,
+  `manage:format`, `manage:test` (27 tests), and `manage:test:rust` (30 tests)
+  all exit 0. The integration test, against this worktree's
+  `.venv/bin/crystal-lattice`, installed a workspace to running, read its
+  address, actions and log, stopped and removed it, and left nothing behind;
+  the user's own services were only read. The debug application ran for seven
+  seconds on macOS, stayed up, and printed nothing.
+- Not verified: the content of the window through the real application
+  commands. The window tests mock the application's interface; a WebDriver
+  run on macOS needs `safaridriver` enabled with an administrator password.
+  That path is left for Checkpoint 2 and for stage E.
+- Found by running the real tool: `--json` belongs to the `service` command
+  and must follow it. The code had it in front and received the usage text;
+  fixed, and the unit tests now expect the right order.
+- Found on this machine: the `crystal-lattice` on `PATH` is the public 0.2.4,
+  which has no `service` command. The lookup now tells an older tool apart
+  and the window says why it is not used, instead of showing a confusing
+  error from the first call.
+- Plan deviations: the tool lookup runs off the main thread, so the window
+  opens first; the tool's description is read once and kept; the unit tests
+  build status documents from the documented shapes rather than recording
+  them from the tool; the real-tool test covers install, list, stop, and
+  uninstall.
+- The icon is a placeholder in the product's accent color; branding is not
+  decided. The application has a normal Dock icon on macOS; whether it should
+- 2026-12-18: Checkpoint 2 passed. You tried the application on macOS and
+  it works well. Q-16 is decided: the Dock icon is a build setting per
+  preset (D-16, INS-106). The icon will be the Crystal Lattice icon, not the
+  placeholder; that is a stage D item.
+- 2026-12-18, your note: reinstall the public `crystal-lattice` on the
+  machine when the application needs a newer one. For local development you
+  use `crystal-lattice-cli-dev`, so replacing the public one costs you
+  nothing.
 - 2026-12-18, at your request: `requirements.md` of the management
   application shows implementation, verification, documentation, and primary
   evidence in one State column, in that order. Keep that layout for this

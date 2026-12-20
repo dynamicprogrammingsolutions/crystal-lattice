@@ -1,0 +1,357 @@
+/* Crystal Lattice Manage.
+   A plain stylesheet: one file, the system's fonts, and colors that follow
+   the system's appearance. */
+
+:root {
+  color-scheme: light dark;
+  --text: #1d1d1f;
+  --secondary: #6e6e73;
+  --surface: #ffffff;
+  --background: #f5f5f7;
+  --border: #d2d2d7;
+  --accent: #007aff;
+  --on-accent: #ffffff;
+  --ok: #1f8a3b;
+  --busy: #007aff;
+  --warning: #b25000;
+  --error: #c41e1e;
+  --muted: #8e8e93;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f5f5f7;
+    --secondary: #a1a1a6;
+    --surface: #1c1c1e;
+    --background: #000000;
+    --border: #3a3a3c;
+    --accent: #0a84ff;
+    --ok: #30d158;
+    --busy: #0a84ff;
+    --warning: #ff9f0a;
+    --error: #ff453a;
+    --muted: #636366;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font:
+    13px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  color: var(--text);
+  background: var(--background);
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tool {
+  margin: 0;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+.tool span {
+  font-variant-numeric: tabular-nums;
+}
+
+main {
+  flex: 1;
+  padding: 16px 20px 20px;
+}
+
+.toolbar {
+  margin-bottom: 12px;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+button.link {
+  border: none;
+  background: none;
+  color: var(--accent);
+  padding: 2px 6px;
+}
+
+button.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.workspaces {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.workspaces th {
+  text-align: left;
+  padding: 8px 12px;
+  color: var(--secondary);
+  font-weight: 500;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspaces td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.workspaces tr:last-child td {
+  border-bottom: none;
+}
+
+.workspaces td strong,
+.workspaces td .secondary {
+  display: block;
+}
+
+.secondary {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The state is written out; the color is an addition, never the only sign. */
+.state-running {
+  color: var(--ok);
+}
+
+.state-starting,
+.state-preparing_plugins {
+  color: var(--busy);
+}
+
+.state-degraded,
+.state-not_answering,
+.state-needs_attention {
+  color: var(--warning);
+}
+
+.state-failed {
+  color: var(--error);
+}
+
+.state-stopped {
+  color: var(--secondary);
+}
+
+.actions {
+  text-align: right;
+}
+
+.actions button {
+  margin: 0 0 4px 6px;
+}
+
+.empty {
+  color: var(--secondary);
+  padding: 32px 0;
+  text-align: center;
+}
+
+.notice {
+  margin: 12px 20px 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.notice-error {
+  border-color: var(--error);
+}
+
+.notice .link {
+  margin-left: 12px;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dialog {
+  width: min(560px, calc(100vw - 48px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.field {
+  margin: 12px 0;
+}
+
+.field > label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--secondary);
+}
+
+.field input[type='text'],
+.field input:not([type]) {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.field-row input {
+  flex: 1;
+}
+
+.field-check label {
+  display: block;
+  margin: 6px 0;
+}
+
+.field-check input {
+  margin-right: 8px;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.log {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.log-header h2 {
+  margin: 0;
+}
+
+.log-header .dialog-actions {
+  margin: 0;
+}
+
+.log-text {
+  margin: 0;
+  padding: 12px;
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+  font:
+    12px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}
