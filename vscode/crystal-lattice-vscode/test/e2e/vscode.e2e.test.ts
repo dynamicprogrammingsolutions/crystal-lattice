@@ -5,7 +5,7 @@ import {
   type Page,
 } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -45,6 +45,28 @@ const LAUNCH_TIMEOUT_MS = 240000;
 const UI_TIMEOUT_MS = 60000;
 
 /** Streams text chunks, so a reply is visible while it is being produced. */
+const MARKDOWN_WITH_REFERENCES = [
+  // The server puts its reply after `USER=` on the same line, so the Markdown starts on the next.
+  'A message in Markdown.',
+  '',
+  '## Heading in a message',
+  '',
+  '- one',
+  '- two',
+  '',
+  '| a | b |',
+  '| --- | --- |',
+  '| 1 | 2 |',
+  '',
+  '```ts',
+  'const answer = 42;',
+  '```',
+  '',
+  '$$a + b$$',
+  '',
+  'See `NOTES.md:3`, and [outside](/etc/hosts).',
+].join('\n');
+
 const SERVER_CONFIG = {
   providers: {
     test_provider: {
@@ -80,6 +102,9 @@ afterAll(async () => {
   }
 });
 
+// A profile lives under the system's temporary folder, with this prefix and
+// the label. VS Code keeps a socket in it, and a path past 104 characters
+// cannot: the labels stay short.
 function temporaryDirectory(label: string): string {
   const directory = mkdtempSync(path.join(tmpdir(), `crystal-lattice-vscode-${label}-`));
   temporaryDirectories.push(directory);
@@ -91,11 +116,23 @@ interface Profile {
   directory: string;
 }
 
-function createProfile(label: string): Profile {
+/** The settings file of a profile. */
+function settingsPath(profile: Profile): string {
+  return path.join(profile.directory, 'data', 'User', 'settings.json');
+}
+
+/** Replaces the settings of a profile. VS Code follows a change while it runs. */
+function writeSettings(profile: Profile, settings: Record<string, unknown>): void {
+  writeFileSync(settingsPath(profile), JSON.stringify(settings, null, 2));
+}
+
+function createProfile(label: string, settings: Record<string, unknown> = {}): Profile {
   const directory = temporaryDirectory(label);
-  mkdirSync(path.join(directory, 'data'), { recursive: true });
+  mkdirSync(path.join(directory, 'data', 'User'), { recursive: true });
   mkdirSync(path.join(directory, 'extensions'), { recursive: true });
-  return { directory };
+  const profile = { directory };
+  writeSettings(profile, { 'workbench.startupEditor': 'none', ...settings });
+  return profile;
 }
 
 /** Installs the packaged extension into a profile, with the command-line tool of the downloaded build. */
@@ -133,6 +170,8 @@ interface RunningVSCode {
   page: Page;
   /** Statements the engine printed for this page, including those of the webview. */
   console: string[];
+  /** The absolute path of the folder the window has open. */
+  workspace: string;
   close(): Promise<void>;
 }
 
@@ -141,6 +180,14 @@ async function launchVSCode(profile: Profile): Promise<RunningVSCode> {
     installPackagedExtension(profile);
   }
   const workspace = temporaryDirectory('workspace');
+  // One file, for a message that refers to it.
+  writeFileSync(
+    path.join(workspace, 'NOTES.md'),
+    '# Notes\n\nFirst line.\nSecond line.\nThird line, where a reference places the cursor.\n',
+  );
+  // A file in a folder of its own, for a path in prose.
+  mkdirSync(path.join(workspace, 'docs'), { recursive: true });
+  writeFileSync(path.join(workspace, 'docs', 'guide.md'), '# Guide\n\nSecond line.\nThird line.\n');
   const console_: string[] = [];
   const application = await electron.launch({
     executablePath: vscodeExecutable,
@@ -169,6 +216,7 @@ async function launchVSCode(profile: Profile): Promise<RunningVSCode> {
     application,
     page,
     console: console_,
+    workspace,
     close: () => application.close(),
   };
 }
@@ -176,34 +224,93 @@ async function launchVSCode(profile: Profile): Promise<RunningVSCode> {
 /**
  * Runs a command from the Command Palette, and returns once Enter is pressed.
  *
- * Enter is pressed only once the palette's focused row is the wanted
- * command. Keys typed while the palette is still opening can be dropped, and
- * an incomplete query would run whichever command happens to be focused. So
- * when the focused row is not the command after a short wait, the palette is
- * opened again rather than waited for.
+ * The title is inserted as one input event, as a paste would be: keys
+ * typed one by one while the palette is still opening can be dropped, and an
+ * incomplete query would run whichever command happens to be focused. Enter
+ * is pressed only once the palette's focused row is the wanted command, by
+ * its full title. When the command is not among the rows after a short wait,
+ * the palette is opened again rather than waited for. When it is among them
+ * but not in focus, the focus moves to it.
  *
  * Returns false when the palette did not offer the command.
  */
 async function runCommand(running: RunningVSCode, title: string): Promise<boolean> {
   const PALETTE_ATTEMPTS = 4;
+  const rows = running.page.locator('.quick-input-list .monaco-list-row');
+  const focusedRowIs = (wanted: string) =>
+    running.page
+      .locator('.quick-input-list .monaco-list-row.focused')
+      .first()
+      .evaluate(
+        (row, title) => (row.getAttribute('aria-label') ?? '').replace(/,.*$/, '') === title,
+        wanted,
+      )
+      .catch(() => false);
   for (let attempt = 1; attempt <= PALETTE_ATTEMPTS; attempt++) {
+    // The palette is the workbench's. When one of the extension's pages has
+    // the focus, a key press goes to that page and does not reach it, so the
+    // focus is given to the active editor tab first, when there is one.
+    await running.page
+      .evaluate(() => {
+        const active = document.querySelector<HTMLElement>('.editor-group-container .tab.active');
+        active?.focus();
+      })
+      .catch(() => undefined);
     await running.page.keyboard.press('Escape');
     await running.page.keyboard.press('F1');
     const palette = running.page.locator('.quick-input-widget');
     try {
       await palette.waitFor({ state: 'visible', timeout: 10000 });
-      await running.page.waitForTimeout(300);
-      await running.page.keyboard.type(title);
+      // A moment for the palette to take its focus, so that the text lands in
+      // its field. Whether it did is read back; text that was dropped is
+      // inserted again, after a longer moment.
+      let inserted = false;
+      for (let round = 0; round < 3 && !inserted; round += 1) {
+        await running.page.waitForTimeout(300 + round * 700);
+        // The palette opens with the previous query in its field. Selected text
+        // is replaced, so the field is selected first; the `>` that keeps the
+        // palette in its command mode is part of that text, and comes back
+        // with the title.
+        await running.page.keyboard.press('ControlOrMeta+a');
+        await running.page.keyboard.insertText(`>${title}`);
+        inserted =
+          (await running.page
+            .locator('.quick-input-widget input')
+            .inputValue()
+            .catch(() => '')) === `>${title}`;
+      }
+      if (!inserted) {
+        continue;
+      }
       await running.page.waitForFunction(
         (wanted) =>
-          document
-            .querySelector('.quick-input-list .monaco-list-row.focused')
-            ?.textContent?.trim()
-            .startsWith(wanted) === true,
+          Array.from(document.querySelectorAll('.quick-input-list .monaco-list-row')).some(
+            // The accessible label is the full title; a badge may follow it after a comma.
+            (row) => (row.getAttribute('aria-label') ?? '').replace(/,.*$/, '') === wanted,
+          ),
         title,
         { timeout: 8000 },
       );
     } catch {
+      continue;
+    }
+    // The palette orders by recency as well as by match, and two of the
+    // extension's titles share a prefix, so the wanted command may not be the
+    // row in focus: the focus moves to it.
+    const position = await rows.evaluateAll(
+      (elements, wanted) =>
+        elements.findIndex(
+          (row) => (row.getAttribute('aria-label') ?? '').replace(/,.*$/, '') === wanted,
+        ),
+      title,
+    );
+    if (position < 0) {
+      continue;
+    }
+    for (let move = 0; move < position; move += 1) {
+      await running.page.keyboard.press('ArrowDown');
+    }
+    if (!(await focusedRowIs(title))) {
       continue;
     }
     await running.page.keyboard.press('Enter');
@@ -257,6 +364,9 @@ async function openCrystalLattice(running: RunningVSCode): Promise<void> {
   }
   const entry = running.page.locator('.activitybar .action-item', { hasText: 'Crystal Lattice' });
   await entry.first().click({ timeout: UI_TIMEOUT_MS });
+  // The pointer moves away, so that the entry's tooltip does not stay over the view.
+  const away = await running.page.evaluate(() => [innerWidth / 2, innerHeight * 0.6]);
+  await running.page.mouse.move(away[0], away[1]);
   if (await waitForTheView(running)) {
     return;
   }
@@ -315,18 +425,109 @@ function serverAddress(): { host: string; port: string } {
   return { host: url.hostname, port: url.port };
 }
 
-/** Connects to a server through the connection view, and comes back to the conversation. */
-async function connectTo(running: RunningVSCode, host: string, port: string): Promise<void> {
-  const view = await findWebview(running);
-  await view.getByTestId('narrow-connection').click();
-  await view.getByTestId('connection-host').fill(host);
-  await view.getByTestId('connection-port').fill(port);
-  await view.getByTestId('connection-connect').click();
-  await view
+/** Waits until an element's computed font size is the one expected. */
+async function waitForFontSize(frame: Frame, testId: string, size: string): Promise<void> {
+  await frame.waitForFunction(
+    ({ testId: wanted, size: expected }) =>
+      getComputedStyle(document.querySelector(`[data-testid="${wanted}"]`)!).fontSize === expected,
+    { testId, size },
+    { timeout: UI_TIMEOUT_MS },
+  );
+}
+
+function normalizeFamily(family: string): string {
+  return family.toLowerCase().replace(/['"]/g, '').replace(/\s+/g, '');
+}
+
+/** Shows the page of a frame by its tab, and waits for it. */
+async function showPage(frame: Frame, tab: string, page: string): Promise<void> {
+  await frame.getByTestId(tab).click();
+  await frame.getByTestId(page).waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+}
+
+/**
+ * Connects to a server through the connection page of a frame that holds
+ * the UI, and comes back to the conversation.
+ */
+async function connectIn(frame: Frame, host: string, port: string): Promise<void> {
+  await showPage(frame, 'narrow-connection', 'narrow-connection-page');
+  await frame.getByTestId('narrow-main').waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+  await frame.getByTestId('connection-host').fill(host);
+  await frame.getByTestId('connection-port').fill(port);
+  await frame.getByTestId('connection-connect').click();
+  await frame
     .locator('[data-testid="connection-indicator"][data-state="connected"]')
     .waitFor({ timeout: UI_TIMEOUT_MS });
-  await view.getByTestId('narrow-connection-close').click();
-  await view.getByTestId('narrow-connection-dialog').waitFor({ state: 'detached' });
+  await frame.getByTestId('narrow-conversation').click();
+  await frame.getByTestId('narrow-main').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+  await frame
+    .getByTestId('narrow-connection-page')
+    .waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+}
+
+/** Connects to a server through the view in the side bar. */
+async function connectTo(running: RunningVSCode, host: string, port: string): Promise<void> {
+  await connectIn(await findWebview(running), host, port);
+}
+
+type PageLocation = 'editor' | 'side bar' | 'elsewhere';
+
+/**
+ * Where VS Code shows a frame that holds the UI.
+ *
+ * A webview's frames are not inside the part that shows it: VS Code keeps
+ * them in one layer over the workbench, placed above their container. So
+ * the location is read from the page's own box, and which part of the
+ * workbench it lies over.
+ */
+async function pageLocation(frame: Frame): Promise<PageLocation> {
+  const host = frame.parentFrame();
+  const outer = host ? await host.frameElement() : null;
+  if (!outer) {
+    return 'elsewhere';
+  }
+  return outer.evaluate((node) => {
+    if (!(node instanceof Element)) {
+      return 'elsewhere';
+    }
+    const box = node.getBoundingClientRect();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const liesOver = (selector: string): boolean => {
+      const part = document.querySelector(selector);
+      if (!part) {
+        return false;
+      }
+      const area = part.getBoundingClientRect();
+      return x >= area.x && x <= area.right && y >= area.y && y <= area.bottom;
+    };
+    if (liesOver('.part.editor')) {
+      return 'editor';
+    }
+    if (liesOver('.part.sidebar')) {
+      return 'side bar';
+    }
+    return 'elsewhere';
+  });
+}
+
+/** The frame of the UI in a tab of the editor area. */
+async function findEditorTab(running: RunningVSCode): Promise<Frame> {
+  const deadline = Date.now() + UI_TIMEOUT_MS;
+  const seen: string[] = [];
+  while (Date.now() < deadline) {
+    for (const frame of await pageHasTheView(running)) {
+      const location = await pageLocation(frame);
+      if (location === 'editor') {
+        return frame;
+      }
+      seen.push(location);
+    }
+    await running.page.waitForTimeout(250);
+  }
+  throw new Error(
+    'The UI did not appear in a tab of the editor area. Locations: ' + seen.join(', '),
+  );
 }
 
 /** Lets the page try to reach a server by itself, and reports how the policy answered. */
@@ -367,12 +568,35 @@ async function attemptFromThePage(view: Frame, url: string): Promise<Record<stri
 
 describe('the extension in real VS Code', () => {
   it('completes the core loop in the webview, keeps the saved connection, and keeps the page away from the network', async () => {
-    const profile = createProfile('core');
+    // Font sizes that are not VS Code's defaults, so that following them shows.
+    const profile = createProfile('core', { 'window.fontSize': 16, 'editor.fontSize': 18 });
     const running = await launchVSCode(profile);
     try {
       await openCrystalLattice(running);
       const view = await findWebview(running);
       const pageErrors = await collectPageErrors(view);
+
+      // The page asks for the two font sizes, which the extension host reads,
+      // since the workbench's does not reach the page as a variable. The text
+      // around the content follows the workbench's: the sessions tab is a small
+      // button, whose role is the base less two pixels.
+      await waitForFontSize(view, 'narrow-sessions', '14px');
+      const bases = await view.evaluate(() => {
+        const style = getComputedStyle(document.documentElement);
+        return {
+          ui: style.getPropertyValue('--cl-font-size-ui-base').trim(),
+          content: style.getPropertyValue('--cl-font-size-content-base').trim(),
+        };
+      });
+      expect(bases).toEqual({ ui: '16px', content: '18px' });
+
+      // The settings are followed while the view is open.
+      writeSettings(profile, {
+        'workbench.startupEditor': 'none',
+        'window.fontSize': 15,
+        'editor.fontSize': 18,
+      });
+      await waitForFontSize(view, 'narrow-sessions', '13px');
 
       // The page is the one the extension composes: its script and styles are the extension's own.
       const pageFacts = await view.evaluate(() => {
@@ -454,15 +678,253 @@ describe('the extension in real VS Code', () => {
         { timeout: UI_TIMEOUT_MS },
       );
 
-      // The session list opens from the action bar, and choosing a session closes it.
-      await view.getByTestId('narrow-sessions').click();
+      // Message text takes the editor's font size and the editor's font family.
+      // Measured on the text itself: the bubble's outer element only inherits.
+      const sentText = view.locator('[data-testid="message-0"]').getByText('Hello from VS Code');
+      expect(await sentText.evaluate((element) => getComputedStyle(element).fontSize)).toBe('18px');
+      const messageFamily = await sentText.evaluate(
+        (element) => getComputedStyle(element).fontFamily,
+      );
+      const editorFamily = await view.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--vscode-editor-font-family'),
+      );
+      expect(normalizeFamily(messageFamily)).toBe(normalizeFamily(editorFamily));
+      expect(normalizeFamily(editorFamily)).not.toBe('');
+
+      // The sessions are a page of their own, and choosing a session shows the conversation.
+      await showPage(view, 'narrow-sessions', 'narrow-sessions-page');
+      await view.getByTestId('narrow-main').waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
       await view
         .locator('[data-testid^="session-row-"]')
         .first()
         .waitFor({ timeout: UI_TIMEOUT_MS });
       await view.locator('[data-testid^="session-row-"]').first().click();
-      await view.getByTestId('narrow-sessions-dialog').waitFor({ state: 'detached' });
+      await view.getByTestId('narrow-main').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+      await view
+        .getByTestId('narrow-sessions-page')
+        .waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
       expect(await view.getByTestId('conversation-view').count()).toBe(1);
+
+      // The message range is a popover: it opens next to its control, below
+      // it, inside the page, and nothing covers the conversation.
+      await view.getByTestId('conversation-message-limit').click();
+      const rangePopover = view.getByTestId('message-range-popover');
+      await rangePopover.waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+      // The popover's place is read in the page's own coordinates: a box the
+      // automation reports is in those of the whole workbench, where the side
+      // bar does not start at zero.
+      const readGeometry = () =>
+        view.evaluate(() => {
+          const box = (testId: string) => {
+            const rect = document
+              .querySelector(`[data-testid="${testId}"]`)!
+              .getBoundingClientRect();
+            return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+          };
+          return {
+            viewWidth: document.documentElement.clientWidth,
+            limit: box('conversation-message-limit'),
+            popover: box('message-range-popover'),
+          };
+        });
+      // It is placed after it opens, so it is read again until it is inside the page.
+      let geometry = await readGeometry();
+      for (let round = 0; round < 15; round += 1) {
+        if (
+          geometry.popover.x >= 0 &&
+          geometry.popover.x + geometry.popover.width <= geometry.viewWidth + 0.5
+        ) {
+          break;
+        }
+        await running.page.waitForTimeout(200);
+        geometry = await readGeometry();
+      }
+      const { viewWidth, limit, popover } = geometry;
+      expect(popover.y).toBeGreaterThanOrEqual(limit.y + limit.height);
+      expect(popover.y - (limit.y + limit.height)).toBeLessThan(16);
+      // It reaches under its control, and stays inside the page. Which of its
+      // edges lines up with the control's is not asserted: in a panel this
+      // narrow, the popover is shifted into view either way.
+      expect(popover.x).toBeLessThan(limit.x + limit.width);
+      expect(popover.x + popover.width).toBeGreaterThan(limit.x);
+      expect(popover.x).toBeGreaterThanOrEqual(0);
+      expect(popover.x + popover.width).toBeLessThanOrEqual(viewWidth + 0.5);
+      expect(await view.locator('[data-slot="dialog-overlay"]').count()).toBe(0);
+      await view.getByTestId('conversation-view').waitFor({ state: 'visible' });
+      await view.getByTestId('range-start').press('Escape');
+      await rangePopover.waitFor({ state: 'detached', timeout: UI_TIMEOUT_MS });
+
+      // Markdown, and file references, in the real view. The server's reply
+      // carries the user's text back.
+      // With a link to the test's own server: it can be shown inside VS Code.
+      const linkUrl = `http://${host}:${port}/`;
+      // … and a file in each form a message gives one: a link, a path in prose,
+      // and an absolute path.
+      const inProse = `And [the guide](docs/guide.md), docs/guide.md:2 in prose, and ${running.workspace}/NOTES.md:1.`;
+      await view
+        .getByTestId('composer-input')
+        .fill(`${MARKDOWN_WITH_REFERENCES}\n\n[the server](${linkUrl})\n\n${inProse}`);
+      await view.getByTestId('composer-send').click();
+      await view
+        .locator('[data-testid="message-3"][data-role="assistant"] h2')
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      const own = view.getByTestId('message-2');
+      await own
+        .locator('[data-testid="code-block"][data-language="ts"]')
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      expect(await own.locator('.hljs-keyword').first().textContent()).toBe('const');
+      expect(await own.locator('.katex-display').count()).toBe(1);
+      expect(await own.getByRole('table').count()).toBe(1);
+
+      // A file name in backticks opens the file in VS Code, at its line.
+      await own.locator('[data-testid="file-reference"]', { hasText: 'NOTES.md:3' }).click();
+      await running.page
+        .locator('.editor-group-container .tab.active', { hasText: 'NOTES.md' })
+        .first()
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      expect(
+        await running.page
+          .locator('.editor-group-container .active-line-number')
+          .first()
+          .innerText(),
+      ).toBe('3');
+
+      // A file outside the workspace does not open, and VS Code itself says so,
+      // in one of its own notifications. The page adds no word.
+      await own.locator('[data-testid="file-reference"]', { hasText: 'outside' }).click();
+      const notice = running.page
+        .locator('.notification-list-item', { hasText: 'outside the workspace' })
+        .first();
+      await notice.waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+      expect(await notice.textContent()).toContain('/etc/hosts');
+      expect(await own.getByTestId('file-reference-note').count()).toBe(0);
+
+      // Each form of a file reference is the same element, with the codicon of
+      // VS Code that goes to a file beside it.
+      const references = own.getByTestId('file-reference');
+      expect(await references.allTextContents()).toEqual([
+        'NOTES.md:3',
+        'outside',
+        'the guide',
+        'docs/guide.md:2',
+        `${running.workspace}/NOTES.md:1`,
+      ]);
+      await own
+        .locator('[data-testid="file-reference-actions"] .codicon-go-to-file')
+        .first()
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      expect(await own.getByTestId('file-reference-actions').count()).toBe(5);
+
+      // A path in prose opens the file at its line.
+      await references.filter({ hasText: 'docs/guide.md:2' }).click();
+      await running.page
+        .locator('.editor-group-container .tab.active', { hasText: 'guide.md' })
+        .first()
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      expect(
+        await running.page
+          .locator('.editor-group-container .active-line-number')
+          .first()
+          .innerText(),
+      ).toBe('2');
+
+      // The icon beside a reference shows the path and its place, copies it, and opens it.
+      await own.getByTestId('file-reference-actions').first().click();
+      const referencePopover = view.getByTestId('file-reference-popover');
+      await referencePopover.waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+      expect(await view.getByTestId('file-reference-address').textContent()).toBe('NOTES.md:3');
+      expect(await view.getByTestId('file-reference-detail').textContent()).toBe(
+        'Line 3, found by its name in the workspace',
+      );
+      await view.getByTestId('file-reference-copy').click();
+      await view
+        .getByTestId('file-reference-copy')
+        .filter({ hasText: 'Copied' })
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      await view.getByTestId('file-reference-copy').press('Escape');
+      await referencePopover.waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+
+      // A right click on a reference opens it or copies its path.
+      await references.filter({ hasText: 'docs/guide.md:2' }).click({ button: 'right' });
+      const referenceMenu = view.getByTestId('file-reference-menu');
+      await referenceMenu.waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+      expect(await referenceMenu.getByRole('menuitem').allTextContents()).toEqual([
+        'Open',
+        'Copy path',
+      ]);
+      await referenceMenu.getByTestId('file-reference-menu-copy').click();
+      await referenceMenu.waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+
+      // The code of a block is copied through the host: the button says so, and
+      // would say otherwise had the host refused.
+      await own.getByTestId('code-copy').click();
+      await own
+        .getByTestId('code-copy')
+        .filter({ hasText: 'Copied' })
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+
+      // Lists have their markers in the real page.
+      expect(
+        await own
+          .locator('ul.contains-task-list, ul')
+          .last()
+          .evaluate((list) => getComputedStyle(list).listStyleType),
+      ).toBe('disc');
+
+      // A web link has the codicon of VS Code beside it. It shows where the
+      // link leads, a way to copy it, and the ways to open it.
+      const link = own.getByTestId('link').filter({ hasText: 'the server' });
+      expect(await link.getAttribute('title')).toBe(linkUrl);
+      await own.locator('[data-testid="link-actions"] .codicon-link-external').waitFor({
+        timeout: UI_TIMEOUT_MS,
+      });
+      await own.getByTestId('link-actions').click();
+      const linkPopover = view.getByTestId('link-popover');
+      await linkPopover.waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+      expect(await view.getByTestId('link-address').textContent()).toBe(linkUrl);
+      expect(
+        await view
+          .getByTestId('link-address')
+          .evaluate((address) => getComputedStyle(address).userSelect),
+      ).toBe('all');
+      await view.getByTestId('link-copy').click();
+      await view
+        .getByTestId('link-copy')
+        .filter({ hasText: 'Copied' })
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      expect(await view.getByTestId('link-open').textContent()).toBe('Open');
+
+      // Open in VS Code: its own browser, beside the conversation.
+      await view.getByTestId('link-open-in-vs-code').click();
+      await linkPopover.waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+      // Its tab is named after the page it shows.
+      const browserTab = running.page
+        .locator('.editor-group-container .tab')
+        .filter({ hasText: /Simple Browser|127\.0\.0\.1/ })
+        .first();
+      await browserTab.waitFor({ timeout: UI_TIMEOUT_MS });
+
+      // A right click on the link gives the page's menu, not the copy and paste
+      // of the workbench.
+      await link.click({ button: 'right' });
+      const linkMenu = view.getByTestId('link-menu');
+      await linkMenu.waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+      expect(await linkMenu.getByRole('menuitem').allTextContents()).toEqual([
+        'Open',
+        'Open in VS Code',
+        'Copy link',
+      ]);
+      await linkMenu.getByTestId('link-menu-copy').click();
+      await linkMenu.waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+
+      // A page keeps its place while another is shown: a draft survives a visit
+      // to the sessions.
+      await view.getByTestId('composer-input').fill('A draft that stays');
+      await showPage(view, 'narrow-sessions', 'narrow-sessions-page');
+      await view.getByTestId('narrow-main').waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+      await showPage(view, 'narrow-conversation', 'narrow-main');
+      expect(await view.getByTestId('composer-input').inputValue()).toBe('A draft that stays');
+      await view.getByTestId('composer-input').fill('');
 
       // Errors of the page itself are collected by the page.
       expect(await pageErrors()).toEqual([]);
@@ -475,7 +937,7 @@ describe('the extension in real VS Code', () => {
     try {
       await openCrystalLattice(relaunched);
       const view = await findWebview(relaunched);
-      await view.getByTestId('narrow-connection').click();
+      await showPage(view, 'narrow-connection', 'narrow-connection-page');
       await view
         .locator('[data-testid^="connection-saved-"]')
         .first()
@@ -484,9 +946,11 @@ describe('the extension in real VS Code', () => {
       await view
         .locator('[data-testid="connection-indicator"][data-state="connected"]')
         .waitFor({ timeout: UI_TIMEOUT_MS });
-      await view.getByTestId('narrow-connection-close').click();
-      await view.getByTestId('narrow-connection-dialog').waitFor({ state: 'detached' });
-      await view.getByTestId('narrow-sessions').click();
+      await showPage(view, 'narrow-conversation', 'narrow-main');
+      await view
+        .getByTestId('narrow-connection-page')
+        .waitFor({ state: 'hidden', timeout: UI_TIMEOUT_MS });
+      await showPage(view, 'narrow-sessions', 'narrow-sessions-page');
       await view
         .locator('[data-testid^="session-row-"]')
         .first()
@@ -514,7 +978,7 @@ describe('the extension in real VS Code', () => {
         await connectTo(running, lanAddress!, port);
         const view = await findWebview(running);
         expect(asked).toBeGreaterThan(0);
-        await view.getByTestId('narrow-sessions').click();
+        await showPage(view, 'narrow-sessions', 'narrow-sessions-page');
         await view.getByTestId('sessions-empty').waitFor({ timeout: UI_TIMEOUT_MS });
       } finally {
         await running.close();
@@ -522,4 +986,83 @@ describe('the extension in real VS Code', () => {
       }
     },
   );
+
+  it('opens the UI in a tab of the editor area, once, and completes the core loop there', async () => {
+    const running = await launchVSCode(createProfile('tab'));
+    try {
+      await openCrystalLattice(running);
+      // As a person does: the button in the title bar of the view. In this VS Code
+      // the view's own header is hidden and its title and buttons are merged
+      // into the bar at the top of the side bar; the pointer moves there first,
+      // as it would for a person.
+      const button = running.page
+        .locator('a[aria-label="Crystal Lattice: Open in Editor Tab"]')
+        .first();
+      const buttonBox = await button.boundingBox();
+      expect(buttonBox).not.toBeNull();
+      expect(buttonBox!.width).toBeGreaterThan(0);
+      await running.page.mouse.move(buttonBox!.x - 60, buttonBox!.y + buttonBox!.height / 2);
+      await running.page.mouse.click(
+        buttonBox!.x + buttonBox!.width / 2,
+        buttonBox!.y + buttonBox!.height / 2,
+      );
+      // The pointer moves away, as a person's would. Left on the button, it
+      // keeps the button's tooltip up, over the top of the tab.
+      const away = await running.page.evaluate(() => [innerWidth / 2, innerHeight * 0.6]);
+      await running.page.mouse.move(away[0], away[1]);
+      await running.page.waitForTimeout(800);
+      let tab = await findEditorTab(running);
+
+      // It is a tab of the editor area, with the extension's title.
+      await running.page
+        .locator('.editor-group-container .tab', { hasText: 'Crystal Lattice' })
+        .first()
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      const locations: PageLocation[] = [];
+      for (const frame of await pageHasTheView(running)) {
+        locations.push(await pageLocation(frame));
+      }
+      expect(locations.sort()).toEqual(['editor', 'side bar']);
+
+      // There is one tab. Another editor goes in front of it; the command, the
+      // other way to open the UI, shows the tab that exists instead of opening
+      // another. With the view in the side bar, that makes two pages that hold
+      // the UI.
+      expect(await runCommand(running, 'File: New Untitled Text File')).toBe(true);
+      await running.page
+        .locator('.editor-group-container .tab.active', { hasText: 'Untitled' })
+        .first()
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      expect(await runCommand(running, 'Crystal Lattice: Open in Editor Tab')).toBe(true);
+      await running.page
+        .locator('.editor-group-container .tab.active', { hasText: 'Crystal Lattice' })
+        .first()
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      expect((await pageHasTheView(running)).length).toBe(2);
+      tab = await findEditorTab(running);
+
+      // The tab's page is on its own: it starts without a connection, and
+      // connects for itself. The view in the side bar stays as it was.
+      const { host, port } = serverAddress();
+      await connectIn(tab, host, port);
+      await tab.getByTestId('new-session-action').click();
+      await tab.getByTestId('conversation-view').waitFor({ timeout: UI_TIMEOUT_MS });
+      await tab.getByTestId('composer-input').fill('Hello from the editor tab');
+      await tab.getByTestId('composer-send').click();
+      await tab
+        .locator('[data-testid="message-0"]')
+        .getByText('Hello from the editor tab')
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      await tab
+        .locator('[data-testid="message-1"][data-role="assistant"]')
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+
+      const pages = await pageHasTheView(running);
+      const sideView = pages.find((frame) => frame !== tab);
+      expect(sideView).toBeDefined();
+      expect(await sideView!.getByTestId('conversation-view').count()).toBe(0);
+    } finally {
+      await running.close();
+    }
+  });
 });

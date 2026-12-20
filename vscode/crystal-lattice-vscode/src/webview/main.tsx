@@ -4,7 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { CrystalLatticeApp, NarrowLayout } from '@crystal-lattice/frontend-web-ui';
 
 import { createVsCodePlatformAdapters } from './adapters';
+import { createWebviewHostBridge } from './bridge';
+import { createHostActions } from './hostActions';
+import { followHostSettings, requestHostSettings } from './hostSettings';
+import { createVsCodeMarkdown } from './markdown';
 
+import '@vscode/codicons/dist/codicon.css';
 import './styles.css';
 
 const rootElement = document.getElementById('root');
@@ -19,10 +24,24 @@ const themeColor = getComputedStyle(document.documentElement).getPropertyValue(
 );
 document.documentElement.classList.toggle('crystal-lattice-vscode-theme', themeColor.trim() !== '');
 
-// The shared UI, with the adapters of this extension and the layout made for
-// a narrow view. The shared default server address applies.
+// The text follows the font sizes of VS Code. The extension host sends them,
+// because the workbench's font size does not reach the page as a variable.
+const bridge = createWebviewHostBridge();
+void requestHostSettings(bridge, document.documentElement);
+followHostSettings(bridge, document.documentElement);
+
+// The shared UI, with what it needs from VS Code, and the components this
+// shell replaces: the layout made for a narrow view, and the Markdown of a
+// message composed with what VS Code can do with a link. The shared default
+// server address applies.
 createRoot(rootElement).render(
   <StrictMode>
-    <CrystalLatticeApp adapters={createVsCodePlatformAdapters()} layout={NarrowLayout} />
+    <CrystalLatticeApp
+      adapters={createVsCodePlatformAdapters({ bridge })}
+      components={{
+        Layout: NarrowLayout,
+        Markdown: createVsCodeMarkdown(createHostActions(bridge)),
+      }}
+    />
   </StrictMode>,
 );

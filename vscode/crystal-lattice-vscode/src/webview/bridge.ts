@@ -3,8 +3,30 @@ import type {
   MessageTransportReplyMessage,
 } from '@crystal-lattice/frontend-sdk';
 
+import { SETTINGS_NOTICE_KIND, type HostSettingsNotice } from '../hostSettings';
+
 /** What the page asks of the extension host that is not a request to a server. */
-export type HostCallKind = 'storage.get' | 'storage.set' | 'storage.delete' | 'openExternal';
+export type HostCallKind =
+  | 'storage.get'
+  | 'storage.set'
+  | 'storage.delete'
+  | 'openExternal'
+  | 'settings.get'
+  | 'reference.open'
+  | 'clipboard.write'
+  | 'openInEditor';
+
+/** A message the extension host sends without being asked, which needs no answer. */
+export type HostNotice = HostSettingsNotice;
+
+function isHostNotice(message: unknown): message is HostNotice {
+  return (
+    typeof message === 'object' &&
+    message !== null &&
+    (message as { kind?: unknown }).kind === SETTINGS_NOTICE_KIND &&
+    typeof (message as { id?: unknown }).id !== 'string'
+  );
+}
 
 /** How long a page waits for the extension host to answer a call. */
 export const HOST_CALL_TIMEOUT_MS = 10_000;
@@ -24,6 +46,8 @@ export interface HostBridge {
     kind: HostCallKind,
     payload: Record<string, unknown>,
   ): Promise<T>;
+  /** Subscribes to the notices the extension host sends. Returns a function that stops it. */
+  onNotice(handler: (notice: HostNotice) => void): () => void;
 }
 
 interface HostCallReply {
@@ -55,14 +79,24 @@ function isHostCallReply(message: unknown): message is HostCallReply {
  *
  * Two kinds of message share the channel. Host calls carry their kind and are
  * answered with the same kind and id. The messages of the shared transport
- * carry neither, so each reply reaches its own waiter.
+ * carry neither, so each reply reaches its own waiter. A notice from the host
+ * carries its kind and no id; it is told to the page and reaches no waiter.
  */
 export function createHostBridge(options: HostBridgeOptions): HostBridge {
   const transportHandlers = new Set<(reply: MessageTransportReplyMessage) => void>();
+  const noticeListeners = new Set<(notice: HostNotice) => void>();
   const pendingCalls = new Map<string, PendingCall>();
   let nextCallId = 0;
 
   options.subscribe((message) => {
+    // A notice carries its kind and no id. It is told to the page before a
+    // reply is looked for, and never reaches the transport.
+    if (isHostNotice(message)) {
+      for (const listener of noticeListeners) {
+        listener(message);
+      }
+      return;
+    }
     if (isHostCallReply(message)) {
       const pending = pendingCalls.get(message.id as string);
       if (!pending) {
@@ -108,6 +142,12 @@ export function createHostBridge(options: HostBridgeOptions): HostBridge {
         };
       },
     }),
+    onNotice: (handler) => {
+      noticeListeners.add(handler);
+      return () => {
+        noticeListeners.delete(handler);
+      };
+    },
     callHost: <T>(kind: HostCallKind, payload: Record<string, unknown>) =>
       new Promise<T>((resolve, reject) => {
         const id = `call-${++nextCallId}`;

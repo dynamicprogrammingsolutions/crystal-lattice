@@ -14,13 +14,15 @@ export interface VsCodePlatformAdaptersOptions {
 }
 
 /**
- * The VS Code platform for the shared UI.
+ * What the shared UI needs from VS Code to function.
  *
  * The page reaches nothing by itself. Every request to a server travels over
  * the bridge to the extension host, which performs it. Saved connections
  * live in the extension's durable state, because a webview's own storage
- * does not outlive it, and web links open in the system browser through VS
- * Code.
+ * does not outlive it.
+ *
+ * What VS Code adds to the UI is not here: it is composed where the app is
+ * mounted (`main.tsx`), with the components the shell passes.
  */
 export function createVsCodePlatformAdapters(
   options: VsCodePlatformAdaptersOptions = {},
@@ -43,12 +45,6 @@ export function createVsCodePlatformAdapters(
 
   return {
     storage,
-    openExternalUrl: async (url: string) => {
-      const reply = await bridge.callHost<{ opened: boolean }>('openExternal', { url });
-      if (reply.opened !== true) {
-        throw new Error(`VS Code did not open ${url}.`);
-      }
-    },
     createDirectBackend: (baseUrl: string): AgentBackend =>
       new RestAgentBackend({ transport: new MessageTransport({ baseUrl, channel }) }),
   };

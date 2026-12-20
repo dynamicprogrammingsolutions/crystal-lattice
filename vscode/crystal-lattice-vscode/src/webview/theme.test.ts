@@ -13,18 +13,41 @@ const mapping = readFileSync(fileURLToPath(new URL('./theme.css', import.meta.ur
 
 /** Every color role the shared theme declares. Typography steps are not colors. */
 const colorRoles = Array.from(
-  tokens.slice(0, tokens.indexOf('--cl-font-size-tiny')).matchAll(/--cl-[a-z-]+(?=:)/g),
+  tokens.slice(0, tokens.indexOf('--cl-box-padding')).matchAll(/--cl-[a-z-]+(?=:)/g),
   (match) => match[0].replace(/^--cl-/, ''),
 );
 // The box padding is declared with the colors but is a length, not a color.
 const NON_COLOR_ROLES = ['box-padding'];
+// The bases of the text sizes and the font families are set in the same rule;
+// they are lengths and families, not colors.
+const TYPOGRAPHY_SETTINGS = /^font-size-(ui|content)-base$|^font-family-(ui|code)$/;
 const mappedRoles = new Set(
-  Array.from(mapping.matchAll(/^\s+--cl-([a-z-]+):/gm)).map((match) => match[1]),
+  Array.from(mapping.matchAll(/^\s+--cl-([a-z-]+):/gm))
+    .map((match) => match[1])
+    .filter((role) => !TYPOGRAPHY_SETTINGS.test(role)),
 );
 
 describe('the VS Code theme mapping', () => {
   it('is applied only when the page carries the marker class', () => {
     expect(mapping).toMatch(/:root\.crystal-lattice-vscode-theme \{/);
+  });
+
+  it('sets the two bases of the text sizes and the two font families from the settings of VS Code', () => {
+    expect(mapping).toMatch(/--cl-font-size-ui-base: var\(--vscode-font-size\);/);
+    expect(mapping).toMatch(/--cl-font-size-content-base: var\(--vscode-editor-font-size\);/);
+    expect(mapping).toMatch(/--cl-font-family-ui: var\(--vscode-font-family\);/);
+    expect(mapping).toMatch(/--cl-font-family-code: var\(--vscode-editor-font-family\);/);
+    // Every one of them is inside the rule that applies under the marker class.
+    const rule = mapping.slice(mapping.indexOf(':root.crystal-lattice-vscode-theme {'));
+    for (const name of [
+      '--cl-font-size-ui-base',
+      '--cl-font-size-content-base',
+      '--cl-font-family-ui',
+      '--cl-font-family-code',
+    ]) {
+      expect(rule.indexOf(name), name).toBeGreaterThan(0);
+      expect(rule.indexOf(name), name).toBeLessThan(rule.indexOf('\n}'));
+    }
   });
 
   it('maps exactly the roles that have a VS Code counterpart', () => {

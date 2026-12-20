@@ -1,15 +1,35 @@
 import { MessageRequestHandler, parseHttpUrl } from '@crystal-lattice/frontend-sdk';
 import type { KeyValueStore } from '@crystal-lattice/frontend-sdk';
 
+import type { FileReference, FileReferenceOutcome } from './fileReference';
+import type { HostSettingsNotice } from './hostSettings';
+
 /**
  * The operations the page asks of the extension host that are not requests
  * to a server. A host call carries its `kind` and a string id; a transport
  * message carries neither, and its ids are numbers.
  */
-const HOST_CALL_KINDS = new Set(['storage.get', 'storage.set', 'storage.delete', 'openExternal']);
+const HOST_CALL_KINDS = new Set([
+  'storage.get',
+  'storage.set',
+  'storage.delete',
+  'openExternal',
+  'settings.get',
+  'reference.open',
+  'clipboard.write',
+  'openInEditor',
+]);
 
 export interface HostCall {
-  kind: 'storage.get' | 'storage.set' | 'storage.delete' | 'openExternal';
+  kind:
+    | 'storage.get'
+    | 'storage.set'
+    | 'storage.delete'
+    | 'openExternal'
+    | 'settings.get'
+    | 'reference.open'
+    | 'clipboard.write'
+    | 'openInEditor';
   id: string;
   [field: string]: unknown;
 }
@@ -21,6 +41,17 @@ export interface HostBridgeDependencies {
   store: KeyValueStore;
   /** Opens a web link outside VS Code. */
   openExternal: (url: string) => void | Thenable<void>;
+  /**
+   * The settings of the host that the page follows. The page asks for them
+   * when it starts: a message sent before that is not heard.
+   */
+  readSettings?: () => HostSettingsNotice;
+  /** Opens a file reference where the host has an editor. Without it, nothing opens. */
+  openReference?: (reference: FileReference) => Promise<FileReferenceOutcome>;
+  /** Puts text on the clipboard of the host, for a page that may not use its own. */
+  copyText?: (text: string) => Promise<void>;
+  /** Shows a web page inside VS Code. Without it, nothing opens. */
+  openInEditor?: (url: string) => Promise<void>;
 }
 
 function isHostCall(message: unknown): message is HostCall {
@@ -51,6 +82,12 @@ function isShapedLikeHostCall(message: unknown): message is { kind: unknown; id:
   );
 }
 
+const defaultSettings = (): HostSettingsNotice => ({
+  kind: 'settings',
+  uiFontSize: 13,
+  editorFontSize: 14,
+});
+
 async function handleHostCall(
   call: HostCall,
   dependencies: HostBridgeDependencies,
@@ -63,6 +100,43 @@ async function handleHostCall(
     }
     await dependencies.openExternal(target);
     return { opened: true };
+  }
+  if (call.kind === 'settings.get') {
+    const notice = (dependencies.readSettings ?? defaultSettings)();
+    // The result is the notice's two sizes. The reply carries its own `kind`.
+    return { uiFontSize: notice.uiFontSize, editorFontSize: notice.editorFontSize };
+  }
+  if (call.kind === 'reference.open') {
+    if (!dependencies.openReference || typeof call.path !== 'string') {
+      return { outcome: 'not-opened' };
+    }
+    const position = (value: unknown): number | undefined =>
+      typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
+    // A message decides what is asked for; the host decides what opens.
+    const reference: FileReference = {
+      path: call.path,
+      byNameOnly: call.byNameOnly === true,
+      ...(position(call.line) === undefined ? {} : { line: position(call.line) }),
+      ...(position(call.column) === undefined ? {} : { column: position(call.column) }),
+    };
+    return { outcome: await dependencies.openReference(reference) };
+  }
+  if (call.kind === 'openInEditor') {
+    if (typeof call.url !== 'string' || !isHttpUrl(call.url) || !dependencies.openInEditor) {
+      // Only a web page is shown inside the workbench.
+      throw new Error(
+        'A page is shown inside VS Code only for a web address, and where VS Code can show one.',
+      );
+    }
+    await dependencies.openInEditor(call.url);
+    return {};
+  }
+  if (call.kind === 'clipboard.write') {
+    if (typeof call.text !== 'string' || !dependencies.copyText) {
+      throw new Error('A clipboard call carries its text, and the host has a clipboard.');
+    }
+    await dependencies.copyText(call.text);
+    return {};
   }
   if (call.kind === 'storage.get') {
     if (typeof call.key !== 'string') {
@@ -117,4 +191,12 @@ export async function handleWebviewMessage(
     }
   }
   return dependencies.requests.handle(message);
+}
+
+function isHttpUrl(url: string): boolean {
+  try {
+    return ['http:', 'https:'].includes(new URL(url).protocol);
+  } catch {
+    return false;
+  }
 }

@@ -65,20 +65,4 @@ describe('VS Code platform adapters', () => {
     host.answer({ kind: 'storage.delete', id: removed!.id, ok: true });
     await removing;
   });
-
-  it('opens a web link through VS Code, and reports when it refuses the link', async () => {
-    const host = createHostSide();
-    const adapters = createVsCodePlatformAdapters({ bridge: host.bridge });
-
-    const opening = adapters.openExternalUrl('https://example.com/docs');
-    const asked = host.posted.find((candidate) => candidate.kind === 'openExternal');
-    expect(asked).toMatchObject({ url: 'https://example.com/docs' });
-    host.answer({ kind: 'openExternal', id: asked!.id, ok: true, opened: true });
-    await opening;
-
-    const refused = adapters.openExternalUrl('file:///Applications');
-    const request = host.posted.filter((candidate) => candidate.kind === 'openExternal').at(-1);
-    host.answer({ kind: 'openExternal', id: request!.id, ok: true, opened: false });
-    await expect(refused).rejects.toThrow('VS Code did not open file:///Applications.');
-  });
 });

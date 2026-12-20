@@ -52,6 +52,33 @@ describe('the page side of the bridge', () => {
     expect(replies).toHaveLength(1);
   });
 
+  it('tells a notice from the host to the page, and keeps it from every waiter', async () => {
+    const channel = createChannel();
+    const bridge = createHostBridge(channel.options);
+    const transport = vi.fn();
+    const notices = vi.fn();
+    bridge.createTransportChannel().onReply(transport);
+    const stop = bridge.onNotice(notices);
+    const notice = { kind: 'settings', uiFontSize: 16, editorFontSize: 18 };
+
+    channel.answer(notice);
+
+    expect(notices).toHaveBeenCalledTimes(1);
+    expect(notices).toHaveBeenCalledWith(notice);
+    expect(transport).not.toHaveBeenCalled();
+    expect(channel.posted).toEqual([]);
+
+    // The answer to a host call carries its kind too, but it is no notice.
+    const call = bridge.callHost('storage.get', { key: 'k' });
+    channel.answer({ kind: 'storage.get', id: 'call-1', ok: true, value: null });
+    await expect(call).resolves.toEqual({ value: null });
+    expect(notices).toHaveBeenCalledTimes(1);
+
+    stop();
+    channel.answer(notice);
+    expect(notices).toHaveBeenCalledTimes(1);
+  });
+
   it('makes a host call and resolves with its result', async () => {
     const channel = createChannel();
     const bridge = createHostBridge(channel.options);

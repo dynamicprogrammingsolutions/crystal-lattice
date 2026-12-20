@@ -15,6 +15,17 @@
  * React Native applications.
  */
 :root.crystal-lattice-vscode-theme {
+  /* The bases of the text sizes. The extension host sends both settings, since
+     the workbench's font size does not reach the page as a variable; these are
+     what applies until it does, and the fallback. */
+  --cl-font-size-ui-base: var(--vscode-font-size);
+  --cl-font-size-content-base: var(--vscode-editor-font-size);
+
+  /* The font families: the workbench's for the text around the content, and
+     the editor's for message and code text. */
+  --cl-font-family-ui: var(--vscode-font-family);
+  --cl-font-family-code: var(--vscode-editor-font-family);
+
   --cl-background: var(--vscode-editor-background);
   --cl-background-alt: var(--vscode-editor-background);
   --cl-surface: var(--vscode-editorWidget-background);

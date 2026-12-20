@@ -156,3 +156,115 @@ describe('the bridge behind the webview', () => {
     expect(await pending).toMatchObject({ id: 4, ok: false });
   });
 });
+
+it('answers a request for the settings with the two font sizes, and falls back to the defaults', async () => {
+  const custom = createDependencies();
+  custom.dependencies.readSettings = () => ({
+    kind: 'settings',
+    uiFontSize: 16,
+    editorFontSize: 18,
+  });
+  expect(
+    await handleWebviewMessage({ kind: 'settings.get', id: 's1' }, custom.dependencies),
+  ).toEqual({ kind: 'settings.get', id: 's1', ok: true, uiFontSize: 16, editorFontSize: 18 });
+
+  expect(
+    await handleWebviewMessage(
+      { kind: 'settings.get', id: 's2' },
+      createDependencies().dependencies,
+    ),
+  ).toEqual({ kind: 'settings.get', id: 's2', ok: true, uiFontSize: 13, editorFontSize: 14 });
+});
+
+it('opens a file reference as the page asks, with what the host allows, or says that nothing can', async () => {
+  const withOpener = createDependencies();
+  const opened: unknown[] = [];
+  withOpener.dependencies.openReference = async (reference) => {
+    opened.push(reference);
+    return 'opened';
+  };
+  expect(
+    await handleWebviewMessage(
+      { kind: 'reference.open', id: 'r1', path: 'README.md', line: 3, column: 0, byNameOnly: true },
+      withOpener.dependencies,
+    ),
+  ).toEqual({ kind: 'reference.open', id: 'r1', ok: true, outcome: 'opened' });
+  // A position that is not a whole positive number is dropped, not passed on.
+  expect(opened).toEqual([{ path: 'README.md', byNameOnly: true, line: 3 }]);
+
+  expect(
+    await handleWebviewMessage(
+      { kind: 'reference.open', id: 'r2', path: 'a.ts' },
+      createDependencies().dependencies,
+    ),
+  ).toEqual({ kind: 'reference.open', id: 'r2', ok: true, outcome: 'not-opened' });
+});
+
+it('puts text on the clipboard of the host, and refuses without one', async () => {
+  const copied: string[] = [];
+  const custom = createDependencies();
+  custom.dependencies.copyText = async (text) => {
+    copied.push(text);
+  };
+  expect(
+    await handleWebviewMessage(
+      { kind: 'clipboard.write', id: 'c1', text: 'x' },
+      custom.dependencies,
+    ),
+  ).toEqual({
+    kind: 'clipboard.write',
+    id: 'c1',
+    ok: true,
+  });
+  expect(copied).toEqual(['x']);
+
+  expect(
+    await handleWebviewMessage(
+      { kind: 'clipboard.write', id: 'c2', text: 'x' },
+      createDependencies().dependencies,
+    ),
+  ).toEqual({
+    kind: 'clipboard.write',
+    id: 'c2',
+    ok: false,
+    error: 'A clipboard call carries its text, and the host has a clipboard.',
+  });
+});
+
+it('shows a web page inside VS Code only for a web address, and only where VS Code can', async () => {
+  const shown: string[] = [];
+  const custom = createDependencies();
+  custom.dependencies.openInEditor = async (url) => {
+    shown.push(url);
+  };
+  expect(
+    await handleWebviewMessage(
+      { kind: 'openInEditor', id: 'p1', url: 'https://example.com' },
+      custom.dependencies,
+    ),
+  ).toEqual({
+    kind: 'openInEditor',
+    id: 'p1',
+    ok: true,
+  });
+  expect(shown).toEqual(['https://example.com']);
+
+  // Not a web address, or no browser inside: the call fails, and nothing is shown.
+  expect(
+    await handleWebviewMessage(
+      { kind: 'openInEditor', id: 'p2', url: 'file:///etc/hosts' },
+      custom.dependencies,
+    ),
+  ).toMatchObject({
+    ok: false,
+  });
+  expect(
+    await handleWebviewMessage(
+      { kind: 'openInEditor', id: 'p3', url: 'https://example.com' },
+      createDependencies().dependencies,
+    ),
+  ).toMatchObject({
+    ok: false,
+  });
+  expect(shown).toEqual(['https://example.com']);
+});

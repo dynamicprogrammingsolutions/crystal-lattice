@@ -18,6 +18,11 @@
       {
         "command": "crystalLattice.open",
         "title": "Crystal Lattice: Open"
+      },
+      {
+        "command": "crystalLattice.openInEditor",
+        "title": "Crystal Lattice: Open in Editor Tab",
+        "icon": "$(split-horizontal)"
       }
     ],
     "viewsContainers": {
@@ -35,6 +40,15 @@
           "id": "crystalLattice.chat",
           "name": "Crystal Lattice",
           "type": "webview"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "crystalLattice.openInEditor",
+          "when": "view == crystalLattice.chat",
+          "group": "navigation@0"
         }
       ]
     }
@@ -57,6 +71,7 @@
     "@crystal-lattice/frontend-web-ui": "0.0.0",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^24.9.0",
     "@types/react": "^19.2.10",
     "@types/react-dom": "^19.2.3",
@@ -68,6 +83,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
+    "jsdom": "^29.1.1",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.2",
     "react": "19.2.3",
@@ -77,5 +93,8 @@
     "typescript-eslint": "^8.75.0",
     "vite": "^8.4.2",
     "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "@vscode/codicons": "^0.0.46-24"
   }
 }
