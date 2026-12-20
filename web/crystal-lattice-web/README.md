@@ -26,6 +26,11 @@ prefixes to the server. Set `CRYSTAL_LATTICE_DEV_API` to use another server:
 CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:9000 npm run web:dev
 ```
 
+In VS Code, the tasks `Server: Start on port` and `Web: Start against the
+server` do this for a port you are asked for: the first starts a server with
+the interpreter selected in the editor, in the workspace folder; the second
+starts this shell against it.
+
 ## Build and preview
 
 ```bash

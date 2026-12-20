@@ -13,6 +13,49 @@
       "group": "build"
     },
     {
+      "label": "Server: Start on port",
+      "type": "shell",
+      "command": "\"${command:python.interpreterPath}\" -m agent_terminal_app --server --port ${input:crystalLatticeServerPort} --console --enable-bonjour --enable-bridge",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Web: Start against the server",
+      "type": "npm",
+      "script": "web:dev",
+      "options": {
+        "env": {
+          "CRYSTAL_LATTICE_DEV_API": "http://127.0.0.1:${input:crystalLatticeServerPort}"
+        }
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": {
+          "regexp": "^$",
+          "file": 1,
+          "location": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": ".*(ready in|Local:).*"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
       "label": "Mobile: Start Metro",
       "type": "npm",
       "script": "mobile:start",
@@ -343,9 +386,7 @@
       "script": "build",
       "path": "vscode/crystal-lattice-vscode",
       "group": "build",
-      "problemMatcher": [
-        "$tsc"
-      ],
+      "problemMatcher": ["$tsc"],
       "presentation": {
         "reveal": "silent",
         "panel": "shared"
@@ -391,10 +432,7 @@
     {
       "label": "VS Code: Build and serve the page",
       "dependsOrder": "parallel",
-      "dependsOn": [
-        "VS Code: Build",
-        "VS Code: Page server"
-      ],
+      "dependsOn": ["VS Code: Build", "VS Code: Page server"],
       "problemMatcher": []
     },
     {
@@ -418,9 +456,7 @@
           "CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER": "http://127.0.0.1:5174"
         }
       },
-      "dependsOn": [
-        "VS Code: Page server"
-      ],
+      "dependsOn": ["VS Code: Page server"],
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -437,9 +473,7 @@
           "CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER": "http://127.0.0.1:5174"
         }
       },
-      "dependsOn": [
-        "VS Code: Page server"
-      ],
+      "dependsOn": ["VS Code: Page server"],
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -462,6 +496,12 @@
       "id": "testflightChangelog",
       "type": "promptString",
       "description": "Optional TestFlight What to Test text"
+    },
+    {
+      "id": "crystalLatticeServerPort",
+      "type": "promptString",
+      "description": "Port of the Crystal Lattice server",
+      "default": "8080"
     }
   ]
 }
