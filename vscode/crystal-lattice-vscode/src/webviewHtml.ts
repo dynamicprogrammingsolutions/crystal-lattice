@@ -42,7 +42,17 @@ export interface WebviewPageOptions {
   cspSource: string;
   /** The nonce of the page's script. */
   nonce: string;
+  /**
+   * Where a development server serves the page, as `http://127.0.0.1:5174`,
+   * in place of the built files. Then the page takes its script from there
+   * and keeps one connection open, for the server's updates. Development
+   * only: the packaged page never sets it.
+   */
+  devServer?: string;
 }
+
+/** A development server of the page: loopback only, so that the policy can name it. */
+const DEV_SERVER = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
 
 /**
  * Composes the page of the webview.
@@ -50,30 +60,73 @@ export interface WebviewPageOptions {
  * The policy admits the extension's own files for styles, images, and fonts;
  * inline style attributes, which React writes; one script, by its nonce; and
  * no network connection. The page talks to the extension host by messages.
+ *
+ * While a development server serves the page, it admits that server, and
+ * only it: for what the server sends, and for the one connection that
+ * carries its updates. Vite does not write the page in development, so its
+ * client and the preamble of React's refresh are written here.
  */
 export function renderWebviewPage(options: WebviewPageOptions): string {
-  const policy = [
-    "default-src 'none'",
-    `style-src ${options.cspSource} 'unsafe-inline'`,
-    `img-src ${options.cspSource} data:`,
-    `font-src ${options.cspSource}`,
-    `script-src 'nonce-${options.nonce}'`,
-  ].join('; ');
-  const stylesheet =
-    options.styleUri === null ? '' : `<link rel="stylesheet" href="${options.styleUri}">`;
+  if (options.devServer === undefined) {
+    const stylesheet =
+      options.styleUri === null ? '' : `<link rel="stylesheet" href="${options.styleUri}">`;
+    return page(
+      [
+        "default-src 'none'",
+        `style-src ${options.cspSource} 'unsafe-inline'`,
+        `img-src ${options.cspSource} data:`,
+        `font-src ${options.cspSource}`,
+        `script-src 'nonce-${options.nonce}'`,
+      ],
+      stylesheet,
+      `<script type="module" src="${options.scriptUri}" nonce="${options.nonce}"></script>`,
+    );
+  }
+  const server = options.devServer;
+  if (!DEV_SERVER.test(server)) {
+    throw new Error(
+      `The development server of the page must be http://127.0.0.1:<port>; got "${server}".`,
+    );
+  }
+  return page(
+    [
+      "default-src 'none'",
+      `style-src ${server} ${options.cspSource} 'unsafe-inline'`,
+      `img-src ${server} ${options.cspSource} data:`,
+      `font-src ${server} ${options.cspSource}`,
+      `script-src 'nonce-${options.nonce}' ${server}`,
+      `connect-src ${server.replace(/^http/, 'ws')}`,
+    ],
+    '',
+    [
+      `<script type="module" src="${server}/@vite/client"></script>`,
+      // What the React plugin writes into a page it serves itself.
+      `<script type="module" nonce="${options.nonce}">
+        import RefreshRuntime from "${server}/@react-refresh";
+        RefreshRuntime.injectIntoGlobalHook(window);
+        window.$RefreshReg$ = () => {};
+        window.$RefreshSig$ = () => (type) => type;
+        window.__vite_plugin_react_preamble_installed__ = true;
+      </script>`,
+      `<script type="module" src="${server}/main.tsx"></script>`,
+    ].join('\n    '),
+  );
+}
 
+/** One page: the policy, what goes in the head besides it, and the scripts. */
+function page(policy: string[], head: string, scripts: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="${policy}">
+    <meta http-equiv="Content-Security-Policy" content="${policy.join('; ')}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    ${stylesheet}
+    ${head}
     <title>Crystal Lattice</title>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="${options.scriptUri}" nonce="${options.nonce}"></script>
+    ${scripts}
   </body>
 </html>
 `;

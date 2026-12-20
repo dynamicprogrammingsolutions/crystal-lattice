@@ -336,6 +336,115 @@
         "panel": "dedicated"
       },
       "group": "build"
+    },
+    {
+      "label": "VS Code: Build",
+      "type": "npm",
+      "script": "build",
+      "path": "vscode/crystal-lattice-vscode",
+      "group": "build",
+      "problemMatcher": [
+        "$tsc"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "VS Code: Page server",
+      "type": "npm",
+      "script": "dev:webview",
+      "path": "vscode/crystal-lattice-vscode",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": {
+          "regexp": "^$",
+          "file": 1,
+          "location": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": ".*(ready in|Local:).*"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "VS Code: Watch extension",
+      "type": "npm",
+      "script": "watch:extension",
+      "path": "vscode/crystal-lattice-vscode",
+      "problemMatcher": [],
+      "group": "build",
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "VS Code: Build and serve the page",
+      "dependsOrder": "parallel",
+      "dependsOn": [
+        "VS Code: Build",
+        "VS Code: Page server"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "VS Code: Testing window",
+      "type": "npm",
+      "script": "test-window",
+      "path": "vscode/crystal-lattice-vscode",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "VS Code: Testing window, page live",
+      "type": "npm",
+      "script": "test-window",
+      "path": "vscode/crystal-lattice-vscode",
+      "options": {
+        "env": {
+          "CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER": "http://127.0.0.1:5174"
+        }
+      },
+      "dependsOn": [
+        "VS Code: Page server"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "VS Code: Testing window, page live",
+      "type": "npm",
+      "script": "test-window",
+      "path": "vscode/crystal-lattice-vscode",
+      "options": {
+        "env": {
+          "CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER": "http://127.0.0.1:5174"
+        }
+      },
+      "dependsOn": [
+        "VS Code: Page server"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
     }
   ],
   "inputs": [

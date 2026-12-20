@@ -4,8 +4,8 @@ import {
   type Frame,
   type Page,
 } from 'playwright-core';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -65,6 +65,10 @@ const MARKDOWN_WITH_REFERENCES = [
   '$$a + b$$',
   '',
   'See `NOTES.md:3`, and [outside](/etc/hosts).',
+  '',
+  '| Commit | What it holds | Paths |',
+  '| --- | --- | --- |',
+  '| `Add typography roles and Markdown` | The shared UI package: text roles and their generator, pages, popovers, the Markdown layer | 42 |',
 ].join('\n');
 
 const SERVER_CONFIG = {
@@ -175,7 +179,98 @@ interface RunningVSCode {
   close(): Promise<void>;
 }
 
-async function launchVSCode(profile: Profile): Promise<RunningVSCode> {
+/**
+ * The page's development server for a run: started here, as the package's
+ * `dev:webview` script does, on a port of its own, unless one is already
+ * running for this project. Vite names it when it refuses to start a second
+ * one: a person may be working with it, so it is used as it is, and left
+ * running.
+ */
+async function startPageServer(): Promise<{ address: string; stop(): Promise<void> }> {
+  const port = await freePort();
+  const child = spawn('npm', ['run', 'dev:webview'], {
+    cwd: packageRoot,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, CRYSTAL_LATTICE_PAGE_SERVER_PORT: String(port) },
+  });
+  const stopped = new Promise<void>((resolve) => child.on('exit', () => resolve()));
+  let output = '';
+  child.stdout.on('data', (chunk: Buffer) => {
+    output += chunk.toString();
+  });
+  child.stderr.on('data', (chunk: Buffer) => {
+    output += chunk.toString();
+  });
+  const another = () =>
+    /another Vite dev process for this project at (http:\/\/[^\s/]+)\/?/.exec(output)?.[1];
+  let state: string;
+  try {
+    await expect
+      .poll(
+        () =>
+          /ready in|Local:/.test(output)
+            ? 'serving'
+            : another()
+              ? 'another'
+              : /is in use|EADDRINUSE/.test(output)
+                ? 'refused'
+                : 'starting',
+        { timeout: 120_000, interval: 250 },
+      )
+      .not.toBe('starting');
+    state = /ready in|Local:/.test(output) ? 'serving' : another() ? 'another' : 'refused';
+  } catch (error) {
+    child.kill('SIGTERM');
+    await stopped;
+    throw new Error(`The page's development server did not start:\n${output}`, { cause: error });
+  }
+  if (state === 'another') {
+    child.kill('SIGTERM');
+    await stopped;
+    return { address: another()!, stop: async () => undefined };
+  }
+  if (state !== 'serving') {
+    child.kill('SIGTERM');
+    await stopped;
+    throw new Error(`The page's development server did not start:\n${output}`);
+  }
+  return {
+    address: `http://127.0.0.1:${port}`,
+    stop: async () => {
+      child.kill('SIGTERM');
+      await stopped;
+    },
+  };
+}
+
+/** A port nothing listens on. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      const port = address === null || typeof address === 'string' ? 0 : address.port;
+      probe.close(() => (port === 0 ? reject(new Error('No free port.')) : resolve(port)));
+    });
+  });
+}
+
+/** The environment of the VS Code to launch: this process's, with what the test adds. */
+function environmentOf(additions: Record<string, string>): Record<string, string> {
+  const environment: Record<string, string> = {};
+  for (const [name, value] of Object.entries({ ...process.env, ...additions })) {
+    if (value !== undefined) {
+      environment[name] = value;
+    }
+  }
+  return environment;
+}
+
+async function launchVSCode(
+  profile: Profile,
+  environment: Record<string, string> = {},
+): Promise<RunningVSCode> {
   if (PACKAGED) {
     installPackagedExtension(profile);
   }
@@ -204,6 +299,7 @@ async function launchVSCode(profile: Profile): Promise<RunningVSCode> {
       workspace,
     ],
     timeout: LAUNCH_TIMEOUT_MS,
+    env: environmentOf(environment),
   });
   const page = await application.firstWindow();
   page.on('console', (message) => {
@@ -362,7 +458,8 @@ async function openCrystalLattice(running: RunningVSCode): Promise<void> {
   if ((await runCommand(running, 'Crystal Lattice: Open')) && (await waitForTheView(running))) {
     return;
   }
-  const entry = running.page.locator('.activitybar .action-item', { hasText: 'Crystal Lattice' });
+  // The entry has no text of its own: the workbench names it by its label.
+  const entry = running.page.locator('.activitybar .action-item a[aria-label="Crystal Lattice"]');
   await entry.first().click({ timeout: UI_TIMEOUT_MS });
   // The pointer moves away, so that the entry's tooltip does not stay over the view.
   const away = await running.page.evaluate(() => [innerWidth / 2, innerHeight * 0.6]);
@@ -678,18 +775,34 @@ describe('the extension in real VS Code', () => {
         { timeout: UI_TIMEOUT_MS },
       );
 
-      // Message text takes the editor's font size and the editor's font family.
+      // Message text takes the editor's font size. Its family depends on how it
+      // is shown: rendered Markdown takes the workbench's family; code, and a
+      // message shown as plain text, take the editor's.
       // Measured on the text itself: the bubble's outer element only inherits.
       const sentText = view.locator('[data-testid="message-0"]').getByText('Hello from VS Code');
       expect(await sentText.evaluate((element) => getComputedStyle(element).fontSize)).toBe('18px');
-      const messageFamily = await sentText.evaluate(
-        (element) => getComputedStyle(element).fontFamily,
-      );
-      const editorFamily = await view.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue('--vscode-editor-font-family'),
-      );
-      expect(normalizeFamily(messageFamily)).toBe(normalizeFamily(editorFamily));
-      expect(normalizeFamily(editorFamily)).not.toBe('');
+      // Computed against computed: the engine reports a family in its own
+      // spelling, not as the setting spells it.
+      const families = await view.evaluate(() => {
+        const computed = (variable: string) => {
+          const probe = document.createElement('span');
+          probe.style.fontFamily = `var(${variable})`;
+          document.body.appendChild(probe);
+          const family = getComputedStyle(probe).fontFamily;
+          probe.remove();
+          return family;
+        };
+        return {
+          workbench: computed('--vscode-font-family'),
+          editor: computed('--vscode-editor-font-family'),
+          code: computed('--cl-font-family-code'),
+        };
+      });
+      const textFamily = await sentText.evaluate((element) => getComputedStyle(element).fontFamily);
+      expect(normalizeFamily(textFamily)).toBe(normalizeFamily(families.workbench));
+      expect(normalizeFamily(textFamily)).not.toBe(normalizeFamily(families.editor));
+      // Code takes the editor's family through the page's own variable.
+      expect(normalizeFamily(families.code)).toBe(normalizeFamily(families.editor));
 
       // The sessions are a page of their own, and choosing a session shows the conversation.
       await showPage(view, 'narrow-sessions', 'narrow-sessions-page');
@@ -774,7 +887,8 @@ describe('the extension in real VS Code', () => {
         .waitFor({ timeout: UI_TIMEOUT_MS });
       expect(await own.locator('.hljs-keyword').first().textContent()).toBe('const');
       expect(await own.locator('.katex-display').count()).toBe(1);
-      expect(await own.getByRole('table').count()).toBe(1);
+      // One of each construct, and a second table with a long cell.
+      expect(await own.getByRole('table').count()).toBe(2);
 
       // A file name in backticks opens the file in VS Code, at its line.
       await own.locator('[data-testid="file-reference"]', { hasText: 'NOTES.md:3' }).click();
@@ -870,6 +984,28 @@ describe('the extension in real VS Code', () => {
           .last()
           .evaluate((list) => getComputedStyle(list).listStyleType),
       ).toBe('disc');
+
+      // A table with a long cell: its narrow columns are not squeezed. A header
+      // wraps only at its spaces, so one of a single word stays on one line,
+      // where a cell that could break anywhere was wrapped a letter a line.
+      // Measured on each header's own text, not on its cell: the cells of a
+      // row share the row's height.
+      const headers = await own
+        .locator('table')
+        .last()
+        .evaluate((table) =>
+          [...table.querySelectorAll('th')].map((header) => {
+            const range = document.createRange();
+            range.selectNodeContents(header);
+            const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+              .size;
+            return { words: (header.textContent ?? '').trim().split(/\s+/).length, lines };
+          }),
+        );
+      expect(headers).toHaveLength(3);
+      for (const { words, lines } of headers) {
+        expect(lines).toBeLessThanOrEqual(words);
+      }
 
       // A web link has the codicon of VS Code beside it. It shows where the
       // link leads, a way to copy it, and the ways to open it.
@@ -985,6 +1121,80 @@ describe('the extension in real VS Code', () => {
         lanServer.close();
       }
     },
+  );
+
+  it.runIf(!PACKAGED)(
+    'serves the page from the development server, and a change to a stylesheet reaches the open page',
+    async () => {
+      // What a person does who runs `npm run dev` and opens the window: the
+      // page comes from the server, and an edit shows without a build and
+      // without a reload. The stylesheet is one of the shared UI, to show that
+      // a change there reaches the page too.
+      const server = await startPageServer();
+      const stylesheet = path.join(
+        packageRoot,
+        '..',
+        '..',
+        'packages',
+        'frontend-web-ui',
+        'src',
+        'markdown',
+        'markdown.css',
+      );
+      const original = readFileSync(stylesheet, 'utf8');
+      let running: RunningVSCode | undefined;
+      try {
+        running = await launchVSCode(createProfile('live'), {
+          CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER: server.address,
+        });
+        await openCrystalLattice(running);
+        const view = await findWebview(running);
+        // The first time, the page is transformed by the server as it is asked
+        // for: a little longer than the built page takes.
+        await view.locator('#root > *').first().waitFor({ timeout: 120_000 });
+
+        // The page was loaded from the server, and from nowhere else over
+        // the network.
+        const sources = await view.evaluate(() =>
+          performance.getEntriesByType('resource').map((entry) => entry.name),
+        );
+        expect(sources).toContain(`${server.address}/main.tsx`);
+        expect(
+          sources
+            .filter((name) => /^https?:/.test(name))
+            .every((name) => name.startsWith(server.address)),
+        ).toBe(true);
+
+        // A mark on the page. It is still there after the change, which says
+        // that the page was not loaded again.
+        await view.evaluate(() => {
+          (window as unknown as { mark: string }).mark = 'kept';
+        });
+        writeFileSync(
+          stylesheet,
+          `${original}\n/* A change while the page is open. */\n:root {\n  --cl-live-page-probe: ready;\n}\n`,
+        );
+        await expect
+          .poll(
+            () =>
+              view.evaluate(() =>
+                getComputedStyle(document.documentElement)
+                  .getPropertyValue('--cl-live-page-probe')
+                  .trim(),
+              ),
+            { timeout: UI_TIMEOUT_MS },
+          )
+          .toBe('ready');
+        expect(await view.evaluate(() => (window as unknown as { mark?: string }).mark)).toBe(
+          'kept',
+        );
+      } finally {
+        writeFileSync(stylesheet, original);
+        await running?.close();
+        await server.stop();
+      }
+    },
+    240_000,
   );
 
   it('opens the UI in a tab of the editor area, once, and completes the core loop there', async () => {

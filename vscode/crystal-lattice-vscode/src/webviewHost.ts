@@ -84,17 +84,22 @@ export function attachWebviewHost(options: WebviewHostOptions): WebviewHost {
     localResourceRoots: [webviewDirectory],
   };
 
-  const assets = readWebviewAssets(webviewDirectory.fsPath);
+  // Development only: the address of the server that serves the page in place
+  // of the build, when one is set. The packaged page never has it.
+  const devServer = process.env.CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER || undefined;
+  const assets = devServer === undefined ? readWebviewAssets(webviewDirectory.fsPath) : null;
   webview.html = renderWebviewPage({
-    scriptUri: webview
-      .asWebviewUri(vscode.Uri.joinPath(webviewDirectory, assets.script))
-      .toString(),
+    scriptUri:
+      assets === null
+        ? ''
+        : webview.asWebviewUri(vscode.Uri.joinPath(webviewDirectory, assets.script)).toString(),
     styleUri:
-      assets.stylesheet === null
+      assets === null || assets.stylesheet === null
         ? null
         : webview.asWebviewUri(vscode.Uri.joinPath(webviewDirectory, assets.stylesheet)).toString(),
     cspSource: webview.cspSource,
     nonce: createNonce(),
+    devServer,
   });
 
   const requests = new MessageRequestHandler();

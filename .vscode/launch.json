@@ -1,0 +1,44 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Crystal Lattice: testing window",
+      "type": "extensionHost",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/vscode/crystal-lattice-vscode",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/vscode/crystal-lattice-vscode",
+        "--disable-workspace-trust"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/vscode/crystal-lattice-vscode/dist/**/*.js"
+      ],
+      "preLaunchTask": "VS Code: Build",
+      "presentation": {
+        "group": "Crystal Lattice",
+        "order": 1
+      }
+    },
+    {
+      "name": "Crystal Lattice: testing window, page live",
+      "type": "extensionHost",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/vscode/crystal-lattice-vscode",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/vscode/crystal-lattice-vscode",
+        "--disable-workspace-trust"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/vscode/crystal-lattice-vscode/dist/**/*.js"
+      ],
+      "preLaunchTask": "VS Code: Build and serve the page",
+      "env": {
+        "CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER": "http://127.0.0.1:5174"
+      },
+      "presentation": {
+        "group": "Crystal Lattice",
+        "order": 2
+      }
+    }
+  ]
+}

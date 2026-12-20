@@ -63,6 +63,12 @@
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "test": "vitest run",
+    "dev": "node scripts/together.mjs dev:webview watch:extension",
+    "dev:webview": "vite --config vite.webview.config.mts",
+    "watch": "node scripts/together.mjs watch:webview watch:extension",
+    "watch:extension": "npm run build:extension -- --watch=forever",
+    "watch:webview": "npm run build:webview -- --watch",
+    "test-window": "npm run build && node scripts/testing-window.mjs",
     "test:e2e": "npm run build && vitest run --config vitest.e2e.config.mts",
     "test:e2e:packaged": "vitest run --config vitest.e2e.config.mts"
   },

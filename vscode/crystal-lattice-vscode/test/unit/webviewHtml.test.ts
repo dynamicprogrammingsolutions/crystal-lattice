@@ -83,3 +83,75 @@ describe('the page of the webview', () => {
     expect(() => readWebviewAssets(directory)).toThrow('no entry');
   });
 });
+
+describe('the page of the webview, served by a development server', () => {
+  const server = 'http://127.0.0.1:5174';
+  const page = renderWebviewPage({
+    scriptUri: '',
+    styleUri: null,
+    cspSource: 'https://file+.vscode-resource.vscode-cdn.net',
+    nonce: 'the-nonce',
+    devServer: server,
+  });
+  const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(page)?.[1] ?? '';
+  const directive = (name: string): string =>
+    policy.split('; ').find((part) => part.startsWith(`${name} `)) ?? '';
+
+  it('admits the server, and only it: what it serves, and the one connection that carries its updates', () => {
+    expect(directive('default-src')).toBe("default-src 'none'");
+    expect(directive('script-src')).toBe(`script-src 'nonce-the-nonce' ${server}`);
+    expect(directive('style-src')).toBe(
+      `style-src ${server} https://file+.vscode-resource.vscode-cdn.net 'unsafe-inline'`,
+    );
+    expect(directive('font-src')).toBe(
+      `font-src ${server} https://file+.vscode-resource.vscode-cdn.net`,
+    );
+    // The page's only connection is the server's socket: it still reaches its
+    // agent server through the extension host, by messages.
+    expect(directive('connect-src')).toBe('connect-src ws://127.0.0.1:5174');
+  });
+
+  it('loads the page from the server: its client, the preamble of the refresh with the nonce, and the entry', () => {
+    expect(page).toContain(`<script type="module" src="${server}/@vite/client"></script>`);
+    expect(page).toContain(`<script type="module" src="${server}/main.tsx"></script>`);
+    const preamble =
+      /<script type="module" nonce="the-nonce">([\s\S]*?)<\/script>/.exec(page)?.[1] ?? '';
+    expect(preamble).toContain('injectIntoGlobalHook(window)');
+    expect(preamble).toContain('__vite_plugin_react_preamble_installed__ = true');
+    // Nothing of the build is referenced.
+    expect(page).not.toMatch(/src="https:\/\/file\+/);
+  });
+
+  it('refuses a server that is not loopback, by its address and port', () => {
+    for (const address of [
+      'http://localhost:5174',
+      'https://127.0.0.1:5174',
+      'http://127.0.0.1',
+      'http://127.0.0.1:5174/some/path',
+      'http://192.168.1.2:5174',
+    ]) {
+      expect(() =>
+        renderWebviewPage({
+          scriptUri: '',
+          styleUri: null,
+          cspSource: 'https://file+.vscode-resource.vscode-cdn.net',
+          nonce: 'the-nonce',
+          devServer: address,
+        }),
+      ).toThrow(/http:\/\/127\.0\.0\.1:<port>/);
+    }
+  });
+
+  it('keeps the built page as it was while no server is set', () => {
+    const built = renderWebviewPage({
+      scriptUri: 'https://file+.vscode-resource.vscode-cdn.net/c:/ext/dist/webview/assets/index.js',
+      styleUri: null,
+      cspSource: 'https://file+.vscode-resource.vscode-cdn.net',
+      nonce: 'the-nonce',
+    });
+    expect(built).not.toContain('127.0.0.1');
+    expect(built).not.toContain('@vite');
+    expect(built).not.toContain('connect-src');
+    expect(built.match(/<script/g)).toHaveLength(1);
+  });
+});
