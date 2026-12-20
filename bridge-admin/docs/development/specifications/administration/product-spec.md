@@ -1,6 +1,6 @@
 # Hosted bridge administration portal
 
-**Target experience · Partially implemented.** See [delivery status](requirements.md).
+See [requirements and acceptance evidence](requirements.md).
 
 A bridge owner can invite a friend or review a
 request from a browser using the hosted Crystal Lattice portal. The first
@@ -36,7 +36,7 @@ Invitation expires   [ 7 days              ▾ ]
 ```
 
 The administrator can enter just the email and send. Seven days is the
-preview default for an unused link. Show the actual expiry
+default for an unused link. Show the actual expiry
 time and time zone. The administrator never chooses a flow, group, temporary
 password or token. Show which address was submitted and distinguish a mail
 request from confirmed delivery. Offer **Copy link** on the saved invitation as a
@@ -124,9 +124,9 @@ Existing accounts and valid invitations retain their intended access. Apple
 and Google identify a person through Authentik and follow the same access
 policy. A successful provider login alone never authorizes a bridge account.
 
-## Product decisions still open
+## Administration boundaries
 
-Confirm the invitation lifetime, whether decline sends an email and how a
-person can reapply. Decide whether the portal also needs direct account
-creation, password recovery and account-wide deactivation. The preview **Users** page limits changes to bridge access. A CLI can reuse the same
-operations independently of the hosted release.
+Unused invitations default to seven days. Declining a request sends no email.
+Reapplication requires manual follow-up. **Users** controls bridge access.
+Direct account creation, password recovery and account-wide deactivation
+remain with the identity administrator.

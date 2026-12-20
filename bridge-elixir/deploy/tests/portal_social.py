@@ -113,6 +113,7 @@ def callback(page, root, origin, provider, claims, flow="crystal-social-sign-in"
 
 
 def check(browser, root, issuer, inbox, password, compose, profile):
+    from authentik_browser import sign_in
     from portal_login import wait_for
 
     origin = issuer.base.removesuffix("/api/v3/")
@@ -155,13 +156,18 @@ def check(browser, root, issuer, inbox, password, compose, profile):
         )
         == 302
     )
+    page.get_by_text(
+        "Enter your Crystal Lattice password to connect Google", exact=True
+    ).first.wait_for()
     assert (
-        page.locator("input[name=link_account]").input_value()
-        == "Google • operator@example.org"
+        page.locator("ak-stage-password input[name=username]").input_value()
+        == "operator@example.org"
     )
-    page.locator("input[name=confirm_link]").check()
-    page.locator("button[type=submit]:visible").click()
-    page.locator("ak-stage-password input[type=password]").fill(password)
+    field = page.locator("ak-stage-password input[type=password]")
+    field.fill("intentionally-wrong")
+    page.locator("ak-stage-password button[type=submit]:visible").click()
+    page.get_by_text("Invalid password", exact=False).first.wait_for()
+    field.fill(password)
     page.locator("ak-stage-password button[type=submit]:visible").click()
     page.wait_for_url(origin + "/if/user/**")
     assert (
@@ -172,6 +178,29 @@ def check(browser, root, issuer, inbox, password, compose, profile):
     )
     print("Provider callback and existing operator proof passed", flush=True)
     page.context.close()
+
+    # A completed local password login in this browser can prove the next link.
+    address = "reviewer@example.org"
+    owner = issuer.one("core/users/", "email", address)["uid"]
+    page = signin(browser, origin)
+    sign_in(page, address, password)
+    page.wait_for_url(origin + "/if/user/**")
+    page.goto(origin + "/if/flow/crystal-bridge-authentication/?next=/if/user/")
+    page.get_by_role("button", name="Continue with Apple", exact=True).wait_for()
+    apple = {"sub": "apple-reviewer", "email": address, "email_verified": "true"}
+    assert callback(page, root, origin, "apple", apple) == 302
+    same_account(page, origin, owner)
+    # A fresh browser with only the Apple subject must resolve the saved link.
+    page = signin(browser, origin)
+    assert callback(page, root, origin, "apple", {"sub": apple["sub"]}) == 302
+    same_account(page, origin, owner)
+    # A new browser must still prove the password for the other provider.
+    page = signin(browser, origin)
+    google = {"id": "google-reviewer", "email": address, "verified_email": True}
+    assert callback(page, root, origin, "google", google) == 302
+    page.locator("ak-stage-password input[type=password]").wait_for()
+    page.context.close()
+    print("Recent password proof is scoped to the signed-in browser", flush=True)
 
     # The operator is already linked. Reject a second Google subject with the same address.
     page = browser.new_page(locale="en-US")
@@ -264,10 +293,8 @@ def link_checks(browser, root, issuer, inbox, address):
     apple = {"sub": "apple-guest", "email": address, "email_verified": "true"}
     page = signin(browser, origin)
     assert callback(page, root, origin, "apple", apple) == 302
-    page.locator("input[name=confirm_link]").check()
-    page.locator("button[type=submit]:visible").click()
     same_account(page, origin, owner)
-    print("Apple ID token and confirmation passed", flush=True)
+    print("Verified shared Apple address linked automatically", flush=True)
     page = signin(browser, origin)
     assert (
         callback(

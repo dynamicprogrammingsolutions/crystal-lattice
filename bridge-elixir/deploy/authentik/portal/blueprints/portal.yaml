@@ -57,7 +57,9 @@ entries:
       user_fields: [email]
       case_insensitive_matching: true
       show_matched_user: false
-      pretend_user_exists: true
+      # Both flows already skip the later password binding once this stage
+      # authenticates the user. Keep MFA and recovery bindings intact.
+      password_stage: !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
   - model: authentik_flows.flowstagebinding
     identifiers:
       target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
@@ -189,18 +191,6 @@ entries:
       label: Sign-in method and account
       required: false
       order: 0
-  - model: authentik_stages_prompt.prompt
-    id: connect
-    identifiers: {name: crystal-link-confirmation}
-    attrs:
-      order: 1
-      field_key: confirm_link
-      type: checkbox
-      label: Connect this sign-in method to my existing Crystal Lattice account
-      required: true
-  - model: authentik_stages_prompt.promptstage
-    identifiers: {name: crystal-confirm-link}
-    attrs: {fields: [!KeyOf account-info, !KeyOf connect]}
   - model: authentik_stages_prompt.prompt
     id: code
     identifiers: {name: crystal-link-verification-code}

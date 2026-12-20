@@ -28,7 +28,9 @@ production SDK test uses the standard loopback callback on port 1455.
 
 The browser sends, copies, resends and revokes invitations. It verifies the
 recipient in a separate context and exercises concurrent redemption, replay,
-interruption and replacement. At phone width the reviewer uses the drawer, opens and cancels an invitation,
+interruption and replacement. For expiry, shorten one real invitation via the
+issuer API, wait past its deadline and submit the mailed URL. Verify denial
+before any user exists. At phone width the reviewer uses the drawer, opens and cancels an invitation,
 searches for the approved user and returns from details to the filtered list.
 Independent reviewers race conflicting decisions.
 Check captured reviewer and applicant mail, preservation of other groups, and
@@ -40,9 +42,15 @@ request. The local run leaves cloud
 capacity, live delivery, backup restoration and signed provider acceptance to
 the hosted checks.
 
+Both public flows must show email and password together and return the same
+error for an unknown email and a wrong password. Exercise separate operator
+recovery and ambiguous-address rejection.
+
 The last part disables an approved user in the portal. The bridge still
 accepts the existing signed bearer while Authentik refuses refresh and new
-login for that account. The invited owner can still refresh. Set
+login for that account. The invited owner can still refresh. In the local fixture, then deactivate
+that owner through Authentik with bridge membership intact and verify that
+fresh login and refresh both fail. Set
 `PORTAL_WAIT_FOR_EXPIRY=1` to also keep the fixture running through the
 original ten-minute token lifetime and 30-second clock allowance and verify
 HTTP 401 with `invalid_access_token` on the real server listing endpoint.
@@ -73,7 +81,10 @@ Set `PORTAL_SOCIAL_TESTS=1` on the local `portal_login.py` run to include
 both providers. The disposable fixture supplies synthetic upstream responses,
 including a locally signed Apple ID token. It exercises the pinned issuer's
 callback, account checks, email capture, invitation, approval, PKCE, refresh
-and SDK paths. Signed-device provider UI and real callback registration
+and SDK paths. Check the single operator password screen, incorrect password,
+recent password login in the same browser, a fresh browser, automatic Apple
+and Gmail matches, and the separate private relay consent and code flow.
+Signed-device provider UI and real callback registration
 remain separate acceptance checks. Run the same suite without the flag to
 cover an issuer with password sign-in only.
 

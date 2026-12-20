@@ -1,6 +1,6 @@
 # Administration frontend behavior
 
-**Target experience · Partially implemented.** See [delivery status](requirements.md).
+See [requirements and acceptance evidence](requirements.md).
 
 The portal has its own React application,
 components and styling. Crystal Lattice Web serves as a technology reference.

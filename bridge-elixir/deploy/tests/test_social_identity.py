@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import runpy
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -50,7 +52,7 @@ def test_first_google_link(address, extra, expected):
 @pytest.mark.parametrize(
     "address,private,expected",
     [
-        ("alice@example.org", False, Proof.CONFIRM),
+        ("alice@example.org", False, Proof.AUTOMATIC),
         ("alice@example.org", "true", Proof.MAILBOX),
         ("alice@privaterelay.appleid.com", False, Proof.MAILBOX),
     ],
@@ -69,6 +71,14 @@ def test_first_apple_link(address, private, expected):
     assert identity.proof(address=address, verified=True, privileged=False) == expected
     assert identity.relay == (expected == Proof.MAILBOX)
     assert (
+        identity.proof(address=address, verified=False, privileged=False)
+        == Proof.MAILBOX
+    )
+    assert (
+        identity.proof(address="other@example.org", verified=True, privileged=False)
+        == Proof.MAILBOX
+    )
+    assert (
         identity.proof(address=address, verified=True, privileged=True)
         == Proof.PASSWORD
     )
@@ -83,3 +93,67 @@ def test_provider_subject_and_mailbox_binding():
     assert stamp == mailbox_stamp(b"private", "first", "A@example.org")
     assert stamp != mailbox_stamp(b"private", "second", "a@example.org")
     assert stamp != mailbox_stamp(b"private", "first", "changed@example.org")
+
+
+NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+
+
+def password_login(**overrides):
+    fields = dict(
+        action="login",
+        user={"pk": 11, "email": "admin@example.org"},
+        context={"auth_method": "password"},
+        created=NOW - timedelta(seconds=299),
+    )
+    return SimpleNamespace(**(fields | overrides))
+
+
+@pytest.mark.parametrize(
+    "event,expected",
+    [
+        (password_login(), True),
+        (password_login(created=NOW - timedelta(minutes=5)), False),
+        (password_login(created=NOW + timedelta(seconds=1)), False),
+        (password_login(action="login_failed"), False),
+        (password_login(context={"auth_method": "token"}), False),
+        (password_login(context={"source": "google"}), False),
+        (
+            password_login(context={"auth_method": "password", "is_user_switch": True}),
+            False,
+        ),
+        (None, False),
+    ],
+)
+def test_recent_login_requires_completed_direct_password_authentication(
+    event, expected
+):
+    user = SimpleNamespace(
+        pk=11, email="admin@example.org", password_change_date=NOW - timedelta(hours=1)
+    )
+    assert policy["recent_password"](event, user, NOW) is expected
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"pk": 12},
+        {"email": "other@example.org"},
+        {"on_behalf_of": {"pk": 12}},
+        {"authenticated_as": {"pk": 12}},
+    ],
+)
+def test_recent_password_requires_same_identity(overrides):
+    user = SimpleNamespace(
+        pk=11, email="admin@example.org", password_change_date=NOW - timedelta(hours=1)
+    )
+    event = password_login(user={"pk": 11, "email": user.email, **overrides})
+    assert not policy["recent_password"](event, user, NOW)
+
+
+def test_password_change_invalidates_recent_login():
+    user = SimpleNamespace(
+        pk=11,
+        email="admin@example.org",
+        password_change_date=NOW - timedelta(seconds=1),
+    )
+    assert not policy["recent_password"](password_login(), user, NOW)

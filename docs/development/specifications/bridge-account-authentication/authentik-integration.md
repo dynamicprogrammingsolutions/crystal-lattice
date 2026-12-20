@@ -16,11 +16,15 @@ registration alone does not display a button. Keep each provider's callback
 on the public Authentik hostname. Preserve the original client authorization
 request through source login and enrollment.
 
+The portal profile presents email and password on one page, alongside enabled
+social sources. The separate superuser recovery flow keeps its password and
+MFA stages.
+
 The managed application requires an active user with `bridge-users` membership.
 A social login cannot bypass membership. Match the source identity by its
 stable identifier. In the managed portal profile the first connection may use
-a verified, authoritative Gmail address on an eligible account with a matching
-verified mailbox. A provider email alone never grants access. Preserve the
+a verified personal Gmail address or a verified address shared by Apple on
+an eligible account with a matching verified mailbox. A provider email alone never grants access. Preserve the
 original Authentik subject and require additional proof for other cases.
 The issuer owns this policy for every client. See the
 [administered enrollment policy](../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md) and

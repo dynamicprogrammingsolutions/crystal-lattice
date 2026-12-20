@@ -36,7 +36,10 @@ The `integration:bridge:remote-auth` command uses a deployed public issuer and
 bridge, real browser/terminal login and production SDK proxying, including a
 reviewed project-only restart script. It removes only its disposable account/
 invitation fixtures and does not provision infrastructure or reboot the host.
-The real remote deployment and this hosted run have passed together. Native
+The isolated SSH run used a prepared host with 4 GiB RAM and 4 GiB swap.
+It ran `npm run deploy:bridge` twice and `npm run deploy:authentik` once
+before the hosted test. It checked the identity container IDs and private
+configuration digests after each action and after the bridge restart. Native
 OS callback/desktop/device UI acceptance remains separate; the test does not
 claim those boundaries.
 

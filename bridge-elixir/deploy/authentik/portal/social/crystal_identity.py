@@ -19,7 +19,9 @@ from authentik.stages.redirect.models import RedirectStage
 from requests import RequestException
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from authentik.core.middleware import SESSION_KEY_IMPERSONATE_USER
 from authentik.core.models import Group, User, UserSourceConnection
+from authentik.events.signals import get_login_event
 from authentik.flows.models import Flow, in_memory_stage
 from authentik.flows.planner import FlowPlan, FlowPlanner
 from authentik.flows.stage import StageView
@@ -35,8 +37,9 @@ from authentik.stages.email.utils import TemplateEmailMessage
 from authentik.stages.email.tasks import send_mails
 from authentik.stages.password import BACKEND_INBUILT
 from authentik.stages.password.models import PasswordStage
+from authentik.stages.password.stage import PasswordStageView
 from authentik.stages.prompt.models import PromptStage
-from data.crystal_policy import Identity, Proof, mailbox_stamp
+from data.crystal_policy import Identity, Proof, mailbox_stamp, recent_password
 
 PROVIDERS = {"crystal-bridge-google": "google", "crystal-bridge-apple": "apple"}
 KEY = os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode()
@@ -112,7 +115,29 @@ def stage(plan, model, name):
     plan.append_stage(model.objects.get(name=name))
 
 
-def add_proof(plan, user, proof):
+class LinkPassword(PasswordStageView):
+    """Confirm a new provider using the existing Authentik password challenge."""
+
+    def format_title(self):
+        provider = self.executor.plan.context["crystal_identity"].provider.title()
+        return f"Enter your Crystal Lattice password to connect {provider}"
+
+
+def recent_login_id(request, user, identity):
+    if (
+        not identity.verified
+        or not request.user.is_authenticated
+        or request.user.pk != user.pk
+        or SESSION_KEY_IMPERSONATE_USER in request.session
+    ):
+        return None
+    event = get_login_event(request)
+    if recent_password(event, user, now()):
+        return event.pk
+    return None
+
+
+def add_proof(request, plan, user, proof):
     c = plan.context
     identity = c["crystal_identity"]
     c.update(
@@ -123,15 +148,24 @@ def add_proof(plan, user, proof):
         crystal_address=user.email,
         crystal_password_version=user.password_change_date,
     )
-    if proof in (Proof.CONFIRM, Proof.PASSWORD) and not identity.relay:
-        c["prompt_data"] = {
-            "link_account": f"{identity.provider.title()} • {user.email}"
-        }
-        stage(plan, PromptStage, "crystal-confirm-link")
     if proof == Proof.PASSWORD:
         if not user.has_usable_password():
             raise Refuse
-        stage(plan, PasswordStage, "default-authentication-password")
+        event_id = recent_login_id(request, user, identity)
+        if event_id:
+            c["crystal_password_login"] = event_id
+        else:
+            password = PasswordStage.objects.get(name="default-authentication-password")
+            if BACKEND_INBUILT not in password.backends:
+                raise Refuse
+            plan.append_stage(
+                in_memory_stage(
+                    LinkPassword,
+                    backends=[BACKEND_INBUILT],
+                    allow_show_password=password.allow_show_password,
+                    failed_attempts_before_cancel=password.failed_attempts_before_cancel,
+                )
+            )
     if proof == Proof.MAILBOX:
         code = secrets.token_hex(5).upper()
         c["crystal_code"] = hmac.digest(
@@ -168,7 +202,7 @@ class RelayAddress(StageView):
             check_attempt(c)
             address = c["prompt_data"]["account_address"].strip()
             user, proof = resolve(c["crystal_identity"], address, c["source"])
-            add_proof(plan, user, proof)
+            add_proof(request, plan, user, proof)
         except (Refuse, ValidationError, KeyError):
             return self.executor.stage_invalid(FAILURE)
         return self.executor.stage_ok()
@@ -228,17 +262,15 @@ class CommitLink(StageView):
                     if proof != c["crystal_proof"]:
                         raise Refuse
                     fields = c.get("prompt_data", {})
-                    if (
-                        proof in (Proof.PASSWORD, Proof.CONFIRM)
-                        and not identity.relay
-                        and not fields.get("confirm_link")
-                    ):
-                        raise Refuse
-                    if proof == Proof.PASSWORD and (
-                        c.get("auth_method") != "password"
-                        or c.get("user_backend") != BACKEND_INBUILT
-                    ):
-                        raise Refuse
+                    if proof == Proof.PASSWORD:
+                        if event_id := c.get("crystal_password_login"):
+                            if recent_login_id(request, user, identity) != event_id:
+                                raise Refuse
+                        elif (
+                            c.get("auth_method") != "password"
+                            or c.get("user_backend") != BACKEND_INBUILT
+                        ):
+                            raise Refuse
                     if not cache.add(
                         "crystal-link:" + c["crystal_attempt"], True, timeout=660
                     ):
@@ -373,7 +405,7 @@ def login(request, source, identity):
         plan.append_stage(in_memory_stage(RelayAddress))
     else:
         user, proof = resolve(identity, identity.email, source)
-        add_proof(plan, user, proof)
+        add_proof(request, plan, user, proof)
     request.session[SESSION_KEY_PLAN] = plan
     request.session[SESSION_KEY_HISTORY] = []
     return redirect("/if/flow/crystal-social-sign-in/")

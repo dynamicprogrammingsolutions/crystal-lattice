@@ -1,6 +1,6 @@
 # Hosted administration technical design
 
-**In development.** One Phoenix release serves the
+One Phoenix release serves the
 compiled React application and a same-origin JSON API. Authentik owns user
 identities, enrollment, group membership, mail delivery and its PostgreSQL
 persistence. The portal runs independently of the Crystal Lattice agent
@@ -94,7 +94,7 @@ for each operation, including references selected from a filtered list.
 
 ## Administrator identity and authority
 
-The preview provisions a confidential `crystal-bridge-admin` client with
+The portal provisions a confidential `crystal-bridge-admin` client with
 `hashed_user_id`. Phoenix validates the ID token and matches `sub` against
 `users_obj[].uid` from the exact `bridge-administrators` group. The reader has
 `view_group` on that group alone. Sessions live in memory for up to an hour,
@@ -126,7 +126,9 @@ write operations require the same check and independent issuer enforcement.
 ### Email and social sign-in
 
 The managed Authentik profile uses `crystal-email-identification` in both
-public flows. Check the original input against the authenticated user and
+public flows. Its `password_stage` validates the email and password on a single
+page. The default password policy skips the later prompt for an authenticated
+user. Keep MFA and the original fallback bindings. Check the original input against the authenticated user and
 reject ambiguous email matches. Keep the separate bootstrap recovery flow
 restricted to active superusers with the normal password and MFA stages.
 The portal's registration flows generate an internal username and store a
@@ -141,13 +143,21 @@ An existing source and provider identifier resolve to their original account.
 Reject missing, disabled, conflicting or ambiguous accounts and never use an
 ambient browser session to pick a different target. Require MFA when configured.
 
-For a new connection, only a verified consumer Gmail address on a verified,
-ordinary managed account qualifies for automatic linking. A verified Apple
-match needs confirmation. Workspace, external and previously unverified
-addresses need a one-use mailbox code. Apple private relay requires explicit
-consent and proof of the original account. Privileged users must authenticate
-with their existing password. Issuer superusers remain outside the social
-login surface. Recheck the target and source under lock, queue a security
+An ordinary managed account with a unique, verified mailbox can automatically
+connect a matching, verified consumer Gmail address or a matching, verified
+address shared by Apple. Other Google addresses, Workspace and unverified
+matches need a one-use mailbox code. Private Apple relay requires explicit
+consent and proof of the original account.
+
+For privileged users, combine the provider name and account with Authentik's
+password challenge. Only the built-in password backend qualifies. For a
+verified provider identity the current browser session can satisfy this
+check if its completed login event records a direct password login for the
+same account and email less than five minutes ago, after the last password
+change. Reject impersonation, user switching and delegated logins as proof.
+Recheck the same event and its age under lock before saving. Keep the
+configured MFA stage in every path. Issuer superusers remain outside the
+social login surface. Recheck the target and source under lock, queue a security
 notification through Authentik and preserve the original authorization
 request. The public bridge client continues using PKCE and rotating refresh
 tokens. The social source receives no ownership or administration authority.
@@ -256,8 +266,7 @@ link. Verification messages never interpolate the temporary username.
 
 Authentik's worker handles [SMTP delivery](../../../../../bridge-elixir/docs/development/specifications/bridge-deployment/technical-spec.md#mail-delivery).
 Portal responses distinguish queue submission from delivery. Retry mail
-independently of a saved invitation or access decision. The preview sends
-no decline message. Reapplication rules and live mail acceptance remain open.
+independently of a saved invitation or access decision. Declining a request sends no email. The portal does not automate reapplication.
 
 ## Future management features
 

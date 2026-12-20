@@ -85,9 +85,9 @@ allowances, quotas, billing, and push delivery are outside this task.
 
 ### Invitation, compatibility, and deployment
 
-- [ ] **P1** — The operator can invite a trusted user, grant bridge access
+- [x] **P1** — The operator can invite a trusted user, grant bridge access
   through Authentik policy/group membership, and revoke future access by
-  disabling the user or removing the required membership.
+  disabling the user or removing the required membership. See the [portal and issuer checks](#revocation-and-expiry-closeout).
 - [x] **P1** — Authentik, its required persistence, and the authenticated bridge
   can be deployed reproducibly behind HTTPS/WSS without an additional Crystal
   account, ownership, entitlement, or grant-service process.
@@ -97,7 +97,7 @@ allowances, quotas, billing, and push delivery are outside this task.
   existing two-host deployment, its defaults and the owner's manual AWS setup
   remain intact. The single-host profile passes the real AWS authentication,
   client/SDK, reboot/recovery and cleanup integration flow.
-- [ ] **P1** — Every supported bridge deployment method passes a real integration/E2E through its documented public entry point. Static validation alone is not acceptance. Remove only resources created exclusively for testing.
+- [x] **P1** — Every supported bridge deployment method passes a real integration/E2E through its documented public entry point. Static validation alone is not acceptance. Remove only resources created exclusively for testing.
 - [x] **P1** — After standalone EC2 automated acceptance and before combined
   EC2 acceptance, the owner deploys from an undeployed state by following the
   maintained manual. Required prerequisites and authentication setup are
@@ -165,12 +165,13 @@ Coordinates With:
 ## Approved identity refinement before step 12.5
 
 The owner approved email-only local sign-in and the staged provider policy on
-December 18. Existing issuer subjects and ownership remain stable. Only an
-eligible ordinary account with a unique, verified address may automatically
-link a verified Gmail identity. Workspace and external addresses require
-additional proof. Apple requires explicit confirmation. Relay addresses require
-consent and ownership proof. Privileged accounts must authenticate with an
-existing method. Refuse ambiguous, disabled or conflicting identities. Notify
+December 18 and simplified first linking on December 19. Existing issuer
+subjects and ownership remain stable. An eligible ordinary account with a
+unique, verified address may automatically link a matching verified personal
+Gmail identity or a verified address shared by Apple. Workspace and other
+Google addresses require additional proof. Private relay requires consent and
+ownership proof. Privileged accounts use one password screen or a recent
+password sign-in for that account in the same browser. Preserve MFA. Refuse ambiguous, disabled or conflicting identities. Notify
 an existing account when a new provider is added. Enrollment and approval
 remain independent of provider success. Apply this same contract to native iOS.
 
@@ -1063,7 +1064,10 @@ under [Stage C](#stage-c--deployment-acceptance).
        alongside development. After local-account acceptance, approve the
        callbacks/activation and supply credentials privately. Enable both
        hosted sources together.
-    7. **12.6 — Social-login product checkpoint.** Use the existing iOS
+    7. **12.6 — Social-login product checkpoint.** Use a single managed
+       email and password form alongside both providers. Preserve MFA and the
+       recovery flow. Verify combined sign-in and first-link proof locally
+       before deploying the identity profile. Use the existing iOS
        system browser session and hosted Authentik chooser (Option A). On the
        signed build complete both Apple and Google sign-in, verify the expected
        account's servers and check group-gated access. Native sign-in (Option C)
@@ -1556,10 +1560,10 @@ in the implementation order govern any new actions outside the recorded scope.
   public-task Fargate cases. The December 14 AWS cleanup was verified.
 - [x] **Automated test · step 9.6, local:** Single-node, cluster and Authentik
   Compose passed with cleanup.
-- [ ] **Automated test · step 9.6, remote:** Complete isolated SSH/Compose
-  acceptance. See the [run handoff](#background-run-handoff).
-- [ ] **Step 9:** Close the full deployment matrix after reviewing per-row
-  results, restart coverage, and test-only cleanup.
+- [x] **Automated test · step 9.6, remote:** Isolated SSH/Compose, repeat
+  deployment, issuer update, login, proxy and restart passed on December 20.
+- [x] **Step 9:** Reviewed per-row outcomes, restart coverage and resource
+  cleanup. See [December 20 evidence](#deployment-matrix-closeout).
 
 #### Stage D — Simple remote Compose deployment
 
@@ -1717,16 +1721,15 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **12.5c · local** — Social invitation acceptance and optional registration review.
 - [x] **Step 12.5 · local chooser:** Verify both labels and the password
   fallback using a disposable issuer and dummy provider registrations.
-- [ ] **Owner approval · step 12.5, provider setup:** Follow
-  [Prepare Apple and Google sign-in](#prepare-apple-and-google-sign-in).
-  Approve both registrations, callbacks, and activation after local-account
-  acceptance. Enter credentials through the private operator channel.
-- [ ] **Step 12.5 · social providers:** Configure Apple and Google together.
+- [x] **Owner approval · step 12.5, provider setup** — Owner confirmed the provider configuration, backup and activation on December 19. Credentials were supplied privately.
+- [x] **Step 12.5 · social providers** — Both providers are live. See [activation evidence](#step-125-live-activation-december-19-2026).
+- [x] **12.6 · local** — Simplify first linking and verify password reuse, mailbox proof and private relay consent.
+- [x] **12.6 · single login page** — Both public flows render the email and password together, retain social options, reject incorrect or ambiguous credentials and preserve operator recovery in the local browser test.
+- [ ] **Owner approval · 12.6** — Deploy the revised identity profile before retesting the new linking experience.
 - [ ] **Human test · step 12.6, social login on iOS:** On the signed build, verify both choices in the hosted chooser, complete both logins via `ASWebAuthenticationSession` and check server ownership and access.
-- [ ] **Automated test · step 12.7, account disablement (deferred):** Exercise
-  disablement and expired-access rejection in real integration/E2E. No owner
-  manual account-disablement test is required. Resume this check before the
-  eventual release evidence review.
+- [x] **Automated test · step 12.7, account disablement:** Portal removal
+  and whole-account deactivation denied new access and renewal. Both existing
+  bearer tokens were rejected after expiry in the [local run](#revocation-and-expiry-closeout).
 - [ ] **Owner approval · step 12.7, invited release:** Review isolation, automated
   revocation, recovery and support evidence. Cohort and invitation-flow work
   remain in task 177 with the hosted portal.
@@ -4103,7 +4106,7 @@ absence of matching DNS records. See `cleanup-verified.json` in that run.
 The failed exit code and stale `cleanup-aws` state remain as historical data.
 Do not repeat that cleanup.
 
-The outstanding deployment row is 9.6 remote. The last disposable host had no
+On December 14 the outstanding row was 9.6 remote. The last disposable host had no
 swap at inspection. Capture kernel and build memory evidence during the next
 isolated run before attributing exit 137 to memory pressure. Verify the
 existing four-service path independently of proposed portal capacity checks.
@@ -4296,3 +4299,167 @@ fallback before handoff. Never print tokens, private keys or rendered settings.
 The owner then verifies both real sign-ins and the same servers on a signed
 iPhone. No automatic mail should be sent by the deployment itself. User-driven
 first links may send a verification code and a security alert.
+
+### Step 12.5 live activation December 19, 2026
+
+The owner confirmed the commit and all three operations. Release `23ef884f9`
+was installed on the prepared demo issuer. The member mailbox and duplicate
+checks passed. The protected remote `before-social-20261219` backup contains
+the prior `ec2618c46` configuration, profile, identity mounts and database.
+The dump catalog, archive integrity and checksums passed. The protected
+`bridge-social.env` matched the six private inputs. No credential values are
+recorded here. Do not repeat initial setup or create a second provider.
+
+Only the Authentik server and worker were recreated. Bridge and portal health
+returned 200 for all 33 samples each. Issuer discovery had seven 502/503
+samples from 16:24:52 through 16:25:25 UTC and recovered by 16:25:33 UTC.
+All five containers were healthy, with unchanged bridge, database and portal
+IDs. Registration remained closed, Oregon SMTP was preserved, and only the
+two issuer processes received the provider settings. All six managed imports
+reported success. The selected operator remained eligible.
+
+In fresh Chromium sessions at 393 px, both the bridge and portal flows showed
+email identification and one enabled button for each provider. From the
+bridge flow, each button opened its real provider's account-entry page with
+the expected client and return URL. No credentials were submitted, consent
+granted or provider account linked during these checks.
+
+**Next checkpoint · 12.6.** On the current signed iOS build, sign out of the
+bridge, start a fresh login for each provider and open the same registered
+server. Use the existing account's address. A first link to an operator account
+requires the current account password and any applicable MFA. Apple private
+relay also needs explicit consent. Check the security email and repeat login
+with the linked provider. Record the device, build and results without
+identifiers, secrets or callback query strings. Keep this checkpoint open
+until both real sign-ins and server access are confirmed.
+
+### Step 12.6 Google first-link report · December 19, 2026
+
+The owner reported a generic response error after the password prompt,
+then success on retry. Read-only inspection confirmed a successful Google
+callback at 18:55:56 UTC. The Authentik web worker serving the password
+stage timed out at 18:56:32 UTC. Nginx recorded 503 on the social-flow POST
+at 18:56:33. There was no login-failed event. The retry created one Google
+connection at 18:58:14, followed by authentication, notification and a
+successful token exchange. The linked account is a portal administrator.
+A subsequent Google sign-in completed without another local password prompt.
+The signed-device, server-ownership and Apple checks remain open.
+
+The three worker timeouts at 17:05, 18:13 and 18:56 UTC coincided with the
+three highest root-volume read and write operation counts in the 151-minute
+sample. Only the last involved social login. No kernel OOM kill or instance
+EBS limit event was recorded. The issuer had substantial cumulative swap
+activity. Paging is a plausible contributor. The samples cannot prove the
+cause of a specific worker stall. No production changes were made.
+
+### Step 12.6 · Shorter first link · December 19, 2026
+
+The owner approved removing the extra link screen. The local profile now
+uses one Authentik password challenge for privileged users, showing the
+provider, email and standard **Continue** action. A completed password login
+in the same session less than five minutes ago can satisfy the check for a
+verified provider. The event, subject, email, password age and active session
+are checked again before saving. Keep MFA, private relay consent and proof,
+mailbox codes and security notifications. Eligible verified shared Apple
+addresses now use the same automatic path as verified personal Gmail.
+
+The local integration run with `PORTAL_SOCIAL_TESTS=1` exited 0 and removed
+its disposable resources. The hosted chooser test covered invalid then
+correct password, recent login, a new browser resolving the saved Apple
+subject alone and a new connection still requiring a password in another
+browser. It also covered both grants, refresh and SDK discovery, isolation
+and proxy access. External providers were simulated. Reviewed the password
+screen at 393 and 1280 px. The 61 deployment tests with Compose enabled,
+20 docs tests, strict build, Ruff, Black and diff checks passed. An early
+fixture attempted the callback from the dashboard and failed state validation.
+The final test starts a new login at the hosted chooser. A diagnostic run
+returned 500 on the invalid-audience test. The clean production profile
+returned the expected 403 for both invalid Apple issuer and audience.
+
+Two read-only host samples at 22:21 and 22:41 UTC covered 60 and 120 seconds
+across 19 containers. Weighted averages for the five demo services were
+9.36% of one core, 487 MiB working memory and 935 MiB swap. The issuer web
+server held 492 MiB in swap, the worker used 239 MiB working memory. These
+measurements were outside the timeout window. They cannot establish its cause.
+No capacity or timeout changes were made.
+
+Live demo remains at `23ef884f9`. The next operator checkpoint is to commit,
+back up the current identity profile and database, then apply `portal.sh identity`
+only. Retain the existing provider configuration and portal image. Verify
+container IDs, issuer health, both provider buttons and existing connections.
+The existing Google link can test repeat login. Use a previously unlinked
+provider for first-link acceptance without removing a working connection.
+
+### Steps 9.6, 12.6 and 12.7 · December 20, 2026
+
+The owner approved a combined password page with shorter linking and parallel
+verification before deployment. Both flows use the existing password stage
+inline. The original password binding recognizes the authenticated backend.
+The browser regression failed on the previous two-page form, then passed on
+both flows. Desktop and phone-width screenshots of the disposable issuer
+showed both fields and both social choices. The remote profile installer
+now preserves the social Compose overlay beside the release override so an
+operator can reopen the same project after staging cleanup.
+
+The owner confirmed the live invitation journey and invited-user access in
+`tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`.
+Keep the signed iOS checkpoint separate from those results.
+
+The isolated SSH run uses `.crystal/bridge-matrix/matrix_dec20.py` and
+`remote-20261220-142704Z-cf36b9` under that directory. It uses committed
+`23ef884f9` for the four-service profile and a disposable host with 4 GiB
+swap. Read `status.json`, `exit-code` and the filtered `run.log` there.
+The local portal run uses `PORTAL_SOCIAL_TESTS=1 PORTAL_WAIT_FOR_EXPIRY=1`
+with `.crystal/bridge-portal-release/run-local` and `login-dec20-2` as the
+run name. Its log and exit file use that prefix. Require a zero exit and
+verified teardown before recording a pass.
+
+#### Deployment matrix closeout
+
+- **9.1–9.2** retain the standalone CloudFront, single-host automated and
+  owner installation results above. **9.3–9.5** retain the [December 14
+  per-row evidence](#background-run-handoff). Combined EC2 and both secure
+  Fargate variants passed through restart. The custom variant required the
+  separate successful retry. The public plain-WS external profile ran its
+  four applicable cases. Its local-only restart case did not run there.
+  Earlier aggregate failures remain recorded. Their replacement results and
+  teardown records, including independent cleanup verification, were reviewed.
+- **9.6** local single-node, cluster and Authentik pairing variants passed
+  on December 14. On December 20 the new `cl-oidc-e2e-37fd72609d` test
+  deployed through SSH over SSM to a dedicated EC2 host behind
+  `https://d1zyu5vgi0i98i.cloudfront.net`. It ran `npm run deploy:bridge`
+  twice and `npm run deploy:authentik` once. The existing database and issuer
+  container IDs and private file digests stayed unchanged. Authentik checked
+  both blueprints. The SDK's `npm run integration:bridge:remote-auth` passed
+  one test with browser accounts, terminal login, server registration,
+  isolation, proxy, bridge-only restart and refreshed access. The first
+  build used 769 MiB swap with zero kernel kills. The earlier exit 137
+  remains unexplained. The new job exited 0 with `aws_cleanup` verified.
+  Removed its temporary checkout and test credentials, retaining run evidence.
+
+#### Revocation and expiry closeout
+
+`login-dec20-2` exited 0 with both gates enabled. The disposable Compose
+project, network and database volume were removed. The browser exercised
+real Authentik with simulated upstream provider responses. It verified
+recent password reuse and isolation, Apple shared email and relay consent,
+mailbox proof, Google linking, both PKCE grants, the same subject and refresh.
+The Python server and production SDK confirmed discovery, isolation and proxy.
+
+A reviewer removed one approved user's access via the portal. The account
+remained active, the existing bearer still worked, and renewal and a fresh
+grant failed. Another user refreshed successfully. Deactivating that user
+in Authentik while retaining group membership then blocked password login
+and renewal. Both prior access tokens returned HTTP 401 `invalid_access_token`
+on `/bridge/v1/servers` after their actual lifetimes and skew. Direct edits
+to group membership alone do not revoke issued refresh grants. Use the portal
+for removal. No live accounts were disabled.
+
+The first run revealed that an expired invitation can remain in the issuer
+inventory. The SMTP retry check now matches the emailed token for its
+recipient. Expired invitation denial, SMTP retry and onboarding passed together.
+The new form and release overlay regressions failed against the earlier code.
+All 62 deployment tests passed with `RUN_PORTAL_COMPOSE_TESTS=1`.
+Next gate remains approval to back up and apply the identity revision, then
+physical iOS verification. The invitation acceptance does not establish which
+terminal command or configuration the owner used.

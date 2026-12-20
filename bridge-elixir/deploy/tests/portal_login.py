@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import parse_qs, urlsplit
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -126,6 +127,15 @@ def email_login_checks(browser, issuer, password, recovery_password):
         page.goto(f"{origin}/if/flow/{slug}/?next=/if/user/")
         field = page.locator("ak-stage-identification input[name=uidField]")
         field.wait_for()
+        form = page.locator("ak-stage-identification")
+        assert form.locator("input[type=password]").is_visible(), slug
+        for address in ("absent@example.org", "ordinary@example.org"):
+            sign_in(page, address, "incorrect-password")
+            form.get_by_text("Failed to authenticate.", exact=False).first.wait_for()
+            assert page.evaluate(
+                "async () => (await fetch('/api/v3/core/users/me/')).status"
+            ) in (401, 403)
+            page.reload()
         assert field.get_attribute("type") == "email", (
             slug,
             field.get_attribute("type"),
@@ -392,6 +402,36 @@ def competing_reviews(browser, admin, issuer, inbox, password):
         issuer.one("core/groups/", "name", "bridge-pending")["pk"] not in user["groups"]
     )
     print("Competing operator decisions produced exactly one outcome", flush=True)
+
+
+def expired_invitation_check(browser, admin, issuer, inbox, password):
+    # Use an actual invitation and delivered link. Shorten its lifetime through
+    # the issuer API so the browser exercises expiration without a multi-day wait.
+    address = "expired-" + secrets.token_hex(4) + "@example.org"
+    operator = sign_in_portal(browser, admin, password)
+    send_invitation(operator, address)
+    operator.context.close()
+    prefix = issuer.base.removesuffix("/api/v3/") + "/if/flow/crystal-bridge-join/?"
+    url = email_link(inbox, address, "Join Crystal Lattice", prefix)
+    (token,) = parse_qs(urlsplit(url).query)["itoken"]
+    endpoint = issuer.base + f"stages/invitation/invitations/{token}/"
+    deadline = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=4)
+    res = issuer.session.patch(
+        endpoint, json={"expires": deadline.isoformat()}, timeout=10
+    )
+    assert res.status_code == 200, res.status_code
+    time.sleep(max(0, deadline.timestamp() - time.time()) + 1)
+    page = browser.new_page(locale="en-US")
+    page.goto(url)
+    page.locator("button[type=submit]:visible").click()
+    page.get_by_text(
+        re.compile("invalid invite|invite not found|request has been denied", re.I)
+    ).first.wait_for()
+    page.context.close()
+    assert (
+        issuer.api("core/users/", params={"email": address})["pagination"]["count"] == 0
+    )
+    print("Expired mailed invitation denied before account creation", flush=True)
 
 
 def enrollment_check(browser, admin, issuer, inbox, password):
@@ -718,7 +758,10 @@ def mail_outage(browser, admin, issuer, inbox, password, compose):
         )
         == url
     )
-    assert len(issuer.api("stages/invitation/invitations/")["results"]) == 1
+    invitations = issuer.api("stages/invitation/invitations/")["results"]
+    assert [
+        item["pk"] for item in invitations if item["fixed_data"].get("email") == address
+    ] == parse_qs(urlsplit(url).query)["itoken"]
     row.get_by_role("button", name="Revoke").click()
     row.wait_for(state="detached")
     page.context.close()
@@ -829,6 +872,25 @@ def disable_check(browser, admin, bridge, issuer, username, password, grants):
         timeout=10,
     )
     assert active.status_code == 200
+    require_refresh_denied(issuer, grant)
+    other = requests.post(
+        issuer.base.removesuffix("/api/v3/") + "/application/o/token/",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": "crystal-bridge-public",
+            "refresh_token": grants["owner"]["refresh_token"],
+        },
+        verify=issuer.session.verify,
+        timeout=10,
+    )
+    assert other.status_code == 200 and "access_token" in other.json()
+    print(
+        "Disabled bridge access, existing bearer honored and renewal denied", flush=True
+    )
+    return other.json()
+
+
+def require_refresh_denied(issuer, grant):
     refresh = requests.post(
         issuer.base.removesuffix("/api/v3/") + "/application/o/token/",
         data={
@@ -847,19 +909,36 @@ def disable_check(browser, admin, bridge, issuer, username, password, grants):
         refresh.status_code in (400, 401, 403)
         and refresh.json()["error"] == "invalid_grant"
     )
-    other = requests.post(
-        issuer.base.removesuffix("/api/v3/") + "/application/o/token/",
-        data={
-            "grant_type": "refresh_token",
-            "client_id": "crystal-bridge-public",
-            "refresh_token": grants["owner"]["refresh_token"],
-        },
-        verify=issuer.session.verify,
-        timeout=10,
+
+
+def disable_account_check(browser, issuer, username, password, grant):
+    # Disable the other, still authorized identity through Authentik. This is
+    # separate from portal membership removal and must leave the group intact.
+    address = username + "@example.org"
+    user = issuer.one("core/users/", "email", address)
+    group = issuer.one("core/groups/", "name", "bridge-users")["pk"]
+    assert user["is_active"] and group in user["groups"]
+    res = issuer.session.patch(
+        issuer.base + f"core/users/{user['pk']}/", json={"is_active": False}, timeout=10
     )
-    assert other.status_code == 200 and "access_token" in other.json()
+    res.raise_for_status()
+    inactive = res.json()
+    assert not inactive["is_active"] and group in inactive["groups"]
+    require_refresh_denied(issuer, grant)
+    page = browser.new_page(locale="en-US")
+    origin = issuer.base.removesuffix("/api/v3/")
+    page.goto(origin + "/if/flow/crystal-bridge-authentication/?next=/if/user/")
+    sign_in(page, address, password)
+    page.get_by_text(
+        re.compile("Failed to authenticate|Unable to sign in|account is inactive", re.I)
+    ).first.wait_for()
+    assert page.evaluate(
+        "async () => (await fetch('/api/v3/core/users/me/')).status"
+    ) in (401, 403)
+    page.context.close()
     print(
-        "Disabled bridge access, existing bearer honored and renewal denied", flush=True
+        "Disabled Authentik account denied login and renewal with group intact",
+        flush=True,
     )
 
 
@@ -1088,6 +1167,7 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             )
             command_checks(public, token, env["BRIDGE_ADMIN_ACTION_KEY"])
             owner = enrollment_check(browser, admin, public, inbox, password)
+            expired_invitation_check(browser, admin, public, inbox, password)
             if social:
                 portal_social.link_checks(
                     browser, root, public, inbox, owner + "@example.org"
@@ -1145,7 +1225,7 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
                     "Closed registration rejected an unknown social identity",
                     flush=True,
                 )
-            disable_check(
+            active_owner = disable_check(
                 browser,
                 admin,
                 env["BRIDGE_PUBLIC_URL"],
@@ -1154,6 +1234,7 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
                 password,
                 previous,
             )
+            disable_account_check(browser, public, owner, password, active_owner)
         from authentik_browser import grant
         from unittest.mock import patch
 
@@ -1174,6 +1255,7 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             wait_for_expiry(
                 env["BRIDGE_PUBLIC_URL"], ca, previous["other"]["access_token"]
             )
+            wait_for_expiry(env["BRIDGE_PUBLIC_URL"], ca, active_owner["access_token"])
     finally:
         compose("down", "--volumes")
 

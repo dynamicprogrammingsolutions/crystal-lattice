@@ -1,8 +1,7 @@
 # Hosted bridge administration
 
-**Development preview.** The hosted test release supports authenticated invitations,
-review of open registration and bridge access changes. See [delivery status](requirements.md)
-for outstanding live deployment and mail checks.
+The hosted portal supports invitations, registration review and bridge access
+changes. See the [operator guide](../../../index.md) and [acceptance evidence](requirements.md).
 
 - [Operator and applicant experience](product-spec.md)
 - [Portal navigation, forms and feedback](frontend-behavior.md)

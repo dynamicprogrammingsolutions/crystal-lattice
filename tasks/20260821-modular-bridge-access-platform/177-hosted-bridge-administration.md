@@ -2,19 +2,19 @@
 
 Give bridge administrators a hosted Crystal Lattice page for inviting people,
 reviewing registrations and managing bridge access. Authentik owns enrollment,
-identity and email delivery. Disposable hosted deployments passed. Live rollout is pending.
+identity and email delivery. The hosted portal is live. The owner accepted the invitation flow and confirmed access as the invited user.
 
 ## Requirements checklist
 
-- [ ] **BRG-028** — A restricted administrator can use the hosted portal as
+- [x] **BRG-028** — A restricted administrator can use the hosted portal as
   the primary entry point without local tooling or full Authentik privileges.
-- [ ] **BRG-029** — Invite by email, manage single-use links and guide invited
+- [x] **BRG-029** — Invite by email, manage single-use links and guide invited
   users from completed registration to their first bridge connection.
-- [ ] **BRG-030** — When registration is open, confirm receipt, alert reviewers
+- [x] **BRG-030** — When registration is open, confirm receipt, alert reviewers
   and keep access pending until approval. Support approval and decline.
-- [ ] **BRG-031** — List users and manage bridge access independently of
+- [x] **BRG-031** — List users and manage bridge access independently of
   whole-account status and unrelated permissions.
-- [ ] **BRG-032** — Configure and deliver the required email through Authentik.
+- [x] **BRG-032** — Configure and deliver the required email through Authentik.
 
 Parent Task: tasks/20260821-modular-bridge-access-platform/000-main.md
 
@@ -56,13 +56,12 @@ Steps 1–4 have local implementation and automated evidence. The owner
 reviewed the local portal on December 15. Step 5 passed on both disposable deployment
 paths. The invitation-only portal is live as of December 16 at `https://admindemo.crystallattice.dev`.
 The owner accepted the hosted administration and invitation experience on
-December 18. The first server connection was not individually reported.
-Retain that distinction in the final evidence review. See [the local release check](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
+December 18 and confirmed access as the invited user on December 20. See [the local release check](../../bridge-admin/docs/development/specifications/administration/testing-strategy.md#local-release-check)
 and [the execution order](#implementation-order). On December 15 the owner
 confirmed the initial implementation commit `5cdc4bd5d`. Step 5 started
 with `ec2618c46`, including the approved layout and email fixes.
 
-## Open decisions by stage
+## Decisions by stage
 
 **Approved decision · 1c.** Authentik's general invitation permission also
 allowed an unrelated enrollment flow. On December 15 the owner approved a dedicated
@@ -76,11 +75,9 @@ upgrade testing. A broader invitation grant violates the required isolation.
 - **Steps 1–2.** Local operator bootstrap and isolated permissions are verified.
   The preview preserves the original invitation flow and confines portal actions
   to `crystal-bridge-join`. Review existing links before a hosted migration.
-- **Steps 3–4.** Confirm the proposed seven-day invitation default, whether decline sends
-  mail, and when a declined applicant can reapply. Decide whether direct
-  account creation, password recovery, account-wide deactivation and a
-  self-registration toggle belong on the first operator surface. Explicit
-  approval and decline of pending registrations are already in scope.
+- **Steps 3–4.** The accepted workflow defaults to seven days and invitation-only
+  registration. Decline sends no email. Reapplication needs manual follow-up.
+  The deployment controls registration and Authentik owns account-wide changes.
 - **Steps 5–6.** The disposable deployments used separate HTTPS origins.
   The owner confirmed `admindemo.crystallattice.dev` on the existing
   demo host. Serve `/` there and keep `AuthentikUrl`, OIDC, bridge and Apple/Google
@@ -388,9 +385,9 @@ keep requirement evidence with each owner.
 - [x] **6c** — Verify the live redirect, separate certificate, renewal configuration, uncached 503 and existing service health.
 - [x] **Approval · 6d** — Owner confirmed backup, configuration, identity changes, operator grant and portal startup. The first invitation is reserved for the owner.
 - [x] **6d** — Deploy to the approved host, verify the restricted reader and reach the login screen from the public portal.
-- [ ] **6e** — Record individual evidence for live invitation and verification mail receipt, onboarding and the first bridge connection at closeout. The owner accepted the workflow as a whole.
+- [x] **6e** — The owner confirmed live invitation and invited-user access. The disposable issuer tests verified both messages, welcome and first connection separately.
 - [x] **Human acceptance · 6** — The owner reported the hosted workflow worked well on December 18.
-- [ ] **6** — Finalize guides, requirement evidence, parent status and completion notes.
+- [x] **6** — Finalize guides, requirement evidence, parent status and completion notes.
 
 ### Requirement verification
 
@@ -791,3 +788,30 @@ another run of the same journey. The report did not separately enumerate the
 mailbox steps or the first connection. Keep the final evidence review distinct
 from the social-provider tests in task 175. In particular, check expired
 invitation handling separately from the verified access-token expiry tests.
+
+## Completion Notes
+
+December 20, 2026. The owner confirmed the live invitation flow and access
+as the invited user. This completes the December 18 acceptance. No repeat
+invitation or manual disablement check is needed.
+
+- **BRG-028 and BRG-031** — Restricted operator login, denial for ordinary
+  users, loss of role, membership changes and independent account state
+  passed on disposable deployments. The SDK reached the invited user's server.
+  Renewal was denied after removal and the bridge rejected the original
+  access token after its lifetime and clock allowance.
+- **BRG-029 and BRG-032** — The owner confirmed the live user journey.
+  The hosted tests separately captured invitation and verification mail,
+  verified the welcome page, replay protection, resend and interrupted
+  enrollment. A local browser also submitted a delivered invitation after
+  its issuer expiry on December 20. The issuer denied it before account
+  creation. The fixture shortens the invitation through the Authentik API.
+- **BRG-030** — The disposable open-registration deployment covered pending
+  access, reviewer mail, competing decisions, approval, decline and applicant
+  mail. The live rollout remains invitation-only.
+
+See the [acceptance evidence](../../bridge-admin/docs/development/specifications/administration/requirements.md)
+and steps 5–6 above for the deployment, recovery, cleanup and release checks.
+Hosted administration replaced the proposed local CLI as the primary workflow.
+Real provider sign-in and the broader invited release remain in
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`.

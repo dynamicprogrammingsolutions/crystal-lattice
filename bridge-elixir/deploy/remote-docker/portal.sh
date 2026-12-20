@@ -64,7 +64,10 @@ if [[ -e $social ]]; then
   }
   sed 's|\./blueprints/social-sources.yaml.example|${PORTAL_RELEASE}/social/sources.yaml|g' \
     "$PORTAL_RELEASE/social/social.yml" >"$stage/social.yml"
-  compose+=(--env-file "$social" -f "$stage/social.yml")
+  # Keep the effective overlay beside the portal overlay so the same project
+  # can be reopened after staging cleanup. It contains references only.
+  mv "$stage/social.yml" "$store/$release.social.yml"
+  compose+=(--env-file "$social" -f "$store/$release.social.yml")
 fi
 "${compose[@]}" config --quiet
 docker image inspect "$BRIDGE_ADMIN_IMAGE" >/dev/null

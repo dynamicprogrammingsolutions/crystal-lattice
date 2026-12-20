@@ -27,7 +27,7 @@ services.
 - [ ] **P2** — Authenticated servers can optionally produce account-routed OS
   push notifications selected by an application plugin, with safe
   session/message destinations and push-disabled compatibility.
-- [ ] **P2** — Restricted administrators can invite users, approve or decline
+- [x] **P2** — Restricted administrators can invite users, approve or decline
   registrations and manage bridge access through a hosted Crystal Lattice
   portal. Authentik handles enrollment and outbound email.
 - [ ] **P2** — Public AWS deployment components expose the configuration,
@@ -79,7 +79,7 @@ sheet.
 - [ ] `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/176-account-routed-push-notification-delivery.md`
-- [ ] `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`
+- [x] `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/178-android-login-acceptance.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/180-public-aws-bridge-template-modularization.md`
@@ -143,7 +143,7 @@ mail, invitation-to-SDK connectivity and registration review. The subsequent
 disposable CloudFormation and prepared-host checks verified the same workflows,
 real access expiry, rollback, isolated database recovery and cleanup. The
 invitation-only portal went live on December 16. The owner accepted the
-hosted workflow on December 18. Final evidence review remains open in
+hosted workflow on December 18 and confirmed invited-user access on December 20. See the completion evidence in
 `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`.
 
 Commercial account/control-plane storage, payment-provider adapters,

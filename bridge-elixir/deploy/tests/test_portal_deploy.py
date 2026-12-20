@@ -252,3 +252,54 @@ def test_portal_ssh_options_with_system_bash(tmp_path, options):
     )
     assert result.returncode == 73, result.stderr
     assert result.stdout.splitlines() == [*options.split(), env["BRIDGE_REMOTE"]]
+
+
+def test_social_overlay_survives_ssh_release(tmp_path):
+    """The operator must be able to reopen Compose after SSH staging is gone."""
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / ".bridge-sync-source").write_text("demo\n")
+    runtime = tmp_path / "private.env"
+    runtime.write_text("EXAMPLE=value\n")
+    providers = tmp_path / "bridge-social.env"
+    providers.write_text("BRIDGE_GOOGLE_CLIENT_SECRET=private-value\n")
+    providers.chmod(0o600)
+    # Execute the real archive and remote shell in a local project. Stop before
+    # any containers are changed. Provide Linux stat syntax on macOS.
+    tools = {
+        "ssh": 'exec bash -c "$2"',
+        "flock": "exit 0",
+        "docker": 'case "$*" in *"config --quiet") exit 0;; *) exit 73;; esac',
+    }
+    if sys.platform == "darwin":
+        tools["stat"] = 'exec /usr/bin/stat -f %Lp "$3"'
+    for name, body in tools.items():
+        tool = tmp_path / name
+        tool.write_text("#!/bin/bash\n" + body + "\n")
+        tool.chmod(0o700)
+    result = subprocess.run(
+        ["bash", SINGLE.parent / "remote-docker/portal.sh", "identity"],
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "BRIDGE_REMOTE": "deploy@example.invalid",
+            "BRIDGE_REMOTE_DIR": str(source),
+            "HOME": str(tmp_path),
+            "BRIDGE_REMOTE_ENV_FILE": str(runtime),
+            "BRIDGE_COMPOSE_PROJECT": "demo",
+            "BRIDGE_ADMIN_URL": "https://admin.example.invalid",
+            "BRIDGE_PUBLIC_URL": "https://bridge.example.invalid",
+            "BRIDGE_ADMIN_IMAGE": "example:release",
+        },
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 73, result.stderr
+    store = tmp_path / "portal-releases"
+    assert not list(store.glob("stage.*"))
+    (override,) = store.glob("*.override.yml")
+    revision = override.name.removesuffix(".override.yml")
+    overlay = (store / f"{revision}.social.yml").read_text()
+    assert "private-value" not in overlay
+    assert "${PORTAL_RELEASE}/social/sources.yaml" in overlay
+    assert (store / revision / "social/sources.yaml").is_file()

@@ -69,10 +69,13 @@ def page_session(base, operation):
 def sign_in(page, username, password):
     identification = page.locator("ak-stage-identification")
     identification.locator("input[name=uidField]").fill(username)
-    identification.locator("button[type=submit]:visible").click()
-    password_stage = page.locator("ak-stage-password")
-    password_stage.locator("input[type=password]:visible").fill(password)
-    password_stage.locator("button[type=submit]:visible").click()
+    # Managed accounts use one form. The stock and recovery flows have two.
+    stage = identification
+    if not stage.locator("input[type=password]:visible").count():
+        identification.locator("button[type=submit]:visible").click()
+        stage = page.locator("ak-stage-password")
+    stage.locator("input[type=password]:visible").fill(password)
+    stage.locator("button[type=submit]:visible").click()
 
 
 def consent_name(page, *, device=False):

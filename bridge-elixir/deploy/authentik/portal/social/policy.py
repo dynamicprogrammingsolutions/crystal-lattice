@@ -1,13 +1,14 @@
 """First-link decisions for an authenticated provider subject, scoped to one issuer."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import Enum
 import hmac
 
 
 class Proof(str, Enum):
     AUTOMATIC = "automatic"
-    CONFIRM = "confirm"
+    CONFIRM = "confirm"  # Sessions can contain a serialized pre-upgrade flow.
     MAILBOX = "mailbox"
     PASSWORD = "password"
 
@@ -62,7 +63,7 @@ class Identity:
         ):
             return Proof.MAILBOX
         if self.provider == "apple":
-            return Proof.CONFIRM
+            return Proof.AUTOMATIC
         if (
             not self.workspace
             and self.email.isascii()
@@ -70,6 +71,22 @@ class Identity:
         ):
             return Proof.AUTOMATIC
         return Proof.MAILBOX
+
+
+def recent_password(event, user, now):
+    """Only a completed, direct password login can authorize another provider."""
+    return (
+        event is not None
+        and event.action == "login"
+        and event.context.get("auth_method") == "password"
+        and not event.context.get("is_user_switch")
+        and "on_behalf_of" not in event.user
+        and "authenticated_as" not in event.user
+        and event.user.get("pk") == user.pk
+        and event.user.get("email") == user.email
+        and user.password_change_date <= event.created <= now
+        and now - event.created < timedelta(minutes=5)
+    )
 
 
 def mailbox_stamp(key, user_id, email):

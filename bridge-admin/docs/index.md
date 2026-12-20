@@ -1,10 +1,8 @@
 # Bridge administration
 
-**Deployment preview.** Install on [single-host EC2](../../bridge-elixir/docs/ec2-single-host.md#add-the-administration-portal)
+Install on [single-host EC2](../../bridge-elixir/docs/ec2-single-host.md#add-the-administration-portal)
 or a [prepared Docker host](../../bridge-elixir/docs/remote-docker-deployment.md#add-the-administration-portal).
-Both paths have been tested with a private inbox. External delivery and the
-live demo rollout remain pending. Existing
-installations can continue to [manage users through Authentik](../../bridge-elixir/docs/authentik-users.md).
+Existing installations can continue to [manage users through Authentik](../../bridge-elixir/docs/authentik-users.md).
 
 ## Invite someone
 
@@ -38,10 +36,19 @@ running and signed in.
 
 ## Sign in with an existing account
 
-Use your email address and password, or select a connected provider. The
-first time you choose a new provider, you may need to confirm the connection,
-enter a code sent to your existing email or authenticate with your existing
-password. A verification code works once for ten minutes. Keep it private.
+On the sign-in page enter your email and password together, or choose
+**Continue with Google** or **Continue with Apple** when available. To link
+a new provider, use the same address as your Crystal Lattice account.
+
+- A verified personal Gmail address or a verified address shared by Apple
+  connects automatically to an eligible account with a verified mailbox.
+- If you receive a verification code, enter it on the sign-in page. The code
+  works once for ten minutes. Keep it private.
+- Administrators may need to enter their existing Crystal Lattice password.
+  Check the provider and account shown, then select **Continue** to connect.
+  A password login for that account in the same browser within the last five
+  minutes can satisfy this check. Complete any additional authentication
+  your account requires.
 
 If you use **Hide My Email**, enter your existing account address and agree
 to connect the Apple relay identity. Verify the original mailbox when asked.

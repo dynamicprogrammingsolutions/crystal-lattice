@@ -122,6 +122,13 @@ then `up`, keeping your original secrets. Changing registration or SMTP also
 requires reapplying the identity settings. The helper leaves public routing,
 certificates and host capacity to the operator.
 
+For later Compose commands, read the active revision from `portal-releases/current`
+beside the private runtime file. Set `PORTAL_RELEASE` to the absolute directory
+`portal-releases/<revision>`. Use `<revision>.override.yml` after the host
+override. With social login enabled, also include `bridge-social.env` as a
+second environment file and `<revision>.social.yml` as the last override.
+Both generated overrides live in `portal-releases/`.
+
 ## Enable Apple and Google for the portal
 
 Use the [Apple and Google registration steps](authentik-deployment.md#social-login).
