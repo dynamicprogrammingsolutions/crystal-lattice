@@ -1,6 +1,7 @@
 .git
 .venv
 .crystal
+/internal
 .plugin_cache
 .pytest_cache
 .ruff_cache
