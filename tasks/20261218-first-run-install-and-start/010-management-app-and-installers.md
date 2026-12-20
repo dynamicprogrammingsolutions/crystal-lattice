@@ -21,7 +21,9 @@ on. Independent CLI improvements are in
 - [ ] **APP-101 — Tray.** On Windows, macOS, and Linux the application shows
       an icon in the notification area, menu bar, or system tray. Its menu
       lists the user's workspaces with their current state and offers, for
-      each, start, stop, restart, open, logs, copy address, and remove.
+      each, start, stop, restart, logs, copy address, and remove. It offers
+      open for a running workspace when the server offers the web application
+      at an address.
 - [ ] **APP-102 — Workspaces window.** A window lists the workspaces with
       name, folder, state, and address and offers the same actions, plus
       adding a workspace.
@@ -58,57 +60,89 @@ on. Independent CLI improvements are in
       version.
 - [ ] **INS-103 — Upgrade and removal.** Upgrading keeps the user's
       workspaces, application settings, services, and user state.
-      Uninstalling removes program files and leaves user-owned data.
+      Uninstalling removes program files and leaves user-owned data. It also
+      leaves installed workspace services running and says so; a separate
+      choice removes them.
 - [ ] **INS-104 — Signing.** Windows installers and the Windows application
       are signed with Azure Artifact Signing. The macOS application is signed
       with Developer ID and notarized.
+- [ ] **INS-105 — Start at sign-in.** The application offers to start at
+      sign-in, switched on when it was installed from the combined installer.
 
 ### CLI changes the application depends on
 
-- [ ] **STA-101 — Startup phase.** While a server prepares to serve,
-      including while it installs plugins, it publishes its current phase and
-      progress where `crystal-lattice service status` can report it.
+- [ ] **STA-101 — Startup phase.** While a server prepares to serve, it
+      publishes its current phase and progress where
+      `crystal-lattice service status` can report it. Preparation covers
+      checking and installing plugins; each names the current plugin and its
+      position.
 - [ ] **STA-102 — Status and wait.** `crystal-lattice service status` reports
       that phase as state and detail while the server is progressing.
       `install`, `start`, and `restart` keep waiting while progress
-      continues, up to an upper limit, and do not report a progressing start
-      as failed.
+      continues and do not report a progressing start as failed. Plugin
+      installation can take a very long time, so any upper limit on that wait
+      is at least one hour.
 - [ ] **STA-103 — Version.** `crystal-lattice --version` prints the CLI
       version, and a machine-readable form is available.
 - [ ] **STA-104 — Missing runtime.** When a service's recorded interpreter no
       longer exists, `crystal-lattice service status` reports that clearly,
       and the application shows the workspace as needing attention.
+- [ ] **STA-105 — In control during a long start.** While a start is in
+      progress, including a long plugin installation, the user can stop it,
+      restart it, and read its errors, from the command line and from the
+      application.
 
 ### Acceptance
 
-- [ ] **ACC-101 — Clean machines.** On a clean Windows system (x64 and
-      ARM64), a clean macOS system, and a clean Linux system, a person or a
-      scripted run installs each published form, completes first use from the
+- [ ] **ACC-101 — Clean machines.** On a clean Windows ARM64 system, a clean
+      macOS system, and a clean Linux system, a person or a scripted run
+      installs each published form, completes first use from the
       application, finds the workspace server healthy, and finds it running
       again after sign-in or reboot. Uninstalling removes program files and
-      leaves user-owned data. Parts that need human judgment (the tray icon is
-      visible, the first run is understandable) are confirmed by the user.
+      leaves user-owned data. Windows x64 is covered by building its
+      installers and by assuming nothing specific to an architecture beyond
+      file layout; it is not exercised before release. Parts that need human
+      judgment (the tray icon is visible, the first run is understandable) are
+      confirmed by the user.
 
 ## Open requirement questions
 
-Inherited from the parent task; none is answered here.
+### Still open
 
-- **Q-1** Release line of the application (own tag or shared with the CLI).
-- **Q-3** What the first successful use is, given that the mobile app is
-  TestFlight-only and the web UI is unreleased.
-- **Q-4** macOS CLI location: per-user or system-wide.
-- **Q-5** Linux package format for the application.
-- **Q-6** Product name. The Electron application of the web UI task is called
-  "the Crystal Lattice desktop product".
-- **Q-8** Which startup phases are reported: plugin installation only, or also
-  plugin verification and other preparation.
-- **Q-9 — Start at sign-in.** Should the application start automatically at
-  sign-in? Recommended for a tray application, but not decided.
-- **Q-10 — Uninstalling with services.** What happens to installed workspace
-  services and to the application's own sign-in entry when the application or
-  the CLI is uninstalled? No behavior is specified; none is assumed.
-- **Q-11 — Upper wait limit.** STA-102 needs a limit. Its value is not
-  specified.
+They are revisited when the stage that depends on them starts.
+
+- **Q-4 — macOS CLI location.** Per-user, as on Windows, or the system-wide
+  location planned in `tasks/20260820-macos-desktop-distribution/`?
+- **Q-5 — Linux package format for the application.** deb, AppImage, or
+  both?
+- **Q-9b — Start at sign-in in the application-only form.** The setting is
+  switched on in the combined installer. Its default in the application-only
+  form is not specified.
+- **Q-11b — Limit for one plugin installation.** If a single plugin's
+  installation can be limited, a shorter limit than the overall one may be
+  added. Whether to add it, its value, and what happens when it is reached
+  are not decided.
+
+### Answered on 2026-12-18
+
+- **Q-1** The application has its own release line.
+- **Q-3** The first run shows how to connect the mobile application and, when
+  the server offers the web application, offers to open it. A workspace's
+  bare address is not something to open.
+- **Q-6** The application is called "Crystal Lattice Manage". The name may be
+  revisited when it ships in other combinations.
+- **Q-8** Preparation is reported as well as installation.
+- **Q-9** Start at sign-in is offered, switched on in the combined installer.
+- **Q-10** Uninstalling leaves installed workspace services running and says
+  so; a separate choice removes them.
+- **Q-11** Any upper limit on the wait is at least one hour. The user stays in
+  control during a long start (STA-105).
+- **Q-12** Windows ARM64 is the acceptance system. Windows x64 is not
+  exercised before release; real users test it, and the task can be reopened
+  if an issue appears.
+- **Q-13** You open the Azure Artifact Signing account; you are told when
+  stage D reaches signing.
+- **Q-14** The existing Developer ID credentials are reused.
 
 ## Decisions recorded
 
@@ -120,8 +154,18 @@ Inherited from the parent task; none is answered here.
 - **D-6** All three systems are in scope.
 - **D-9** CLI setup and installers belong to this subtask; acceptance belongs
   here; the task updates the documentation that owns its behavior.
-- **D-10 (proposed, not confirmed)** The application never owns a server
-  process; it calls `crystal-lattice service`.
+- **D-10** The application never owns a server process; it calls
+  `crystal-lattice service`. Confirmed at Checkpoint 1.
+- **D-11** The application has its own release line (Q-1).
+- **D-12** The application is called "Crystal Lattice Manage" (Q-6).
+- **D-13** A start that is progressing gets at least an hour; the user can
+      stop, restart, and read errors meanwhile (Q-11, STA-105).
+- **D-14** A workspace is an installed service. A service installed from the
+      command line appears in the application, and the application keeps no
+      list of its own (confirmed at Checkpoint 1).
+- **D-15** The application calls the CLI through its launcher. The launcher
+      sets the environment a service records, so a bare interpreter call is
+      not equivalent.
 
 ## Scope
 
@@ -209,3 +253,362 @@ task and needs approval before creation.
 
 For acceptance, see F-13 of the parent task. The Windows VM was stopped on
 2026-12-18; nothing of this subtask has been run on Windows yet.
+
+### Prototype available
+
+A tray-only Tauri prototype was built and measured on 2026-12-18. Its source
+is kept outside git in this worktree's ignored scratch space:
+`tmp/first-run-prototype/tauri-tray/`. It has a tray icon, a two-level menu
+with separators and action ids, an icon drawn in code (no image decoder), and
+`tauri-plugin-dialog` and `tauri-plugin-shell` as dependencies. It built as a
+5.4 MB macOS application. Its `Cargo.lock` pins the crate versions recorded in
+F-9. It has no window, no UI code, and no CLI access; it is a starting point
+for the tray and the build configuration, not a base to grow without review.
+
+## Execution plan
+
+Status: Approved
+
+### Design
+
+#### What the user gets
+
+One Tauri application, one binary per system and architecture, shipped in
+three forms that differ only in what the installer carries:
+
+| Form | Installer payload | On first run |
+|---|---|---|
+| Application only | The application | The application offers to set up the CLI |
+| CLI only | A CLI installer (the released archive wrapped in NSIS on Windows) | Nothing changes for users of the script installers |
+| Application with CLI | The application plus one CLI archive as a resource | The application installs the CLI from the bundled copy, without a download |
+
+The application is the tray and one window. It does not run servers. It calls
+`crystal-lattice service` for every service operation, so the service
+command stays the single place that knows about service managers (D-10).
+
+#### Components and responsibilities
+
+**`desktop/crystal-lattice-manage`** (new package, an npm workspace member,
+owner of the application):
+
+| Part | Responsibility |
+|---|---|
+| `src-tauri/src/cli.rs` | Locate the CLI in the fixed order of APP-105; run `service <verb> --json` through the launcher; parse the document; apply timeouts; never open a console window |
+| `src-tauri/src/services.rs` | The workspaces: the installed services, read through `service list --json`. The application keeps no list of its own |
+| `src-tauri/src/state.rs` | Map a status document to the application's state and its text (APP-104) |
+| `src-tauri/src/tray.rs` | Build and refresh the tray menu from the list and the states |
+| `src-tauri/src/settings.rs` | CLI location override, detected CLI and version, start at sign-in |
+| `src-tauri/src/setup.rs` (stage C) | Install a CLI into the stable location from a bundled archive or a download |
+| `src/` (TypeScript, React, Vite) | The window: workspaces, add-workspace dialog, log view, settings, and the first-run screens |
+
+The UI stack follows the repository's other frontends (React, TypeScript,
+Vite). The application depends on no other workspace package: it talks to the
+CLI, not to the server's HTTP API.
+
+CLI calls are made from Rust through the launcher, with arguments passed as
+a list and no shell on macOS and Linux. The launcher is what a terminal user
+runs: it exports the environment that a service records, so a call to the
+bare interpreter is not equivalent. The prototype's shell plugin is not
+needed; the dialog plugin stays for the folder picker.
+
+**CLI changes** (`application/python`, `core/python`), each the smallest that
+satisfies its requirement:
+
+- **Version.** `crystal-lattice --version` prints one line to stdout.
+  `crystal-lattice version --json` prints a document with the package name,
+  the CLI version, the `agent-core` version, and the runtime layout.
+- **Startup phase record.** A server started by the service supervisor writes
+  `startup.json` into its service directory beside `run.json`. The supervisor
+  passes the service directory to the server in the environment, as it
+  already passes its own pid (`service/runner.py:106-115`). The record holds
+  a schema version, the server pid, a phase, a text for people, an optional
+  progress count, and a time. It is rewritten when the phase or the progress
+  changes and removed when the server serves or exits.
+- **Progress reporter.** `PluginContext` (`core/python/agent_app/plugin_sources/
+  types.py:9`) gets an optional reporter. `PluginManager.resolve_all` reports
+  each plugin with its position; the install strategy reports "installing"
+  and "waiting". `AgentApplication` passes a reporter through. A normal
+  foreground start passes none and behaves as today; 020 attaches the
+  terminal renderer later.
+- **Status.** `collect_status` reads the phase record when health fails. While
+  the recorded server pid is alive and the record exists, the state is
+  `starting` and the detail is the record's text, with its progress. The
+  30-second window no longer applies to such a server.
+- **Wait.** `_wait_for_health` (`service/cli.py:307`) keeps polling while the
+  server is alive and in a startup phase, up to an upper limit (Q-11). A
+  server that exits, or reaches the limit, is a failure as today.
+- **Missing runtime.** A status document gains `runtime_missing`, true when
+  the recorded interpreter no longer exists, and its detail says so.
+
+#### Stable CLI location (INS-102)
+
+The application installs the released archive, unchanged, under the same
+root the script installers use, and adds a `current` link:
+
+| System | Root | `current` |
+|---|---|---|
+| Windows | `%USERPROFILE%\.local\opt\crystal-lattice-cli\` | a directory junction to the version directory |
+| macOS | `~/.local/opt/crystal-lattice-cli/` | a symbolic link (Q-4 may move the root) |
+| Linux | `~/.local/opt/crystal-lattice-cli/` | a symbolic link |
+
+The application and the command on `PATH` invoke the CLI through `current`.
+A service definition then records an interpreter path through `current`, an
+upgrade installs a new version directory and moves the link, a running
+service is untouched, and a restart runs the new version. This relies on the
+interpreter reporting the path it was started with, which must be confirmed
+on Windows (see Additional implementation verification). The script
+installers are not changed by this subtask.
+
+#### Installers and signing (stage D)
+
+- **Windows.** NSIS through Tauri's bundler, current-user install mode, one
+  installer per architecture (x64, ARM64).
+- **macOS.** An application bundle and a DMG, built for Apple silicon and
+  Intel.
+- **Linux.** deb and AppImage, unless Q-5 decides otherwise.
+- **Signing.** Windows installers and the application are signed with Azure
+  Artifact Signing during the release build. macOS uses the Developer ID
+  Application identity and notarization that the React Native desktop
+  application's release already uses, applied to this bundle. Unsigned
+  candidates come first; signing follows once the account and credentials
+  exist, which is work on your side.
+
+#### Stages and checkpoints
+
+| Stage | Delivers | Ends when |
+|---|---|---|
+| A | The specification of the application | You confirm the functionality and answer the questions it raises |
+| B | The basic application: tray, window, add, start, stop, state | You have seen it working on macOS |
+| C | CLI setup, stable location, phase record, status, wait, version | The application shows a fresh workspace reach "running" without a false failure |
+| D | Installers in three forms, signing, release build | Signed installers for every target exist |
+| E | Clean-machine acceptance, documentation finalized | ACC-101 is met or its gaps are recorded |
+
+Stage A starts on approval of this plan. Each later stage starts when the
+questions it depends on are answered; they are listed under "Implementation
+decisions and open questions".
+
+### Implementation decisions and open questions
+
+**Material decisions in this plan.** They are approved with the plan; tell me
+if any should be different.
+
+- **M-1** The application calls the CLI from Rust through its launcher, as a
+  user does, with arguments passed as a list. A `.cmd` launcher on Windows is
+  started through `cmd.exe` with no console window. The prototype's shell
+  plugin is dropped; the dialog plugin stays. (Corrected after Checkpoint 1:
+  the launcher exports the environment a service records.)
+- **M-2** The window uses React, TypeScript, and Vite, as the repository's
+  other frontends do, and depends on no other workspace package.
+- **M-3** Version output is `crystal-lattice --version` (one line) and
+  `crystal-lattice version --json` (a document).
+- **M-4** The startup phase is a `startup.json` in the service directory,
+  written only by servers the supervisor started. Foreground starts do not
+  write it.
+- **M-5** Plugin resolution and installation report progress through an
+  optional reporter. Without one, nothing changes; 020 attaches the terminal
+  renderer.
+- **M-6** "Making progress" means the recorded server pid is alive and its
+  record exists.
+- **M-7** The stable CLI location is the script installers' root plus a
+  `current` link. The script installers themselves are not changed.
+- **M-8** The combined installer carries the CLI archive as a resource and
+  the application installs it on first run. Both forms use that one code
+  path; the installer never places the CLI itself.
+- **M-9** Window tests use the WebDriver tooling Tauri documents, where it
+  supports the target. On Windows the window and tray are checked in the VM
+  by a recorded run and by you.
+
+**Decisions taken with the approval** (2026-12-18):
+
+- **Q-8** Preparation is reported as well as installation, as one "preparing"
+  phase naming the current plugin and its position.
+- **Q-9** Start at sign-in is offered, switched on in the combined installer.
+- **Q-10** Uninstalling the application leaves installed workspace services
+  running and says so; a separate choice removes them.
+- **Q-11** Any upper limit on the wait is at least one hour; the plan uses one
+  hour. The user can stop, restart, and read errors during a long start
+  (STA-105). A shorter limit for one plugin installation is an open option
+  (Q-11b).
+- **Q-1** The application has its own release line. Its tag names a published
+  CLI release to bundle.
+- **Q-6** The application is called "Crystal Lattice Manage".
+- **Q-12** Windows ARM64 is the acceptance system. Windows x64 installers are
+  built, and nothing specific to an architecture is assumed beyond file
+  layout.
+- **Q-13** You open the Azure Artifact Signing account when told.
+- **Q-14** The existing Developer ID credentials are reused.
+
+**Still open, with a recommendation where useful:**
+
+- **Q-4, Q-5, Q-9b, Q-11b** No recommendation yet.
+
+**What each stage waits for:**
+
+| Stage | Waits for |
+|---|---|
+| A | Nothing further |
+| B | Nothing further |
+| C | Q-4, Q-9b, Q-11b |
+| D | Q-4, Q-5, your signing account |
+| E | All answered |
+
+### Documentation
+
+| Stage | Pages | Reader |
+|---|---|---|
+| A | Package `README.md` and `AGENTS.md`; `docs/index.md`; the specification (`index.md`, `product-spec.md`, `requirements.md`); | Users and developers |
+| C | `application/python/docs/service.md` (states, the phase, and "Upgrades" corrected: a restart runs the new version for a CLI behind `current`; otherwise services are installed again); `quickstart.md`; new rows in the service-management `requirements.md` and the matching `technical-spec.md` sections | Users and developers |
+| D | `docs/development/releases.md`; the three installation pages; a pointer in the distribution sections of `application/python/README.md`; the shared specification "Distribution and first run" | Users and maintainers |
+| E | Remove each `Not implemented` marker only after its text is verified; then add the package to `docs_site/packages.toml`, because target-only pages are not published | Users |
+
+Target-only user text stays marked `Not implemented` until the behavior
+exists.
+
+### Task checklist
+
+#### Stage A: specification
+
+- [x] Create the package with `README.md`, `AGENTS.md`, `docs/index.md`, and
+      the specification files approved with this plan.
+- [x] Write `product-spec.md`: users, the tray, the window, the dialogs, the
+      first run (CLI, workspace, connect), the daily use (start, stop, look),
+      the states and their texts, the CLI lookup order, settings, and what is
+      not in the first version.
+- [x] Write `requirements.md` with the APP, INS, STA, and ACC requirements
+      mapped to evidence.
+- [x] Write user documentation with target-only sections marked
+      `Not implemented`.
+- [x] Checkpoint 1: you confirm the specification.
+
+#### Stage B: basic application
+
+- [ ] Add the package to the npm workspace with its scripts (dev, build,
+      type-check, lint, format, unit tests).
+- [ ] Implement `cli.rs`, `services.rs`, `state.rs`, and `settings.rs` with
+      unit tests over recorded status documents.
+- [ ] Implement `tray.rs` from the prototype.
+- [ ] Implement the window: workspace list, add-workspace dialog, log view,
+      and the start, stop, restart, copy-address, and remove actions. Open
+      waits until the server offers the web application.
+- [ ] Add a Rust integration test, excluded from the default run, that uses
+      the application's own code to install, check, and remove a service
+      through a real CLI.
+- [ ] Checkpoint 2: you see the application working on macOS.
+
+#### Stage C: CLI setup and startup phase
+
+- [ ] Add `--version` and `version --json`.
+- [ ] Add the progress reporter to plugin resolution and installation.
+- [ ] Write, update, and remove the phase record in the server.
+- [ ] Report the phase and `runtime_missing` in `service status`; extend the
+      wait.
+- [ ] Unit tests for each; extend the shared service lifecycle test body with
+      a slow-start case.
+- [ ] Implement `setup.rs`: the stable location, the `current` link, install
+      from a bundled archive, install from a download, verification by
+      running the installed CLI.
+- [ ] Implement the first-run screens: CLI setup, add a first workspace,
+      connect.
+- [ ] Implement start at sign-in, if Q-9 confirms it.
+- [ ] Checkpoint 3: a fresh workspace reaches "running" from the application
+      on macOS, with the phase shown while it starts.
+
+#### Stage D: installers and release build
+
+- [ ] Configure the bundler for Windows (x64, ARM64), macOS, and Linux.
+- [ ] Create the shared specification "Distribution and first run", approved
+      with the parent task, once Q-4 and Q-5 are decided.
+- [ ] Produce the three forms from one build: application, CLI installer,
+      application with a pinned CLI archive.
+- [ ] Add the package's build, verification, and release commands and the
+      GitHub Actions workflow.
+- [ ] Sign Windows builds with Azure Artifact Signing once the account and
+      credentials exist; sign and notarize the macOS bundle.
+- [ ] Checkpoint 4: installers exist for every target, signed.
+
+#### Stage E: acceptance and documentation
+
+- [ ] Run ACC-101 on Windows ARM64 in the VM, on macOS in a clean account,
+      and on Linux in a desktop session.
+- [ ] On macOS Intel, run the parts of ACC-101 that need no desktop (install,
+      CLI, service, sign-in start). Windows x64 is not exercised (Q-12).
+- [ ] Record what was not verified and why.
+- [ ] Finalize the documentation pages listed under Documentation.
+- [ ] Checkpoint 5: you confirm the human-judged parts.
+
+### Requirement verification
+
+| Requirement | Smallest reliable evidence |
+|---|---|
+| APP-101, APP-102, APP-103, APP-104 | One end-to-end run with the real application, a real CLI, and the real service manager: add a workspace from the window, watch it reach running, stop it, see the tray agree. Automated where the WebDriver tooling supports the target; on Windows a recorded run in the VM plus your confirmation |
+| APP-105 | Unit tests of the lookup order over a temporary directory tree |
+| APP-106 | An integration test that installs a bundled archive through the application's own code and then detects the CLI at `current`. The download path is exercised once against the public download domain as a named check, not in the default test run |
+| APP-107 | The specification files exist and you confirm them (Checkpoint 1) |
+| INS-101 | The release build's output: three forms for every target, and each form installed once |
+| INS-102 | On each system: install CLI A at the stable location, install a service, switch `current` to B, `status` reports running, `restart`, and the server reports B |
+| INS-103 | Install, upgrade over it, uninstall, in the VM and in a clean macOS account; user data still present afterwards |
+| INS-104 | Signature verification of the Windows installers and application; Gatekeeper assessment and stapler validation of the macOS bundle |
+| STA-101 | Unit tests of the record at each transition; one service start on a workspace whose first start installs a plugin, with the record observed |
+| STA-102 | Unit tests of the state evaluation with a record; the shared lifecycle test body with a slow-start case, where the server needs more than 30 seconds and `install` still succeeds |
+| STA-103 | Unit test; `--version` added to the release smoke check |
+| STA-104 | Unit test with a definition whose interpreter path does not exist |
+| ACC-101 | A recorded run per system with the steps and the observed results; the human-judged items listed for your confirmation |
+
+A mock that supplies a status document proves the application's rendering
+only. The status, wait, and lifecycle rows rely on real processes.
+
+### Additional implementation verification
+
+- **Windows `current` link.** Before the stage C design is final, confirm in
+  the VM that the interpreter reports the junction path in `sys.executable`
+  and that the runtime's virtual-environment launcher works through it.
+- **Foreground start unchanged.** With no reporter attached, starting the
+  server takes the same time and prints the same output as before.
+- **Linux tray.** The tray icon appears on a desktop with a StatusNotifierItem
+  host, and the package manager pulls what is missing on a minimal desktop.
+- **Window isolation.** The window's content cannot reach the network or the
+  system except through the application's commands: a content security
+  policy and the smallest capability set, checked by a test.
+
+## Implementation Notes
+
+- 2026-12-18: Plan approved with corrections. Recorded in this file: the
+  premise of Q-3, the wait limit (Q-11) and the new STA-105, the accepted
+  recommendations Q-8, Q-9, and Q-10, and the decisions Q-1, Q-6, Q-12, Q-13,
+  and Q-14.
+- Plan adjustments made with the approval: the shared specification
+  "Distribution and first run" is created in stage D, when Q-4 and Q-5 are
+  decided. The documentation-site registry entry moves to stage E, because
+  target-only pages marked `Not implemented` are not published as current
+  guidance.
+- 2026-12-18: Stage A written: the package `README.md` and `AGENTS.md`,
+  `docs/index.md` (marked `Not implemented` section by section),
+  `docs/development/index.md`, and the specification (`index.md`,
+  `product-spec.md`, `requirements.md`). All 17 relative links in the new
+  files resolve. Nothing else in the repository changed. Checkpoint 1, your
+  confirmation of the specification, is open.
+- Raised by the specification, awaiting Checkpoint 1: a workspace is an
+  installed service, so a service installed from the command line appears in
+  the application and the application keeps no list of its own. If confirmed,
+  the plan's `workspaces.rs` reads service definitions instead of maintaining
+  a workspace file.
+- Discovered while specifying: a failed `service install` keeps its
+  definition and is then reported `stopped`, although nothing can start it.
+  The application treats "definition without a service-manager unit" as
+  needing attention; whether the status command should report that itself is
+  settled in stage C.
+- 2026-12-18: Checkpoint 1 passed. You accepted the recommendations and
+  corrected one point: a workspace's bare address is not something to open;
+  an Open action exists only when the server offers the web application at an
+  address. The specification, the user page, the agent guidance, and APP-101
+  say so now.
+- 2026-12-18, found before coding: the installed launcher exports
+  `CRYSTAL_RUNTIME_LAYOUT`, `CRYSTAL_PLUGIN_PYTHON`, and `PYTHONPATH` before
+  it runs Python, and `service install` records the environment it runs with.
+  A bare interpreter call would therefore install services with a different
+  environment. Plan decision M-1 and the component table are corrected: the
+  application calls the launcher.
+- 2026-12-18, at your request: `requirements.md` of the management
+  application shows implementation, verification, documentation, and primary
+  evidence in one State column, in that order. Keep that layout for this
+  specification.

@@ -62,34 +62,36 @@ installed with. "Workspace" means a project directory whose server is run by
 
 ## Open requirement questions
 
-These are unanswered. They change required outcomes, so they stay open until
-you decide.
+These change required outcomes, so they stay open until you decide.
 
-- **Q-1 — Release line of the management application.** Does the application
-  get its own release tag and take published CLI archives as input, or is it
-  released together with the CLI under one tag? Affects 010, 030, 050.
+### Open
+
 - **Q-2 — PyPI scope.** Which packages are published (`agent-core`,
   `crystal-lattice-cli`, first-party plugins)? What must work from a pip
-  install, and what does "used as a dependency" cover? Affects 040, 030.
-- **Q-3 — First successful use.** The mobile app is TestFlight-only and the
-  web UI is unreleased. What does a new user do at the end of first use: open
-  a terminal session from the application, use the HTTP address, or
-  something else? Affects 010, 050.
+  install, and what does "used as a dependency" mean for you? Affects 040,
+  030.
 - **Q-4 — macOS CLI location.** Per-user, as on Windows, or the system-wide
   location planned in `tasks/20260820-macos-desktop-distribution/`? Affects
   010.
 - **Q-5 — Linux package format for the application.** deb, AppImage, or
   both? Affects 010, 030.
-- **Q-6 — Product name of the management application.** The web UI task calls
-  its Electron application "the Crystal Lattice desktop product". Affects
-  010, 030, 050.
 - **Q-7 — "Easily accessible online".** Is it enough that every first-user
   page is published and linked from the home page, or is there a specific gap
   to close? Affects 050.
-- **Q-8 — Reported startup phases.** Are only plugin installations reported,
-  or also plugin verification and other preparation before a server listens?
-  On the developer machine the slow start was mostly preparation, not
-  installation. Affects 010, 020.
+- Questions raised inside the subtasks stay there: Q-9b and Q-11b in 010,
+  Q-20-1 and Q-20-2 in 020, Q-30-1 to Q-30-3 in 030, Q-40-1 in 040, and
+  Q-50-1 in 050.
+
+### Answered on 2026-12-18
+
+- **Q-1** The management application has its own release line.
+- **Q-6** It is called "Crystal Lattice Manage". The name may be revisited
+  when it ships in other combinations.
+- **Q-8** Startup reporting covers plugin preparation as well as
+  installation.
+- **Q-3** The first run shows how to connect the mobile application and, when
+  the server offers the web application, offers to open it. A workspace's
+  bare address is not something to open.
 
 ## Decisions recorded
 
@@ -111,10 +113,17 @@ Approved by the user on 2026-12-18 unless noted.
   independent CLI improvements are a separate task; documentation goes with
   each task plus one cross-cutting task; acceptance belongs to the owning
   tasks; one task covers the home page and online documentation.
-- **D-10 (proposed, not confirmed)** The management application never owns a
-  server process; it calls `crystal-lattice service`. This matches the
+- **D-10** The management application never owns a server process; it calls
+  `crystal-lattice service`. Confirmed at Checkpoint 1. This matches the
   service-management specification, under which the operating system's
   service manager runs the server.
+- **D-11** The management application has its own release line (Q-1).
+- **D-12** The management application is called "Crystal Lattice Manage"
+  (Q-6).
+- **D-13** A start that is progressing gets at least an hour, and the user
+      can stop, restart, and read errors meanwhile (Q-11; STA-105 in 010).
+- **D-14** A workspace is an installed service; the management application
+      keeps no list of its own (confirmed at Checkpoint 1).
 
 ## Subtasks
 
@@ -139,8 +148,9 @@ Approved by the user on 2026-12-18 unless noted.
 ## Specifications (approval required before creation)
 
 The documentation guide requires explicit approval of purpose, owner, scope,
-file set, and overlap before a substantial new specification is created. That
-approval is requested when the first execution plan is approved.
+file set, and overlap before a substantial new specification is created. You
+granted that approval for the three specifications below with the execution
+plan of 010 on 2026-12-18.
 
 | Specification | Purpose | Owner and location | Smallest file set | Overlap |
 |---|---|---|---|---|

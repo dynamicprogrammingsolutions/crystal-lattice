@@ -1,0 +1,58 @@
+# Management application requirements
+
+Status vocabulary follows the Crystal Lattice documentation conventions:
+implementation (`Not started`, `In progress`, `Implemented`, `Deferred`,
+`Removed`), verification (`Unverified`, `Automated`, `Human verified`,
+`Not applicable`), documentation (`Pending`, `Documented`, `Not
+applicable`). The requirement identifiers are the same ones used in the
+owning task's checklist; this table is the status record, the task owns
+execution.
+
+The **State** column reads, in this order: implementation, verification,
+documentation, and primary evidence.
+
+Behavior is defined in the [product specification](product-spec.md). Rows
+whose behavior depends on an open point there stay `Not started` until that
+point is decided. Nothing is implemented.
+
+## The application (APP)
+
+| ID | Requirement | State |
+|---|---|---|
+| APP-101 | On Windows, macOS, and Linux the application shows an icon in the notification area, menu bar, or system tray. Its menu lists the user's workspaces with their current state and offers, for each, start, stop, restart, logs, copy address, and remove, and offers open for a running workspace when the server offers the web application at an address. | In progress · Unverified · Pending · — |
+| APP-102 | A window lists the workspaces with name, folder, state, and address and offers the same actions, plus adding a workspace. | In progress · Unverified · Pending · — |
+| APP-103 | The user chooses a folder and confirms a name, a port, and whether other devices on the network may reach the server. The application then installs that workspace's server as a service through the CLI and follows the result to "running" or to a failure with its reason. | Not started · Unverified · Pending · — |
+| APP-104 | The application shows each workspace's real state: installing plugins (with progress), starting, running, degraded, stopped, failed, and needs attention (for example the CLI or its runtime is missing, or the configured port is busy). Its text agrees with `crystal-lattice service status`. | Not started · Unverified · Pending · — |
+| APP-105 | The application looks for a CLI in a fixed order: an explicit setting, the runtime the application installed, `crystal-lattice` on `PATH`, then known default locations. It always shows which CLI and version it uses and lets the user choose another. | Not started · Unverified · Pending · — |
+| APP-106 | When no CLI is found, the application offers to install one into the stable location (INS-102), from a copy bundled with the installer when there is one and otherwise by download. | Not started · Unverified · Pending · — |
+| APP-107 | The application's behavior is defined in a package-owned specification that the user confirms before the build and that stays accurate to the delivered behavior. | Implemented · Human verified · Documented · This specification, confirmed by the user on 2026-12-18 |
+
+## Installers and the CLI location (INS)
+
+| ID | Requirement | State |
+|---|---|---|
+| INS-101 | On every supported system and architecture three forms exist: application only, CLI only, and application with CLI. | Not started · Unverified · Pending · — |
+| INS-102 | A CLI runtime installed by the application lives outside the application at a stable location, with versioned directories behind a `current` link. After a CLI upgrade an installed service keeps working, and a restart runs the upgraded version. | Not started · Unverified · Pending · — |
+| INS-103 | Upgrading keeps the user's workspaces, application settings, services, and user state. Uninstalling removes program files and leaves user-owned data. It also leaves installed workspace services running and says so; a separate choice removes them. | Not started · Unverified · Pending · — |
+| INS-104 | Windows installers and the Windows application are signed with Azure Artifact Signing. The macOS application is signed with Developer ID and notarized. | Not started · Unverified · Pending · — |
+| INS-105 | The application offers to start at sign-in, switched on when it was installed from the combined installer. | Not started · Unverified · Pending · — |
+
+## CLI changes the application depends on (STA)
+
+These are recorded here because the application depends on them. When they
+are implemented, their detailed contract is also recorded in the
+service-management specification.
+
+| ID | Requirement | State |
+|---|---|---|
+| STA-101 | While a server prepares to serve, it publishes its current phase and progress where `crystal-lattice service status` can report it. Preparation covers checking and installing plugins; each names the current plugin and its position. | Not started · Unverified · Pending · — |
+| STA-102 | `crystal-lattice service status` reports that phase as state and detail while the server is progressing. `install`, `start`, and `restart` keep waiting while progress continues and do not report a progressing start as failed. Plugin installation can take a very long time, so any upper limit on that wait is at least one hour. | Not started · Unverified · Pending · — |
+| STA-103 | `crystal-lattice --version` prints the CLI version, and a machine-readable form is available. | Not started · Unverified · Pending · — |
+| STA-104 | When a service's recorded interpreter no longer exists, `crystal-lattice service status` reports that clearly, and the application shows the workspace as needing attention. | Not started · Unverified · Pending · — |
+| STA-105 | While a start is in progress, including a long plugin installation, the user can stop it, restart it, and read its errors, from the command line and from the application. | Not started · Unverified · Pending · — |
+
+## Acceptance (ACC)
+
+| ID | Requirement | State |
+|---|---|---|
+| ACC-101 | On a clean Windows ARM64 system, a clean macOS system, and a clean Linux system, a person or a scripted run installs each published form, completes first use from the application, finds the workspace server healthy, and finds it running again after sign-in or reboot. Uninstalling removes program files and leaves user-owned data. Windows x64 is covered by building its installers and by assuming nothing specific to an architecture beyond file layout; it is not exercised before release. Parts that need human judgment are confirmed by the user. | Not started · Unverified · Pending · — |
