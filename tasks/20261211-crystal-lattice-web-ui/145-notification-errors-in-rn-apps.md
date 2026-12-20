@@ -85,3 +85,13 @@ Human checkpoints: after step 2, the list of defects (step 3); before step
 | An error is shown as an error in the desktop app, and stays | A test in the desktop app for each defect listed, run after the correction |
 | The same in the mobile app | A test in the mobile app for each defect listed |
 | A notification that is not an error is shown as before | The existing tests of both apps pass unchanged |
+
+## Found while testing (2026-12-20)
+
+The mobile app's connection has no limit on an attempt and no way to stop
+one, like the web UI had not: a server that accepts the connection and never
+answers keeps "Connecting" for good. The web UI ends an attempt after ten
+seconds and offers "Stop" (`FUI-045`). Whether to bring the same to the
+mobile and desktop apps is a candidate for this task, to be confirmed with
+the user.
+

@@ -689,6 +689,18 @@ tests from the sources in three consecutive runs, about 20 seconds each, and
 the three against the VSIX installed into a fresh profile. The Electron and
 Web shells are checked again with step 17.
 
+### The look (2026-12-19)
+
+**The user's look at the adjustments, 2026-12-19:** "Mostly good and I would
+accept as it is." The one observation was about a Markdown table and is
+recorded in `035`. The colors, which were left to the user's judgment
+(WUI-029 and WUI-308, in progress), are accepted as they are by the same
+word.
+
+**Still open here:** step 17, the documents and the verification on the
+final sources, which can be written now; then the review of the
+specification and the completion acceptance.
+
 ## Adjustment plan
 
 Status: Approved

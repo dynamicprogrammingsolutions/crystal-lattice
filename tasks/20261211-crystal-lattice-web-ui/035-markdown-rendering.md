@@ -341,6 +341,107 @@ growing environment (`linkOpeners`, `linkIcon`, `fileReferenceIcon`,
 `copyText`, `openFileReference`, `FileReferenceRules`). A proposal of a
 `MarkdownLinks` contract on top of those was withdrawn for the same reason.
 
+### The look (2026-12-19), and two things after it
+
+**The user's look, 2026-12-19:** "Mostly good and I would accept as it is."
+One low-priority observation: a table wrapped its narrow columns too early
+(one letter of `Paths` to a line; `adjustments` cut in two).
+
+**Fact, measured in the real narrow view (297 pixels).** The cells inherited
+`overflow-wrap: anywhere`, the rule that keeps a long path from running off
+the page. That rule also tells the engine that any character is a place to
+break when it works out how narrow a column may go, so a column could shrink
+below its longest word: `Paths` had 28 pixels, `Commit` 53.
+
+**What was tried and not kept.** A width per column taken from its content
+(never less than its longest word, up to 28 characters for long text), with
+the fixed table layout. The columns were comfortable and the rows half as
+tall, but in the narrow view the table became 518 pixels in 265, and the
+column with the text was off-screen until the user scrolled sideways. In a
+panel this narrow that is worse than the wrapping it replaced. Taken out.
+
+**Decision (2026-12-19, mine, reported):** in a cell a word is one unit
+(`overflow-wrap: break-word`, `word-break: normal`), a header stays on one
+line, and the rest of the page keeps breaking anywhere. The column with the
+long text gets what the others leave; a table scrolls only when even its
+longest words do not fit. Measured: narrow, 304 pixels in 293 (it scrolls by
+11), columns 26, 115, 107, and 55, every header one line; wide, 778 of 778,
+the text column 492, a row three and a half lines.
+
+**A missing test, found and added.** When the link moved into a shell's own
+file, the Electron test that opened a link through the adapters was removed
+and not replaced, and the end-to-end test only listed the bridge's method.
+Now the Electron end-to-end test sends a link, clicks it, and finds the
+address in the call the application process makes to open a browser; that
+one call is replaced in the process for the rest of the run, so the test
+touches nothing outside the application. This closes what `020` deferred
+("opening a web link is deferred until the UI shows a link") in its
+documents, which are still to be written.
+
+**Verified after the look.** Shared UI: 127 tests. VS Code: the 3 end-to-end
+tests, one of which now finds every header of a table with a long cell on
+one line. Electron: 3 unit tests and the 2 end-to-end tests, one of which
+opens a link.
+
+**Committed on 2026-12-19:** everything up to the look, in four commits
+(`04e49d1a1` the shared UI, `e0b9edbc5` VS Code, `7f34746a6` the other
+shells, `2f193c52e` the tasks). The two changes of this section are not
+committed yet.
+
+**Still open here:** steps 8 and 9, the documents and the verification on
+the final sources; the look's acceptance is given, so they can be written.
+Also open: the web build warns that its main chunk is over 500 KB (decide:
+split the Markdown libraries into chunks, or raise the limit); and the rows
+WUI-008 and WUI-009 are numbered twice in the web UI specification.
+
+### Documents, started (2026-12-19)
+
+**Done, not committed:** the web UI specification. Its 64 rows are all
+`Implemented`, each with its evidence. The rows numbered twice are now
+`WUI-031` (pages) and `WUI-032` (popovers); the connection rows keep `008`
+and `009`. `WUI-021` says popover. A new row, `WUI-044`, and its portable
+counterpart `FUI-044`, state what a link can do (shown, copied, opened the
+ways the platform offers). The technical specification states the adapter
+contract as it is (two members), replaces "Decided adjustments, not
+implemented" with what was built, and adds the rule for tables. The
+overview's status is current. The READMEs and the agent notes of the shared
+UI and of the VS Code package describe the text roles, Markdown and links,
+the files to change in VS Code, and the rule that the end-to-end command
+builds first.
+
+**Still to write:** the pointers in the README and the agent notes of the
+root; the VS Code bullets further down in the overview of the web UI
+specification; a line for `FUI-044` in the portable overview; a note in the
+Electron and web shells about their Markdown composition; the close-out of
+`020` for the link; the ticks of the steps of this task and of `030`, with
+their completion notes; and the verification on the final sources, recorded.
+
+**Decision pending:** the web build warns that its main chunk is over 500
+KB. Recommended: split the Markdown libraries into chunks of their own.
+
+### The user's own table styles, and the font of Markdown (2026-12-20)
+
+**The table (the user's decision, 2026-12-20):** the user edited
+`src/markdown/markdown.css` and reports "the current combination is good".
+What stands: a cell has `overflow-wrap: break-word` and nothing else; headers
+may wrap; the page keeps `overflow-wrap: anywhere`. The tests follow it: the
+stylesheet test asks for the cell rule only, and the real-page check states
+what still holds, that a header wraps only at its spaces, measured on each
+header's own text (the cells of a row share the row's height).
+
+**The font family (the user's finding, 2026-12-20):** Markdown inherited the
+code family, because both Markdown containers set it (`MessageBubble.tsx`,
+the user's bubble and the assistant's article). Removed there, as asked: no
+override; the code family is set only on code, on a message shown as plain
+text, and on the Markdown source. The end-to-end check compares computed
+families against computed (a probe element for each setting), since the
+engine spells a family its own way. `WUI-312` and the technical specification
+say the rule.
+
+**A slip of mine, repaired:** an edit of the end-to-end file cut a stretch of
+146 lines with it. Restored from the committed file, with the day's change
+inside it (the second table) applied again; the whole suite passes.
+
 ## Execution plan
 
 Status: Approved

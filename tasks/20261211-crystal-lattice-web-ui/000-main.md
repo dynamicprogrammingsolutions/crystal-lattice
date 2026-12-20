@@ -384,6 +384,24 @@ Requirement IDs:
 - `WUI-###` for the web UI specification, including its platform-specific
   sections, with completion state
 
+**Found while testing (2026-12-20), fixed in the shared UI.** The user
+reports: the page hangs at "Connecting", and nothing stops it. Two defects in
+`useConnection`: an attempt waited for the server's answer with no limit (a
+server that accepts the connection and never answers kept it pending for
+good), and while connecting the page offered no control. Now an attempt ends
+after ten seconds with the reason, and the page offers "Stop". The mobile
+app has neither; it is recorded in `145` as a candidate. Rows `FUI-045`,
+`WUI-045`, `WUI-046`. Not done: stopping the request itself (the direct
+transport has no abort); the attempt is abandoned, and its answer is ignored.
+
+**Decisions of the user (2026-12-20):**
+
+- `Q13` (whether the new subtasks gate this task's completion) stays open.
+- The web build's size warning: split the Markdown libraries into chunks.
+- Stopping a connection request itself: no shared-SDK change for now.
+- Before the other features, the user wants to finish the tasks about
+  deployment.
+
 ## Subtasks
 
 - [ ] `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`
@@ -404,6 +422,7 @@ Requirement IDs:
 - [ ] `tasks/20261211-crystal-lattice-web-ui/210-vscode-inline-chat.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/220-vscode-code-completion.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/230-vscode-config-helper.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/240-vscode-development-loop.md` - Planned on 2026-12-19 and approved on the same day ("go"); executed on 2026-12-20, with one requirement open for the user's run.
 
 ## Scope and ownership
 
