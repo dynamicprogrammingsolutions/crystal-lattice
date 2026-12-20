@@ -1,15 +1,11 @@
 # Web UI specification
 
-Status: The walking skeleton is implemented on the Web, Electron, and VS
-Code shells, with agent choice for new sessions, a user-set message range,
-and the narrow layout. Markdown is not implemented. Whether the colors that
-follow the VS Code theme are good enough waits for a first look.
-
-After a first look at the VS Code shell, adjustments are decided and not
-implemented: pages instead of dialogs in the narrow layout, popovers for the
-message range and the agent choice, text roles that follow the host's font
-sizes, an editor tab in VS Code, and Markdown. Their rows are marked `Not
-started`.
+Status: The walking skeleton, the adjustments after the first looks, and
+Markdown are implemented on the Web, Electron, and VS Code shells: pages and
+popovers in the narrow layout, text roles that follow the host's font sizes,
+an editor tab in VS Code, Markdown with links and, in VS Code, file
+references. The user accepted the VS Code adjustments and Markdown on their
+looks of 2026-12-19. Every row of the requirements is `Implemented`.
 
 This specification records how the portable frontend UI requirements apply to
 the web-based UI: the shared package `@crystal-lattice/frontend-web-ui` and the

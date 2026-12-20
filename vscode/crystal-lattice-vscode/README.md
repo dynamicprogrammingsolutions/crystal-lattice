@@ -124,10 +124,81 @@ their pair, so the contrast a theme's author intended is kept. A few colors
 that have no VS Code counterpart keep their usual value: green for success,
 amber for warning, and the others listed in `src/webview/theme.css`.
 
+## What this version adds
+
+- **Two font sizes.** Message text takes `editor.fontSize`; the other text
+  takes `window.fontSize`. Both are followed while the view is open. For the
+  family: code, a message shown as plain text, and the Markdown source take
+  the editor's font family; rendered Markdown takes the workbench's.
+- **Pages.** The conversation, the sessions, and the connection are pages of
+  their own in the action bar.
+- **An editor tab.** The button in the title bar of the view, or the command
+  "Crystal Lattice: Open in Editor Tab", shows the UI in a tab of the editor
+  area. There is one tab.
+- **Markdown, with links.** A web link has VS Code's `link-external` icon
+  beside it: the whole address, a copy, "Open" in the system browser, and
+  "Open in VS Code" in its built-in browser.
+- **File references.** A path in prose, a path in backticks, or a link to a
+  file opens it in VS Code, at its line and column, by default inside the
+  workspace. A file name alone is looked for in the workspace; several
+  matches offer a choice.
+
+Where to change what:
+
+| To change | Edit |
+|---|---|
+| What becomes a file reference | `src/webview/linkRules.ts` |
+| What the host does for a link | `src/webview/hostActions.ts` |
+| Which actions a link offers, and their order | `src/webview/markdown.tsx` |
+| How a file is found and opened | `src/fileReference.ts` |
+
+## Try changes in a testing window
+
+A testing window runs the extension from these sources. Open it from VS Code
+with the task **VS Code: Testing window**, or **VS Code: Testing window, page
+live** (which starts the page's server first), or from a terminal:
+
+```bash
+npm run test-window
+```
+
+Prefer the tasks to **F5**. F5 attaches a debugger to the extension host, and
+with "Uncaught Exceptions" on, which is the default, an uncaught exception in
+any extension pauses that host: the page then gets no answer, and a
+connection attempt ends with "The server did not answer". The two launch
+configurations stay for debugging the extension itself.
+
+The terminal command uses a profile of its own, under
+`/tmp/crystal-lattice-window`, so your installed copy of the extension and
+your profile stay untouched. The window from **F5** uses your profile;
+uninstall the packaged extension while you experiment, so that the two do not
+overlap.
+
+What you do after a change depends on what changed:
+
+| Changed | Do | Because |
+| --- | --- | --- |
+| The page (`src/webview`, or the shared UI): code or CSS | Nothing | With `npm run dev` running, the change appears at once, and the page keeps its state |
+| The extension's own code | In the testing window: **Developer: Reload Window** | With `npm run dev` or `npm run watch` running, the build has happened by then |
+| Anything, with no watcher running | `npm run build`, then **Developer: Reload Window** | |
+
+- `npm run dev` serves the page at `http://127.0.0.1:5174` and watches the
+  extension. The window must be told about the server:
+  `CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER=http://127.0.0.1:5174 npm run test-window`,
+  or the launch configuration "Crystal Lattice: testing window, page live",
+  which starts the server itself.
+- `npm run watch` builds both on every change, and serves nothing.
+
+The page served by the development server is a development page: the
+extension writes it only while that variable is set, and the packaged
+extension never does. The page still reaches its agent server through the
+extension host only; the server is admitted for the page's own files and for
+the one connection that carries its updates.
+
 ## What is not in this version
 
-A panel in the editor area, a status-bar item, keybindings and settings of
-its own, the bridge connection kind and its login, Markdown, a signed build,
-and publication to the marketplace. The web UI specification records this
+A status-bar item, keybindings and settings of its own, the bridge
+connection kind and its login, a signed build, and publication to the
+marketplace. The web UI specification records this
 in its VS Code platform section:
 `packages/frontend-web-ui/docs/development/specifications/frontend-ui/requirements.md`.

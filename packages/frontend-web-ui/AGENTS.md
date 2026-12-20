@@ -42,6 +42,17 @@ for the current design.
 - **Plain text for now.** Content is rendered as text. Markdown is a
   requirement that is not started.
 
+- After a change to `src/theme/typography.ts`, run `npm run
+generate:typography`. Never edit `src/styles/typography.css` or
+  `src/markdown/katex.css` by hand (`npm run prepare:katex` writes the
+  second).
+- A shell customizes through props and through `components`, the map of the
+  components it replaces. Do not add a member to `PlatformAdapters` for
+  something only one component needs: the contract holds what the UI needs to
+  function (storage, and the way to a server).
+- In Markdown, a path in prose is found by the shell's pattern; the shared
+  code only parses (`src/markdown/references.ts`).
+
 ## Tests
 
 - Component tests (`src/**/*.test.tsx`, run by `vitest.config.ts`) use a DOM

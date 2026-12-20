@@ -100,3 +100,5 @@ own choice.
 | FUI-029 | Text is legible in the default theme: it has enough contrast with its background, and it wraps instead of running off the screen. |
 | FUI-030 | Code blocks, and a plain-text view of message content, use a fixed-width font. |
 | FUI-043 | Markdown renders the same way in every frontend. Which packages render it, and with what parameters, is each frontend's choice. |
+| FUI-044 | A link can be shown, copied, and opened the ways the platform offers. The text opens it the first way; the whole address can be seen and selected to copy by hand; there is a way to copy it in one press; a right click offers the same. Which ways a platform offers is the platform's choice. |
+| FUI-045 | An attempt to connect that gets no answer ends within a limit, with a reason; and an attempt in progress can be stopped. |

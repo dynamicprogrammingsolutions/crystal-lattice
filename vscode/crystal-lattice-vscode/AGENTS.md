@@ -39,6 +39,12 @@ package.
   and its technical specification. Portable platform facts are in
   `docs/development/specifications/frontend-ui/index.md`.
 
+- What becomes a file reference: `src/webview/linkRules.ts`. What the host
+  does for a link: `src/webview/hostActions.ts`. Which actions a link offers:
+  `src/webview/markdown.tsx`. A shell composes; the shared UI renders.
+- How the app is mounted, and which components the shell replaces:
+  `src/webview/main.tsx` (`components`).
+
 ## Security rules
 
 The page is not trusted. Keep these when changing the package:
@@ -89,6 +95,28 @@ The page is not trusted. Keep these when changing the package:
   not open or the page did not render, not that a step was slow.
 - After a fix, check that the test can fail: put the defect back once.
 - `.vscode-test/`, `dist/`, `release/`, and `*.vsix` are not committed.
+
+- Run the end-to-end tests with `npm run test:e2e`, not with `vitest` alone:
+  the command builds the page first, and a run without the build tests the
+  previous build. `CRYSTAL_LATTICE_E2E_PACKAGED=1 npm run test:e2e` tests the
+  VSIX installed into a fresh profile.
+
+## The development loop
+
+- `npm run test-window` opens a testing window with the extension from the
+  sources, in a scratch profile. In VS Code, the tasks `VS Code: Testing
+  window` and `VS Code: Testing window, page live` run it; they are the way
+  to try the extension, since F5 attaches a debugger that pauses the
+  extension host on an uncaught exception. `npm run dev` serves the page at
+  `http://127.0.0.1:5174` and watches the extension; a change to the page
+  then appears without a reload. `npm run watch` builds both on a change.
+- The page is served by the development server only while
+  `CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER` is set. `renderWebviewPage` writes the
+  development page in that case and the built page otherwise: the built page
+  must stay as it is, with nothing admitted but the extension's own files and
+  no connection (`test/unit/webviewHtml.test.ts`).
+- The server answers the webview's origin only because `server.cors` is on in
+  `vite.webview.config.mts`; it listens on loopback only. Keep both.
 
 ## Documentation
 

@@ -60,17 +60,22 @@ from the Web shell's by the adapters and the layout. See
 ```ts
 interface PlatformAdapters {
   readonly storage: KeyValueStore; // get, set, delete
-  readonly openExternalUrl: (url: string) => Promise<void>;
   readonly createDirectBackend: (baseUrl: string) => AgentBackend;
 }
 ```
 
 - `storage` is the shared SDK's three-method `KeyValueStore`. It holds saved
   connections and preferences.
-- `openExternalUrl` opens a URL outside the application.
 - `createDirectBackend` returns a backend that talks to one server by its base
   URL. The default uses the shared SDK's `FetchTransport` and
   `RestAgentBackend`.
+
+The contract holds only what the UI needs to function. How the UI looks and
+behaves on a host is not in it: a shell replaces whole components through
+`components` where it mounts the app (`Layout`, `Markdown`), and gives a
+component what it needs through its props. `openExternalUrl` and the members
+that were added for links were removed when links moved into each shell's own
+Markdown (2026-12-19): a change to a component does not reach the contract.
 
 The web implementation (`createWebPlatformAdapters`) provides:
 
@@ -612,64 +617,63 @@ elements.
 | Message range | `conversation-message-limit`, `message-range-dialog`, `range-start`, `range-end`, `range-apply`, `range-cancel`, `range-error` |
 | Composer | `composer`, `composer-input`, `composer-send`, `composer-append`, `composer-resend`, `composer-cancel` |
 
-## Decided adjustments, not implemented
+## Adjustments after the first looks
 
-Decided on 2026-12-15, after a first look at the VS Code shell. Nothing in
-this section exists yet. The requirement rows that carry it are marked `Not
-started`.
+Implemented on 2026-12-18 and 2026-12-19, after the user's looks.
 
-**Typography.** Today the ten text steps are fixed pixel values, and thirteen
-places use the style framework's text sizes directly. The target:
+**Text roles.** One table, `src/theme/typography.ts`, holds an open set of
+roles, each derived from one of two bases (`ui`, `content`) by a rule, two
+heading scales, and the two font families. `npm run generate:typography`
+writes `src/styles/typography.css` from it: the variables, the rules of the
+heading scales, and one style utility per role. A test fails when the file is
+out of date. The provider of a theme writes a theme's own lengths as inline
+properties on an element that carries the roles, and marks a named heading
+scale there. The class merge knows the roles (`src/ui/cn.ts`), so that a role
+replaces another size.
 
-- One table, `src/theme/typography.ts`, is the only source of the text
-  roles. A script writes the CSS variables and the style utilities from it.
-  Adding a role is adding a row.
-- Two bases: `ui` for the text around the content, `content` for message
-  and Markdown text. Web and Electron use 14px and 15px, which gives today's
-  values. A role's size is a short rule on its base, with a floor for the
-  smallest steps.
-- Markdown roles follow the `content` base. The six headings take a named
-  heading scale of six multiples: a normal one, and a flatter one.
-- A platform stylesheet sets the bases and may override any role. A theme
-  object may set roles for a user setting, and wins over the platform.
-- Font families become roles as well: the UI font, and the code font.
-- Spacing, icon sizes, and corner radii get the same treatment, as open sets.
+**The font family.** The roles set sizes and line heights only. The code
+family is set where it belongs: on code, on a message shown as plain text,
+and on the Markdown source. Rendered Markdown inherits the page's own family,
+which is the workbench's in VS Code. Both Markdown containers used to set the
+code family themselves, so everything in Markdown was monospace; the user
+asked for the narrower rule on 2026-12-20.
 
-**Narrow layout.** The conversation, the sessions, and the connection become
-pages, switched from the action bar. Each page stays mounted and keeps its
-place. The message range and the agent choice become popovers anchored to
-their control, in every layout. The popover comes from the component library
-the UI already uses.
+**VS Code font sizes.** The page asks for `window.fontSize` and
+`editor.fontSize` with the host call `settings.get` when it starts, and the
+host sends them again when either changes. The interface base takes the first,
+the content base the second. The content base also follows the webview's own
+variable for the editor's font size; the interface base depends on the host.
 
-**An editor tab in VS Code.** A command opens the same page in an editor tab
-with `createWebviewPanel`. The code that composes the page and answers its
-messages is shared with the view. The two do not share state: each loads the
-saved connections for itself.
+**Pages and popovers.** The narrow layout has three pages that stay mounted
+and are hidden, reached from its action bar; the arrow keys move between
+them. The message range and the agent of a new session are popovers
+(`src/ui/popover.tsx`), opened next to the control that asked for them.
 
-**VS Code font sizes.** The extension host reads `window.fontSize` and
-`editor.fontSize`, sends both to the page when the view appears and when
-either changes, and the page sets the two bases. `window.fontSize` has to go
-this way, because it does not reach the webview as a variable.
+**The editor tab.** A command and a button in the title bar of the view open
+the UI in a tab of the editor area. There is one tab: the command shows the
+one that exists, where it is.
 
-**Markdown.** The recommendation, with sizes measured on 2026-12-15 by
-bundling each stack, minified and gzipped:
+**Markdown.** `src/markdown/`: `MarkdownContent` takes a renderer as a prop;
+`createDefaultMarkdownRenderer(options)` is the default renderer, with tables,
+task lists, highlighted code with a copy button, math, and what is incomplete
+closed while a message arrives. It renders to elements and never to raw HTML.
+Its options are its own: the pattern for a path in prose, the pattern for a
+file name alone, the way to the clipboard, a way to show a web link and a
+file reference with the shell's element, and the Markdown library's own
+`components`. `Link` is the element of a link: the text it leads to, the
+actions in their order (the first that opens is what a click does), an icon,
+a look, a detail, a note; the icon and a right click give the actions.
 
-| Part | Choice | Size |
-| --- | --- | --- |
-| Markdown to React elements | react-markdown with remark-gfm | 50 KB |
-| Math | remark-math with KaTeX | 80 KB, plus 24 KB of CSS and 254 KB of fonts |
-| Code highlighting | highlight.js through rehype-highlight, with a chosen list of languages | 24 KB for 12 languages, 39 KB for the common set |
+In a table, a word is one unit in a cell: a column is never narrower than
+its longest word, the column with long text gets what the others leave, and a
+table scrolls only when its longest words do not fit.
 
-react-markdown renders to React elements and never to raw HTML, which suits
-content that comes from a model. Links are sanitized by default. The whole
-stack is about 170 KB gzipped, against 119 KB for the page today. The fonts
-ship with the page, as its policy requires. Shiki, which highlights with the
-editor's own grammars, can replace highlight.js per platform later.
-
-The shared UI defines the behavior and the look of code blocks, tables, and
-links. Each shell's adapters supply the renderer and its parameters. The
-detection of file references is shared and tested as pure functions; how a
-reference opens is the platform's.
+**Shells.** Each composes its Markdown in one file and passes it in
+`components` where it mounts the app. VS Code keeps what becomes a file
+reference in `src/webview/linkRules.ts`, what the host does in
+`src/webview/hostActions.ts`, and the two lists of actions in
+`src/webview/markdown.tsx`. A file that does not open is reported by VS Code
+with one of its own notifications.
 
 ## Known limitations and follow-ups
 
