@@ -729,3 +729,28 @@ only. The status, wait, and lifecycle rows rely on real processes.
 - Found: neither development venv has the `wheel` package (the public
   runtime has it), so a plugin that must be built from source fails to
   install without network access for pip's build isolation.
+- 2026-12-20: Committed as `3c9605e68`. Q-11b decided: no limit for one
+  plugin's installation.
+- 2026-12-20: Installed the new CLI on the machine as the public
+  `crystal-lattice`, as its own bundle:
+  `~/.local/opt/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.4-dev3c9605e-darwin-arm64`,
+  built with `build_runtime_archive.py --python-runtime <the installed
+  runtime's Python> --version 0.2.4-dev3c9605e` and installed with the public
+  `install.sh` from the local archive. `~/.local/bin/crystal-lattice` points
+  at it. It was not installed over the existing v0.2.4 bundle: the
+  `iocharts` service runs from that bundle (its supervisor and server since
+  16 December), and the installer removes the old directory. The v0.2.4
+  bundle stays; to put the command back on it, restore the wrapper line
+  `exec "<v0.2.4 bundle>/bin/crystal-lattice" "$@"`.
+- Verified: as a GUI application sees the command (`PATH` without any
+  development environment), it reports `crystal-lattice 0.2.4`, `version
+  --json` gives the `python-runtime` layout, `service --help` offers
+  `set-log-level`, and `service list --json` shows the six services with the
+  new fields. The application's real-tool test passes against this command.
+  The bundle has pip 26.3.1, setuptools 84.2.1, and wheel 0.48.0.
+- Found on the machine: the `documents` service was created at 13:46 on
+  2026-12-20 from the management application started with
+  `npm run manage:dev` (the recorded `PATH` is npm's). Its project is
+  `/Users/ferenci84/Documents`, with `--host 0.0.0.0 --enable-bonjour`, and
+  its interpreter is this worktree's `.venv`. It was not created by this
+  task. Left untouched and reported.
