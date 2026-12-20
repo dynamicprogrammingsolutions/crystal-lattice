@@ -1,0 +1,470 @@
+/*
+ * Rendered Markdown.
+ *
+ * Every size comes from the text roles, so the text follows the bases of the
+ * page. Every color comes from the color roles. A host that maps the roles
+ * to its own theme restyles code, tables, and math with everything else.
+ */
+
+.cl-markdown {
+  font-size: var(--cl-font-size-markdown-body);
+  line-height: var(--cl-line-height-markdown-body);
+  overflow-wrap: anywhere;
+}
+.cl-markdown > :first-child {
+  margin-top: 0;
+}
+.cl-markdown > :last-child {
+  margin-bottom: 0;
+}
+.cl-markdown p {
+  margin: 0 0 0.75em;
+}
+.cl-markdown h1,
+.cl-markdown h2,
+.cl-markdown h3,
+.cl-markdown h4,
+.cl-markdown h5,
+.cl-markdown h6 {
+  font-weight: 600;
+  margin: 1em 0 0.5em;
+}
+.cl-markdown h1 {
+  font-size: var(--cl-font-size-markdown-h1);
+  line-height: var(--cl-line-height-markdown-h1);
+}
+.cl-markdown h2 {
+  font-size: var(--cl-font-size-markdown-h2);
+  line-height: var(--cl-line-height-markdown-h2);
+}
+.cl-markdown h3 {
+  font-size: var(--cl-font-size-markdown-h3);
+  line-height: var(--cl-line-height-markdown-h3);
+}
+.cl-markdown h4 {
+  font-size: var(--cl-font-size-markdown-h4);
+  line-height: var(--cl-line-height-markdown-h4);
+}
+.cl-markdown h5 {
+  font-size: var(--cl-font-size-markdown-h5);
+  line-height: var(--cl-line-height-markdown-h5);
+}
+.cl-markdown h6 {
+  font-size: var(--cl-font-size-markdown-h6);
+  line-height: var(--cl-line-height-markdown-h6);
+}
+/* The base stylesheet removes the markers of lists; Markdown brings them back. */
+.cl-markdown ul,
+.cl-markdown ol {
+  margin: 0 0 0.75em;
+  padding-left: 1.5em;
+}
+.cl-markdown ul {
+  list-style: disc;
+}
+.cl-markdown ol {
+  list-style: decimal;
+}
+.cl-markdown ul ul {
+  list-style: circle;
+}
+.cl-markdown ul ul ul {
+  list-style: square;
+}
+/* A task list has a box for each item, and no marker. */
+.cl-markdown li.task-list-item {
+  list-style: none;
+}
+.cl-markdown ul.contains-task-list {
+  padding-left: 0.5em;
+}
+.cl-markdown li + li {
+  margin-top: 0.25em;
+}
+.cl-markdown li > p {
+  margin-bottom: 0.25em;
+}
+.cl-markdown blockquote {
+  margin: 0 0 0.75em;
+  padding-left: 0.75em;
+  border-left: 3px solid var(--cl-border);
+  color: var(--cl-text-secondary);
+}
+/* A link in a message: its text, the icon beside it, and a word on what became of an action. */
+.cl-link-target {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cl-link-look-link {
+  color: var(--cl-primary);
+  text-decoration: underline;
+}
+.cl-link-look-code {
+  background: var(--cl-inline-code-bg);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  color: var(--cl-primary);
+  font-size: var(--cl-font-size-code);
+  text-decoration: underline;
+}
+button.cl-link-look-text {
+  color: var(--cl-primary);
+}
+button.cl-link-look-text:hover {
+  text-decoration: underline;
+}
+.cl-link-target:focus-visible {
+  outline: 2px solid var(--cl-primary);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+.cl-link-actions {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -0.15em;
+  margin-left: 0.15em;
+  padding: 0 0.2em;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--cl-text-secondary);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.cl-link-actions:hover,
+.cl-link-actions:focus-visible {
+  color: var(--cl-primary);
+  opacity: 1;
+}
+.cl-link-actions:focus-visible {
+  outline: 2px solid var(--cl-primary);
+  outline-offset: 1px;
+}
+.cl-link-actions svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+/* The address, as it is: one press selects all of it. */
+.cl-link-url {
+  display: block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--cl-inline-code-bg);
+  color: var(--cl-text);
+  font-family: var(--cl-font-family-code);
+  font-size: var(--cl-font-size-code);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+/* The menu of a right click on a link. */
+.cl-link-menu {
+  min-width: 12rem;
+  padding: 4px;
+  border: 1px solid var(--cl-border);
+  border-radius: 8px;
+  background: var(--cl-surface);
+  color: var(--cl-text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  font-size: var(--cl-font-size-normal);
+  line-height: var(--cl-line-height-normal);
+  outline: none;
+}
+.cl-menu-item {
+  padding: 4px var(--cl-box-padding);
+  border-radius: 4px;
+  cursor: default;
+  outline: none;
+}
+.cl-menu-item[data-highlighted],
+.cl-menu-item:hover {
+  background: var(--cl-surface-alt);
+}
+.cl-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--cl-border);
+}
+.cl-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--cl-border);
+  margin: 0.75em 0;
+}
+.cl-markdown img {
+  max-width: 100%;
+}
+.cl-markdown input[type='checkbox'] {
+  margin-right: 0.4em;
+  vertical-align: -0.1em;
+}
+
+/* Inline code. */
+.cl-markdown code.cl-inline-code {
+  background: var(--cl-inline-code-bg);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: var(--cl-font-size-code);
+}
+/* A link in a message: its text, the icon beside it, and a word on what became of an action. */
+.cl-link-target {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cl-link-look-link {
+  color: var(--cl-primary);
+  text-decoration: underline;
+}
+.cl-link-look-code {
+  background: var(--cl-inline-code-bg);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  color: var(--cl-primary);
+  font-size: var(--cl-font-size-code);
+  text-decoration: underline;
+}
+button.cl-link-look-text {
+  color: var(--cl-primary);
+}
+button.cl-link-look-text:hover {
+  text-decoration: underline;
+}
+.cl-link-target:focus-visible {
+  outline: 2px solid var(--cl-primary);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+.cl-link-actions {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -0.15em;
+  margin-left: 0.15em;
+  padding: 0 0.2em;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--cl-text-secondary);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.cl-link-actions:hover,
+.cl-link-actions:focus-visible {
+  color: var(--cl-primary);
+  opacity: 1;
+}
+.cl-link-actions:focus-visible {
+  outline: 2px solid var(--cl-primary);
+  outline-offset: 1px;
+}
+.cl-link-actions svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+/* The address, as it is: one press selects all of it. */
+.cl-link-url {
+  display: block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--cl-inline-code-bg);
+  color: var(--cl-text);
+  font-family: var(--cl-font-family-code);
+  font-size: var(--cl-font-size-code);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+/* The menu of a right click on a link. */
+.cl-link-menu {
+  min-width: 12rem;
+  padding: 4px;
+  border: 1px solid var(--cl-border);
+  border-radius: 8px;
+  background: var(--cl-surface);
+  color: var(--cl-text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  font-size: var(--cl-font-size-normal);
+  line-height: var(--cl-line-height-normal);
+  outline: none;
+}
+.cl-menu-item {
+  padding: 4px var(--cl-box-padding);
+  border-radius: 4px;
+  cursor: default;
+  outline: none;
+}
+.cl-menu-item[data-highlighted],
+.cl-menu-item:hover {
+  background: var(--cl-surface-alt);
+}
+.cl-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--cl-border);
+}
+.cl-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--cl-border);
+  margin: 0.75em 0;
+}
+.cl-markdown img {
+  max-width: 100%;
+}
+.cl-markdown input[type='checkbox'] {
+  margin-right: 0.4em;
+  vertical-align: -0.1em;
+}
+
+/* Inline code, and a file reference that opens where the host can. */
+.cl-markdown code.cl-inline-code {
+  background: var(--cl-inline-code-bg);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: var(--cl-font-size-code);
+}
+.cl-reference-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cl-link-detail {
+  display: block;
+  margin-top: 4px;
+}
+.cl-link-note {
+  margin-left: 0.5em;
+  color: var(--cl-text-secondary);
+  font-size: var(--cl-font-size-tiny);
+}
+
+/* A fenced code block: its language, a way to copy it, and the code. */
+.cl-code-block {
+  margin: 0 0 0.75em;
+  border: 1px solid var(--cl-border);
+  border-radius: 8px;
+  background: var(--cl-code-block-bg);
+  overflow: hidden;
+}
+.cl-code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-box-padding);
+  padding: 2px var(--cl-box-padding);
+  border-bottom: 1px solid var(--cl-border);
+  font-size: var(--cl-font-size-tiny);
+  line-height: var(--cl-line-height-tiny);
+  color: var(--cl-text-secondary);
+}
+.cl-code-copy {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cl-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.cl-code-copy:focus-visible {
+  outline: 2px solid var(--cl-primary);
+  outline-offset: 1px;
+}
+.cl-code-block-pre {
+  margin: 0;
+  padding: var(--cl-box-padding);
+  overflow-x: auto;
+  font-size: var(--cl-font-size-code);
+  line-height: var(--cl-line-height-code);
+}
+.cl-code-block-pre code {
+  background: none;
+  padding: 0;
+  color: var(--cl-text);
+}
+
+/* Highlighted tokens take their colors from the color roles. */
+.hljs-comment,
+.hljs-quote {
+  color: var(--cl-text-muted);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-section,
+.hljs-name,
+.hljs-strong {
+  color: var(--cl-primary);
+}
+.hljs-string,
+.hljs-attr,
+.hljs-attribute,
+.hljs-addition,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-type {
+  color: var(--cl-success);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-meta {
+  color: var(--cl-warning);
+}
+.hljs-title,
+.hljs-function_,
+.hljs-title.function_,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--cl-notification);
+}
+.hljs-deletion,
+.hljs-regexp {
+  color: var(--cl-danger);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+
+/* A table that is wider than the page scrolls on its own. */
+.cl-table-wrap {
+  margin: 0 0 0.75em;
+  overflow-x: auto;
+}
+.cl-markdown table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--cl-font-size-normal);
+  line-height: var(--cl-line-height-normal);
+}
+.cl-markdown th,
+.cl-markdown td {
+  border: 1px solid var(--cl-border);
+  padding: 4px var(--cl-box-padding);
+  text-align: left;
+  vertical-align: top;
+}
+.cl-markdown th {
+  background: var(--cl-surface-alt);
+  font-weight: 600;
+}
+
+/* Math: the stylesheet of KaTeX follows, with its fonts. */
+.cl-markdown .katex-display {
+  margin: 0.5em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}

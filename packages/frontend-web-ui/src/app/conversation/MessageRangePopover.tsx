@@ -1,16 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { parseOptionalInt } from '@crystal-lattice/frontend-sdk';
 
 import { Button } from '../../ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../../ui/dialog';
 import { Input } from '../../ui/input';
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '../../ui/popover';
 
 /** The loaded range as the user types it: start and end message indexes. */
 export interface MessageRangeText {
@@ -25,14 +24,6 @@ export function isDefaultMessageRange(range: MessageRangeText): boolean {
   return range.startText.trim() === DEFAULT_MESSAGE_RANGE.startText && range.endText.trim() === '';
 }
 
-export interface MessageRangeDialogProps {
-  open: boolean;
-  /** The range to show when the dialog opens. */
-  range: MessageRangeText;
-  onCancel: () => void;
-  onApply: (range: MessageRangeText) => void;
-}
-
 /**
  * The range parser of the shared SDK treats text that is not a number as an
  * empty field, so the fields are validated here instead of being silently
@@ -42,13 +33,31 @@ function isInvalid(text: string): boolean {
   return text.trim() !== '' && parseOptionalInt(text) === undefined;
 }
 
+export interface MessageRangePopoverProps {
+  open: boolean;
+  /** The range to show when the popover opens. */
+  range: MessageRangeText;
+  /** The control that opens the popover, the "Message limit" button of the conversation. */
+  trigger: ReactElement;
+  onOpenChange: (open: boolean) => void;
+  onApply: (range: MessageRangeText) => void;
+}
+
 /**
  * Lets the user set which messages the transcript loads.
  *
  * This is the "Message limit" of the reference applications: a "Message
- * range" dialog with a Start and an End field.
+ * range" popover with a Start and an End field. It opens next to its control
+ * and leaves the conversation in place behind it. The form is built again
+ * each time the popover opens, so it starts from the range in use.
  */
-export function MessageRangeDialog({ open, range, onCancel, onApply }: MessageRangeDialogProps) {
+export function MessageRangePopover({
+  open,
+  range,
+  trigger,
+  onOpenChange,
+  onApply,
+}: MessageRangePopoverProps) {
   const [startText, setStartText] = useState(range.startText);
   const [endText, setEndText] = useState(range.endText);
   const [error, setError] = useState<string | null>(null);
@@ -63,28 +72,18 @@ export function MessageRangeDialog({ open, range, onCancel, onApply }: MessageRa
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          onCancel();
-        }
-      }}
-    >
-      <DialogContent
-        data-testid="message-range-dialog"
-        showCloseButton={false}
-        className="max-w-sm"
-      >
-        <DialogHeader>
-          <DialogTitle>Message range</DialogTitle>
-          <DialogDescription>
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger render={trigger} />
+      <PopoverContent data-testid="message-range-popover" className="w-72">
+        <div className="flex flex-col gap-1">
+          <PopoverTitle>Message range</PopoverTitle>
+          <PopoverDescription>
             Loads messages from Start to End. A negative number counts from the newest message.
             Leave End empty to reach the latest.
-          </DialogDescription>
-        </DialogHeader>
+          </PopoverDescription>
+        </div>
         <form
-          className="flex flex-col gap-3"
+          className="mt-(--cl-box-padding) flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             apply();
@@ -119,16 +118,21 @@ export function MessageRangeDialog({ open, range, onCancel, onApply }: MessageRa
               {error}
             </p>
           ) : null}
-          <DialogFooter>
-            <Button type="button" variant="ghost" data-testid="range-cancel" onClick={onCancel}>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              data-testid="range-cancel"
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
             <Button type="submit" data-testid="range-apply">
               Apply
             </Button>
-          </DialogFooter>
+          </div>
         </form>
-      </DialogContent>
-    </Dialog>
+      </PopoverContent>
+    </Popover>
   );
 }

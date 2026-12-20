@@ -1,6 +1,6 @@
 import type { SessionSummary, SessionsControllerState } from '@crystal-lattice/frontend-sdk';
 import { PlusIcon, RefreshCwIcon } from 'lucide-react';
-import { cn } from 'cn';
+import { cn } from '../../ui/cn';
 
 import { Button } from '../../ui/button';
 import { Spinner } from '../../ui/spinner';

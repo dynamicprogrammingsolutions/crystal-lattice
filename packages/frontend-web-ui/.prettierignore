@@ -3,3 +3,7 @@ node_modules/
 package-lock.json
 # Markdown is hand-formatted: keep requirement tables compact.
 *.md
+# Generated from src/theme/typography.ts.
+src/styles/typography.css
+# Generated from the KaTeX package.
+src/markdown/katex.css

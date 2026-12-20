@@ -10,8 +10,9 @@ import type {
 
 import { CrystalLatticeApp } from './CrystalLatticeApp';
 import type { PlatformAdapters } from '../platform/platformAdapters';
-import { NarrowLayout } from './layout/NarrowLayout';
+import type { UiComponents } from './UiComponents';
 import type { LayoutComponent } from './layout/types';
+import { NarrowLayout } from './layout/NarrowLayout';
 
 afterEach(cleanup);
 
@@ -131,30 +132,26 @@ interface Harness {
 function renderApp(
   options: {
     createBackend?: (baseUrl: string) => StubBackend;
-    layout?: LayoutComponent;
     defaultAddress?: { host: string; port: string };
+    components?: Partial<UiComponents>;
   } = {},
 ): Harness {
   const harness: Harness = { backends: [], store: createMemoryStore() };
   const adapters: PlatformAdapters = {
     storage: harness.store,
-    openExternalUrl: async () => undefined,
     createDirectBackend: (baseUrl: string) => {
       const stub = options.createBackend?.(baseUrl) ?? createStubBackend();
       harness.backends.push(stub);
       return asBackend(stub);
     },
   };
-  const view = options.layout ? (
+  render(
     <CrystalLatticeApp
       adapters={adapters}
-      layout={options.layout}
+      components={options.components}
       defaultAddress={options.defaultAddress}
-    />
-  ) : (
-    <CrystalLatticeApp adapters={adapters} defaultAddress={options.defaultAddress} />
+    />,
   );
-  render(view);
   return harness;
 }
 
@@ -214,7 +211,6 @@ describe('CrystalLatticeApp', () => {
 
     const adapters = {
       storage: store,
-      openExternalUrl: async () => undefined,
       createDirectBackend: () => asBackend(createStubBackend()),
     };
     const first = render(<CrystalLatticeApp adapters={adapters} />);
@@ -224,6 +220,16 @@ describe('CrystalLatticeApp', () => {
     render(<CrystalLatticeApp adapters={adapters} />);
 
     expect(await screen.findByTestId('connection-saved-manual-10.0.0.5:8080')).toBeTruthy();
+  });
+
+  it("uses the shell's Markdown where it gave one", async () => {
+    renderApp({
+      components: { Markdown: () => <p data-testid="shell-markdown">from the shell</p> },
+    });
+    await connectTo('127.0.0.1', '57889');
+    fireEvent.click(await screen.findByTestId('session-row-session-1'));
+    // Once for each message of the transcript.
+    expect(await screen.findAllByTestId('shell-markdown')).toHaveLength(2);
   });
 
   it('keeps the current connection when a new one fails, and shows why', async () => {
@@ -317,7 +323,6 @@ describe('CrystalLatticeApp', () => {
       <CrystalLatticeApp
         adapters={{
           storage: slowStore,
-          openExternalUrl: async () => undefined,
           createDirectBackend: () => asBackend(createStubBackend()),
         }}
       />,
@@ -488,7 +493,7 @@ describe('CrystalLatticeApp', () => {
     await screen.findByTestId('message-1');
 
     fireEvent.click(screen.getByTestId('conversation-message-limit'));
-    const dialog = await screen.findByTestId('message-range-dialog');
+    const dialog = await screen.findByTestId('message-range-popover');
     expect((within(dialog).getByTestId('range-start') as HTMLInputElement).value).toBe('-50');
 
     fireEvent.change(within(dialog).getByTestId('range-start'), { target: { value: '-10' } });
@@ -502,7 +507,7 @@ describe('CrystalLatticeApp', () => {
         end: 5,
       }),
     );
-    await waitFor(() => expect(screen.queryByTestId('message-range-dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('message-range-popover')).toBeNull());
 
     // Kept: after another session is opened, this one reloads with the same range.
     fireEvent.click(screen.getByTestId('sessions-new'));
@@ -531,7 +536,7 @@ describe('CrystalLatticeApp', () => {
     const loadsBefore = harness.backends[0].listMessages.mock.calls.length;
 
     fireEvent.click(screen.getByTestId('conversation-message-limit'));
-    const dialog = await screen.findByTestId('message-range-dialog');
+    const dialog = await screen.findByTestId('message-range-popover');
     fireEvent.change(within(dialog).getByTestId('range-start'), { target: { value: 'abc' } });
     fireEvent.click(within(dialog).getByTestId('range-apply'));
 
@@ -539,33 +544,34 @@ describe('CrystalLatticeApp', () => {
       'whole number',
     );
     expect(harness.backends[0].listMessages).toHaveBeenCalledTimes(loadsBefore);
-    expect(screen.getByTestId('message-range-dialog')).toBeTruthy();
+    expect(screen.getByTestId('message-range-popover')).toBeTruthy();
   });
 
   it('runs the core loop under the narrow layout from its action bar', async () => {
-    renderApp({ layout: NarrowLayout });
+    renderApp({ components: { Layout: NarrowLayout } });
     expect(screen.getByTestId('connection-indicator').dataset.state).toBe('disconnected');
     expect(screen.queryByTestId('layout-desktop')).toBeNull();
 
-    // The connection view opens over the conversation.
+    // The connection view is a page of its own.
     fireEvent.click(screen.getByTestId('narrow-connection'));
     await connectTo('127.0.0.1', '57889');
     expect(screen.getByTestId('connection-indicator').dataset.state).toBe('connected');
-    fireEvent.click(screen.getByTestId('narrow-connection-close'));
-    expect(screen.queryByTestId('narrow-connection-dialog')).toBeNull();
+    fireEvent.click(screen.getByTestId('narrow-conversation'));
+    expect(screen.getByTestId('narrow-connection-page').hidden).toBe(true);
     expect(screen.getByTestId('connection-indicator').dataset.state).toBe('connected');
 
     // A new session starts from the action bar, and the conversation fills the main area.
     fireEvent.click(screen.getByTestId('new-session-action'));
     await within(screen.getByTestId('narrow-main')).findByTestId('conversation-view');
 
-    // The session list opens from the action bar, and choosing a session closes it.
+    // The sessions are a page of their own, and choosing a session shows the conversation.
     fireEvent.click(screen.getByTestId('narrow-sessions'));
-    const row = await within(screen.getByTestId('narrow-sessions-dialog')).findByTestId(
+    const row = await within(screen.getByTestId('narrow-sessions-page')).findByTestId(
       'session-row-session-1',
     );
     fireEvent.click(row);
-    await waitFor(() => expect(screen.queryByTestId('narrow-sessions-dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByTestId('narrow-sessions-page').hidden).toBe(true));
+    expect(screen.getByTestId('narrow-main').hidden).toBe(false);
     expect(within(screen.getByTestId('narrow-main')).getByTestId('conversation-view')).toBeTruthy();
   });
 
@@ -578,7 +584,7 @@ describe('CrystalLatticeApp', () => {
       </div>
     );
 
-    renderApp({ layout: TestLayout });
+    renderApp({ components: { Layout: TestLayout } });
     await connectTo('127.0.0.1', '57889');
     await screen.findByTestId('session-row-session-1');
     fireEvent.click(screen.getByTestId('session-row-session-1'));

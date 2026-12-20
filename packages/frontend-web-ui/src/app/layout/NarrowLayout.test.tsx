@@ -9,7 +9,12 @@ afterEach(cleanup);
 function renderLayout(overrides: Partial<LayoutSlots> = {}) {
   render(
     <NarrowLayout
-      connection={<div data-testid="stub-connection">The connection view</div>}
+      connection={
+        <div data-testid="stub-connection">
+          <div data-testid="stub-connection-header">The connection view</div>
+          <input aria-label="Address" defaultValue="" />
+        </div>
+      }
       sessions={
         <div data-testid="stub-sessions">
           <div data-testid="stub-list-header">Sessions</div>
@@ -27,61 +32,118 @@ function renderLayout(overrides: Partial<LayoutSlots> = {}) {
   );
 }
 
-describe('NarrowLayout', () => {
-  it('keeps the action bar above the conversation, and nothing beside it', () => {
-    renderLayout();
+const isShown = (element: HTMLElement): boolean => element.hidden !== true;
 
+describe('NarrowLayout', () => {
+  it('keeps the bar above the pages, opens on the conversation, and keeps the other pages out of sight', () => {
+    renderLayout();
     const bar = screen.getByTestId('narrow-action-bar');
     const main = screen.getByTestId('narrow-main');
     expect(bar.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(main.hidden).toBe(false);
     expect(within(main).getByTestId('stub-conversation')).toBeTruthy();
-    expect(screen.queryByTestId('stub-sessions')).toBeNull();
-    expect(screen.queryByTestId('stub-connection')).toBeNull();
+    expect(screen.getByTestId('narrow-sessions-page').hidden).toBe(true);
+    expect(screen.getByTestId('narrow-connection-page').hidden).toBe(true);
+    expect(within(bar).getAllByRole('tab')).toHaveLength(3);
+    expect(within(bar).getByRole('tab', { selected: true })).toBe(
+      screen.getByTestId('narrow-conversation'),
+    );
   });
 
-  it('shows the connection status in the bar and opens the connection view from it', () => {
-    renderLayout({ connectionStatus: <span data-testid="stub-status">Connected</span> });
-
+  it('shows the connection status on its tab, and opens the connection page from it', () => {
+    renderLayout({ connectionStatus: <span data-testid="stub-status">Linked</span> });
+    const tab = screen.getByTestId('narrow-connection');
+    expect(tab.getAttribute('role')).toBe('tab');
     expect(
       within(screen.getByTestId('narrow-action-bar')).getByTestId('stub-status').textContent,
-    ).toBe('Connected');
-    expect(screen.getByTestId('narrow-connection').getAttribute('aria-expanded')).toBe('false');
+    ).toBe('Linked');
+    expect(tab.getAttribute('aria-selected')).toBe('false');
 
-    fireEvent.click(screen.getByTestId('narrow-connection'));
+    fireEvent.click(tab);
 
-    expect(screen.getByTestId('narrow-connection').getAttribute('aria-expanded')).toBe('true');
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    expect(isShown(screen.getByTestId('narrow-connection-page'))).toBe(true);
     expect(
-      within(screen.getByTestId('narrow-connection-dialog')).getByTestId('stub-connection'),
+      within(screen.getByTestId('narrow-connection-page')).getByTestId('stub-connection'),
     ).toBeTruthy();
+    expect(screen.getByTestId('narrow-main').hidden).toBe(true);
   });
 
-  it('opens the session list from the bar, keeps it for a click that is not a session, and closes it on a choice', () => {
+  it('opens the sessions from the bar, keeps them for a click that is not a session, and shows the conversation on a choice', () => {
     renderLayout();
+    fireEvent.click(screen.getByTestId('narrow-sessions'));
+    const page = screen.getByTestId('narrow-sessions-page');
+    expect(isShown(page)).toBe(true);
+    expect(within(page).getByTestId('stub-sessions')).toBeTruthy();
+    expect(screen.getByTestId('narrow-main').hidden).toBe(true);
+
+    fireEvent.click(within(page).getByTestId('stub-list-header'));
+    expect(isShown(screen.getByTestId('narrow-sessions-page'))).toBe(true);
+
+    fireEvent.click(within(page).getByText('Second session'));
+    expect(screen.getByTestId('narrow-sessions-page').hidden).toBe(true);
+    expect(isShown(screen.getByTestId('narrow-main'))).toBe(true);
+  });
+
+  it('returns to the conversation from its tab', () => {
+    renderLayout();
+    fireEvent.click(screen.getByTestId('narrow-connection'));
+    expect(isShown(screen.getByTestId('narrow-connection-page'))).toBe(true);
+
+    fireEvent.click(screen.getByTestId('narrow-conversation'));
+
+    expect(screen.getByTestId('narrow-connection-page').hidden).toBe(true);
+    expect(isShown(screen.getByTestId('narrow-main'))).toBe(true);
+  });
+
+  it('moves between the pages with the arrow keys', () => {
+    renderLayout();
+    const conversation = screen.getByTestId('narrow-conversation');
+    conversation.focus();
+    expect(document.activeElement).toBe(conversation);
+
+    fireEvent.keyDown(conversation, { key: 'ArrowRight' });
+    expect(screen.getByTestId('narrow-sessions').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByTestId('narrow-sessions'));
+
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(screen.getByTestId('narrow-connection').getAttribute('aria-selected')).toBe('true');
+
+    // Past the last page, the first one; the unselected tabs are not reached by Tab.
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(conversation.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('narrow-sessions').tabIndex).toBe(-1);
+
+    // Before the first page, the last one.
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('narrow-connection').getAttribute('aria-selected')).toBe('true');
+    expect(isShown(screen.getByTestId('narrow-connection-page'))).toBe(true);
+  });
+
+  it('keeps the place of a page while another is shown', () => {
+    renderLayout();
+    const main = screen.getByTestId('narrow-main');
+    main.scrollTop = 240;
+
+    fireEvent.click(screen.getByTestId('narrow-connection'));
+    const address = within(screen.getByTestId('narrow-connection-page')).getByLabelText('Address');
+    fireEvent.change(address, { target: { value: '10.0.0.5:8000' } });
 
     fireEvent.click(screen.getByTestId('narrow-sessions'));
-    const dialog = screen.getByTestId('narrow-sessions-dialog');
-    expect(within(dialog).getByTestId('stub-sessions')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('narrow-conversation'));
 
-    // A click in the list that is not on a session leaves it open.
-    fireEvent.click(within(dialog).getByTestId('stub-list-header'));
-    expect(screen.getByTestId('narrow-sessions-dialog')).toBeTruthy();
-
-    // Choosing a session closes the list; the conversation stays.
-    fireEvent.click(within(dialog).getByText('Second session'));
-    expect(screen.queryByTestId('narrow-sessions-dialog')).toBeNull();
-    expect(screen.getByTestId('stub-conversation')).toBeTruthy();
-  });
-
-  it('closes the connection view when its button is pressed again', () => {
-    renderLayout();
+    // The same element, so nothing of the conversation was built again.
+    expect(screen.getByTestId('narrow-main')).toBe(main);
+    expect(main.scrollTop).toBe(240);
 
     fireEvent.click(screen.getByTestId('narrow-connection'));
-    fireEvent.click(screen.getByTestId('narrow-connection'));
-
-    expect(screen.queryByTestId('narrow-connection-dialog')).toBeNull();
+    expect(within(screen.getByTestId('narrow-connection-page')).getByLabelText('Address')).toBe(
+      address,
+    );
+    expect((address as HTMLInputElement).value).toBe('10.0.0.5:8000');
   });
 
-  it('places the new-session action of the host in the bar', () => {
+  it('places the new-session action of the host in the bar, on every page', () => {
     const onNewSession = vi.fn();
     renderLayout({
       newSessionAction: (
@@ -90,33 +152,17 @@ describe('NarrowLayout', () => {
         </button>
       ),
     });
-
     fireEvent.click(within(screen.getByTestId('narrow-action-bar')).getByText('New'));
-
     expect(onNewSession).toHaveBeenCalledTimes(1);
-  });
-
-  it('brings the conversation back from the Back button of either view', () => {
-    renderLayout();
-
-    fireEvent.click(screen.getByTestId('narrow-connection'));
-    fireEvent.click(screen.getByTestId('narrow-connection-close'));
-    expect(screen.queryByTestId('narrow-connection-dialog')).toBeNull();
 
     fireEvent.click(screen.getByTestId('narrow-sessions'));
-    fireEvent.click(
-      within(screen.getByTestId('narrow-sessions-dialog')).getByText('Back to conversation'),
-    );
-    expect(screen.queryByTestId('narrow-sessions-dialog')).toBeNull();
-    expect(screen.getByTestId('stub-conversation')).toBeTruthy();
+    expect(within(screen.getByTestId('narrow-action-bar')).getByText('New')).toBeTruthy();
   });
 
   it('works without the optional slots', () => {
     renderLayout();
-
     const bar = screen.getByTestId('narrow-action-bar');
     expect(within(bar).getByTestId('narrow-connection').textContent).toBe('Connect');
     expect(within(bar).getByText('Sessions')).toBeTruthy();
-    expect(within(bar).queryByText('New')).toBeNull();
   });
 });

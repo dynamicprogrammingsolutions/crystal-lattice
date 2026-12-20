@@ -22,6 +22,9 @@ function tokenValue(name: string): string | undefined {
   return match?.[1]?.trim();
 }
 
+// The text roles are generated from the table; the color tokens no longer carry them.
+const typographyTokens = readFileSync(resolve(process.cwd(), 'src/styles/typography.css'), 'utf8');
+
 function normalize(value: string): string {
   return value.toLowerCase().replace(/\s+/g, '');
 }
@@ -35,14 +38,11 @@ it('declares every color role with the reference light value', () => {
   }
 });
 
-it('declares every typography step with the reference font size and line height', () => {
+it('declares every typography step, as a rule on its base, in the generated stylesheet', () => {
+  // The reference values of the steps are the subject of `typography.test.ts`.
   for (const step of THEME_TEXT_STEPS) {
-    expect(tokenValue(themeFontSizeVariableName(step)), step).toBe(
-      `${referenceLightTheme.typography.fontSize[step]}px`,
-    );
-    expect(tokenValue(themeLineHeightVariableName(step)), step).toBe(
-      `${referenceLightTheme.typography.lineHeight[step]}px`,
-    );
+    expect(typographyTokens.includes(`${themeFontSizeVariableName(step)}: `), step).toBe(true);
+    expect(typographyTokens.includes(`${themeLineHeightVariableName(step)}: `), step).toBe(true);
   }
 });
 

@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react';
 import type { ApiMessage } from '@crystal-lattice/frontend-sdk';
 import { selectDisplayContent, selectSingleLineContent } from '@crystal-lattice/frontend-sdk';
 import { ChevronRight } from 'lucide-react';
-import { cn } from 'cn';
+import { cn } from '../../ui/cn';
+import { Button } from '../../ui/button';
+import { useUiComponents } from '../UiComponents';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible';
 
@@ -115,20 +117,78 @@ function selectToolHint(message: ApiMessage, content: string): string {
  * sides of the text are aligned, not the sides of the elements. Bubbles get
  * there by reaching into the transcript's padding by their own padding.
  */
+interface WithSourceToggleProps {
+  index: number;
+  role: 'user' | 'assistant';
+  content: string;
+  /** The look of the bubble around the source, the same as around the rendered form. */
+  className: string;
+  children: ReactNode;
+}
+
+/**
+ * A message that is Markdown, with the way to see its source instead. The
+ * way is below the bubble, not in it: the bubble's text stays exactly the
+ * message.
+ */
+function WithSourceToggle({ index, role, content, className, children }: WithSourceToggleProps) {
+  const [showSource, setShowSource] = useState(false);
+  return (
+    // The way to the source is a row of its own below the message. It will
+    // move to the bar of actions of a message once there is one.
+    <div className="flex flex-col gap-0.5">
+      {showSource ? (
+        <pre
+          data-testid={`message-${index}`}
+          data-role={role}
+          data-source="true"
+          className={cn('font-mono text-cl-code wrap-break-word whitespace-pre-wrap', className)}
+        >
+          {content}
+        </pre>
+      ) : (
+        children
+      )}
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-pressed={showSource}
+          aria-label={showSource ? 'Show rendered' : 'Show source'}
+          data-testid={`message-${index}-source-toggle`}
+          onClick={() => setShowSource((shown) => !shown)}
+        >
+          {showSource ? 'Show rendered' : 'Show source'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function MessageBubble({ index, message, streaming = false }: MessageBubbleProps) {
   const role = message.role || 'unknown';
   const content = selectDisplayContent(message);
   const reasoning = selectReasoning(message);
+  // The Markdown of a message: the shell's component, where it gave one.
+  const ui = useUiComponents();
 
   let bubble: ReactNode;
   switch (role) {
     case 'user':
       bubble = (
-        <article data-testid={`message-${index}`} data-role="user">
-          <div className="-mx-(--cl-box-padding) rounded-md bg-(--cl-bubble-user-bg) px-(--cl-box-padding) py-2 font-mono text-cl-message wrap-break-word whitespace-pre-wrap text-(--cl-bubble-user-text)">
-            {content}
-          </div>
-        </article>
+        <WithSourceToggle
+          index={index}
+          role="user"
+          content={content}
+          className="-mx-(--cl-box-padding) rounded-md bg-(--cl-bubble-user-bg) px-(--cl-box-padding) py-2 text-(--cl-bubble-user-text)"
+        >
+          <article data-testid={`message-${index}`} data-role="user">
+            <div className="-mx-(--cl-box-padding) rounded-md bg-(--cl-bubble-user-bg) px-(--cl-box-padding) py-2 font-mono text-cl-message text-(--cl-bubble-user-text)">
+              <ui.Markdown source={content} streaming={streaming} />
+            </div>
+          </article>
+        </WithSourceToggle>
       );
       break;
     case 'system':
@@ -161,27 +221,26 @@ export function MessageBubble({ index, message, streaming = false }: MessageBubb
       break;
     case 'assistant':
       bubble = (
-        <article
-          data-testid={`message-${index}`}
-          data-role="assistant"
-          className="flex flex-col gap-1 font-mono"
-        >
-          {reasoning && (
-            <CollapsibleBlock
-              label="Reasoning"
-              preview={reasoningPreview(reasoning)}
-              testId={`message-${index}-reasoning`}
-            >
-              {reasoning}
-            </CollapsibleBlock>
-          )}
-          <div
-            data-testid={`message-${index}-content`}
-            className="text-cl-message wrap-break-word whitespace-pre-wrap"
+        <WithSourceToggle index={index} role="assistant" content={content} className="">
+          <article
+            data-testid={`message-${index}`}
+            data-role="assistant"
+            className="flex flex-col gap-1 font-mono"
           >
-            {content}
-          </div>
-        </article>
+            {reasoning && (
+              <CollapsibleBlock
+                label="Reasoning"
+                preview={reasoningPreview(reasoning)}
+                testId={`message-${index}-reasoning`}
+              >
+                {reasoning}
+              </CollapsibleBlock>
+            )}
+            <div data-testid={`message-${index}-content`}>
+              <ui.Markdown source={content} streaming={streaming} />
+            </div>
+          </article>
+        </WithSourceToggle>
       );
       break;
     default:

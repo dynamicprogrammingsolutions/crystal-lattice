@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ChevronRight, Trash2Icon, UnplugIcon } from 'lucide-react';
-import { cn } from 'cn';
+import { cn } from '../../ui/cn';
 
 import { Alert, AlertDescription } from '../../ui/alert';
 import { Badge } from '../../ui/badge';

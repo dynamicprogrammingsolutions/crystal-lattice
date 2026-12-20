@@ -15,9 +15,9 @@ import { MessageList } from '../messages/MessageList';
 import {
   DEFAULT_MESSAGE_RANGE,
   isDefaultMessageRange,
-  MessageRangeDialog,
+  MessageRangePopover,
   type MessageRangeText,
-} from './MessageRangeDialog';
+} from './MessageRangePopover';
 
 export interface ConversationViewProps {
   backend: AgentBackend;
@@ -75,7 +75,7 @@ export function ConversationView({
     error: null,
   });
   // The dialog is re-created each time it opens, so it starts from the current range.
-  const [rangeDialogId, setRangeDialogId] = useState(0);
+  const [rangeOpen, setRangeOpen] = useState(false);
   const agentId =
     agentLabel && agentLabel.backend === backend && agentLabel.sessionId === sessionId
       ? agentLabel.agentId
@@ -209,16 +209,26 @@ export function ConversationView({
             {sessionId}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Message limit"
-          data-testid="conversation-message-limit"
-          onClick={() => setRangeDialogId((id) => id + 1)}
-        >
-          <SlidersHorizontal />
-        </Button>
+        <MessageRangePopover
+          open={rangeOpen}
+          onOpenChange={setRangeOpen}
+          range={range}
+          trigger={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Message limit"
+              data-testid="conversation-message-limit"
+            >
+              <SlidersHorizontal />
+            </Button>
+          }
+          onApply={(next) => {
+            setRangeOpen(false);
+            onRangeChange?.(next);
+          }}
+        />
       </header>
 
       <MessageList
@@ -255,17 +265,6 @@ export function ConversationView({
           onCancelRequest={handleCancelRequest}
         />
       </div>
-
-      <MessageRangeDialog
-        key={rangeDialogId}
-        open={rangeDialogId > 0}
-        range={range}
-        onCancel={() => setRangeDialogId(0)}
-        onApply={(next) => {
-          setRangeDialogId(0);
-          onRangeChange?.(next);
-        }}
-      />
     </section>
   );
 }

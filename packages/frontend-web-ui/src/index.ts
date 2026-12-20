@@ -8,6 +8,7 @@ export {
   THEME_TEXT_STEPS,
   cssVariableTheme,
   referenceLightTheme,
+  referenceTypography,
   themeColor,
   themeColorVariableName,
   themeFontSizeVariableName,
@@ -20,10 +21,54 @@ export type {
   ThemeTextStep,
   ThemeTypography,
 } from './theme/theme';
+export {
+  HEADING_SCALES,
+  TEXT_ROLES,
+  THEME_TEXT_STEP_NAMES,
+  extendTextRoles,
+  resolveTextRoles,
+  textBaseVariableName,
+  textFontFamilyVariableName,
+  textSizeVariableName,
+  textLineHeightVariableName,
+} from './theme/typography';
+export type {
+  HeadingScale,
+  HeadingScaleName,
+  TextBase,
+  TextFontFamily,
+  TextRole,
+  TextRoles,
+  TextSizeRule,
+} from './theme/typography';
 export { ThemeProvider, useTheme } from './theme/ThemeContext';
+export { typographyStyle } from './theme/ThemeContext';
+export { MarkdownContent } from './markdown/MarkdownContent';
+export type { MarkdownContentProps } from './markdown/MarkdownContent';
+export { createDefaultMarkdownRenderer } from './markdown/defaultRenderer';
+export type { DefaultMarkdownRendererOptions } from './markdown/defaultRenderer';
+export { Link } from './markdown/parts/Link';
+export type { LinkAppearance, LinkProps } from './markdown/parts/Link';
+export { closeIncompleteMarkdown } from './markdown/streaming';
+export {
+  isWebUrl,
+  parseFileReference,
+  referenceText,
+  splitProseReferences,
+} from './markdown/references';
+export { rehypeProseFileReferences } from './markdown/proseReferences';
+export type {
+  FileReference,
+  LinkAction,
+  MarkdownRenderContext,
+  MarkdownRenderer,
+} from './markdown/types';
+export type { ThemeStyleVariables } from './theme/ThemeContext';
 export type { ThemeProviderProps } from './theme/ThemeContext';
 
 export type { LayoutComponent, LayoutSlots } from './app/layout/types';
+export { defaultUiComponents, useUiComponent, useUiComponents } from './app/UiComponents';
+export type { UiComponents } from './app/UiComponents';
 export { DesktopLayout } from './app/layout/DesktopLayout';
 export { NarrowLayout } from './app/layout/NarrowLayout';
 export { ConnectionIndicator } from './app/connection/ConnectionIndicator';

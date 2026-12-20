@@ -1,9 +1,12 @@
 /*
- * Crystal Lattice theme tokens.
+ * Crystal Lattice theme tokens: the color roles and the spacing that is not
+ * a text role.
  *
- * Every color role and typography step mirrors `referenceLightTheme` in
- * `src/theme/theme.ts`. A unit test keeps this file and that object in sync;
- * change both together.
+ * Every color role mirrors `referenceLightTheme` in `src/theme/theme.ts`. A
+ * unit test keeps this file and that object in sync; change both together.
+ *
+ * The text roles, their bases, and the font families are generated from the
+ * table in `src/theme/typography.ts` into `src/styles/typography.css`.
  */
 :root {
   /* Color roles */
@@ -41,30 +44,8 @@
   --cl-nav-icon-active: #007aff;
   --cl-nav-icon-inactive: #8e8e93;
 
-  /* Typography: font size and line height per step, in CSS pixels */
   /* The padding inside any box: a session row, a message bubble, a nested block. */
   --cl-box-padding: 8px;
-
-  --cl-font-size-tiny: 11px;
-  --cl-line-height-tiny: 15px;
-  --cl-font-size-small: 12px;
-  --cl-line-height-small: 17px;
-  --cl-font-size-secondary: 13px;
-  --cl-line-height-secondary: 18px;
-  --cl-font-size-normal: 14px;
-  --cl-line-height-normal: 20px;
-  --cl-font-size-message: 15px;
-  --cl-line-height-message: 21px;
-  --cl-font-size-large: 16px;
-  --cl-line-height-large: 22px;
-  --cl-font-size-title: 18px;
-  --cl-line-height-title: 24px;
-  --cl-font-size-screen-title: 24px;
-  --cl-line-height-screen-title: 30px;
-  --cl-font-size-display: 28px;
-  --cl-line-height-display: 34px;
-  --cl-font-size-code: 14px;
-  --cl-line-height-code: 19px;
 
   /*
    * Component-library semantic variables, mapped onto Crystal Lattice roles

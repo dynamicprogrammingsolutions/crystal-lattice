@@ -9,15 +9,12 @@ export interface WebPlatformAdaptersOptions {
   storage?: KeyValueStore;
 }
 
-/** The web platform: browser storage, new-tab links, and direct HTTP backends. */
+/** The web platform: browser storage and direct HTTP backends. */
 export function createWebPlatformAdapters(
   options: WebPlatformAdaptersOptions = {},
 ): PlatformAdapters {
   return {
     storage: options.storage ?? createWebKeyValueStore(),
-    openExternalUrl: async (url: string) => {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    },
     createDirectBackend: createFetchDirectBackend,
   };
 }

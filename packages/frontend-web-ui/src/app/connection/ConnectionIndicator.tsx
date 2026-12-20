@@ -1,4 +1,4 @@
-import { cn } from 'cn';
+import { cn } from '../../ui/cn';
 
 import type { useConnection } from './useConnection';
 

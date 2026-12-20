@@ -7,41 +7,52 @@
  * portable UI specification is the record that keeps the two aligned.
  */
 
-export type ThemeTextStep =
-  | 'tiny'
-  | 'small'
-  | 'secondary'
-  | 'normal'
-  | 'message'
-  | 'large'
-  | 'title'
-  | 'screenTitle'
-  | 'display'
-  | 'code';
+import {
+  TEXT_FONT_FAMILIES,
+  TEXT_ROLES,
+  THEME_TEXT_STEP_NAMES,
+  resolveTextRoles,
+  textFontFamilyVariableName,
+  textSizeVariableName,
+  textLineHeightVariableName,
+} from './typography';
+import type { HeadingScale, TextBase, TextFontFamily } from './typography';
 
-const TEXT_STEP_FLAGS = {
-  tiny: true,
-  small: true,
-  secondary: true,
-  normal: true,
-  message: true,
-  large: true,
-  title: true,
-  screenTitle: true,
-  display: true,
-  code: true,
-} satisfies Record<ThemeTextStep, true>;
+export { HEADING_SCALES, THEME_TEXT_STEP_NAMES, TEXT_ROLES } from './typography';
+export type {
+  HeadingScale,
+  HeadingScaleName,
+  TextBase,
+  TextFontFamily,
+  TextLineHeightRule,
+  TextRole,
+  TextRoles,
+  TextSizeRule,
+} from './typography';
 
-/** Every text step. The flags object above makes the list exhaustive at compile time. */
-export const THEME_TEXT_STEPS: readonly ThemeTextStep[] = Object.keys(
-  TEXT_STEP_FLAGS,
-) as ThemeTextStep[];
+/** The ten text roles that every Crystal Lattice frontend has. */
+export type ThemeTextStep = (typeof THEME_TEXT_STEP_NAMES)[number];
+
+/** Every text step of the React Native `Theme`, in its order. */
+export const THEME_TEXT_STEPS: readonly ThemeTextStep[] = THEME_TEXT_STEP_NAMES;
+
+/** A text role's size or line height: a number is a length in CSS pixels; a string is a CSS length or a `var()` reference. */
+export type ThemeLength = number | string;
 
 export interface ThemeTypography {
-  /** Font sizes. A number is a length in CSS pixels; a string is a CSS length or a `var()` reference. */
-  fontSize: Record<ThemeTextStep, number | string>;
-  /** Line heights. A number is a length in CSS pixels; a string is a CSS length or a `var()` reference. */
-  lineHeight: Record<ThemeTextStep, number | string>;
+  /**
+   * Font sizes by role. The ten steps are always present. A role added to
+   * the table, or by an application, is read by its name.
+   */
+  fontSize: Record<ThemeTextStep, ThemeLength> & Record<string, ThemeLength>;
+  /** Line heights by role, as the font sizes. */
+  lineHeight: Record<ThemeTextStep, ThemeLength> & Record<string, ThemeLength>;
+  /** Font families by role, as a CSS `font-family` value or a `var()` reference. */
+  fontFamily: Record<TextFontFamily, string>;
+  /** The heading scale of the Markdown headings. A theme that gives none keeps the page's. */
+  headingScale?: HeadingScale;
+  /** The bases, set by a theme that needs others than the page's. */
+  bases?: Partial<Record<TextBase, ThemeLength>>;
 }
 
 export interface ThemeColors {
@@ -129,32 +140,8 @@ export type Theme = ThemeColors & { typography: ThemeTypography };
 
 /** The default light values of the reference applications, in CSS syntax. */
 export const referenceLightTheme: Theme = {
-  typography: {
-    fontSize: {
-      tiny: 11,
-      small: 12,
-      secondary: 13,
-      normal: 14,
-      message: 15,
-      large: 16,
-      title: 18,
-      screenTitle: 24,
-      display: 28,
-      code: 14,
-    },
-    lineHeight: {
-      tiny: 15,
-      small: 17,
-      secondary: 18,
-      normal: 20,
-      message: 21,
-      large: 22,
-      title: 24,
-      screenTitle: 30,
-      display: 34,
-      code: 19,
-    },
-  },
+  // The typography is resolved from the table in `typography.ts`.
+  typography: referenceTypography(),
   background: '#F7F7FA',
   backgroundAlt: '#FFFFFF',
   surface: '#FFFFFF',
@@ -204,23 +191,38 @@ export function themeColor(role: ThemeColorRole): string {
   return `var(${themeColorVariableName(role)})`;
 }
 
-/** The CSS custom property that carries a font size step, for example `--cl-font-size-message`. */
-export function themeFontSizeVariableName(step: ThemeTextStep): string {
-  return `--cl-font-size-${toKebabCase(step)}`;
+/** The CSS custom property that carries a text role's size, for example `--cl-font-size-message`. */
+export function themeFontSizeVariableName(role: string): string {
+  return textSizeVariableName(role);
 }
 
-/** The CSS custom property that carries a line height step, for example `--cl-line-height-message`. */
-export function themeLineHeightVariableName(step: ThemeTextStep): string {
-  return `--cl-line-height-${toKebabCase(step)}`;
+/** The CSS custom property that carries a text role's line height, for example `--cl-line-height-message`. */
+export function themeLineHeightVariableName(role: string): string {
+  return textLineHeightVariableName(role);
 }
 
-function textStepRecord(value: (step: ThemeTextStep) => string): Record<ThemeTextStep, string> {
-  const record: Partial<Record<ThemeTextStep, string>> = {};
-  for (const step of THEME_TEXT_STEPS) {
-    record[step] = value(step);
-  }
-  // Every step is filled above because THEME_TEXT_STEPS is exhaustive.
-  return record as Record<ThemeTextStep, string>;
+function textLengthRecord(
+  roles: readonly string[],
+  value: (role: string) => ThemeLength,
+): Record<string, ThemeLength> {
+  return Object.fromEntries(roles.map((role) => [role, value(role)]));
+}
+
+/** The reference typography: every role of the table, resolved at the default bases, and the font families. */
+export function referenceTypography(): ThemeTypography {
+  const resolved = resolveTextRoles();
+  const roles = Object.keys(resolved);
+  return {
+    fontSize: textLengthRecord(
+      roles,
+      (role) => resolved[role].fontSize,
+    ) as ThemeTypography['fontSize'],
+    lineHeight: textLengthRecord(
+      roles,
+      (role) => resolved[role].lineHeight,
+    ) as ThemeTypography['lineHeight'],
+    fontFamily: { ...TEXT_FONT_FAMILIES },
+  };
 }
 
 function colorRecord(value: (role: ThemeColorRole) => string): ThemeColors {
@@ -239,8 +241,18 @@ function colorRecord(value: (role: ThemeColorRole) => string): ThemeColors {
  */
 export const cssVariableTheme: Theme = {
   typography: {
-    fontSize: textStepRecord((step) => `var(${themeFontSizeVariableName(step)})`),
-    lineHeight: textStepRecord((step) => `var(${themeLineHeightVariableName(step)})`),
+    fontSize: textLengthRecord(
+      Object.keys(TEXT_ROLES),
+      (role) => `var(${themeFontSizeVariableName(role)})`,
+    ) as ThemeTypography['fontSize'],
+    lineHeight: textLengthRecord(
+      Object.keys(TEXT_ROLES),
+      (role) => `var(${themeLineHeightVariableName(role)})`,
+    ) as ThemeTypography['lineHeight'],
+    fontFamily: {
+      ui: `var(${textFontFamilyVariableName('ui')})`,
+      code: `var(${textFontFamilyVariableName('code')})`,
+    },
   },
   ...colorRecord(themeColor),
 };

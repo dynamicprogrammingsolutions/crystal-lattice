@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { KeyValueStore } from '@crystal-lattice/frontend-sdk';
 
@@ -63,7 +63,6 @@ function createAdapters(): PlatformAdapters {
   };
   return {
     storage,
-    openExternalUrl: async () => undefined,
     createDirectBackend: createFetchDirectBackend,
   };
 }
@@ -181,6 +180,65 @@ describe('core loop against a real server', () => {
     fireEvent.click(screen.getByTestId('range-apply'));
 
     await waitFor(() => expect(messageRoles()).toEqual(['assistant']), { timeout: 15000 });
+  });
+
+  it('renders a reply as Markdown when the server sends Markdown', async () => {
+    const started = await startServer(STREAMING_SERVER_CONFIG);
+    render(<CrystalLatticeApp adapters={createAdapters()} />);
+    await connectToServer(started);
+    await createSessionThroughUi();
+
+    // The server's reply carries the user's text back, so this is a real
+    // server sending Markdown, in chunks as it streams.
+    const markdown = [
+      'A message in Markdown.',
+      '',
+      '## Heading from the server',
+      '',
+      '- first',
+      '- second',
+      '',
+      '| a | b |',
+      '| --- | --- |',
+      '| 1 | 2 |',
+      '',
+      '```ts',
+      'const answer = 42;',
+      '```',
+      '',
+      'Inline `code` and $x^2$ math.',
+    ].join('\n');
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: markdown } });
+    fireEvent.click(screen.getByTestId('composer-send'));
+
+    await waitFor(
+      () => {
+        expect(messageRoles()).toEqual(['user', 'assistant']);
+        expect(document.querySelector('[data-testid="streaming-message"]')).toBeNull();
+      },
+      { timeout: 30000 },
+    );
+
+    const reply = document.querySelector('[data-testid="message-1-content"]') as HTMLElement;
+    expect(within(reply).getByRole('heading', { level: 2 }).textContent).toBe(
+      'Heading from the server',
+    );
+    expect(within(reply).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(reply).getByRole('table').textContent).toBe('ab12');
+    expect(within(reply).getByTestId('code-language').textContent).toBe('ts');
+    expect(reply.querySelector('.hljs-keyword')?.textContent).toBe('const');
+    expect(reply.querySelector('.katex')).not.toBeNull();
+    expect(reply.querySelector('[data-testid="request-error"]')).toBeNull();
+
+    // The user's own message is Markdown too, and its text is still exactly what was sent.
+    const own = document.querySelector('[data-testid="message-0"]') as HTMLElement;
+    expect(within(own).getByRole('heading', { level: 2 }).textContent).toBe(
+      'Heading from the server',
+    );
+    expect(within(own).getByTestId('code-block')).toBeTruthy();
+
+    // Nothing of the message ran.
+    expect(document.querySelector('[data-testid="message-1-content"] script')).toBeNull();
   });
 
   it('renders a tool result collapsed until the user opens it', async () => {
