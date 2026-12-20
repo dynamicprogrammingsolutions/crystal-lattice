@@ -126,6 +126,16 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
                 'Connect'
               )}
             </Button>
+            {connecting && (
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="connection-stop"
+                onClick={connection.cancelConnecting}
+              >
+                Stop
+              </Button>
+            )}
           </form>
         </CollapsibleContent>
       </Collapsible>

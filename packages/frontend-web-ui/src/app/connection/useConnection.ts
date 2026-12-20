@@ -41,6 +41,44 @@ function upsertConnection(
   return [connection, ...others];
 }
 
+/** How long an attempt waits for the server's answer before it is reported. */
+export const CONNECT_TIMEOUT_MS = 10_000;
+
+export interface UseConnectionOptions {
+  /** How long an attempt waits for the server's answer, in milliseconds. */
+  connectTimeoutMs?: number;
+}
+
+/**
+ * The work, or a refusal when it has not settled in time.
+ *
+ * A server that accepts the connection and never answers would keep an
+ * attempt pending for good.
+ */
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `The server did not answer within ${Math.max(1, Math.ceil(ms / 1000))} second(s).`,
+          ),
+        ),
+      ms,
+    );
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (reason: unknown) => {
+        clearTimeout(timer);
+        reject(reason);
+      },
+    );
+  });
+}
+
 function describeError(error: unknown): string {
   return error instanceof Error && error.message
     ? error.message
@@ -61,6 +99,8 @@ export interface UseConnectionResult {
   connectAddress: (host: string, port: number) => Promise<boolean>;
   /** Validates a saved connection and, on success, makes it the active connection. */
   connectSaved: (connection: ManualConnectionRecord) => Promise<boolean>;
+  /** Stops the attempt in progress. The connection in place, if any, stays. */
+  cancelConnecting: () => void;
   disconnect: () => void;
   removeConnection: (id: string) => Promise<void>;
 }
@@ -79,7 +119,11 @@ interface ActiveConnection {
  * superseded attempt cannot take over. This follows the connection setup of
  * the mobile application.
  */
-export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
+export function useConnection(
+  adapters: PlatformAdapters,
+  options: UseConnectionOptions = {},
+): UseConnectionResult {
+  const connectTimeoutMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
   const [connections, setConnections] = useState<ManualConnectionRecord[]>([]);
   const [active, setActive] = useState<ActiveConnection | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -131,7 +175,7 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
 
       const nextBackend = adapters.createDirectBackend(baseUrlFor(candidate));
       try {
-        await nextBackend.listAgents();
+        await withTimeout(nextBackend.listAgents(), connectTimeoutMs);
       } catch (err) {
         if (attempt === attemptRef.current) {
           setConnecting(false);
@@ -155,7 +199,7 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
       });
       return true;
     },
-    [adapters],
+    [adapters, connectTimeoutMs],
   );
 
   const connectAddress = useCallback(
@@ -181,6 +225,13 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
     async (connection: ManualConnectionRecord): Promise<boolean> => activate(connection),
     [activate],
   );
+
+  const cancelConnecting = useCallback(() => {
+    // The attempt is superseded: an answer that comes later is ignored.
+    attemptRef.current += 1;
+    setConnecting(false);
+    setError(null);
+  }, []);
 
   const disconnect = useCallback(() => {
     attemptRef.current += 1;
@@ -214,6 +265,7 @@ export function useConnection(adapters: PlatformAdapters): UseConnectionResult {
     error,
     connectAddress,
     connectSaved,
+    cancelConnecting,
     disconnect,
     removeConnection,
   };
