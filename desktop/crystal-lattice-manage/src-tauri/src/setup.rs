@@ -238,10 +238,9 @@ pub fn install(
     let mut downloaded: Option<PathBuf> = None;
     let (archive, stem, version) = match source {
         Source::Bundled(path) => {
-            let name = path
-                .file_name()
-                .and_then(OsStr::to_str)
-                .ok_or_else(|| format!("The bundled archive has no file name: {}", path.display()))?;
+            let name = path.file_name().and_then(OsStr::to_str).ok_or_else(|| {
+                format!("The bundled archive has no file name: {}", path.display())
+            })?;
             let stem = stem_from_archive_name(name, target).ok_or_else(|| {
                 format!("The bundled archive {name} was not built for this system ({target}).")
             })?;
@@ -251,7 +250,8 @@ pub fn install(
         Source::Download => {
             let version = latest_version()?;
             let stem = format!("{ARCHIVE_PACKAGE}-v{version}-{target}");
-            let directory = std::env::temp_dir().join(format!("crystal-lattice-manage-{}", std::process::id()));
+            let directory =
+                std::env::temp_dir().join(format!("crystal-lattice-manage-{}", std::process::id()));
             fs::create_dir_all(&directory)
                 .map_err(|error| format!("The download could not be started: {error}"))?;
             let path = directory.join(archive_name(&stem, target));
@@ -284,16 +284,25 @@ pub fn install(
 pub fn latest_version() -> Result<String, String> {
     let text = fetch_text(&format!("{DOWNLOAD_BASE_URL}/{LATEST_MARKER}"))?;
     version_from_tag(text.trim()).ok_or_else(|| {
-        format!("The download domain did not name a current release: {}", text.trim())
+        format!(
+            "The download domain did not name a current release: {}",
+            text.trim()
+        )
     })
 }
 
 /// The version in a release tag, which is written with or without its prefix.
 pub fn version_from_tag(tag: &str) -> Option<String> {
-    let version = tag.trim().strip_prefix(TAG_PREFIX).unwrap_or_else(|| tag.trim());
+    let version = tag
+        .trim()
+        .strip_prefix(TAG_PREFIX)
+        .unwrap_or_else(|| tag.trim());
     let version = version.strip_prefix('v').unwrap_or(version);
-    (!version.is_empty() && version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+'))
-        .then(|| version.to_string())
+    (!version.is_empty()
+        && version
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+'))
+    .then(|| version.to_string())
 }
 
 fn install_archive(
@@ -346,12 +355,14 @@ fn install_archive(
     });
     if version_dir.exists() {
         // There and not answering: a broken remnant, which nothing can be using.
-        fs::remove_dir_all(&version_dir).map_err(|error| {
-            format!("{} could not be replaced: {error}", version_dir.display())
-        })?;
+        fs::remove_dir_all(&version_dir)
+            .map_err(|error| format!("{} could not be replaced: {error}", version_dir.display()))?;
     }
     fs::rename(&unpacked, &version_dir).map_err(|error| {
-        format!("{} could not be moved into place: {error}", unpacked.display())
+        format!(
+            "{} could not be moved into place: {error}",
+            unpacked.display()
+        )
     })?;
     let _ = fs::remove_dir_all(&staging);
     finish(stem, version, location, command_dir)
@@ -367,8 +378,12 @@ fn finish(
 ) -> Result<Installed, String> {
     link(&location.current(), stem)?;
     let launcher = location.launcher();
-    check(&launcher)
-        .map_err(|error| format!("The command-line tool could not be used through {}: {error}", location.current().display()))?;
+    check(&launcher).map_err(|error| {
+        format!(
+            "The command-line tool could not be used through {}: {error}",
+            location.current().display()
+        )
+    })?;
     let (command, command_on_path) = write_command(&launcher, command_dir)?;
     Ok(Installed {
         version: version.to_string(),
@@ -381,9 +396,11 @@ fn finish(
 /// Whether a launcher is a tool the application can use, and its version.
 fn check(launcher: &Path) -> Result<String, String> {
     let cli = Cli::new(launcher);
-    let answer = cli.json::<Value>(&["version", "--json"], READ_TIMEOUT).map_err(|error| {
-        format!("It did not answer as the Crystal Lattice command-line tool: {error}")
-    })?;
+    let answer = cli
+        .json::<Value>(&["version", "--json"], READ_TIMEOUT)
+        .map_err(|error| {
+            format!("It did not answer as the Crystal Lattice command-line tool: {error}")
+        })?;
     let version = answer
         .get("version")
         .and_then(Value::as_str)
@@ -442,8 +459,11 @@ fn link(current: &Path, stem: &str) -> Result<(), String> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(format!("The link {name} could not be read: {error}")),
         }
-        junction::create(current.parent().unwrap_or(Path::new(".")).join(stem), current)
-            .map_err(|error| format!("The link {name} could not be made: {error}"))
+        junction::create(
+            current.parent().unwrap_or(Path::new(".")).join(stem),
+            current,
+        )
+        .map_err(|error| format!("The link {name} could not be made: {error}"))
     }
 }
 
@@ -458,7 +478,9 @@ fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map_err(|error| format!("The archive could not be unpacked: tar could not be started: {error}"))?;
+        .map_err(|error| {
+            format!("The archive could not be unpacked: tar could not be started: {error}")
+        })?;
     if !status.success() {
         return Err(format!(
             "The archive could not be unpacked: tar ended with exit status {}.",
@@ -470,8 +492,12 @@ fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
 
 #[cfg(windows)]
 fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
-    let file = fs::File::open(archive)
-        .map_err(|error| format!("The archive {} could not be read: {error}", archive.display()))?;
+    let file = fs::File::open(archive).map_err(|error| {
+        format!(
+            "The archive {} could not be read: {error}",
+            archive.display()
+        )
+    })?;
     zip::ZipArchive::new(file)
         .map_err(|error| format!("The archive is not a zip archive: {error}"))?
         .extract(destination)
@@ -480,7 +506,10 @@ fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
 
 /// The text of the `crystal-lattice` command, which goes through `current`.
 pub fn command_shim(launcher: &Path) -> String {
-    format!("#!/usr/bin/env sh\nexec \"{}\" \"$@\"\n", launcher.display())
+    format!(
+        "#!/usr/bin/env sh\nexec \"{}\" \"$@\"\n",
+        launcher.display()
+    )
 }
 
 /// The directory the `crystal-lattice` command goes to when none is given:
@@ -562,8 +591,9 @@ fn write_command(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&command, fs::Permissions::from_mode(0o755))
-            .map_err(|error| format!("{} could not be made runnable: {error}", command.display()))?;
+        fs::set_permissions(&command, fs::Permissions::from_mode(0o755)).map_err(|error| {
+            format!("{} could not be made runnable: {error}", command.display())
+        })?;
     }
     #[cfg(windows)]
     {
@@ -669,7 +699,8 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cl-manage-setup-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("cl-manage-setup-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -738,32 +769,64 @@ mod tests {
             "crystal-lattice-python-runtime-v9.9.9-darwin-arm64.tar.gz"
         );
         assert_eq!(
-            archive_name("crystal-lattice-python-runtime-v1.0.0-windows-arm64", "windows-arm64"),
+            archive_name(
+                "crystal-lattice-python-runtime-v1.0.0-windows-arm64",
+                "windows-arm64"
+            ),
             "crystal-lattice-python-runtime-v1.0.0-windows-arm64.zip"
         );
         for (name, wanted) in [
-            ("crystal-lattice-python-runtime-v9.9.9-darwin-arm64.tar.gz", Some(STEM)),
-            ("crystal-lattice-python-runtime-v9.9.9-darwin-amd64.tar.gz", None),
-            ("crystal-lattice-python-runtime-v9.9.9-windows-arm64.zip", None),
-            ("crystal-lattice-python-runtime-v9.9.9-darwin-arm64.zip", None),
+            (
+                "crystal-lattice-python-runtime-v9.9.9-darwin-arm64.tar.gz",
+                Some(STEM),
+            ),
+            (
+                "crystal-lattice-python-runtime-v9.9.9-darwin-amd64.tar.gz",
+                None,
+            ),
+            (
+                "crystal-lattice-python-runtime-v9.9.9-windows-arm64.zip",
+                None,
+            ),
+            (
+                "crystal-lattice-python-runtime-v9.9.9-darwin-arm64.zip",
+                None,
+            ),
             ("notes.tar.gz", None),
         ] {
-            assert_eq!(stem_from_archive_name(name, "darwin-arm64"), wanted.map(str::to_string), "{name}");
+            assert_eq!(
+                stem_from_archive_name(name, "darwin-arm64"),
+                wanted.map(str::to_string),
+                "{name}"
+            );
         }
         assert_eq!(version_of(STEM, "darwin-arm64").as_deref(), Some("9.9.9"));
         assert_eq!(
-            version_of("crystal-lattice-python-runtime-v0.2.5-dev1-darwin-arm64", "darwin-arm64").as_deref(),
+            version_of(
+                "crystal-lattice-python-runtime-v0.2.5-dev1-darwin-arm64",
+                "darwin-arm64"
+            )
+            .as_deref(),
             Some("0.2.5-dev1")
         );
         // The system is two words; a version may hold hyphens of its own.
         assert_eq!(version_of(STEM, "darwin-amd64"), None);
         assert_eq!(version_of("something-else", "darwin-arm64"), None);
-        assert_eq!(version_of("crystal-lattice-python-runtime-v-darwin-arm64", "darwin-arm64"), None);
+        assert_eq!(
+            version_of(
+                "crystal-lattice-python-runtime-v-darwin-arm64",
+                "darwin-arm64"
+            ),
+            None
+        );
     }
 
     #[test]
     fn the_release_tag_is_read_with_and_without_its_prefix() {
-        assert_eq!(version_from_tag("crystal-lattice-cli-v0.2.5").as_deref(), Some("0.2.5"));
+        assert_eq!(
+            version_from_tag("crystal-lattice-cli-v0.2.5").as_deref(),
+            Some("0.2.5")
+        );
         assert_eq!(version_from_tag("v0.2.5\n").as_deref(), Some("0.2.5"));
         assert_eq!(version_from_tag("0.2.5").as_deref(), Some("0.2.5"));
         assert_eq!(version_from_tag(""), None);
@@ -772,7 +835,8 @@ mod tests {
 
     #[test]
     fn the_command_goes_through_the_current_link() {
-        let launcher = Path::new("/home/me/.local/opt/crystal-lattice-cli/current/bin/crystal-lattice");
+        let launcher =
+            Path::new("/home/me/.local/opt/crystal-lattice-cli/current/bin/crystal-lattice");
         assert_eq!(
             command_shim(launcher),
             "#!/usr/bin/env sh\nexec \"/home/me/.local/opt/crystal-lattice-cli/current/bin/crystal-lattice\" \"$@\"\n"
@@ -782,11 +846,22 @@ mod tests {
     #[test]
     fn the_location_is_the_installers_root_with_a_link() {
         let location = Location::under(Path::new("/home/me"));
-        assert_eq!(location.root, Path::new("/home/me/.local/opt/crystal-lattice-cli"));
+        assert_eq!(
+            location.root,
+            Path::new("/home/me/.local/opt/crystal-lattice-cli")
+        );
         assert_eq!(location.current(), location.root.join("current"));
-        assert_eq!(location.staging_dir(STEM), location.root.join(".crystal-lattice-python-runtime-v9.9.9-darwin-arm64.staging"));
+        assert_eq!(
+            location.staging_dir(STEM),
+            location
+                .root
+                .join(".crystal-lattice-python-runtime-v9.9.9-darwin-arm64.staging")
+        );
         if !cfg!(windows) {
-            assert_eq!(location.launcher(), location.root.join("current/bin/crystal-lattice"));
+            assert_eq!(
+                location.launcher(),
+                location.root.join("current/bin/crystal-lattice")
+            );
         }
     }
 
@@ -800,19 +875,28 @@ mod tests {
         assert_eq!(installed.version, "9.9.9");
         assert_eq!(installed.launcher, location.launcher());
         // The link is relative, so the root can be moved as a whole.
-        assert_eq!(fs::read_link(location.current()).unwrap(), PathBuf::from(STEM));
+        assert_eq!(
+            fs::read_link(location.current()).unwrap(),
+            PathBuf::from(STEM)
+        );
         assert_eq!(check(&location.launcher()).unwrap(), "9.9.9");
         let command = installed.command.unwrap();
         assert_eq!(command, dir.join("commands").join("crystal-lattice"));
-        assert_eq!(fs::read_to_string(&command).unwrap(), command_shim(&location.launcher()));
+        assert_eq!(
+            fs::read_to_string(&command).unwrap(),
+            command_shim(&location.launcher())
+        );
         // Nothing is left over from unpacking.
         assert!(!location.staging_dir(STEM).exists());
-        let steps: Vec<&str> = progress.iter().map(|step| match step {
-            Progress::Unpacking { .. } => "unpacking",
-            Progress::Verifying { .. } => "verifying",
-            Progress::Linking { .. } => "linking",
-            Progress::Downloading { .. } => "downloading",
-        }).collect();
+        let steps: Vec<&str> = progress
+            .iter()
+            .map(|step| match step {
+                Progress::Unpacking { .. } => "unpacking",
+                Progress::Verifying { .. } => "verifying",
+                Progress::Linking { .. } => "linking",
+                Progress::Downloading { .. } => "downloading",
+            })
+            .collect();
         assert_eq!(steps, vec!["unpacking", "verifying", "linking"]);
         let _ = fs::remove_dir_all(dir);
     }
@@ -824,7 +908,10 @@ mod tests {
         let (result, _) = install_fake(&dir, STEM, "9.9.9", true, false);
         let error = result.unwrap_err();
         assert!(error.contains("did not answer"), "{error}");
-        assert!(error.contains("Nothing installed before was changed."), "{error}");
+        assert!(
+            error.contains("Nothing installed before was changed."),
+            "{error}"
+        );
         let location = Location::under(&dir.join("home"));
         assert!(!location.version_dir(STEM).exists());
         assert!(!location.current().exists());
@@ -875,7 +962,10 @@ mod tests {
         let (again, progress) = install_fake(&dir, STEM, "9.9.9", true, false);
         assert_eq!(again.unwrap().version, "9.9.9");
         assert!(marker.exists());
-        assert_eq!(fs::read_link(location.current()).unwrap(), PathBuf::from(STEM));
+        assert_eq!(
+            fs::read_link(location.current()).unwrap(),
+            PathBuf::from(STEM)
+        );
         assert!(progress.is_empty(), "nothing was unpacked");
         // A directory whose tool does not answer is a remnant; it is replaced.
         fs::write(location.launcher(), "#!/bin/sh\nexit 1\n").unwrap();

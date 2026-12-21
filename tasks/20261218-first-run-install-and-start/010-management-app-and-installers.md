@@ -525,14 +525,43 @@ exists.
       a slow-start case. (The unit tests exist and a slow start was
       demonstrated on macOS; the slow-start case in the shared body is not
       written.)
+
+  The body is `run_lifecycle` in `application/python/tests/service_harness.py`,
+  run natively on each OS and from macOS on the Windows VM
+      (`test_service_macos_integration.py`, `test_service_linux_docker.py`,
+      `test_service_windows_integration.py`). The case to add: a workspace
+      whose server reports `preparing_plugins` for longer than the old
+      30-second window. In the real world that means a plugin that takes
+      long to install. A test must not depend on a slow network, so the
+      server is given a plugin whose preparation sleeps: the fixture
+      directory `application/python/tests/fixtures/` holds service fixtures,
+      and a tiny path plugin with a slow `prepare` (a `time.sleep` guarded
+      by an environment variable the definition carries) is the way. The
+      body asserts that `status` says `starting` with the phase's words
+      after 30 seconds, that `start` keeps waiting and exits `0`, and that
+      the workspace reaches `running`. It is marked `integration` and
+      `service` like the rest.
 - [x] Implement `setup.rs`: the stable location, the `current` link, install
       from a bundled archive, install from a download, verification by
       running the installed CLI.
 - [x] Implement the first-run screens: CLI setup, add a first workspace,
       connect.
 - [x] Implement start at sign-in, if Q-9 confirms it.
-- [ ] Checkpoint 3: a fresh workspace reaches "running" from the application
-      on macOS, with the phase shown while it starts.
+- [x] Checkpoint 3: a fresh workspace reaches "running" from the application
+      on macOS, with the phase shown while it starts. Done by the user on
+      2026-12-21 with `npm run manage:dev`; the quickstart walkthrough and
+      the status were seen as intended.
+
+  To repeat it: run `npm run manage:dev` from the repository root. The first
+  run shows only while the application has no settings; to see it again,
+  choose **Settings → Show the first run again**. Steps: **Get started**; the
+  tool is found ("Found the Crystal Lattice command-line tool, version …"),
+  **Use this**; **Choose folder** picks a small folder and opens the
+  add-workspace dialog, **Install and start**; wait for "Running on
+  http://127.0.0.1:<port>" while the phase is shown ("Preparing plugins:
+  <plugin> (n of m)", then "Starting…"). Step 4, "How to connect", is the
+  **Connect…** panel since 027. **Finish**. The public command on the machine
+  is the one recorded in 027 under Checkpoint 4 (the phone).
 
 #### Stage D: installers and release build
 
@@ -797,8 +826,9 @@ only. The status, wait, and lifecycle rows rely on real processes.
   now.
 - Found: APP-104 is not whole. A busy port is not reported by the service
   command (Q-10-2), and "Reinstall the service" is not built (Q-10-1).
-- Not verified: a real download (see above); the first run by hand
-  (Checkpoint 3); the Windows paths of `setup.rs`. A type check for a Windows
+- Not verified: a real download (see above); the Windows paths of
+  `setup.rs`. The first run by hand (Checkpoint 3) was done by the user on
+  2026-12-21. A type check for a Windows
   target on this Mac stops at `ring`, whose C code needs a Windows SDK; a
   target was added to rustup for the attempt and removed after it.
 - The stable location on macOS, confirmed: a service installed through
@@ -810,3 +840,40 @@ only. The status, wait, and lifecycle rows rely on real processes.
   the "Connect…" panel and the ways a phone can use. The bridge options of
   the add-workspace dialog, listed as not in the first version in the
   specification, are built in 027.
+- 2026-12-21, for the session that continues with the rest of stage C and
+  with stage D. Everything up to here is committed; 027 is built and waits
+  for Checkpoint 4 (the phone), whose steps are written in 027.
+- **What stage D starts from.** One bundler configuration,
+  `desktop/crystal-lattice-manage/src-tauri/tauri.conf.json`: identifier
+  `dev.crystallattice.manage`, version `0.0.0`, `bundle.targets` `all`, and
+  no platform settings and no presets. `npm run manage:build` runs
+  `tauri build`. The icons in `src-tauri/icons/` were made with `tauri icon`
+  from the approved master (the package's `AGENTS.md` says which), so
+  "Replace the placeholder icon" is a verification, not a drawing task: look
+  at the built `.app` and at the tray.
+- **What stage D is blocked on, and what is not.** Signing waits for the
+  Azure Artifact Signing account (Q-13) and reuses the Developer ID (Q-14);
+  everything else can be built and verified unsigned. The shared
+  specification "Distribution and first run" was approved with this plan on
+  2026-12-18 (the parent task lists its purpose, owner, scope, file set, and
+  overlap); Q-4 and Q-5, which it waited for, are answered. Windows ARM64 is
+  the acceptance system and x64 installers are built (Q-12). The Dock icon
+  is one constant per build preset (Q-16, INS-106).
+- **The one problem seen on this machine:** `tauri build` builds the `.app`
+  and then fails in the disk-image step with "Finder got an error:
+  AppleEvent timed out. (-1712)". The bundler drives Finder through Apple
+  Events, which this machine does not answer in time. The code builds in
+  release mode without that step (`npm --prefix
+  desktop/crystal-lattice-manage run build`, then `cargo build --release` in
+  `src-tauri`). Decision to ask for: build disk images on a CI runner and
+  verify only the `.app` locally, or find a way to build them here without
+  Apple Events. A leftover `rw.*.dmg` was removed from `bundle/macos/`.
+- **Suggested order for stage D:** presets and the Dock-icon constant; the
+  bundler's targets and forms; the three forms from one build; the build,
+  verification, and release commands with the workflow; the shared
+  specification; signing last, when the account exists. Each step ends with
+  what was verified and what was not.
+- **For stage E:** the Windows VM is not started without the user's go-ahead
+  (F-13). The remaining `Not implemented` markers go only after their text
+  is verified, and the package joins `docs_site/packages.toml` then.
+

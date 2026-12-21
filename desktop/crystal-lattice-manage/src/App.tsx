@@ -1,19 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   api,
   type AppSettings,
+  type BridgeOverview,
   type CliInfo,
   type CliInstallSource,
   type InstallRequest,
+  type ReinstallRequest,
   type SetupOffer,
   type Workspace,
   type WorkspaceAction,
 } from './api';
 import { AddWorkspaceDialog } from './components/AddWorkspaceDialog';
+import { BridgeDialog } from './components/BridgeDialog';
+import { BridgeLine } from './components/BridgeLine';
+import { ConnectPanel } from './components/ConnectPanel';
 import { FirstRun } from './components/FirstRun';
 import { LogView } from './components/LogView';
 import { SettingsView } from './components/SettingsView';
+import { SignIn, type SignInResult } from './components/SignIn';
 import { WorkspaceTable } from './components/WorkspaceTable';
 
 interface Notice {
@@ -23,8 +29,8 @@ interface Notice {
 
 /**
  * The window: the first run, the workspaces with their state and actions,
- * the settings, the line about the command-line tool, the add-workspace
- * dialog, and a workspace's log.
+ * the settings, the lines about the command-line tool and the bridge, the
+ * add-workspace dialog, a workspace's log, and its ways to connect.
  */
 export function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -40,9 +46,28 @@ export function App() {
   const [initialFolder, setInitialFolder] = useState<string | undefined>(undefined);
   const [installing, setInstalling] = useState<{ folder: string; name: string } | null>(null);
   const [logFor, setLogFor] = useState<string | null>(null);
+  // The workspace whose ways to connect are shown.
+  const [connectFor, setConnectFor] = useState<string | null>(null);
+  // The bridge of this computer; read when needed, not at every refresh:
+  // asking costs two commands.
+  const [bridge, setBridge] = useState<BridgeOverview | null>(null);
+  const [bridgeDialog, setBridgeDialog] = useState(false);
+  // undefined: no sign-in; null: for the computer; a name: for that workspace.
+  const [signInFor, setSignInFor] = useState<string | null | undefined>(undefined);
+  // The tool whose bridge was read, so that it is read once per tool.
+  const bridgeReadFor = useRef<string | null>(null);
   // Changes whenever the application listed the workspaces again, so views
   // that follow a workspace know to read again.
   const [revision, setRevision] = useState(0);
+
+  /** Reads the bridge of this computer: whether an address is set, and the sign-in. */
+  const loadBridge = useCallback(async () => {
+    try {
+      setBridge(await api.bridgeOverview());
+    } catch (reason) {
+      setNotice({ kind: 'error', text: String(reason) });
+    }
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -60,10 +85,17 @@ export function App() {
       // the user decided in the window stands after that.
       setFirstRun((shown) => shown ?? !current.firstRunDone);
       setRevision((value) => value + 1);
+      // The line about the bridge is read once the tool is there, and again
+      // only after something about the bridge changed: asking costs two
+      // commands, too many for every refresh.
+      if (info.found && bridgeReadFor.current !== info.path) {
+        bridgeReadFor.current = info.path;
+        void loadBridge();
+      }
     } catch (reason) {
       setNotice({ kind: 'error', text: String(reason) });
     }
-  }, []);
+  }, [loadBridge]);
 
   useEffect(() => {
     // The state is set once the application has answered, not while the
@@ -81,6 +113,10 @@ export function App() {
       // The settings offer the tool; the first run, while it is shown, covers
       // it with its own step.
       api.onShowSetup(() => setView('settings')),
+      api.onShowConnect((name) => {
+        setLogFor(null);
+        setConnectFor(name);
+      }),
     ]).then((functions) => {
       if (disposed) {
         functions.forEach((unlisten) => unlisten());
@@ -94,13 +130,88 @@ export function App() {
     };
   }, [refresh]);
 
+  const toolFound = tool?.found ?? false;
+
+  /**
+   * Changes how a workspace can be reached. The server restarts, so the user
+   * is asked first; `what` completes the sentence that says what changes.
+   */
+  const changeReach = async (name: string, request: ReinstallRequest, what: string) => {
+    let confirmed: boolean;
+    try {
+      confirmed = await api.confirm(
+        `Restart ${name}?`,
+        `${what}. The server restarts; its sessions are kept.`,
+        'Restart',
+      );
+    } catch (reason) {
+      setNotice({ kind: 'error', text: String(reason) });
+      return;
+    }
+    if (!confirmed) {
+      return;
+    }
+    setNotice(null);
+    setBusy(`${name}:reinstall`);
+    try {
+      const result = await api.reinstallWorkspace(name, request);
+      if (result.message !== '') {
+        setNotice({ kind: result.ok ? 'info' : 'error', text: result.message });
+      }
+    } catch (reason) {
+      setNotice({ kind: 'error', text: String(reason) });
+    } finally {
+      setBusy(null);
+      await refresh();
+    }
+  };
+
+  const openBridgeDialog = () => setBridgeDialog(true);
+
+  const bridgeSaved = (next: BridgeOverview) => {
+    setBridge(next);
+  };
+
+  const signInFinished = (result: SignInResult) => {
+    setSignInFor(undefined);
+    if (result === 'authenticated') {
+      setNotice({ kind: 'info', text: 'Signed in to the bridge.' });
+    } else if (result === 'failed') {
+      setNotice({ kind: 'error', text: 'The sign-in did not finish.' });
+    }
+    void loadBridge();
+    void refresh();
+  };
+
   const act = async (name: string, action: WorkspaceAction) => {
     setNotice(null);
     const key = `${name}:${action}`;
     setBusy(key);
     try {
       if (action === 'logs') {
+        setConnectFor(null);
         setLogFor(name);
+        return;
+      }
+      if (action === 'connect') {
+        setLogFor(null);
+        setConnectFor(name);
+        return;
+      }
+      if (action === 'reinstall') {
+        setBusy(null);
+        await changeReach(
+          name,
+          {
+            network: null,
+            bonjour: null,
+            bridge: null,
+            bonjourServiceName: null,
+            bridgeDisplayName: null,
+            port: null,
+          },
+          `The service of ${name} is installed again from its definition, with the command-line tool in use`,
+        );
         return;
       }
       if (action === 'remove') {
@@ -131,6 +242,11 @@ export function App() {
       setNotice({ kind: 'error', text: `${name} has no address to copy.` });
       return;
     }
+    await copyText(address);
+  };
+
+  /** Puts an address on the clipboard and says so. */
+  const copyText = async (address: string) => {
     try {
       await api.copyText(address);
       setNotice({ kind: 'info', text: `${address} is on the clipboard.` });
@@ -240,6 +356,17 @@ export function App() {
   };
 
   const logWorkspace = logFor === null ? undefined : workspaces.find((w) => w.name === logFor);
+  const connecting =
+    connectFor === null ? undefined : workspaces.find((w) => w.name === connectFor);
+  const usingBridge = workspaces.filter((w) => w.reach.bridgeEnabled).length;
+  const emptyRequest: ReinstallRequest = {
+    network: null,
+    bonjour: null,
+    bridge: null,
+    bonjourServiceName: null,
+    bridgeDisplayName: null,
+    port: null,
+  };
 
   return (
     <div className="app">
@@ -267,6 +394,14 @@ export function App() {
             </button>
           )}
         </p>
+        <BridgeLine
+          overview={bridge}
+          toolFound={toolFound}
+          busy={busy !== null}
+          onSetUp={openBridgeDialog}
+          onChange={openBridgeDialog}
+          onSignIn={() => setSignInFor(null)}
+        />
         {firstRun !== true && view === 'workspaces' && (
           <button type="button" onClick={() => setView('settings')}>
             Settings
@@ -291,6 +426,8 @@ export function App() {
         </p>
       )}
 
+      {signInFor !== undefined && <SignIn workspace={signInFor} onFinished={signInFinished} />}
+
       <main>
         {firstRun === true ? (
           <FirstRun
@@ -299,11 +436,13 @@ export function App() {
             workspaces={workspaces}
             installing={installing}
             settings={settings}
+            bridge={bridge}
+            busy={busy !== null}
+            connectPanel={connectPanel}
             onInstall={installTool}
             onUseTool={() => setNotice(null)}
             onChooseTool={() => void chooseTool()}
             onPickFolder={() => void pickFolder()}
-            onCopyAddress={copyAddress}
             onOpenInstructions={() => void openInstructions()}
             onSignIn={(enabled) => void setSignIn(enabled)}
             onFinish={() => void finishFirstRun()}
@@ -314,11 +453,19 @@ export function App() {
             offer={offer}
             workspaces={workspaces}
             settings={settings}
+            bridge={bridge}
             onInstall={installTool}
             onChooseTool={() => void chooseTool()}
-            onCopyAddress={copyAddress}
+            onConnect={(name) => {
+              setView('workspaces');
+              setLogFor(null);
+              setConnectFor(name);
+            }}
             onOpenInstructions={() => void openInstructions()}
             onSignIn={(enabled) => void setSignIn(enabled)}
+            onSetUpBridge={openBridgeDialog}
+            onChangeBridge={openBridgeDialog}
+            onSignInToBridge={() => setSignInFor(null)}
             onRepeatFirstRun={() => setFirstRun(true)}
             onClose={() => setView('workspaces')}
           />
@@ -329,7 +476,9 @@ export function App() {
                 Add workspace…
               </button>
             </div>
-            {logWorkspace === undefined ? (
+            {connecting !== undefined ? (
+              connectPanel(connecting, () => setConnectFor(null))
+            ) : logWorkspace === undefined ? (
               <WorkspaceTable workspaces={workspaces} busy={busy} onAction={onAction} />
             ) : (
               <LogView
@@ -344,14 +493,76 @@ export function App() {
         )}
       </main>
 
+      <BridgeDialog
+        open={bridgeDialog}
+        overview={bridge}
+        usingBridge={usingBridge}
+        onClose={() => setBridgeDialog(false)}
+        onSaved={bridgeSaved}
+        onSignIn={() => {
+          setBridgeDialog(false);
+          setSignInFor(null);
+        }}
+      />
       <AddWorkspaceDialog
         open={adding}
         initialFolder={initialFolder}
         workspaces={workspaces}
         installing={installing}
+        bridgeConfigured={bridge?.configured ?? false}
+        onSetUpBridge={openBridgeDialog}
         onInstall={install}
         onClose={() => setAdding(false)}
       />
     </div>
   );
+
+  /** The ways to connect to one workspace, for the list and for the first run. */
+  function connectPanel(workspace: Workspace, onBack: (() => void) | undefined) {
+    if (workspace === undefined) {
+      return null;
+    }
+    return (
+      <ConnectPanel
+        key={workspace.name}
+        workspace={workspace}
+        bridge={bridge}
+        busy={busy !== null}
+        onBack={onBack}
+        onCopy={(text) => void copyText(text)}
+        onAllowNetwork={() =>
+          void changeReach(
+            workspace.name,
+            { ...emptyRequest, network: true },
+            'Other devices on this network will be able to reach it',
+          )
+        }
+        onAdvertise={() =>
+          void changeReach(
+            workspace.name,
+            { ...emptyRequest, bonjour: true },
+            'It will be advertised on this network',
+          )
+        }
+        onUseBridge={() =>
+          void changeReach(
+            workspace.name,
+            { ...emptyRequest, bridge: true },
+            'It will register with the bridge',
+          )
+        }
+        onSignIn={() => setSignInFor(bridge?.signIn === 'authenticated' ? workspace.folder : null)}
+        onSetUpBridge={openBridgeDialog}
+        onStart={() => void act(workspace.name, 'start')}
+        onSaveNames={(request) =>
+          void changeReach(
+            workspace.name,
+            request,
+            'The names on the network and at the bridge change',
+          )
+        }
+        onOpenInstructions={() => void openInstructions()}
+      />
+    );
+  }
 }

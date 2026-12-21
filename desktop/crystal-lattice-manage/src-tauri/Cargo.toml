@@ -33,6 +33,11 @@ serde_json = "1"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12", "logging"] }
 
+# To stop the sign-in command the way Ctrl-C does, so that it cancels what it
+# started. Already in the tree through other crates; no native code.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 # Windows archives are zip files and the `current` link is a directory junction.
 zip = { version = "2", default-features = false, features = ["deflate"] }

@@ -64,11 +64,20 @@ crystal-lattice service install --project-dir <path> | --here   [--name <name>] 
 crystal-lattice service uninstall --name <name>
 crystal-lattice service list
 crystal-lattice service start|stop|restart|status --name <name>
+crystal-lattice service reinstall --name <name> [reach options]
 crystal-lattice service logs --name <name> [--follow] [--lines N]
+crystal-lattice service set-log-level --name <name> --level <level>
 crystal-lattice service run --name <name>
 ```
 
 Common options: `--json` on every verb except `run`.
+
+Reach options of `reinstall`: `--network` or `--local-only`, `--advertise` or
+`--no-advertise`, `--use-bridge` or `--no-bridge`, `--bonjour-service-name`,
+`--bridge-display-name`, `--bridge-url` (an empty value clears one), and
+`--port`. Their names are chosen so that none is a prefix matching several
+of the top-level command's own options: that command collects what follows
+`service` and would find `--bonjour` ambiguous next to `--bonjour-port`.
 
 ### Workspace selection (resolved)
 
@@ -136,7 +145,23 @@ Reports, in text and as JSON:
   used only when its pid is the running server's;
 - whether the Python of the launch command still exists (`runtime_missing`),
   and the service's log level (`log_level`);
+- how a client can reach the server: `address` (`host`, `port`, `network`,
+  `local_url`, `network_url`), `discovery` (`enabled`, `name`, and
+  `registered` while the server runs), and `bridge` (`enabled`, `url`,
+  `name`, `server_id`, and `state` while the server runs: `connecting`,
+  `connected`, `sign_in_required`, `error`, or `disconnected`;
+  `not_configured` for one that was given the bridge but no address);
+- whether another program holds the port while nothing of the service runs
+  (`port_in_use`); it is not asked while the service's own processes are up;
 - the project directory, port, log path, and a combined state.
+
+The reachability is read from the options a service was installed with,
+whether or not it runs, and from the running server's own record
+(`connection.json` beside the startup record, trusted only while its pid is
+the running server's). The options a workspace profile holds are read without
+creating any: a status that reported must not have side effects.
+`network_url` is the address the server prints at startup
+(`bonjour.get_local_ip`), and is absent when none was found on the network.
 
 Combined state values: `not_installed`, `stopped`, `starting` (processes up
 for less than 30 seconds without health, or for as long as the running
@@ -152,7 +177,12 @@ JSON keys (every verb): `success`, `error` (on failure), `name`, `state`,
 `last_exit_status`, `supervisor_pid`, `pid` (the server), `healthy`, `port`,
 `project_dir`, `log_file`, `services_root`, `application_log_file` (where the
 server writes its application log, or `null`), `runtime_missing`, `log_level`,
-the `startup_*` fields, and `action` for the verb that produced the document.
+`address`, `discovery`, `bridge`, `port_in_use`, the `startup_*` fields, and
+`action` for the verb that produced the document.
+
+A busy port: when no server of the service runs and something accepts
+connections on its port, `port_in_use` is `true` and the `detail` of a
+`stopped` or `failed` service names the port.
 
 ### `set-log-level`
 
@@ -161,6 +191,27 @@ Sets the log level of an installed service: `--level DEBUG`, `INFO`,
 stored in the definition, reaches the server as `LOG_LEVEL` when it next
 starts, and is reported by `status` as `log_level`. `install` takes the same
 values with `--log-level`. The running server is not touched.
+
+### `reinstall`
+
+Installs a service again from its own definition:
+
+1. read the definition; apply the reach options that were named to the
+   recorded server arguments, and nothing else;
+2. refuse `--local-only` while the service advertises itself, unless
+   `--no-advertise` is given too: advertising needs the network;
+3. stop the service when it runs; when a new port is asked for and it is
+   taken, start it again as it was and report the port like `install` does;
+4. remove the unit (a unit that is not there is no error) and write the
+   definition with the launch command of the tool in use;
+5. install the unit again, start the service when it ran, and wait for
+   health as `start` does.
+
+The folder, the environment, the log level, and every recorded option that
+was not named are kept. It is also what installs a service again whose
+recorded Python is gone, and what moves services to a tool installed in
+another location. No secret is written: the definition's environment is
+copied as it is (SC-009 holds).
 
 ### `logs`
 

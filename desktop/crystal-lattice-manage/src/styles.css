@@ -497,3 +497,79 @@ dialog .dialog-actions,
   margin: 0;
   flex: 1 1 auto;
 }
+
+/* The ways to connect: one block per way; a way that is ready is marked. */
+.connect {
+  max-width: 640px;
+}
+
+.connect-header {
+  margin-bottom: 12px;
+}
+
+.connect-header h2 {
+  margin: 0 0 4px;
+}
+
+.ways {
+  display: grid;
+  gap: 10px;
+}
+
+.way {
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.way-ready {
+  border-left-color: var(--ok);
+}
+
+.way-off {
+  color: var(--secondary);
+}
+
+.way h3 {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.way p {
+  margin: 4px 0;
+}
+
+.way code,
+.sign-in code {
+  display: inline-block;
+  margin: 4px 6px 4px 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--background);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.connect-footer {
+  margin-top: 14px;
+}
+
+.advanced {
+  margin-top: 10px;
+}
+
+.advanced summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.sign-in {
+  margin: 0 20px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}

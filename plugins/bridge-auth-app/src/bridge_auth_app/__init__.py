@@ -26,7 +26,6 @@ from agent_terminal_app.bridge_auth_registry import (
     unregister_access_token_provider,
 )
 
-
 _DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 _DEFAULT_CREDENTIAL_PATH = "auth/bridge-oauth.json"
 _DEFAULT_TIMEOUT_SECONDS = 20.0
@@ -354,6 +353,8 @@ class BridgeAuthAppPlugin:
                 "scope": "application",
                 "action_id": "login_start",
                 "dialog": {"kind": "none"},
+                # Each result as one JSON line, for the management application.
+                "json_output": True,
                 "foreground": self._foreground_contract(),
                 "browser": {
                     "auto_open_local": True,
@@ -371,6 +372,19 @@ class BridgeAuthAppPlugin:
                 disabled,
                 reason if disabled else None,
             ),
+            {
+                "ui_type": "cli_command",
+                "id": "bridge_status_cli",
+                "label": "Show bridge login status",
+                "description": "Say whether this server is signed in to the configured bridge.",
+                "path": ["auth", "status", "bridge"],
+                "scope": "application",
+                "action_id": "check_status",
+                "dialog": {"kind": "none"},
+                "json_output": True,
+                "disabled": disabled,
+                "disabled_reason": reason if disabled else None,
+            },
             {
                 "ui_type": "application_action",
                 "id": "bridge_login",
@@ -441,9 +455,11 @@ class BridgeAuthAppPlugin:
         ):
             publish_bridge_login_state(
                 app,
-                "authenticated"
-                if self._saved_status(state)["state"] == "authenticated"
-                else "sign_in_required",
+                (
+                    "authenticated"
+                    if self._saved_status(state)["state"] == "authenticated"
+                    else "sign_in_required"
+                ),
             )
         state["_last_status"] = status
         return {

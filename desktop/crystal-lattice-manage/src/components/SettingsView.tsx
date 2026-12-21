@@ -1,6 +1,14 @@
 import { useState } from 'react';
 
-import type { AppSettings, CliInfo, CliInstallSource, SetupOffer, Workspace } from '../api';
+import type {
+  AppSettings,
+  BridgeOverview,
+  CliInfo,
+  CliInstallSource,
+  SetupOffer,
+  Workspace,
+} from '../api';
+import { BridgeLine } from './BridgeLine';
 import { ToolSetup } from './ToolSetup';
 
 interface Props {
@@ -8,26 +16,29 @@ interface Props {
   offer: SetupOffer | null;
   workspaces: Workspace[];
   settings: AppSettings | null;
+  bridge: BridgeOverview | null;
   onInstall: (source: CliInstallSource) => Promise<void>;
   onChooseTool: () => void;
-  onCopyAddress: (name: string) => void;
+  /** Shows the ways to connect to a workspace. */
+  onConnect: (name: string) => void;
   onOpenInstructions: () => void;
   onSignIn: (enabled: boolean) => void;
+  onSetUpBridge: () => void;
+  onChangeBridge: () => void;
+  onSignInToBridge: () => void;
   onRepeatFirstRun: () => void;
   onClose: () => void;
 }
 
 /**
- * The settings: the command-line tool in use, how to connect from a phone,
- * starting at sign-in, and the first run, which can be shown again. Each part
- * is a step of the first run that the user can come back to.
+ * The settings: the command-line tool in use, connecting from another device,
+ * the bridge, starting at sign-in, and the first run, which can be shown
+ * again. Each part is a step of the first run that the user can come back to.
  */
 export function SettingsView(props: Props) {
   const [connectName, setConnectName] = useState<string | null>(null);
-  const running = props.workspaces.filter(
-    (workspace) => workspace.state === 'running' && workspace.address !== null,
-  );
-  const toConnect = running.find((workspace) => workspace.name === connectName) ?? running[0];
+  const toConnect =
+    props.workspaces.find((workspace) => workspace.name === connectName) ?? props.workspaces[0];
 
   return (
     <section className="settings" aria-labelledby="settings-title">
@@ -47,33 +58,45 @@ export function SettingsView(props: Props) {
         onChoose={props.onChooseTool}
       />
 
-      <h3>Connect from your phone</h3>
+      <h3>Connect from another device</h3>
       {toConnect === undefined ? (
-        <p className="secondary">No workspace is running. Start one to connect a phone.</p>
+        <p className="secondary">
+          No workspace yet. Add one to connect a phone or the desktop application to it.
+        </p>
       ) : (
         <p>
-          {running.length > 1 && (
+          {props.workspaces.length > 1 && (
             <select
               aria-label="Workspace to connect to"
               value={toConnect.name}
               onChange={(event) => setConnectName(event.target.value)}
             >
-              {running.map((workspace) => (
+              {props.workspaces.map((workspace) => (
                 <option key={workspace.name} value={workspace.name}>
                   {workspace.name}
                 </option>
               ))}
             </select>
           )}{' '}
-          <code>{toConnect.address}</code>{' '}
-          <button type="button" onClick={() => props.onCopyAddress(toConnect.name)}>
-            Copy address
+          <button type="button" onClick={() => props.onConnect(toConnect.name)}>
+            Connect…
           </button>{' '}
           <button type="button" className="link" onClick={props.onOpenInstructions}>
-            Instructions for the mobile app
+            Instructions for Crystal Lattice Control
           </button>
         </p>
       )}
+
+      <h3>Bridge</h3>
+      <BridgeLine
+        overview={props.bridge}
+        toolFound={props.tool?.found ?? false}
+        busy={false}
+        onSetUp={props.onSetUpBridge}
+        onChange={props.onChangeBridge}
+        onSignIn={props.onSignInToBridge}
+      />
+      <p className="secondary">A workspace uses the bridge from its "Connect…" panel.</p>
 
       <h3>Start at sign-in</h3>
       <p className="check">

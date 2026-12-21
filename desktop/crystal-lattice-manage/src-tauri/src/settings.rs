@@ -38,7 +38,10 @@ impl Settings {
         std::fs::create_dir_all(data_dir)?;
         let path = Self::path(data_dir);
         let temporary = path.with_extension("json.tmp");
-        std::fs::write(&temporary, serde_json::to_string_pretty(self).unwrap_or_default())?;
+        std::fs::write(
+            &temporary,
+            serde_json::to_string_pretty(self).unwrap_or_default(),
+        )?;
         std::fs::rename(&temporary, &path)
     }
 }
@@ -48,7 +51,8 @@ mod tests {
     use super::*;
 
     fn data_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cl-manage-settings-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("cl-manage-settings-{}-{name}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         dir

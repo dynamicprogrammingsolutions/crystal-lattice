@@ -80,6 +80,7 @@ $ crystal-lattice service stop --name iocharts
 $ crystal-lattice service start --name iocharts
 $ crystal-lattice service restart --name iocharts
 $ crystal-lattice service logs --name iocharts --follow
+$ crystal-lattice service reinstall --name iocharts --network
 $ crystal-lattice service list
 ```
 
@@ -111,7 +112,7 @@ States reported by `status`:
 | `running` | The server answers `GET /api/health` on its port. |
 | `starting` | Processes are up but health does not answer yet: for the first 30 seconds, or for as long as the server reports that it is preparing its plugins. `detail` says which, and which plugin. |
 | `degraded` | Processes are up but health does not answer. See the service log. |
-| `stopped` | Installed, no process running. Also when the Python the service was installed with no longer exists; `runtime missing` says so. |
+| `stopped` | Installed, no process running. Also when the Python the service was installed with no longer exists; `runtime missing` says so. Also when another program holds the port while nothing of this service runs; `port in use` says so. |
 | `failed` | The last run exited with an error. See the service log. |
 | `not_installed` | No service definition exists. |
 
@@ -126,11 +127,26 @@ $ crystal-lattice service status --name iocharts --json
 ```json
 {
   "action": "status",
+  "address": {
+    "host": "0.0.0.0",
+    "local_url": "http://127.0.0.1:8123",
+    "network": true,
+    "network_url": "http://192.168.1.20:8123",
+    "port": 8123
+  },
   "application_log_file": "/Users/me/Dev/iocharts/.crystal/crystal.log",
   "backend": "launchd",
   "backend_installed": true,
   "backend_running": true,
+  "bridge": {
+    "enabled": false,
+    "name": null,
+    "server_id": null,
+    "state": null,
+    "url": null
+  },
   "detail": "HTTP health check passed",
+  "discovery": {"enabled": false, "name": "iocharts"},
   "healthy": true,
   "last_exit_status": null,
   "log_file": "/Users/me/.crystal/services/iocharts/service.log",
@@ -138,6 +154,7 @@ $ crystal-lattice service status --name iocharts --json
   "name": "iocharts",
   "pid": 51234,
   "port": 8123,
+  "port_in_use": false,
   "project_dir": "/Users/me/Dev/iocharts",
   "runtime_missing": false,
   "services_root": "/Users/me/.crystal/services",
@@ -158,6 +175,11 @@ While the server is preparing its plugins, `state` is `starting` and
 `preparing plugins: <plugin> (3 of 12)` or `installing plugin: <plugin> (3 of
 12)`. The `startup_*` keys describe the running server only; a server that
 runs a release without the startup record reports none of them.
+
+`address`, `discovery`, and `bridge` say how a client can reach the server,
+and `port_in_use` whether another program holds its port while nothing of
+the service runs. They are described under
+[Connect from other devices](connecting-from-other-devices.md).
 
 Failures use `"success": false` with an `"error"` message and exit code `1`
 (`2` for invalid usage or a busy configured port).
@@ -308,11 +330,31 @@ $ crystal-lattice service restart --name iocharts
 
 `status` shows it as `log level` (`log_level` in JSON); `default` is the
 server's own level. See [Logging](logging.md) for what each level holds.
+`reinstall` keeps the level, as it keeps everything the definition holds.
+
+## Install a service again
+
+`reinstall` installs a service again from its own definition, with the
+command-line tool in use:
+
+```console
+$ crystal-lattice service reinstall --name iocharts
+```
+
+Nothing else is needed to move a service to a tool that was installed into
+another location, or to install one again whose recorded tool is gone
+(`runtime missing`). The folder, the environment, the log level, and every
+recorded option stay as they were. A running service is stopped and started
+again; one that was stopped stays stopped.
+
+The same verb changes how other devices can reach a workspace; see
+[Connect from other devices](connecting-from-other-devices.md).
 
 ## Upgrades
 
 The definition stores the launch command of the installation that ran
 `install` (`python -m agent_terminal_app`). Upgrading the CLI does not
 change existing definitions; restart a service to run the upgraded code. If
-you reinstall the CLI into a different location, `uninstall` and `install`
-the service again.
+you reinstall the CLI into a different location, run
+`crystal-lattice service reinstall --name <name>`: it writes the launch
+command of the tool in use and keeps everything else.

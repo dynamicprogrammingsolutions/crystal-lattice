@@ -16,14 +16,21 @@ and leaves the service as it is.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ..project_profile import ProjectPortUnavailableError, resolve_project_profile
+from ..project_profile import (
+    ProjectPortUnavailableError,
+    listening_pid,
+    port_is_available,
+    resolve_project_profile,
+)
 from ..server_flags import add_server_arguments, server_args_from_namespace
+from .args import ReinstallChanges, ReinstallError, apply_changes
 from .backend import (
     UNSUPPORTED_BACKEND,
     BackendOperationError,
@@ -91,6 +98,9 @@ def build_parser() -> argparse.ArgumentParser:
             "Run a project's Crystal Lattice server as a managed OS service "
             "that starts at login/boot and restarts after a crash."
         ),
+        # ``--bonjour`` must not be read as an abbreviation of
+        # ``--bonjour-port``: every option is written in full.
+        allow_abbrev=False,
     )
     json_flag = argparse.ArgumentParser(add_help=False)
     json_flag.add_argument(
@@ -172,6 +182,57 @@ def build_parser() -> argparse.ArgumentParser:
         help="stop a service and remove its definition",
     )
     uninstall.add_argument("--name", required=True)
+
+    reinstall = sub.add_parser(
+        "reinstall",
+        parents=[json_flag],
+        help=(
+            "install a service again from its own definition with the tool in use, "
+            "changing only what is named"
+        ),
+    )
+    reinstall.add_argument("--name", required=True)
+    network = reinstall.add_mutually_exclusive_group()
+    network.add_argument(
+        "--network",
+        action="store_true",
+        help="let other devices on this network reach the server",
+    )
+    network.add_argument(
+        "--local-only",
+        action="store_true",
+        help="let only this computer reach the server",
+    )
+    # The names avoid being prefixes of the top-level command's options:
+    # that command collects what follows ``service`` and would find
+    # ``--bonjour`` ambiguous next to ``--bonjour-port``.
+    bonjour = reinstall.add_mutually_exclusive_group()
+    bonjour.add_argument(
+        "--advertise",
+        action="store_true",
+        help="advertise the server on this network (experimental)",
+    )
+    bonjour.add_argument(
+        "--no-advertise", action="store_true", help="stop advertising the server"
+    )
+    bridge = reinstall.add_mutually_exclusive_group()
+    bridge.add_argument(
+        "--use-bridge",
+        action="store_true",
+        help="register with the bridge named in the configuration",
+    )
+    bridge.add_argument(
+        "--no-bridge", action="store_true", help="stop registering with a bridge"
+    )
+    for option, help_text in (
+        ("--bonjour-service-name", "the name advertised on this network; '' for the workspace's own name"),
+        ("--bridge-display-name", "the name at the bridge; '' for the workspace's own name"),
+        ("--bridge-url", "the bridge address for this service; '' for the configured address"),
+    ):
+        reinstall.add_argument(option, default=None, metavar="NAME", help=help_text)
+    reinstall.add_argument(
+        "--port", type=int, default=None, help="the port the server listens on"
+    )
 
     sub.add_parser("list", parents=[json_flag], help="list installed services")
 
@@ -288,6 +349,39 @@ _TEXT_SKIP = {"schema_version"}
 _TEXT_LEADING = ("name", "state", "detail", "success", "action", "error")
 
 
+def _address_text(address: dict[str, Any]) -> str:
+    parts = [f"{address['local_url']} (this computer)"]
+    if address.get("network_url"):
+        parts.append(f"{address['network_url']} (this network)")
+    elif address.get("network"):
+        parts.append("no address on this network was found")
+    return "; ".join(parts)
+
+
+def _discovery_text(discovery: dict[str, Any]) -> str:
+    if not discovery.get("enabled"):
+        return "off"
+    name = discovery.get("name")
+    return f"advertised as {name!r}" if name else "advertised"
+
+
+def _bridge_text(bridge: dict[str, Any]) -> str:
+    if not bridge.get("enabled"):
+        return "off"
+    if not bridge.get("url"):
+        return "enabled, but no bridge address was found"
+    state = bridge.get("state")
+    return f"{bridge['url']}, {state}" if state else str(bridge["url"])
+
+
+# Sections whose text is written for a person rather than dumped.
+_TEXT_SECTIONS = {
+    "address": _address_text,
+    "discovery": _discovery_text,
+    "bridge": _bridge_text,
+}
+
+
 def _render_text(document: Any) -> str:
     if isinstance(document, list):
         return (
@@ -301,6 +395,9 @@ def _render_text(document: Any) -> str:
     for key in leading + sorted(set(document) - set(leading)):
         value = document[key]
         if key in _TEXT_SKIP or value is None:
+            continue
+        if key in _TEXT_SECTIONS and isinstance(value, dict):
+            lines.append(f"{key}: {_TEXT_SECTIONS[key](value)}")
             continue
         if isinstance(value, (dict, list)):
             value = json.dumps(value, sort_keys=True)
@@ -320,6 +417,8 @@ def _dispatch(
         return _install(args, emit, backend=backend, health_wait=health_wait)
     if verb == "uninstall":
         return _uninstall(args, emit, backend=backend)
+    if verb == "reinstall":
+        return _reinstall(args, emit, backend=backend, health_wait=health_wait)
     if verb == "list":
         return _list(args, emit, backend=backend)
     if verb in {"start", "stop", "restart"}:
@@ -464,9 +563,10 @@ def _install(
             sys.platform, getattr(selected_backend, "backend_name", None)
         )
 
+    # No name is passed: the profile's own name is the default for automatic
+    # discovery and for the bridge, and a name flag names only its own.
     profile = resolve_project_profile(
         project_dir,
-        cli_name=args.bonjour_service_name or args.bridge_display_name,
         cli_port=args.port,
         cli_bridge_server_id=args.bridge_server_id,
         cli_bridge_url=args.bridge_url,
@@ -586,6 +686,99 @@ def _uninstall(
     }
     _emit(args, emit, document)
     return 0
+
+
+def _reinstall(
+    args: argparse.Namespace,
+    emit: Callable[[str], None],
+    *,
+    backend: ServiceBackend | None,
+    health_wait: float,
+) -> int:
+    definition, selected_backend = _load(args, backend)
+    if selected_backend.kind == UNSUPPORTED_BACKEND:
+        raise UnsupportedBackendError(
+            sys.platform, getattr(selected_backend, "backend_name", None)
+        )
+    changes = ReinstallChanges(
+        network=None if not args.network and not args.local_only else args.network,
+        bonjour=None if not args.advertise and not args.no_advertise else args.advertise,
+        bridge=None if not args.use_bridge and not args.no_bridge else args.use_bridge,
+        bonjour_service_name=args.bonjour_service_name,
+        bridge_display_name=args.bridge_display_name,
+        bridge_url=args.bridge_url,
+        port=args.port,
+    )
+    try:
+        server_args = apply_changes(definition.server_args, changes)
+    except ReinstallError as exc:
+        raise ServiceOperationError(str(exc)) from exc
+    port = changes.port if changes.port is not None else definition.port
+
+    before = selected_backend.inspect(definition)
+    was_running = bool(before.running) or check_health(definition.port)
+    if was_running:
+        selected_backend.stop(definition)
+    if port != definition.port and not port_is_available(port):
+        if was_running:
+            selected_backend.start(definition)
+        raise ProjectPortUnavailableError(port, "--port", listening_pid(port))
+    try:
+        selected_backend.uninstall(definition)
+    except BackendOperationError:
+        # A unit that is not there cannot be removed; install creates it.
+        pass
+    updated = dataclasses.replace(
+        definition,
+        launch_command=(str(Path(sys.executable).absolute()), "-m", "agent_terminal_app"),
+        server_args=tuple(server_args),
+        port=port,
+        backend=selected_backend.kind,
+    )
+    save_definition(updated)
+    try:
+        selected_backend.install(updated)
+    except UnsupportedBackendError:
+        save_definition(definition)
+        raise
+    except Exception as exc:
+        raise ServiceOperationError(
+            f"The {selected_backend.kind} unit could not be registered: {exc}. "
+            f"The definition was kept at {services_root() / updated.name}."
+        ) from exc
+    if was_running:
+        selected_backend.start(updated)
+    try:
+        healthy, reason = (
+            _wait_for_ready(
+                updated,
+                timeout=health_wait,
+                announce=None if args.json else _announce,
+            )
+            if was_running
+            else (None, None)
+        )
+    except KeyboardInterrupt:
+        document = _status_document_for(updated, selected_backend)
+        document.update(
+            {
+                "action": "reinstall",
+                "changes": changes.requested(),
+                "success": True,
+                "waiting": "interrupted",
+                "note": _INTERRUPTED_NOTE.format(name=updated.name),
+            }
+        )
+        _emit(args, emit, document)
+        return 0
+    document = _status_document_for(updated, selected_backend)
+    document.update({"action": "reinstall", "changes": changes.requested()})
+    if healthy is False:
+        document.update(
+            {"success": False, "error": f"{reason}; see {updated.log_file}"}
+        )
+    _emit(args, emit, document)
+    return 0 if healthy is not False else 1
 
 
 def _list(

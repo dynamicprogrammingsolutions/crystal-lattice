@@ -12,6 +12,7 @@ pub mod services;
 pub mod setup;
 pub mod state;
 
+mod bridge;
 mod commands;
 pub mod settings;
 mod tray;
@@ -39,7 +40,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -52,6 +56,8 @@ pub fn run() {
                 cli_problem: Mutex::new(None),
                 cli_description: Mutex::new(None),
                 workspaces: Mutex::new(Vec::new()),
+                sign_in: Mutex::new(None),
+                default_bridge: Mutex::new(None),
             });
             tray::install(app.handle())?;
             commands::spawn_startup(app.handle().clone());
@@ -76,6 +82,16 @@ pub fn run() {
             commands::set_start_at_sign_in,
             commands::complete_first_run,
             commands::open_mobile_instructions,
+            bridge::reinstall_workspace,
+            bridge::open_external,
+            bridge::bridge_overview,
+            bridge::bridge_default_address,
+            bridge::bridge_check,
+            bridge::bridge_set_address,
+            bridge::bridge_clear_address,
+            bridge::bridge_sign_in,
+            bridge::bridge_cancel_sign_in,
+            bridge::restart_bridge_workspaces,
         ])
         .on_window_event(|window, event| {
             // Closing the window hides it. The application stays in the tray,

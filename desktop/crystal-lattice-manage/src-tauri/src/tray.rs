@@ -177,6 +177,8 @@ fn action_item<R: Runtime>(
         "restart" => "Restart",
         "copy_address" => "Copy address",
         "logs" => "Logs",
+        "connect" => "Connect…",
+        "reinstall" => "Reinstall the service",
         "remove" => "Remove…",
         other => other,
     };

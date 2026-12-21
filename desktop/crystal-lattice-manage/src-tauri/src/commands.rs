@@ -6,7 +6,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     thread,
     time::Duration,
 };
@@ -40,6 +40,10 @@ pub struct AppState {
     pub cli_description: Mutex<Option<lookup::Description>>,
     /// The workspaces as last listed.
     pub workspaces: Mutex<Vec<Workspace>>,
+    /// The sign-in command while it runs, so that it can be stopped.
+    pub sign_in: Mutex<Option<Arc<crate::cli::Stream>>>,
+    /// The demonstration bridge's address, read once from the tool.
+    pub default_bridge: Mutex<Option<String>>,
 }
 
 /// A workspace the user is adding.
@@ -51,6 +55,16 @@ pub struct InstallWorkspaceRequest {
     pub port: Option<u16>,
     pub network: bool,
     pub bonjour: bool,
+    /// Whether the server registers with the bridge named in the user's
+    /// configuration.
+    #[serde(default)]
+    pub bridge: bool,
+    /// The name advertised on this network, when the user chose one.
+    #[serde(default)]
+    pub bonjour_service_name: Option<String>,
+    /// The name at the bridge, when the user chose one.
+    #[serde(default)]
+    pub bridge_display_name: Option<String>,
 }
 
 /// The outcome of one operation, in the words of the service command.
@@ -70,7 +84,8 @@ impl From<services::Outcome> for ActionOutcome {
     }
 }
 
-const NO_CLI: &str = "The Crystal Lattice command-line tool was not found. Choose it under Settings, or install it.";
+const NO_CLI: &str =
+    "The Crystal Lattice command-line tool was not found. Choose it under Settings, or install it.";
 
 #[tauri::command]
 pub async fn list_workspaces(app: AppHandle) -> Result<Vec<Workspace>, String> {
@@ -95,6 +110,13 @@ pub async fn install_workspace(
                 port: request.port,
                 network: request.network,
                 bonjour: request.bonjour,
+                bridge: request.bridge,
+                bonjour_service_name: request
+                    .bonjour_service_name
+                    .filter(|name| !name.trim().is_empty()),
+                bridge_display_name: request
+                    .bridge_display_name
+                    .filter(|name| !name.trim().is_empty()),
             },
         )?;
         Ok(services::outcome("install", &document).into())
@@ -112,7 +134,11 @@ pub async fn service_action(
         let verb = match action.as_str() {
             "start" | "stop" | "restart" => action.as_str(),
             "remove" => "uninstall",
-            other => return Err(format!("\"{other}\" is not something the service command does.")),
+            other => {
+                return Err(format!(
+                    "\"{other}\" is not something the service command does."
+                ))
+            }
         };
         let document = services::control(&cli, verb, &name)?;
         Ok(services::outcome(verb, &document).into())
@@ -126,7 +152,10 @@ pub const APPLICATION_LOG: &str = "application";
 
 /// The path of a workspace's log: the service log, what the person would
 /// have seen, or the application log, what diagnosis needs.
-fn log_path<'a>(workspace: &'a Workspace, source: Option<&str>) -> Result<(&'static str, &'a str), String> {
+fn log_path<'a>(
+    workspace: &'a Workspace,
+    source: Option<&str>,
+) -> Result<(&'static str, &'a str), String> {
     let (label, path, missing) = match source {
         Some(APPLICATION_LOG) => (
             "application log",
@@ -156,11 +185,7 @@ pub fn read_log(
 }
 
 #[tauri::command]
-pub fn reveal_log_file(
-    app: AppHandle,
-    name: String,
-    source: Option<String>,
-) -> Result<(), String> {
+pub fn reveal_log_file(app: AppHandle, name: String, source: Option<String>) -> Result<(), String> {
     let workspace = find_workspace(&app, &name)?;
     let (label, path) = log_path(&workspace, source.as_deref())?;
     app.opener()
@@ -198,7 +223,10 @@ pub struct SetupOffer {
 
 #[tauri::command]
 pub fn setup_offer(app: AppHandle) -> Result<SetupOffer, String> {
-    let resources = app.path().resource_dir().map_err(|error| error.to_string())?;
+    let resources = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?;
     Ok(SetupOffer {
         bundled: setup::bundled_archive(&resources).is_some(),
     })
@@ -223,7 +251,10 @@ pub async fn install_cli(app: AppHandle, source: String) -> Result<ActionOutcome
         let source = if download {
             Source::Download
         } else {
-            let resources = app.path().resource_dir().map_err(|error| error.to_string())?;
+            let resources = app
+                .path()
+                .resource_dir()
+                .map_err(|error| error.to_string())?;
             Source::Bundled(setup::bundled_archive(&resources).ok_or_else(|| {
                 "This installation does not include the command-line tool.".to_string()
             })?)
@@ -260,9 +291,7 @@ pub fn installed_message(installed: &Installed) -> String {
             .map(|directory| directory.display().to_string())
             .unwrap_or_default();
         if installed.command_on_path {
-            message.push_str(&format!(
-                " The command crystal-lattice is in {directory}."
-            ));
+            message.push_str(&format!(" The command crystal-lattice is in {directory}."));
         } else {
             message.push_str(&format!(
                 " The command crystal-lattice was written to {directory}, which is not on PATH."
@@ -309,7 +338,11 @@ pub async fn set_start_at_sign_in(app: AppHandle, enabled: bool) -> Result<bool,
 }
 
 fn set_sign_in(app: &AppHandle, enabled: bool) -> Result<bool, String> {
-    let what = if enabled { "switched on" } else { "switched off" };
+    let what = if enabled {
+        "switched on"
+    } else {
+        "switched off"
+    };
     let manager = app.autolaunch();
     let result = if enabled {
         manager.enable()
@@ -348,9 +381,9 @@ pub fn apply_start_at_sign_in(app: &AppHandle, settings: &Settings) {
                 eprintln!("The application could not be made to start at sign-in: {error}");
             }
         }
-        Err(error) => eprintln!(
-            "Whether the application starts at sign-in could not be read: {error}"
-        ),
+        Err(error) => {
+            eprintln!("Whether the application starts at sign-in could not be read: {error}")
+        }
     }
 }
 
@@ -415,8 +448,10 @@ pub fn choose_cli(app: AppHandle) -> Result<CliInfo, String> {
     };
     {
         let state = app.state::<AppState>();
-        *state.cli_description.lock().unwrap_or_else(|e| e.into_inner()) =
-            Some(lookup::description(&cli));
+        *state
+            .cli_description
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(lookup::description(&cli));
         *state.cli.lock().unwrap_or_else(|e| e.into_inner()) = Some(cli);
         *state.cli_problem.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let mut settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
@@ -448,7 +483,10 @@ pub fn confirm(app: AppHandle, title: String, message: String, ok_label: String)
         .message(message)
         .title(title)
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(ok_label, "Cancel".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            ok_label,
+            "Cancel".into(),
+        ))
         .blocking_show()
 }
 
@@ -533,11 +571,31 @@ fn run_action(app: &AppHandle, name: &str, action: &str) -> Result<ActionOutcome
                 message: String::new(),
             })
         }
+        "connect" => {
+            // The ways to reach the server are shown in the window.
+            show_window(app);
+            let _ = app.emit("show-connect", name.to_string());
+            Ok(ActionOutcome {
+                ok: true,
+                message: String::new(),
+            })
+        }
+        "reinstall" => {
+            // From its own definition, with the tool in use.
+            let document = services::reinstall(&cli, name, &services::ReinstallRequest::default())?;
+            let outcome: ActionOutcome = services::outcome("reinstall", &document).into();
+            refresh(app)?;
+            Ok(outcome)
+        }
         _ => {
             let verb = match action {
                 "start" | "stop" | "restart" => action,
                 "remove" => "uninstall",
-                other => return Err(format!("\"{other}\" is not something the service command does.")),
+                other => {
+                    return Err(format!(
+                        "\"{other}\" is not something the service command does."
+                    ))
+                }
             };
             let document = services::control(&cli, verb, name)?;
             let outcome: ActionOutcome = services::outcome(verb, &document).into();
@@ -652,9 +710,16 @@ pub fn spawn_refresh_loop(app: AppHandle) {
             .unwrap_or_else(|e| e.into_inner())
             .iter()
             .any(|workspace| {
-                matches!(workspace.state, WorkspaceState::Starting | WorkspaceState::PreparingPlugins)
+                matches!(
+                    workspace.state,
+                    WorkspaceState::Starting | WorkspaceState::PreparingPlugins
+                )
             });
-        thread::sleep(if fast { Duration::from_secs(2) } else { Duration::from_secs(30) });
+        thread::sleep(if fast {
+            Duration::from_secs(2)
+        } else {
+            Duration::from_secs(30)
+        });
         if let Err(error) = refresh(&app) {
             eprintln!("The workspaces could not be listed: {error}");
         }
@@ -670,7 +735,7 @@ pub fn show_window(app: &AppHandle) {
     }
 }
 
-fn require_cli(app: &AppHandle) -> Result<Cli, String> {
+pub(crate) fn require_cli(app: &AppHandle) -> Result<Cli, String> {
     app.state::<AppState>()
         .cli
         .lock()
@@ -692,7 +757,7 @@ fn find_workspace(app: &AppHandle, name: &str) -> Result<Workspace, String> {
 
 /// Runs work that needs the command-line tool, off the main thread, and
 /// refreshes afterwards when the work changed something.
-async fn in_background<T, F>(app: AppHandle, work: F) -> Result<T, String>
+pub(crate) async fn in_background<T, F>(app: AppHandle, work: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce(&AppHandle, Cli) -> Result<T, String> + Send + 'static,

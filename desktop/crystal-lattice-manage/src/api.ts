@@ -15,7 +15,32 @@ export type WorkspaceState =
   | 'failed'
   | 'needs_attention';
 
-export type WorkspaceAction = 'start' | 'stop' | 'restart' | 'copy_address' | 'logs' | 'remove';
+export type WorkspaceAction =
+  'connect' | 'start' | 'stop' | 'restart' | 'copy_address' | 'logs' | 'reinstall' | 'remove';
+
+/**
+ * How a client can reach a workspace's server, as `crystal-lattice service
+ * status` reports it.
+ */
+export interface Reach {
+  /** `http://127.0.0.1:<port>`: for Crystal Lattice Control Desktop on this computer. */
+  localUrl: string | null;
+  /** The address for a phone on this network, only when `network` is true. */
+  networkUrl: string | null;
+  /** Whether other devices on this network can reach the server. */
+  network: boolean;
+  /** Whether the server advertises itself on this network (Bonjour), which is experimental. */
+  bonjour: boolean;
+  bonjourName: string | null;
+  /** Whether the running server is in fact registered, when it says. */
+  bonjourRegistered: boolean | null;
+  /** Whether the server registers with a bridge, which works from anywhere. */
+  bridgeEnabled: boolean;
+  bridgeUrl: string | null;
+  bridgeName: string | null;
+  /** `connected`, `connecting`, `sign_in_required`, `error`, `disconnected`, or `not_configured`. */
+  bridgeState: string | null;
+}
 
 /** One workspace, as the application shows it. */
 export interface Workspace {
@@ -32,6 +57,8 @@ export interface Workspace {
   logLevel: string | null;
   /** Where the server writes its application log, when it writes one. */
   applicationLogFile: string | null;
+  /** The ways to reach the server beyond `address`, which is the one on this computer. */
+  reach: Reach;
 }
 
 /** The two logs of a workspace: what the person would have seen, and what diagnosis needs. */
@@ -88,6 +115,59 @@ export interface InstallRequest {
   port: number | null;
   network: boolean;
   bonjour: boolean;
+  /** Whether the server registers with the bridge named in the user's configuration. */
+  bridge: boolean;
+  /** A name advertised on this network, when the user chose one. */
+  bonjourServiceName: string | null;
+  /** A name at the bridge, when the user chose one. */
+  bridgeDisplayName: string | null;
+}
+
+/** What installing a workspace's service again may change; null leaves a thing as it is. */
+export interface ReinstallRequest {
+  network: boolean | null;
+  bonjour: boolean | null;
+  bridge: boolean | null;
+  /** An empty string clears the name, so the workspace's own is used. */
+  bonjourServiceName: string | null;
+  bridgeDisplayName: string | null;
+  port: number | null;
+}
+
+/** The bridge of this computer: its address is in the user's configuration. */
+export interface BridgeOverview {
+  configured: boolean;
+  url: string | null;
+  /** The host a person reads. */
+  host: string | null;
+  /** `authenticated`, `logged_out`, `expired`, `pending`, or `temporarily_unavailable`. */
+  signIn: string | null;
+  /** Why the sign-in state could not be read, when it could not. */
+  problem: string | null;
+}
+
+/** What a bridge says when its address is checked. */
+export interface BridgeCheck {
+  url: string;
+  reachable: boolean;
+  error: string | null;
+  /** How the bridge signs people in, in a few words. */
+  signIn: string | null;
+}
+
+/** What happens while signing in to the bridge. */
+export interface SignInEvent {
+  state: 'pending' | 'authenticated' | 'failed' | 'canceled' | string;
+  /** Where to finish the sign-in, while it is pending. */
+  url: string | null;
+  /** The code to enter, when the bridge's provider needs one. */
+  code: string | null;
+  requiresUserCode: boolean | null;
+  error: string | null;
+  /** The workspace the sign-in is for, when it is for one only. */
+  workspace: string | null;
+  /** Whether nothing more will happen. */
+  done: boolean;
 }
 
 export const api = {
@@ -95,6 +175,36 @@ export const api = {
   cliInfo: (): Promise<CliInfo> => invoke<CliInfo>('cli_info'),
   installWorkspace: (request: InstallRequest): Promise<ActionOutcome> =>
     invoke<ActionOutcome>('install_workspace', { request }),
+  /** Installs a workspace's service again from its own definition, changing what is named. The server restarts. */
+  reinstallWorkspace: (name: string, request: ReinstallRequest): Promise<ActionOutcome> =>
+    invoke<ActionOutcome>('reinstall_workspace', { name, request }),
+  /** Opens a web address in the default browser. */
+  openExternal: (url: string): Promise<void> => invoke<void>('open_external', { url }),
+  /** The bridge of this computer: whether an address is set, and the sign-in. */
+  bridgeOverview: (): Promise<BridgeOverview> => invoke<BridgeOverview>('bridge_overview'),
+  /** The demonstration bridge's address, as the tool would use it. */
+  bridgeDefaultAddress: (): Promise<string> => invoke<string>('bridge_default_address'),
+  /** Asks a bridge whether it answers and how it signs people in. Nothing is set. */
+  bridgeCheck: (address: string | null): Promise<BridgeCheck> =>
+    invoke<BridgeCheck>('bridge_check', { address }),
+  /** Sets the bridge address of this computer in the user's configuration. */
+  bridgeSetAddress: (address: string): Promise<BridgeOverview> =>
+    invoke<BridgeOverview>('bridge_set_address', { address }),
+  /** Removes the bridge address of this computer. */
+  bridgeClearAddress: (): Promise<BridgeOverview> => invoke<BridgeOverview>('bridge_clear_address'),
+  /** Starts the bridge sign-in; what happens is told by `onBridgeSignIn`. Without a folder it is for the computer. */
+  bridgeSignIn: (folder: string | null): Promise<void> =>
+    invoke<void>('bridge_sign_in', { folder }),
+  bridgeCancelSignIn: (): Promise<void> => invoke<void>('bridge_cancel_sign_in'),
+  /** Restarts the workspaces that use the bridge. */
+  restartBridgeWorkspaces: (): Promise<ActionOutcome> =>
+    invoke<ActionOutcome>('restart_bridge_workspaces'),
+  /** What happens while signing in to the bridge. */
+  onBridgeSignIn: (handler: (event: SignInEvent) => void): Promise<UnlistenFn> =>
+    listen<SignInEvent>('bridge-sign-in', (event) => handler(event.payload)),
+  /** A workspace's ways to connect were asked for from the tray. */
+  onShowConnect: (handler: (name: string) => void): Promise<UnlistenFn> =>
+    listen<string>('show-connect', (event) => handler(event.payload)),
   serviceAction: (name: string, action: WorkspaceAction): Promise<ActionOutcome> =>
     invoke<ActionOutcome>('service_action', { name, action }),
   readLog: (name: string, lines: number, source: LogSource = 'service'): Promise<string> =>

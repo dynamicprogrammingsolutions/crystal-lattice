@@ -36,13 +36,39 @@ package.
   `docs/development/specifications/management-application/`. Keep that
   specification and `docs/` accurate to what the package does. User
   documentation describes only behavior that exists.
+- One bridge serves the computer. Its address is `application.bridge_url` in
+  the user's configuration; the application never stores it and holds no
+  address of its own, not even the demonstration bridge's (it asks the tool
+  with `bridge check --default --address-only`). A workspace has no bridge
+  address in the application: it uses the bridge or it does not.
+- The application adds no state and no knowledge about reaching a server.
+  What `crystal-lattice service status` reports (`address`, `discovery`,
+  `bridge`, `port_in_use`) is what the window shows.
+- Turning a way of connecting on restarts the server: the window asks first
+  and then runs `service reinstall` with only that change. The same verb is
+  **Reinstall the service** for a workspace whose recorded tool is gone.
+- Automatic discovery is marked experimental wherever the window offers or
+  names it.
+- The demonstration bridge's address is put in the field only by **Use
+  default**. Nothing is filled in on its own.
+- The sign-in is the tool's: `auth login bridge --no-open --json`, followed
+  line by line. Stopping it sends the command Ctrl-C's signal, so that it
+  cancels its attempt; `Child::kill` would not let it.
+- The bridge line is read when the tool is first found and after something
+  about the bridge changed, never at every refresh: reading it costs two
+  commands, one of which loads the plugins.
+- The buttons of the bridge line are named for the bridge ("Set up a
+  bridge…", "Change bridge…", "Sign in to the bridge…"): the line about the
+  tool has a **Set up…** and a **Change…** of its own, and two buttons with
+  one name on one page are nobody's friend.
 
 ## What lives here
 
 | Path | Holds |
 | --- | --- |
-| `src-tauri/src/cli.rs` | Running the launcher, with arguments as a list, a timeout, and the Windows batch command line |
-| `src-tauri/src/services.rs` | What `service list`, `install`, and the control verbs are called with, and how their documents are read |
+| `src-tauri/src/cli.rs` | Running the launcher, with arguments as a list, a timeout, the Windows batch command line, and a command followed line by line (`stream`, stopped like Ctrl-C) |
+| `src-tauri/src/bridge.rs` | The bridge of the computer: reading it, checking and setting its address, following the sign-in, restarting the workspaces that use it |
+| `src-tauri/src/services.rs` | What `service list`, `install`, `reinstall`, the control verbs, `config`, and `bridge check` are called with, and how their documents are read. The tool writes its names in snake case; `state.rs` writes the window's in camel case |
 | `src-tauri/src/state.rs` | The application's states, their texts, and the actions each state offers |
 | `src-tauri/src/lookup.rs` | Finding the tool: the order of candidates, and what counts as a usable tool |
 | `src-tauri/src/setup.rs` | Installing the tool: the stable location, the `current` link, the bundled archive, the one download, the command on `PATH` |
@@ -52,6 +78,7 @@ package.
 | `src-tauri/src/lib.rs` | Start-up and the window's close behavior |
 | `src/api.ts` | The only file that imports from `@tauri-apps`; the types mirror the Rust structs |
 | `src/App.tsx`, `src/components/` | The window: the first run, workspaces, add-workspace dialog, log view with both logs and the level, settings |
+| `src/components/ConnectPanel.tsx`, `BridgeLine.tsx`, `BridgeDialog.tsx`, `SignIn.tsx` | The ways to reach a workspace; the line about the bridge; its dialog; the sign-in followed from the tool |
 | `src/components/FirstRun.tsx`, `ToolSetup.tsx`, `SettingsView.tsx` | The first run's five steps; the command-line tool's three cases, shared with the settings; the settings |
 | `src/words.ts` | The words of the actions and the service name made from a folder name |
 | `src/*.test.tsx` | Window tests with the application's interface mocked |
@@ -151,6 +178,16 @@ package:
   SDK; it takes a Windows machine.
 - The system entry for starting at sign-in was not switched on or off by
   hand.
+- Nothing of connecting has been tried with a phone. The first run and the
+  panel are covered by the window tests with the application's interface
+  mocked; the service command's reachability report, `reinstall`, the
+  configuration and bridge commands, and stopping a waiting command like
+  Ctrl-C are covered by the real-tool tests on macOS.
+- The sign-in was not followed through the window. The command's JSON lines
+  were read from a real sign-in that was cancelled, and the window's reading
+  of them is covered by its tests.
+- The `libc` call that stops a command like Ctrl-C is used on Unix only; on
+  Windows the command is ended, without letting it cancel its attempt.
 
 ## Related specifications
 

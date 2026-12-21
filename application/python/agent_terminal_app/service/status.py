@@ -5,7 +5,9 @@ The status merges three independent signals:
 - the OS service manager's view (from the backend),
 - whether the recorded supervisor and server processes are alive,
 - whether the server answers ``GET /api/health`` on its recorded port,
-- what the server says it is doing before it answers (its startup record).
+- what the server says it is doing before it answers (its startup record),
+- how a client can reach the server (``address``, ``discovery``, ``bridge``),
+- whether something else holds the port when no server runs.
 
 The health check is decisive for ``running``; the other signals explain why a
 service is not running. A server that reports it is preparing its plugins is
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 import urllib.error
 import urllib.request
@@ -25,11 +28,14 @@ from typing import Any, Mapping
 from .backend import BackendState, ServiceBackend, backend_for_platform
 from .definition import (
     ServiceDefinition,
+    connection_record_path,
     load_definition,
     read_run_state,
     services_root,
     startup_record_path,
 )
+from ..bonjour import get_local_ip
+from ..project_profile import known_profile
 from ..startup_phase import PHASE_PREPARING_PLUGINS, startup_phase_detail
 
 STATE_NOT_INSTALLED = "not_installed"
@@ -45,6 +51,22 @@ STATE_FAILED = "failed"
 STARTING_WINDOW_SECONDS = 30.0
 HEALTH_TIMEOUT_SECONDS = 2.0
 HEALTH_PATH = "/api/health"
+PORT_PROBE_TIMEOUT_SECONDS = 0.5
+
+# The hosts only this computer reaches; anything else is reachable from the network.
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# What the server binds to when no ``--host`` is recorded.
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_NETWORK_HOST = "0.0.0.0"
+
+# The states of the bridge connection of a server; ``not_configured`` is for
+# one that was given the bridge but no address.
+BRIDGE_CONNECTED = "connected"
+BRIDGE_CONNECTING = "connecting"
+BRIDGE_SIGN_IN_REQUIRED = "sign_in_required"
+BRIDGE_DISCONNECTED = "disconnected"
+BRIDGE_ERROR = "error"
+BRIDGE_NOT_CONFIGURED = "not_configured"
 
 
 def pid_alive(pid: Any) -> bool:
@@ -130,12 +152,15 @@ def evaluate_state(
     startup_detail: str | None = None,
     startup_updated_at: float | None = None,
     runtime_missing_path: str | None = None,
+    port_in_use: bool = False,
+    port: int | None = None,
 ) -> tuple[str, str]:
     """Return the combined state and a short explanation.
 
     ``startup_*`` come from the server's startup record when it belongs to
     the running server. ``runtime_missing_path`` is the interpreter of the
-    launch command when it no longer exists.
+    launch command when it no longer exists. ``port_in_use`` says that
+    another program holds the port while nothing of this service runs.
     """
     if healthy:
         return STATE_RUNNING, "HTTP health check passed"
@@ -167,12 +192,177 @@ def evaluate_state(
             "the Python this service was installed with no longer exists "
             f"({runtime_missing_path}); install the service again",
         )
+    taken = f"; port {port} is in use by another program" if port_in_use else ""
     if backend_state.last_exit_status not in (None, 0):
         return (
             STATE_FAILED,
-            f"last exit status {backend_state.last_exit_status}; see the service log",
+            f"last exit status {backend_state.last_exit_status}{taken}; see the service log",
         )
-    return STATE_STOPPED, "no process is running"
+    return STATE_STOPPED, f"no process is running{taken}"
+
+
+def port_is_in_use(port: int, host: str = "127.0.0.1") -> bool:
+    """Return ``True`` when something accepts connections on *port*.
+
+    Asked only when no server of the service runs, so an answer comes from
+    another program. Nothing is sent.
+    """
+    if not isinstance(port, int) or isinstance(port, bool) or port <= 0:
+        return False
+    target = host if host and host != DEFAULT_NETWORK_HOST else "127.0.0.1"
+    try:
+        with socket.create_connection((target, port), timeout=PORT_PROBE_TIMEOUT_SECONDS):
+            return True
+    except OSError:
+        return False
+
+
+def read_connection_record(name: str) -> dict[str, Any] | None:
+    """The server's connection record, or ``None`` when absent or unreadable."""
+    try:
+        data = json.loads(connection_record_path(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def live_connection_record(
+    record: Mapping[str, Any] | None, server_pid: Any, server_alive: bool
+) -> dict[str, Any] | None:
+    """The connection record when it belongs to the running server."""
+    return live_startup_record(record, server_pid, server_alive)
+
+
+def _recorded_option(arguments: list[str], name: str) -> str | None:
+    """The value of ``--name value`` or ``--name=value`` in *arguments*."""
+    for index, argument in enumerate(arguments):
+        if argument == name and index + 1 < len(arguments):
+            return arguments[index + 1]
+        if argument.startswith(name + "=") and len(argument) > len(name) + 1:
+            return argument.split("=", 1)[1]
+    return None
+
+
+def _flag(arguments: list[str], name: str) -> bool:
+    return name in arguments
+
+
+def bind_host(server_args: "tuple[str, ...] | list[str]") -> str:
+    """Where the server of these arguments listens, by the server's own rule."""
+    recorded = _recorded_option(list(server_args), "--host")
+    if recorded:
+        return recorded
+    return DEFAULT_NETWORK_HOST if _flag(list(server_args), "--enable-bonjour") else DEFAULT_HOST
+
+
+def _configured_bridge_url(project_dir: Path) -> str | None:
+    """``application.bridge_url`` of the configuration the server would load."""
+    candidates = [
+        project_dir / ".crystal" / "config.json",
+        Path("~/.crystal/config.json").expanduser(),
+    ]
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            document = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        application = document.get("application") if isinstance(document, dict) else None
+        value = application.get("bridge_url") if isinstance(application, dict) else None
+        return value if isinstance(value, str) and value.strip() else None
+    return None
+
+
+def _live(record: Mapping[str, Any] | None, section: str) -> dict[str, Any]:
+    value = record.get(section) if record is not None else None
+    return dict(value) if isinstance(value, Mapping) else {}
+
+
+def reachability(
+    definition: ServiceDefinition, record: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """How a client can reach the server of *definition*.
+
+    The options a service was installed with say what holds whether or not
+    it runs; the record of the running server says what holds now.
+    """
+    arguments = list(definition.server_args)
+    profile = known_profile(definition.project_dir)
+
+    host = str(record.get("host")) if record and record.get("host") else bind_host(arguments)
+    recorded_port = record.get("port") if record is not None else None
+    port = (
+        recorded_port
+        if isinstance(recorded_port, int) and not isinstance(recorded_port, bool)
+        else definition.port
+    )
+    network = host not in LOOPBACK_HOSTS
+    network_url = None
+    if network:
+        address = get_local_ip()
+        if address not in LOOPBACK_HOSTS:
+            network_url = f"http://{address}:{port}"
+
+    discovery_live = _live(record, "discovery")
+    discovery_enabled = bool(
+        discovery_live.get("enabled", _flag(arguments, "--enable-bonjour"))
+    )
+    discovery_name = (
+        discovery_live.get("name")
+        or _recorded_option(arguments, "--bonjour-service-name")
+        or (profile.name if profile is not None else None)
+    )
+    discovery: dict[str, Any] = {"enabled": discovery_enabled, "name": discovery_name}
+    if discovery_live:
+        discovery["registered"] = discovery_live.get("registered")
+
+    bridge_live = _live(record, "bridge")
+    bridge_enabled = bool(
+        bridge_live.get(
+            "enabled", _flag(arguments, "--enable-bridge") or "--bridge-url" in arguments
+        )
+    )
+    bridge_url = (
+        bridge_live.get("url")
+        or _recorded_option(arguments, "--bridge-url")
+        or (profile.bridge_url if profile is not None else None)
+        or _configured_bridge_url(definition.project_dir)
+    )
+    bridge_name = (
+        bridge_live.get("name")
+        or _recorded_option(arguments, "--bridge-display-name")
+        or (profile.name if profile is not None else None)
+    )
+    recorded_server_id = _recorded_option(arguments, "--bridge-server-id")
+    profile_server_id = profile.bridge_server_id if profile is not None else ""
+    bridge: dict[str, Any] = {
+        "enabled": bridge_enabled,
+        "url": bridge_url if bridge_enabled else None,
+        "name": bridge_name if bridge_enabled else None,
+        "server_id": (
+            bridge_live.get("server_id") or recorded_server_id or profile_server_id or None
+            if bridge_enabled
+            else None
+        ),
+        "state": None,
+    }
+    if bridge_enabled:
+        if record is not None:
+            bridge["state"] = bridge_live.get("state") or BRIDGE_CONNECTING
+        elif not bridge_url:
+            bridge["state"] = BRIDGE_NOT_CONFIGURED
+    return {
+        "address": {
+            "host": host,
+            "port": port,
+            "network": network,
+            "local_url": f"http://127.0.0.1:{port}",
+            "network_url": network_url,
+        },
+        "discovery": discovery,
+        "bridge": bridge,
+    }
 
 
 def collect_status(
@@ -277,6 +467,16 @@ def status_document(
     if record is not None and isinstance(record.get("updated_at"), (int, float)):
         startup_updated_at = float(record["updated_at"])
     runtime_missing_path = missing_runtime_path(definition)
+    connection = live_connection_record(
+        read_connection_record(definition.name), server_pid, server_alive
+    )
+    reach = reachability(definition, connection)
+    address = reach["address"]
+    # Only a service with nothing running can have its port held by another
+    # program; while its own processes are up, a listener is theirs.
+    port_in_use = False
+    if not healthy and not (server_alive or supervisor_alive or backend_state.running):
+        port_in_use = port_is_in_use(definition.port, address["host"])
     state, detail = evaluate_state(
         definition_present=True,
         backend_state=backend_state,
@@ -289,6 +489,8 @@ def status_document(
         startup_detail=startup_phase_detail(record) if record is not None else None,
         startup_updated_at=startup_updated_at,
         runtime_missing_path=runtime_missing_path,
+        port_in_use=port_in_use,
+        port=definition.port,
     )
     document: dict[str, Any] = {
         "name": definition.name,
@@ -306,6 +508,10 @@ def status_document(
         "log_file": str(definition.log_file),
         "services_root": str(services_root()),
         "runtime_missing": runtime_missing_path is not None,
+        "port_in_use": port_in_use,
+        "address": address,
+        "discovery": reach["discovery"],
+        "bridge": reach["bridge"],
         "log_level": definition.log_level,
         "application_log_file": (
             str(path) if (path := application_log_path(definition)) is not None else None
@@ -326,6 +532,13 @@ def status_document(
 
 
 __all__ = [
+    "BRIDGE_CONNECTED",
+    "BRIDGE_CONNECTING",
+    "BRIDGE_DISCONNECTED",
+    "BRIDGE_ERROR",
+    "BRIDGE_NOT_CONFIGURED",
+    "BRIDGE_SIGN_IN_REQUIRED",
+    "LOOPBACK_HOSTS",
     "STATE_DEGRADED",
     "STATE_FAILED",
     "STATE_NOT_INSTALLED",
@@ -333,11 +546,16 @@ __all__ = [
     "STATE_STARTING",
     "STATE_STOPPED",
     "application_log_path",
+    "bind_host",
     "check_health",
     "collect_status",
     "evaluate_state",
+    "live_connection_record",
     "live_startup_record",
     "missing_runtime_path",
+    "port_is_in_use",
+    "reachability",
+    "read_connection_record",
     "read_startup_record",
     "pid_alive",
     "status_document",

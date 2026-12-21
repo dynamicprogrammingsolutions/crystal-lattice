@@ -112,12 +112,7 @@ pub struct Description {
 pub fn describe(cli: &Cli) -> Option<Description> {
     let timeout = Duration::from_secs(15);
     if let Ok(answer) = cli.json::<Value>(&["version", "--json"], timeout) {
-        let text = |key: &str| {
-            answer
-                .get(key)
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        };
+        let text = |key: &str| answer.get(key).and_then(Value::as_str).map(str::to_string);
         if text("version").is_some() {
             return Some(Description {
                 layout: text("layout"),
@@ -125,7 +120,9 @@ pub fn describe(cli: &Cli) -> Option<Description> {
             });
         }
     }
-    let answer = cli.json::<Value>(&["--runtime-layout-json"], timeout).ok()?;
+    let answer = cli
+        .json::<Value>(&["--runtime-layout-json"], timeout)
+        .ok()?;
     answer.get("schema_version")?;
     Some(Description {
         layout: answer
@@ -157,7 +154,11 @@ pub fn problem(found: &Found) -> String {
 
 /// What the application shows about the tool in use. Nothing here runs the
 /// tool: `description` is what was read when the tool was found.
-pub fn info(cli: Option<&Cli>, description: Option<&Description>, problem: Option<&str>) -> CliInfo {
+pub fn info(
+    cli: Option<&Cli>,
+    description: Option<&Description>,
+    problem: Option<&str>,
+) -> CliInfo {
     let (layout, version) = match description {
         Some(description) => (description.layout.clone(), description.version.clone()),
         None => (None, None),
@@ -202,9 +203,7 @@ fn candidates(settings: &Settings, home: Option<&Path>) -> Vec<PathBuf> {
                     .join("crystal-lattice.cmd"),
             );
         }
-        candidates.extend(installer_runtimes(
-            &setup::Location::under(home).root,
-        ));
+        candidates.extend(installer_runtimes(&setup::Location::under(home).root));
     }
     candidates
 }
@@ -230,7 +229,8 @@ fn installer_runtimes(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn home() -> Option<PathBuf> {
+/// The user's home directory, on every system the application runs on.
+pub fn home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -324,21 +324,29 @@ mod tests {
     #[test]
     fn the_application_ignores_the_current_link_when_listing_installer_runtimes() {
         let root = std::env::temp_dir().join(format!("cl-manage-root-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("crystal-lattice-python-runtime-v0.2.4-darwin-arm64")).unwrap();
-        std::fs::create_dir_all(root.join("crystal-lattice-python-runtime-v0.2.5-darwin-arm64")).unwrap();
+        std::fs::create_dir_all(root.join("crystal-lattice-python-runtime-v0.2.4-darwin-arm64"))
+            .unwrap();
+        std::fs::create_dir_all(root.join("crystal-lattice-python-runtime-v0.2.5-darwin-arm64"))
+            .unwrap();
         std::fs::create_dir_all(root.join("current")).unwrap();
         let runtimes = installer_runtimes(&root);
         assert_eq!(runtimes.len(), 2, "{runtimes:?}");
-        assert!(runtimes.iter().all(|path| !path.to_string_lossy().contains("current")), "{runtimes:?}");
+        assert!(
+            runtimes
+                .iter()
+                .all(|path| !path.to_string_lossy().contains("current")),
+            "{runtimes:?}"
+        );
         assert!(runtimes[0] < runtimes[1], "{runtimes:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-/// A home directory with a tool behind the `current` link.
+    /// A home directory with a tool behind the `current` link.
     #[cfg(unix)]
     fn home_with_current(name: &str, version: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
-        let home = std::env::temp_dir().join(format!("cl-manage-lookup-{}-{name}", std::process::id()));
+        let home =
+            std::env::temp_dir().join(format!("cl-manage-lookup-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         let bundle = home.join(".local/opt/crystal-lattice-cli/some-version");
         std::fs::create_dir_all(bundle.join("bin")).unwrap();
@@ -351,8 +359,11 @@ mod tests {
         )
         .unwrap();
         std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::os::unix::fs::symlink("some-version", home.join(".local/opt/crystal-lattice-cli/current"))
-            .unwrap();
+        std::os::unix::fs::symlink(
+            "some-version",
+            home.join(".local/opt/crystal-lattice-cli/current"),
+        )
+        .unwrap();
         home
     }
 
@@ -398,7 +409,10 @@ mod tests {
         );
         let older = Cli::new("/Users/me/bin/crystal-lattice");
         let text = problem(&Found::WithoutService(older));
-        assert!(text.contains("older release without the `service` command"), "{text}");
+        assert!(
+            text.contains("older release without the `service` command"),
+            "{text}"
+        );
         assert!(text.contains("/Users/me/bin/crystal-lattice"), "{text}");
         assert_eq!(problem(&Found::Ready(Cli::new("/x"))), "");
     }

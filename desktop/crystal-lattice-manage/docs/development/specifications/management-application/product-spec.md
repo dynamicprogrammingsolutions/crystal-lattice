@@ -95,13 +95,27 @@ and Linux; the menu is a right-click or long press there.
 
 One window, titled "Crystal Lattice Manage".
 
-A line at the top shows which command-line tool is in use and its version,
-with **Change…** to choose another. Without one, it says so and offers
-**Set up…**.
+One line at the top shows which command-line tool is in use and its
+version, with **Change…** to choose another. Without one, it says so and
+offers **Set up…**.
+
+Another line shows the bridge of this computer:
+
+| Situation | The line says | Button |
+| --- | --- | --- |
+| No bridge address is configured | "Bridge: not set up" | **Set up a bridge…** |
+| Configured, and this computer is signed in | "Bridge: `<host>`, signed in" | **Change bridge…** |
+| Configured, and not signed in | "Bridge: `<host>`, not signed in" | **Sign in to the bridge…**, **Change bridge…** |
+| The sign-in server is temporarily unavailable | "Bridge: `<host>`, sign-in server temporarily unavailable" | **Sign in to the bridge…**, **Change bridge…** |
+
+The buttons are named for the bridge because the line about the tool has a
+**Set up…** and a **Change…** of its own.
 
 The list has one row per workspace with its name, folder, state, and address,
-and these buttons: Start or Stop, Restart, Logs, Remove…, and Open when the
-workspace is running and the server offers the web application. Above the list is **Add workspace…**.
+and these buttons: Connect…, Start or Stop, Restart, Logs, Remove…, and Open
+when the workspace is running and the server offers the web application. The
+address in the row is the one on this computer, for Crystal Lattice Control
+Desktop. Above the list is **Add workspace…**.
 
 With no workspace the list is replaced by one sentence: "No workspaces yet.
 Add one to run its server as a service that starts when you sign in."
@@ -140,7 +154,10 @@ The dialog asks for:
 | Name | The folder's name | The service's name is made from it and must be unique |
 | Port | Empty | Empty means a free port is chosen and remembered |
 | Other devices on this network can reach it | Off | Binds the server to all network interfaces |
-| Advertise it on this network | Off | Makes the server discoverable through Bonjour |
+| Advertise it on this network (experimental) | Off | Makes the server discoverable through Bonjour |
+| Reachable from anywhere through the bridge | Off | Shown once this computer has a bridge address. Until then the dialog says that a bridge is needed and offers **Set up a bridge…**. The server registers with the configured bridge; there is no address in the dialog |
+| Advanced: Name in automatic discovery | Empty | Empty means the workspace's own name |
+| Advanced: Name at the bridge | Empty | Empty means the workspace's own name |
 
 **Install and start** runs `crystal-lattice service install` for the folder
 with the chosen options and follows the result in the dialog until the
@@ -164,6 +181,68 @@ choices.
 Problems found before anything is installed are shown in the dialog: a folder
 that already has a service, a name already in use, a port that is in use.
 
+## Connecting from other devices
+
+**Connect…** is the first button of every row and of every workspace's menu
+in the tray. It opens "Connect to <workspace>", one block per way:
+
+| Way | For | When it is available | When it is not |
+| --- | --- | --- | --- |
+| On this computer | Crystal Lattice Control Desktop | Always: `http://127.0.0.1:<port>` with **Copy address**; the text says a phone cannot use it | Never off |
+| On this network, by address | A phone on the same network | The server listens on the network and an address was found: the address with **Copy address** | "This workspace listens on this computer only." and **Allow other devices…**; or, with the network on and no address, "The server listens on this network, but no address of this computer was found." |
+| On this network, automatic discovery (experimental) | A phone on the same network | The server advertises itself: the name to choose in Crystal Lattice Control | "This workspace is not advertised." and **Advertise… (experimental)** |
+| From anywhere, through a bridge | A phone anywhere | Connected: "Connected as "<name>"" and the steps in Crystal Lattice Control | In turn: **Set up a bridge…**, **Use the bridge**, or **Sign in…**, each with a sentence that says what is missing |
+
+The address for this network is the one the command-line tool prints at
+startup. `127.0.0.1` is never offered to a phone.
+
+Each button that turns a way on restarts the workspace's server, so the
+application asks first: "Restart <name>? <what changes>. The server restarts;
+its sessions are kept." It then runs `crystal-lattice service reinstall`
+with only that change. A workspace that is stopped stays stopped; the panel
+says so and offers **Start**.
+
+**Sign in…** signs in the computer when the computer is not signed in, and
+the one workspace when the computer is signed in and only that workspace
+still asks: a workspace with a configuration of its own keeps a sign-in of
+its own.
+
+**Instructions for Crystal Lattice Control** opens the phone application's
+instructions in the default browser.
+
+Under **Advanced** are the two names, "Name in automatic discovery" and
+"Name at the bridge"; **Save names** runs `reinstall` with them, after the
+same question.
+
+### The bridge dialog
+
+**Set up a bridge…** and **Change bridge…** open one dialog with the
+address. The field is empty, or holds the current address. **Use default**
+fills in the demonstration bridge's address, which the application asks of
+the command-line tool; it holds no address of its own, and nothing is filled
+in until the button is chosen.
+
+**Save** runs `bridge check` on the typed address: when no bridge answers,
+the dialog shows the tool's words and sets nothing. When one answers, the
+dialog runs `config set application.bridge_url <address>` with the address as
+the tool would use it, so that a bare host is stored as the WebSocket URL the
+server reads. It then says that the address is saved and how the bridge signs
+people in ("This bridge signs people in with an account"), offers **Sign in**
+when the computer is not signed in, and offers **Restart the N workspaces
+that use the bridge**, since running servers keep the previous address until
+they restart.
+
+**Remove** runs `config unset application.bridge_url`.
+
+### The sign-in panel
+
+**Sign in to the bridge…** starts `crystal-lattice auth login bridge
+--no-open --json` and follows it: while it is pending, the panel shows the
+link with **Open browser** and, when the bridge's provider needs one, the
+code with **Copy code**, and **Cancel**. Leaving the panel or choosing
+**Cancel** stops the command the way Ctrl-C does, so that it cancels the
+attempt. The notice says "Signed in to the bridge." when it is done.
+
 ## Removing a workspace
 
 **Remove…** asks: "Remove <name>? This stops the workspace's server and
@@ -186,10 +265,10 @@ The first run starts when the application has no settings yet.
    **Install**, **Choose an existing installation…**, or **Not now**.
 3. **First workspace.** "Choose a folder to run as your first workspace."
    **Choose folder** opens the add-workspace dialog; **Skip** is available.
-4. **How to connect.** "Connect from your phone" states the workspace's
-   address and points to the mobile application's instructions. When the
-   server offers the web application, the step also offers **Open Crystal
-   Lattice**, which opens it in the default browser.
+4. **How to connect.** The same panel as **Connect…** for the first
+   workspace, which is described under "Connecting from other devices". When
+   the server offers the web application, the step also offers **Open
+   Crystal Lattice**, which opens it in the default browser.
 5. **Start at sign-in.** A check box; see the settings below.
 
 Each step can be left and is reachable again from the window.
@@ -252,8 +331,11 @@ The state is always written out; color is an addition for the window, never
 the only sign.
 
 A workspace whose recorded runtime is gone offers **Reinstall the service**:
-the application removes the service and installs it again with the same
-folder, name, port, and options.
+the application runs `crystal-lattice service reinstall --name <name>`, which
+installs the service again from its own definition with the tool in use and
+keeps the folder, the environment, the log level, and every option.
+
+**Connect…** comes first in every state, including the ones in the table.
 
 ## Rules the application follows
 
@@ -265,7 +347,11 @@ folder, name, port, and options.
   log. The application does not reword an error.
 - The window makes no network request. The application downloads one thing,
   the command-line tool's archive, and only when the user chose **Install**.
+  A bridge address is checked, set, and signed in to only through the
+  command-line tool. Web pages open in the default browser.
 - It changes nothing in a workspace's folder.
+- It holds no bridge address of its own: the address lives in the user's
+  configuration, and the demonstration bridge's address is asked of the tool.
 
 ## Settings and files
 
@@ -276,38 +362,39 @@ folder, name, port, and options.
 | First run done | Whether the first run has been completed or skipped |
 
 The application keeps its settings in its own data directory, apart from
-`.crystal` and from the installed program.
+`.crystal` and from the installed program. The bridge address is not a
+setting of the application: it is `application.bridge_url` in the user's
+configuration, changed through the command-line tool.
 
 ## Not in the first version
 
 - Chat, a transcript, or any part of the web UI inside the application.
 - Running a server from the application.
 - Managing plugins or editing provider credentials.
-- Bridge options in the add-workspace dialog; the service command's bridge
-  flags remain available on the command line.
-- Changing a workspace's options after it was added; remove it and add it
-  again. The log level is the exception: it is changed in the log view.
+- A bridge address per workspace. One bridge serves the computer; a
+  workspace installed by hand with `--bridge-url` keeps that address, and
+  `status` shows the address in use.
+- Changing a workspace's folder or name after it was added; remove it and
+  add it again. The exceptions are changed in place, through `service
+  reinstall`: how the workspace can be reached, its two names, and the log
+  level (in the log view).
 - Updating the application from within the application.
 - More than one window, and languages other than English.
 
 ## Open points
 
-These are not decided. Each is resolved with the user before the part that
-depends on it is built.
-
-- **Reinstall the service.** Not built. Removing the service and installing
-  it again from the window would lose what the service recorded when it was
-  installed, such as environment variables and the log level. The open
-  question is whether the service command installs a service again from its
-  own definition.
-- **A port in use.** The target experience names "Needs attention: the port
-  is in use". The service command does not report it: a server that cannot
-  bind its port fails and is shown as failed. The open question is a
-  condition in the status document, like a missing runtime.
+None. The two that were here are built: "Reinstall the service" through
+`crystal-lattice service reinstall`, and "Needs attention: the port is in
+use" from the status document's `port_in_use`.
 
 Decided since this specification was confirmed: starting at sign-in is off
 when the application comes alone and on in the combined installer, and is
-asked at the first run; there is no limit for one plugin's installation.
+asked at the first run; there is no limit for one plugin's installation; one
+bridge serves the computer and its address lives in the user's
+configuration; automatic discovery is marked experimental; a way of
+connecting is turned on through `service reinstall` after a question,
+because the server restarts; the demonstration bridge's address is offered
+through **Use default** and never filled in silently.
 
 ## Acceptance examples
 

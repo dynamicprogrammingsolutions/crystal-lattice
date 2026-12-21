@@ -134,6 +134,9 @@ class BridgeClient:
         self.test_mode = test_mode
 
         self.on_login_state: Callable[[str], None] | None = None
+        # Told how the connection is: connected, sign_in_required, error, or
+        # disconnected. The server's connection record listens here.
+        self.on_state: Callable[[str], None] | None = None
 
         self.instance_id = str(uuid.uuid4())
 
@@ -254,6 +257,7 @@ class BridgeClient:
                 if self.on_login_state:
                     self.on_login_state("authenticated")
                 self._failure = None
+                self._report_state("connected")
                 self._ever_registered = True
                 failures = 0
                 forced_renewal = False
@@ -370,15 +374,24 @@ class BridgeClient:
         if not self.test_mode:
             print(f"[bridge] {message}")
 
+    def _report_state(self, state: str) -> None:
+        """Tell the observer, if any, how the connection is."""
+        if self.on_state is not None:
+            self.on_state(state)
+
     def _report_failure(self, reason: str, delay: float) -> None:
         if reason == self._failure:
             return
         self._failure = reason
         if reason in {"sign_in_required", "authentication_required"}:
+            self._report_state("sign_in_required")
             if self.on_login_state:
                 self.on_login_state("sign_in_required")
             message = "Bridge sign-in required. Run crystal-lattice auth login bridge in this server's project directory."
         else:
+            self._report_state(
+                "disconnected" if reason == "bridge_unavailable" else "error"
+            )
             messages = {
                 "identity_provider_unavailable": "Identity provider temporarily unavailable. Saved login retained.",
                 "invalid_token": "Bridge rejected the renewed login. Check the bridge issuer, client ID and audience.",
@@ -415,6 +428,7 @@ class BridgeClient:
         self._stop_event.set()
         await self._close_ws()
         await self._release_local_lock()
+        self._report_state("disconnected")
 
     # ------------------------------------------------------------------
     # Internal helpers

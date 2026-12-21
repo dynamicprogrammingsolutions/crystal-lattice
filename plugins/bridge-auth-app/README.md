@@ -9,6 +9,9 @@ registered-server bridge adapter.
 Current implementation:
 
 - `crystal-lattice auth login bridge`
+- `crystal-lattice auth status bridge`
+- both take `--json` and print each result as one JSON line, flushed, for a
+  program that follows them (Crystal Lattice Manage does)
 - device authorization discovered from `/bridge/v1/authentication` and the
   issuer's OIDC discovery document
 - foreground status polling

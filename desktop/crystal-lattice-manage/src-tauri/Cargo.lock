@@ -701,6 +701,7 @@ name = "crystal-lattice-manage"
 version = "0.0.0"
 dependencies = [
  "junction",
+ "libc",
  "rustls",
  "serde",
  "serde_json",

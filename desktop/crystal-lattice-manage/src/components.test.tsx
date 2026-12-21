@@ -28,6 +28,8 @@ vi.mock('./api', () => ({
 }));
 
 import { AddWorkspaceDialog } from './components/AddWorkspaceDialog';
+import { BridgeLine } from './components/BridgeLine';
+import { ConnectPanel } from './components/ConnectPanel';
 import { LogView } from './components/LogView';
 import { ToolSetup, progressText } from './components/ToolSetup';
 import { WorkspaceTable } from './components/WorkspaceTable';
@@ -45,6 +47,18 @@ function workspace(overrides: Partial<Workspace> = {}): Workspace {
     logFile: '/Users/me/.crystal/services/iocharts/service.log',
     logLevel: null,
     applicationLogFile: '/Users/me/Dev/iocharts/.crystal/crystal.log',
+    reach: {
+      localUrl: 'http://127.0.0.1:8123',
+      networkUrl: null,
+      network: false,
+      bonjour: false,
+      bonjourName: null,
+      bonjourRegistered: null,
+      bridgeEnabled: false,
+      bridgeUrl: null,
+      bridgeName: null,
+      bridgeState: null,
+    },
     ...overrides,
   };
 }
@@ -164,6 +178,8 @@ describe('the add-workspace dialog', () => {
     const onInstall = vi.fn().mockResolvedValue(undefined);
     render(
       <AddWorkspaceDialog
+        bridgeConfigured={false}
+        onSetUpBridge={() => undefined}
         open
         onInstall={onInstall}
         installing={null}
@@ -185,6 +201,9 @@ describe('the add-workspace dialog', () => {
         port: 8123,
         network: true,
         bonjour: false,
+        bridge: false,
+        bonjourServiceName: '',
+        bridgeDisplayName: '',
       }),
     );
   });
@@ -193,6 +212,8 @@ describe('the add-workspace dialog', () => {
     const onInstall = vi.fn();
     render(
       <AddWorkspaceDialog
+        bridgeConfigured={false}
+        onSetUpBridge={() => undefined}
         open
         onInstall={onInstall}
         installing={null}
@@ -213,6 +234,8 @@ describe('the add-workspace dialog', () => {
     const onInstall = vi.fn();
     render(
       <AddWorkspaceDialog
+        bridgeConfigured={false}
+        onSetUpBridge={() => undefined}
         open
         onInstall={onInstall}
         installing={null}
@@ -231,6 +254,8 @@ describe('the add-workspace dialog', () => {
   it('shows what the server does while it starts', () => {
     render(
       <AddWorkspaceDialog
+        bridgeConfigured={false}
+        onSetUpBridge={() => undefined}
         open
         onInstall={vi.fn()}
         onClose={() => undefined}
@@ -468,5 +493,206 @@ describe('setting up the command-line tool', () => {
     expect(screen.getByText('at /Users/me/bin/crystal-lattice')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Use this' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
+  });
+});
+
+describe('the ways to connect', () => {
+  const nobody = () => undefined;
+
+  function panel(
+    overrides: Partial<Workspace>,
+    bridge: Parameters<typeof ConnectPanel>[0]['bridge'],
+  ) {
+    return (
+      <ConnectPanel
+        workspace={workspace(overrides)}
+        bridge={bridge}
+        busy={false}
+        onCopy={nobody}
+        onAllowNetwork={nobody}
+        onAdvertise={nobody}
+        onUseBridge={nobody}
+        onSignIn={nobody}
+        onSetUpBridge={nobody}
+        onStart={nobody}
+        onSaveNames={nobody}
+        onOpenInstructions={nobody}
+      />
+    );
+  }
+
+  it('are listed with their names, and a way that is ready is marked so', () => {
+    const { container, getByText } = render(
+      panel(
+        {
+          reach: {
+            localUrl: 'http://127.0.0.1:8123',
+            networkUrl: 'http://10.0.0.7:8123',
+            network: true,
+            bonjour: true,
+            bonjourName: 'iocharts',
+            bonjourRegistered: false,
+            bridgeEnabled: true,
+            bridgeUrl: 'wss://b.example/ws/websocket',
+            bridgeName: 'iocharts',
+            bridgeState: 'connected',
+          },
+        },
+        {
+          configured: true,
+          url: 'wss://b.example/ws/websocket',
+          host: 'b.example',
+          signIn: 'authenticated',
+          problem: null,
+        },
+      ),
+    );
+    const titles = Array.from(container.querySelectorAll('h3')).map((node) => node.textContent);
+    expect(titles).toEqual([
+      'On this computer',
+      'On this network, by address',
+      'On this network, automatic discovery (experimental)',
+      'From anywhere, through a bridge',
+    ]);
+    expect(container.querySelectorAll('.way-ready')).toHaveLength(4);
+    expect(container.querySelectorAll('.way-off')).toHaveLength(0);
+    expect(getByText('http://10.0.0.7:8123')).toBeTruthy();
+    expect(getByText('The server could not register the name on this network yet.')).toBeTruthy();
+    expect(container.textContent).toContain('Connected as “iocharts”');
+  });
+
+  it('say what is off, and each off way offers the one thing that turns it on', () => {
+    const { container, getByRole, queryByRole } = render(panel({}, null));
+    expect(container.querySelectorAll('.way-ready')).toHaveLength(1);
+    expect(container.textContent).toContain('Looking for the bridge of this computer…');
+    fireEvent.click(getByRole('button', { name: 'Allow other devices…' }));
+    expect(getByRole('button', { name: 'Advertise… (experimental)' })).toBeTruthy();
+    expect(queryByRole('button', { name: 'Use the bridge' })).toBeNull();
+  });
+
+  it('tell a stopped workspace to start, and let it start', () => {
+    const started = vi.fn();
+    const { getByRole } = render(
+      <ConnectPanel
+        workspace={workspace({ state: 'stopped', text: 'Stopped', address: null })}
+        bridge={null}
+        busy={false}
+        onCopy={nobody}
+        onAllowNetwork={nobody}
+        onAdvertise={nobody}
+        onUseBridge={nobody}
+        onSignIn={nobody}
+        onSetUpBridge={nobody}
+        onStart={started}
+        onSaveNames={nobody}
+        onOpenInstructions={nobody}
+      />,
+    );
+    fireEvent.click(getByRole('button', { name: 'Start' }));
+    expect(started).toHaveBeenCalled();
+  });
+});
+
+describe('the line about the bridge', () => {
+  const base = {
+    configured: true,
+    url: 'wss://b.example/ws/websocket',
+    host: 'b.example',
+    signIn: null,
+    problem: null,
+  };
+
+  it('says when no bridge is set up, and offers to set one up', () => {
+    const { getByText, getByRole } = render(
+      <BridgeLine
+        overview={{ configured: false, url: null, host: null, signIn: null, problem: null }}
+        toolFound
+        busy={false}
+        onSetUp={() => undefined}
+        onChange={() => undefined}
+        onSignIn={() => undefined}
+      />,
+    );
+    expect(getByText('Bridge: not set up')).toBeTruthy();
+    expect(getByRole('button', { name: 'Set up a bridge…' })).toBeTruthy();
+  });
+
+  it('says whether this computer is signed in', () => {
+    const { rerender, getByTestId, queryByRole } = render(
+      <BridgeLine
+        overview={{ ...base, signIn: 'authenticated' }}
+        toolFound
+        busy={false}
+        onSetUp={() => undefined}
+        onChange={() => undefined}
+        onSignIn={() => undefined}
+      />,
+    );
+    expect(getByTestId('bridge-line').textContent).toBe(
+      'Bridge: b.example, signed inChange bridge…',
+    );
+    expect(queryByRole('button', { name: 'Sign in to the bridge…' })).toBeNull();
+    rerender(
+      <BridgeLine
+        overview={{ ...base, signIn: 'logged_out' }}
+        toolFound
+        busy={false}
+        onSetUp={() => undefined}
+        onChange={() => undefined}
+        onSignIn={() => undefined}
+      />,
+    );
+    expect(getByTestId('bridge-line').textContent).toContain('Bridge: b.example, not signed in');
+    expect(queryByRole('button', { name: 'Sign in to the bridge…' })).toBeTruthy();
+    rerender(
+      <BridgeLine
+        overview={{ ...base, signIn: null, problem: 'the tool did not say' }}
+        toolFound
+        busy={false}
+        onSetUp={() => undefined}
+        onChange={() => undefined}
+        onSignIn={() => undefined}
+      />,
+    );
+    expect(getByTestId('bridge-line').textContent).toContain('the sign-in state could not be read');
+  });
+
+  it('names the actions as the user reads them', () => {
+    expect(actionLabel('connect')).toBe('Connect…');
+    expect(actionLabel('reinstall')).toBe('Reinstall the service');
+  });
+});
+
+describe('adding a workspace with the bridge', () => {
+  it('offers the bridge only once this computer has one', async () => {
+    mocked.pickFolder.mockResolvedValue(null);
+    const onInstall = vi.fn();
+    const { rerender, queryByTestId, getByTestId, getByText, getByRole } = render(
+      <AddWorkspaceDialog
+        open
+        bridgeConfigured={false}
+        onSetUpBridge={() => undefined}
+        workspaces={[]}
+        installing={null}
+        onInstall={onInstall}
+        onClose={() => undefined}
+      />,
+    );
+    expect(queryByTestId('workspace-bridge')).toBeNull();
+    expect(getByText(/this computer needs a bridge/)).toBeTruthy();
+    expect(getByRole('button', { name: 'Set up a bridge…' })).toBeTruthy();
+    rerender(
+      <AddWorkspaceDialog
+        open
+        bridgeConfigured
+        onSetUpBridge={() => undefined}
+        workspaces={[]}
+        installing={null}
+        onInstall={onInstall}
+        onClose={() => undefined}
+      />,
+    );
+    expect(getByTestId('workspace-bridge')).toBeTruthy();
+    expect(getByText('Advertise it on this network (experimental)')).toBeTruthy();
   });
 });

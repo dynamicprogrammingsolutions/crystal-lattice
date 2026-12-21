@@ -1,11 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   api,
   type AppSettings,
+  type BridgeOverview,
   type CliInfo,
   type CliInstallProgress,
+  type Reach,
+  type SignInEvent,
   type Workspace,
 } from './api';
 
@@ -15,7 +18,17 @@ vi.mock('./api', () => ({
     listWorkspaces: vi.fn(),
     cliInfo: vi.fn(),
     installWorkspace: vi.fn(),
+    reinstallWorkspace: vi.fn(),
     serviceAction: vi.fn(),
+    openExternal: vi.fn(),
+    bridgeOverview: vi.fn(),
+    bridgeDefaultAddress: vi.fn(),
+    bridgeCheck: vi.fn(),
+    bridgeSetAddress: vi.fn(),
+    bridgeClearAddress: vi.fn(),
+    bridgeSignIn: vi.fn(),
+    bridgeCancelSignIn: vi.fn(),
+    restartBridgeWorkspaces: vi.fn(),
     readLog: vi.fn(),
     revealLogFile: vi.fn(),
     copyText: vi.fn(),
@@ -36,6 +49,8 @@ vi.mock('./api', () => ({
     onCliInstallProgress: vi.fn(),
     onShowSettings: vi.fn(),
     onShowSetup: vi.fn(),
+    onShowConnect: vi.fn(),
+    onBridgeSignIn: vi.fn(),
   },
 }));
 
@@ -65,13 +80,47 @@ function workspace(overrides: Partial<Workspace> = {}): Workspace {
     state: 'stopped',
     text: 'Stopped',
     address: null,
-    actions: ['start', 'restart', 'logs'],
+    actions: ['connect', 'start', 'restart', 'logs'],
     logFile: '/Users/me/.crystal/services/iocharts/service.log',
     logLevel: null,
     applicationLogFile: '/Users/me/Dev/iocharts/.crystal/crystal.log',
+    reach: reach(),
     ...overrides,
   };
 }
+
+/** How a workspace on this computer only can be reached. */
+function reach(overrides: Partial<Reach> = {}): Reach {
+  return {
+    localUrl: 'http://127.0.0.1:8123',
+    networkUrl: null,
+    network: false,
+    bonjour: false,
+    bonjourName: 'iocharts',
+    bonjourRegistered: null,
+    bridgeEnabled: false,
+    bridgeUrl: null,
+    bridgeName: null,
+    bridgeState: null,
+    ...overrides,
+  };
+}
+
+const noBridge: BridgeOverview = {
+  configured: false,
+  url: null,
+  host: null,
+  signIn: null,
+  problem: null,
+};
+
+const demoBridge: BridgeOverview = {
+  configured: true,
+  url: 'wss://bridgedemo.crystallattice.dev/ws/websocket',
+  host: 'bridgedemo.crystallattice.dev',
+  signIn: 'logged_out',
+  problem: null,
+};
 
 /** What the window subscribes to, so a test can play the application. */
 let handlers: {
@@ -82,6 +131,8 @@ let handlers: {
   cliInstallProgress: (progress: CliInstallProgress) => void;
   showSettings: () => void;
   showSetup: () => void;
+  showConnect: (name: string) => void;
+  bridgeSignIn: (event: SignInEvent) => void;
 };
 
 /** The settings of an installation whose first run is over. */
@@ -102,6 +153,8 @@ beforeEach(() => {
     cliInstallProgress: () => undefined,
     showSettings: () => undefined,
     showSetup: () => undefined,
+    showConnect: () => undefined,
+    bridgeSignIn: () => undefined,
   };
   const unlisten = () => vi.fn();
   mocked.onWorkspacesChanged.mockImplementation(async (handler) => {
@@ -132,6 +185,18 @@ beforeEach(() => {
     handlers.showSetup = handler;
     return unlisten();
   });
+  mocked.onShowConnect.mockImplementation(async (handler) => {
+    handlers.showConnect = handler;
+    return unlisten();
+  });
+  mocked.onBridgeSignIn.mockImplementation(async (handler) => {
+    handlers.bridgeSignIn = handler;
+    return unlisten();
+  });
+  mocked.bridgeOverview.mockResolvedValue(noBridge);
+  mocked.bridgeSignIn.mockResolvedValue(undefined);
+  mocked.bridgeCancelSignIn.mockResolvedValue(undefined);
+  mocked.bridgeDefaultAddress.mockResolvedValue('wss://bridgedemo.crystallattice.dev/ws/websocket');
   mocked.listWorkspaces.mockResolvedValue([]);
   mocked.cliInfo.mockResolvedValue(tool);
   mocked.settings.mockResolvedValue(done);
@@ -176,6 +241,10 @@ describe('the window', () => {
     await screen.findByText('The Crystal Lattice command-line tool was not found.');
     // Without a tool, the settings offer to install or choose one.
     expect(screen.getByRole('button', { name: 'Set up…' })).toBeTruthy();
+    // The line about the bridge says the same, and offers nothing until there is a tool.
+    expect(screen.getByTestId('bridge-line').textContent).toBe(
+      'Bridge: the command-line tool was not found',
+    );
   });
 
   it('opens the settings, and the tray can ask for them', async () => {
@@ -225,6 +294,7 @@ describe('the window', () => {
         state: 'running',
         text: 'Running on 127.0.0.1:9000',
         address: 'http://127.0.0.1:9000',
+        reach: reach({ localUrl: 'http://127.0.0.1:9000' }),
       }),
     ]);
     render(<App />);
@@ -239,8 +309,14 @@ describe('the window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    await screen.findByText('http://127.0.0.1:9000');
-    fireEvent.click(screen.getByRole('button', { name: 'Instructions for the mobile app' }));
+    // The step is the same panel as "Connect…": the address on this computer is
+    // labelled as the desktop application's, never as a phone's.
+    await screen.findByTestId('connect-panel');
+    expect(screen.getByText('http://127.0.0.1:9000')).toBeTruthy();
+    expect(screen.getByText(/For Crystal Lattice Control Desktop on this computer/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Instructions for Crystal Lattice Control' }),
+    );
     await waitFor(() => expect(mocked.openMobileInstructions).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     // The preset's default is offered until the user says otherwise.
@@ -399,8 +475,274 @@ describe('the window', () => {
         port: null,
         network: false,
         bonjour: false,
+        bridge: false,
+        bonjourServiceName: '',
+        bridgeDisplayName: '',
       }),
     );
     await screen.findByText('HTTP health check passed');
+  });
+});
+
+describe('connecting from other devices', () => {
+  it('offers Connect… for a workspace and never gives a phone the address on this computer', async () => {
+    mocked.listWorkspaces.mockResolvedValue([
+      workspace({
+        state: 'running',
+        text: 'Running on http://127.0.0.1:8123',
+        address: 'http://127.0.0.1:8123',
+        actions: ['connect', 'stop', 'logs'],
+        reach: reach({
+          network: true,
+          networkUrl: 'http://192.168.1.20:8123',
+          bonjour: true,
+          bonjourName: 'iocharts',
+          bonjourRegistered: true,
+        }),
+      }),
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect…' }));
+    const panel = await screen.findByTestId('connect-panel');
+    expect(panel.textContent).toContain('Connect to iocharts');
+    expect(panel.textContent).toContain('For Crystal Lattice Control Desktop on this computer');
+    expect(panel.textContent).toContain('http://192.168.1.20:8123');
+    expect(screen.getAllByText('On this network, automatic discovery (experimental)')).toHaveLength(
+      1,
+    );
+    expect(panel.textContent).toContain('Automatic discovery, then “iocharts”');
+    // The address on this computer is labelled as such, wherever it appears.
+    expect(panel.textContent).not.toContain('Connect from your phone');
+  });
+
+  it('says why a way is off and turns it on only after asking', async () => {
+    mocked.listWorkspaces.mockResolvedValue([
+      workspace({
+        state: 'running',
+        text: 'Running on http://127.0.0.1:8123',
+        address: 'http://127.0.0.1:8123',
+      }),
+    ]);
+    mocked.confirm.mockResolvedValue(false);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect…' }));
+    const panel = await screen.findByTestId('connect-panel');
+    expect(panel.textContent).toContain('This workspace listens on this computer only.');
+    expect(panel.textContent).toContain('This workspace is not advertised.');
+    expect(panel.textContent).toContain('No bridge is set up for this computer.');
+    const allow = screen.getByRole('button', { name: 'Allow other devices…' });
+    fireEvent.click(allow);
+    await waitFor(() => expect(mocked.confirm).toHaveBeenCalled());
+    expect(mocked.confirm.mock.calls[0][0]).toBe('Restart iocharts?');
+    expect(mocked.confirm.mock.calls[0][2]).toBe('Restart');
+    expect(mocked.reinstallWorkspace).not.toHaveBeenCalled();
+
+    mocked.confirm.mockResolvedValue(true);
+    mocked.reinstallWorkspace.mockResolvedValue({ ok: true, message: 'HTTP health check passed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Allow other devices…' }));
+    await waitFor(() =>
+      expect(mocked.reinstallWorkspace).toHaveBeenCalledWith('iocharts', {
+        network: true,
+        bonjour: null,
+        bridge: null,
+        bonjourServiceName: null,
+        bridgeDisplayName: null,
+        port: null,
+      }),
+    );
+  });
+
+  it('offers the bridge once this computer has one', async () => {
+    mocked.bridgeOverview.mockResolvedValue(demoBridge);
+    mocked.listWorkspaces.mockResolvedValue([
+      workspace({
+        state: 'running',
+        text: 'Running on http://127.0.0.1:8123',
+        address: 'http://127.0.0.1:8123',
+      }),
+    ]);
+    mocked.confirm.mockResolvedValue(true);
+    mocked.reinstallWorkspace.mockResolvedValue({ ok: true, message: '' });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect…' }));
+    const panel = await screen.findByTestId('connect-panel');
+    expect(await waitFor(() => panel.textContent)).toContain(
+      'This workspace does not use the bridge bridgedemo.crystallattice.dev.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use the bridge' }));
+    await waitFor(() =>
+      expect(mocked.reinstallWorkspace).toHaveBeenCalledWith(
+        'iocharts',
+        expect.objectContaining({ bridge: true, network: null, bonjour: null }),
+      ),
+    );
+  });
+
+  it('signs in for the computer, and for one workspace only when the computer is signed in', async () => {
+    mocked.bridgeOverview.mockResolvedValue({ ...demoBridge, signIn: 'logged_out' });
+    mocked.listWorkspaces.mockResolvedValue([
+      workspace({
+        state: 'running',
+        text: 'Running on http://127.0.0.1:8123',
+        address: 'http://127.0.0.1:8123',
+        reach: reach({
+          bridgeEnabled: true,
+          bridgeUrl: demoBridge.url,
+          bridgeState: 'sign_in_required',
+        }),
+      }),
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect…' }));
+    await screen.findByTestId('connect-panel');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in…' }));
+    await waitFor(() => expect(mocked.bridgeSignIn).toHaveBeenCalledWith(null));
+  });
+
+  it('asks for the sign-in for one workspace when only it still needs one', async () => {
+    mocked.bridgeOverview.mockResolvedValue({ ...demoBridge, signIn: 'authenticated' });
+    mocked.listWorkspaces.mockResolvedValue([
+      workspace({
+        state: 'running',
+        text: 'Running on http://127.0.0.1:8123',
+        address: 'http://127.0.0.1:8123',
+        reach: reach({
+          bridgeEnabled: true,
+          bridgeUrl: demoBridge.url,
+          bridgeState: 'sign_in_required',
+        }),
+      }),
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect…' }));
+    const panel = await screen.findByTestId('connect-panel');
+    expect(panel.textContent).toContain('This workspace keeps a sign-in of its own');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in…' }));
+    await waitFor(() => expect(mocked.bridgeSignIn).toHaveBeenCalledWith('/Users/me/Dev/iocharts'));
+    act(() =>
+      handlers.bridgeSignIn({
+        state: 'pending',
+        url: 'https://idp.example/x',
+        code: 'ABCD-EFGH',
+        requiresUserCode: true,
+        error: null,
+        workspace: null,
+        done: false,
+      }),
+    );
+    expect((await screen.findByTestId('bridge-sign-in')).textContent).toContain(
+      'https://idp.example/x',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open browser' }));
+    expect(mocked.openExternal).toHaveBeenCalledWith('https://idp.example/x');
+    act(() =>
+      handlers.bridgeSignIn({
+        state: 'authenticated',
+        url: null,
+        code: null,
+        requiresUserCode: null,
+        error: null,
+        workspace: null,
+        done: true,
+      }),
+    );
+    expect(await screen.findByText('Signed in to the bridge.')).toBeTruthy();
+    expect(screen.queryByTestId('bridge-sign-in')).toBeNull();
+  });
+
+  it('cancels a sign-in that is left', async () => {
+    mocked.bridgeOverview.mockResolvedValue(demoBridge);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in to the bridge…' }));
+    await waitFor(() => expect(mocked.bridgeSignIn).toHaveBeenCalledWith(null));
+    act(() =>
+      handlers.bridgeSignIn({
+        state: 'pending',
+        url: 'https://idp.example/x',
+        code: null,
+        requiresUserCode: false,
+        error: null,
+        workspace: null,
+        done: false,
+      }),
+    );
+    screen.getByTestId('bridge-sign-in');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(mocked.bridgeCancelSignIn).toHaveBeenCalled();
+  });
+
+  it('shows the bridge of this computer on the main window', async () => {
+    mocked.bridgeOverview.mockResolvedValue(noBridge);
+    render(<App />);
+    const line = await screen.findByTestId('bridge-line');
+    await waitFor(() => expect(line.textContent).toContain('Bridge: not set up'));
+    expect(screen.getByRole('button', { name: 'Set up a bridge…' })).toBeTruthy();
+  });
+
+  it('sets a bridge address only when the user saves it, after checking it', async () => {
+    mocked.bridgeOverview.mockResolvedValue(noBridge);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up a bridge…' }));
+    const field = (await screen.findByLabelText('Bridge address')) as HTMLInputElement;
+    // Nothing is filled in on its own.
+    expect(field.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Use default' }));
+    await waitFor(() =>
+      expect(field.value).toBe('wss://bridgedemo.crystallattice.dev/ws/websocket'),
+    );
+    expect(mocked.bridgeSetAddress).not.toHaveBeenCalled();
+    mocked.bridgeCheck.mockResolvedValue({
+      url: 'wss://bridgedemo.crystallattice.dev/ws/websocket',
+      reachable: false,
+      error: 'no bridge answered',
+      signIn: null,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('no bridge answered');
+    expect(mocked.bridgeSetAddress).not.toHaveBeenCalled();
+    mocked.bridgeCheck.mockResolvedValue({
+      url: 'wss://bridgedemo.crystallattice.dev/ws/websocket',
+      reachable: true,
+      error: null,
+      signIn: 'an account',
+    });
+    mocked.bridgeSetAddress.mockResolvedValue(demoBridge);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(/Saved. This bridge signs people in with an account./),
+    ).toBeTruthy();
+    expect(mocked.bridgeSetAddress).toHaveBeenCalledWith(
+      'wss://bridgedemo.crystallattice.dev/ws/websocket',
+    );
+    expect((await screen.findByTestId('bridge-line')).textContent).toContain(
+      'Bridge: bridgedemo.crystallattice.dev, not signed in',
+    );
+  });
+
+  it('opens the ways to connect from the tray', async () => {
+    mocked.listWorkspaces.mockResolvedValue([workspace()]);
+    render(<App />);
+    await screen.findAllByRole('row');
+    act(() => handlers.showConnect('iocharts'));
+    expect((await screen.findByTestId('connect-panel')).textContent).toContain(
+      'Connect to iocharts',
+    );
+  });
+
+  it('offers to install the service again when the recorded tool is gone', async () => {
+    mocked.listWorkspaces.mockResolvedValue([
+      workspace({
+        state: 'needs_attention',
+        text: 'The command-line tool this workspace was installed with is gone; install the service again',
+        address: null,
+        actions: ['reinstall', 'connect', 'logs', 'remove'],
+      }),
+    ]);
+    mocked.confirm.mockResolvedValue(true);
+    mocked.reinstallWorkspace.mockResolvedValue({ ok: true, message: 'HTTP health check passed' });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reinstall the service' }));
+    await waitFor(() => expect(mocked.reinstallWorkspace).toHaveBeenCalled());
+    expect(mocked.confirm.mock.calls[0][0]).toBe('Restart iocharts?');
   });
 });

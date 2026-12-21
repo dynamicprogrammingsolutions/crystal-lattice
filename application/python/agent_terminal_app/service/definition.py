@@ -31,6 +31,8 @@ _DEFINITION_FILE = "definition.json"
 _RUN_STATE_FILE = "run.json"
 _LOG_FILE = "service.log"
 _STARTUP_RECORD_FILE = "startup.json"
+# Written by the server next to the startup record: how it can be reached.
+_CONNECTION_RECORD_FILE = "connection.json"
 
 # The log level a service passes to its server as ``LOG_LEVEL``.
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
@@ -125,6 +127,10 @@ def service_dir(name: str) -> Path:
 
 def definition_path(name: str) -> Path:
     return service_dir(name) / "definition.json"
+
+
+def connection_record_path(name: str) -> Path:
+    return service_dir(name) / _CONNECTION_RECORD_FILE
 
 
 def run_state_path(name: str) -> Path:

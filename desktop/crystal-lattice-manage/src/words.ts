@@ -15,6 +15,10 @@ export function actionLabel(action: WorkspaceAction): string {
       return 'Copy address';
     case 'logs':
       return 'Logs';
+    case 'connect':
+      return 'Connect…';
+    case 'reinstall':
+      return 'Reinstall the service';
     case 'remove':
       return 'Remove…';
   }

@@ -21,6 +21,7 @@ Public surface::
     )
 """
 
+from .args import ReinstallChanges, ReinstallError, apply_changes
 from .backend import (
     BackendState,
     ServiceBackend,
@@ -50,9 +51,12 @@ __all__ = [
     "ServiceDefinition",
     "ServiceDefinitionError",
     "ServiceNameError",
+    "ReinstallChanges",
+    "ReinstallError",
     "ServiceNotFoundError",
     "UnsupportedBackend",
     "UnsupportedBackendError",
+    "apply_changes",
     "backend_for_platform",
     "capture_environment",
     "label_for",

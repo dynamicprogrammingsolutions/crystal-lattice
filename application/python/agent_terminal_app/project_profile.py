@@ -102,6 +102,16 @@ def _try_bind(port: int) -> bool:
     return all(_probe_bind(address, port) for address in _PROBE_ADDRESSES)
 
 
+def port_is_available(port: int) -> bool:
+    """Whether an HTTP server could bind *port* now."""
+    return _try_bind(port)
+
+
+def listening_pid(port: int) -> int | None:
+    """The pid of the process listening on TCP *port*, when it can be found."""
+    return _find_listening_pid(port)
+
+
 def _find_listening_pid(port: int) -> int | None:
     """Best-effort pid of the process listening on TCP *port*.
 
@@ -436,6 +446,61 @@ class ProjectProfileManager:
             bridge_server_id=bridge_server_id,
             bridge_url=bridge_url,
         )
+
+
+def known_profile(project_dir: Path) -> ProjectProfile | None:
+    """What is recorded for *project_dir*, or ``None``; nothing is created.
+
+    ``resolve`` picks a port and a name and records them; a status that only
+    reports must not. This reads the workspace's own file first and the
+    user's entries next, without writing either.
+    """
+    directory = Path(project_dir).expanduser().absolute()
+    local = directory / ".crystal" / "profile.json"
+    override = _load_local_override(local) if local.is_file() else {}
+    override = override if isinstance(override, dict) else {}
+    user_file = default_user_projects_file()
+    entry: dict[str, Any] = {}
+    if user_file.is_file():
+        try:
+            projects = _load_user_file(user_file).get("projects")
+        except RuntimeError:
+            projects = None
+        if isinstance(projects, dict):
+            for key in (str(directory), str(directory.resolve())):
+                if isinstance(projects.get(key), dict):
+                    entry = projects[key]
+                    break
+    name = (
+        override.get("name")
+        if _is_valid_str(override.get("name"))
+        else entry.get("name")
+        if _is_valid_str(entry.get("name"))
+        else None
+    )
+    server_id = (
+        override.get("bridge_server_id")
+        if _is_valid_str(override.get("bridge_server_id"))
+        else entry.get("bridge_server_id")
+        if _is_valid_str(entry.get("bridge_server_id"))
+        else None
+    )
+    bridge_url = (
+        override.get("bridge_url")
+        if _is_valid_str(override.get("bridge_url"))
+        else entry.get("bridge_url")
+        if _is_valid_str(entry.get("bridge_url"))
+        else None
+    )
+    port = entry.get("port") if _is_valid_port(entry.get("port")) else None
+    if name is None and server_id is None and bridge_url is None and port is None:
+        return None
+    return ProjectProfile(
+        name=name or directory.name,
+        port=port or 0,
+        bridge_server_id=server_id or "",
+        bridge_url=bridge_url,
+    )
 
 
 def default_user_projects_file() -> Path:

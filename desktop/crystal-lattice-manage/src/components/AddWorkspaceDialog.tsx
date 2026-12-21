@@ -10,6 +10,9 @@ interface Props {
   workspaces: Workspace[];
   /** The workspace whose installation the application is waiting for. */
   installing: { folder: string; name: string } | null;
+  /** Whether this computer has a bridge address; the checkbox is offered only then. */
+  bridgeConfigured: boolean;
+  onSetUpBridge: () => void;
   onInstall: (request: InstallRequest) => Promise<void>;
   onClose: () => void;
 }
@@ -20,9 +23,21 @@ interface Draft {
   port: string;
   network: boolean;
   bonjour: boolean;
+  bridge: boolean;
+  bonjourServiceName: string;
+  bridgeDisplayName: string;
 }
 
-const EMPTY: Draft = { folder: '', name: '', port: '', network: false, bonjour: false };
+const EMPTY: Draft = {
+  folder: '',
+  name: '',
+  port: '',
+  network: false,
+  bonjour: false,
+  bridge: false,
+  bonjourServiceName: '',
+  bridgeDisplayName: '',
+};
 
 /** What is wrong with the draft, in words; null when it can be installed. */
 function problem(draft: Draft, workspaces: Workspace[]): string | null {
@@ -52,6 +67,8 @@ export function AddWorkspaceDialog({
   initialFolder,
   workspaces,
   installing,
+  bridgeConfigured,
+  onSetUpBridge,
   onInstall,
   onClose,
 }: Props) {
@@ -111,6 +128,9 @@ export function AddWorkspaceDialog({
         port: typeof port === 'number' ? port : null,
         network: draft.network,
         bonjour: draft.bonjour,
+        bridge: draft.bridge,
+        bonjourServiceName: draft.bonjourServiceName.trim(),
+        bridgeDisplayName: draft.bridgeDisplayName.trim(),
       });
     } catch (reason) {
       setError(String(reason));
@@ -195,9 +215,47 @@ export function AddWorkspaceDialog({
                   checked={draft.bonjour}
                   onChange={(event) => follow({ bonjour: event.target.checked })}
                 />
-                Advertise it on this network
+                Advertise it on this network (experimental)
               </label>
+              {bridgeConfigured ? (
+                <label>
+                  <input
+                    type="checkbox"
+                    data-testid="workspace-bridge"
+                    checked={draft.bridge}
+                    onChange={(event) => follow({ bridge: event.target.checked })}
+                  />
+                  Reachable from anywhere through the bridge
+                </label>
+              ) : (
+                <p className="secondary">
+                  To reach this workspace from anywhere, this computer needs a bridge.{' '}
+                  <button type="button" className="link" onClick={onSetUpBridge}>
+                    Set up a bridge…
+                  </button>
+                </p>
+              )}
             </div>
+            <details className="advanced">
+              <summary>Advanced</summary>
+              <p className="secondary">Leave a name empty to use the workspace's own name.</p>
+              <div className="field">
+                <label htmlFor="workspace-discovery-name">Name in automatic discovery</label>
+                <input
+                  id="workspace-discovery-name"
+                  value={draft.bonjourServiceName}
+                  onChange={(event) => follow({ bonjourServiceName: event.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="workspace-bridge-name">Name at the bridge</label>
+                <input
+                  id="workspace-bridge-name"
+                  value={draft.bridgeDisplayName}
+                  onChange={(event) => follow({ bridgeDisplayName: event.target.value })}
+                />
+              </div>
+            </details>
             {error !== null && (
               <p className="notice notice-error" role="alert">
                 {error}

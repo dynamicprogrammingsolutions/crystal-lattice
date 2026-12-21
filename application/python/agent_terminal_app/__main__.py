@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
 import atexit
 import getpass
 import json
@@ -407,6 +408,10 @@ def _ensure_crystal_gitignore(crystal_dir: Path) -> None:
         pass
 
 
+# Hosts that only this computer can reach.
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
 def _build_server_integration_config(
     args: argparse.Namespace,
     *,
@@ -429,6 +434,7 @@ def _build_server_integration_config(
     profile_bridge_url = profile.bridge_url if profile is not None else None
 
     bonjour_config = None
+    service_name = None
     if args.enable_bonjour:
         advertised_port = (
             args.bonjour_port if args.bonjour_port is not None else effective_port
@@ -501,12 +507,23 @@ def _build_server_integration_config(
                 takeover_local=args.bridge_takeover_local,
             )
 
-    if bonjour_config is None and bridge_config is None:
-        return None
-
+    # How the server can be reached is recorded for ``service status``, whether
+    # or not anything is advertised.
+    connection_config = server_mod.ConnectionRuntimeConfig(  # type: ignore[attr-defined]
+        host=effective_host,
+        port=effective_port,
+        network=effective_host not in LOOPBACK_HOSTS,
+        discovery_enabled=args.enable_bonjour,
+        discovery_name=service_name if args.enable_bonjour else None,
+        bridge_enabled=bridge_config is not None,
+        bridge_url=bridge_config.bridge_url if bridge_config is not None else None,
+        bridge_name=bridge_config.display_name if bridge_config is not None else None,
+        bridge_server_id=bridge_config.server_id if bridge_config is not None else None,
+    )
     return server_mod.ServerIntegrationRuntimeConfig(  # type: ignore[attr-defined]
         bonjour=bonjour_config,
         bridge=bridge_config,
+        connection=connection_config,
     )
 
 
@@ -516,8 +533,16 @@ def _set_terminal_title(title: str) -> None:
     On POSIX terminals, use a standard ANSI escape sequence.
     On Windows, fall back to the ``title`` console command.
     Failures are silently ignored so that unsupported terminals
-    are unaffected.
+    are unaffected. A stream that is not a terminal, such as a pipe or a
+    file, gets nothing: the sequence would only be noise there.
     """
+    isatty = getattr(sys.stdout, "isatty", None)
+    try:
+        looking = bool(isatty and isatty())
+    except (ValueError, OSError):
+        looking = False
+    if not looking:
+        return
     try:
         # Windows consoles (cmd/PowerShell) don't reliably support the
         # xterm title escape, but they do support the "title" command.
@@ -624,15 +649,44 @@ def _redact_command_text(text: str, sensitive_values: list[str]) -> str:
     return redacted
 
 
+def _redact_json(value: Any, sensitive_values: list[str]) -> Any:
+    """*value* with every sensitive string replaced, at any depth."""
+    if isinstance(value, str):
+        return _redact_command_text(value, sensitive_values)
+    if isinstance(value, dict):
+        return {key: _redact_json(item, sensitive_values) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_redact_json(item, sensitive_values) for item in value]
+    return value
+
+
 def _render_command_result(
     result: dict[str, Any],
     *,
     sensitive_values: list[str] | None = None,
+    json_output: bool = False,
+    output: TextIO | None = None,
 ) -> None:
+    """Print one action result for a person, or as one JSON line for a program."""
     known_sensitive_values = sensitive_values or []
+    if json_output:
+        data = result.get("data") if isinstance(result.get("data"), dict) else result
+        line = json.dumps(
+            _redact_json(data, known_sensitive_values),
+            ensure_ascii=False,
+            sort_keys=True,
+            default=str,
+        )
+        # Flushes: a program reads each line as it happens, through a pipe.
+        print(
+            _redact_command_text(line, known_sensitive_values),
+            file=output,
+            flush=True,
+        )
+        return
     render_action_result(
         result,
-        lambda line: print(_redact_command_text(line, known_sensitive_values)),
+        lambda line: print(_redact_command_text(line, known_sensitive_values), file=output),
     )
 
 
@@ -668,6 +722,13 @@ def _parse_command_ui_args(
             dest="_terminal_no_open",
             action="store_true",
             help="print the browser URL without opening it",
+        )
+    if command.get("json_output") is True:
+        parser.add_argument(
+            "--json",
+            dest="_terminal_json",
+            action="store_true",
+            help="print each result as one JSON line, for a program",
         )
     dialog = command.get("dialog")
     inputs = (
@@ -796,6 +857,7 @@ def _run_standalone_command_element(
         )
     params = dict(params)
     no_open = bool(params.pop("_terminal_no_open", False))
+    json_output = bool(params.pop("_terminal_json", False))
     context = {"ui_context": "cli_command"}
     structured = session is not None and command.get("structured_output") is True
     output_format = params.pop("format", "text") if structured else "text"
@@ -816,6 +878,9 @@ def _run_standalone_command_element(
         != session["session_id"]
     ):
         raise ValueError("Command cannot target a different session")
+    render = partial(
+        _render_command_result, json_output=json_output, output=output
+    )
     executed = app.execute_action_with_metadata(
         command["plugin"],
         command["action_id"],
@@ -831,7 +896,7 @@ def _run_standalone_command_element(
             body = result["display"]["body"]
             print(body, end="" if body.endswith("\n") else "\n", file=output)
         return
-    _render_command_result(result)
+    render(result)
     browser = command.get("browser")
     if (
         not no_open
@@ -920,10 +985,7 @@ def _run_standalone_command_element(
                     if message != str(exc):
                         raise RuntimeError(message) from None
                     raise
-                _render_command_result(
-                    result,
-                    sensitive_values=sensitive_values,
-                )
+                render(result)
                 state = _command_result_path(result, state_path)
                 continue
             if state not in pending:
@@ -945,10 +1007,7 @@ def _run_standalone_command_element(
             ).result
             next_state = _command_result_path(result, state_path)
             if next_state != state or next_state in terminal:
-                _render_command_result(
-                    result,
-                    sensitive_values=sensitive_values,
-                )
+                render(result)
             state = next_state
     except KeyboardInterrupt as exc:
         cancel = foreground.get("cancel")
@@ -964,7 +1023,7 @@ def _run_standalone_command_element(
                 context=context,
                 action_owner=cancel.get("action_owner") or command.get("action_owner"),
             ).result
-            _render_command_result(cancel_result)
+            render(cancel_result)
         raise SystemExit(130) from exc
     if terminal and state not in terminal:
         raise RuntimeError(f"foreground command returned undeclared state {state!r}")
@@ -2114,10 +2173,12 @@ def _resolve_project_profile(
     A configured port that is already in use is reported as a one-line
     error with exit code 2 instead of a traceback.
     """
+    # No name is passed: each of automatic discovery and the bridge takes
+    # its name from its own flag, otherwise from the profile, so that one
+    # flag never names both.
     try:
         return resolve_project_profile(
             project_dir,
-            cli_name=args.bonjour_service_name or args.bridge_display_name,
             cli_port=args.port,
             cli_bridge_server_id=args.bridge_server_id,
             cli_bridge_url=args.bridge_url,
@@ -2256,7 +2317,8 @@ def main() -> None:  # pragma: no cover - manual execution only
         nargs="?",
         help=(
             "standalone command such as agents, models, run, history, bundle, "
-            "or a configured plugin command (use --session ID for session commands)"
+            "service, config, or a configured plugin command (use --session ID "
+            "for session commands)"
         ),
     )
     parser.add_argument(
@@ -2284,6 +2346,20 @@ def main() -> None:  # pragma: no cover - manual execution only
         from .service.cli import run_service_command
 
         raise SystemExit(run_service_command(list(args.command_args or [])))
+
+    if args.command in {"config", "bridge"}:
+        if args.console or args.server:
+            parser.error(
+                f"{args.command} is a standalone command and cannot be combined "
+                "with --console or --server"
+            )
+        if args.command == "config":
+            from .cli_config import run_config_command
+
+            raise SystemExit(run_config_command(list(args.command_args or [])))
+        from .cli_bridge import run_bridge_command
+
+        raise SystemExit(run_bridge_command(list(args.command_args or [])))
 
     if args.runtime_layout_json:
         print(json.dumps(runtime_layout.to_resolved_dict(), indent=2, sort_keys=True))
@@ -2354,11 +2430,15 @@ def main() -> None:  # pragma: no cover - manual execution only
     # Configure logging before importing application modules so that
     # any module-level loggers created during import respect the
     # selected level (CLI or environment).
+    # A command that prints JSON lines keeps stdout for them: the console
+    # log goes to stderr, as it does for a person at a terminal.
+    command_json = isinstance(args.command, str) and "--json" in (args.command_args or [])
     _configure_logging(
         log_file,
         log_level=args.log_level,
         log_file_level=args.log_file_level,
         disable_structlog_colors=False,
+        structlog_output_stream=sys.stderr if command_json else None,
     )
     _configure_fastapi_logging(fastapi_log_file)
 
@@ -2518,8 +2598,10 @@ def main() -> None:  # pragma: no cover - manual execution only
     )
 
     if contributed_command:
-        print(f"[agent_terminal_app] Using config: {config_path}")
-        print(f"[agent_terminal_app] Using sessions dir: {session_root}")
+        # A program reading JSON lines reads stdout; the notes go to stderr.
+        notes = sys.stderr if "--json" in (args.command_args or []) else sys.stdout
+        print(f"[agent_terminal_app] Using config: {config_path}", file=notes)
+        print(f"[agent_terminal_app] Using sessions dir: {session_root}", file=notes)
 
         command_app = AgentApplication(
             str(config_path),
@@ -2533,7 +2615,9 @@ def main() -> None:  # pragma: no cover - manual execution only
                 "cli_command",
                 reserved_paths=[
                     (name,)
-                    for name in sorted({*_LOCAL_HEADLESS_COMMANDS, "bundle", "service"})
+                    for name in sorted(
+                        {*_LOCAL_HEADLESS_COMMANDS, "bundle", "service", "config", "bridge"}
+                    )
                 ],
             )
             command_def, command_argv = match_command_path(
@@ -2577,6 +2661,8 @@ def main() -> None:  # pragma: no cover - manual execution only
             try:
                 _run_standalone_command_element(command_app, command_def, params)
             except Exception as exc:
+                if "--json" in command_argv:
+                    print(json.dumps({"status": "error", "error": str(exc)}))
                 print(str(exc), file=sys.stderr)
                 raise SystemExit(1) from exc
             return

@@ -20,9 +20,15 @@ workspace's service log and application log can be read, and its log level
 set. The first run leads a new user from the command-line tool to a first
 workspace, how to connect, and starting at sign-in; the tool is installed
 from an archive shipped with the application or by download, into a stable
-location behind a `current` link. There is no installer yet, and nothing has
-been run on Windows or Linux yet. A real download is not exercised, because
-the current release has no `service` command.
+location behind a `current` link. Every workspace has a **Connect…** panel
+with the ways a phone or the desktop application reaches it: on this network
+by address, by automatic discovery (experimental), and from anywhere through
+a bridge; a way that is off says why and is turned on with one button, which
+restarts the server after a question. The bridge of the computer is set up,
+changed, and signed in to from a line on the main window; its address lives
+in the user's configuration. There is no installer yet, and nothing has been
+run on Windows or Linux yet. A real download is not exercised, because the
+current release has no `service` command.
 
 ## Who should use it
 

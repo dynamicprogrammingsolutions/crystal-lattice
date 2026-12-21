@@ -10,9 +10,10 @@
 
 use std::{
     collections::BTreeMap,
-    io::Read,
-    path::PathBuf,
-    process::{Command, Stdio},
+    io::{BufRead, BufReader, Read},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{mpsc, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -49,6 +50,66 @@ pub struct Output {
     pub exit_code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
+}
+
+/// A command that keeps running and hands out its output line by line.
+#[derive(Debug)]
+pub struct Stream {
+    // Behind a lock: a channel's receiving end cannot be shared between
+    // threads, and the application's state is shared.
+    receiver: Mutex<mpsc::Receiver<String>>,
+    child: Arc<Mutex<Child>>,
+    errors: Arc<Mutex<String>>,
+}
+
+impl Stream {
+    /// The next line of output, or `None` once the command has ended.
+    pub fn next_line(&self) -> Option<String> {
+        self.receiver
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .recv()
+            .ok()
+    }
+
+    /// What the command wrote to stderr, for a diagnosis. It is complete
+    /// once the command has ended.
+    pub fn stderr(&self) -> String {
+        self.errors
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// Stops the command the way Ctrl-C does, so that it gets to undo what it
+    /// started; the sign-in cancels its attempt on that signal.
+    pub fn interrupt(&self) {
+        #[cfg(unix)]
+        {
+            let child = self.child.lock().unwrap_or_else(|error| error.into_inner());
+            // SAFETY: a signal number and the child's own process id.
+            unsafe {
+                libc::kill(child.id() as libc::pid_t, libc::SIGINT);
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = self
+                .child
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .kill();
+        }
+    }
+
+    /// Ends the command at once.
+    pub fn kill(&self) {
+        let _ = self
+            .child
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .kill();
+    }
 }
 
 /// Why a command did not give what was asked for.
@@ -100,11 +161,17 @@ impl std::fmt::Display for CliError {
                         f,
                         "The Crystal Lattice command-line tool ended with exit status {code}"
                     ),
-                    None => write!(f, "The Crystal Lattice command-line tool ended unexpectedly"),
+                    None => write!(
+                        f,
+                        "The Crystal Lattice command-line tool ended unexpectedly"
+                    ),
                 }
             }
             CliError::InvalidOutput(text) => {
-                write!(f, "The Crystal Lattice command-line tool answered unexpectedly: {text}")
+                write!(
+                    f,
+                    "The Crystal Lattice command-line tool answered unexpectedly: {text}"
+                )
             }
             CliError::Parse(error) => write!(
                 f,
@@ -177,7 +244,11 @@ impl Cli {
     /// A command that reports a failure in its document still returns that
     /// document here: `crystal-lattice service` writes `success: false` and
     /// an `error` on stdout and exits non-zero.
-    pub fn json<T: DeserializeOwned>(&self, args: &[&str], timeout: Duration) -> Result<T, CliError> {
+    pub fn json<T: DeserializeOwned>(
+        &self,
+        args: &[&str],
+        timeout: Duration,
+    ) -> Result<T, CliError> {
         let output = self.output(args, timeout)?;
         let text = output.stdout.trim();
         if text.is_empty() {
@@ -189,6 +260,68 @@ impl Cli {
         }
         serde_json::from_str(text)
             .map_err(|error| CliError::InvalidOutput(format!("{error}: {}", first_line(text))))
+    }
+
+    /// Starts the command and hands out what it prints, a line at a time,
+    /// until it ends or is stopped.
+    ///
+    /// The sign-in is such a command: it prints a link and a code, then waits
+    /// for the person to finish in the browser. `directory` is where the
+    /// command runs; the tool looks for a configuration there first.
+    pub fn stream(&self, args: &[&str], directory: Option<&Path>) -> Result<Stream, CliError> {
+        let mut command = self.command(args);
+        if let Some(directory) = directory {
+            command.current_dir(directory);
+        }
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+
+        let mut child = command
+            .spawn()
+            .map_err(|error| CliError::Launch(format!("{}: {error}", self.launcher.display())))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| CliError::Launch("the command's output is not connected".into()))?;
+        let stderr = child.stderr.take().ok_or_else(|| {
+            CliError::Launch("the command's error output is not connected".into())
+        })?;
+        let child = Arc::new(Mutex::new(child));
+        let errors = Arc::new(Mutex::new(String::new()));
+        let (sender, receiver) = mpsc::channel();
+
+        let waiter = Arc::clone(&child);
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                // A reader that is gone means nobody waits for this command.
+                if sender.send(line).is_err() {
+                    let _ = waiter.lock().map(|mut child| child.kill());
+                    return;
+                }
+            }
+            // The command closed its output; collect its end so that nothing
+            // is left behind.
+            let _ = waiter.lock().map(|mut child| {
+                let _ = child.wait();
+            });
+        });
+        let sink = Arc::clone(&errors);
+        thread::spawn(move || {
+            let mut stderr = stderr;
+            if let Ok(mut text) = sink.lock() {
+                let _ = stderr.read_to_string(&mut text);
+            }
+        });
+        Ok(Stream {
+            receiver: Mutex::new(receiver),
+            child,
+            errors,
+        })
     }
 
     /// The command to run, with its arguments as a list.
@@ -327,15 +460,22 @@ mod tests {
         let error = CliError::Failed {
             exit_code: Some(2),
             stdout: String::new(),
-            stderr: "usage: crystal-lattice ...\ncrystal-lattice: error: port must be 0-65535\n".into(),
+            stderr: "usage: crystal-lattice ...\ncrystal-lattice: error: port must be 0-65535\n"
+                .into(),
         };
-        assert_eq!(error.to_string(), "usage: crystal-lattice ...\ncrystal-lattice: error: port must be 0-65535");
+        assert_eq!(
+            error.to_string(),
+            "usage: crystal-lattice ...\ncrystal-lattice: error: port must be 0-65535"
+        );
         let error = CliError::Failed {
             exit_code: Some(1),
             stdout: String::new(),
             stderr: String::new(),
         };
-        assert_eq!(error.to_string(), "The Crystal Lattice command-line tool ended with exit status 1");
+        assert_eq!(
+            error.to_string(),
+            "The Crystal Lattice command-line tool ended with exit status 1"
+        );
     }
 
     #[test]
@@ -343,6 +483,9 @@ mod tests {
         let cli = Cli::new("/nonexistent-directory/crystal-lattice");
         let error = cli.output(&["--json"], Duration::from_secs(1)).unwrap_err();
         assert!(matches!(error, CliError::Launch(_)), "{error:?}");
-        assert!(error.to_string().contains("could not be started"), "{error}");
+        assert!(
+            error.to_string().contains("could not be started"),
+            "{error}"
+        );
     }
 }

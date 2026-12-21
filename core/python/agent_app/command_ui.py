@@ -129,6 +129,12 @@ def normalize_command_element(raw: Mapping[str, Any]) -> dict[str, Any]:
             )
     if "structured_output" in raw and not isinstance(raw["structured_output"], bool):
         raise CommandCatalogError(f"{plugin}.{element_id}.structured_output must be a boolean")
+    if "json_output" in raw and (
+        not isinstance(raw["json_output"], bool) or ui_type != "cli_command"
+    ):
+        raise CommandCatalogError(
+            f"{plugin}.{element_id}.json_output must be a boolean on a cli_command"
+        )
     if raw.get("structured_output") and (
         ui_type != "cli_command"
         or scope != "session"

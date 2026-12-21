@@ -1,7 +1,15 @@
 import { useState } from 'react';
 
-import type { AppSettings, CliInfo, CliInstallSource, SetupOffer, Workspace } from '../api';
+import type {
+  AppSettings,
+  BridgeOverview,
+  CliInfo,
+  CliInstallSource,
+  SetupOffer,
+  Workspace,
+} from '../api';
 import { ToolSetup } from './ToolSetup';
+import type { ReactNode } from 'react';
 
 const STEPS = ['welcome', 'tool', 'workspace', 'connect', 'sign-in'] as const;
 type Step = (typeof STEPS)[number];
@@ -18,7 +26,11 @@ interface Props {
   onChooseTool: () => void;
   /** Opens the add-workspace dialog on a folder the user chose. */
   onPickFolder: () => void;
-  onCopyAddress: (name: string) => void;
+  /** The bridge of this computer, for the step about connecting. */
+  bridge: BridgeOverview | null;
+  busy: boolean;
+  /** The ways to connect to a workspace, as the list shows them. */
+  connectPanel: (workspace: Workspace, onBack: (() => void) | undefined) => ReactNode;
   onOpenInstructions: () => void;
   onSignIn: (enabled: boolean) => void;
   /** Completes or skips the first run. */
@@ -100,33 +112,21 @@ export function FirstRun(props: Props) {
       break;
     case 'connect': {
       title = 'How to connect';
-      const running = props.workspaces.find(
-        (workspace) => workspace.state === 'running' && workspace.address !== null,
-      );
+      const first =
+        props.workspaces.find((workspace) => workspace.state === 'running') ?? props.workspaces[0];
       body = (
         <>
-          {running === undefined ? (
-            <p>No workspace is running yet. You can connect a phone once one is.</p>
+          {first === undefined ? (
+            <p>No workspace yet. Add one, then come back here to see how a phone reaches it.</p>
           ) : (
-            <>
-              <p>Connect from your phone</p>
-              <p>
-                <code>{running.address}</code>{' '}
-                <button type="button" onClick={() => props.onCopyAddress(running.name)}>
-                  Copy address
-                </button>
-              </p>
-            </>
+            props.connectPanel(first, undefined)
           )}
-          <p className="secondary">
-            In Crystal Lattice Control, add a connection with this address. The instructions open in
-            your browser.
-          </p>
-          <div className="dialog-actions">
-            <button type="button" onClick={props.onOpenInstructions}>
-              Instructions for the mobile app
-            </button>
-          </div>
+          {first !== undefined && (
+            <p className="secondary">
+              The same panel is in every workspace's "Connect…", on the list and in the menu bar
+              icon.
+            </p>
+          )}
         </>
       );
       break;
