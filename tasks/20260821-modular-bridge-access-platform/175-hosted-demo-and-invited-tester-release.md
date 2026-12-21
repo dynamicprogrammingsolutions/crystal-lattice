@@ -1758,7 +1758,8 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **Owner approval · 12.6** — Backed up and deployed `d7e219dc3` on December 20. See [hosted verification](#step-126-hosted-verification).
 - [x] **12.6a · implementation and automated verification** — Shared identification, missing mailbox, conflicts and recovery.
 - [x] **12.6b · implementation and automated verification** — Both invitation types, explicit email, verified enrollment and operator guidance.
-- [ ] **12.6a–b · deployment approval and hosted verification** — Apply the matching issuer and portal versions after approval.
+- [x] **12.6a–b · release preparation** — Committed `bf0c7417d`, tested the Linux amd64 image locally, verified the protected backup and staged the image on the application host.
+- [x] **12.6a–b · deployment approval and hosted verification** — Deployed `bf0c7417d` and [verified the hosted release](#december-21-hosted-activation) on December 21. Authenticated invitation delivery was exercised locally with captured mail.
 - [ ] **Human test · step 12.6, social login on iOS:** On the signed build, verify both choices in the hosted chooser, complete both logins via `ASWebAuthenticationSession` and check server ownership and access.
 - [x] **Automated test · step 12.7, account disablement:** Portal removal
   and whole-account deactivation denied new access and renewal. Both existing
@@ -4556,9 +4557,43 @@ recipient supplies their own address.
   details screenshots. Passed 9 frontend, 7 backend, 74 deployment and 20 site
   tests, the production UI build and the strict documentation build.
 
-The hosted environment still uses `d7e219dc3`. After approval, include the
+At local qualification the hosted environment used `d7e219dc3`. The rollout plan was to include the
 new `portal/blueprints/mailbox.expr` with the other issuer changes in the
 release. Build the matching portal image, back up the existing identity data,
 apply the profile and update the portal together. Verify the public form and
 both invitation options. No live mail or real provider acceptance was performed
 for this refinement. Signed iOS acceptance remains open.
+
+#### December 21 release preparation
+
+The operator requested commit and deployment. The release is `bf0c7417d`.
+The Mac build used `+JMsingle true` in the builder only and restored normal
+read permissions on the archived public sources before the final build. An
+initial smoke test exposed an unreadable `runtime.exs` in an earlier build.
+The rebuilt image started as the portal user and passed health, public config,
+page and asset checks with synthetic settings. The remote image configuration
+digest matched. The protected pre-change archive and live file checks passed.
+At preflight the live identity revision was `d7e219dc3`.
+
+The private operator helper passed preflight. The owner then confirmed the
+three live operations below.
+
+#### December 21 hosted activation
+
+On December 21, 2026 at 12:16 UTC, `bf0c7417d` was active on the issuer and
+portal. Applied `identity`, `portal` and `record-image` separately. Verified
+the protected backup before activation. All nine updated issuer files matched
+the checkout. Verified both host image references, the running image and web
+bundle, unchanged credentials and the original bridge and database containers.
+
+All five services were healthy and public and private endpoint probes returned
+HTTP 200. Registration stayed closed. Both discovery documents identified the
+expected issuers. Both authentication flows advertised email and username
+with password. A fresh browser accepted `akadmin` as input and the portal
+redirect reached the combined form with Apple and Google. Account, provider
+link and server registration counts were unchanged. No post-activation worker
+timeouts or HTTP 5xx responses were observed in the initial check.
+
+The public bundle contained the invitation creation, copy, username and email
+actions. No live credentials were submitted, invitations created or email
+sent. The signed iOS login and ownership check remains open.
