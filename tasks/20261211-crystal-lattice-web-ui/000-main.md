@@ -401,6 +401,34 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - Stopping a connection request itself: no shared-SDK change for now.
 - Before the other features, the user wants to finish the tasks about
   deployment.
+- **Answers for `040` (2026-12-20):** `Q3`, a separate subdomain of
+  `crystallattice.dev` (name confirmed by the user: `app.crystallattice.dev`);
+  `Q4`, configurable allowed origins, with local addresses and the subdomain
+  among them, and `--web` configuring it automatically (delivered by `037`);
+  `Q9`, approved and widened: the bridge and automatic discovery in the
+  shared Web app as well, and the available connection types configurable
+  per shell. `Q5` stays for the spike.
+
+**After the commits (2026-12-20), at the user's request:**
+
+- **The web build's size warning is gone.** The web shell's build splits the
+  libraries into chunks by what they are: the Markdown pipeline (128 kB), the
+  syntax highlighter (162 kB), React (181 kB), the math renderer (258 kB), and
+  the page (398 kB), where one chunk held 1,130 kB before. Type-check, lint,
+  and format pass. Not completed: a load of the split build in a real browser
+  engine (my check was cut off by its own cleanup).
+- **Two tasks for a server on a port,** in the root task file:
+  `Server: Start on port` runs the server with the interpreter selected in
+  the editor, in the workspace folder, with the flags of the `server` script
+  and the port asked for; `Web: Start against the server` starts the web
+  shell's dev server with its proxy aimed at that port (the proxy's default
+  is `127.0.0.1:8080`, which is why the web shell could reach no other
+  server). The server task is not run by me: it needs the editor's selected
+  interpreter, which my shell does not have.
+- **Cross-origin access on the server: not done, proposed.** The server has
+  none; the web shell in development needs none, since its dev server
+  proxies. A built web page served from another origin would. A proposal
+  waits for the user (an allowed-origins setting, off by default).
 
 ## Subtasks
 
@@ -408,8 +436,8 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [x] `tasks/20261211-crystal-lattice-web-ui/020-electron-shell.md` (closed 2026-12-15; opening a web link is deferred until the UI shows a link)
 - [ ] `tasks/20261211-crystal-lattice-web-ui/030-vscode-shell.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/035-markdown-rendering.md`
-- [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md`
-- [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md` Approved by the user on 2026-12-20, after a recheck; the server's cross-origin part is `037` now.
+- [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md` Approved in part by the user on 2026-12-20: the Electron and the VS Code parts; the Web part waits for `040`.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/100-feature-inventory.md` (the inventory; it decides the order of `110` to `160`)
 - [ ] `tasks/20261211-crystal-lattice-web-ui/110-saved-state-and-cache.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/120-pinned-actions.md`
@@ -422,7 +450,8 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/210-vscode-inline-chat.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/220-vscode-code-completion.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/230-vscode-config-helper.md`
-- [ ] `tasks/20261211-crystal-lattice-web-ui/240-vscode-development-loop.md` - Planned on 2026-12-19 and approved on the same day ("go"); executed on 2026-12-20, with one requirement open for the user's run.
+- [ ] `tasks/20261211-crystal-lattice-web-ui/036-vscode-development-loop.md` - Planned on 2026-12-19 and approved on the same day ("go"); executed on 2026-12-20, with one requirement open for the user's run.
+- [ ] `tasks/20261211-crystal-lattice-web-ui/037-server-cross-origin-access.md` - Planned on 2026-12-20: the server's cross-origin access, taken over from `040`. Its plan is approved by the user (2026-12-20); execution started on the same day.
 
 ## Scope and ownership
 

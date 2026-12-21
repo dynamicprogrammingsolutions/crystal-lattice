@@ -79,7 +79,19 @@ Depends On: `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`,
 
 ## Execution plan
 
-Status: Draft
+Status: Approved, in part
+
+Approved by the user on 2026-12-20 for the Electron and the VS Code parts:
+the shared steps (verification entry points, continuous integration, the
+version source and the bump script), the Electron and the VS Code workflows,
+the security check of workflows, and the publication of those two after
+human acceptance. The Web part waits until `040` is complete: its workflow,
+and its publication.
+
+The recheck of the same day found the plan in step with what exists: the VS
+Code package already builds a VSIX and verifies it from the installed VSIX;
+the Electron app has a packaged build; both were exercised on 2026-12-19 and
+2026-12-20. `Q1` and `Q6` are resolved by the first step, as before.
 
 ### Design
 

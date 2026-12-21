@@ -17,15 +17,19 @@ the app from the local server, and delivery of the published static bundle.
 - [ ] The Web app connects directly to servers wherever browser security rules
   allow it, the server accepts browser cross-origin requests under the
   approved CORS policy (Q4), and a combination the browser blocks is handled
-  as approved (Q5).
+  as approved (Q5). The server's part is delivered by
+  `037-server-cross-origin-access.md` (2026-12-20); this task keeps what the
+  browser does.
 - [ ] A command-line flag makes the local server serve the Web app from its
   own origin and open the browser, and the Web app build ships inside the
   CLI/application distribution so the flag works from an installed CLI that
   has no Node toolchain.
 - [ ] The published Web app is delivered through the approved delivery option
   (Q3), and its origin is a registered login redirect target.
-- [ ] If Q9 is approved, bridge login also works in the Electron and VS Code
-  shells through their secure credential storage.
+- [ ] Bridge login also works in the Electron and VS Code shells through
+  their secure credential storage; the shared Web app offers the bridge and
+  automatic discovery as connection types too; and each shell states which
+  connection types it offers.
 
 Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
 
@@ -114,7 +118,30 @@ private-IP exemption claim is an unverified assumption.
 
 ## Execution plan
 
-Status: Draft
+Status: Approved
+
+**Answers of the user (2026-12-20):**
+
+- `Q3`: the Web app is delivered from a separate subdomain of
+  `crystallattice.dev`. Name confirmed by the user: `app.crystallattice.dev`.
+  The origin is the registered login redirect target.
+- `Q4`: configurable, so that local addresses and the subdomain can be
+  allowed explicitly; `--web` configures it automatically. Delivered by
+  `037`.
+- `Q9`: approved and widened. The bridge and automatic discovery come to the
+  shared Web app as well, and the available connection types are made
+  configurable per shell.
+- `Q5` stays for the spike.
+
+Approved by the user on 2026-12-20, the day the plan was rechecked. What the
+recheck found: the plan still matches its requirements; its first step
+resolves `Q3`, `Q4`, `Q5`, and `Q9` with the results of the spike, as before.
+Two facts changed since it was written, for whoever executes it: the Web
+build is now five chunks rather than one file, so "ships inside the
+distribution" means all of them; and the server's command line is being
+changed in another worktree (`20261218-first-run-install-and-start`), which
+the flag that serves the Web app must follow. The server's cross-origin part
+is `037` now.
 
 ### Design
 
@@ -182,18 +209,24 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 
 ### Steps
 
-- [ ] Run the feasibility spike and record the direct-connection matrix.
-- [ ] Resolve Q3, Q4, Q5, and Q9 with the recorded results.
+- [ ] Run the feasibility spike and record the direct-connection matrix,
+  including whether a browser can discover local servers, and how.
+- [ ] Resolve Q5 with the recorded results; `Q3`, `Q4`, and `Q9` are answered
+  (2026-12-20).
 - [ ] Implement the shared bridge-login core with unit tests.
 - [ ] Implement the Web redirect flow, account UI, and bridge connection in
   the Web app.
-- [ ] Implement server CORS and its real-HTTP tests.
+- [ ] Server cross-origin access: delivered by `037`; check the browser side
+  against it.
 - [ ] Implement the `--web` flag, bundle shipping, and the refresh and check
   script, with tests.
 - [ ] Present blocked direct connections as approved (Q5).
-- [ ] If Q9: implement the Electron and VS Code credential stores and redirect
+- [ ] Implement the Electron and VS Code credential stores and redirect
   handling.
-- [ ] Set up delivery for the chosen option and register the app origin as a
+- [ ] Add automatic discovery and the bridge as connection types of the
+  shared Web app, and make the available connection types configurable per
+  shell.
+- [ ] Set up delivery, a separate subdomain, for the chosen option and register the app origin as a
   redirect target.
 - [ ] Run the gated bridge-auth integration suites with their gates enabled.
 - [ ] Add the portable behavior to the portable specification; record how it
@@ -234,13 +267,15 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 ### Task checklist
 
 - [ ] Spike recorded
-- [ ] Q3, Q4, Q5, Q9 resolved
+- [ ] Q5 resolved (`Q3`, `Q4`, `Q9` answered on 2026-12-20)
 - [ ] Shared bridge-login core implemented and unit-tested
 - [ ] Web sign-in and bridge connection implemented
-- [ ] Server CORS implemented and tested
+- [ ] Server cross-origin access delivered by `037`, and the browser side
+  checked against it
 - [ ] `--web` flag, bundle shipping, and refresh script implemented and tested
 - [ ] Blocked direct-connection handling implemented
-- [ ] Electron and VS Code login implemented (if Q9)
+- [ ] Bridge login in Electron and VS Code; discovery in the shared Web app;
+  connection types configurable per shell
 - [ ] Delivery set up and redirect target registered
 - [ ] Gated bridge-auth suites run with gates enabled
 - [ ] Portable and web UI specifications and documentation updated
