@@ -13,18 +13,19 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     cli::Cli,
-    tray::{MENU_ADD, MENU_QUIT, MENU_SHOW},
     lookup::{self, CliInfo},
     services::{self, InstallRequest, StatusDocument},
     settings::Settings,
+    setup::{self, Installed, Progress, Source},
     state::{self, Context, Workspace, WorkspaceState},
-    tray,
+    tray::{self, MENU_ADD, MENU_QUIT, MENU_SETTINGS, MENU_SETUP, MENU_SHOW, MENU_SIGN_IN},
 };
 
 /// What the commands and the tray share.
@@ -183,6 +184,196 @@ pub async fn set_log_level(
     .await
 }
 
+/// Where the mobile application's instructions are published.
+const MOBILE_INSTRUCTIONS_URL: &str =
+    "https://docs.crystallattice.dev/packages/crystal-lattice-control-mobile/";
+
+/// What the application offers for setting up the command-line tool.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupOffer {
+    /// The application ships an archive, so installing downloads nothing.
+    pub bundled: bool,
+}
+
+#[tauri::command]
+pub fn setup_offer(app: AppHandle) -> Result<SetupOffer, String> {
+    let resources = app.path().resource_dir().map_err(|error| error.to_string())?;
+    Ok(SetupOffer {
+        bundled: setup::bundled_archive(&resources).is_some(),
+    })
+}
+
+/// Installs the command-line tool into the stable location, and uses it.
+///
+/// `source` is `bundled` or `download`. What happens is told to the window
+/// as `cli-install-progress` while it happens.
+#[tauri::command]
+pub async fn install_cli(app: AppHandle, source: String) -> Result<ActionOutcome, String> {
+    let download = match source.as_str() {
+        "bundled" => false,
+        "download" => true,
+        other => {
+            return Err(format!(
+                "\"{other}\" is not a place the command-line tool comes from."
+            ))
+        }
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let source = if download {
+            Source::Download
+        } else {
+            let resources = app.path().resource_dir().map_err(|error| error.to_string())?;
+            Source::Bundled(setup::bundled_archive(&resources).ok_or_else(|| {
+                "This installation does not include the command-line tool.".to_string()
+            })?)
+        };
+        let location = setup::Location::detect()?;
+        let emitter = app.clone();
+        let report = move |progress: Progress| {
+            let _ = emitter.emit("cli-install-progress", progress);
+        };
+        let installed = setup::install(&source, &location, None, &report)?;
+        // The tool in use is looked for again: it is now found through the
+        // link.
+        adopt_tool(&app);
+        refresh(&app)?;
+        Ok::<ActionOutcome, String>(ActionOutcome {
+            ok: true,
+            message: installed_message(&installed),
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// The words for what an installation left behind.
+pub fn installed_message(installed: &Installed) -> String {
+    let mut message = format!(
+        "Installed the Crystal Lattice command-line tool, version {}, at {}.",
+        installed.version,
+        installed.launcher.display()
+    );
+    if let Some(command) = &installed.command {
+        let directory = command
+            .parent()
+            .map(|directory| directory.display().to_string())
+            .unwrap_or_default();
+        if installed.command_on_path {
+            message.push_str(&format!(
+                " The command crystal-lattice is in {directory}."
+            ));
+        } else {
+            message.push_str(&format!(
+                " The command crystal-lattice was written to {directory}, which is not on PATH."
+            ));
+        }
+    }
+    message
+}
+
+/// The application's settings, for the window.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub start_at_sign_in: bool,
+    /// What a new installation offers before the user has said.
+    pub start_at_sign_in_default: bool,
+    pub first_run_done: bool,
+    pub cli_path: Option<String>,
+}
+
+#[tauri::command]
+pub fn app_settings(app: AppHandle) -> AppSettings {
+    let settings = app
+        .state::<AppState>()
+        .settings
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    AppSettings {
+        start_at_sign_in: settings.start_at_sign_in,
+        start_at_sign_in_default: crate::start_at_sign_in_default(),
+        first_run_done: settings.first_run_done,
+        cli_path: settings.cli_path,
+    }
+}
+
+/// Switches starting at sign-in on or off and remembers it. Returns whether
+/// the system now starts the application at sign-in.
+#[tauri::command]
+pub async fn set_start_at_sign_in(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || set_sign_in(&app, enabled))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn set_sign_in(app: &AppHandle, enabled: bool) -> Result<bool, String> {
+    let what = if enabled { "switched on" } else { "switched off" };
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    result.map_err(|error| format!("Starting at sign-in could not be {what}: {error}"))?;
+    // What the system says is what is remembered, not what was asked for.
+    let now = manager
+        .is_enabled()
+        .map_err(|error| format!("Starting at sign-in could not be read: {error}"))?;
+    {
+        let state = app.state::<AppState>();
+        let mut settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        settings.start_at_sign_in = now;
+        if let Err(error) = settings.save(&state.data_dir) {
+            eprintln!("The settings could not be saved: {error}");
+        }
+    }
+    refresh(app)?;
+    Ok(now)
+}
+
+/// Applies the sign-in setting when the application starts. A setting that
+/// says on is made true again when the system lost it. Off is never forced on
+/// a system the user set by hand.
+pub fn apply_start_at_sign_in(app: &AppHandle, settings: &Settings) {
+    if !settings.start_at_sign_in {
+        return;
+    }
+    let manager = app.autolaunch();
+    match manager.is_enabled() {
+        Ok(true) => {}
+        Ok(false) => {
+            if let Err(error) = manager.enable() {
+                eprintln!("The application could not be made to start at sign-in: {error}");
+            }
+        }
+        Err(error) => eprintln!(
+            "Whether the application starts at sign-in could not be read: {error}"
+        ),
+    }
+}
+
+/// Marks the first run as completed or skipped.
+#[tauri::command]
+pub fn complete_first_run(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+    settings.first_run_done = true;
+    settings
+        .save(&state.data_dir)
+        .map_err(|error| format!("The settings could not be saved: {error}"))
+}
+
+/// Opens the mobile application's instructions in the default browser. The
+/// window passes no address: the application has one page to open.
+#[tauri::command]
+pub fn open_mobile_instructions(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(MOBILE_INSTRUCTIONS_URL, None::<&str>)
+        .map_err(|error| format!("The instructions could not be opened: {error}"))
+}
+
 #[tauri::command]
 pub fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
     app.clipboard()
@@ -269,6 +460,29 @@ pub fn menu_event(app: &AppHandle, id: &str) {
             show_window(app);
             let _ = app.emit("show-add", ());
         }
+        MENU_SETTINGS => {
+            show_window(app);
+            let _ = app.emit("show-settings", ());
+        }
+        MENU_SETUP => {
+            show_window(app);
+            let _ = app.emit("show-setup", ());
+        }
+        MENU_SIGN_IN => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let wanted = !app
+                    .state::<AppState>()
+                    .settings
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .start_at_sign_in;
+                if let Err(error) = set_sign_in(&app, wanted) {
+                    let _ = app.emit("notice", error);
+                    show_window(&app);
+                }
+            });
+        }
         MENU_QUIT => app.exit(0),
         _ => {
             if let Some((name, action)) = tray::parse_item_id(id) {
@@ -342,10 +556,18 @@ pub fn refresh(app: &AppHandle) -> Result<(), String> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .is_some();
+    let start_at_sign_in = app
+        .state::<AppState>()
+        .settings
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .start_at_sign_in;
     let for_tray = workspaces.clone();
     let handle = app.clone();
     // Menus belong to the main thread.
-    let _ = app.run_on_main_thread(move || tray::update(&handle, &for_tray, cli_available));
+    let _ = app.run_on_main_thread(move || {
+        tray::update(&handle, &for_tray, cli_available, start_at_sign_in)
+    });
     let _ = app.emit("workspaces-changed", ());
     Ok(())
 }
@@ -380,35 +602,41 @@ pub fn snapshot(app: &AppHandle) -> Result<Vec<Workspace>, String> {
 /// should open first.
 pub fn spawn_startup(app: AppHandle) {
     std::thread::spawn(move || {
-        let settings = app
-            .state::<AppState>()
-            .settings
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        let found = lookup::find(&settings);
-        {
-            let state = app.state::<AppState>();
-            let mut cli = state.cli.lock().unwrap_or_else(|e| e.into_inner());
-            let mut problem = state.cli_problem.lock().unwrap_or_else(|e| e.into_inner());
-            let mut description = state
-                .cli_description
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            match found {
-                Some(lookup::Found::Ready(tool)) => {
-                    *description = Some(lookup::description(&tool));
-                    *cli = Some(tool);
-                    *problem = None;
-                }
-                Some(other) => *problem = Some(lookup::problem(&other)),
-                None => {}
-            }
-        }
+        adopt_tool(&app);
         if let Err(error) = refresh(&app) {
             eprintln!("The workspaces could not be listed: {error}");
         }
     });
+}
+
+/// Looks for the command-line tool and makes the one found the tool in use.
+pub fn adopt_tool(app: &AppHandle) {
+    let settings = app
+        .state::<AppState>()
+        .settings
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let found = lookup::find(&settings);
+    let state = app.state::<AppState>();
+    let mut cli = state.cli.lock().unwrap_or_else(|e| e.into_inner());
+    let mut problem = state.cli_problem.lock().unwrap_or_else(|e| e.into_inner());
+    let mut description = state
+        .cli_description
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    // What was found before is not kept when nothing is found now.
+    *cli = None;
+    *description = None;
+    *problem = None;
+    match found {
+        Some(lookup::Found::Ready(tool)) => {
+            *description = Some(lookup::description(&tool));
+            *cli = Some(tool);
+        }
+        Some(other) => *problem = Some(lookup::problem(&other)),
+        None => {}
+    }
 }
 
 /// Starts the thread that keeps the tray and the window current.

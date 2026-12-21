@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { api, type Workspace, type WorkspaceAction } from './api';
+import { api, type CliInfo, type Workspace, type WorkspaceAction } from './api';
 import { actionLabel, folderName, parsePort, slugify } from './words';
 
 vi.mock('./api', () => ({
@@ -19,6 +19,7 @@ vi.mock('./api', () => ({
     pickFolder: vi.fn(),
     confirm: vi.fn(),
     chooseCli: vi.fn(),
+    onCliInstallProgress: vi.fn(),
     onWorkspacesChanged: vi.fn(),
     onShowAdd: vi.fn(),
     onShowLog: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('./api', () => ({
 
 import { AddWorkspaceDialog } from './components/AddWorkspaceDialog';
 import { LogView } from './components/LogView';
+import { ToolSetup, progressText } from './components/ToolSetup';
 import { WorkspaceTable } from './components/WorkspaceTable';
 
 const mocked = vi.mocked(api);
@@ -378,5 +380,93 @@ describe('the log view', () => {
       />,
     );
     await screen.findByText('There is no log for iocharts yet.');
+  });
+});
+
+describe('setting up the command-line tool', () => {
+  beforeEach(() => {
+    mocked.onCliInstallProgress.mockResolvedValue(() => undefined);
+  });
+
+  const info = (overrides: Partial<CliInfo>): CliInfo => ({
+    found: true,
+    path: '/Users/me/bin/crystal-lattice',
+    version: '0.2.5',
+    layout: 'python-runtime',
+    problem: null,
+    ...overrides,
+  });
+
+  it('tells what is happening while the tool is installed', () => {
+    expect(progressText(null)).toBeNull();
+    expect(
+      progressText({
+        step: 'downloading',
+        version: '0.2.5',
+        received: 34_200_000,
+        total: 96_900_000,
+      }),
+    ).toBe('Downloading version 0.2.5: 34.2 MB of 96.9 MB');
+    expect(
+      progressText({ step: 'downloading', version: '0.2.5', received: 1000, total: null }),
+    ).toBe('Downloading version 0.2.5: 0.0 MB');
+    expect(progressText({ step: 'unpacking', version: '0.2.5' })).toBe('Unpacking version 0.2.5…');
+    expect(progressText({ step: 'verifying', version: '0.2.5' })).toBe(
+      'Checking that version 0.2.5 answers…',
+    );
+    expect(progressText({ step: 'linking', version: '0.2.5' })).toBe(
+      'Putting version 0.2.5 in place…',
+    );
+  });
+
+  it('offers the bundled copy when the application ships one', async () => {
+    const onInstall = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ToolSetup
+        tool={info({ found: false, path: null, version: null, layout: null })}
+        offer={{ bundled: true }}
+        onInstall={onInstall}
+        onUse={() => undefined}
+        onChoose={() => undefined}
+      />,
+    );
+    await screen.findByText('It was included with this installation; nothing is downloaded.');
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(onInstall).toHaveBeenCalledWith('bundled'));
+  });
+
+  it('says what is downloaded when nothing is included, and lets an existing one be chosen', async () => {
+    const onInstall = vi.fn().mockResolvedValue(undefined);
+    const onChoose = vi.fn();
+    render(
+      <ToolSetup
+        tool={info({ found: false, path: null, version: null, layout: null })}
+        offer={{ bundled: false }}
+        onInstall={onInstall}
+        onUse={() => undefined}
+        onChoose={onChoose}
+      />,
+    );
+    await screen.findByText('About 110 MB is downloaded.');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose an existing installation…' }));
+    expect(onChoose).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(onInstall).toHaveBeenCalledWith('download'));
+  });
+
+  it('names the tool that was found and where', async () => {
+    render(
+      <ToolSetup
+        tool={info({ version: '0.2.5' })}
+        offer={null}
+        onInstall={async () => undefined}
+        onUse={() => undefined}
+        onChoose={() => undefined}
+      />,
+    );
+    await screen.findByText(/Found the Crystal Lattice command-line tool, version 0.2.5/);
+    expect(screen.getByText('at /Users/me/bin/crystal-lattice')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Use this' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
   });
 });

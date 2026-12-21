@@ -36,12 +36,13 @@ on. Independent CLI improvements are in
       state: installing plugins (with progress), starting, running,
       degraded, stopped, failed, and needs attention (for example the CLI or
       its runtime is missing, or the configured port is busy). Its text agrees
-      with `crystal-lattice service status`.
-- [ ] **APP-105 — Finding the CLI.** The application looks for a CLI in a
+      with `crystal-lattice service status`. (Every state but a busy port is
+      built; see Q-10-2.)
+- [x] **APP-105 — Finding the CLI.** The application looks for a CLI in a
       fixed order: an explicit setting, the runtime the application installed,
       `crystal-lattice` on `PATH`, then known default locations. It always
       shows which CLI and version it uses and lets the user choose another.
-- [ ] **APP-106 — Setting up the CLI.** When no CLI is found, the application
+- [x] **APP-106 — Setting up the CLI.** When no CLI is found, the application
       offers to install one into the stable location (INS-102), from a copy
       bundled with the installer when there is one and otherwise by download.
 - [ ] **APP-107 — Specification.** The application's behavior is defined in a
@@ -53,7 +54,7 @@ on. Independent CLI improvements are in
 - [ ] **INS-101 — Three forms.** On every supported system and architecture
       three forms exist: application only, CLI only, and application with
       CLI.
-- [ ] **INS-102 — Stable CLI location.** A CLI runtime installed by the
+- [x] **INS-102 — Stable CLI location.** A CLI runtime installed by the
       application lives outside the application at a stable location, with
       versioned directories behind a `current` link. After a CLI upgrade an
       installed service keeps working, and a restart runs the upgraded
@@ -66,7 +67,7 @@ on. Independent CLI improvements are in
 - [ ] **INS-104 — Signing.** Windows installers and the Windows application
       are signed with Azure Artifact Signing. The macOS application is signed
       with Developer ID and notarized.
-- [ ] **INS-105 — Start at sign-in.** The application offers to start at
+- [x] **INS-105 — Start at sign-in.** The application offers to start at
       sign-in, switched on when it was installed from the combined installer.
 - [ ] **INS-106 — Dock icon as a build setting.** On macOS, whether the
       application shows a Dock icon is set for each build preset. In a bundle
@@ -132,6 +133,20 @@ They are revisited when the stage that depends on them starts.
   control during a long start (STA-105).
 - **Q-11b** No limit for one plugin's installation. The overall wait of an
   hour stands.
+- **Q-10-1 — Reinstall the service.** The specification promises that a
+  workspace whose recorded runtime is gone offers "Reinstall the service".
+  Not built. Removing the service and installing it again from the window
+  loses what the service recorded when it was installed: environment
+  variables, the log level, and any option the window does not show.
+  *Recommendation:* the service command does it, from its own definition:
+  `crystal-lattice service reinstall --name <name>` keeps the definition and
+  writes the unit again with the interpreter in use. It is a new public verb.
+- **Q-10-2 — A port in use.** The target experience names "Needs attention:
+  the port is in use". The service command does not report it: a server that
+  cannot bind its port fails and the application shows "Failed".
+  *Recommendation:* a condition in the status document, like
+  `runtime_missing`: when no server of the service runs and something listens
+  on the port, `port_in_use` is true and the detail names the port.
 - **Q-12** Windows ARM64 is the acceptance system. Windows x64 is not
   exercised before release; real users test it, and the task can be reopened
   if an issue appears.
@@ -461,7 +476,7 @@ if any should be different.
 |---|---|
 | A | Nothing further |
 | B | Nothing further |
-| C | Nothing further for the CLI side |
+| C | Q-10-1, Q-10-2 |
 | D | Your signing account |
 | E | All answered |
 
@@ -516,13 +531,15 @@ exists.
 - [x] Report the phase and `runtime_missing` in `service status`; extend the
       wait.
 - [ ] Unit tests for each; extend the shared service lifecycle test body with
-      a slow-start case.
-- [ ] Implement `setup.rs`: the stable location, the `current` link, install
+      a slow-start case. (The unit tests exist and a slow start was
+      demonstrated on macOS; the slow-start case in the shared body is not
+      written.)
+- [x] Implement `setup.rs`: the stable location, the `current` link, install
       from a bundled archive, install from a download, verification by
       running the installed CLI.
-- [ ] Implement the first-run screens: CLI setup, add a first workspace,
+- [x] Implement the first-run screens: CLI setup, add a first workspace,
       connect.
-- [ ] Implement start at sign-in, if Q-9 confirms it.
+- [x] Implement start at sign-in, if Q-9 confirms it.
 - [ ] Checkpoint 3: a fresh workspace reaches "running" from the application
       on macOS, with the phase shown while it starts.
 
@@ -754,3 +771,46 @@ only. The status, wait, and lifecycle rows rely on real processes.
   `/Users/ferenci84/Documents`, with `--host 0.0.0.0 --enable-bonjour`, and
   its interpreter is this worktree's `.venv`. It was not created by this
   task. Left untouched and reported.
+- 2026-12-21: `iocharts` stopped on request, with `service stop`; its
+  definition is kept and no process runs from the old v0.2.4 bundle any more.
+- 2026-12-21: The rest of stage C, the application side, is built:
+  `setup.rs` installs a released archive, unchanged, into
+  `<home>/.local/opt/crystal-lattice-cli/<archive name>`, checks it from
+  where it was unpacked (`version --json` as an installed runtime, and the
+  `service` command), then adds the relative `current` link and writes the
+  `crystal-lattice` command through it, where the script installers write it.
+  A version directory that is already there and answers is never replaced.
+  The archive is the application's bundled one (`cli/` in its resources, or
+  `CRYSTAL_LATTICE_MANAGE_BUNDLED_ARCHIVE`) or the current release from
+  `download.crystallattice.dev`. Dependencies added: `ureq` and `rustls`
+  with `ring`, `tauri-plugin-autostart`; for Windows, `zip` and `junction`.
+- The first run has the five steps of the specification, is shown while the
+  application has no settings or until it is done, and every step is
+  reachable again from the settings view. The tray gained "Start at
+  sign-in", "Settings…", and "Set up…". Starting at sign-in is
+  `start_at_sign_in_default()` in `lib.rs`, off unless the build sets
+  `CRYSTAL_LATTICE_MANAGE_START_AT_SIGN_IN=on` (D-19).
+- Verified: 44 Rust unit tests (11 new: the link, nothing changes until the
+  tool answers, a release without `service`, keeping an answering version
+  directory), the window's 44 tests with type, lint and format checks, and
+  the real-archive test: the application's own code installed the released
+  92 MB archive into a temporary home behind `current`; the application found
+  the tool there before anything on `PATH`; a service installed through the
+  link recorded `<root>/current/python/bin/python`; after the link moved to a
+  simulated next version the service kept running and restarted. The
+  application binary starts and stays up in an isolated home.
+- Found: the current release on the download domain is 0.2.4, which has no
+  `service` command. **Install** by download therefore ends with "Version
+  0.2.4 … has no `service` command … Nothing installed before was changed"
+  until a release with it exists. The bundled archive is the way to try it
+  now.
+- Found: APP-104 is not whole. A busy port is not reported by the service
+  command (Q-10-2), and "Reinstall the service" is not built (Q-10-1).
+- Not verified: a real download (see above); the first run by hand
+  (Checkpoint 3); the Windows paths of `setup.rs`. A type check for a Windows
+  target on this Mac stops at `ring`, whose C code needs a Windows SDK; a
+  target was added to rustup for the attempt and removed after it.
+- The stable location on macOS, confirmed: a service installed through
+  `<root>/current/bin/crystal-lattice` records
+  `<root>/current/python/bin/python`, and its environment paths also go
+  through the link.

@@ -17,14 +17,18 @@ services as workspaces with their state, and starts, stops, restarts, and
 removes them through the service command. While a server prepares its
 plugins, the workspace shows which plugin and where it stands. Each
 workspace's service log and application log can be read, and its log level
-set. There is no installer yet, the first run and the command-line tool
-setup are not built, and nothing has been run on Windows or Linux yet.
+set. The first run leads a new user from the command-line tool to a first
+workspace, how to connect, and starting at sign-in; the tool is installed
+from an archive shipped with the application or by download, into a stable
+location behind a `current` link. There is no installer yet, and nothing has
+been run on Windows or Linux yet. A real download is not exercised, because
+the current release has no `service` command.
 
 ## Who should use it
 
 Someone who has Crystal Lattice's command-line tool installed and wants a
 visible switch and status instead of the terminal. A new user without the
-command-line tool is led through installing it in a later version.
+command-line tool is led through installing it in the first run.
 
 ## Requirements
 
@@ -40,6 +44,10 @@ command-line tool is led through installing it in a later version.
   npm run install:venv
   npm run install:all
   ```
+
+- To try installing the tool from the first run, a released archive. Build
+  one with `npm run build:cli:archive` and name it as shown under
+  [Run from a source checkout](#run-from-a-source-checkout).
 
 ## Run from a source checkout
 
@@ -58,6 +66,27 @@ in use.
 
 Closing the window hides it; the application keeps running. Quit from the
 icon's menu. Quitting never stops a workspace's server.
+
+The first run is shown while the application has no settings. Three variables
+keep a run from a source checkout away from your own installation, and let
+you try the first run's **Install**:
+
+| Variable | Effect |
+| --- | --- |
+| `CRYSTAL_LATTICE_MANAGE_BUNDLED_ARCHIVE` | The archive the application ships, so that **Install** unpacks it and downloads nothing |
+| `CRYSTAL_LATTICE_MANAGE_INSTALL_ROOT` | Another root than `~/.local/opt/crystal-lattice-cli` |
+| `CRYSTAL_LATTICE_MANAGE_COMMAND_DIR` | Another directory for the `crystal-lattice` command than the one chosen on `PATH` |
+
+```bash
+CRYSTAL_LATTICE_MANAGE_BUNDLED_ARCHIVE="$PWD/dist/crystal-lattice-python-runtime/crystal-lattice-python-runtime-v<version>-<target>.tar.gz" \
+CRYSTAL_LATTICE_MANAGE_INSTALL_ROOT="$(mktemp -d)" \
+CRYSTAL_LATTICE_MANAGE_COMMAND_DIR="$(mktemp -d)" \
+  npm run manage:dev
+```
+
+The application keeps its settings in its data directory. Remove that
+directory to see the first run again, or choose **Show the first run again**
+in the settings.
 
 ## Checks
 
@@ -82,6 +111,16 @@ CRYSTAL_LATTICE_MANAGE_TEST_CLI="$PWD/.venv/bin/crystal-lattice" \
 
 Everything the tool writes during that test goes to a temporary home.
 
+A second one needs a released archive and does the same. It installs the
+archive through the application's own code into a temporary home, behind the
+`current` link, and installs a service through that link:
+
+```bash
+CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE="$PWD/dist/crystal-lattice-python-runtime/<archive>" \
+  cargo test --manifest-path desktop/crystal-lattice-manage/src-tauri/Cargo.toml \
+  --test real_cli current_link -- --ignored
+```
+
 ## Build
 
 ```bash
@@ -90,13 +129,17 @@ npm run manage:build
 
 The result is under `src-tauri/target/release/bundle/`, unsigned.
 
+`CRYSTAL_LATTICE_MANAGE_START_AT_SIGN_IN=on` in the environment of the build
+makes an application that offers starting at sign-in by default. It is meant
+for the build preset that ships the command-line tool with the application.
+
 ## Where to go next
 
 - [Product specification](docs/development/specifications/management-application/product-spec.md):
   what the application does for the user.
 - [Requirements](docs/development/specifications/management-application/requirements.md):
   which outcomes exist, are verified, and are documented.
-- [User documentation](docs/index.md): written ahead of the implementation
-  and marked `Not implemented` wherever it describes what is coming.
+- [User documentation](docs/index.md): sections that describe what is
+  coming are marked `Not implemented`.
 - [Development](docs/development/index.md): where the specification and the
   developer material live.

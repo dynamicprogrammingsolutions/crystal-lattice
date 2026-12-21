@@ -19,7 +19,11 @@ use std::{
 
 use crystal_lattice_manage_lib::{
     cli::Cli,
-    lookup, services, state::{self, Context},
+    lookup,
+    services,
+    settings::Settings,
+    setup,
+    state::{self, Context},
 };
 
 struct TempDir(PathBuf);
@@ -215,4 +219,141 @@ fn a_workspace_is_installed_seen_stopped_and_removed_through_a_real_tool() {
     guard.armed = false;
     assert!(removed.ok, "uninstall failed: {}", removed.message);
     assert!(services::list(&cli).unwrap().is_empty(), "nothing is left behind");
+}
+
+/// Installs a released archive through the application's own code into a
+/// temporary home, and checks what the stable location rests on.
+///
+/// ```text
+/// CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE=/path/to/crystal-lattice-python-runtime-v<version>-<target>.tar.gz \
+///   cargo test --manifest-path src-tauri/Cargo.toml --test real_cli current_link -- --ignored
+/// ```
+#[test]
+#[ignore = "needs CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE and registers a real service"]
+fn a_released_archive_is_installed_behind_the_current_link() {
+    let Some(archive) = std::env::var_os("CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE").map(PathBuf::from) else {
+        eprintln!("CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE is not set; skipped");
+        return;
+    };
+    let temp = TempDir::new("archive");
+    let home = temp.0.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    write_minimal_config(&home).unwrap();
+    let services_dir = temp.0.join("services");
+    std::fs::create_dir_all(&services_dir).unwrap();
+    let project = temp.0.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let commands = temp.0.join("commands");
+    let location = setup::Location::under(&home);
+
+    let seen = std::sync::Mutex::new(Vec::new());
+    let installed = setup::install(
+        &setup::Source::Bundled(archive.clone()),
+        &location,
+        Some(&commands),
+        &|step| seen.lock().unwrap().push(step),
+    )
+    .expect("the archive is installed");
+
+    // The archive's name tells the version; the link is relative, so the root
+    // can be moved as a whole.
+    let name = archive.file_name().unwrap().to_string_lossy().into_owned();
+    let stem = setup::stem_from_archive_name(&name, setup::target().unwrap()).expect("an archive for this system");
+    assert_eq!(installed.version, setup::version_of(&stem, setup::target().unwrap()).unwrap());
+    assert_eq!(installed.launcher, location.launcher());
+    #[cfg(unix)]
+    assert_eq!(std::fs::read_link(location.current()).unwrap(), PathBuf::from(&stem));
+    assert!(location.version_dir(&stem).is_dir());
+
+    // The command goes through the link.
+    let command = commands.join("crystal-lattice");
+    assert_eq!(
+        std::fs::read_to_string(&command).unwrap(),
+        setup::command_shim(&location.launcher())
+    );
+
+    // The application finds the tool there before anything on PATH.
+    let found = lookup::find_in(&Settings::default(), Some(&home)).expect("a tool is found");
+    assert!(matches!(found, lookup::Found::Ready(_)), "{:?}", found.cli().launcher);
+    assert_eq!(found.cli().launcher, location.launcher());
+
+    // A service installed through the link records its interpreter through
+    // the link, which is what makes an upgrade a moved link.
+    let mut cli = found.cli().clone();
+    for (key, value) in [
+        ("HOME", &home),
+        ("USERPROFILE", &home),
+        ("CRYSTAL_SERVICES_DIR", &services_dir),
+    ] {
+        cli.env.insert(key.into(), value.to_string_lossy().into_owned());
+    }
+    let port = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let name = format!("manage-link-{}", std::process::id());
+    let mut guard = Guard { cli: &cli, name: name.clone(), armed: false };
+    let document = services::install(
+        &cli,
+        &services::InstallRequest {
+            project_dir: project.to_string_lossy().into_owned(),
+            name: Some(name.clone()),
+            port: Some(port),
+            network: false,
+            bonjour: false,
+        },
+    )
+    .expect("the tool answers");
+    guard.armed = true;
+    let outcome = services::outcome("install", &document);
+    assert!(outcome.ok, "{}", outcome.message);
+    let definition: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(services_dir.join(&name).join("definition.json")).unwrap(),
+    )
+    .unwrap();
+    let interpreter = definition["launch_command"][0].as_str().unwrap();
+    assert!(
+        interpreter.starts_with(location.current().to_string_lossy().as_ref()),
+        "the service runs {interpreter}"
+    );
+
+    // An upgrade: a new version directory and a moved link. The running
+    // service is untouched, and its next restart runs through the new link.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(location.version_dir(&stem), location.root.join("next-version")).unwrap();
+        let temporary = location.root.join(".current.new");
+        let _ = std::fs::remove_file(&temporary);
+        std::os::unix::fs::symlink("next-version", &temporary).unwrap();
+        std::fs::rename(&temporary, location.current()).unwrap();
+        let workspaces: Vec<state::Workspace> = services::list(&cli)
+            .unwrap()
+            .iter()
+            .map(|status| state::from_status(status, &Context { cli_available: true, folder_exists: true }))
+            .collect();
+        assert_eq!(workspace_named(&workspaces, &name).state, state::WorkspaceState::Running);
+        let restarted = services::outcome("restart", &services::control(&cli, "restart", &name).unwrap());
+        assert!(restarted.ok, "{}", restarted.message);
+        let workspaces: Vec<state::Workspace> = services::list(&cli)
+            .unwrap()
+            .iter()
+            .map(|status| state::from_status(status, &Context { cli_available: true, folder_exists: true }))
+            .collect();
+        assert_eq!(workspace_named(&workspaces, &name).state, state::WorkspaceState::Running);
+        let definition: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(services_dir.join(&name).join("definition.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(definition["launch_command"][0].as_str().unwrap().starts_with(location.current().to_string_lossy().as_ref()));
+    }
+
+    guard.armed = false;
+    let removed = services::outcome("uninstall", &services::control(&cli, "uninstall", &name).unwrap());
+    assert!(removed.ok, "{}", removed.message);
+    eprintln!(
+        "installed version {} at {}; {} steps reported",
+        installed.version,
+        installed.launcher.display(),
+        seen.lock().unwrap().len()
+    );
 }

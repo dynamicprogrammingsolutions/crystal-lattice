@@ -404,3 +404,96 @@ button.link:hover:not(:disabled) {
 .log .notice {
   margin: 10px 12px 0;
 }
+
+/* The first run and the settings. */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.topbar .tool {
+  flex: 1 1 420px;
+  margin: 0;
+}
+
+.first-run,
+.settings {
+  max-width: 640px;
+}
+
+.first-run-header h2,
+.settings h2 {
+  margin: 0 0 4px;
+}
+
+.first-run-body {
+  margin: 12px 0;
+}
+
+.first-run-body p,
+.settings p {
+  margin: 8px 0;
+}
+
+.settings h3 {
+  font-size: 1rem;
+  margin: 20px 0 4px;
+}
+
+.tool-setup p {
+  margin: 6px 0;
+}
+
+ul.plain {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+
+ul.plain li {
+  margin: 4px 0;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+
+.check label {
+  display: inline;
+}
+
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+dialog .dialog-actions,
+.first-run > .dialog-actions,
+.settings > .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.first-run > .dialog-actions .link,
+.settings > .dialog-actions .link {
+  margin-left: auto;
+}
+
+.settings > .dialog-actions h2 {
+  margin: 0;
+  flex: 1 1 auto;
+}

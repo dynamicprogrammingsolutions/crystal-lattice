@@ -1,7 +1,7 @@
 //! The icon in the notification area, the menu bar, or the system tray.
 
 use tauri::{
-    menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
+    menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, Runtime,
 };
@@ -12,6 +12,9 @@ pub const TRAY_ID: &str = "main";
 pub const MENU_ADD: &str = "app:add";
 pub const MENU_SHOW: &str = "app:show";
 pub const MENU_QUIT: &str = "app:quit";
+pub const MENU_SIGN_IN: &str = "app:sign-in";
+pub const MENU_SETTINGS: &str = "app:settings";
+pub const MENU_SETUP: &str = "app:setup";
 
 /// The id of one action of one workspace in the menu.
 pub fn item_id(name: &str, action: &str) -> String {
@@ -27,7 +30,7 @@ pub fn parse_item_id(id: &str) -> Option<(&str, &str)> {
 
 /// Creates the icon. Its menu is filled by the first refresh.
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
-    let menu = build_menu(app, &[], true)?;
+    let menu = build_menu(app, &[], true, false)?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon_rgba())
         .icon_as_template(true)
@@ -52,11 +55,16 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Brings the menu and the tooltip up to date.
-pub fn update(app: &AppHandle, workspaces: &[Workspace], cli_available: bool) {
+pub fn update(
+    app: &AppHandle,
+    workspaces: &[Workspace],
+    cli_available: bool,
+    start_at_sign_in: bool,
+) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
-    match build_menu(app, workspaces, cli_available) {
+    match build_menu(app, workspaces, cli_available, start_at_sign_in) {
         Ok(menu) => {
             let _ = tray.set_menu(Some(menu));
         }
@@ -70,6 +78,7 @@ fn build_menu<R: Runtime>(
     manager: &impl Manager<R>,
     workspaces: &[Workspace],
     cli_available: bool,
+    start_at_sign_in: bool,
 ) -> tauri::Result<Menu<R>> {
     let mut items: Vec<Box<dyn IsMenuItem<R>>> = Vec::new();
     for workspace in workspaces {
@@ -106,6 +115,13 @@ fn build_menu<R: Runtime>(
             false,
             None::<&str>,
         )?));
+        items.push(Box::new(MenuItem::with_id(
+            manager,
+            MENU_SETUP,
+            "Set up…",
+            true,
+            None::<&str>,
+        )?));
     }
     items.push(Box::new(PredefinedMenuItem::separator(manager)?));
     items.push(Box::new(MenuItem::with_id(
@@ -119,6 +135,21 @@ fn build_menu<R: Runtime>(
         manager,
         MENU_SHOW,
         "Show workspaces",
+        true,
+        None::<&str>,
+    )?));
+    items.push(Box::new(CheckMenuItem::with_id(
+        manager,
+        MENU_SIGN_IN,
+        "Start at sign-in",
+        true,
+        start_at_sign_in,
+        None::<&str>,
+    )?));
+    items.push(Box::new(MenuItem::with_id(
+        manager,
+        MENU_SETTINGS,
+        "Settings…",
         true,
         None::<&str>,
     )?));
@@ -185,6 +216,13 @@ mod tests {
         assert_eq!(parse_item_id(MENU_SHOW), None);
         assert_eq!(parse_item_id("ws::stop"), None);
         assert_eq!(parse_item_id("ws:iocharts:"), None);
+    }
+
+    #[test]
+    fn the_application_items_are_told_apart_from_workspace_items() {
+        for id in [MENU_SETUP, MENU_SIGN_IN, MENU_SETTINGS, MENU_QUIT] {
+            assert_eq!(parse_item_id(id), None);
+        }
     }
 
     #[test]

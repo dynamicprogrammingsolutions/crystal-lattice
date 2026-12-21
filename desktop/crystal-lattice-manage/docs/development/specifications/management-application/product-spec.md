@@ -216,6 +216,20 @@ one, and otherwise the current release downloaded from the project's download
 domain. The dialog shows which of the two is happening and reports a failed
 download as such, without changing anything that was installed before.
 
+The stable location is `~/.local/opt/crystal-lattice-cli`
+(`%USERPROFILE%\.local\opt\crystal-lattice-cli` on Windows), where a
+directory is named after the archive and a link named `current` points at the
+version in use. Before anything installed before changes, the new tool is
+checked from where it was unpacked: it must answer `version --json` as an
+installed runtime and have the `service` command. A release without it is
+reported as such and not used. A version directory that is already there and
+answers is never replaced, because a service may be running from it.
+
+The application and the command on `PATH` use the tool through `current`. A
+workspace the application installs therefore records an interpreter path
+through the link, and an upgrade installs a new version directory and moves
+the link.
+
 ## States
 
 The application shows each workspace in exactly one state. It adds no state
@@ -258,7 +272,7 @@ folder, name, port, and options.
 | Setting | Content |
 | --- | --- |
 | Command-line tool | The chosen location, when the user chose one |
-| Start at sign-in | Whether the application opens at sign-in. Offered from the first run on; switched on when the application was installed from the combined installer |
+| Start at sign-in | Whether the application opens at sign-in. Asked at the first run and in the settings. Off until the user says otherwise, except in the combined installer, where it is on until the user says otherwise |
 | First run done | Whether the first run has been completed or skipped |
 
 The application keeps its settings in its own data directory, apart from
@@ -281,12 +295,19 @@ The application keeps its settings in its own data directory, apart from
 These are not decided. Each is resolved with the user before the part that
 depends on it is built.
 
-- **Start at sign-in in the application-only form.** The default there is not
-  specified; the combined installer switches it on.
-- **A limit for one plugin's installation.** The overall wait for a
-  progressing start is at least one hour. A shorter limit for a single plugin
-  may be added if it can be enforced; its value and what happens when it is
-  reached are open.
+- **Reinstall the service.** Not built. Removing the service and installing
+  it again from the window would lose what the service recorded when it was
+  installed, such as environment variables and the log level. The open
+  question is whether the service command installs a service again from its
+  own definition.
+- **A port in use.** The target experience names "Needs attention: the port
+  is in use". The service command does not report it: a server that cannot
+  bind its port fails and is shown as failed. The open question is a
+  condition in the status document, like a missing runtime.
+
+Decided since this specification was confirmed: starting at sign-in is off
+when the application comes alone and on in the combined installer, and is
+asked at the first run; there is no limit for one plugin's installation.
 
 ## Acceptance examples
 

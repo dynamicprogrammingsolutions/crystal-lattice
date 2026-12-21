@@ -9,10 +9,11 @@
 pub mod cli;
 pub mod lookup;
 pub mod services;
+pub mod setup;
 pub mod state;
 
 mod commands;
-mod settings;
+pub mod settings;
 mod tray;
 
 use std::sync::Mutex;
@@ -21,6 +22,16 @@ use tauri::{Manager, WindowEvent};
 
 use commands::AppState;
 use settings::Settings;
+use tauri_plugin_autostart::MacosLauncher;
+
+/// Whether the application offers to start at sign-in before the user has
+/// said. It is one value per build preset: off when the application comes
+/// alone, on when it comes with the command-line tool in one installer. A
+/// build of that preset sets `CRYSTAL_LATTICE_MANAGE_START_AT_SIGN_IN=on`
+/// when the application is compiled.
+pub fn start_at_sign_in_default() -> bool {
+    option_env!("CRYSTAL_LATTICE_MANAGE_START_AT_SIGN_IN") == Some("on")
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,10 +39,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let settings = Settings::load(&data_dir);
+            commands::apply_start_at_sign_in(app.handle(), &settings);
             app.manage(AppState {
                 data_dir,
                 settings: Mutex::new(settings),
@@ -57,6 +70,12 @@ pub fn run() {
             commands::choose_cli,
             commands::pick_folder,
             commands::confirm,
+            commands::setup_offer,
+            commands::install_cli,
+            commands::app_settings,
+            commands::set_start_at_sign_in,
+            commands::complete_first_run,
+            commands::open_mobile_instructions,
         ])
         .on_window_event(|window, event| {
             // Closing the window hides it. The application stays in the tray,

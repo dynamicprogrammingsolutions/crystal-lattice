@@ -5,6 +5,8 @@ import { folderName, parsePort, slugify } from '../words';
 
 interface Props {
   open: boolean;
+  /** A folder chosen before the dialog opened, as in the first run. */
+  initialFolder?: string;
   workspaces: Workspace[];
   /** The workspace whose installation the application is waiting for. */
   installing: { folder: string; name: string } | null;
@@ -45,7 +47,14 @@ function problem(draft: Draft, workspaces: Workspace[]): string | null {
  * Asks for a folder, a name, a port, and whether other devices may reach the
  * server, then installs the workspace's service and follows the result.
  */
-export function AddWorkspaceDialog({ open, workspaces, installing, onInstall, onClose }: Props) {
+export function AddWorkspaceDialog({
+  open,
+  initialFolder,
+  workspaces,
+  installing,
+  onInstall,
+  onClose,
+}: Props) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -57,7 +66,11 @@ export function AddWorkspaceDialog({ open, workspaces, installing, onInstall, on
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setDraft(EMPTY);
+      setDraft(
+        initialFolder === undefined
+          ? EMPTY
+          : { ...EMPTY, folder: initialFolder, name: slugify(folderName(initialFolder)) ?? '' },
+      );
       setError(null);
     }
   }

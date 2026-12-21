@@ -52,6 +52,29 @@ export interface CliInfo {
   problem: string | null;
 }
 
+/** Where the command-line tool is installed from. */
+export type CliInstallSource = 'bundled' | 'download';
+
+/** What the application offers for setting up the command-line tool. */
+export interface SetupOffer {
+  /** The application ships an archive, so installing downloads nothing. */
+  bundled: boolean;
+}
+
+/** What is happening while the command-line tool is installed. */
+export type CliInstallProgress =
+  | { step: 'downloading'; version: string; received: number; total: number | null }
+  | { step: 'unpacking' | 'verifying' | 'linking'; version: string };
+
+/** The application's own settings. */
+export interface AppSettings {
+  startAtSignIn: boolean;
+  /** What a new installation offers before the user has said. */
+  startAtSignInDefault: boolean;
+  firstRunDone: boolean;
+  cliPath: string | null;
+}
+
 /** The outcome of one operation, in the words of the service command. */
 export interface ActionOutcome {
   ok: boolean;
@@ -86,6 +109,18 @@ export const api = {
   confirm: (title: string, message: string, okLabel: string): Promise<boolean> =>
     invoke<boolean>('confirm', { title, message, okLabel }),
   chooseCli: (): Promise<CliInfo> => invoke<CliInfo>('choose_cli'),
+  setupOffer: (): Promise<SetupOffer> => invoke<SetupOffer>('setup_offer'),
+  /** Installs the command-line tool into its stable location; what happens is told by `onCliInstallProgress`. */
+  installCli: (source: CliInstallSource): Promise<ActionOutcome> =>
+    invoke<ActionOutcome>('install_cli', { source }),
+  settings: (): Promise<AppSettings> => invoke<AppSettings>('app_settings'),
+  /** Switches starting at sign-in on or off; returns whether the system now does. */
+  setStartAtSignIn: (enabled: boolean): Promise<boolean> =>
+    invoke<boolean>('set_start_at_sign_in', { enabled }),
+  /** Marks the first run as completed or skipped. */
+  completeFirstRun: (): Promise<void> => invoke<void>('complete_first_run'),
+  /** Opens the mobile application's instructions in the default browser. */
+  openMobileInstructions: (): Promise<void> => invoke<void>('open_mobile_instructions'),
   /** The workspaces were listed again. */
   onWorkspacesChanged: (handler: () => void): Promise<UnlistenFn> =>
     listen('workspaces-changed', () => handler()),
@@ -97,4 +132,12 @@ export const api = {
   /** Something failed outside the window; the window shows it. */
   onNotice: (handler: (text: string) => void): Promise<UnlistenFn> =>
     listen<string>('notice', (event) => handler(event.payload)),
+  /** What is happening while the command-line tool is installed. */
+  onCliInstallProgress: (handler: (progress: CliInstallProgress) => void): Promise<UnlistenFn> =>
+    listen<CliInstallProgress>('cli-install-progress', (event) => handler(event.payload)),
+  /** The tray's "Settings…" was chosen. */
+  onShowSettings: (handler: () => void): Promise<UnlistenFn> =>
+    listen('show-settings', () => handler()),
+  /** The tray's "Set up…" was chosen. */
+  onShowSetup: (handler: () => void): Promise<UnlistenFn> => listen('show-setup', () => handler()),
 };

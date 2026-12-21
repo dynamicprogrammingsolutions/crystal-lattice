@@ -77,7 +77,7 @@ These change required outcomes, so they stay open until you decide.
 - **Q-7 — "Easily accessible online".** Is it enough that every first-user
   page is published and linked from the home page, or is there a specific gap
   to close? Affects 050.
-- Questions raised inside the subtasks stay there: Q-20-1 and
+- Questions raised inside the subtasks stay there: Q-10-1 and Q-10-2 in 010, Q-20-1 and
   Q-20-2 in 020, Q-25-1 and Q-25-2 in 025, Q-30-1 to Q-30-3 in 030, Q-40-1 in
   040, and Q-50-1 in 050.
 

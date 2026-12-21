@@ -21,6 +21,17 @@ package.
 - A workspace is an installed service. The application keeps no list of its
   own; `~/.crystal/projects.json` is written whenever the CLI runs anywhere
   and is not a list of the user's workspaces.
+- The tool the application installs lives under the installers' root, in a
+  directory named after the archive, behind a link named `current`. The
+  application and the command on `PATH` use it through that link. A version
+  directory that is already there and answers is never replaced: a service
+  may be running from it.
+- Nothing installed before changes until the new tool has answered from where
+  it was unpacked. The check is `version --json` as an installed runtime and
+  the `service` command.
+- The first run is shown while the application has no settings, or until its
+  step is done. Starting at sign-in is one value per build preset, read when
+  the application is compiled.
 - The behavior is specified in
   `docs/development/specifications/management-application/`. Keep that
   specification and `docs/` accurate to what the package does. User
@@ -34,12 +45,14 @@ package.
 | `src-tauri/src/services.rs` | What `service list`, `install`, and the control verbs are called with, and how their documents are read |
 | `src-tauri/src/state.rs` | The application's states, their texts, and the actions each state offers |
 | `src-tauri/src/lookup.rs` | Finding the tool: the order of candidates, and what counts as a usable tool |
+| `src-tauri/src/setup.rs` | Installing the tool: the stable location, the `current` link, the bundled archive, the one download, the command on `PATH` |
 | `src-tauri/src/settings.rs` | The application's own settings file |
 | `src-tauri/src/tray.rs` | The icon and its menu |
 | `src-tauri/src/commands.rs` | What the window and the tray can ask for, the refresh, and the refresh loop |
 | `src-tauri/src/lib.rs` | Start-up and the window's close behavior |
 | `src/api.ts` | The only file that imports from `@tauri-apps`; the types mirror the Rust structs |
-| `src/App.tsx`, `src/components/` | The window: workspaces, add-workspace dialog, log view with both logs and the level |
+| `src/App.tsx`, `src/components/` | The window: the first run, workspaces, add-workspace dialog, log view with both logs and the level, settings |
+| `src/components/FirstRun.tsx`, `ToolSetup.tsx`, `SettingsView.tsx` | The first run's five steps; the command-line tool's three cases, shared with the settings; the settings |
 | `src/words.ts` | The words of the actions and the service name made from a folder name |
 | `src/*.test.tsx` | Window tests with the application's interface mocked |
 | `src-tauri/tests/real_cli.rs` | The application's code against a real tool; ignored by default |
@@ -55,6 +68,13 @@ package.
 - **The lookup order:** `lookup.rs` and the "Finding and setting up the
   command-line tool" section of the specification.
 - **The menu:** `tray.rs`. Item ids are read back by `parse_item_id`.
+- **Installing the tool:** `setup.rs`, and the "Finding and setting up the
+  command-line tool" section of the specification. `commands.rs` has the
+  command the window calls.
+- **A step of the first run:** `FirstRun.tsx`. Each step is reachable again
+  from `SettingsView.tsx`; add it there too.
+- **Starting at sign-in:** `commands.rs` (`set_sign_in`), the plugin in
+  `lib.rs`, and `start_at_sign_in_default` there.
 - **A log source or the log level:** `services.rs` for the call, `commands.rs`
   for `read_log` and `set_log_level`, `LogView.tsx` for the choice.
 - **How the application learns what the server is doing:** nothing here; the
@@ -78,6 +98,13 @@ package:
   Rust.
 - Only an address the server reports for the web application is handed to
   the browser. A workspace's bare address is not opened.
+- The application downloads one thing, the tool's archive, from the download
+  domain named in `setup.rs`, and only when the user chose **Install**. The
+  page it opens for the mobile application's instructions is a constant in
+  `commands.rs`; the window passes no address.
+- An archive is unpacked with the system `tar` on macOS and Linux, as the
+  script installers do, and the entries are not rewritten. The command the
+  application writes is its own text, through `current`.
 - Nothing asks for administrator rights.
 
 ## Build rules
@@ -87,9 +114,19 @@ package:
 - `cargo test` embeds the window's files, so build the window first;
   `npm run manage:test:rust` does both.
 - The window's files come from `dist/`, which is not committed.
+- The autostart plugin is used from Rust only. The window asks through
+  `set_start_at_sign_in`; no permission for the plugin is granted to the
+  window.
+- `CRYSTAL_LATTICE_MANAGE_START_AT_SIGN_IN=on` in the environment of the
+  build makes an application that offers starting at sign-in by default. It
+  is read when `lib.rs` is compiled.
+- Three variables keep a run away from the user's own installation; the
+  README lists them. Use them whenever the application is started from a
+  source checkout to try **Install**.
 - Markdown is hand-formatted; `.prettierignore` leaves it alone.
-- The icon is a placeholder in the product's accent color. Branding for this
-  application is not decided.
+- The icons in `src-tauri/icons/` come from the approved master,
+  `mobile/crystal-lattice-control-rn/ios/CrystalLatticeControlRN/Images.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png`,
+  made with `tauri icon`. The tray icon is drawn in code.
 
 ## Not verified yet
 
@@ -102,6 +139,18 @@ package:
   application's code without the window.
 - The log view's two sources and the log level choice are covered by the
   window tests and by the real-tool test, and have not been tried by hand.
+- The first run is covered by the window tests, with the application's
+  interface mocked, and has not been walked by hand.
+- A real download is not exercised: the current release, 0.2.4, has no
+  `service` command, so the application would report it and change nothing.
+  Installing from a released archive is, by the test that needs
+  `CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE`.
+- The Windows paths of `setup.rs` are written but never compiled for Windows:
+  the zip archive, the directory junction, and the `.cmd` command. A check
+  for a Windows target on a Mac stops at `ring`, whose C code needs a Windows
+  SDK; it takes a Windows machine.
+- The system entry for starting at sign-in was not switched on or off by
+  hand.
 
 ## Related specifications
 

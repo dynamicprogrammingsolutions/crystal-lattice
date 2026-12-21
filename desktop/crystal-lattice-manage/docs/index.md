@@ -24,26 +24,42 @@ Manage from the Start menu or from Applications. Its icon appears in the
 notification area on Windows, the menu bar on macOS, or the system tray on
 Linux.
 
-## First run
+## The first run
 
-> **Not implemented.**
+The first time it opens, the application takes you through five steps. Each
+can be skipped, and each can be reached again from **Settings**.
 
-The first time it opens, the application asks for two things and then shows
-how to continue:
+1. **Welcome.** What the application does. **Get started**.
+2. **Command-line tool.** The application looks for `crystal-lattice`. There
+   are three cases.
+   - **Found.** "Found the Crystal Lattice command-line tool, version 0.2.5"
+     and where. **Use this** keeps it; **Choose another…** opens a file
+     picker.
+   - **Not found, and it was included with this installation.** "It was
+     included with this installation; nothing is downloaded." **Install**.
+   - **Not found, and nothing is included.** "About 110 MB is downloaded."
+     **Install**, **Choose an existing installation…**, or skip the first
+     run.
+3. **First workspace.** "Choose a folder to run as your first workspace."
+   **Choose folder** opens the add-workspace dialog on the folder you pick.
+   **Skip** is available.
+4. **How to connect.** "Connect from your phone" states the running
+   workspace's address, with **Copy address**. **Instructions for the
+   mobile app** opens them in your browser.
+5. **Start at sign-in.** A check box, **Start Crystal Lattice Manage when I
+   sign in**. **Finish**.
 
-1. **The command-line tool.** If `crystal-lattice` is installed, the
-   application finds it and shows its version. Otherwise it offers to install
-   it. When the installer included it, no download is needed.
-2. **A first workspace.** Choose a folder. The application registers that
-   folder's server as a service and starts it.
-3. **How to connect.** The application shows the workspace's address for
-   connecting the mobile app. If the server offers the web app, it also
-   offers to open it.
+**Install** puts the command-line tool in `~/.local/opt/crystal-lattice-cli`
+(`%USERPROFILE%\.local\opt\crystal-lattice-cli` on Windows), in a directory
+named after its version, behind a link named `current`. It checks that the
+tool answers before it changes anything that was installed before. If the
+release it installed cannot be used, for example because it has no `service`
+command yet, it says so and changes nothing.
 
-You can skip either step and come back to it from the window.
-
-Today the application finds a `crystal-lattice` that has the `service`
-command and shows its version; if it finds only an older one, it says so.
+When the application installs a workspace, the workspace's server runs
+through that `current` link. A later upgrade installs a new version
+directory and moves the link: a running server is not disturbed, and its
+next start runs the new version.
 
 ## The menu bar icon, notification area icon, or tray icon
 
@@ -53,8 +69,8 @@ The icon's menu lists every workspace with its state, for example:
 iocharts    Running on 127.0.0.1:9000
     Stop
     Restart
-    Logs
     Copy address
+    Logs
     Remove…
 demo    Stopped
     Start
@@ -64,19 +80,26 @@ demo    Stopped
 --------------------------------
 Add workspace…
 Show workspaces
+✓ Start at sign-in
+Settings…
 --------------------------------
 Quit Crystal Lattice Manage
 ```
 
-The actions shown are the ones that apply in that state. Quitting the
-application closes only the application. Workspace servers keep running.
+The actions shown are the ones that apply in that state. **Start at
+sign-in** is a checkable entry. Without a usable command-line tool, the menu
+shows "Command-line tool not found" above **Set up…**.
+
+Quitting the application closes only the application. Workspace servers keep
+running.
 
 ## The workspaces window
 
 The window lists the workspaces with their folder, state, and address. Each
 row has buttons for start or stop, restart, logs, and remove. A line at the
-top shows which command-line tool is in use and its version, with a button to
-choose another.
+top shows which command-line tool is in use and its version, with **Change…**
+to choose another; without one, it says so and offers **Set up…**. The
+**Settings** button opens the settings.
 
 ### Add a workspace
 
@@ -91,7 +114,7 @@ The application then shows what the server is doing until it runs:
 
 ```text
 Installing the service…
-Preparing plugins: claude-tools (3 of 12)
+Installing plugin: claude-tools (3 of 12)
 Starting…
 Running on 127.0.0.1:9000
 ```
@@ -143,15 +166,27 @@ the server starts again; the view says so, and **Restart** is next to it.
 
 ## Settings
 
-> **Not implemented.**
+**Settings…** in the tray's menu or the window's **Settings** button opens
+them.
 
-- **Command-line tool.** Which installation the application uses.
+- **Command-line tool.** Which one is in use, with its version and where.
+  **Choose another…**, or **Install** when none was found.
+- **Connect from your phone.** The address of a running workspace, with
+  **Copy address** and the mobile application's instructions.
 - **Start at sign-in.** Whether the application opens when you sign in.
+- **Show the first run again.**
+
+The application keeps its settings in its own data directory, apart from
+`.crystal` and from the installed program.
 
 ## When something goes wrong
 
 Every failed action shows the message from `crystal-lattice`. The workspace's
 logs are one click away in its row.
+
+If the command-line tool a workspace was installed with is gone, the
+workspace needs attention. Remove it and add it again to run it with another
+tool.
 
 ## Related
 
@@ -161,3 +196,5 @@ logs are one click away in its row.
   holds, and the levels.
 - [Install Crystal Lattice](../../../application/python/docs/installation.md):
   installation without the application.
+- [Crystal Lattice Control, the mobile application](https://docs.crystallattice.dev/packages/crystal-lattice-control-mobile/):
+  how to connect from a phone.

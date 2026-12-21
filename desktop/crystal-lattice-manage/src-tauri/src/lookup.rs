@@ -19,11 +19,10 @@ use serde_json::Value;
 
 use crate::cli::{Cli, READ_TIMEOUT};
 use crate::settings::Settings;
+use crate::setup;
 
 /// The name of the launcher on PATH.
 const COMMAND: &str = "crystal-lattice";
-/// The root the installers use, under the user's home directory.
-const INSTALL_ROOT: &str = ".local/opt/crystal-lattice-cli";
 
 /// What the application knows about the command-line tool it uses.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -61,8 +60,14 @@ impl Found {
 /// Finds the first command-line tool that answers, preferring one that has
 /// the `service` command.
 pub fn find(settings: &Settings) -> Option<Found> {
+    find_in(settings, home().as_deref())
+}
+
+/// `find`, with the home directory given, so that a test can look somewhere
+/// else.
+pub fn find_in(settings: &Settings, home: Option<&Path>) -> Option<Found> {
     let mut without_service: Option<Found> = None;
-    for launcher in candidates(settings) {
+    for launcher in candidates(settings, home) {
         let cli = Cli::new(launcher);
         if !cli.launcher.is_file() || describe(&cli).is_none() {
             continue;
@@ -176,16 +181,16 @@ pub fn info(cli: Option<&Cli>, description: Option<&Description>, problem: Optio
 }
 
 /// The candidates, in the order they are tried.
-fn candidates(settings: &Settings) -> Vec<PathBuf> {
+fn candidates(settings: &Settings, home: Option<&Path>) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(path) = &settings.cli_path {
         candidates.push(PathBuf::from(path));
     }
-    if let Some(home) = home() {
-        candidates.push(installed_by_application(&home));
+    if let Some(home) = home {
+        candidates.push(setup::Location::under(home).launcher());
     }
     candidates.extend(which_in(path_env().as_os_str(), COMMAND, &extensions()));
-    if let Some(home) = home() {
+    if let Some(home) = home {
         candidates.push(home.join(".local/bin").join(launcher_name()));
         candidates.push(home.join("bin").join(launcher_name()));
         if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
@@ -197,14 +202,11 @@ fn candidates(settings: &Settings) -> Vec<PathBuf> {
                     .join("crystal-lattice.cmd"),
             );
         }
-        candidates.extend(installer_runtimes(&home.join(INSTALL_ROOT)));
+        candidates.extend(installer_runtimes(
+            &setup::Location::under(home).root,
+        ));
     }
     candidates
-}
-
-/// The runtime the application installs itself, behind its `current` link.
-fn installed_by_application(home: &Path) -> PathBuf {
-    home.join(INSTALL_ROOT).join("current").join(launcher_relative_path())
 }
 
 /// Every runtime the installers placed, oldest first, so that the newest is
@@ -222,6 +224,7 @@ fn installer_runtimes(root: &Path) -> Vec<PathBuf> {
     runtimes.sort();
     runtimes
         .into_iter()
+        // The link to the version in use is a candidate of its own, earlier.
         .filter(|path| path.file_name().and_then(OsStr::to_str) != Some("current"))
         .map(|path| path.join(launcher_relative_path()))
         .collect()
@@ -331,7 +334,52 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-#[test]
+/// A home directory with a tool behind the `current` link.
+    #[cfg(unix)]
+    fn home_with_current(name: &str, version: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let home = std::env::temp_dir().join(format!("cl-manage-lookup-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let bundle = home.join(".local/opt/crystal-lattice-cli/some-version");
+        std::fs::create_dir_all(bundle.join("bin")).unwrap();
+        let launcher = bundle.join("bin/crystal-lattice");
+        std::fs::write(
+            &launcher,
+            format!(
+                "#!/bin/sh\ncase \"$1\" in\n  version) printf '{{\"layout\":\"python-runtime\",\"version\":\"{version}\"}}\\n' ;;\n  service) printf '[]\\n' ;;\nesac\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("some-version", home.join(".local/opt/crystal-lattice-cli/current"))
+            .unwrap();
+        home
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_tool_the_application_installed_is_found_through_its_link() {
+        let home = home_with_current("link", "0.2.5");
+        let found = find_in(&Settings::default(), Some(&home)).unwrap();
+        assert!(matches!(found, Found::Ready(_)));
+        assert_eq!(
+            found.cli().launcher,
+            home.join(".local/opt/crystal-lattice-cli/current/bin/crystal-lattice")
+        );
+        // A location that does not answer is passed over for the link.
+        let settings = Settings {
+            cli_path: Some("/nonexistent/crystal-lattice".into()),
+            ..Settings::default()
+        };
+        let found = find_in(&settings, Some(&home)).unwrap();
+        assert_eq!(
+            found.cli().launcher,
+            home.join(".local/opt/crystal-lattice-cli/current/bin/crystal-lattice")
+        );
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
     fn a_candidate_that_is_not_a_file_is_not_accepted() {
         assert!(accept(&Cli::new("/nonexistent/crystal-lattice")).is_none());
     }

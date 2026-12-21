@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { api, type CliInfo, type Workspace } from './api';
+import {
+  api,
+  type AppSettings,
+  type CliInfo,
+  type CliInstallProgress,
+  type Workspace,
+} from './api';
 
 vi.mock('./api', () => ({
   LOG_LEVELS: ['DEBUG', 'INFO', 'WARNING', 'ERROR'],
@@ -17,10 +23,19 @@ vi.mock('./api', () => ({
     pickFolder: vi.fn(),
     confirm: vi.fn(),
     chooseCli: vi.fn(),
+    setupOffer: vi.fn(),
+    installCli: vi.fn(),
+    settings: vi.fn(),
+    setStartAtSignIn: vi.fn(),
+    completeFirstRun: vi.fn(),
+    openMobileInstructions: vi.fn(),
     onWorkspacesChanged: vi.fn(),
     onShowAdd: vi.fn(),
     onShowLog: vi.fn(),
     onNotice: vi.fn(),
+    onCliInstallProgress: vi.fn(),
+    onShowSettings: vi.fn(),
+    onShowSetup: vi.fn(),
   },
 }));
 
@@ -64,6 +79,17 @@ let handlers: {
   showAdd: () => void;
   showLog: (name: string) => void;
   notice: (text: string) => void;
+  cliInstallProgress: (progress: CliInstallProgress) => void;
+  showSettings: () => void;
+  showSetup: () => void;
+};
+
+/** The settings of an installation whose first run is over. */
+const done: AppSettings = {
+  startAtSignIn: false,
+  startAtSignInDefault: false,
+  firstRunDone: true,
+  cliPath: null,
 };
 
 beforeEach(() => {
@@ -73,6 +99,9 @@ beforeEach(() => {
     showAdd: () => undefined,
     showLog: () => undefined,
     notice: () => undefined,
+    cliInstallProgress: () => undefined,
+    showSettings: () => undefined,
+    showSetup: () => undefined,
   };
   const unlisten = () => vi.fn();
   mocked.onWorkspacesChanged.mockImplementation(async (handler) => {
@@ -91,8 +120,24 @@ beforeEach(() => {
     handlers.notice = handler;
     return unlisten();
   });
+  mocked.onCliInstallProgress.mockImplementation(async (handler) => {
+    handlers.cliInstallProgress = handler;
+    return unlisten();
+  });
+  mocked.onShowSettings.mockImplementation(async (handler) => {
+    handlers.showSettings = handler;
+    return unlisten();
+  });
+  mocked.onShowSetup.mockImplementation(async (handler) => {
+    handlers.showSetup = handler;
+    return unlisten();
+  });
   mocked.listWorkspaces.mockResolvedValue([]);
   mocked.cliInfo.mockResolvedValue(tool);
+  mocked.settings.mockResolvedValue(done);
+  mocked.setupOffer.mockResolvedValue({ bundled: false });
+  mocked.pickFolder.mockResolvedValue(null);
+  mocked.setStartAtSignIn.mockImplementation(async (enabled) => enabled);
 });
 
 describe('the window', () => {
@@ -129,7 +174,119 @@ describe('the window', () => {
     mocked.cliInfo.mockResolvedValue(none);
     render(<App />);
     await screen.findByText('The Crystal Lattice command-line tool was not found.');
-    expect(screen.getByRole('button', { name: 'Choose…' })).toBeTruthy();
+    // Without a tool, the settings offer to install or choose one.
+    expect(screen.getByRole('button', { name: 'Set up…' })).toBeTruthy();
+  });
+
+  it('opens the settings, and the tray can ask for them', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await screen.findByRole('heading', { name: 'Settings' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByRole('button', { name: 'Add workspace…' });
+    handlers.showSettings();
+    await screen.findByRole('heading', { name: 'Settings' });
+  });
+
+  it('switches starting at sign-in from the settings', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    const box = (await screen.findByRole('checkbox', {
+      name: 'Start Crystal Lattice Manage when I sign in',
+    })) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(mocked.setStartAtSignIn).toHaveBeenCalledWith(true));
+  });
+
+  it('shows the first run when the settings say it was not done, and it can be skipped', async () => {
+    mocked.settings.mockResolvedValue({ ...done, firstRunDone: false });
+    mocked.listWorkspaces.mockResolvedValue([workspace()]);
+    render(<App />);
+    await screen.findByText(/keeps a server running for each of your workspaces/);
+    expect(screen.queryByRole('row')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
+    await screen.findByText(/Found the Crystal Lattice command-line tool, version 0.2.4/);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this' }));
+    await screen.findByText('Choose a folder to run as your first workspace.');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip the first run' }));
+    await waitFor(() => expect(mocked.completeFirstRun).toHaveBeenCalled());
+    expect(await screen.findAllByRole('row')).toHaveLength(2);
+  });
+
+  it('walks the first run to how to connect and start at sign-in', async () => {
+    mocked.settings.mockResolvedValue({
+      ...done,
+      firstRunDone: false,
+      startAtSignInDefault: true,
+    });
+    mocked.listWorkspaces.mockResolvedValue([
+      workspace({
+        state: 'running',
+        text: 'Running on 127.0.0.1:9000',
+        address: 'http://127.0.0.1:9000',
+      }),
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }));
+    await screen.findByText(/Found the Crystal Lattice command-line tool/);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Choose a folder to run as your first workspace.');
+    // A folder chosen here opens the add-workspace dialog on that folder.
+    mocked.pickFolder.mockResolvedValue('/Users/me/Dev/iocharts');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
+    await screen.findByRole('dialog', { name: 'Add a workspace' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('http://127.0.0.1:9000');
+    fireEvent.click(screen.getByRole('button', { name: 'Instructions for the mobile app' }));
+    await waitFor(() => expect(mocked.openMobileInstructions).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    // The preset's default is offered until the user says otherwise.
+    const box = (await screen.findByRole('checkbox', {
+      name: 'Start Crystal Lattice Manage when I sign in',
+    })) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(mocked.setStartAtSignIn).toHaveBeenCalledWith(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await screen.findAllByRole('row');
+    expect(mocked.completeFirstRun).toHaveBeenCalled();
+  });
+
+  it('installs the tool from the bundled archive when none was found', async () => {
+    mocked.settings.mockResolvedValue({ ...done, firstRunDone: false });
+    mocked.cliInfo.mockResolvedValue(none);
+    mocked.setupOffer.mockResolvedValue({ bundled: true });
+    mocked.installCli.mockResolvedValue({
+      ok: true,
+      message:
+        'Installed the Crystal Lattice command-line tool, version 0.2.5, at /Users/me/.local/opt/crystal-lattice-cli/current/bin/crystal-lattice.',
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }));
+    await screen.findByText('It was included with this installation; nothing is downloaded.');
+    expect(screen.queryByText('About 110 MB is downloaded.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await screen.findByText(/Installed the Crystal Lattice command-line tool, version 0.2.5/);
+    expect(mocked.installCli).toHaveBeenCalledWith('bundled');
+  });
+
+  it('says what a failed installation says, and leaves it at that', async () => {
+    mocked.settings.mockResolvedValue({ ...done, firstRunDone: false });
+    mocked.cliInfo.mockResolvedValue(none);
+    const failure =
+      'Version 0.2.4 of the command-line tool could not be used. Version 0.2.4 has no `service` command, which this application needs. Nothing installed before was changed.';
+    mocked.installCli.mockResolvedValue({ ok: false, message: failure });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }));
+    await screen.findByText('About 110 MB is downloaded.');
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await screen.findByText(failure);
+    expect(mocked.installCli).toHaveBeenCalledWith('download');
+    // The first run stays, and the tool is still not found.
+    expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
   });
 
   it('explains a tool that is too old to be used', async () => {
