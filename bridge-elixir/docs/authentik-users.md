@@ -8,9 +8,12 @@ enrollment flow.
 An active Authentik account and membership of `bridge-users` are both required
 for bridge access. Creating an account does not grant administrator privileges.
 The base installation uses local usernames and passwords. The managed
-[administration portal](../../bridge-admin/docs/index.md) uses email addresses
-for sign-in and creates internal usernames automatically. Every ordinary
-account needs its own email address. Resolve duplicates before upgrading.
+[administration portal](../../bridge-admin/docs/index.md) accepts an email or
+username with the password. `akadmin` can sign in without email. Other users
+without an address add one and verify it on first sign-in. New registrations
+always verify email. Assign a username when creating an invitation or leave
+it to the system. Resolve conflicts between usernames and email addresses
+before upgrading.
 A superuser without a usable email can open `/if/flow/crystal-operator-recovery/?next=/if/admin/`
 on the issuer and use the existing username, password and configured MFA.
 This recovery entry is available with the managed portal profile.
@@ -21,7 +24,7 @@ be configured separately.
 
 On the first start with an empty database, the deployment's
 `AUTHENTIK_BOOTSTRAP_PASSWORD` initializes the `akadmin` password.
-`AUTHENTIK_BOOTSTRAP_EMAIL` sets that account's email. Open your Authentik
+`AUTHENTIK_BOOTSTRAP_EMAIL` is optional. Open your Authentik
 hostname and sign in as `akadmin`. The user dashboard can say **No Applications
 available** because the bridge policy grants access to members of `bridge-users`.
 Select **Admin interface**, or open `/if/admin/` on the same hostname. Under

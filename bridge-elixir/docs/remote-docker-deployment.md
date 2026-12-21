@@ -134,9 +134,11 @@ Both generated overrides live in `portal-releases/`.
 Use the [Apple and Google registration steps](authentik-deployment.md#social-login).
 Keep both return URLs on the existing public issuer. Before changing the
 issuer, back up PostgreSQL, the runtime settings and identity mounts. Check
-that every bridge user and portal operator has a distinct email address.
-Existing accounts keep their internal identifiers. A user with a missing or
-duplicate address needs help from an issuer administrator before signing in.
+for collisions across usernames and email addresses. Existing accounts keep
+their identifiers. Ordinary password users without email verify a mailbox
+on sign-in. The bootstrap administrator can use `akadmin` without email.
+Apply the issuer profile and matching portal image together. During a mixed
+version rollout, invitation creation can be unavailable until both are updated.
 
 Use the pinned Authentik version. Check for an existing `/data/user_settings.py`
 inside the identity container first. This profile mounts its own settings
@@ -154,7 +156,7 @@ Load the same target, portal URL and image as the installed portal. Run
 `bridge-elixir/deploy/remote-docker/portal.sh identity` from the checkout.
 Allow a brief interruption to login. The command keeps the private overrides
 and imports the three portal blueprints and both social sources. It selects
-both on the managed email screen. Keep the protected file in place for later
+both on the managed sign-in screen. Keep the protected file in place for later
 updates. Never put a private key in the source tree or print the rendered
 Compose file. Removing the file alone does not remove existing sources from
 Authentik. Before reverting to a release without the managed callback, disable

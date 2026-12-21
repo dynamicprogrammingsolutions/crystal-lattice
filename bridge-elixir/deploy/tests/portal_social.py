@@ -312,9 +312,25 @@ def link_checks(browser, root, issuer, inbox, address):
 
 
 def enroll_social(
-    browser, root, issuer, admin, inbox, password, provider, address, claims, invited
+    browser,
+    root,
+    issuer,
+    admin,
+    inbox,
+    password,
+    provider,
+    address,
+    claims,
+    invited,
+    *,
+    alias=None,
 ):
-    from portal_login import email_link, sign_in_portal, send_invitation
+    from portal_login import (
+        create_invitation,
+        email_link,
+        sign_in_portal,
+        send_invitation,
+    )
 
     origin = issuer.base.removesuffix("/api/v3/")
     flow = "crystal-bridge-join" if invited else "crystal-bridge-request"
@@ -322,11 +338,19 @@ def enroll_social(
     page = browser.new_page(locale="en-US")
     if invited:
         operator = sign_in_portal(browser, admin, password)
-        send_invitation(operator, address)
+        if alias:
+            entry = create_invitation(operator, alias, username=True)
+            link = entry.get_by_label("Invitation link").input_value()
+        else:
+            send_invitation(operator, address)
+            link = email_link(inbox, address, "Join Crystal Lattice", prefix)
         operator.context.close()
-        page.goto(email_link(inbox, address, "Join Crystal Lattice", prefix))
+        page.goto(link)
         page.locator("button[type=submit]:visible").click()
-        page.locator("input[name=email]:visible").wait_for()
+        if alias:
+            page.locator("input[name=email]:visible").fill(address)
+        else:
+            page.locator("input[name=email]:visible").wait_for()
     else:
         page.goto(admin)
         page.get_by_role("link", name="Request access").click()
@@ -362,6 +386,8 @@ def enroll_social(
     page.wait_for_url(admin + ("/welcome" if invited else "/request-received"))
     page.context.close()
     user = issuer.one("core/users/", "email", address)
+    if alias:
+        assert user["username"] == alias
     assert user["groups"] == [
         issuer.one(
             "core/groups/", "name", "bridge-users" if invited else "bridge-pending"
@@ -380,6 +406,23 @@ def enroll_social(
 
 def enrollment_checks(browser, root, issuer, admin, inbox, password):
     origin = issuer.base.removesuffix("/api/v3/")
+    enroll_social(
+        browser,
+        root,
+        issuer,
+        admin,
+        inbox,
+        password,
+        "google",
+        "alias-social@gmail.com",
+        {
+            "id": "social-alias",
+            "email": "alias-social@gmail.com",
+            "verified_email": True,
+        },
+        True,
+        alias="SocialAlias",
+    )
     invited = enroll_social(
         browser,
         root,

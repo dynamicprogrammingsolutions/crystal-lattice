@@ -9,23 +9,27 @@ import {
   InviteForm,
   type Filter,
   type Directory,
+  type Invitation,
 } from './Directory';
 type Outcome = {
   error?: string;
   status?: string;
   url?: string;
+  id?: string;
   queued?: boolean;
 };
 const messages: Record<string, string> = {
   invalid_email: 'Enter a valid email address.',
-  invalid_input: 'Check the address and invitation lifetime.',
+  invalid_input: 'Check the recipient and invitation lifetime.',
+  invalid_username:
+    'Choose a different username using letters, numbers, dots, underscores, plus or minus signs.',
   existing_account:
-    'This address already has an account. Review the identity under Users or contact the identity administrator.',
+    'This recipient already has an account. Review the identity under Users or contact the identity administrator.',
   stale: 'This item has already changed. Review the updated list.',
   ineligible: 'This account needs review by the identity administrator.',
   inherited: 'Access is inherited. Review group membership in Authentik.',
-  outstanding:
-    'An invitation is already open for this address. Open the invitation to resend it.',
+  outstanding: 'An invitation is already open for this recipient.',
+  created: 'Invitation created. No email sent.',
   saved: 'Invitation saved.',
   revoked: 'Invitation revoked.',
   approved: 'Access approved.',
@@ -60,7 +64,7 @@ export function Administration({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [manual, setManual] = useState('');
+  const [link, setLink] = useState<{ id: string; url: string }>();
   const [refresh, setRefresh] = useState(0);
   const screen = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -84,7 +88,7 @@ export function Administration({
     setRefresh((x) => x + 1);
   }
   function reset() {
-    setManual('');
+    setLink(undefined);
     setError('');
     setMessage('');
   }
@@ -106,12 +110,36 @@ export function Administration({
     setView(next);
   }
   function back() {
-    if (id) history.back();
+    if (id && link?.id === id && section === 'Invitations')
+      navigate({ section }, true);
+    else if (id) history.back();
     else navigate({ section }, true);
+  }
+  async function copy(invitation: Invitation) {
+    if (busy) return;
+    if (link?.id !== invitation.id) {
+      await act(
+        'copy',
+        { id: invitation.id },
+        invitation.email ?? invitation.username,
+      );
+      return;
+    }
+    await copyUrl(link.url);
+  }
+  async function copyUrl(url: string) {
+    setError('');
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage('Invitation link copied.');
+    } catch {
+      setMessage('Select the invitation link to copy it manually.');
+    }
   }
   async function act(action: string, params: object, recipient: string) {
     if (busy || !directory) return;
-    reset();
+    setError('');
+    setMessage('');
     setBusy(true);
     try {
       const outcome = await request<Outcome>(
@@ -124,18 +152,15 @@ export function Administration({
         setError(messages[outcome.error] ?? 'This operation was declined.');
         return;
       }
-      if (action === 'copy' && outcome.url) {
-        try {
-          await navigator.clipboard.writeText(outcome.url);
-          setMessage('Invitation link copied.');
-        } catch {
-          setManual(outcome.url);
-        }
+      if (action === 'copy' && outcome.url && id) {
+        setLink({ id, url: outcome.url });
+        await copyUrl(outcome.url);
         return;
       }
-      if (action === 'invite') {
+      if (action === 'invite' && outcome.id && outcome.url) {
         setFilters((old) => ({ ...old, Invitations: defaultFilter }));
-        navigate({ section: 'Invitations' }, true);
+        navigate({ section: 'Invitations', id: outcome.id }, true);
+        setLink({ id: outcome.id, url: outcome.url });
       } else if (['approve', 'decline', 'revoke'].includes(action))
         navigate({ section }, true);
       const text = messages[outcome.status ?? ''] ?? 'Updated.';
@@ -199,17 +224,6 @@ export function Administration({
             {error}
           </p>
         )}
-        {manual && (
-          <label>
-            Copy this private link
-            <input
-              className="field"
-              readOnly
-              value={manual}
-              onFocus={(e) => e.target.select()}
-            />
-          </label>
-        )}
         {loadError ? (
           <p role="alert" className="feedback">
             Could not load the directory. Refresh to try again.
@@ -234,7 +248,14 @@ export function Administration({
               busy={busy}
             />
           ) : item ? (
-            <EntryDetails key={item.id} item={item} act={act} busy={busy} />
+            <EntryDetails
+              key={item.id}
+              item={item}
+              act={act}
+              busy={busy}
+              link={link?.id === item.id ? link.url : undefined}
+              copy={copy}
+            />
           ) : (
             <p role="status">
               {section === 'Requests'

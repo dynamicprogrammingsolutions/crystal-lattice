@@ -83,6 +83,20 @@ allowances, quotas, billing, and push delivery are outside this task.
   Existing authentication-provider protections and pairing-attempt protection
   remain intact.
 
+### Managed account and invitation refinement
+
+- [x] **12.6a** — Both managed password flows accept a unique email or username
+  on one page. Preserve MFA, recovery, social links and ownership. `akadmin`
+  needs no mailbox. An ordinary account missing email must supply and verify
+  it after authentication. Existing email requires no extra prompt.
+- [x] **12.6b** — Administrators create a single-use invitation by email or
+  assigned username. Show its private copyable link immediately. Creation
+  sends no mail. Only an email invitation offers a separate **Send email**
+  action, including after copying. Preserve the link and expiry across retries.
+- [x] **12.6b** — All new registrations require a verified email. Preserve
+  the invited username when supplied. Email invitations and open registration
+  require no username selection. Preserve approval and membership boundaries.
+
 ### Invitation, compatibility, and deployment
 
 - [x] **P1** — The operator can invite a trusted user, grant bridge access
@@ -174,6 +188,11 @@ ownership proof. Privileged accounts use one password screen or a recent
 password sign-in for that account in the same browser. Preserve MFA. Refuse ambiguous, disabled or conflicting identities. Notify
 an existing account when a new provider is added. Enrollment and approval
 remain independent of provider success. Apply this same contract to native iOS.
+
+The December 20 refinement supersedes email-only identification for managed
+password login and automatic mail on invitation creation. Continue the
+completed portal work here. Preserve the original acceptance and completion
+notes in `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`.
 
 ## Approved scope and ownership
 
@@ -1074,6 +1093,17 @@ under [Stage C](#stage-c--deployment-acceptance).
        is a later delivery in
        `tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`.
        Physical Android acceptance is tracked in task 178.
+       **12.6a — Common login.** Extend the managed identification stage and
+       check both identifiers together, rejecting ambiguous identities. After
+       password and MFA, collect a missing ordinary mailbox and prove control
+       before saving it. Retain the separate superuser recovery path.
+
+       **12.6b — Invitation delivery.** Let the restricted portal choose one
+       target, issue a private link and open the detail page. Keep delivery
+       separate. Authentik owns the fixed target, expiry, uniqueness, one-use
+       redemption, mailbox proof and activation. Keep invite URLs out of lists,
+       logs and navigation. Exercise browser, captured mail, provider and SDK
+       flows using disposable services before coordinated deployment.
     8. **12.7 — Release evidence and invitations.** Resume the deferred
        automated account-disablement check, demonstrate isolated backup restore,
        and review isolation, redaction, support/recovery and actual per-method
@@ -1725,14 +1755,17 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **Step 12.5 · social providers** — Both providers are live. See [activation evidence](#step-125-live-activation-december-19-2026).
 - [x] **12.6 · local** — Simplify first linking and verify password reuse, mailbox proof and private relay consent.
 - [x] **12.6 · single login page** — Both public flows render the email and password together, retain social options, reject incorrect or ambiguous credentials and preserve operator recovery in the local browser test.
-- [ ] **Owner approval · 12.6** — Deploy the revised identity profile before retesting the new linking experience.
+- [x] **Owner approval · 12.6** — Backed up and deployed `d7e219dc3` on December 20. See [hosted verification](#step-126-hosted-verification).
+- [x] **12.6a · implementation and automated verification** — Shared identification, missing mailbox, conflicts and recovery.
+- [x] **12.6b · implementation and automated verification** — Both invitation types, explicit email, verified enrollment and operator guidance.
+- [ ] **12.6a–b · deployment approval and hosted verification** — Apply the matching issuer and portal versions after approval.
 - [ ] **Human test · step 12.6, social login on iOS:** On the signed build, verify both choices in the hosted chooser, complete both logins via `ASWebAuthenticationSession` and check server ownership and access.
 - [x] **Automated test · step 12.7, account disablement:** Portal removal
   and whole-account deactivation denied new access and renewal. Both existing
   bearer tokens were rejected after expiry in the [local run](#revocation-and-expiry-closeout).
 - [ ] **Owner approval · step 12.7, invited release:** Review isolation, automated
-  revocation, recovery and support evidence. Cohort and invitation-flow work
-  remain in task 177 with the hosted portal.
+  revocation, recovery and support evidence. Task 177 records the original
+  hosted portal acceptance. Verify the new invitation flow separately here.
 
 #### Cross-stage closeout
 
@@ -4463,3 +4496,69 @@ All 62 deployment tests passed with `RUN_PORTAL_COMPOSE_TESTS=1`.
 Next gate remains approval to back up and apply the identity revision, then
 physical iOS verification. The invitation acceptance does not establish which
 terminal command or configuration the owner used.
+
+### Step 12.6 hosted verification
+
+December 20, 2026 at 20:23 UTC. The owner authorized the upgrade and the
+previously reviewed identity deployment. Verified the protected backup,
+then applied `d7e219dc3` to the two issuer containers. The portal, bridge
+and database retained their post-upgrade container IDs and start times.
+The live policy, callback code and sign-in blueprint matched the commit
+in both issuer containers. The provider settings and account counts were
+unchanged. The active Compose project reopened with both release overlays.
+
+Private and public health checks passed. The portal and both public login
+flows rendered the combined email/password form and both provider choices
+in a fresh browser without submitting credentials. Registrations recovered.
+The only observed issuer HTTP 5xx responses during deployment were startup
+health probes. No worker timeouts occurred in the initial observation window.
+Sustained behavior still needs observation. A previous Apple callback reached
+password authentication, but a worker timeout interrupted the flow before
+the link was saved. Retest Apple first linking and existing Google sign-in
+on the signed iOS build, then verify access to the expected servers.
+
+### Steps 12.6a–b · December 20, 2026
+
+The owner approved both refinements with a common **Create invitation**
+action. Email delivery is always optional for the administrator. Recipient
+verification remains mandatory. Work proceeds locally before hosted activation.
+
+#### Local verification · December 21, 2026
+
+The new form and operator UI are implemented locally. The issuer and portal
+both require `delivery: link` for creation. A mixed-version pairing must
+reject creation rather than implicitly emailing a recipient. Directory and
+history contain no invitation URL. The creation response opens the single
+invitation detail with a selectable link. A later **Send email** rechecks the
+recipient and validity. Username links must be shared privately, since the
+recipient supplies their own address.
+
+- **12.6a** — Both public forms accepted username and email. In the disposable
+  issuer, an empty bootstrap environment value still left a placeholder.
+  The corrected fixture clears it through the admin API and asserts it stays
+  empty before and after `akadmin` login. Recovery, duplicate addresses,
+  a cross-account username/email collision, missing mailbox, incorrect code
+  and successful verification were exercised. The ten-minute code runs after
+  password and configured MFA and cannot replace an existing address.
+- **12.6b** — Created links without automatic delivery, copied and sent the
+  same email link, checked retry, expiry, revocation and concurrent use.
+  A username recipient verified a mailbox and signed in with either identifier.
+  Google enrollment with an assigned username preserved that name. Issuer
+  checks refused duplicate usernames and mail requests for username links.
+  Existing email invitation and request workflows passed with the real portal,
+  Authentik, PostgreSQL, captured SMTP, Python server and SDK.
+- Both `bridge-elixir/deploy/tests/portal_login.py` runs exited 0 and removed
+  their disposable Compose projects (`alias-3` with `PORTAL_SOCIAL_TESTS=1`
+  and `alias-password` with it disabled). Upstream Apple and Google responses
+  were simulated. The runs checked renewal denial without repeating the
+  separate real-expiry wait. Layout checks used synthetic directory data in
+  Chromium and WebKit at 320, 390, 810 and 1270 pixels. Inspected form and
+  details screenshots. Passed 9 frontend, 7 backend, 74 deployment and 20 site
+  tests, the production UI build and the strict documentation build.
+
+The hosted environment still uses `d7e219dc3`. After approval, include the
+new `portal/blueprints/mailbox.expr` with the other issuer changes in the
+release. Build the matching portal image, back up the existing identity data,
+apply the profile and update the portal together. Verify the public form and
+both invitation options. No live mail or real provider acceptance was performed
+for this refinement. Signed iOS acceptance remains open.

@@ -1,5 +1,6 @@
 # Authentik prompt validation policy. Only a signed, single-use portal POST
 # can reach a write. Neither GET nor the policy planner runs an operation.
+from data.crystal_policy import valid_alias
 import hashlib
 import hmac
 import json
@@ -102,23 +103,38 @@ def dispatch(operator, access, pending):
         users = User.objects.filter(type="external", path="users/bridge").order_by("email", "pk")
         return {
             "invitations": [
-                dict(id=i.name, email=i.fixed_data["email"], expires=i.expires.isoformat())
+                dict(id=i.name, expires=i.expires.isoformat(), **i.fixed_data)
                 for i in invites.order_by("expires")
-                if set(i.fixed_data) == {"email"}
+                if set(i.fixed_data) in ({"email"}, {"username"})
             ],
             "users": [describe(u, access, pending) for u in users if customer(u)],
         }
-    if action == "invite" and set(args) == {"email", "days"}:
-        address = args["email"].strip()
-        try:
-            validate_email(address)
-        except ValidationError:
-            return {"error": "invalid_email"}
-        if args["days"] not in (1, 7, 14, 30) or len(address) > 254:
+    # Older issuers send mail for {email, days}. Require explicit link-only
+    # creation so mixed portal/issuer versions reject the operation safely.
+    if action == "invite" and args.get("delivery") == "link" and set(args) in (
+        {"email", "days", "delivery"}, {"username", "days", "delivery"}
+    ):
+        field = "username" if "username" in args else "email"
+        value = args[field]
+        if not isinstance(value, str) or args["days"] not in (1, 7, 14, 30):
             return {"error": "invalid_input"}
-        if invites.filter(fixed_data__email__iexact=address).exists():
+        if invites.filter(**{f"fixed_data__{field}__iexact": value}).exists():
             return {"status": "outstanding"}
-        matches = list(User.objects.select_for_update().filter(email__iexact=address)[:2])
+        users = User.objects.select_for_update()
+        if field == "username":
+            if not valid_alias(value):
+                return {"error": "invalid_username"}
+            if users.filter(username__iexact=value).exists():
+                return {"error": "existing_account"}
+            matches = list(users.filter(attributes__crystal_invited_username__iexact=value)[:2])
+        else:
+            try:
+                validate_email(value)
+            except ValidationError:
+                return {"error": "invalid_email"}
+            if len(value) > 254 or users.filter(username__iexact=value).exists():
+                return {"error": "invalid_email"}
+            matches = list(users.filter(email__iexact=value)[:2])
         if matches:
             reserved = matches[0]
             if (
@@ -130,23 +146,25 @@ def dispatch(operator, access, pending):
                 or reserved.roles.exists()
                 or not reserved.attributes.get("crystal_reservation")
                 or reserved.username
-                != "pending-" + hashlib.sha256(address.casefold().encode()).hexdigest()
+                != "pending-" + hashlib.sha256(reserved.email.casefold().encode()).hexdigest()
             ):
                 return {"error": "existing_account"}
-            # Invalidate even a verification link already open in another browser.
+            # Reissue supersedes an interrupted verification, even if the new
+            # recipient will complete the username invitation with another email.
             reserved.attributes["crystal_reservation"] = secrets.token_hex(16)
+            reserved.attributes.pop("crystal_invited_username", None)
             reserved.save(update_fields=["attributes"])
         item = Invitation.objects.create(
             flow=flow,
             created_by=operator,
             single_use=True,
-            fixed_data={"email": address},
+            fixed_data={field: value},
             name="cl-portal-" + secrets.token_hex(16),
             expires=now() + timedelta(days=args["days"]),
         )
     elif action in ("revoke", "resend", "copy") and set(args) == {"id"}:
         item = invites.select_for_update().filter(name=args["id"]).first()
-        if not item or set(item.fixed_data) != {"email"}:
+        if not item or set(item.fixed_data) not in ({"email"}, {"username"}):
             return {"error": "stale"}
     else:
         return decide(access, pending)
@@ -154,8 +172,12 @@ def dispatch(operator, access, pending):
         item.delete()
         return {"status": "revoked"}
     url = identity + "/if/flow/crystal-bridge-join/?itoken=" + str(item.pk)
+    if action == "invite":
+        return {"status": "created", "id": item.name, "url": url}
     if action == "copy":
         return {"url": url}
+    if action != "resend" or "email" not in item.fixed_data:
+        return {"error": "invalid_input"}
     return {
         "status": "saved",
         "mail": dict(
@@ -277,7 +299,7 @@ if action != "list":
         "Bridge administration",
         operator=operator.pk,
         operation=action,
-        reference=token("audit", args.get("id", args.get("email", "")))[:16],
+        reference=token("audit", args.get("id", args.get("email", args.get("username", ""))))[:16],
         outcome=result.get("error", result.get("status", "copied")),
     )
 context["prompt_data"]["result"] = json.dumps(result)

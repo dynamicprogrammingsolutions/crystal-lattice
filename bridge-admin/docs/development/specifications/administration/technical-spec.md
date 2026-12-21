@@ -126,14 +126,18 @@ write operations require the same check and independent issuer enforcement.
 ### Email and social sign-in
 
 The managed Authentik profile uses `crystal-email-identification` in both
-public flows. Its `password_stage` validates the email and password on a single
-page. The default password policy skips the later prompt for an authenticated
-user. Keep MFA and the original fallback bindings. Check the original input against the authenticated user and
-reject ambiguous email matches. Keep the separate bootstrap recovery flow
-restricted to active superusers with the normal password and MFA stages.
-The portal's registration flows generate an internal username and store a
-mailbox verification stamp bound to the identity UUID and address. Existing
-accounts without a stamp must prove control when adding a provider.
+public flows. Its `password_stage` validates email or username and password
+on one page. Require one case-insensitive match across both fields and the
+same authenticated subject. Reject generated login names, conflicting legacy
+identifiers and disabled identities. Keep MFA and superuser recovery intact.
+
+After MFA, a password account without email must verify a new address before
+login. Exempt the `akadmin` superuser. `mailbox.expr` binds a ten-minute
+code to the pending account and submitted address. Recheck account state,
+password version and address uniqueness under lock before saving. Record
+mailbox verification against the UUID and address. Existing addresses do not
+trigger a prompt. Accounts without a verification stamp must still provide
+the required proof when adding a provider.
 
 `data.user_settings` registers the pinned issuer extension for the managed
 Apple and Google callbacks. It delegates state checking, code redemption and
@@ -198,28 +202,34 @@ flows. Protect and rotate both separately from bootstrap credentials.
 
 ## Invitations and recipient verification
 
-The issuer fixes the destination to `crystal-bridge-join`, generates a random
-list reference and stores one intended address in `fixed_data`. The list
-contains the reference and expiry. Only an explicit copy action returns the
-bearer URL. Authentik constructs it using the configured public identity origin.
-Repeated creation for an outstanding address returns its existing status.
-Resend preserves expiry. Revoke deletes only that unused managed invitation.
-Existing invitations from the original profile retain their original flow.
+The signed `invite` command requires `delivery: link`, a lifetime and exactly
+one email or assigned username. The explicit delivery field prevents a new
+portal from triggering automatic mail on an old issuer. Upgrade the issuer
+and portal together. The issuer fixes the flow to `crystal-bridge-join` and
+stores one target in `fixed_data`. Reject competing outstanding invitations
+and existing identities case-insensitively. A list includes only an opaque
+reference, recipient and expiry. Creation and explicit copy return the URL.
+Only `resend` queues an invitation message, exclusively to the fixed email.
+Withdrawing an unused invitation removes it. Existing email invitations retain
+their URLs and expiry.
 
-1. A preview stops at the continue page. After explicit submission the
-   mandatory Invitation stage consumes the link. The read-only prompt binds
-   the recipient to the server-controlled invitation address.
+1. A preview stops at the continue page. Explicit submission consumes the
+   single-use link. The server fixes the address or assigned username. The
+   latter requires a recipient-supplied mailbox. Never use a submitted alias
+   to set the account username.
 2. `reserve.expr` reserves a disabled external identity with an unusable
    password under `users/bridge-unverified`. A unique temporary username and
    transaction distinguish competing attempts. The Email stage sends the
    recipient a separate verification link. Authentik uses the intended email
    address as `pending_user_identifier` for the confirmation display. The
-   pending identity and its internal username remain unchanged. Reissue
+   pending identity stores the assigned alias until activation. Reissue
    rotates the reservation generation, invalidating a previous verification
    even in an open browser.
 3. After verification `complete.expr` checks the restored flow token, target,
    reservation and address under a row lock. The verified recipient can choose
-   a password or, when enabled, an Apple or Google identity. Bind the provider
+   a password or, when enabled, an Apple or Google identity. Recheck any
+   assigned username and preserve it on activation. Otherwise generate an
+   internal identifier. Bind the provider
    callback to that reservation, confirm the address and reject existing
    connections. A social account begins with an unusable local password. The final transaction activates the user under `users/bridge`
    and grants `bridge-users` for an invitation. Existing completed accounts
@@ -254,13 +264,12 @@ operation. Existing signed access tokens respect the
 
 | Message | Trigger and destination |
 |---|---|
-| Invitation | Creation or resend for the fixed recipient, showing the bridge address and expiry |
-| Address verification | Email stage for the reserved identity |
+| Invitation | Explicit **Send email** for a fixed address, with the bridge address and expiry |
+| Address verification | Email stage for the reserved identity, or a code for a password account missing its first mailbox |
 | Review request | Verified standalone registration, to eligible members of `bridge-administrators` |
 | Approval | Committed decision or explicit notification retry, to the verified applicant |
 
-The portal supplies Crystal Lattice HTML and plain-text templates for all four
-messages. The HTML embeds the brand icon and displays the product name as
+The portal supplies Crystal Lattice HTML and plain-text mail templates. The HTML embeds the brand icon and displays the product name as
 text. Invitation and verification messages include an expiry and a copyable
 link. Verification messages never interpolate the temporary username.
 

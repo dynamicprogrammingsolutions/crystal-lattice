@@ -26,7 +26,10 @@ CA for the TLS edge, browser, Python server, bridge and Node SDK. Install the
 repository's SDK test dependencies and Python terminal application first. The
 production SDK test uses the standard loopback callback on port 1455.
 
-The browser sends, copies, resends and revokes invitations. It verifies the
+The browser creates both invitation types. Check that creation sends no mail,
+that the link is immediately visible, that copying and requesting email return
+the same link, and that the issuer rejects delivery for a username invitation.
+Verify that the assigned username survives enrollment with a verified address. It verifies the
 recipient in a separate context and exercises concurrent redemption, replay,
 interruption and replacement. For expiry, shorten one real invitation via the
 issuer API, wait past its deadline and submit the mailed URL. Verify denial
@@ -42,8 +45,9 @@ request. The local run leaves cloud
 capacity, live delivery, backup restoration and signed provider acceptance to
 the hosted checks.
 
-Both public flows must show email and password together and return the same
-error for an unknown email and a wrong password. Exercise separate operator
+Both public flows must accept an email or username with a password and return
+the same error for an unknown email and a wrong password. Sign in as `akadmin`
+without email. Check missing-mailbox verification and identifier conflicts. Exercise separate operator
 recovery and ambiguous-address rejection.
 
 The last part disables an approved user in the portal. The bridge still
@@ -128,7 +132,8 @@ portal operation being accepted.
    with a regular bridge user, an expired or revoked administrator, a bridge
    token, a forged target and a missing CSRF token. Also show that the portal's
    API identity cannot administer unrelated groups, privileged users or flows.
-2. **Invitation.** Enter one address. Inspect the captured mail and external
+2. **Invitation.** Create a link for an email address, copy it and select
+   **Send email**. Inspect the captured mail and external
    URL. Load the link as a preview, then complete enrollment with the actual
    recipient. Test changed email, wrong account, simultaneous redemption,
    interruption, retry, resend, withdrawal, expiry and replay. Require a single

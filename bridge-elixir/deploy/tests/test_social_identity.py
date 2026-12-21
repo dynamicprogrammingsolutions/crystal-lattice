@@ -157,3 +157,27 @@ def test_password_change_invalidates_recent_login():
         password_change_date=NOW - timedelta(seconds=1),
     )
     assert not policy["recent_password"](password_login(), user, NOW)
+
+
+@pytest.mark.parametrize(
+    "username", ["Alice", "alice.smith", "john_doe-2", "Ági+3", "a" * 150]
+)
+def test_assignable_username(username):
+    assert policy["valid_alias"](username)
+    assert not policy["generated_username"](username)
+
+
+@pytest.mark.parametrize(
+    "username",
+    [
+        "",
+        "user@example.org",
+        "a b",
+        "a\n",
+        "x" * 151,
+        "Pending-alias",
+        "bridge-" + "a" * 32,
+    ],
+)
+def test_invalid_or_internal_username(username):
+    assert not policy["valid_alias"](username)

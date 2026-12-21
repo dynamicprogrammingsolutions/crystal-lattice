@@ -20,32 +20,18 @@ interface on the identity hostname for setup, recovery and diagnosis.
 
 | Page | What the administrator sees | Actions |
 |---|---|---|
-| **Invitations** | Outstanding invitations and expiry dates | **Invite user** opens a form. Each invitation offers **Copy link**, **Resend** and **Revoke**. |
+| **Invitations** | Outstanding invitations and expiry dates | **Invite user** opens a form. Offer **Copy link** and **Revoke** for both types, plus **Send email** for email invitations. |
 | **Requests** | Verified applicant, identity provider when available, request time and review status | **Approve** or **Decline** for the selected account |
 | **Users** | Name, address, account state and bridge access shown separately | **Invite user** opens a form. A selected user offers **Enable bridge access** or **Disable bridge access** when eligible. |
 
-**Example invitation form**
-
-```text
-Invite someone to Crystal Lattice
-
-Email address        [ alice@example.com     ]
-Invitation expires   [ 7 days              ▾ ]
-
-[ Cancel ]   [ Send invitation ]
-```
-
-The administrator can enter just the email and send. Seven days is the
-default for an unused link. Show the actual expiry
-time and time zone. The administrator never chooses a flow, group, temporary
-password or token. Show which address was submitted and distinguish a mail
-request from confirmed delivery. Offer **Copy link** on the saved invitation as a
-deliberate action. A repeated click or mail retry should refer to the same
-valid invitation. Replacing an expired, withdrawn or interrupted invitation
-requires a fresh link. For example, after a mail request show **Invitation
-created for alice@example.com. Email requested.** If the request fails,
-keep the outstanding invitation visible with **Resend** and **Copy invitation
-link**. Never label an invitation accepted based on a mail response.
+Choose **Email** (default) or **Username**, enter the recipient and select
+an expiry. The default is seven days. **Create invitation** saves a single-use
+link and opens its details with the recipient, link and local expiry.
+Creation never sends mail. The operator can copy either link and, for an
+email invitation, independently send or resend it to its fixed address.
+Keep the same link and expiry. A failed delivery leaves the link usable.
+Distinguish a mail request from delivery and acceptance. Replacing an expired,
+withdrawn or interrupted invitation requires a fresh link.
 
 For an existing account, show its current access and offer review of that
 specific identity. An address match alone never grants access or combines
@@ -61,7 +47,7 @@ state. Names and addresses are illustrative.
 
 | Person | Status | Available action |
 |---|---|---|
-| Alice | Invitation outstanding | Resend, copy link or revoke |
+| Alice | Invitation outstanding | Copy link, revoke or email the fixed address |
 | Jordan | Awaiting review | Approve or decline |
 | Taylor | Account active, bridge enabled | Disable bridge access |
 | Casey | Account active, bridge disabled | Enable bridge access |
@@ -69,13 +55,14 @@ state. Names and addresses are illustrative.
 
 ## Invited registration
 
-1. Alice receives a Crystal Lattice email identifying the deployment, expiry
-   and **Accept invitation** link. Opening a preview or loading the first page
-   leaves the invitation usable. Alice chooses **Continue** to enroll.
-2. Authentik verifies the intended mailbox. The recipient chooses a display
-   name and a password or an enabled social sign-in method. No username is
-   requested. Confirm the association before linking a private relay. Display
-   the intended address without allowing substitution. A completed invitation
+1. Alice receives the private link directly or by email. A preview leaves
+   it usable. Alice chooses **Continue** to enroll.
+2. For an email invitation, verify the fixed mailbox. For a username invitation,
+   show the assigned username read-only and ask for an email address. Anyone
+   with the latter link may claim that username after verifying a mailbox.
+   After verification the recipient chooses a display name and a password
+   or an enabled social sign-in method. No username selection is required.
+   Confirm the association before linking a private relay. A completed invitation
    enables this user's bridge access without a second approval. An expired,
    withdrawn or used invitation cannot enroll another person. Offer a way to
    contact the administrator for a replacement if enrollment was interrupted.

@@ -32,7 +32,7 @@ showing protected data again.
 
 | View | Interaction and outcome |
 |---|---|
-| Invite | Start with the email field and configured expiry. Make sending and copying distinct actions. Display the expiration time and distinguish a saved invitation from the status of its email. |
+| Invite | Default to **Email** and allow **Username**. **Create invitation** opens the saved details with a selectable private link, expiry and **Copy link**. Only email invitations offer **Send email**. Either action remains available after the other. Keep the link selectable when clipboard access fails. |
 | Requests | Identify the verified applicant before approval or decline. Show the current review state and prevent repeat submission while a decision is in progress. |
 | Users | Distinguish account activity from bridge membership. Identify the selected person and explain the scope and timing of disabling access before confirmation. |
 

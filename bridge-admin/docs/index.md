@@ -10,35 +10,43 @@ Open the administrator address and sign in with the operator account. Check
 the bridge address in the sidebar. On a phone, open the menu at the top left.
 
 1. Open **Users** or **Invitations** and select **Invite user**.
-2. Enter the email address, keep the seven-day expiry or choose another
-   lifetime, then select **Send invitation**.
-3. In **Invitations**, select the recipient to see the exact expiry in your
-   time zone and the available actions.
+2. Choose **Email** and enter the recipient's address, or choose **Username**
+   and assign a username. A username can contain letters, numbers, dots,
+   underscores, plus and minus signs. Leave the expiry at seven days or change it.
+3. Select **Create invitation**. The details page shows a private link and
+   expiry. Creating the invitation sends no email.
+4. Use **Copy link** to share it privately. For an email invitation you can
+   also select **Send email**, before or after copying. Both actions use the
+   same link. A username invitation has no email destination.
 
-- **Copy link** reveals a private enrollment link. Share it only with the intended recipient.
-- **Resend** requests email delivery again with the same link and expiry.
-- **Revoke** withdraws an unused invitation. It does not remove existing access.
+Anyone who receives a username invitation can claim that username by
+verifying their own mailbox. Share it only with the intended recipient.
+Choose an email invitation to restrict enrollment to a particular address.
 
-An email request means Authentik accepted the handoff. Delivery may still
-fail. Check the recipient and the list before retrying. If enrollment stopped
-after the invitation was consumed, enter the same address to issue a fresh
-invitation. An existing completed account requires a separate access decision.
+Reopen an outstanding invitation under **Invitations** to copy its link,
+request another email or **Revoke** it. Sending again keeps the expiry. Authentik
+may accept a mail request even if delivery later fails. If enrollment
+was interrupted after the link was used, create a replacement. For an
+existing account, review its access under **Users**.
 
 ## Accept an invitation
 
-Open the invitation, continue and check the read-only email address. Use the
-second message to confirm your mailbox. With Apple and Google enabled, choose
-**Continue with Apple**, **Continue with Google** or **Email and password**.
-Enter your display name. For a provider, confirm the account shown on screen.
-For local sign-in, choose a password. Follow the welcome page. Sign in to the server and Control with the same
-account and bridge address. If you see no servers, check that your server is
-running and signed in.
+Open the link and select **Continue**. An email invitation shows the fixed
+address. A username invitation shows the assigned username and asks you to
+enter an email address. In both cases, follow the verification email before
+choosing a password or an enabled social sign-in method. Enter your display
+name and follow the welcome page. Sign in to your server and Control with
+the same account and bridge address. No username selection is required.
 
 ## Sign in with an existing account
 
-On the sign-in page enter your email and password together, or choose
-**Continue with Google** or **Continue with Apple** when available. To link
-a new provider, use the same address as your Crystal Lattice account.
+Use your email or assigned username with your password on the same page.
+If your account has no email, add one and enter the code sent to that
+address. You only need to do this once. The initial Authentik administrator
+can sign in as `akadmin` without a mailbox.
+
+When enabled, **Continue with Google** and **Continue with Apple** also
+appear here. To link a provider, use the same address as your account.
 
 - A verified personal Gmail address or a verified address shared by Apple
   connects automatically to an eligible account with a verified mailbox.

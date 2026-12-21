@@ -406,6 +406,30 @@ body:has(.admin dialog[open]) {
   margin-top: 8px;
   border-color: #cad7e6;
 }
+.detail .invite-method {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+.invite-method legend {
+  font-weight: 550;
+  margin-bottom: 8px;
+}
+.detail .invite-method label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin: 0;
+}
+.invite-method input {
+  accent-color: var(--color-teal);
+  width: 16px;
+  height: 16px;
+}
+.detail .private-link {
+  margin-top: 20px;
+}
 .detail form small {
   margin-top: 8px;
 }

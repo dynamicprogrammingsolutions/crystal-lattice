@@ -54,7 +54,7 @@ entries:
     id: email-id
     identifiers: {name: crystal-email-identification}
     attrs:
-      user_fields: [email]
+      user_fields: [email, username]
       case_insensitive_matching: true
       show_matched_user: false
       # Both flows already skip the later password binding once this stage
@@ -98,15 +98,17 @@ entries:
     attrs:
       expression: |
         from authentik.core.models import User
+        from data.crystal_policy import generated_username
+        from django.db.models import Q
         plan = context["flow_plan"].context
         user = plan.get("pending_user")
-        address = plan.get("pending_user_identifier")
-        # Authentik can synthesize a user for unknown identifiers. Check the
-        # resolved subject against the original input after the password stage.
-        if not address or not user or not user.pk or not user.is_active:
+        value = plan.get("pending_user_identifier")
+        # Authentik selects the first match. Require exactly one identity across
+        # both fields, even when an older username looks like an email address.
+        if not value or not user or not user.pk or not user.is_active or generated_username(value):
             return True
-        matches = User.objects.filter(email__iexact=address)
-        return matches.count() != 1 or not matches.filter(pk=user.pk).exists()
+        matches = User.objects.filter(Q(email__iexact=value) | Q(username__iexact=value))
+        return list(matches.values_list("pk", flat=True)[:2]) != [user.pk]
   - model: authentik_flows.flowstagebinding
     id: check-default
     identifiers:
@@ -126,6 +128,101 @@ entries:
     attrs: {failure_result: true}
   - model: authentik_policies.policybinding
     identifiers: {target: !KeyOf check-fresh, policy: !KeyOf ambiguous, order: 0}
+    attrs: {failure_result: true}
+
+  - model: authentik_stages_deny.denystage
+    id: missing-deny
+    identifiers: {name: crystal-unverified-mailbox}
+    attrs: {deny_message: Verify your email before signing in.}
+  # Collect a mailbox only after successful local authentication and MFA.
+  - model: authentik_policies_expression.expressionpolicy
+    id: missing-mailbox
+    identifiers: {name: Crystal Lattice missing email}
+    attrs:
+      expression: |
+        user = context["flow_plan"].context.get("pending_user")
+        return bool(user and not user.email and not (user.username == "akadmin" and user.is_superuser))
+  - model: authentik_policies_expression.expressionpolicy
+    id: mailbox-proof
+    identifiers: {name: Crystal Lattice verify missing email}
+    attrs:
+      execution_logging: false
+      expression: !File /blueprints/bridge-admin/mailbox.expr
+  - model: authentik_stages_prompt.prompt
+    id: mailbox-address
+    identifiers: {name: crystal-login-email}
+    attrs: {field_key: account_email, type: email, label: Add an email address to your account, required: true}
+  - model: authentik_stages_prompt.prompt
+    id: mailbox-code
+    identifiers: {name: crystal-login-email-code}
+    attrs: {field_key: mailbox_code, type: text, label: Enter the code sent to your email address, required: true}
+  - model: authentik_stages_prompt.promptstage
+    id: collect-email
+    identifiers: {name: crystal-login-collect-email}
+    attrs: {fields: [!KeyOf mailbox-address], validation_policies: [!KeyOf mailbox-proof]}
+  - model: authentik_stages_prompt.promptstage
+    id: verify-email
+    identifiers: {name: crystal-login-verify-email}
+    attrs: {fields: [!KeyOf mailbox-code], validation_policies: [!KeyOf mailbox-proof]}
+  - model: authentik_flows.flowstagebinding
+    id: collect-email-default
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf collect-email
+      order: 40
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf collect-email-default, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: verify-email-default
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf verify-email
+      order: 41
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf verify-email-default, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: invalid-email-default
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf missing-deny
+      order: 42
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf invalid-email-default, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: collect-email-fresh
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf collect-email
+      order: 40
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf collect-email-fresh, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: verify-email-fresh
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf verify-email
+      order: 41
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf verify-email-fresh, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: invalid-email-fresh
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf missing-deny
+      order: 42
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf invalid-email-fresh, policy: !KeyOf missing-mailbox, order: 0}
     attrs: {failure_result: true}
 
   # The bootstrap administrator can lack a mailbox. Restrict its independent

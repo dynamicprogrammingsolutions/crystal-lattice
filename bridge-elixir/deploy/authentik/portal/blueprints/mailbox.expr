@@ -1,0 +1,55 @@
+# An existing password account can add its first mailbox, never replace one.
+import hmac
+import os
+import secrets
+from time import time
+from authentik.core.models import Group, User
+from data.crystal_policy import mailbox_stamp
+from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Q
+
+plan = http_request.session.get("authentik/flows/plan")
+if not plan or http_request.method != "POST":
+    return False
+state = plan.context
+user = state.get("pending_user")
+if not user or not user.pk or not user.is_active or user.email or state.get("auth_method") != "password":
+    return False
+fields = context["prompt_data"]
+key = os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode()
+if "account_email" in fields:
+    address = fields["account_email"].strip()
+    if len(address) > 254 or User.objects.filter(Q(email__iexact=address) | Q(username__iexact=address)).exists():
+        ak_message("Use a different email address or contact your administrator.")
+        return False
+    code = secrets.token_hex(5).upper()
+    if not ak_send_email(address=address, subject="Verify your Crystal Lattice email",
+                         template="crystal-lattice/message.html", context={"kind":"verify-address", "code":code}):
+        ak_message("Could not send the verification code. Try again.")
+        return False
+    state["crystal_mailbox"] = dict(user=user.pk, address=address, expires=time()+600,
+        proof=hmac.digest(key, code.encode(), "sha256"), attempt=secrets.token_hex(20))
+    return True
+challenge = state.get("crystal_mailbox")
+code = fields.pop("mailbox_code", "").strip().upper()
+if not challenge or challenge["user"] != user.pk or challenge["expires"] <= time() or not hmac.compare_digest(
+    challenge["proof"], hmac.digest(key, code.encode(), "sha256")
+):
+    ak_message("Invalid or expired code. Start sign-in again if the code expired.")
+    return False
+address = challenge["address"]
+with transaction.atomic():
+    Group.objects.select_for_update().get(name="bridge-administrators")
+    current = User.objects.select_for_update().get(pk=user.pk)
+    if (not current.is_active or current.email or current.password_change_date != user.password_change_date
+        or User.objects.filter(Q(email__iexact=address) | Q(username__iexact=address)).exists()
+        or not cache.add("crystal-mailbox:" + challenge["attempt"], True, timeout=660)):
+        return False
+    current.email = address
+    current.attributes["crystal_verified_email"] = mailbox_stamp(key, current.uuid, address)
+    current.save(update_fields=["email", "attributes"])
+    user.email = current.email
+    user.attributes = current.attributes
+state.pop("crystal_mailbox", None)
+return True

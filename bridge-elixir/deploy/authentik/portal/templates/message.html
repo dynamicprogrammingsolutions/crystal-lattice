@@ -14,7 +14,12 @@
             <td style="padding-left:12px;color:#192b42;font-size:21px;font-weight:bold">Crystal Lattice</td>
           </tr>
         </table>
-        {% if kind == "verify-link" %}
+        {% if kind == "verify-address" %}
+          <h1 style="font-size:24px">Verify your email address</h1>
+          <p>Enter this code to add this email to your Crystal Lattice account. It expires in 10 minutes. Never share it.</p>
+          <p style="font-size:24px;letter-spacing:2px"><strong>{{ code }}</strong></p>
+          <p>If you didn’t start this request, ignore this message.</p>
+        {% elif kind == "verify-link" %}
           <h1 style="font-size:24px">Confirm your sign-in</h1>
           <p>Enter this code to connect {{ provider }} to your Crystal Lattice account. It expires in 10 minutes. Never share it.</p>
           <p style="font-size:24px;letter-spacing:2px"><strong>{{ code }}</strong></p>

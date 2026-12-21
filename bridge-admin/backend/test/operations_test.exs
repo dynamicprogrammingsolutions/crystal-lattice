@@ -6,8 +6,10 @@ defmodule BridgeAdmin.OperationsTest do
   @user "01234567-1234-1234-1234-000000000000"
   @ref String.duplicate("a", 32)
   test "only supported command shapes can be signed" do
-    valid = %{"email" => "alice@example.org", "days" => 7}
+    valid = %{"email" => "alice@example.org", "days" => 7, "delivery" => "link"}
     assert :ok = Operations.validate("invite", valid)
+    assert :invalid = Operations.validate("invite", Map.delete(valid, "delivery"))
+    assert :invalid = Operations.validate("invite", %{valid | "delivery" => "email"})
     assert :invalid = Operations.validate("invite", Map.put(valid, "flow", "unrelated"))
     assert :invalid = Operations.validate("invite", %{valid | "days" => 0})
 
@@ -16,6 +18,24 @@ defmodule BridgeAdmin.OperationsTest do
                valid
                | "email" => "alice@example.org\nother@example.org"
              })
+
+    assert :ok =
+             Operations.validate("invite", %{
+               "username" => "Alice.1",
+               "days" => 7,
+               "delivery" => "link"
+             })
+
+    assert :invalid = Operations.validate("invite", Map.put(valid, "username", "alice"))
+
+    for username <- ["", "user@example.org", "two names", String.duplicate("a", 151)] do
+      assert :invalid =
+               Operations.validate("invite", %{
+                 "username" => username,
+                 "days" => 7,
+                 "delivery" => "link"
+               })
+    end
 
     assert :invalid = Operations.validate("add_user", %{"id" => @user})
     assert :ok = Operations.validate("copy", %{"id" => "cl-portal-" <> @ref})

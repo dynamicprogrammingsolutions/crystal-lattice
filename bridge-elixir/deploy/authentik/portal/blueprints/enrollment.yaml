@@ -18,7 +18,7 @@ entries:
       type: static
       required: false
       label: Invitation
-      placeholder: Continue to accept your invitation. You will need access to the invited email address.
+      placeholder: Continue to accept your invitation. You will need to verify an email address.
   - model: authentik_stages_prompt.promptstage
     id: continue
     identifiers: {name: crystal-admin-invitation-confirm}
@@ -49,6 +49,25 @@ entries:
       validation_policies: [!KeyOf binding]
       fields:
         - !KeyOf recipient
+  - model: authentik_stages_prompt.prompt
+    id: assigned-username
+    identifiers: {name: crystal-admin-assigned-username}
+    attrs: {field_key: username, type: text_read_only, label: Assigned username, required: false, order: 0}
+  - model: authentik_stages_prompt.promptstage
+    id: username-details
+    identifiers: {name: crystal-admin-invited-username}
+    attrs:
+      validation_policies: [!KeyOf binding]
+      fields:
+        - !KeyOf assigned-username
+        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-email]]
+  - model: authentik_policies_expression.expressionpolicy
+    id: username-invite
+    identifiers: {name: Crystal Lattice username invitation}
+    attrs:
+      expression: |
+        invite = context["flow_plan"].context.get("invitation")
+        return bool(invite and set(invite.fixed_data) == {"username"})
   - model: authentik_policies_expression.expressionpolicy
     id: complete
     identifiers: {name: Crystal Lattice finish verified enrollment}
@@ -84,7 +103,19 @@ entries:
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf join, stage: !KeyOf invite, order: 10}
   - model: authentik_flows.flowstagebinding
+    id: email-details-binding
     identifiers: {target: !KeyOf join, stage: !KeyOf details, order: 20}
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_flows.flowstagebinding
+    id: username-details-binding
+    identifiers: {target: !KeyOf join, stage: !KeyOf username-details, order: 21}
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf email-details-binding, policy: !KeyOf username-invite, order: 0}
+    attrs: {negate: true, failure_result: false}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf username-details-binding, policy: !KeyOf username-invite, order: 0}
+    attrs: {failure_result: false}
   - model: authentik_flows.flowstagebinding
     state: absent
     identifiers: {target: !KeyOf join, order: 30}

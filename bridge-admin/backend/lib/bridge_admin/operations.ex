@@ -7,10 +7,15 @@ defmodule BridgeAdmin.Operations do
   @spec validate(String.t(), map()) :: :ok | :invalid
   def validate("list", args) when args == %{}, do: :ok
 
-  def validate("invite", %{"email" => address, "days" => days} = args)
-      when map_size(args) == 2 and is_binary(address) and byte_size(address) <= 254 and
+  def validate("invite", %{"email" => address, "days" => days, "delivery" => "link"} = args)
+      when map_size(args) == 3 and is_binary(address) and byte_size(address) <= 254 and
              days in [1, 7, 14, 30] do
     if Regex.match?(~r/\A[^\s@]+@[^\s@]+\z/u, address), do: :ok, else: :invalid
+  end
+
+  def validate("invite", %{"username" => username, "days" => days, "delivery" => "link"} = args)
+      when map_size(args) == 3 and is_binary(username) and days in [1, 7, 14, 30] do
+    if Regex.match?(~r/\A[\p{L}\p{N}_.+-]{1,150}\z/u, username), do: :ok, else: :invalid
   end
 
   def validate(action, %{"id" => id} = args)

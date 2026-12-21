@@ -1,6 +1,11 @@
 {% autoescape off %}Crystal Lattice
 
-{% if kind == "verify-link" %}Enter this code to connect {{ provider }} to your Crystal Lattice account. It expires in 10 minutes. Never share this code.
+{% if kind == "verify-address" %}Enter this code to add this email to your Crystal Lattice account. It expires in 10 minutes. Never share it.
+
+{{ code }}
+
+If you didn’t start this request, ignore this message.
+{% elif kind == "verify-link" %}Enter this code to connect {{ provider }} to your Crystal Lattice account. It expires in 10 minutes. Never share this code.
 
 {{ code }}
 

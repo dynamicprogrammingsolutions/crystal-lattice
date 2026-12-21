@@ -16,8 +16,12 @@ registration alone does not display a button. Keep each provider's callback
 on the public Authentik hostname. Preserve the original client authorization
 request through source login and enrollment.
 
-The portal profile presents email and password on one page, alongside enabled
-social sources. The separate superuser recovery flow keeps its password and
+The portal profile accepts email or username and password on one page,
+alongside enabled social sources. Resolve a single unambiguous account across
+both identifiers. Keep `akadmin` usable without email. Existing ordinary
+accounts missing an email must verify one before password login completes.
+All new registrations verify a mailbox. Only username invitations supply a
+user-facing username. Provider binding and stable account ownership are unchanged. The separate superuser recovery flow keeps its password and
 MFA stages.
 
 The managed application requires an active user with `bridge-users` membership.

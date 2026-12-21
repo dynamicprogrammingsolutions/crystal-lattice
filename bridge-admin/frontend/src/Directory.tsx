@@ -11,7 +11,9 @@ import {
   Search,
 } from 'lucide-react';
 import { Avatar, type Section } from './AdminShell';
-export type Invitation = { id: string; email: string; expires: string };
+export type Invitation = { id: string; expires: string } & (
+  { email: string; username?: never } | { username: string; email?: never }
+);
 export type Person = {
   id: string;
   email: string;
@@ -62,8 +64,11 @@ function time(value: string | null, short = false) {
       })
     : 'Unknown';
 }
+function recipient(item: Entry) {
+  return 'expires' in item ? (item.email ?? item.username) : item.email;
+}
 function title(item: Entry) {
-  return 'name' in item && item.name ? item.name : item.email;
+  return 'name' in item && item.name ? item.name : recipient(item);
 }
 function Identity({ item }: { item: Entry }) {
   const name = title(item);
@@ -72,7 +77,11 @@ function Identity({ item }: { item: Entry }) {
       <Avatar name={name} />
       <span>
         <strong>{name}</strong>
-        {name !== item.email && <small>{item.email}</small>}
+        {'username' in item && item.username ? (
+          <small>Username invitation</small>
+        ) : (
+          name !== item.email && <small>{item.email}</small>
+        )}
       </span>
     </span>
   );
@@ -95,7 +104,7 @@ export function DirectoryList({
   const [heading, description, label, column, empty] = describe[section];
   const query = filter.query.toLowerCase().trim();
   const rows = entries.filter((item) =>
-    `${title(item)} ${item.email}`.toLowerCase().includes(query),
+    `${title(item)} ${recipient(item)}`.toLowerCase().includes(query),
   );
   if (section !== 'Users')
     rows.sort(
@@ -135,7 +144,7 @@ export function DirectoryList({
               type="search"
               placeholder={
                 section === 'Invitations'
-                  ? 'Search email'
+                  ? 'Search email or username'
                   : 'Search name or email'
               }
               value={filter.query}
@@ -166,7 +175,7 @@ export function DirectoryList({
           <Button
             className="record"
             key={item.id}
-            aria-label={item.email}
+            aria-label={recipient(item)}
             disabled={busy}
             onClick={() => open(item.id)}
           >
@@ -205,6 +214,8 @@ export function InviteForm({
   back: () => void;
   act: Act;
 }) {
+  const [method, setMethod] = useState<'email' | 'username'>('email');
+  const email = method === 'email';
   return (
     <>
       <h1>Invite user</h1>
@@ -213,24 +224,52 @@ export function InviteForm({
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
-          const email = String(data.get('email')).trim();
-          act('invite', { email, days: Number(data.get('days')) }, email);
+          const target = String(data.get(method)).trim();
+          act(
+            'invite',
+            {
+              [method]: target,
+              days: Number(data.get('days')),
+              delivery: 'link',
+            },
+            target,
+          );
         }}
       >
+        <fieldset className="invite-method" disabled={busy}>
+          <legend>Invite by</legend>
+          {(['email', 'username'] as const).map((kind) => (
+            <label key={kind}>
+              <input
+                type="radio"
+                name="method"
+                value={kind}
+                checked={method === kind}
+                onChange={() => setMethod(kind)}
+              />
+              {kind === 'email' ? 'Email' : 'Username'}
+            </label>
+          ))}
+        </fieldset>
         <label>
-          Email address
+          {email ? 'Email address' : 'Assigned username'}
           <input
-            name="email"
+            key={method}
+            name={method}
             className="field"
-            type="email"
-            maxLength={254}
+            type={email ? 'email' : 'text'}
+            maxLength={email ? 254 : 150}
             required
             autoComplete="off"
-            placeholder="friend@example.org"
+            placeholder={email ? 'friend@example.org' : 'alice'}
             disabled={busy}
           />
         </label>
-        <small>The recipient will get a link to join this bridge.</small>
+        <small>
+          {email
+            ? 'Create a link first. You can copy it or send it by email afterwards.'
+            : 'Share the link privately. The recipient must enter and verify an email address.'}
+        </small>
         <label>
           Expires in
           <select
@@ -256,8 +295,8 @@ export function InviteForm({
             Cancel
           </Button>
           <Button type="submit" className="action" disabled={busy}>
-            <Mail size={17} />
-            Send invitation
+            <Plus size={17} />
+            Create invitation
           </Button>
         </div>
       </form>
@@ -371,7 +410,11 @@ export function EntryDetails({
   item,
   busy,
   act,
+  link,
+  copy,
 }: {
+  link?: string;
+  copy: (invitation: Invitation) => void;
   item: Entry;
   busy: boolean;
   act: Act;
@@ -385,7 +428,7 @@ export function EntryDetails({
             ? 'Review request'
             : 'User details'}
       </h1>
-      <article className="surface" aria-label={item.email}>
+      <article className="surface" aria-label={recipient(item)}>
         <Identity item={item} />
         {'expires' in item ? (
           <>
@@ -395,30 +438,48 @@ export function EntryDetails({
               <dt>Expires</dt>
               <dd>{time(item.expires)}</dd>
             </dl>
-            <p>Resending keeps the same invitation link and expiry.</p>
+            {link && (
+              <label className="private-link">
+                Invitation link
+                <input
+                  className="field"
+                  readOnly
+                  value={link}
+                  onFocus={(event) => event.target.select()}
+                />
+              </label>
+            )}
+            <p>
+              {item.email
+                ? 'Copy the link or email it to this address. Sending it again keeps the same link and expiry.'
+                : 'Share this link privately. Whoever receives it can claim this username after verifying their email.'}
+            </p>
             <div className="actions">
               <Button
                 className="subtle"
                 disabled={busy}
-                onClick={() => act('revoke', { id: item.id }, item.email)}
+                onClick={() => act('revoke', { id: item.id }, recipient(item))}
               >
                 Revoke
               </Button>
               <Button
-                className="subtle"
+                className={item.email ? 'subtle' : 'action'}
                 disabled={busy}
-                onClick={() => act('copy', { id: item.id }, item.email)}
+                onClick={() => copy(item)}
               >
-                <Copy size={15} />
-                Copy link
+                <Copy size={15} /> Copy link
               </Button>
-              <Button
-                className="action"
-                disabled={busy}
-                onClick={() => act('resend', { id: item.id }, item.email)}
-              >
-                Resend
-              </Button>
+              {item.email && (
+                <Button
+                  className="action"
+                  disabled={busy}
+                  onClick={() =>
+                    act('resend', { id: item.id }, recipient(item))
+                  }
+                >
+                  <Mail size={16} /> Send email
+                </Button>
+              )}
             </div>
           </>
         ) : (

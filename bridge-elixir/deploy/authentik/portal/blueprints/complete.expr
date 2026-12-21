@@ -6,7 +6,7 @@ import secrets
 from time import time
 from authentik.sources.oauth.models import OAuthSource, UserOAuthSourceConnection
 from authentik.core.models import UserSourceConnection
-from data.crystal_policy import mailbox_stamp
+from data.crystal_policy import mailbox_stamp, valid_alias
 from django.db import transaction
 from django.utils.timezone import now
 from authentik.core.models import Group, User
@@ -27,9 +27,16 @@ if (
 ):
     return False
 invited = slug == "crystal-bridge-join"
+alias = None
 if invited:
     invitation = plan.context.get("invitation")
-    if not invitation or invitation.expires <= now() or invitation.fixed_data.get("email") != pending.email:
+    if not invitation or invitation.expires <= now() or invitation.name != plan.context.get("crystal_reservation"):
+        return False
+    if set(invitation.fixed_data) == {"username"}:
+        alias = invitation.fixed_data["username"]
+        if not valid_alias(alias):
+            return False
+    elif invitation.fixed_data != {"email": pending.email}:
         return False
 elif (
     slug != "crystal-bridge-request"
@@ -51,6 +58,10 @@ with transaction.atomic():
         or user.type != "external"
         or user.path != "users/bridge-unverified"
         or user.email != pending.email
+        or not user.email
+        or user.attributes.get("crystal_invited_username") != alias
+        or (alias and User.objects.filter(username__iexact=alias).exists())
+        or User.objects.filter(username__iexact=user.email).exists()
         or user.groups.exists()
         or user.roles.exists()
         or user.username
@@ -82,7 +93,8 @@ with transaction.atomic():
             return False
         user.set_password(fields["password"], request=http_request)
     user.attributes.pop("crystal_reservation", None)
-    user.username = "bridge-" + secrets.token_hex(16)
+    user.attributes.pop("crystal_invited_username", None)
+    user.username = alias or "bridge-" + secrets.token_hex(16)
     user.attributes["crystal_verified_email"] = mailbox_stamp(
         os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode(), user.uuid, user.email
     )

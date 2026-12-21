@@ -122,6 +122,13 @@ def account(issuer, username, password):
 
 def email_login_checks(browser, issuer, password, recovery_password):
     origin = issuer.base.removesuffix("/api/v3/")
+    # The bootstrap blueprint can supply a placeholder mailbox even for an
+    # empty environment value. Exercise the real no-address account state.
+    admin = issuer.one("core/users/", "username", "akadmin")
+    issuer.session.patch(
+        issuer.base + f"core/users/{admin['pk']}/", json={"email": ""}, timeout=10
+    ).raise_for_status()
+    assert not issuer.one("core/users/", "username", "akadmin")["email"]
     for slug in ("default-authentication-flow", "crystal-bridge-authentication"):
         page = browser.new_page(locale="en-US")
         page.goto(f"{origin}/if/flow/{slug}/?next=/if/user/")
@@ -136,11 +143,11 @@ def email_login_checks(browser, issuer, password, recovery_password):
                 "async () => (await fetch('/api/v3/core/users/me/')).status"
             ) in (401, 403)
             page.reload()
-        assert field.get_attribute("type") == "email", (
-            slug,
-            field.get_attribute("type"),
-        )
+        assert field.get_attribute("type") != "email"
+        sign_in(page, "akadmin", recovery_password)
+        page.wait_for_url(origin + "/if/user/**")
         page.context.close()
+    assert not issuer.one("core/users/", "username", "akadmin")["email"]
     page = browser.new_page(locale="en-US")
     page.goto(origin + "/if/flow/crystal-operator-recovery/?next=/if/admin/")
     sign_in(page, "akadmin", recovery_password)
@@ -160,8 +167,16 @@ def email_login_checks(browser, issuer, password, recovery_password):
             timeout=10,
         )
         response.raise_for_status()
+    # A legacy username may also equal another account's email.
+    collision = account(issuer, "legacy-collision", password)
+    issuer.session.patch(
+        issuer.base + f"core/users/{collision}/",
+        json={"username": "ordinary@example.org"},
+        timeout=10,
+    ).raise_for_status()
     for flow, login in (
         ("crystal-operator-recovery", "ordinary"),
+        ("default-authentication-flow", "ordinary@example.org"),
         ("crystal-bridge-authentication", "shared@example.org"),
         ("default-authentication-flow", "shared@example.org"),
     ):
@@ -175,8 +190,11 @@ def email_login_checks(browser, issuer, password, recovery_password):
             "async () => (await fetch('/api/v3/core/users/me/')).status"
         ) in (401, 403)
         page.context.close()
+    issuer.session.delete(
+        issuer.base + f"core/users/{collision}/", timeout=10
+    ).raise_for_status()
     print(
-        "Email-only sign-in, ambiguity denial and administrator recovery passed",
+        "Email or username sign-in, ambiguity denial and administrator recovery passed",
         flush=True,
     )
 
@@ -289,12 +307,116 @@ def open_entry(page, address):
     return entry
 
 
-def send_invitation(page, address):
+def create_invitation(page, target, *, username=False):
     page.get_by_role("button", name="Invite user", exact=True).click()
-    page.get_by_label("Email address").fill(address)
+    if username:
+        page.get_by_role("radio", name="Username").check()
+    page.get_by_label("Assigned username" if username else "Email address").fill(target)
     assert page.get_by_role("searchbox").count() == 0
-    page.get_by_role("button", name="Send invitation").click()
-    return open_entry(page, address)
+    page.get_by_role("button", name="Create invitation").click()
+    entry = page.get_by_role("article", name=target, exact=True)
+    entry.get_by_label("Invitation link").wait_for()
+    assert "itoken=" not in page.url and "itoken=" not in page.evaluate(
+        "JSON.stringify(history.state)"
+    )
+    return entry
+
+
+def send_invitation(page, address):
+    entry = create_invitation(page, address)
+    entry.get_by_role("button", name="Send email").click()
+    page.get_by_text("Invitation saved.", exact=False).wait_for()
+    return entry
+
+
+def missing_email_check(browser, issuer, inbox, password):
+    from portal_social import email_content
+
+    origin = issuer.base.removesuffix("/api/v3/")
+    user = account(issuer, "legacy", password)
+    response = issuer.session.patch(
+        issuer.base + f"core/users/{user}/", json={"email": ""}, timeout=10
+    )
+    response.raise_for_status()
+    page = browser.new_page(locale="en-US")
+    page.goto(origin + "/if/flow/crystal-bridge-authentication/?next=/if/user/")
+    sign_in(page, "LEGACY", password)
+    field = page.locator("input[name=account_email]")
+    field.fill("ordinary@example.org")
+    page.locator("button[type=submit]:visible").click()
+    page.get_by_text("Use a different email address", exact=False).first.wait_for()
+    address = "claimed@example.org"
+    field.fill(address)
+    page.locator("button[type=submit]:visible").click()
+    code = page.locator("input[name=mailbox_code]")
+    code.fill("wrong")
+    page.locator("button[type=submit]:visible").click()
+    page.get_by_text("Invalid or expired code", exact=False).first.wait_for()
+    assert not issuer.one("core/users/", "username", "legacy")["email"]
+    body = email_content(inbox, address, "Verify your Crystal Lattice email")
+    code.fill(re.search(r"<strong>([A-F0-9]{10})</strong>", body)[1])
+    page.locator("button[type=submit]:visible").click()
+    page.wait_for_url(origin + "/if/user/**")
+    assert issuer.one("core/users/", "email", address)["pk"] == user
+    page.context.close()
+    page = browser.new_page(locale="en-US")
+    page.goto(origin + "/if/flow/default-authentication-flow/?next=/if/user/")
+    sign_in(page, address, password)
+    page.wait_for_url(origin + "/if/user/**")
+    page.context.close()
+    print("Missing email verified before sign-in", flush=True)
+
+
+def username_invitation_check(browser, admin, issuer, inbox, password):
+    operator = sign_in_portal(browser, admin, password)
+    alias = "Visible.Alias"
+    address = "alias-owner@example.org"
+    entry = create_invitation(operator, alias, username=True)
+    assert not entry.get_by_role("button", name="Send email").count()
+    link = entry.get_by_label("Invitation link").input_value()
+    entry.get_by_role("button", name="Copy link").click()
+    operator.get_by_text("Invitation link copied.").wait_for()
+    assert operator.evaluate("navigator.clipboard.readText()") == link
+    operator.context.close()
+    page = browser.new_page(locale="en-US")
+    page.goto(link)
+    page.locator("button[type=submit]:visible").click()
+    fixed = page.locator("input[name=username]:visible")
+    assert fixed.input_value() == alias and not fixed.is_editable()
+    assert page.locator("input[name=email]:visible").is_editable()
+    page.locator("input[name=email]:visible").fill(address)
+    page.locator("button[type=submit]:visible").click()
+    page.locator("ak-stage-email").wait_for()
+    page.context.close()
+    pending = issuer.one("core/users/", "email", address)
+    assert not pending["is_active"] and not pending["groups"]
+    origin = issuer.base.removesuffix("/api/v3/")
+    confirmation = email_link(
+        inbox, address, "Verify", origin + "/if/flow/crystal-bridge-join/?"
+    )
+    page = browser.new_page(locale="en-US")
+    page.goto(confirmation)
+    finish_credentials(page, address, "Display Name", password, admin + "/welcome")
+    page.context.close()
+    current = issuer.one("core/users/", "email", address)
+    assert current["username"] == alias and current["pk"] == pending["pk"]
+    assert issuer.one("core/groups/", "name", "bridge-users")["pk"] in current["groups"]
+    for value in (alias.upper(), address):
+        page = browser.new_page(locale="en-US")
+        page.goto(origin + "/if/flow/default-authentication-flow/?next=/if/user/")
+        sign_in(page, value, password)
+        page.wait_for_url(origin + "/if/user/**")
+        assert (
+            page.evaluate(
+                "async()=> (await (await fetch('/api/v3/core/users/me/')).json()).user.username"
+            )
+            == alias
+        )
+        page.context.close()
+    print(
+        "Assigned username, email verification and both sign-in methods passed",
+        flush=True,
+    )
 
 
 def confirm_mailbox(page, address):
@@ -444,17 +566,24 @@ def enrollment_check(browser, admin, issuer, inbox, password):
     revoked = send_invitation(operator, "withdrawn@example.org")
     revoked.get_by_role("button", name="Revoke").click()
     revoked.wait_for(state="detached")
-    row = send_invitation(operator, address)
-    url = email_link(inbox, address, "Join Crystal Lattice", invite_prefix)
+    row = create_invitation(operator, address)
+    url = row.get_by_label("Invitation link").input_value()
+    assert not any(
+        m["To"][0]["Address"] == address
+        for m in requests.get(inbox + "/api/v1/messages", timeout=5).json()["messages"]
+    )
     row.get_by_role("button", name="Copy link").click()
     operator.get_by_text("Invitation link copied.").wait_for()
     assert operator.evaluate("navigator.clipboard.readText()") == url
-    row.get_by_role("button", name="Resend").click()
+    row.get_by_role("button", name="Send email").click()
+    assert email_link(inbox, address, "Join Crystal Lattice", invite_prefix) == url
+    assert row.get_by_label("Invitation link").input_value() == url
+    row.get_by_role("button", name="Send email").click()
     assert email_link(inbox, address, "Join Crystal Lattice", invite_prefix, 2) == url
     operator.get_by_role("button", name="Back to invitations").click()
     operator.get_by_role("button", name="Invite user", exact=True).click()
     operator.get_by_label("Email address").fill(address)
-    operator.get_by_role("button", name="Send invitation").click()
+    operator.get_by_role("button", name="Create invitation").click()
     operator.get_by_text(re.compile("already open")).wait_for()
     operator.context.close()
     preview = browser.new_page()
@@ -618,6 +747,26 @@ def command_checks(issuer, token, signing_key):
         == "ineligible"
     )
     assert execute(signed("list", {}))["invitations"] == []
+
+    def op(name, **args):
+        return execute(signed(name, args), name)
+
+    assert op("invite", **args)["error"] == "invalid_input"
+    assert op("invite", **args, delivery="email")["error"] == "invalid_input"
+    assert (
+        op("invite", username="Ordinary", days=7, delivery="link")["error"]
+        == "existing_account"
+    )
+    invite = op("invite", username="reserved", days=7, delivery="link")
+    assert invite["url"] and "queued" not in invite
+    assert (
+        op("invite", username="RESERVED", days=7, delivery="link")["status"]
+        == "outstanding"
+    )
+    assert op("resend", id=invite["id"])["error"] == "invalid_input"
+    assert "url" not in op("list")["invitations"][0]
+    assert op("revoke", id=invite["id"])["status"] == "revoked"
+    assert op("copy", id=invite["id"])["error"] == "stale"
     # The reader must lack general administration permissions at the issuer.
     raw = issuer.session.post(
         issuer.base + "stages/invitation/invitations/",
@@ -747,7 +896,7 @@ def mail_outage(browser, admin, issuer, inbox, password, compose):
         # a stable SSM port forward and returns no replacement URL.
         inbox = compose("start", "inbox") or inbox
     wait_for(lambda: requests.get(inbox + "/api/v1/messages", timeout=5).ok, 30)
-    row.get_by_role("button", name="Resend").click()
+    row.get_by_role("button", name="Send email").click()
     page.get_by_text(re.compile("Invitation saved")).wait_for()
     assert (
         email_link(
@@ -1165,7 +1314,9 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             email_login_checks(
                 browser, public, password, env["AUTHENTIK_BOOTSTRAP_PASSWORD"]
             )
+            missing_email_check(browser, public, inbox, password)
             command_checks(public, token, env["BRIDGE_ADMIN_ACTION_KEY"])
+            username_invitation_check(browser, admin, public, inbox, password)
             owner = enrollment_check(browser, admin, public, inbox, password)
             expired_invitation_check(browser, admin, public, inbox, password)
             if social:

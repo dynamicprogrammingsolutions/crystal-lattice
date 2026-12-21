@@ -30,36 +30,73 @@ function mount(...responses: object[]) {
   );
   return fetch;
 }
-it('sends an invitation once and distinguishes an unqueued message from a failed grant', async () => {
-  const email = 'alice@example.org';
-  const calls = mount(
-    empty,
-    { status: 'saved', queued: false },
-    {
+it.each(['email', 'username'] as const)(
+  'creates a private %s link before optional delivery',
+  async (method) => {
+    const target = method === 'email' ? 'alice@example.org' : 'alice';
+    const id = 'reference';
+    const url = 'https://auth.example.org/?itoken=private';
+    const directory = {
       ...empty,
-      invitations: [
-        { id: 'reference', email, expires: '2026-12-27T00:00:00Z' },
-      ],
-    },
-  );
-  await screen.findByText('No outstanding invitations.');
-  fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
-  expect(screen.queryByText('No outstanding invitations.')).toBeNull();
-  fireEvent.change(screen.getByLabelText('Email address'), {
-    target: { value: email },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-  expect((await screen.findByRole('alert')).textContent).toContain(
-    'could not be queued',
-  );
-  fireEvent.click(await screen.findByRole('button', { name: email }));
-  await screen.findByRole('button', { name: 'Resend' });
-  expect(calls).toHaveBeenNthCalledWith(
-    2,
-    '/api/operations/invite',
-    expect.objectContaining({ body: JSON.stringify({ email, days: 7 }) }),
-  );
-});
+      invitations: [{ id, [method]: target, expires: '2026-12-27T00:00:00Z' }],
+    };
+    const calls = mount(
+      empty,
+      { status: 'created', id, url },
+      directory,
+      { status: 'saved', queued: false },
+      directory,
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    await screen.findByText('No outstanding invitations.');
+    fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
+    if (method === 'username')
+      fireEvent.click(screen.getByRole('radio', { name: 'Username' }));
+    fireEvent.change(
+      screen.getByLabelText(
+        method === 'email' ? 'Email address' : 'Assigned username',
+      ),
+      { target: { value: target } },
+    );
+    expect(screen.queryByRole('button', { name: 'Send email' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Create invitation' }));
+    expect(
+      ((await screen.findByLabelText('Invitation link')) as HTMLInputElement)
+        .value,
+    ).toBe(url);
+    expect(JSON.stringify(history.state)).not.toContain('private');
+    expect(writeText).not.toHaveBeenCalled();
+    expect(calls).toHaveBeenNthCalledWith(
+      2,
+      '/api/operations/invite',
+      expect.objectContaining({
+        body: JSON.stringify({ [method]: target, days: 7, delivery: 'link' }),
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await screen.findByText('Invitation link copied.');
+    expect(writeText).toHaveBeenCalledWith(url);
+    expect(calls).toHaveBeenCalledTimes(3);
+    if (method === 'username') {
+      expect(screen.queryByRole('button', { name: 'Send email' })).toBeNull();
+      return;
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'could not be queued',
+    );
+    expect(
+      ((await screen.findByLabelText('Invitation link')) as HTMLInputElement)
+        .value,
+    ).toBe(url);
+    expect(calls).toHaveBeenNthCalledWith(
+      4,
+      '/api/operations/resend',
+      expect.objectContaining({ body: JSON.stringify({ id }) }),
+    );
+  },
+);
 it('shows a changed review after confirmation and reconciles the directory', async () => {
   const user = {
     id: 'person',

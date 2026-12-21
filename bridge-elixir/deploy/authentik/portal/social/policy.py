@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 import hmac
+import re
 
 
 class Proof(str, Enum):
@@ -93,3 +94,20 @@ def mailbox_stamp(key, user_id, email):
     return hmac.digest(
         key, f"verified:{user_id}:{email.casefold()}".encode(), "sha256"
     ).hex()
+
+
+def valid_alias(value):
+    """Keep generated account identifiers out of the public username space."""
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[\w.+-]{1,150}", value) is not None
+        and not value.lower().startswith("pending-")
+        and not generated_username(value)
+    )
+
+
+def generated_username(value):
+    return (
+        re.fullmatch(r"(?:bridge-[a-f0-9]{32}|pending-[a-f0-9]{64})", value, re.I)
+        is not None
+    )
