@@ -38,6 +38,13 @@ installed with. "Workspace" means a project directory whose server is run by
       application log what diagnosis needs; plugin installation is logged
       and not printed; both logs are bounded; the log level can be set for
       one application.
+- [ ] **FR-7 — Connecting from other devices.** For each workspace, the
+      management application shows the ways a client can connect and what
+      each needs: on this computer for the desktop application, on the same
+      network by address, by automatic discovery (experimental), and from
+      anywhere through a bridge. The bridge is set up once per computer in
+      the user's configuration with one sign-in, and the application offers
+      to set it up and to sign in on its main window.
 
 ### Constraints
 
@@ -77,9 +84,18 @@ These change required outcomes, so they stay open until you decide.
 - **Q-7 — "Easily accessible online".** Is it enough that every first-user
   page is published and linked from the home page, or is there a specific gap
   to close? Affects 050.
-- Questions raised inside the subtasks stay there: Q-10-1 and Q-10-2 in 010, Q-20-1 and
-  Q-20-2 in 020, Q-25-1 and Q-25-2 in 025, Q-30-1 to Q-30-3 in 030, Q-40-1 in
-  040, and Q-50-1 in 050.
+- Questions raised inside the subtasks stay there: Q-20-1 and Q-20-2 in 020,
+  Q-25-1 and Q-25-2 in 025, Q-27-1 and Q-27-2 in 027, Q-28-1 and Q-28-2 in
+  028, Q-29-1 to Q-29-3 in 029, Q-30-1 to Q-30-3 in 030, Q-40-1 in 040, and
+  Q-50-1 in 050.
+
+### Answered on 2026-12-21
+
+- **Q-10-1** (010) A service is installed again from its own definition,
+  `service reinstall`; the same verb changes how a workspace can be reached.
+- **Q-10-2** (010) A busy port is reported like a missing runtime.
+- **Q-11b** (010) No limit for one plugin's installation; the wait of an
+  hour stands.
 
 ### Answered on 2026-12-18
 
@@ -140,6 +156,23 @@ Approved by the user on 2026-12-18 unless noted.
       logged, not printed. Both logs are rotated. The log level is a
       property of a service.
 
+Approved by the user on 2026-12-21:
+
+- **D-21** One bridge per computer, in the user's configuration; the
+      application offers no address per workspace. Turning a way of
+      connecting on asks first, because it restarts the server.
+- **D-22** Automatic discovery and the bridge each take their name from
+      their own flag, otherwise from the workspace profile's name. There is
+      no shortcut flag.
+- **D-23** The configuration is changed one value at a time by a new
+      command, `config set`, which leaves the rest of the file's text as it
+      is and takes `--type`; without it, an existing value that is not a
+      string is rejected with the reason and a recommendation.
+- **D-24** Automatic discovery is marked experimental.
+- **D-25** The mobile application's connection documentation and the
+      follow-ups for the web application and the desktop installer are their
+      own subtasks, 028 and 029.
+
 ## Subtasks
 
 - [ ] `tasks/20261218-first-run-install-and-start/010-management-app-and-installers.md`
@@ -148,10 +181,14 @@ Approved by the user on 2026-12-18 unless noted.
 - [ ] `tasks/20261218-first-run-install-and-start/030-package-managers.md`
 - [ ] `tasks/20261218-first-run-install-and-start/040-pypi-publication.md`
 - [ ] `tasks/20261218-first-run-install-and-start/050-home-page-and-online-docs.md`
+- [ ] `tasks/20261218-first-run-install-and-start/027-connecting-from-other-devices.md`
+- [ ] `tasks/20261218-first-run-install-and-start/028-mobile-connection-docs.md`
+- [ ] `tasks/20261218-first-run-install-and-start/029-connect-follow-ups.md` (deferred until the web application and the new desktop installer exist)
 
 | Requirement | Owning subtask |
 |---|---|
-| FR-1, FR-2 | 010 |
+| FR-1, FR-2 | 010; 027 for the ways to connect |
+| FR-7 | 027 for the service command, the server, and the application; 028 for the mobile documentation; 029 for what waits for the web application and the desktop installer |
 | FR-3 | 010 for the server phase, `service status`, and the application; 020 for the terminal; 025 for the startup phase's record and the events it is built from |
 | FR-6 | 025, with 010 for the management application's level choice and log view |
 | FR-4 | 030 for Scoop, Homebrew, winget, AUR, pipx, and uv; 040 for PyPI publication and dependency use |
@@ -176,7 +213,9 @@ plan of 010 on 2026-12-18.
 | Startup phase and status | Phase reporting and wait behavior | Existing: `application/python/docs/development/specifications/service-management/` | New requirement rows in `requirements.md`; matching sections in `technical-spec.md` | None |
 
 The terminal work (020) needs no specification: task, code, tests, and the
-affected pages.
+affected pages. The connecting work (027) extends the management application
+and the service-management specifications with what it adds, and creates
+none.
 
 ## Supporting details
 

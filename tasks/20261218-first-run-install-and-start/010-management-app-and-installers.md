@@ -37,7 +37,7 @@ on. Independent CLI improvements are in
       degraded, stopped, failed, and needs attention (for example the CLI or
       its runtime is missing, or the configured port is busy). Its text agrees
       with `crystal-lattice service status`. (Every state but a busy port is
-      built; see Q-10-2.)
+      built; the busy port and **Reinstall the service** are built in 027.)
 - [x] **APP-105 — Finding the CLI.** The application looks for a CLI in a
       fixed order: an explicit setting, the runtime the application installed,
       `crystal-lattice` on `PATH`, then known default locations. It always
@@ -133,20 +133,11 @@ They are revisited when the stage that depends on them starts.
   control during a long start (STA-105).
 - **Q-11b** No limit for one plugin's installation. The overall wait of an
   hour stands.
-- **Q-10-1 — Reinstall the service.** The specification promises that a
-  workspace whose recorded runtime is gone offers "Reinstall the service".
-  Not built. Removing the service and installing it again from the window
-  loses what the service recorded when it was installed: environment
-  variables, the log level, and any option the window does not show.
-  *Recommendation:* the service command does it, from its own definition:
-  `crystal-lattice service reinstall --name <name>` keeps the definition and
-  writes the unit again with the interpreter in use. It is a new public verb.
-- **Q-10-2 — A port in use.** The target experience names "Needs attention:
-  the port is in use". The service command does not report it: a server that
-  cannot bind its port fails and the application shows "Failed".
-  *Recommendation:* a condition in the status document, like
-  `runtime_missing`: when no server of the service runs and something listens
-  on the port, `port_in_use` is true and the detail names the port.
+- **Q-10-1** (2026-12-21) The service command installs a service again from
+  its own definition: `service reinstall`. Built in 027 (CON-109), which also
+  uses it to change how a workspace can be reached.
+- **Q-10-2** (2026-12-21) A busy port is reported like a missing runtime.
+  Built in 027 (CON-111).
 - **Q-12** Windows ARM64 is the acceptance system. Windows x64 is not
   exercised before release; real users test it, and the task can be reopened
   if an issue appears.
@@ -476,7 +467,7 @@ if any should be different.
 |---|---|
 | A | Nothing further |
 | B | Nothing further |
-| C | Q-10-1, Q-10-2 |
+| C | Nothing further for the CLI side |
 | D | Your signing account |
 | E | All answered |
 
@@ -814,3 +805,8 @@ only. The status, wait, and lifecycle rows rely on real processes.
   `<root>/current/bin/crystal-lattice` records
   `<root>/current/python/bin/python`, and its environment paths also go
   through the link.
+- 2026-12-21: Committed as `464516a60`. The "How to connect" step
+  of the first run shows a `127.0.0.1` address today; 027 replaces it with
+  the "Connect…" panel and the ways a phone can use. The bridge options of
+  the add-workspace dialog, listed as not in the first version in the
+  specification, are built in 027.
