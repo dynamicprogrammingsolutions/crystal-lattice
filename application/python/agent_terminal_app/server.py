@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, Any, Dict, List, Optional, Tuple
+from typing import Annotated, Any, Dict, List, Optional, Sequence, Tuple
 
 import asyncio
 import hashlib
@@ -49,6 +49,11 @@ from agent_app.request_execution import (
 from agent_app.sessions import FilesystemSnapshotSelectionStore
 from agent_app.json_projection import project_json_document
 from agent_core import Message, Session
+from agent_terminal_app.cors import (
+    apply_cors,
+    cors_origins_from_environment,
+)
+
 from agent_terminal_app import bonjour as bonjour_mod
 from agent_terminal_app import bridge_client as bridge_mod
 from agent_terminal_app.runtime_layout import load_runtime_layout
@@ -3107,6 +3112,14 @@ def execute_session_action_callback(
 # ---------------------------------------------------------------------------
 
 
+def enable_cors(origins: Sequence[str]) -> None:
+    """Let browser pages from ``origins`` call the application, before it serves.
+
+    For a server started in this process after the application was imported.
+    """
+    apply_cors(app, origins)
+
+
 def run_api(
     host: str = "127.0.0.1",
     port: int = 8000,
@@ -3116,6 +3129,10 @@ def run_api(
     log_config: object = "default",
 ) -> None:  # pragma: no cover
     """Run the FastAPI app with uvicorn on the given host/port."""
+
+    # The server runner is given no origins: the setting comes from the
+    # environment, where the command line publishes the flag.
+    apply_cors(app, cors_origins_from_environment())
 
     try:
         import uvicorn  # type: ignore[import-not-found]
@@ -3150,3 +3167,9 @@ def run_api(
         kwargs["log_config"] = log_config
 
     uvicorn.run("agent_terminal_app.server:app", **kwargs)
+
+
+# Cross-origin access is applied last, so that it wraps the whole application.
+# The setting comes from the environment (see ``cors``): the server application
+# is imported by the server runner, which takes no arguments.
+apply_cors(app, cors_origins_from_environment())

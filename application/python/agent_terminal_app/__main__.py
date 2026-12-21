@@ -20,6 +20,13 @@ from typing import Any, Optional
 from .action_rendering import is_local_interactive_output, render_action_result
 
 from .runtime_layout import RuntimeLayout, load_runtime_layout
+from .cors import (
+    CORS_ORIGINS_ENV,
+    CORS_ORIGINS_FLAG,
+    CorsOriginError,
+    cors_origins_from_environment,
+    describe_cors_origins,
+)
 from .runtime_environment import (
     collect_additional_dotenv_values as _collect_additional_dotenv_values,
 )
@@ -186,6 +193,28 @@ def _resolve_fastapi_log_file(
     if args.fastapi_log_file is not None:
         return args.fastapi_log_file
     return log_file
+
+
+def _publish_cors_origins(args: argparse.Namespace) -> list[str]:
+    """Put the cross-origin setting into the environment for the API server.
+
+    The flag wins over the environment variable. The server application reads
+    the variable when it is imported, so it is set here, before it starts. An
+    entry that is not an origin stops the server.
+    """
+    given = getattr(args, "cors_origins", None)
+    if given is not None:
+        os.environ[CORS_ORIGINS_ENV] = given
+    try:
+        origins = cors_origins_from_environment()
+    except CorsOriginError as error:
+        raise SystemExit(f"[crystal-lattice] {CORS_ORIGINS_FLAG}: {error}") from error
+    if origins:
+        print(
+            f"[crystal-lattice] Cross-origin access: {describe_cors_origins(origins)}",
+            flush=True,
+        )
+    return origins
 
 
 def _format_startup_summary(
@@ -1638,6 +1667,16 @@ def main() -> None:  # pragma: no cover - manual execution only
         help="port to bind the API server to (default: auto-selected and persisted)",
     )
     parser.add_argument(
+        "--cors-origins",
+        default=None,
+        help=(
+            "comma-separated origins that browser pages may call the API server from, "
+            'for example "http://127.0.0.1:5173,https://app.crystallattice.dev", or "*" '
+            "for any origin; also read from the environment variable "
+            f"{CORS_ORIGINS_ENV} when the flag is not given (default: none)"
+        ),
+    )
+    parser.add_argument(
         "--log-file",
         type=str,
         default=None,
@@ -2181,6 +2220,7 @@ def main() -> None:  # pragma: no cover - manual execution only
 
         from uvicorn.config import LOGGING_CONFIG  # type: ignore[import-not-found]
 
+        server_mod.enable_cors(_publish_cors_origins(args))
         config = uvicorn.Config(
             "agent_terminal_app.server:app",
             host=effective_host,
@@ -2237,6 +2277,7 @@ def main() -> None:  # pragma: no cover - manual execution only
             ),
         )
         try:
+            _publish_cors_origins(args)
             run_api(
                 host=effective_host,
                 port=effective_port,

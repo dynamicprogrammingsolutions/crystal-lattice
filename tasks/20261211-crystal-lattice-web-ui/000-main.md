@@ -451,7 +451,7 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/220-vscode-code-completion.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/230-vscode-config-helper.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/036-vscode-development-loop.md` - Planned on 2026-12-19 and approved on the same day ("go"); executed on 2026-12-20, with one requirement open for the user's run.
-- [ ] `tasks/20261211-crystal-lattice-web-ui/037-server-cross-origin-access.md` - Planned on 2026-12-20: the server's cross-origin access, taken over from `040`. Its plan is approved by the user (2026-12-20); execution started on the same day.
+- [ ] `tasks/20261211-crystal-lattice-web-ui/037-server-cross-origin-access.md` - Planned on 2026-12-20: the server's cross-origin access, taken over from `040`. Its plan is approved by the user (2026-12-20); the work is done the same day, except the test against a started server, which is blocked by a missing plugin descriptor in this worktree (see its completion notes).
 
 ## Scope and ownership
 

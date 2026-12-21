@@ -252,6 +252,31 @@ server:
 crystal-lattice --host 0.0.0.0 --port 9000
 ```
 
+### Cross-origin access
+
+A browser page may call the API server only from the origins the server is
+told to trust; by default there are none, and the server sends no CORS
+headers. The Web app served from another origin, such as a development
+server or `app.crystallattice.dev`, needs this:
+
+```bash
+crystal-lattice --host 0.0.0.0 --port 9000 \
+  --cors-origins "http://127.0.0.1:5173,https://app.crystallattice.dev"
+```
+
+- The list is comma-separated; each entry is an origin, `scheme://host[:port]`,
+  without a path. An entry that is not an origin stops the server.
+- The same list can be given in the environment variable
+  `CRYSTAL_LATTICE_CORS_ORIGINS`; the flag wins over the variable.
+- Only the methods and headers the Web app uses are admitted, the idempotency
+  key of its requests that change something among them, and cookies never are.
+- The server also answers the browser's question about calling a local
+  address. Chrome asks it for the first request that needs a preflight, even
+  between two local addresses, and refuses that request until the server
+  answers yes.
+- `*` admits any page. The server says so when it starts: a page can send
+  prompts, and prompts can run tools.
+
 ### Terminal Only
 
 Run only the terminal UI:

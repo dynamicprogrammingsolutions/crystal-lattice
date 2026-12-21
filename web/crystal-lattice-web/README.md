@@ -20,7 +20,11 @@ page's own address, so in development it points at the server behind the
 proxy.
 
 The server sends no CORS headers, so the dev server proxies the SDK's API path
-prefixes to the server. Set `CRYSTAL_LATTICE_DEV_API` to use another server:
+prefixes to the server. The proxy is for development. A built page, served from its own origin, calls
+the server directly, so start the server with the page's origin in
+`--cors-origins` (see "Cross-origin access" in the application's README).
+
+Set `CRYSTAL_LATTICE_DEV_API` to use another server:
 
 ```bash
 CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:9000 npm run web:dev
