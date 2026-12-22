@@ -17,6 +17,10 @@ pub struct Settings {
     pub first_run_done: bool,
     /// Whether the application opens at sign-in.
     pub start_at_sign_in: bool,
+    /// Whether the application shows an icon in the Dock on macOS, in a
+    /// build where the setting decides (the default build). Off until the
+    /// user says.
+    pub dock_icon: bool,
 }
 
 impl Settings {
@@ -66,12 +70,14 @@ mod tests {
             cli_path: Some("/Users/me/bin/crystal-lattice".into()),
             first_run_done: true,
             start_at_sign_in: true,
+            dock_icon: true,
         };
         settings.save(&dir)?;
         assert_eq!(Settings::load(&dir), settings);
         let text = std::fs::read_to_string(Settings::path(&dir))?;
         assert!(text.contains("\"cliPath\""), "{text}");
         assert!(text.contains("\"startAtSignIn\""), "{text}");
+        assert!(text.contains("\"dockIcon\""), "{text}");
         std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
@@ -89,6 +95,7 @@ mod tests {
                 cli_path: None,
                 first_run_done: true,
                 start_at_sign_in: false,
+                dock_icon: false,
             }
         );
         std::fs::remove_dir_all(&dir)?;

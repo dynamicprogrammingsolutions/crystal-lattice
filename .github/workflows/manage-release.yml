@@ -1,0 +1,162 @@
+name: Crystal Lattice Manage release
+
+# Builds the packages of the management application on every target with the
+# same command that builds them on a developer's machine
+# (`desktop/crystal-lattice-manage/scripts/build.py`), verifies each artifact,
+# and runs each package check on its system
+# (`desktop/crystal-lattice-manage/scripts/package-checks/`).
+#
+# The command-line archives themselves are built by
+# `release-crystal-lattice-cli.yml`; an `app-with-cli` build pins the released
+# version named by `cli_version` (the current release when empty).
+#
+# Publishing to the download domain is not part of this workflow yet.
+#
+# Signing (INS-104): with `sign` on, macOS signs and notarizes through the
+# variables Tauri reads from the environment. Windows signing with Azure
+# Artifact Signing waits for the account (Q-13 of the task); until then a
+# signed run stops before the Windows packages with a message that says so.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the application (the package's version when empty)
+        required: false
+        type: string
+      cli_version:
+        description: Released command-line version that the installers carry (the current release when empty)
+        required: false
+        type: string
+      sign:
+        description: Sign and notarize (needs the signing secrets)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manage-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TOOLCHAIN: "1.93.1"
+  PACKAGE: desktop/crystal-lattice-manage
+
+jobs:
+  build:
+    name: Build, verify, and check ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos
+            runner: macos-15
+            forms: app app-with-cli
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            forms: app app-with-cli
+          - target: linux-amd64
+            runner: ubuntu-latest
+            forms: app app-with-cli
+          - target: windows-arm64
+            runner: windows-11-arm
+            forms: app app-with-cli cli
+          - target: windows-amd64
+            runner: windows-latest
+            forms: app app-with-cli cli
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d596a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "20"
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "${TOOLCHAIN}" --profile minimal
+          rustup default "${TOOLCHAIN}"
+          case "${{ matrix.target }}" in
+            macos) rustup target add x86_64-apple-darwin aarch64-apple-darwin ;;
+            windows-*) rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc ;;
+          esac
+
+      - name: Install the Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          # The list of scripts/linux.Dockerfile, and what the package check needs.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file xz-utils libwebkit2gtk-4.1-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libfuse2 \
+            xvfb dbus procps
+
+      - name: Stop here if Windows signing was asked for
+        if: runner.os == 'Windows' && inputs.sign
+        run: |
+          echo "Windows signing waits for the Azure Artifact Signing account (Q-13); no package was signed." >&2
+          exit 1
+
+      - name: Build, verify, and check every form
+        env:
+          # Read by Tauri when `sign` is on.
+          APPLE_CERTIFICATE: ${{ inputs.sign && secrets.MACOS_SIGNING_CERTIFICATE_P8_BASE64 || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ inputs.sign && secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_USER: ${{ inputs.sign && vars.MACOS_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ inputs.sign && secrets.MACOS_NOTARIZATION_APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ inputs.sign && secrets.MACOS_NOTARIZATION_APP_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ inputs.sign && vars.MACOS_TEAM_ID || '' }}
+        run: |
+          version="${{ inputs.version }}"
+          cli="${{ inputs.cli_version }}"
+          for form in ${{ matrix.forms }}; do
+            options=(--target "${{ matrix.target }}" --form "$form")
+            [ -n "$version" ] && options+=(--version "$version")
+            [ -n "$cli" ] && options+=(--cli-version "$cli")
+            python "${PACKAGE}/scripts/build.py" build "${options[@]}"
+          done
+          python "${PACKAGE}/scripts/build.py" verify
+
+      - name: Check the packages on this system
+        run: |
+          set -euo pipefail
+          root="${PACKAGE}/build/release"
+          check="${PACKAGE}/scripts/package-checks"
+          for directory in "$root"/*/"${{ matrix.target }}"/*; do
+            [ -f "$directory/manifest.json" ] || continue
+            form="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["form"])' "$directory/manifest.json")"
+            case "${{ runner.os }}" in
+              macOS) sh "$check/macos.sh" "$directory" ;;
+              Linux) sudo sh "$check/linux.sh" "$directory" ;;
+              Windows)
+                cli="$(dirname "$directory")/cli"
+                extra=()
+                if [ "$form" = app-with-cli ] && [ -d "$cli" ]; then extra=(-CliInstaller "$(ls "$cli"/*-setup.exe)"); fi
+                powershell -NoProfile -ExecutionPolicy Bypass -File "$check/windows.ps1" -Directory "$directory" -Form "$form" "${extra[@]}"
+                ;;
+            esac
+          done
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crystal-lattice-manage-${{ matrix.target }}
+          path: ${{ env.PACKAGE }}/build/release
+          if-no-files-found: error

@@ -83,6 +83,12 @@ package.
 | `src/words.ts` | The words of the actions and the service name made from a folder name |
 | `src/*.test.tsx` | Window tests with the application's interface mocked |
 | `src-tauri/tests/real_cli.rs` | The application's code against a real tool; ignored by default |
+| `src-tauri/src/dock.rs` | The Dock icon of macOS: one mode per build, the setting, and opening the desktop application |
+| `scripts/build.py` | The one build command: targets, forms, the pinned archive, and `verify` |
+| `scripts/package-check.py`, `scripts/package-checks/` | The package checks on Windows, Linux, and macOS |
+| `scripts/linux.Dockerfile` | The Linux build image, for both architectures |
+| `scripts/cli-installer.nsi`, `scripts/uninstall-cli.ps1` | The Windows installer of the tool alone |
+| `scripts/setup-windows-build-vm.ps1` | The tools of the Windows machine that builds |
 
 ## Where to change what
 
@@ -151,6 +157,13 @@ package:
   README lists them. Use them whenever the application is started from a
   source checkout to try **Install**.
 - Markdown is hand-formatted; `.prettierignore` leaves it alone.
+- Packages are built with `scripts/build.py`, never by hand: it sets the
+  build's variables per form, pins the released archive, and keeps results in
+  `build/release/` (`dist/` is emptied by every frontend build). Every built
+  package is checked on its system with `scripts/package-check.py`.
+- `CRYSTAL_LATTICE_MANAGE_DOCK_ICON` is read when the application is compiled:
+  `setting` (the default) or `desktop` with
+  `CRYSTAL_LATTICE_MANAGE_DESKTOP_BUNDLE_ID`.
 - The icons in `src-tauri/icons/` come from the approved master,
   `mobile/crystal-lattice-control-rn/ios/CrystalLatticeControlRN/Images.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png`,
   made with `tauri icon`. The tray icon is drawn in code.

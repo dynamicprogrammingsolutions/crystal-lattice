@@ -30,6 +30,8 @@ pub const START_TIMEOUT: Duration = Duration::from_secs(7200);
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 /// The command-line tool, reached through its launcher.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -328,8 +330,6 @@ impl Cli {
     fn command(&self, args: &[&str]) -> Command {
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
-
             let launcher = self.launcher.to_string_lossy().to_string();
             if is_batch_launcher(&launcher) {
                 let mut command = Command::new(comspec());

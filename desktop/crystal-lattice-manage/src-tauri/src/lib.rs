@@ -14,6 +14,7 @@ pub mod state;
 
 mod bridge;
 mod commands;
+pub mod dock;
 pub mod settings;
 mod tray;
 
@@ -48,6 +49,9 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let settings = Settings::load(&data_dir);
+            let dock = dock::DockIcon::from_build().map_err(std::io::Error::other)?;
+            dock.apply(app.handle(), &settings);
+            let shows_in_dock = dock.shows(&settings);
             commands::apply_start_at_sign_in(app.handle(), &settings);
             app.manage(AppState {
                 data_dir,
@@ -58,7 +62,17 @@ pub fn run() {
                 workspaces: Mutex::new(Vec::new()),
                 sign_in: Mutex::new(None),
                 default_bridge: Mutex::new(None),
+                dock,
             });
+            if !shows_in_dock {
+                // Without an icon in the Dock the application does not come
+                // forward by itself; a window that should be open is opened.
+                if let Some(window) = app.get_webview_window("main") {
+                    if window.is_visible().unwrap_or(false) {
+                        commands::show_window(app.handle());
+                    }
+                }
+            }
             tray::install(app.handle())?;
             commands::spawn_startup(app.handle().clone());
             commands::spawn_refresh_loop(app.handle().clone());
@@ -80,6 +94,7 @@ pub fn run() {
             commands::install_cli,
             commands::app_settings,
             commands::set_start_at_sign_in,
+            commands::set_dock_icon,
             commands::complete_first_run,
             commands::open_mobile_instructions,
             bridge::reinstall_workspace,
@@ -103,5 +118,28 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("Crystal Lattice Manage could not start")
-        .run(|_app, _event| {});
+        .run(|app, event| {
+            // The Dock icon was clicked (macOS).
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = event
+            {
+                match app.state::<AppState>().dock {
+                    dock::DockIcon::Desktop { bundle_id } => {
+                        if let Err(error) = dock::open_desktop(bundle_id) {
+                            eprintln!("{error}");
+                        }
+                    }
+                    dock::DockIcon::Setting => {
+                        if !has_visible_windows {
+                            commands::show_window(app);
+                        }
+                    }
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }

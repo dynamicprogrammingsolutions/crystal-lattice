@@ -127,17 +127,20 @@ CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE="$PWD/dist/crystal-lattice-python-runtime/<a
   --test real_cli current_link -- --ignored
 ```
 
-## Build
+## Build the application
 
 ```bash
 npm run manage:build
 ```
 
-The result is under `src-tauri/target/release/bundle/`, unsigned.
+The result is under `src-tauri/target/release/bundle/`, unsigned. To build
+the installers of every system and form, verify them, and check them on
+their systems, see
+[Building and checking the packages](docs/development/releases.md):
 
-`CRYSTAL_LATTICE_MANAGE_START_AT_SIGN_IN=on` in the environment of the build
-makes an application that offers starting at sign-in by default. It is meant
-for the build preset that ships the command-line tool with the application.
+```bash
+python desktop/crystal-lattice-manage/scripts/build.py build --target macos --form app-with-cli
+```
 
 ## Where to go next
 

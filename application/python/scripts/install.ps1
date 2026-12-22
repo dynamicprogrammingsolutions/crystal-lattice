@@ -230,16 +230,53 @@
         }
     }
 
+    function Remove-Tree {
+        param([Parameter(Mandatory = $true)][string]$Path)
+        # A Python runtime reaches paths past MAX_PATH under a long user name,
+        # where PowerShell's and cmd's removals give up. .NET's deletion clears
+        # most of a tree and stops at the first such path; robocopy, which ships
+        # with Windows, empties the rest whatever the length. What still stands
+        # is an error, not a leftover that the next move would nest inside.
+        if (-not (Test-Path -LiteralPath $Path)) {
+            return
+        }
+        try {
+            [IO.Directory]::Delete("\\?\$Path", $true)
+        } catch {
+            $empty = Join-Path ([IO.Path]::GetTempPath()) ("crystal-lattice-empty-" + [Guid]::NewGuid().ToString("N"))
+            New-Item -ItemType Directory -Path $empty -Force | Out-Null
+            try {
+                & robocopy.exe $empty $Path /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+            } finally {
+                Remove-Item -LiteralPath $empty -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath $Path -Force -Recurse -ErrorAction SilentlyContinue
+        }
+        if (Test-Path -LiteralPath $Path) {
+            Fail-Install "a previous installation could not be removed: $Path (is something running from it?)"
+        }
+    }
     function Install-RuntimeBundle {
         param(
             [Parameter(Mandatory = $true)][string]$Archive,
             [Parameter(Mandatory = $true)][string]$ArchiveStem,
             [Parameter(Mandatory = $true)][string]$CommandDirectory
         )
-        $extractDirectory = Join-Path $Script:TemporaryDirectory "extract"
-        Remove-Item -LiteralPath $extractDirectory -Recurse -Force -ErrorAction SilentlyContinue
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $extractDirectory)
+        if (-not (Get-Command tar.exe -ErrorAction SilentlyContinue)) {
+            Fail-Install "tar.exe was not found; it comes with Windows 10 1803 and later"
+        }
+        # Extracted beside the versions, with tar: .NET's zip extraction refuses
+        # paths over MAX_PATH, which a Python runtime reaches under a long user
+        # name. tar has no such limit, and the management application's
+        # installer extracts the same way.
+        New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
+        $extractDirectory = Join-Path $InstallRoot (".extract-" + [Guid]::NewGuid().ToString("N"))
+        Remove-Tree $extractDirectory
+        New-Item -ItemType Directory -Path $extractDirectory -Force | Out-Null
+        & tar.exe -xf $Archive -C $extractDirectory
+        if ($LASTEXITCODE -ne 0) {
+            Fail-Install "the archive could not be extracted (tar exited with $LASTEXITCODE)"
+        }
 
         $extractedBundle = Join-Path $extractDirectory $ArchiveStem
         if (-not (Test-Path -LiteralPath $extractedBundle -PathType Container)) {
@@ -253,9 +290,14 @@
         New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
         $targetBundle = Join-Path $InstallRoot $ArchiveStem
         $stagingBundle = Join-Path $InstallRoot ".$ArchiveStem.staging"
-        Remove-Item -LiteralPath $stagingBundle -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Tree $stagingBundle
         Move-Item -LiteralPath $extractedBundle -Destination $stagingBundle
-        Remove-Item -LiteralPath $targetBundle -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Tree $extractDirectory
+        Remove-Tree $targetBundle
+        if (Test-Path -LiteralPath $targetBundle) {
+            # Move-Item would put the new version *inside* the old one here.
+            Fail-Install "the previous installation is still in place: $targetBundle"
+        }
         Move-Item -LiteralPath $stagingBundle -Destination $targetBundle
 
         $targetLauncher = Join-Path $targetBundle "Scripts\crystal-lattice.cmd"

@@ -100,6 +100,10 @@ export interface AppSettings {
   startAtSignInDefault: boolean;
   firstRunDone: boolean;
   cliPath: string | null;
+  /** Whether the Dock shows an icon (macOS). */
+  dockIcon: boolean;
+  /** Only where the setting decides: on macOS, in a build that leaves it to the user. */
+  dockIconFollowsSetting: boolean;
 }
 
 /** The outcome of one operation, in the words of the service command. */
@@ -227,6 +231,8 @@ export const api = {
   /** Switches starting at sign-in on or off; returns whether the system now does. */
   setStartAtSignIn: (enabled: boolean): Promise<boolean> =>
     invoke<boolean>('set_start_at_sign_in', { enabled }),
+  setDockIcon: (enabled: boolean): Promise<boolean> =>
+    invoke<boolean>('set_dock_icon', { enabled }),
   /** Marks the first run as completed or skipped. */
   completeFirstRun: (): Promise<void> => invoke<void>('complete_first_run'),
   /** Opens the mobile application's instructions in the default browser. */

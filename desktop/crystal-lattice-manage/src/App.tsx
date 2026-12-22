@@ -324,6 +324,16 @@ export function App() {
     }
   };
 
+  const setDockIcon = async (enabled: boolean) => {
+    try {
+      await api.setDockIcon(enabled);
+    } catch (reason) {
+      setNotice({ kind: 'error', text: String(reason) });
+    } finally {
+      await refresh();
+    }
+  };
+
   const setSignIn = async (enabled: boolean) => {
     try {
       await api.setStartAtSignIn(enabled);
@@ -463,6 +473,7 @@ export function App() {
             }}
             onOpenInstructions={() => void openInstructions()}
             onSignIn={(enabled) => void setSignIn(enabled)}
+            onDockIcon={(enabled) => void setDockIcon(enabled)}
             onSetUpBridge={openBridgeDialog}
             onChangeBridge={openBridgeDialog}
             onSignInToBridge={() => setSignInFor(null)}

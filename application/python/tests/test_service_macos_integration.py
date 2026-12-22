@@ -195,3 +195,15 @@ def test_install_rolls_back_when_server_never_becomes_healthy(
     uninstalled = _run_cli(workspace, "uninstall", "--name", name)
     assert uninstalled.code == 0, uninstalled
     assert not (services / name).exists()
+
+
+def test_launchd_slow_start(workspace: dict[str, Path | str]) -> None:
+    """A first start that installs a slow plugin stays `starting`, however long it takes, and `install` waits."""
+    harness.run_slow_start(
+        lambda args: _run_cli(workspace, *args),
+        name=str(workspace["name"]),
+        project_dir=workspace["project"],  # type: ignore[arg-type]
+        port=harness.reserve_port(),
+        services_dir=workspace["services"],  # type: ignore[arg-type]
+        home_dir=workspace["home"],  # type: ignore[arg-type]
+    )

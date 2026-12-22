@@ -447,7 +447,7 @@ fn link(current: &Path, stem: &str) -> Result<(), String> {
     {
         match fs::symlink_metadata(current) {
             Ok(meta) => {
-                if !meta.file_type().is_symlink() && !junction::exists(current) {
+                if !meta.file_type().is_symlink() && !junction::exists(current).unwrap_or(false) {
                     return Err(format!(
                         "{} exists and is not a link, so it was not touched.",
                         current.display()

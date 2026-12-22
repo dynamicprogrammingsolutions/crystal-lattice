@@ -44,6 +44,8 @@ pub struct AppState {
     pub sign_in: Mutex<Option<Arc<crate::cli::Stream>>>,
     /// The demonstration bridge's address, read once from the tool.
     pub default_bridge: Mutex<Option<String>>,
+    /// What the Dock shows on macOS, fixed by the build.
+    pub dock: crate::dock::DockIcon,
 }
 
 /// A workspace the user is adding.
@@ -310,12 +312,17 @@ pub struct AppSettings {
     pub start_at_sign_in_default: bool,
     pub first_run_done: bool,
     pub cli_path: Option<String>,
+    /// Whether the Dock shows an icon on macOS.
+    pub dock_icon: bool,
+    /// Whether the setting decides the Dock icon on this system and in this
+    /// build; only then does the window offer it.
+    pub dock_icon_follows_setting: bool,
 }
 
 #[tauri::command]
 pub fn app_settings(app: AppHandle) -> AppSettings {
-    let settings = app
-        .state::<AppState>()
+    let state = app.state::<AppState>();
+    let settings = state
         .settings
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -324,8 +331,35 @@ pub fn app_settings(app: AppHandle) -> AppSettings {
         start_at_sign_in: settings.start_at_sign_in,
         start_at_sign_in_default: crate::start_at_sign_in_default(),
         first_run_done: settings.first_run_done,
+        dock_icon: state.dock.shows(&settings),
+        dock_icon_follows_setting: state.dock.follows_setting(),
         cli_path: settings.cli_path,
     }
+}
+
+/// Shows or hides the Dock icon on macOS and remembers it. Returns whether
+/// the Dock shows an icon now.
+#[tauri::command]
+pub fn set_dock_icon(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let state = app.state::<AppState>();
+    {
+        let mut settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        settings.dock_icon = enabled;
+        if let Err(error) = settings.save(&state.data_dir) {
+            eprintln!("The settings could not be saved: {error}");
+        }
+        state.dock.apply(&app, &settings);
+    }
+    let now = {
+        let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        state.dock.shows(&settings)
+    };
+    if enabled {
+        // An application without an icon cannot bring its window forward;
+        // now that it has one, the window comes as the user expects.
+        show_window(&app);
+    }
+    Ok(now)
 }
 
 /// Switches starting at sign-in on or off and remembers it. Returns whether

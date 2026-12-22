@@ -40,6 +40,7 @@ vi.mock('./api', () => ({
     installCli: vi.fn(),
     settings: vi.fn(),
     setStartAtSignIn: vi.fn(),
+    setDockIcon: vi.fn(),
     completeFirstRun: vi.fn(),
     openMobileInstructions: vi.fn(),
     onWorkspacesChanged: vi.fn(),
@@ -141,6 +142,8 @@ const done: AppSettings = {
   startAtSignInDefault: false,
   firstRunDone: true,
   cliPath: null,
+  dockIcon: false,
+  dockIconFollowsSetting: false,
 };
 
 beforeEach(() => {
@@ -266,6 +269,29 @@ describe('the window', () => {
     expect(box.checked).toBe(false);
     fireEvent.click(box);
     await waitFor(() => expect(mocked.setStartAtSignIn).toHaveBeenCalledWith(true));
+  });
+
+  it('offers the Dock icon only where the setting decides', async () => {
+    mocked.settings.mockResolvedValue({ ...done, dockIconFollowsSetting: true });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    const box = (await screen.findByRole('checkbox', {
+      name: 'Show Crystal Lattice Manage in the Dock',
+    })) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(mocked.setDockIcon).toHaveBeenCalledWith(true));
+  });
+
+  it('offers no Dock icon where the build or the system decides', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await screen.findByRole('checkbox', {
+      name: 'Start Crystal Lattice Manage when I sign in',
+    });
+    expect(
+      screen.queryByRole('checkbox', { name: 'Show Crystal Lattice Manage in the Dock' }),
+    ).toBeNull();
   });
 
   it('shows the first run when the settings say it was not done, and it can be skipped', async () => {

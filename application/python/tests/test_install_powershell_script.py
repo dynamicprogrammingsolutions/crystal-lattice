@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[3]
 INSTALL_SCRIPT = ROOT / "application" / "python" / "scripts" / "install.ps1"
 
@@ -13,7 +12,10 @@ def test_powershell_installer_is_native_and_supports_both_windows_architectures(
     assert '"windows-amd64"' in script
     assert '"windows-arm64"' in script
     assert "System.Net.WebClient" in script
-    assert "System.IO.Compression.ZipFile" in script
+    # The archive is extracted with the tar that ships with Windows 10 1803
+    # and later; nothing else is needed, and nothing is downloaded to get it.
+    assert "& tar.exe -xf" in script
+    assert "System.IO.Compression.ZipFile" not in script
     assert "Expand-Archive" not in script
     assert "Scripts\\crystal-lattice.cmd" in script
     assert "bash" not in script.lower()
@@ -68,3 +70,25 @@ def test_powershell_installer_reports_all_progress_phases() -> None:
         "Verifying the installed command",
     ):
         assert phase in script
+
+
+def test_powershell_installer_handles_long_paths_and_refuses_a_nested_install() -> None:
+    """A Python runtime reaches paths past MAX_PATH under a long user name.
+
+    Found on a Windows ARM64 machine with a 17-character user name (2026-12-22):
+    the .NET zip extraction failed there, and a reinstall over an existing
+    version moved the new version *inside* the old one, silently, because the
+    removal of the old one had failed silently first.
+    """
+
+    script = INSTALL_SCRIPT.read_text(encoding="utf-8")
+
+    # Extracted beside the versions, with tar.
+    assert 'Join-Path $InstallRoot (".extract-"' in script
+    # Removed with the long-path prefix, then by robocopy, which ships with
+    # Windows and has no limit on the length of a path; what still stands is
+    # an error.
+    assert '[IO.Directory]::Delete("\\\\?\\$Path", $true)' in script
+    assert "& robocopy.exe $empty $Path /MIR" in script
+    assert "a previous installation could not be removed" in script
+    assert "the previous installation is still in place" in script

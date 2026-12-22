@@ -23,6 +23,7 @@ interface Props {
   onConnect: (name: string) => void;
   onOpenInstructions: () => void;
   onSignIn: (enabled: boolean) => void;
+  onDockIcon: (enabled: boolean) => void;
   onSetUpBridge: () => void;
   onChangeBridge: () => void;
   onSignInToBridge: () => void;
@@ -109,6 +110,26 @@ export function SettingsView(props: Props) {
           Start Crystal Lattice Manage when I sign in
         </label>
       </p>
+
+      {props.settings?.dockIconFollowsSetting ? (
+        <>
+          <h3>Dock icon</h3>
+          <p className="secondary">
+            Crystal Lattice Manage lives in the menu bar. An icon in the Dock gives it a place among
+            the applications and a menu bar of its own.
+          </p>
+          <p className="check">
+            <label>
+              <input
+                type="checkbox"
+                checked={props.settings.dockIcon}
+                onChange={(event) => props.onDockIcon(event.target.checked)}
+              />{' '}
+              Show Crystal Lattice Manage in the Dock
+            </label>
+          </p>
+        </>
+      ) : null}
 
       <h3>First run</h3>
       <p className="secondary">

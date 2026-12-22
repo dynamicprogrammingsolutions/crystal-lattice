@@ -51,7 +51,7 @@ on. Independent CLI improvements are in
 
 ### Installers and the CLI location
 
-- [ ] **INS-101 — Three forms.** On every supported system and architecture
+- [ ] **INS-101 — Three forms.** *(Partly: Windows x64 and the Linux x64 AppImage are built by the release workflow, not here.)* On every supported system and architecture
       three forms exist: application only, CLI only, and application with
       CLI.
 - [x] **INS-102 — Stable CLI location.** A CLI runtime installed by the
@@ -59,7 +59,7 @@ on. Independent CLI improvements are in
       versioned directories behind a `current` link. After a CLI upgrade an
       installed service keeps working, and a restart runs the upgraded
       version.
-- [ ] **INS-103 — Upgrade and removal.** Upgrading keeps the user's
+- [ ] **INS-103 — Upgrade and removal.** *(Removal verified on macOS, Linux, Windows; the upgrade steps are written and not run.)* Upgrading keeps the user's
       workspaces, application settings, services, and user state.
       Uninstalling removes program files and leaves user-owned data. It also
       leaves installed workspace services running and says so; a separate
@@ -69,7 +69,7 @@ on. Independent CLI improvements are in
       with Developer ID and notarized.
 - [x] **INS-105 — Start at sign-in.** The application offers to start at
       sign-in, switched on when it was installed from the combined installer.
-- [ ] **INS-106 — Dock icon as a build setting.** On macOS, whether the
+- [ ] **INS-106 — Dock icon as a build setting.** *(Built; whether the window comes forward at first run without an icon is for the eye.)* On macOS, whether the
       application shows a Dock icon is set for each build preset. In a bundle
       with the desktop application, the icon opens that application. In the
       management-only build it follows a setting.
@@ -109,6 +109,24 @@ on. Independent CLI improvements are in
       file layout; it is not exercised before release. Parts that need human
       judgment (the tray icon is visible, the first run is understandable) are
       confirmed by the user.
+- [x] **INS-107 — Local build on every system and architecture.** *(Except Windows x64 and the Linux x64 AppImage on this Mac, as the plan says.)* From the
+      developer's machine, each package is built by one documented command,
+      without a CI system: Windows x64 and ARM64, macOS (Apple silicon and
+      Intel), Linux x64 and ARM64, in each of the three forms. The command
+      names its target and puts its result in one known place. *(Added
+      2026-12-21 from the user's request; confirmed the same day.)*
+- [x] **INS-108 — Packages verified on real systems.** Every built package
+      goes through a scripted check on a real installation of its system,
+      run from the developer's machine the way the service tests are: Windows
+      ARM64 and Linux in UTM machines, a macOS machine in UTM if Q-19 says
+      so, and containers for what no machine covers. The check runs the real
+      installer and the installed application: it installs where INS-101
+      says, the application starts and stays running, an upgrade over it
+      keeps the user's settings and leaves running workspace services
+      untouched, removal leaves them running, and a bundled CLI is the
+      released archive byte for byte. What needs clicks in the window stays
+      with ACC-101. *(Added 2026-12-21 from the user's request; confirmed
+      the same day.)*
 
 ## Open requirement questions
 
@@ -275,6 +293,42 @@ task and needs approval before creation.
 For acceptance, see F-13 of the parent task. The Windows VM was stopped on
 2026-12-18; nothing of this subtask has been run on Windows yet.
 
+### Machines and tools (2026-12-21)
+
+- **F-14 — The Windows machine.** A Windows 11 ARM machine named "Windows"
+  in UTM, reached over SSH (`application/python/scripts/service_vm_test.py`,
+  the account and key of `application/python/docs/development/
+  service-verification.md`). It is on an Insider build (10.0.26300). It has
+  the WebView2 runtime (159.0.4402.72) and Python; it has no Rust, no C++
+  toolchain (`vswhere` is absent), no Node, and no NSIS. It can test
+  packages today; to build them it needs about 10 GB of tools. Its state was
+  read over SSH on 2026-12-21 and nothing was changed. `vm-ip` prints the
+  IPv6 link-local address first; `utmctl ip-address "Windows"` lists the
+  IPv4 address (`192.168.64.2` that day).
+- **F-15 — Linux on this Mac.** Docker (24.0.7) runs both `linux/arm64` and
+  `linux/amd64` containers (checked with `uname -m`: `aarch64` and
+  `x86_64`). The Linux packages of both architectures can be built in
+  containers here, with WebKitGTK's build packages in the image.
+- **F-16 — Disk.** This Mac has 16 GB free of 926 GB on 2026-12-21. Rust
+  targets for five systems take 10 to 15 GB; a Linux build image about 3 GB;
+  build tools in the Windows machine about 10 GB; a Linux machine in UTM
+  about 4 GB; a macOS machine in UTM 35 GB or more.
+- **F-17 — What the disk-image step does.** The bundler (Tauri CLI 2.13.1)
+  builds the `.app`, then creates a read-write image with `hdiutil`, attaches
+  it, copies the `.app`, an `Applications` link, and a background, and runs
+  an AppleScript through `osascript` that tells Finder to open the image's
+  window, switch it to icon view, set the window's bounds and the icons'
+  positions, and wait until Finder has written `.DS_Store`. It then detaches
+  the image and compresses it. Only that AppleScript needs Finder; the
+  error seen here was Finder's `-1712`, an Apple Event that timed out.
+- **F-19 — The Windows machine's limits (2026-12-21).** Its SSH session is
+  elevated (High Mandatory Level), so tools install without a prompt. C: has
+  35 GB free. It has 4 GB of memory and 2 processors: Rust builds there are
+  slow, and a release build may need one job at a time.
+- **F-18 — Host toolchain.** Rust 1.93.1 with the `aarch64-apple-darwin`
+  target only; no `cargo-xwin`, `clang-cl`, `lld-link`, `makensis`, or cross
+  C compilers.
+
 ### Prototype available
 
 A tray-only Tauri prototype was built and measured on 2026-12-18. Its source
@@ -288,7 +342,14 @@ for the tray and the build configuration, not a base to grow without review.
 
 ## Execution plan
 
-Status: Approved
+Status: Approved. Stages A to C on 2026-12-18; the changes to stages D and
+E proposed on 2026-12-21 (INS-107, INS-108, the build command, the package
+checks, and where each target is built) on 2026-12-21, with these answers:
+Q-17 space was made (99 GB free at the start of stage D); Q-18 the Windows
+packages are built in the Windows machine, with the tools installed there;
+Q-19 no macOS machine in UTM now, so stage E keeps a clean account on this
+Mac; disk images are built the usual way from the agent's shell, and a
+refusal by Finder is reported, not worked around.
 
 ### Design
 
@@ -460,6 +521,30 @@ if any should be different.
 
 **Still open, with a recommendation where useful:**
 
+- **Q-17 — Disk space on this Mac.** 16 GB free (F-16) does not hold stage D:
+  the targets and artifacts alone take most of it. Which of these may take
+  space, and what should be skipped: release targets and artifacts (needed),
+  a Linux build image (needed for INS-107), build tools in the Windows
+  machine (only if Q-18 falls back to building there), a Linux machine in UTM
+  (about 4 GB), a macOS machine in UTM (35 GB or more)? Nothing is deleted
+  by the agent without your word.
+- **Q-18 — Where the Windows packages are built.** Recommendation: cross-
+  built from this Mac with `cargo-xwin` and NSIS, which needs no tools in the
+  machine and builds x64 and ARM64 from one place; a spike decides, because
+  the route is marked experimental by Tauri and one crate here (`ring`) needs
+  the Windows SDK that `xwin` supplies. The alternative is building inside
+  the Windows machine, which needs the tools of F-14 and the space of Q-17.
+- **Q-19 — A macOS machine in UTM.** It would be useful for three things: a
+  clean macOS for ACC-101 without a new account on this Mac; the disk-image
+  step, whose Finder is the machine's own; and the Intel build under Rosetta
+  in the machine. It costs 35 GB or more and about an hour of setup.
+  Recommendation: yes, once Q-17 frees the space; until then the plan keeps a
+  clean account on this Mac for stage E.
+- **Answered 2026-12-21.** Q-17: space was made. Q-18: build in the Windows
+  machine, with the tools installed there. Q-19: no macOS machine now; a
+  clean account on this Mac for stage E. Disk images: the usual build from
+  the agent's shell.
+
 
 **What each stage waits for:**
 
@@ -468,7 +553,7 @@ if any should be different.
 | A | Nothing further |
 | B | Nothing further |
 | C | Nothing further for the CLI side |
-| D | Your signing account |
+| D | Your signing account; Q-17 to Q-19 for the proposed parts |
 | E | All answered |
 
 ### Documentation
@@ -521,10 +606,11 @@ exists.
 - [x] Write, update, and remove the phase record in the server.
 - [x] Report the phase and `runtime_missing` in `service status`; extend the
       wait.
-- [ ] Unit tests for each; extend the shared service lifecycle test body with
-      a slow-start case. (The unit tests exist and a slow start was
-      demonstrated on macOS; the slow-start case in the shared body is not
-      written.)
+- [x] Unit tests for each; extend the shared service lifecycle test body with
+      a slow-start case. (Written 2026-12-21: passes on macOS and in the
+      Linux container. **On Windows it fails and stays a test:** thirty
+      seconds into the slow start the status says `degraded` instead of
+      `starting`; see Implementation Notes. Not fixed.)
 
   The body is `run_lifecycle` in `application/python/tests/service_harness.py`,
   run natively on each OS and from macOS on the Windows VM
@@ -565,17 +651,37 @@ exists.
 
 #### Stage D: installers and release build
 
-- [ ] Configure the bundler for Windows (x64, ARM64), macOS, and Linux.
-- [ ] Make the Dock icon a build setting per preset (INS-106, Q-16).
-- [ ] Replace the placeholder icon with the Crystal Lattice icon.
-- [ ] Create the shared specification "Distribution and first run", approved
+- [x] Configure the bundler for Windows (x64, ARM64), macOS, and Linux. (Built and verified: macOS, Linux arm64 and x64 (Debian package), Windows arm64. Windows x64 needs an x86_64 Windows machine; the release workflow builds it.)
+- [x] Make the Dock icon a build setting per preset (INS-106, Q-16).
+- [x] Replace the placeholder icon with the Crystal Lattice icon. (The icons were made from the approved master already; the built bundles carry them.)
+- [x] Create the shared specification "Distribution and first run", approved
       with the parent task, once Q-4 and Q-5 are decided.
-- [ ] Produce the three forms from one build: application, CLI installer,
-      application with a pinned CLI archive.
+      (`docs/development/specifications/distribution-and-first-run/`.)
+- [x] Produce the three forms from one build: application, CLI installer,
+      application with a pinned CLI archive. (Everywhere but Windows x64.)
 - [ ] Add the package's build, verification, and release commands and the
-      GitHub Actions workflow.
+      GitHub Actions workflow. (The commands exist and run: `build.py`,
+      `package-check.py`, the npm names. The workflow `manage-release.yml`
+      is written and parses; it has not run on GitHub.)
 - [ ] Sign Windows builds with Azure Artifact Signing once the account and
       credentials exist; sign and notarize the macOS bundle.
+- [ ] *(proposed, INS-107)* One build command for every target
+      (`desktop/crystal-lattice-manage/scripts/build.py --target
+      <macos|windows-x64|windows-arm64|linux-x64|linux-arm64> --form
+      <app|cli|app-with-cli>`), which runs what each target needs: macOS
+      natively (Apple silicon and Intel), Windows through the route Q-18
+      picks, Linux in a container for both architectures; results under
+      `desktop/crystal-lattice-manage/dist/release/<version>/`; `verify`
+      checks each artifact's version, architecture, signature, and bundled
+      archive.
+- [ ] *(proposed, INS-108)* Package checks on real systems, in the pattern of
+      `service_vm_test.py`: a check script per system in the package's tests
+      (install, start, upgrade, remove), pushed and run over SSH in the
+      Windows machine and a Linux machine, in a container per Linux
+      architecture, and on this Mac for macOS.
+- [ ] *(proposed)* Disk images without driving the Finder of this Mac: built
+      by the release workflow, in a macOS machine in UTM (Q-19), or by you
+      from your own Terminal, where macOS asks its one-time consent.
 - [ ] Checkpoint 4: installers exist for every target, signed.
 
 #### Stage E: acceptance and documentation
@@ -598,7 +704,9 @@ exists.
 | APP-107 | The specification files exist and you confirm them (Checkpoint 1) |
 | INS-101 | The release build's output: three forms for every target, and each form installed once |
 | INS-102 | On each system: install CLI A at the stable location, install a service, switch `current` to B, `status` reports running, `restart`, and the server reports B |
-| INS-103 | Install, upgrade over it, uninstall, in the VM and in a clean macOS account; user data still present afterwards |
+| INS-103 | Install, upgrade over it, uninstall, in the VM and in a clean macOS account; user data still present afterwards. Proposed: the same run scripted by the package checks (INS-108) on each system |
+| INS-107 | From this Mac: each target built by the one command; the artifact list with name, version, and architecture |
+| INS-108 | The package checks: on the Windows machine, a Linux machine, a container per Linux architecture, and this Mac: install, start, upgrade, remove, each asserting the files, the process, the settings, the service, and the bundled archive's digest |
 | INS-104 | Signature verification of the Windows installers and application; Gatekeeper assessment and stapler validation of the macOS bundle |
 | STA-101 | Unit tests of the record at each transition; one service start on a workspace whose first start installs a plugin, with the record observed |
 | STA-102 | Unit tests of the state evaluation with a record; the shared lifecycle test body with a slow-start case, where the server needs more than 30 seconds and `install` still succeeds |
@@ -862,12 +970,20 @@ only. The status, wait, and lifecycle rows rely on real processes.
 - **The one problem seen on this machine:** `tauri build` builds the `.app`
   and then fails in the disk-image step with "Finder got an error:
   AppleEvent timed out. (-1712)". The bundler drives Finder through Apple
-  Events, which this machine does not answer in time. The code builds in
-  release mode without that step (`npm --prefix
-  desktop/crystal-lattice-manage run build`, then `cargo build --release` in
-  `src-tauri`). Decision to ask for: build disk images on a CI runner and
-  verify only the `.app` locally, or find a way to build them here without
-  Apple Events. A leftover `rw.*.dmg` was removed from `bundle/macos/`.
+  Events (F-17). The most likely cause is consent, not the machine: macOS
+  asks the user once before an app may control Finder, the prompt belongs to
+  the app that runs the shell, and from an agent's shell that prompt is not
+  answered, so Finder's reply times out. From your own Terminal the prompt
+  appears and the step should pass; that was not tried, because the agent
+  does not drive Finder on this Mac. The code builds in release mode without
+  that step (`npm --prefix desktop/crystal-lattice-manage run build`, then
+  `cargo build --release` in `src-tauri`). A leftover `rw.*.dmg` was removed
+  from `bundle/macos/`; nothing stayed attached.
+- 2026-12-21, after the user's questions on stage D. Read, and nothing
+  changed: the Windows machine (F-14), Docker (F-15), the disk (F-16), and
+  the bundler's disk-image script (F-17). Proposed INS-107, INS-108, Q-17 to
+  Q-19, and the stage D items marked *proposed*; the plan is Draft for those
+  until confirmed.
 - **Suggested order for stage D:** presets and the Dock-icon constant; the
   bundler's targets and forms; the three forms from one build; the build,
   verification, and release commands with the workflow; the shared
@@ -876,4 +992,180 @@ only. The status, wait, and lifecycle rows rely on real processes.
 - **For stage E:** the Windows VM is not started without the user's go-ahead
   (F-13). The remaining `Not implemented` markers go only after their text
   is verified, and the package joins `docs_site/packages.toml` then.
+- 2026-12-21, stage D and the rest of stage C, after the confirmation.
+- **The rest of stage C is written:** the fixture
+  `application/python/tests/fixtures/slow-plugin` (its wheel takes
+  `CRYSTAL_SLOW_PLUGIN_BUILD_SECONDS`, 45 by default, to build), `run_slow_start`
+  in `service_harness.py`, and one test per system at the end of the macOS,
+  Linux, and Windows files. On macOS the service integration file passes (3
+  tests): the service stays `starting` with "installing plugin: slow-plugin"
+  past the old window, `install` exits 0, and stop, start, and uninstall
+  follow. The tool names the plugin by its distribution name (`slow-plugin`),
+  not its module name. The Linux and Windows runs are still to do.
+- **The Dock icon (INS-106) is built:** `src-tauri/src/dock.rs` reads
+  `CRYSTAL_LATTICE_MANAGE_DOCK_ICON` when the application is compiled:
+  `setting` (the default; the application alone) or `desktop` (a bundle with
+  the desktop application, which then needs
+  `CRYSTAL_LATTICE_MANAGE_DESKTOP_BUNDLE_ID`; a Dock click opens it with
+  `open -b`, through LaunchServices and no Apple Event). The setting
+  `dockIcon` lives with the others; the window offers it only on macOS and
+  only where the setting decides. Rust 62 unit tests, window 63 tests.
+  Whether the window comes forward at first run without an icon in the Dock
+  is for the eye: not verified yet.
+- **The build command (INS-107) is `scripts/build.py`**, with its design in
+  its module docstring. Verified for real on this Mac:
+  `build --target macos --form app-with-cli` pinned the two released archives
+  (v0.2.4) byte for byte, built a universal application (x86_64 and arm64),
+  and made the disk image (192 MB); `verify` read version, identifier,
+  architectures, the ad-hoc signature, and the digests of the carried
+  archives. The `x86_64-apple-darwin` Rust target was added to this Mac for
+  the universal bundle.
+- **The disk image:** the first attempt failed with Finder's `-1712` again;
+  the two that followed built it. Nothing was worked around. When Finder does
+  not answer, the command keeps the application bundle and says the image is
+  missing.
+- **The tools on the Windows machine:** `scripts/setup-windows-build-vm.ps1`
+  installed Visual Studio Build Tools and Rust 1.93.1 (both targets); Node
+  was in progress. Three lessons are in the script: the ARM64-named
+  bootstrapper address is no short link (it leads to a search page) and the
+  regular bootstrapper installs the Arm64 tools; `Invoke-WebRequest` of
+  Windows PowerShell once saved an HTML page as the file, so downloads use
+  `curl.exe`; what comes back is checked by its first bytes (MZ, or PK for a
+  zip).
+- **What an `app-with-cli` build pins:** the released archive of its target,
+  from where the application downloads it on first run
+  (`…/crystal-lattice-cli/crystal-lattice-python-runtime-v<version>-<target>…`),
+  or one given with `--cli-archive`. A release pins what it built. The
+  Windows ARM64 CLI archive needs an OpenSSL build through vcpkg (the release
+  workflow does that), so it is not rebuilt for a local application build.
+- **Next:** Linux in a container (`build/linux.Dockerfile`), Windows over
+  SSH, the installer of the tool alone on Windows, the package checks
+  (INS-108), the workflow, the specification, the documentation, and signing
+  when the account exists.
+- 2026-12-21, later. **Built and verified for real:**
+  - macOS: `build --target macos --form app-with-cli` (application and disk
+    image) and the package check `package-check.py macos`: 0 failures (the
+    image mounts, the application carries both released archives byte for
+    byte, starts and is running ten seconds later in a home of its own, and
+    deleting it keeps the settings).
+  - Linux ARM64: `build --target linux-arm64 --form app-with-cli` in the
+    container (`.deb` 102.7 MB, AppImage 175.8 MB, the released archive
+    carried, read from the `.deb` by `verify`).
+  - Windows ARM64, the tool alone: `build --target windows-arm64 --form cli`
+    builds `Crystal Lattice CLI_0.2.4_arm64-setup.exe` on this Mac with
+    makensis (installed through Homebrew): the released archive and
+    `install.ps1` in one installer, one code path for installing the tool.
+- **Found by the checks and fixed:** results under `dist/` were deleted by the
+  next frontend build (Vite empties `dist/`), so results live in
+  `build/release/`; in the container the Rust toolchain was hidden by an
+  empty volume; over SSH the remote shell ate the quotes of a PowerShell
+  command (now sent encoded); npm wants a workspace by its path, not its
+  folder name; makensis wants dash-style options on macOS and its defines
+  before the script.
+- **The tools are on the Windows machine** (`setup-windows-build-vm.ps1`,
+  second run 2 minutes): Build Tools at `C:\Program Files (x86)\Microsoft
+  Visual Studio\2022\BuildTools` (exit 3010, a restart is due), Rust
+  1.93.1 for both Windows targets, Node 20.19.5.
+- **Still running when this was written:** the Windows ARM64 application
+  build on the machine (its Rust build is slow there: 4 GB, 2 processors)
+  and the Linux package check. **Not done:** the other forms and targets
+  (`app` everywhere, `linux-amd64`, `windows-amd64`), the Windows package
+  check, the workflow, the specification "Distribution and first run", the
+  documentation, signing (Q-13).
+- 2026-12-21, night. **Verified for real since the last note:**
+  - `package-check.py macos`: 0 failures for both forms (`app`, `app-with-cli`).
+  - `package-check.py linux` for Linux ARM64: 0 failures (the Debian package
+    and the AppImage both start under a virtual display and are running
+    twelve seconds later; removal keeps the settings).
+  - The Windows SDK (10.0.26100) and LLVM were added to the Windows machine;
+    the setup script installs both now (`setup-windows-build-vm.ps1`, 3
+    minutes when most is there).
+- **Found and fixed:** the Linux x64 AppImage tool is an x86_64 program that
+  this Mac's emulation refuses to run ("Exec format error"), so that AppImage
+  is not built in a container here; the Debian package is, in two steps now,
+  and the report says the AppImage is missing. On Windows a dependency's C
+  library (`ring`) looks for clang when it does not find the MSVC compiler
+  on an ARM64 host, hence LLVM; the MSVC linker is found through the Visual
+  Studio developer environment, imported by the runner; `npx --no-install
+  tauri` does not find the CLI on Windows, so the CLI's own script is run
+  with Node on every system.
+- **Written, not run:** `.github/workflows/manage-release.yml` (builds every
+  target and form with `build.py`, verifies, runs each package check on its
+  runner, uploads; signing only for macOS through Tauri's variables; Windows
+  signing stops with a message until Q-13). It parses; it has not run on
+  GitHub.
+- **Written:** the shared specification "Distribution and first run"
+  (`docs/development/specifications/distribution-and-first-run/`, three
+  files); `docs/development/releases.md` in the package; pointers in its
+  README, `AGENTS.md`, and development index; the npm names `manage:package`,
+  `manage:package:verify`, `manage:package:check`.
+- **Running when this was written:** the Windows ARM64 application build on
+  the machine and the Linux x64 build in its container.
+- 2026-12-22, after midnight. **The Windows ARM64 installer of the application
+  is built on the machine** (`Crystal Lattice Manage_0.0.0_arm64-setup.exe`,
+  95.9 MB) and fetched back; the code of stage C that is Windows-only had
+  never been compiled there and needed two ordinary fixes (a trait import,
+  a result that was negated).
+- **Two defects of the existing tool installer found by the Windows package
+  check, on a machine whose user name is 17 characters long:**
+  1. `install.ps1` extracted the archive with .NET's zip extraction into the
+     temporary folder, which refuses paths past 260 characters; a Python
+     runtime reaches them there. The script extracts with `tar` beside the
+     versions now, as the application's installer does.
+  2. Reinstalling over an existing version removed the old folder with
+     `Remove-Item`, which fails on those paths, silently; `Move-Item` then
+     put the new version *inside* the old one, and the command was broken
+     with no word. Removal is now .NET's deletion with the long-path prefix,
+     then `robocopy`, and a folder that still stands is an error.
+  The static test of the script pins both (`test_install_powershell_script.py`,
+  5 passed); the Windows check exercises both (install, then install again).
+- **Two findings about the tool-alone installer (`cli-installer.nsi`):** NSIS
+  keeps `$PLUGINSDIR` empty until `InitPluginsDir` or the first plugin call,
+  so files extracted there earlier went to a folder at the root of the drive
+  and the script was never found; and an inline PowerShell command lost its
+  quotes on the way, while its launcher's "error" passed as a zero exit code.
+  The installer initializes the folder, runs the script through a small
+  runner with plain arguments, keeps the script's output in `install-log.txt`
+  and its own outcome in `installer-log.txt` beside the versions, and treats
+  the launcher's error as one.
+- **Windows x64 packages** are not built: they need an x86_64 Windows machine
+  (the application) and an x86_64 build of the CLI archive (the runtime is
+  built on the machine it runs on); the release workflow builds both. On this
+  Mac, the Linux x64 AppImage is not built (its tool is an x86_64 program the
+  emulation refuses); the Debian package is.
+- 2026-12-22, the end of this session. **The Windows package check passes:
+  22 assertions, 0 failures** (`package-check.py windows`, with the tool's
+  installer): the application installs silently per user and is listed, the
+  Start menu has it, it carries the released archive byte for byte, it starts
+  and is running ten seconds later, removal keeps the settings; the tool's
+  installer installs the tool and its uninstaller removes the version and its
+  command with nothing using it. Two steps are skipped and say why: the
+  service steps need a release of the tool that has the `service` command.
+  A second run over the first (the reinstall case) passes too.
+- **The service lifecycle tests with the slow-start case:** macOS 3 passed;
+  the Linux container run passed; **Windows: the lifecycle test passes and
+  the slow-start case fails** — thirty seconds into the plugin's
+  installation, `service status` says `degraded` ("processes are up but the
+  HTTP health check fails") where macOS and Linux say `starting`.
+  `live_startup_record` trusts the phase record only when its pid is the pid
+  the supervisor started. Hypothesis, not verified: in a Windows virtual
+  environment `python.exe` is a launcher that starts the real interpreter as
+  a child, so the server's own pid (in the record) never equals the
+  supervisor's. The test stays as it is; the fix is in `service/status.py`
+  (how the Windows backend matches the record to the server), to do next.
+- **Built in this session, all read by `verify`:** macOS `app` and
+  `app-with-cli` (universal, disk image), Linux arm64 `app` and `app-with-cli`
+  (`.deb`, AppImage), Linux x64 `app-with-cli` (`.deb`), Windows arm64
+  `app-with-cli` (installer) and `cli` (installer of the tool alone).
+  Package checks: macOS 0 failures (both forms), Linux ARM64 0 failures,
+  Windows ARM64 0 failures.
+- **Not done:** Windows x64 (needs an x86_64 Windows machine or the
+  workflow), the Linux x64 AppImage here, the upgrade steps of the Windows
+  check (`--upgrade-directory`, written, not run: there is no older build to
+  install over), the release workflow on GitHub, signing (Q-13), the Linux x64
+  package check, and the acceptance of stage E.
+- **Left on the Windows machine:** the build workspace `C:\crystal-lattice-build`
+  (the tree, the npm tree, Rust's target), the tools, and the venv of the
+  service tests. Nothing of the application or the tool is installed there
+  after the check.
 

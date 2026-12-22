@@ -1,0 +1,10 @@
+{
+  "module": "slow_plugin",
+  "subdirectory": ".",
+  "entries": [
+    "slow_plugin.SlowPlugin"
+  ],
+  "kinds": {
+    "slow_plugin.SlowPlugin": "application"
+  }
+}
