@@ -149,6 +149,19 @@ refines this surface with local-runtime session listing, full canonical message
 ranges, and one-shot `sessions` and `messages` commands. It leaves compact
 history and task execution unchanged.
 
+The approved bounded-activity and read-view extension adds:
+
+- completed intermediary assistant messages and safe tool summaries to
+  bounded Python/CLI progress;
+- a machine-readable bounded JSONL progress mode;
+- compact CLI run JSON with explicit full-result escape;
+- exact session summary and snapshot inventory;
+- explicit selected, live, and snapshot sources for messages and history;
+- immutable source provenance and optional compact timestamps.
+
+It remains an ordinary headless-runtime capability. Vendor-compatible
+persistent-subagent tools and their upstream behavior remain separately owned.
+
 ## Specification documents
 
 - [Technical specification](technical-spec.md)

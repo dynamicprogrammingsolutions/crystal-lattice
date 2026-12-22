@@ -55,6 +55,13 @@ def test_source_runtime_layout_resolves_bundle_paths() -> None:
         ]
     )
     assert access["CRYSTAL_LATTICE_DOCS"] == str(layout.application_docs)
+    assert access["CRYSTAL_LATTICE_APPLICATION_SOURCE"] == str(
+        repo_root / "application/python/agent_terminal_app"
+    )
+    assert access["CRYSTAL_LATTICE_CORE_SOURCE"] == str(
+        repo_root / "core/python/agent_core"
+    )
+    assert access["CRYSTAL_LATTICE_SOURCE_URL"].endswith("/crystal-lattice")
     assert access["CRYSTAL_LATTICE_SYSTEM_MESSAGES"] == str(layout.root_system_messages)
 
 

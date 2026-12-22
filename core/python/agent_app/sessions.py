@@ -76,6 +76,7 @@ class SessionSnapshotRecord:
     created_at: str
     reason: str
     metadata: Dict[str, Any]
+    message_count: int
     path: Path
 
 
@@ -185,12 +186,14 @@ class FilesystemSessionStore(SessionStore):
         created_at = str(payload.get("snapshot_created_at") or "")
         reason = str(payload.get("snapshot_reason") or "")
         metadata = payload.get("snapshot_metadata")
+        messages = payload.get("messages")
         return SessionSnapshotRecord(
             snapshot_id=snapshot_id,
             session_id=session_id,
             created_at=created_at,
             reason=reason,
             metadata=dict(metadata) if isinstance(metadata, dict) else {},
+            message_count=len(messages) if isinstance(messages, list) else 0,
             path=path,
         )
 

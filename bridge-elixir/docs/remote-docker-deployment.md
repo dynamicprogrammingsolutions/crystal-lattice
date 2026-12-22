@@ -1,17 +1,14 @@
 # Remote Docker deployment
 
-The Bridge service includes a reusable deployment command for a single remote
-Docker host. The command uploads a clean source bundle, builds and recreates
-one bridge node, and verifies the origin and public capability endpoints.
+Use the same SSH target and Docker Compose project for the bridge and
+Authentik. Choose the command for the change you want to deploy.
 
-Use a gitignored local wrapper for a concrete hostname, SSH identity, public
-URL, and signing secret. Do not commit deployment credentials.
+| Command | Effect on an existing installation |
+|---|---|
+| `npm run deploy:bridge` | Sync committed source and rebuild the bridge. Preserve the existing Authentik blueprint directory. |
+| `npm run deploy:authentik` | Update the two managed sign-in blueprints in running Authentik. All services stay up. |
 
 ## Redeploy an already configured project
-
-Prepared-project mode syncs committed source and rebuilds/recreates only the
-`bridge` service. Existing identity services, private environment and data
-remain in the prepared Compose project.
 
 Prepare the host once using the [Authentik profile](authentik-deployment.md)
 and the TLS instructions below. Keep its private environment, writable
@@ -32,19 +29,21 @@ chmod 600 .crystal/bridge-deploy.env
 Edit its SSH target, public URL and remote paths. `BRIDGE_REMOTE_DIR` must
 be an absolute dedicated source-only directory, initially empty.
 `BRIDGE_REMOTE_ENV_FILE` and optional `BRIDGE_COMPOSE_OVERRIDE` point to
-existing private files outside it. Run from the repository root:
+existing private files outside it. Both commands load this trusted shell file
+from the checkout. Each contributor sets up their own target and SSH access.
+
+Run the bridge command from the repository root after committing bridge changes.
 
 ```bash
 npm run deploy:bridge
 ```
 
-The npm command loads `.crystal/bridge-deploy.env` automatically. Each
-contributor configures their own target and SSH access.
-
 The command syncs the checked-out Git commit, validates Compose, builds
 `bridge`, and runs `up -d --no-deps --wait bridge`. It removes stale source
 files but refuses to adopt a nonempty directory or a directory belonging to
-another project. A failed build leaves the running service in place.
+another project. The first sync seeds the blueprint directory if it is missing.
+Later bridge syncs leave it alone, including any operator-managed social sources.
+A failed build leaves the running service in place.
 The host needs Linux, rsync, curl and the Docker Compose plugin with `--wait`
 support; the caller needs Git, rsync, SSH, Python 3 and curl.
 
@@ -57,6 +56,38 @@ swap activity and response times when building/deploying on a shared host.
 When replacing a bridge hostname, update server configurations and saved app
 URLs. Previously paired servers must log in if the replacement requires
 account authentication.
+
+## Update Authentik sign-in
+
+Use this command on a prepared host with both Authentik services running and
+the bundled `deploy/authentik/blueprints` directory mounted at
+`/blueprints/custom`. The same `.crystal/bridge-deploy.env` works without an
+additional administrator token. The SSH user needs access to Compose and
+permission to create a backup beside the source directory. Use Bash on the
+host, `tar` on both machines, `shasum` locally and `sha512sum` on the host.
+
+Commit the sign-in changes, then run from the repository root.
+
+```bash
+npm run deploy:authentik
+```
+
+This updates `crystal-lattice-login.yaml` and `crystal-bridge.yaml` from the
+checked-out commit. The command stops before replacing uncommitted local edits
+or unrecognized remote versions. If it reports an unfamiliar file, check that
+your checkout has the deployed Git history and review any server edits.
+
+For changed files the command prints the backup directory, installs each
+file with an atomic rename and waits for the worker to apply both. It checks
+the applied file hashes, bridge health, HTTP capabilities and the public OIDC
+issuer advertised by the bridge. Repeating an unchanged deployment checks the
+installation without another backup. The command leaves the images, branding
+assets, optional social-source files and private runtime settings alone.
+
+If verification fails after replacement, inspect the blueprint status
+and the Authentik worker logs. The backup contains the prior YAML files only.
+Applying a previous blueprint may leave newly created objects in Authentik.
+Keep your regular [database and signing backups](authentik-deployment.md).
 
 ## Bridge-only initial setup
 

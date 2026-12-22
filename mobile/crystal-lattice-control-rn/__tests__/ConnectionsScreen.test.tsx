@@ -1,12 +1,13 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StyleSheet } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import type { ConnectionRecord, Transport } from '@crystal-lattice/frontend-sdk';
 
 import ConnectionsScreen, {
   createConnectionsScreenStyles,
 } from '../src/ConnectionsScreen';
+import { MobileBridgeAuthManager } from '../src/bridgeAuth/mobileBridgeAuth';
 import { PinnedActionsProvider } from '../src/PinnedActionsContext';
 import { lightTheme } from '../src/theme';
 
@@ -129,8 +130,9 @@ test('uses a constrained two-line menu title with a compact close icon', async (
   expect(screen.queryByText('Close')).toBeNull();
 });
 
-test('routes both open and closed card presses independently from action icons', () => {
+test('routes both open and closed card presses independently from action icons', async () => {
   const { screen, props } = renderScreen();
+  await screen.findByTestId('connection-new-session-active');
 
   fireEvent.press(screen.getByTestId('connection-card-active'));
   fireEvent.press(screen.getByTestId('connection-card-closed'));
@@ -166,4 +168,96 @@ test('defaults to three recent cards and expands/collapses through the footer', 
   fireEvent.press(screen.getByTestId('home-connections-toggle'));
   expect(screen.queryByTestId('connection-card-server-0')).toBeNull();
   expect(onCollapse).toHaveBeenCalledTimes(1);
+});
+
+const workBridge = {
+  kind: 'bridge', id: 'work', name: 'Work', lastUsedAt: 4,
+  bridgeUrl: 'https://work.example', serverId: 'work-server', serverName: 'Work',
+  pairingToken: null, authenticationProfileId: 'https://login.example/|public',
+} as const;
+
+function bridgeCards() {
+  return {
+    connections: [workBridge, records[0], records[1]],
+    onBridgeLogin: jest.fn(async (_url: string) => {}),
+    bridgeAuthManager: { bridgeProfile: jest.fn().mockResolvedValue({issuer: 'https://login.example/'}) },
+  };
+}
+
+test('both card actions are real pins and direct and menu actions keep the selected target', async () => {
+  const cards = bridgeCards();
+  const { screen, props } = renderScreen(cards);
+  const bar = within(screen.getByTestId('connection-card-work')).getByTestId('actions-menu-pinned-viewport');
+  const login = await within(bar).findByLabelText('Log in to bridge https://work.example');
+  await act(async () => fireEvent.press(login));
+  expect(cards.onBridgeLogin).toHaveBeenCalledWith(workBridge.bridgeUrl);
+  fireEvent.press(within(bar).getByLabelText('New session on Work'));
+  expect(props.onNewSession).toHaveBeenCalledWith(workBridge);
+  fireEvent.press(screen.getByTestId('connection-actions-menu-active'));
+  expect(screen.queryByTestId('actions-menu-action-bridgeLogin')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Unpin Health check'));
+  fireEvent.press(screen.getByTestId('actions-menu-close'));
+  expect(screen.getByTestId('connection-bridge-login-work')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('connection-actions-menu-work'));
+  fireEvent.press(screen.getByLabelText('Unpin Log in'));
+  fireEvent.press(screen.getByLabelText('Unpin New session'));
+  fireEvent.press(screen.getByTestId('actions-menu-close'));
+  expect(screen.queryByTestId('connection-bridge-login-work')).toBeNull();
+  expect(screen.queryByTestId('connection-new-session-work')).toBeNull();
+  expect(screen.queryByTestId('connection-new-session-active')).toBeNull();
+  expect(props.onConnectionCardPress).not.toHaveBeenCalled();
+  expect(props.onOpenConnection).not.toHaveBeenCalled();
+  screen.unmount();
+  const {screen: reopened, props: next} = renderScreen(cards);
+  await reopened.findByTestId('connection-disconnect');
+  expect(reopened.queryByTestId('connection-bridge-login-work')).toBeNull();
+  expect(reopened.queryByTestId('connection-new-session-closed')).toBeNull();
+  fireEvent.press(reopened.getByTestId('connection-actions-menu-work'));
+  await act(async () => fireEvent.press(reopened.getByTestId('actions-menu-action-bridgeLogin')));
+  expect(cards.onBridgeLogin).toHaveBeenNthCalledWith(2, workBridge.bridgeUrl);
+  fireEvent.press(reopened.getByTestId('connection-actions-menu-closed'));
+  fireEvent.press(reopened.getByTestId('actions-menu-action-newSession'));
+  expect(next.onNewSession).toHaveBeenCalledWith(records[0]);
+  expect(next.onConnectionCardPress).not.toHaveBeenCalled();
+  expect(next.onOpenConnection).not.toHaveBeenCalled();
+  fireEvent.press(reopened.getByTestId('connection-actions-menu-work'));
+  fireEvent.press(reopened.getByLabelText('Pin Log in'));
+  fireEvent.press(reopened.getByLabelText('Pin New session'));
+  fireEvent.press(reopened.getByTestId('actions-menu-close'));
+  expect(reopened.getByTestId('connection-bridge-login-work')).toBeTruthy();
+  expect(reopened.getByTestId('connection-new-session-closed')).toBeTruthy();
+});
+
+test.each(['[]', '["open"]'])('preserves a stored card layout %s when login becomes available', async layout => {
+  await AsyncStorage.setItem('clc_pinned_connection_card_actions_v1', layout);
+  const cards = bridgeCards();
+  const {screen} = renderScreen({ ...cards, connections: [{...workBridge, authenticationProfileId: undefined}] });
+  fireEvent.press(screen.getByTestId('connection-actions-menu-work'));
+  await screen.findByTestId('actions-menu-action-bridgeLogin');
+  expect(screen.getByLabelText('Pin Log in')).toBeTruthy();
+  expect(screen.getByLabelText('Pin New session')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('actions-menu-close'));
+  expect(screen.queryByTestId('connection-bridge-login-work')).toBeNull();
+  expect(screen.queryByTestId('connection-new-session-work')).toBeNull();
+  expect(Boolean(screen.queryByTestId('connection-open'))).toBe(layout !== '[]');
+  expect(await AsyncStorage.getItem('clc_pinned_connection_card_actions_v1')).toBe(layout);
+});
+
+test.each(['local_open', 'static_server_token'])('a %s bridge has no login pin or menu item', async mode => {
+  const fetchImpl = jest.fn(async (url: string | URL | Request) => new Response(JSON.stringify(
+    String(url).endsWith('/bridge/v1/capabilities')
+      ? {protocol_version: 1, authentication: {version: 1, path: '/bridge/v1/authentication'}}
+      : {version: 1, authentication: {mode}, pairing: {mode: 'required'}},
+  ), {headers: {'content-type': 'application/json'}}));
+  const {screen} = renderScreen({
+    connections: [{...workBridge, authenticationProfileId: mode}],
+    bridgeAuthManager: new MobileBridgeAuthManager({ fetchImpl: fetchImpl as typeof fetch }),
+    onBridgeLogin: jest.fn(),
+  });
+  await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2));
+  expect(screen.queryByTestId('connection-bridge-login-work')).toBeNull();
+  fireEvent.press(screen.getByTestId('connection-actions-menu-work'));
+  expect(screen.queryByTestId('actions-menu-action-bridgeLogin')).toBeNull();
+  expect(screen.queryByTestId('actions-menu-pin-bridgeLogin')).toBeNull();
+  expect(screen.getByTestId('actions-menu-action-newSession')).toBeEnabled();
 });

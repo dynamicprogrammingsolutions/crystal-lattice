@@ -13,6 +13,8 @@ CORE_PY = ROOT / "core" / "python"
 if str(CORE_PY) not in sys.path:
     sys.path.insert(0, str(CORE_PY))
 
+from model_discovery_stub import offline_model_discovery  # noqa: E402,F401
+from network_fence import fence_off_external_network  # noqa: E402,F401
 from repo_test_env import load_repo_root_env  # noqa: E402
 from runtime_env_reset import (  # noqa: E402,F401
     reset_runtime_env_overlay_between_tests,

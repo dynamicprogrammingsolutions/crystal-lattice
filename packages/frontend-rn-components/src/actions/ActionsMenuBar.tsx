@@ -190,7 +190,7 @@ export function ActionsMenuBar<TDef extends ActionDefinition>(
             style={styles.iconButton}
             hitSlop={ICON_BUTTON_HIT_SLOP}
             accessibilityRole="button"
-            accessibilityLabel={action.label}
+            accessibilityLabel={action.accessibilityLabel ?? action.label}
             testID={
               typeof action.testID === "string" ? action.testID : undefined
             }

@@ -31,19 +31,35 @@ Brand's configured `flow_user_switch`. It enters that flow with a same-origin,
 relative `next` URL carrying the original PKCE or device-verification request.
 The bundled flow asks for identification, applies the existing password/source
 policy and MFA validation, then signs in. It preserves the resulting shared
-browser session. Other OIDC providers receive `prompt=login` for fresh sign-in.
+browser session. Other OIDC providers receive `prompt=login consent` for fresh sign-in.
 A missing Authentik user-switch flow is an actionable configuration error.
 
-Recovery compares the returned userinfo subject to the previous account within
-the issuer/client profile. Another account requires **Continue as …?** before
-persistence. Desktop uses an application notification with standard `run_action`
-follow-ups; terminal uses the existing foreground continuation protocol. The
-server holds the staged grant in attempt memory until confirmation, cancellation
-or expiry, and rechecks the pending attempt under the shared credential lock.
-The phone uses its native confirmation dialog and rechecks its profile generation
-after the decision. A late callback or decision cannot restore a logged-out or
-replaced account. The server bridge socket rejoins promptly after a changed
-credential so registration belongs to the accepted account.
+For the bundled Authentik endpoint, PKCE clients leave the confirmation decision
+to the provider. Other issuers retain their explicit consent prompt. Authentik
+checks application access independently of the confirmation stage.
+
+At the login stage, after credentials and applicable MFA, the authentication
+policy records a short-lived marker in the browser's server-side session for
+an S256 code request. The authorization policy consumes it once. Skipping the
+question requires a new successful login event for the same user within 60
+seconds and the same client, redirect URI, state, challenge and scopes. A
+missing or mismatched marker, explicit consent request or policy failure keeps
+approval mandatory. The optional Apple and Google template attaches the same
+policy to source login and enrollment. Background refresh never enters this flow.
+
+The `always_require` stage asks **Continue as <account name>?** for an existing
+session. **Not you?** starts fresh authentication with the original PKCE
+request. Terminal device grants always require explicit device approval. For
+Crystal Bridge's standard `openid`, `email`, `profile` and `offline_access`
+scopes the flow clears only the presentation list, preserving actual scopes,
+claims and refresh grants. Additional scopes retain the provider's normal UI.
+
+The applications complete login after receiving the provider-authorized callback;
+they do not add a second, account-change-only prompt. The server validates state,
+attempt ownership, code single use and expiry before exchanging/saving tokens.
+The phone rechecks its profile generation before persistence. A late callback
+cannot restore a logged-out or replaced account. The server socket rejoins with
+a changed credential so discovery belongs to the accepted account.
 
 ## Effective profiles
 

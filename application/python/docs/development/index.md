@@ -8,6 +8,9 @@
 - [Agent creation and model updates](agent-creation.md)
 - [Application request execution](request-execution.md)
 - [Request cancellation specification](specifications/request-cancellation/index.md)
+- [Service management specification](specifications/service-management/index.md)
+- [Service verification routes](service-verification.md): run the launchd, systemd, and
+  Task Scheduler lifecycle tests natively, in Docker, and in a Windows VM.
 - [Application operations](operations.md)
 - [Embedded iOS configuration](embedded-ios-configuration.md)
 - [Bridge registered-server adapter](bridge-server-adapter.md)

@@ -34,12 +34,103 @@ entries:
       expression: |
         return ak_is_group_member(request.user, name="bridge-users")
 
+  - model: authentik_flows.flow
+    id: crystal-bridge-authorization
+    identifiers:
+      slug: crystal-bridge-authorization
+    attrs:
+      name: Confirm Crystal Lattice sign-in
+      title: Sign in to Crystal Lattice
+      designation: authorization
+      authentication: require_authenticated
+
+  - model: authentik_stages_consent.consentstage
+    id: crystal-bridge-browser-consent
+    identifiers:
+      name: crystal-bridge-browser-consent
+    attrs:
+      mode: always_require
+
+  - model: authentik_flows.flowstagebinding
+    id: crystal-bridge-consent-binding
+    identifiers:
+      target: !KeyOf crystal-bridge-authorization
+      stage: !KeyOf crystal-bridge-browser-consent
+      order: 10
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+
+  - model: authentik_policies_expression.expressionpolicy
+    id: crystal-bridge-consent-heading
+    identifiers:
+      name: Crystal Lattice sign-in confirmation heading
+    attrs:
+      expression: |
+        from time import time
+        from urllib.parse import urlencode
+
+        plan = context["flow_plan"].context
+        session = http_request.session
+        fresh = session.pop("crystal-bridge/fresh-login", None)
+        user = request.user
+        params = plan.get("goauthentik.io/providers/oauth2/params")
+        device = plan.get("goauthentik.io/providers/oauth2/device")
+        if plan["application"].slug != "crystal-bridge" or not (params or device):
+            return True
+        # Only simplify the bundled first-party scopes. Keep the actual grant intact.
+        scopes = set((params or device).scope)
+        if not scopes or not scopes <= {"openid", "profile", "email", "offline_access"}:
+            return True
+        name = user.name or user.username
+        plan["consent_header"] = f"Authorize this device as {name}?" if device else f"Continue as {name}?"
+        plan["pending_user_identifier"] = user.email or user.username
+        plan["consent_permissions"] = []
+        if device or params.response_type != "code":
+            return True
+        event = session.get("login_event")
+        if fresh and not params.prompt and (
+            event and event.pk != fresh["previous"] and event.user["pk"] == fresh["user"] == user.pk
+            and time() <= fresh["expires"] and params.code_challenge_method == "S256"
+            and fresh["scope"] == scopes
+            and fresh["request"] == [params.client_id, params.redirect_uri, params.state, params.code_challenge]
+        ):
+            return False
+
+        # Authentik uses the flow's next URL for the native “Not you?” link.
+        # Rebuild it only from the validated first-party PKCE parameters.
+        if params.code_challenge_method == "S256" and params.code_challenge and params.state:
+            fields = {
+                "client_id": params.client_id, "redirect_uri": params.redirect_uri,
+                "state": params.state, "response_type": "code", "scope": " ".join(sorted(scopes)),
+                "code_challenge": params.code_challenge, "code_challenge_method": "S256",
+            }
+            if params.nonce:
+                fields["nonce"] = params.nonce
+            if params.prompt:
+                fields["prompt"] = " ".join(sorted(params.prompt))
+            query = session["authentik/flows/get"].copy()
+            query["next"] = "/if/flow/crystal-bridge-authentication/?" + urlencode({
+                "next": "/application/o/authorize/?" + urlencode(fields),
+            })
+            session["authentik/flows/get"] = query
+        return True
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf crystal-bridge-consent-binding
+      policy: !KeyOf crystal-bridge-consent-heading
+      order: 10
+    attrs:
+      # If the policy cannot establish a fresh login, require approval.
+      failure_result: true
+
   - model: authentik_providers_oauth2.oauth2provider
     id: crystal-bridge-provider
     identifiers:
       name: Crystal Bridge
     attrs:
-      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      authorization_flow: !KeyOf crystal-bridge-authorization
       invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
       client_type: public
       client_id: !Env [BRIDGE_OIDC_CLIENT_ID, crystal-bridge-public]

@@ -132,8 +132,71 @@ The resulting value is:
 literal ${env:NAME} text
 ```
 
-`$raw` is the placeholder-resolution escape. Other configuration controls,
-including `$variants` and `$merge`, are documented separately.
+The full loader preserves `$raw` across includes, merges, variants and runtime
+evaluation. The standalone Python `resolve_placeholders()` function unwraps
+it when returning the placeholder-only result.
+
+## Runtime values
+
+Use `$template` to substitute named string values once. A literal binding
+needs no Python. A computed binding can read ordinary settings through `CONFIG`.
+
+```json
+{
+  "limit": 100,
+  "summary": {
+    "$template": "{{LABEL}} up to {{COUNT}} items.",
+    "variables": {
+      "LABEL": "Read",
+      "COUNT": {"$code": "str(CONFIG['limit'])"}
+    }
+  }
+}
+```
+
+This produces `Read up to 100 items.` A session override of `limit` to `20`
+changes the text to `Read up to 20 items.` Setting `summary` itself replaces
+the entire value and skips the computation. A template can also come from
+`${file:...}`. An escaped `\{{NAME}}` in template text renders the declared
+placeholder literally. Unknown names remain literal and inserted values are
+never scanned again by that template operation.
+
+`$code` takes a Python expression and returns a JSON-compatible value.
+For example, `{"$code":"2 + 3"}` produces the number `5`. Template bindings
+require strings, which is why the example calls `str`. Use ordinary settings
+as inputs. Accessing another computed setting does not evaluate it.
+
+For shared functions, declare a namespace in the trusted agent or mixin.
+
+```json
+{
+  "$runtime": {"labels": "${env:CONFIG_DIR}/helpers/labels.py"},
+  "count": 3,
+  "summary": {"$code": "labels.count_label(CONFIG)", "memoize_on": ["count"]}
+}
+```
+
+Define `count_label` in `helpers/labels.py`.
+
+```python
+def count_label(config):
+    return f"{config['count']} items"
+```
+
+The result is `3 items`. The application may reuse the value in this session
+while `count`, the expression and helper revision are unchanged. List every
+ordinary setting that affects the result. Omit `memoize_on` for normal
+evaluation. An empty list permits reuse until the entry is lost or the
+code changes. Storage is bounded and in memory. Persist important session
+facts separately if they must survive a restart.
+
+**Trust only configuration and helper files you control.** Python runs with
+the host's privileges. Keep expressions cheap and deterministic because
+settings queries can evaluate them too. Selectors and plugin topology must
+be available before evaluation. Session and one-request overrides supply data
+and cannot declare executable code or helper paths. Put scripts in trusted
+configuration files, includes or mixins. The resolver returns ordinary values
+to the consumer and reports invalid expressions by configuration path.
 
 ## Portable example
 

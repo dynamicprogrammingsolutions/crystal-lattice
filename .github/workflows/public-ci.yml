@@ -119,7 +119,7 @@ jobs:
         run: pytest core/python/tests -q -m "not integration"
 
       - name: Run application unit tests
-        run: pytest application/python/tests -q -m "not integration and not docker"
+        run: pytest application/python/tests -q -m "not integration and not docker and not plugin_install"
 
       - name: Run local Anthropic terminal login integration tests
         run: pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py -q -m integration

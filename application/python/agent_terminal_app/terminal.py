@@ -34,7 +34,6 @@ from .terminal_app import (
     TerminalUserError,
     TerminalApplicationError,
 )
-from agent_app.config import resolve_request_config
 
 _DEFAULT_RUNTIME_LAYOUT = load_runtime_layout()
 _DEFAULT_CONFIG_PATH = _DEFAULT_RUNTIME_LAYOUT.config_examples / "config_fallback.json"
@@ -1284,10 +1283,7 @@ async def _cmd_ui_schema(
     # that any missing-session issues are surfaced consistently.
 
     core, base_config, session = app.require_session()
-    metadata = session.metadata if isinstance(session.metadata, dict) else {}
-    overrides_val = metadata.get("overrides")
-    overrides = overrides_val if isinstance(overrides_val, dict) else {}
-    config = resolve_request_config(base_config, overrides)
+    config = app.agent_app.resolve_effective_config(base_config, session)
     schema = core.get_ui_schema(config=config)
 
     # Print directly so that the raw schema is visible for debugging.
@@ -3130,12 +3126,7 @@ def _build_key_bindings(
 
         try:
             core, base_config, session = app.require_session()
-            metadata = session.metadata if isinstance(session.metadata, dict) else {}
-            overrides_val = metadata.get("overrides")
-            overrides: Dict[str, Any] = (
-                overrides_val if isinstance(overrides_val, dict) else {}
-            )
-            config = resolve_request_config(base_config, overrides)
+            config = app.agent_app.resolve_effective_config(base_config, session)
             buffer_text = buf.text
             snippet = core.apply_feature_completion(
                 config, buffer_text, completion_dict

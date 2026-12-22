@@ -206,6 +206,32 @@ def test_oauth_request_adds_identity_system_betas_and_sanitizes_headers() -> Non
     assert kwargs["extra_headers"] == {"x-safe": "kept"}
 
 
+@pytest.mark.parametrize("channel", ["messages", "instructions"])
+def test_oauth_identity_is_preserved_with_compiled_instruction_channels(
+    channel: str,
+) -> None:
+    provider = AnthropicProvider()
+    native, state = _oauth_state(provider, _Runtime("oauth-access"))
+    compiled = "Compiled project instructions.\n\nChild role."
+    if channel == "messages":
+        state["request"]["messages"] = [
+            {"role": "system", "content": compiled},
+            {"role": "user", "content": "hello"},
+        ]
+    else:
+        state["request"]["instructions"] = compiled
+    payload = provider._request_payload(state)
+    assert payload["system"] == [
+        {
+            "type": "text",
+            "text": "You are Claude Code, Anthropic's official CLI for Claude.",
+        },
+        {"type": "text", "text": compiled},
+    ]
+    assert payload["messages"] == [{"role": "user", "content": "hello"}]
+    assert native[0]["content"] == "Project instructions."
+
+
 def test_oauth_tools_use_canonical_names_without_changing_api_mode() -> None:
     extension = AnthropicToolsExtension()
     tool = {

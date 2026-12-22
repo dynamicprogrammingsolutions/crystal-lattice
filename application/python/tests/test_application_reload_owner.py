@@ -9,6 +9,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from dotenv import dotenv_values
 
+import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.application_notifications import InMemoryApplicationNotificationStore
 from agent_app.application_owner import AgentApplicationOwner, ApplicationControl
@@ -76,6 +77,8 @@ def _build_owner(
     return owner, config_path, event_store
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_reload_action_returns_accepted_then_replaces_after_drain(
     tmp_path: Path,
 ) -> None:
@@ -118,6 +121,8 @@ def test_reload_action_returns_accepted_then_replaces_after_drain(
         assert "application_reload_completed" in {event["type"] for event in events}
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_invalid_candidate_keeps_old_application_and_reopens_admission(
     tmp_path: Path,
 ) -> None:
@@ -156,6 +161,8 @@ def test_invalid_candidate_keeps_old_application_and_reopens_admission(
         assert "application_reload_failed" in {event["type"] for event in events}
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_provider_key_action_reloads_new_dotenv_value(tmp_path: Path) -> None:
     (tmp_path / ".env").write_text("TEST_PROVIDER_KEY='old'\n", encoding="utf-8")
     owner, _config_path, _event_store = _build_owner(tmp_path)
@@ -180,6 +187,8 @@ def test_provider_key_action_reloads_new_dotenv_value(tmp_path: Path) -> None:
         assert owner.current.get_application_config()["observed_key"] == "new-value"
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_provider_key_action_rolls_back_dotenv_when_candidate_fails(
     tmp_path: Path,
 ) -> None:

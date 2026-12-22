@@ -89,9 +89,13 @@ import { getMobileHeaderMaxPinnedActions } from "./responsiveHeaderActions";
 import { useHomeWorkspace } from "./HomeWorkspaceContext";
 import SessionNoteModal from "./components/SessionNoteModal";
 import SessionRequestStatusBadge from "./components/SessionRequestStatusBadge";
+import {
+  bridgeLoginAction,
+  type BridgeLoginActionState,
+} from "./bridgeAuth/useBridgeLoginAction";
 
 interface SessionsScreenProps {
-  bridgeAccountControl?: React.ReactNode;
+  bridgeLogin?: BridgeLoginActionState;
   backend: AgentBackend | null;
   connectionId: string | null;
   connectionName?: string;
@@ -165,7 +169,7 @@ function upsertInlineDisplay(
 }
 
 const SessionsScreen: React.FC<SessionsScreenProps> = ({
-  bridgeAccountControl,
+  bridgeLogin,
   backend,
   connectionId,
   connectionName = "Sessions",
@@ -343,6 +347,13 @@ const SessionsScreen: React.FC<SessionsScreenProps> = ({
     SessionsHeaderActionDefinition[]
   >(
     () => [
+      ...(bridgeLogin?.available
+        ? [{
+            ...bridgeLoginAction,
+            kind: "builtin" as const,
+            testID: "sessions-bridge-login",
+          }]
+        : []),
       {
         key: "serverSettings",
         label: "Server settings",
@@ -372,7 +383,7 @@ const SessionsScreen: React.FC<SessionsScreenProps> = ({
         element,
       })),
     ],
-    [applicationActions]
+    [applicationActions, bridgeLogin?.available]
   );
   const scopedHeaderActionsStorageKey = useMemo(
     () => `${STORAGE_KEY_SESSIONS_HEADER_ACTIONS}:${connectionId ?? "default"}`,
@@ -383,6 +394,7 @@ const SessionsScreen: React.FC<SessionsScreenProps> = ({
       "serverSettings",
       "refreshSessions",
       "newSession",
+      bridgeLoginAction.key,
     ]);
 
   const navigateToSession = useCallback(
@@ -998,7 +1010,6 @@ const SessionsScreen: React.FC<SessionsScreenProps> = ({
         >
           {connectionName || "Sessions"}
         </Text>
-        {bridgeAccountControl}
         <View style={styles.headerButtons}>
           <ActionsMenuBar<SessionsHeaderActionDefinition>
             title="Sessions actions"
@@ -1014,13 +1025,20 @@ const SessionsScreen: React.FC<SessionsScreenProps> = ({
               <Icon name="star" size={size} color={color} />
             )}
             menuButtonTestID="sessions-actions-menu"
-            isActionDisabled={(key) =>
-              !backend ||
-              actionLoading ||
-              (key === "refreshSessions" && loading) ||
-              (key === "newSession" && agentsLoading)
-            }
+            isActionDisabled={(key) => {
+              if (key === bridgeLoginAction.key) return Boolean(bridgeLogin?.busy);
+              return (
+                !backend ||
+                actionLoading ||
+                (key === "refreshSessions" && loading) ||
+                (key === "newSession" && agentsLoading)
+              );
+            }}
             onAction={(key) => {
+              if (key === bridgeLoginAction.key) {
+                void bridgeLogin?.run();
+                return;
+              }
               if (key === "serverSettings") {
                 setServerSettingsVisible(true);
                 return;

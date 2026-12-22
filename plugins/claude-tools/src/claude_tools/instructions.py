@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 import re
 from functools import lru_cache
@@ -12,6 +13,7 @@ from importlib.resources import files
 from typing import Any, Mapping
 
 
+@lru_cache(maxsize=32)
 def instruction_asset(name: str) -> str:
     return (
         files("claude_tools")
@@ -45,12 +47,59 @@ def render_template(template: str, variables: Mapping[str, Any]) -> str:
     )
 
 
-_BASH_COMMAND_GUIDANCE = instruction_asset("bash-commands-sonnet.md")
-_BASH_GIT_GUIDANCE = instruction_asset("bash-git.md")
+MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+
+
+def month_year(now: datetime.datetime | None = None) -> str:
+    current = now or datetime.datetime.now()
+    return f"{MONTH_NAMES[current.month - 1]} {current.year}"
+
+
+def effective_default_timeout_ms(config: Mapping[str, Any]) -> int:
+    return min(
+        int(config.get("shell_timeout_ms") or 120000), effective_max_timeout_ms(config)
+    )
+
+
+def effective_max_timeout_ms(config: Mapping[str, Any]) -> int:
+    return int(config.get("shell_max_timeout_ms") or 600000)
+
+
+def effective_output_limit_chars(config: Mapping[str, Any]) -> int:
+    value = config.get("max_output_chars")
+    return 10000 if value is None else int(value)
+
+
+def effective_max_file_size(config: Mapping[str, Any]) -> int:
+    value = config.get("max_file_size")
+    return 5242880 if value is None else int(value)
+
+
+def effective_page_chars(config: Mapping[str, Any]) -> int:
+    value = config.get("web_fetch_max_content_chars")
+    return 100000 if value is None else max(1, int(value))
+
+
+def cwd_persists(config: Mapping[str, Any]) -> bool:
+    value = config.get("bash_cwd_persistence")
+    return True if value is None else bool(value)
 
 
 def bash_instruction_values(config: Mapping[str, Any]) -> dict[str, str]:
-    if config.get("bash_cwd_persistence", True):
+    if cwd_persists(config):
         cwd = "The working directory persists between foreground commands; shell environment changes do not."
     else:
         cwd = "The working directory does not persist between commands; chain `cd dir && cmd` in a single Bash call."
@@ -59,15 +108,15 @@ def bash_instruction_values(config: Mapping[str, Any]) -> dict[str, str]:
         if config.get("bash_permissive_cd_guidance", False)
         else " Prefer absolute paths and avoid unnecessary cd."
     )
-    timeout = int(config.get("shell_timeout_ms") or 120000)
-    maximum = int(config.get("shell_max_timeout_ms") or 600000)
+    timeout = effective_default_timeout_ms(config)
+    maximum = effective_max_timeout_ms(config)
     values = {
-        "CMD_GUIDANCE": _BASH_COMMAND_GUIDANCE,
+        "CMD_GUIDANCE": instruction_asset("bash-commands-sonnet.md"),
         "CWD_GUIDANCE": "- " + cwd,
         "TIMEOUT_GUIDANCE": f"- timeout is in milliseconds: default {timeout}, max {maximum} for a foreground command.",
         "BACKGROUND_GUIDANCE": "- run_in_background starts a managed background command. Use Read on its output path; use TaskStop to stop it. Foreground timeout does not limit its lifetime.",
-        "OUTPUT_GUIDANCE": f"- Command output is limited to {int(config.get('max_output_chars', 10000))} characters, retaining its beginning and end when truncated.",
-        "GIT_GUIDANCE": _BASH_GIT_GUIDANCE,
+        "OUTPUT_GUIDANCE": f"- Command output is limited to {effective_output_limit_chars(config)} characters, retaining its beginning and end when truncated.",
+        "GIT_GUIDANCE": instruction_asset("bash-git.md"),
     }
     return {
         key: str(config.get("bash_" + key.lower(), value))
@@ -86,11 +135,11 @@ def tool_instruction_values(name: str, config: Mapping[str, Any]) -> dict[str, s
         )
         values = {
             "IMAGE_GUIDANCE": image,
-            "SIZE_GUIDANCE": f"- Unrestricted full reads above 256KB require allow_large: true; larger reads are bounded by max_file_size ({int(config.get('max_file_size', 5242880))} bytes).",
+            "SIZE_GUIDANCE": f"- Unrestricted full reads above 256KB require allow_large: true; larger reads are bounded by max_file_size ({effective_max_file_size(config)} bytes).",
         }
     elif name == "WebFetch":
         values = {
-            "PAGINATION_GUIDANCE": f"- offset is a character position in extracted page text. Each call processes up to {int(config.get('web_fetch_max_content_chars', 100000))} characters and reports the next offset when more remains."
+            "PAGINATION_GUIDANCE": f"- offset is a character position in extracted page text. Each call processes up to {effective_page_chars(config)} characters and reports the next offset when more remains."
         }
     else:
         values = {}

@@ -8,6 +8,7 @@ export interface BrowserAuthStatusWindowHandlers {
 }
 
 export interface ActiveBrowserAuthStatusWindow {
+  windowKey: string;
   snapshot: SessionBrowserAuthFlowSnapshot;
   handlers: BrowserAuthStatusWindowHandlers;
 }

@@ -8,7 +8,10 @@ import {
 } from "@crystal-lattice/frontend-rn-components";
 import { getConnectionAdditionalInfo } from "../connectionInfo";
 import { useTheme, type Theme } from "../theme";
-import { BridgeLoginAction } from "../bridgeAuth/BridgeLoginAction";
+import {
+  bridgeLoginAction,
+  useBridgeLoginAction,
+} from "../bridgeAuth/useBridgeLoginAction";
 import type { MobileBridgeAuthManager } from "../bridgeAuth/mobileBridgeAuth";
 
 const CARD_ACTIONS: ActionDefinition[] = [
@@ -67,6 +70,28 @@ export default function ConnectionCard({
 }: ConnectionCardProps) {
   const theme = useTheme();
   const styles = useMemo(() => createConnectionCardStyles(theme), [theme]);
+  const bridge = record.kind === "bridge" ? record : null;
+  const login = useBridgeLoginAction({
+    manager: bridgeAuthManager,
+    url: bridge?.bridgeUrl,
+    profileHint: bridge?.authenticationProfileId,
+    onLogin: onBridgeLogin,
+  });
+  const definitions: ActionDefinition[] = [
+    {
+      key: "newSession",
+      label: "New session",
+      iconName: "plus",
+      testID: `connection-new-session-${record.id}`,
+      accessibilityLabel: `New session on ${record.name}`,
+    },
+    {
+      ...bridgeLoginAction,
+      testID: `connection-bridge-login-${record.id}`,
+      accessibilityLabel: `Log in to bridge ${bridge?.bridgeUrl}`,
+    },
+    ...CARD_ACTIONS,
+  ];
   return (
     <TouchableOpacity
       testID={`connection-card-${record.id}`}
@@ -103,37 +128,17 @@ export default function ConnectionCard({
         >
           {isOpen ? "Open" : "Closed"}
         </Text>
-        {record.kind === "bridge" && bridgeAuthManager && onBridgeLogin ? (
-          <BridgeLoginAction
-            manager={bridgeAuthManager} url={record.bridgeUrl}
-            profileHint={record.authenticationProfileId}
-            onLogin={onBridgeLogin} testID={`connection-bridge-login-${record.id}`}
-          />
-        ) : null}
         <View style={styles.cardActions}>
-          <TouchableOpacity
-            testID={`connection-new-session-${record.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={`New session on ${record.name}`}
-            accessibilityActions={[{ name: "activate", label: "New session" }]}
-            onAccessibilityAction={(event) => {
-              if (event.nativeEvent.actionName === "activate")
-                onAction("newSession");
-            }}
-            style={styles.newSessionButton}
-            disabled={busy}
-            onPress={() => onAction("newSession")}
-          >
-            <Icon name="plus" size={18} color={theme.primary} />
-          </TouchableOpacity>
           <ActionsMenuBar
             title={`${record.name} actions`}
-            baseActions={CARD_ACTIONS}
-            availableActions={
-              isOpen
+            baseActions={definitions}
+            availableActions={[
+              "newSession",
+              ...(login.available ? [bridgeLoginAction.key] : []),
+              ...(isOpen
                 ? ["delete", "healthCheck", "disconnect", "serverSettings"]
-                : ["delete", "open"]
-            }
+                : ["delete", "open"]),
+            ]}
             pinned={pinned}
             onChangePinned={onChangePinned}
             menuButtonTestID={`connection-actions-menu-${record.id}`}
@@ -146,8 +151,16 @@ export default function ConnectionCard({
             renderCloseIcon={({ size, color, renderIcon }) =>
               renderIcon ? renderIcon({ name: "x", size, color }) : null
             }
-            isActionDisabled={() => busy}
-            onAction={onAction}
+            isActionDisabled={(key) =>
+              key === bridgeLoginAction.key ? login.busy : busy
+            }
+            onAction={(key) => {
+              if (key === bridgeLoginAction.key) {
+                void login.run();
+              } else {
+                onAction(key);
+              }
+            }}
           />
         </View>
       </View>
@@ -207,12 +220,6 @@ export const createConnectionCardStyles = (theme: Theme) =>
       flexDirection: "row",
       alignItems: "center",
       flexShrink: 1,
-    },
-    newSessionButton: {
-      width: 44,
-      height: 40,
-      alignItems: "center",
-      justifyContent: "center",
     },
     status: {
       fontSize: theme.typography.fontSize.small,

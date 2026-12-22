@@ -15,6 +15,10 @@ npm run test:cli:archive
 npm run test:cli:default-install
 ```
 
+`service_vm_test.py` is not an npm entry point: it runs the Windows service
+backend's lifecycle tests in a Windows VM over SSH from any host. See
+[Service verification routes](../docs/development/service-verification.md).
+
 The root `scripts/` directory retains repository-wide utilities and the
 cross-runtime packaging primitives used by cloud-orchestrator source bundles
 and shipped runtime packages. Package-local maintainer scripts in this

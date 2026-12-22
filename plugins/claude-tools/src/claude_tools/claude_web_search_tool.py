@@ -36,23 +36,8 @@ from tool_compat_shared import (
 )
 from web_fetch_shared import run_prompted_summary_request
 
-from .instructions import build_tool_schema, instruction_config_schema
+from .instructions import build_tool_schema, instruction_config_schema, month_year
 from .interop import claude_tool_interop_contribution
-
-MONTH_NAMES = (
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-)
 
 # Claude Code fills in the current month when it builds this description, so
 # the month is a template field here rather than a frozen capture-time value.
@@ -62,19 +47,13 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now()
 
 
-def _month_year(now: datetime.datetime) -> str:
-    # Month name is resolved explicitly so the description does not depend on
-    # the process locale.
-    return f"{MONTH_NAMES[now.month - 1]} {now.year}"
-
-
 def web_search_description(now: Optional[datetime.datetime] = None) -> str:
     return web_search_schema(now)["description"]
 
 
 def web_search_schema(now: Optional[datetime.datetime] = None) -> Dict[str, Any]:
     return build_tool_schema(
-        "WebSearch", {}, variables={"CURRENT_MONTH": _month_year(now or _now())}
+        "WebSearch", {}, variables={"CURRENT_MONTH": month_year(now or _now())}
     )
 
 
@@ -251,7 +230,7 @@ class ClaudeWebSearchTool(ToolPlugin):
             build_tool_schema(
                 "WebSearch",
                 state.get("config", {}),
-                variables={"CURRENT_MONTH": _month_year(_now())},
+                variables={"CURRENT_MONTH": month_year(_now())},
             )
         ]
 

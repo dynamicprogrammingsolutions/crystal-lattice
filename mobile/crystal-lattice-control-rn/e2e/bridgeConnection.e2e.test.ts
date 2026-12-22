@@ -49,7 +49,11 @@ async function enterAddressWithKeyboard() {
   const viewport = await frame('connection-wizard-modal-viewport');
   const modal = await frame('connection-wizard-modal');
   jestExpect(modal.y + modal.height).toBeLessThanOrEqual(viewport.y + viewport.height + 2);
-  await detoxExpect(element(by.id('bridge-connect-button'))).toBeVisible();
+  await settle();
+  await waitFor(element(by.id('bridge-connect-button'))).toBeVisible()
+    .whileElement(by.id('connection-wizard-scroll')).scroll(120, 'down', 0.6, 0.55);
+  const scrolled = await frame('connection-wizard-modal-viewport');
+  jestExpect(scrolled.height).toBeLessThan(viewportBefore.height - 20);
 }
 
 async function openBridge() {
@@ -60,6 +64,8 @@ async function openBridge() {
   await waitFor(element(by.id("connection-wizard-modal"))).toBeVisible().withTimeout(10000);
   await settle();
   await element(by.id("connection-method-bridge")).tap();
+  await waitFor(element(by.id("bridge-add-new"))).toBeVisible().withTimeout(10000);
+  await settle();
 }
 
 async function launch(deleteState = false) {
@@ -111,7 +117,9 @@ describe("Home bridge public flow", () => {
 
     await launch();
     await openBridge();
-    await element(by.id(`saved-bridge-open-${appUrl}`)).tap();
+    const saved = element(by.id(`saved-bridge-open-${appUrl}`));
+    await waitFor(saved).toBeVisible().withTimeout(10000);
+    await saved.tap();
     await waitFor(element(by.id(`bridge-server-${serverId}`))).toBeVisible().withTimeout(30000);
     await element(by.id(`bridge-server-${serverId}`)).tap();
     const code = await waitForStdoutMatch({
@@ -133,8 +141,18 @@ describe("Home bridge public flow", () => {
     const identifier = (attributes as any).identifier ?? (attributes as any).testID;
     jestExpect(identifier).toMatch(/^connection-title-/);
     const connectionId = identifier.slice("connection-title-".length);
+    await detoxExpect(element(by.id(`connection-bridge-login-${connectionId}`))).not.toExist();
+    await element(by.id(`connection-actions-menu-${connectionId}`)).tap();
+    await waitFor(element(by.id("actions-menu-pin-newSession"))).toBeVisible().withTimeout(10000);
+    await settle();
+    await detoxExpect(element(by.id("actions-menu-action-bridgeLogin"))).not.toExist();
+    await element(by.id("actions-menu-close")).tap();
+    await waitFor(element(by.id("actions-menu-close"))).not.toExist().withTimeout(10000);
+    await settle();
 
-    await element(by.id(`connection-new-session-${connectionId}`)).tap();
+    const newSession = element(by.id(`connection-new-session-${connectionId}`));
+    await waitFor(newSession).toBeVisible().withTimeout(10000);
+    await newSession.tap();
     await waitFor(element(by.id("new-session-agent-default"))).toBeVisible().withTimeout(30000);
     await settle();
     await element(by.id("new-session-agent-default")).tap();
@@ -156,6 +174,7 @@ describe("Home bridge public flow", () => {
     await element(by.id(`saved-bridge-remove-${appUrl}`)).tap();
     await waitFor(element(by.id(`saved-bridge-open-${appUrl}`))).not.toExist().withTimeout(10000);
     await element(by.id("connection-wizard-modal-close")).tap();
+    await waitFor(element(by.id("connection-wizard-modal"))).not.toExist().withTimeout(10000);
     await settle();
     await detoxExpect(element(by.id(`connection-card-${connectionId}`))).toBeVisible();
     await element(by.id(`connection-new-session-${connectionId}`)).tap();

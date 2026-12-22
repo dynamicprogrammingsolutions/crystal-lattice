@@ -42,10 +42,63 @@ entries:
       order: 30
 
   - model: authentik_flows.flowstagebinding
+    id: crystal-bridge-login-binding
     identifiers:
       target: !KeyOf crystal-bridge-authentication
       stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
       order: 100
+
+  # Run only when the login stage is reached, never during flow planning.
+  # The subsequent authorization must see a NEW successful login event.
+  - model: authentik_policies_expression.expressionpolicy
+    id: crystal-bridge-fresh-login
+    identifiers:
+      name: Crystal Lattice fresh sign-in
+    attrs:
+      expression: |
+        from time import time
+        from urllib.parse import parse_qs, urlsplit
+
+        session = http_request.session
+        key = "crystal-bridge/fresh-login"
+        session.pop(key, None)
+        target = context.get("redirect") or session.get("authentik/flows/get", {}).get("next", "")
+        if not target.startswith("/application/o/authorize/?"):
+            return True
+        if context.get("auth_method") != "password" and not context.get("source"):
+            return True
+        query = parse_qs(urlsplit(target).query, keep_blank_values=True)
+        fields = ("client_id", "redirect_uri", "state", "code_challenge")
+        if any(len(query.get(k, [])) != 1 or not query[k][0] for k in fields):
+            return True
+        if query.get("code_challenge_method") != ["S256"] or query.get("response_type") != ["code"]:
+            return True
+        previous = session.get("login_event")
+        session[key] = {
+            "user": context["pending_user"].pk,
+            "previous": previous.pk if previous else None,
+            "expires": time() + 60,
+            "request": [query[k][0] for k in fields],
+            "scope": set(query.get("scope", [""])[0].split()),
+        }
+        return True
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf crystal-bridge-login-binding
+      policy: !KeyOf crystal-bridge-fresh-login
+      order: 10
+    attrs:
+      failure_result: true
+
+  # A recovery request with expired cookies goes through the default login.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_policies.policybindingmodel, [flowstagebinding__target__slug, default-authentication-flow], [flowstagebinding__stage__name, default-authentication-login]]
+      policy: !KeyOf crystal-bridge-fresh-login
+      order: 10
+    attrs:
+      failure_result: true
 
   - model: authentik_brands.brand
     identifiers:

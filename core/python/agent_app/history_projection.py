@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any, Collection, Dict, Iterable
 
 from agent_core import Message, Session
+from .session_read_views import SessionReadView
 
 
 _MESSAGE_ROLES = frozenset({"system", "user", "assistant", "tool"})
@@ -20,9 +21,10 @@ class CompactMessage:
     tool_name: str | None = None
     tool_call_id: str | None = None
     tool_status: str | None = None
+    timestamp: str | None = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "index": self.index,
             "role": self.role,
             "content": self.content,
@@ -33,6 +35,9 @@ class CompactMessage:
             "tool_call_id": self.tool_call_id,
             "tool_status": self.tool_status,
         }
+        if self.timestamp is not None:
+            result["timestamp"] = self.timestamp
+        return result
 
 
 @dataclass(frozen=True)
@@ -45,9 +50,10 @@ class CompactHistory:
     max_messages: int
     max_content_chars: int
     max_total_content_chars: int
+    view: SessionReadView | None = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "session_id": self.session_id,
             "messages": [message.to_dict() for message in self.messages],
             "selected_message_count": self.selected_message_count,
@@ -57,6 +63,9 @@ class CompactHistory:
             "max_content_chars": self.max_content_chars,
             "max_total_content_chars": self.max_total_content_chars,
         }
+        if self.view is not None:
+            result["view"] = self.view.to_dict()
+        return result
 
 
 @dataclass(frozen=True)
@@ -188,6 +197,7 @@ def _project_message(
         tool_name=_string_metadata_value(metadata, "tool_name"),
         tool_call_id=_string_metadata_value(metadata, "tool_call_id"),
         tool_status=_tool_status(message, metadata),
+        timestamp=_string_metadata_value(metadata, "timestamp"),
     )
 
 

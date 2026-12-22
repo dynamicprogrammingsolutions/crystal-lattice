@@ -66,8 +66,15 @@ class _ResponsesCreateObserver:
             instructions_length=len(instructions),
             instructions_start=instructions[:200],
             has_parent_guidance=PARENT_GUIDANCE in instructions,
+            has_effective_context=(
+                f"Current effective model: `{kwargs.get('model')}`" in instructions
+            ),
+            has_documentation_lookup=(
+                "locate and read the relevant documentation section" in instructions
+            ),
             has_model_discovery_guidance=(
-                "models --agent" in instructions and "runtime.list_models" in instructions
+                "models --agent" in instructions
+                and "runtime.list_models" in instructions
             ),
         )
         return self._target.create(**kwargs)

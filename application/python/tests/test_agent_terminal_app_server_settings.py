@@ -154,6 +154,8 @@ def test_session_override_routes_use_application_settings_lifecycle(tmp_path: Pa
     assert "overrides" not in deleted["session"]["metadata"]
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_runtime_dummy_settings_plugin_path_is_config_loadable(tmp_path: Path) -> None:
     app = AgentApplication(
         str(_make_config_with_runtime_dummy_settings_plugin(tmp_path)),
@@ -194,6 +196,8 @@ def test_runtime_dummy_settings_plugin_path_is_config_loadable(tmp_path: Path) -
     }
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_server_settings_ui_schema_route_uses_settings_context(tmp_path: Path) -> None:
     from agent_terminal_app import server as server_mod
 

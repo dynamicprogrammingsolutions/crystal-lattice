@@ -528,6 +528,20 @@ Command fields:
 | `disabled` / `disabled_reason` | Keep the command visible but non-executable, with a user-facing reason. |
 | `foreground` | Optional statically validated start/status/cancel workflow described below. |
 
+Session commands can come from application plugins, features or provider
+extensions. Declare `scope: session` and expose the command through
+`get_ui_elements`. Core supplies the feature or provider extension owner.
+The terminal uses the active session and supports read-only core actions
+before the session is saved. The standalone CLI selects a saved session with
+`--session ID` and resolves the command against its effective plugin set.
+This reserves the `session` dialog field for session CLI commands.
+
+For a single session CLI action, set `structured_output` to `true` to expose
+`--format text|json`. Return both `display.body` for text and a JSON-compatible
+`data` value. The CLI writes the chosen value directly to stdout, keeping
+logs on stderr. This option reserves `format` and requires an action without
+browser or foreground steps. See [Tool Schema Control](../tool-schema-control/README.md#inspect-and-reset).
+
 Canonical paths and aliases must be unique within their frontend namespace,
 including built-in routes. A collision has no winner: catalog construction
 fails with every conflicting owner in deterministic order. A malformed command

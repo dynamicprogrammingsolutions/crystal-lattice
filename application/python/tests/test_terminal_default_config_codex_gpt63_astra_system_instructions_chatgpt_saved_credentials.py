@@ -4,21 +4,15 @@ import os
 from pathlib import Path
 
 import pytest
-from dotenv import load_dotenv
-
-from test_terminal_default_config_codex_gpt62_sol_system_instructions_chatgpt_saved_credentials import (  # noqa: E402
+from agent_core import AgentCore
+from fixtures.plugin_sources import openai_responses_plugin as openai_responses_plugin
+from test_terminal_default_config_codex_gpt62_sol_system_instructions_chatgpt_saved_credentials import (
     _compiled_codex_developer_message,
     _credentials_path,
     _load_saved_credentials,
     _send_streaming_request,
 )
-from test_terminal_default_config_codex_gpt62_sol_system_instructions_chatgpt_saved_credentials import (  # noqa: E402,F401
-    openai_responses_plugin as openai_responses_plugin,
-)
 
-from agent_core import AgentCore  # noqa: E402
-
-ROOT = Path(__file__).resolve().parents[3]
 GPT_6_DISTINCTIVE_SUBSTRING = "You are Codex, an agent based on GPT-6"
 GPT_6_CONNECTOR_PLACEHOLDER = "app://{{connector_id}}"
 GPT_63_PLUGIN_PLACEHOLDER = "plugin://{{plugin_id}}"
@@ -99,8 +93,6 @@ def test_openai_responses_chatgpt_gpt63_astra_system_instructions_round_trip(
     core.register_feature(SystemMessageFeature)
     core.register_feature(RequestOptionsFeature)
 
-    load_dotenv(ROOT / ".env")
-
     credentials_path = _credentials_path()
     _load_saved_credentials()
 
@@ -160,8 +152,6 @@ def test_openai_responses_chatgpt_gpt63_astra_system_instructions_round_trip(
 @pytest.mark.integration
 @pytest.mark.openai
 def test_openai_responses_chatgpt_gpt63_astra_selection_only() -> None:
-    load_dotenv(ROOT / ".env")
-
     _credentials_path()
     _load_saved_credentials()
 

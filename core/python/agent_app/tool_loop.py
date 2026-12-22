@@ -318,6 +318,7 @@ class ToolLoopRunner:
         # behaviour without per-phase buffering.
         current_session = session
         final_session = session
+        checkpoint_session = final_session
         final_messages: List[Dict[str, Any]] = []
         started = False
 
@@ -416,9 +417,7 @@ class ToolLoopRunner:
             yield self._request_cancelled_event(current_session)
             return current_session, []
 
-        return (
-            checkpoint_session if "checkpoint_session" in locals() else final_session
-        ), final_messages
+        return checkpoint_session, final_messages
 
     def _apply_tool_calls(
         self,
@@ -450,6 +449,11 @@ class ToolLoopRunner:
             "type": "tool_calls",
             "session_id": current_session.session_id,
             "request_id": rid,
+            "message_index": (
+                len(current_session.messages) - 1
+                if current_session.messages
+                else None
+            ),
             "tool_calls": tool_calls,
         }
 
@@ -532,6 +536,15 @@ class ToolLoopRunner:
                 # will occupy once appended below (add_message appends
                 # exactly one message per call), so compact renderers can
                 # label the call for later expansion by index.
+                # The event mirrors the tool message the session will hold.
+                # ``toolResult`` repeats the output that ``content`` (and
+                # ``metadata.display``) already carry; it stays with the
+                # message and is not published a third time.
+                event_result = {
+                    key: value
+                    for key, value in last_final.items()
+                    if key != TOOL_RESULT_FIELD
+                }
                 yield {
                     "type": "tool_partial",
                     "session_id": current_session.session_id,
@@ -539,7 +552,7 @@ class ToolLoopRunner:
                     "tool_call_id": call_id,
                     "phase": "end",
                     "message_index": len(current_session.messages),
-                    "payload": {"result": last_final},
+                    "payload": {"result": event_result},
                 }
 
             tool_messages.append(last_final)

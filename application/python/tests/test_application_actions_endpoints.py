@@ -10,23 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict
 
-import sys
-
 import pytest
+from agent_app.application_future import AgentApplication
+from agent_app.events import InMemoryEventStore
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
 
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-
-from agent_app.application_future import AgentApplication
-from agent_app.events import InMemoryEventStore
 
 
 def _make_config_with_dummy_app_plugin(tmp_path: Path) -> Path:
@@ -140,11 +130,6 @@ def _make_config_with_chatgpt_auth(tmp_path: Path, *, auth_mode: str) -> Path:
 
 
 def _build_chatgpt_auth_app(tmp_path: Path, *, auth_mode: str) -> AgentApplication:
-    from agent_terminal_app import server as server_mod
-
-    previous = getattr(server_mod, "_agent_app", None)
-    if previous is not None:
-        previous.close()
     config_path = _make_config_with_chatgpt_auth(tmp_path, auth_mode=auth_mode)
     session_root = tmp_path / "sessions"
     events = InMemoryEventStore()
@@ -154,7 +139,6 @@ def _build_chatgpt_auth_app(tmp_path: Path, *, auth_mode: str) -> AgentApplicati
         event_store=events,
         env_overrides={"CONFIG_DIR": str(tmp_path)},
     )
-    server_mod._agent_app = app
     return app
 
 
@@ -325,6 +309,8 @@ def test_execute_action_without_plugin_reports_ambiguous_action(
     ]
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_execute_session_action_resolves_generic_callback_action_with_session_context(
     tmp_path: Path,
 ) -> None:
@@ -435,6 +421,8 @@ def test_execute_session_action_alias_calls_same_plugin_path(tmp_path: Path) -> 
     assert plugin.executed[-1]["params"] == {"value": "hello"}
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_session_action_callback_http_route_resolves_ui_element(
     tmp_path: Path,
 ) -> None:
@@ -598,12 +586,17 @@ def test_execute_action_envelope_never_embeds_sessions(tmp_path: Path) -> None:
     assert "session" not in result
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
+@pytest.mark.usefixtures("isolated_plugin_installs")
 def test_session_application_ui_schema_hides_chatgpt_actions_for_api_mode(
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     from agent_terminal_app import server as server_mod
 
     app = _build_chatgpt_auth_app(tmp_path, auth_mode="api")
+    request.addfinalizer(app.close)
     _core, _base_config, session = app.create_session("default")
     app.save_session(session)
 
@@ -616,12 +609,17 @@ def test_session_application_ui_schema_hides_chatgpt_actions_for_api_mode(
     assert "Show ChatGPT account status" not in labels
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
+@pytest.mark.usefixtures("isolated_plugin_installs")
 def test_session_application_ui_schema_shows_chatgpt_actions_for_auto_mode(
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     from agent_terminal_app import server as server_mod
 
     app = _build_chatgpt_auth_app(tmp_path, auth_mode="auto")
+    request.addfinalizer(app.close)
     _core, _base_config, session = app.create_session("default")
     app.save_session(session)
 

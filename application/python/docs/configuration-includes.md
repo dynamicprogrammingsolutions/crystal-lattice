@@ -51,7 +51,8 @@ the resolved provider configuration contains the merged mapping:
 - Includes are resolved after
   [placeholders](configuration-placeholders.md), so include paths support
   `${env:...}`, and before mixins, so included content may carry
-  `mixin_refs`.
+  `mixin_refs`. The full loader resolves static placeholders in each included
+  document before following its own nested includes.
 - Relative paths resolve against the directory of the file that carries the
   `$include` key; `~` expands to the user's home directory.
 

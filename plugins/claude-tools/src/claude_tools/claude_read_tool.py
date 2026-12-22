@@ -37,6 +37,7 @@ from .instructions import (
     build_tool_schema,
     default_tool_schema,
     instruction_config_schema,
+    effective_max_file_size,
 )
 from .interop import claude_tool_interop_contribution
 
@@ -547,7 +548,7 @@ class ClaudeReadTool(ToolPlugin):
             offset=offset if isinstance(offset, int) else None,
             limit=limit if isinstance(limit, int) else None,
             allow_large=payload.get("allow_large") is True,
-            max_file_size=int(state["config"].get("max_file_size", 5242880)),
+            max_file_size=effective_max_file_size(state["config"]),
         )
         if result.get("success"):
             record_read_path(path, context=context, state=state)

@@ -125,6 +125,27 @@ def test_compact_history_normalizes_non_tool_text() -> None:
     assert result.messages[0].content_length == len("  First\nquestion  ")
 
 
+def test_compact_history_includes_optional_canonical_timestamp() -> None:
+    session = Session(
+        session_id="timestamped",
+        messages=[
+            Message(
+                role="assistant",
+                content="dated",
+                metadata={"timestamp": "2026-10-20T09:00:00Z"},
+            ),
+            Message(role="assistant", content="undated"),
+        ],
+    )
+
+    result = project_session_history(session)
+
+    assert result.messages[0].timestamp == "2026-10-20T09:00:00Z"
+    assert result.messages[0].to_dict()["timestamp"] == "2026-10-20T09:00:00Z"
+    assert result.messages[1].timestamp is None
+    assert "timestamp" not in result.messages[1].to_dict()
+
+
 def test_compact_history_omits_non_text_content_without_serializing_it() -> None:
     session = Session(
         session_id="non-text",

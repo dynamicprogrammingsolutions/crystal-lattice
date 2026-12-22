@@ -370,7 +370,7 @@ Run the common fast test sets:
 
 ```bash
 pytest core/python/tests -q -m "not integration"
-pytest application/python/tests -q -m "not integration and not docker"
+pytest application/python/tests -q -m "not integration and not docker and not plugin_install"
 pytest core/python/examples/tests -qs
 ```
 

@@ -42,6 +42,10 @@ with open_runtime() as runtime:
 `runtime.list_sessions(...)` applies plugin filter defaults unless
 `apply_filter_defaults=False` is supplied. `runtime.list_messages(...)`
 accepts Python-style `start` and `end` bounds, including negative values.
+Per-session reads also accept `source="live"` or
+`source="snapshot", snapshot_id="..."`; the default remains the selected
+frontend view. The returned top-level `view` identifies the resolved source
+and readonly state.
 
 If neither `include` nor `exclude` is supplied, both methods return the
 complete current envelope.
@@ -80,11 +84,18 @@ Plugin defaults apply unless `--no-filter-defaults` is supplied. Repeat
 `--filter` for multiple filters. Active filters combine with AND; paths inside
 one filter combine with OR.
 
+Retrieve one exact summary without collection filtering:
+
+```bash
+crystal-lattice sessions --session 01abc --format json
+```
+
 Read selected fields from one session:
 
 ```bash
 crystal-lattice messages \
   --session 01abc \
+  --live \
   --include '$.messages[*].index' \
   --include '$.messages[*].message.role' \
   --include '$.messages[*].message.content' \
@@ -92,6 +103,9 @@ crystal-lattice messages \
   --exclude '$.messages[?(@.message.role == "tool")]' \
   --format text
 ```
+
+Use `--snapshot SNAPSHOT_ID` instead of `--live` to inspect one snapshot
+without selecting it. Omitting both keeps the selected-view behavior.
 
 Example:
 
@@ -145,12 +159,19 @@ Use `--format json` for the exact projected document:
         }
       }
     }
-  ]
+  ],
+  "view": {
+    "kind": "live",
+    "snapshot_id": null,
+    "readonly": false
+  }
 }
 ```
 
-JSON adds no implicit identity fields. Select `index`, `role`, or
-`session_id` when the result needs them.
+Local Python and CLI message results always add the resolved `view` control
+metadata after projection. JSON adds no implicit message identity fields;
+select `index`, `role`, or `session_id` when the result needs them. Existing
+HTTP envelopes retain their `readonly` and `snapshot_id` fields.
 
 Text output uses the command's session ID and any selected index/role as
 context. TSV and CSV use:

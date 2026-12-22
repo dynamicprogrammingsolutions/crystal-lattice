@@ -16,6 +16,10 @@ set `maxPinnedActionsForBar` to limit only the compact representation. Actions
 beyond that limit remain pinned and available in the complete menu; pin
 persistence and menu star state always use the full pinned-key set.
 
+A built-in compact icon uses the action's `accessibilityLabel` when supplied,
+otherwise its `label`. A host can include the connection name in the spoken
+label while retaining the short action name in the menu and star control.
+
 `showMenuButton={false}` renders only pinned controls and omits the ellipsis
 slot and menu surface. The default keeps the menu. Consumers using the option
 must supply the actions they want visible as pins; mobile uses it for the

@@ -12,7 +12,9 @@ configuration, first deployment, edge requirements, and verification.
 
 For a prepared Authentik/bridge project, copy `configured.env.example` to
 `.crystal/bridge-deploy.env` at the repository root and fill in the target.
-`npm run deploy:bridge` loads that ignored file automatically.
+Both npm commands load that ignored file automatically. Use `npm run deploy:bridge`
+for the bridge service and [npm run deploy:authentik](../../docs/remote-docker-deployment.md#update-authentik-sign-in)
+for the managed login blueprints. Both use the same `deploy.sh` entry point.
 `BRIDGE_REMOTE_ENV_FILE` selects the small sync/Compose mode; private files and
 identity data must be outside its dedicated source directory. Local script
 coverage and real remote deployment/browser/CLI/SDK acceptance verify this

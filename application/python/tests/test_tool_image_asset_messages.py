@@ -2,27 +2,17 @@ from __future__ import annotations
 
 import base64
 import json
-import sys
 from pathlib import Path
 from typing import Any, Dict
 
+import pytest
+from agent_app.application_future import AgentApplication
+from agent_app.events import InMemoryEventStore
+from agent_core.tool_result_payloads import TOOL_RESULT_FIELD
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
+from plugins.echo_openai_like_provider import EchoOpenAILikeProvider  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-
-from agent_app.application_future import AgentApplication  # noqa: E402
-from agent_app.events import InMemoryEventStore  # noqa: E402
-from agent_core.tool_result_payloads import TOOL_RESULT_FIELD  # noqa: E402
-from plugins.echo_openai_like_provider import EchoOpenAILikeProvider  # noqa: F401,E402
-
-
 PNG_BASE64 = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB"
     "/6X7bAAAAABJRU5ErkJggg=="
@@ -54,7 +44,12 @@ def _write_config(tmp_path: Path) -> Path:
     return path
 
 
-def test_tool_loop_persists_asset_backed_view_image_message(tmp_path: Path) -> None:
+@pytest.mark.integration
+@pytest.mark.plugin_install
+@pytest.mark.usefixtures("isolated_plugin_installs")
+def test_tool_loop_persists_asset_backed_view_image_message(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
     image = tmp_path / "tiny.png"
     image.write_bytes(base64.b64decode(PNG_BASE64))
     app = AgentApplication(
@@ -63,6 +58,7 @@ def test_tool_loop_persists_asset_backed_view_image_message(tmp_path: Path) -> N
         event_store=InMemoryEventStore(),
         env_overrides={"BUILTIN_PLUGINS": str((ROOT / "plugins").resolve())},
     )
+    request.addfinalizer(app.close)
     core, base_config, session = app.create_session("default")
     pending_call = {
         "id": "call_view",

@@ -242,8 +242,12 @@ is interrupted.
 
 The application-package `LocalAgentRuntime` converts this compatibility result
 to `AgentRunResult`, which intentionally omits `final_session` and adds
-deterministic final assistant text. Its bounded `RunProgress` records are
-normalized from the observer path. See the
+deterministic final assistant text plus canonical final-message indices. Its
+bounded `RunProgress` records are normalized from the observer path and
+include completed intermediary assistant messages and display-aware tool
+summaries without unrestricted arguments or results. Exact Python result
+serialization remains available; ordinary CLI JSON uses a separate bounded
+representation. See the
 [local headless agent runs guide](../headless-agent-runs.md).
 
 ## Admission and preparation
@@ -494,6 +498,12 @@ resources.
 state and delegates to that projector;
 `AgentApplication.get_session_message(...)` serializes one explicitly selected
 canonical message in full.
+
+These read methods and canonical message-range projection resolve one explicit
+view: the current selected view, the live session, or a named snapshot.
+Explicit live/snapshot reads bypass and do not mutate snapshot selection.
+Returned provenance identifies live, selected-snapshot, or explicit-snapshot
+state and readonly status.
 
 Projection applies canonical Python-style range bounds before role filtering,
 retains the newest bounded selected rows, allocates content budget from newest

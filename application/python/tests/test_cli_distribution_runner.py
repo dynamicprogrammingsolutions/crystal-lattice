@@ -325,6 +325,9 @@ def test_headless_smoke_accepts_directory_aliases_but_rejects_another_environmen
             "from agent_terminal_app import open_runtime",
             f"Local documentation: `{ROOT / 'application/python/docs'}`",
             f"Built-in plugin docs and source: `{ROOT / 'plugins'}`",
+            "Current agent ID: `headless-access-smoke`",
+            f"Application source: `{ROOT / 'application/python/agent_terminal_app'}`",
+            f"Core source: `{ROOT / 'core/python/agent_core'}`",
             "https://docs.crystallattice.dev/",
         ]
     )

@@ -12,7 +12,7 @@ The main layers are:
 - reusable `mixins`;
 - named `providers`;
 - named `agents`;
-- session/request overrides stored with a session.
+- stored session overrides and one-request overrides.
 
 Provider settings are merged into the selected agent. Mixins are expanded
 before that provider-to-agent merge. Model-selected variants are evaluated
@@ -35,6 +35,7 @@ for omission and header precedence.
   precedence, recursion, and shallow/deep merge behavior.
 - [Configuration variants](configuration-variants.md): model-selected
   settings, exact and regex conditions, nested variants, and merge policies.
+- [Runtime values](configuration-placeholders.md#runtime-values) for trusted expressions, templates and optional memoization.
 - [System-message templates](configuration-system-messages.md): file-backed
   templates, runtime helpers, dynamic sections, and UI contributions.
 - [Terminal configuration](terminal.md#terminal-configuration): terminal

@@ -8,26 +8,15 @@ from typing import Any
 
 import pytest
 import requests
-
-
-ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-
-from agent_app.application_future import AgentApplication  # noqa: E402
-from agent_app.events import InMemoryEventStore  # noqa: E402
-from agent_core.tool_result_payloads import (  # noqa: E402
+from agent_app.application_future import AgentApplication
+from agent_app.events import InMemoryEventStore
+from agent_core.tool_result_payloads import (
     FORMAT_OPENAI_CHAT_COMPLETIONS,
     make_provider_native_tool_result,
 )
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
 
-
+ROOT = Path(__file__).resolve().parents[3]
 CONFIG_PATH = (
     ROOT
     / "application"
@@ -60,9 +49,14 @@ def _set_default_config_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLOUD_ORCHESTRATOR_TOKEN", "test-cloud-token")
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
+@pytest.mark.usefixtures("offline_model_discovery")
+@pytest.mark.usefixtures("isolated_plugin_installs")
 def test_default_config_openrouter_expands_tool_asset_refs_after_system_message_rewrite(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> None:
     _set_default_config_env(monkeypatch)
     monkeypatch.chdir(tmp_path)
@@ -101,6 +95,7 @@ def test_default_config_openrouter_expands_tool_asset_refs_after_system_message_
         str(tmp_path / "sessions"),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
     openrouter_provider = sys.modules.get("openrouter_plugins.openrouter_provider")
     assert openrouter_provider is not None

@@ -3,6 +3,8 @@
   "layout": "source",
   "bundle_paths": {
     "application_docs": "../docs",
+    "application_source": ".",
+    "core_source": "../../../core/python/agent_core",
     "builtin_plugins": "../../../plugins",
     "default_config_template": "default_config",
     "config_examples": ".",

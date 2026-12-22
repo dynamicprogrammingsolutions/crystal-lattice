@@ -45,10 +45,12 @@ from .instructions import (
     default_tool_schema,
     instruction_config_schema,
     limit_bash_output,
+    effective_default_timeout_ms,
+    effective_max_timeout_ms,
+    effective_output_limit_chars,
+    cwd_persists,
 )
 from .interop import claude_tool_interop_contribution
-
-BASH_DESCRIPTION = build_tool_schema("Bash", {})["description"]
 
 BASH_DESCRIPTION = build_tool_schema("Bash", {})["description"]
 
@@ -313,9 +315,9 @@ class ClaudeBashTool(ToolPlugin):
         return {
             "config": config,
             "working_directory": str(Path(working_directory).resolve()),
-            "timeout_ms": int(config.get("shell_timeout_ms") or DEFAULT_TIMEOUT_MS),
-            "max_timeout_ms": int(config.get("shell_max_timeout_ms") or MAX_TIMEOUT_MS),
-            "cwd_persistence": bool(config.get("bash_cwd_persistence", True)),
+            "timeout_ms": effective_default_timeout_ms(config),
+            "max_timeout_ms": effective_max_timeout_ms(config),
+            "cwd_persistence": cwd_persists(config),
             "include_cwd_in_result": bool(
                 config.get("bash_include_cwd_in_result", False)
             ),
@@ -509,9 +511,7 @@ class ClaudeBashTool(ToolPlugin):
                         cwd_persistence=False,
                     )
                 return self._result(
-                    max_output_chars=int(
-                        state["config"].get("max_output_chars", 10000)
-                    ),
+                    max_output_chars=effective_output_limit_chars(state["config"]),
                     tool_use_id=tool_use_id,
                     message=message,
                     success=True,
@@ -537,9 +537,7 @@ class ClaudeBashTool(ToolPlugin):
                         cwd_persistence=False,
                     )
                 return self._result(
-                    max_output_chars=int(
-                        state["config"].get("max_output_chars", 10000)
-                    ),
+                    max_output_chars=effective_output_limit_chars(state["config"]),
                     tool_use_id=tool_use_id,
                     message=message,
                     success=True,
@@ -556,7 +554,7 @@ class ClaudeBashTool(ToolPlugin):
                     cwd_persistence=False,
                 )
             return self._result(
-                max_output_chars=int(state["config"].get("max_output_chars", 10000)),
+                max_output_chars=effective_output_limit_chars(state["config"]),
                 tool_use_id=tool_use_id,
                 message=message,
                 success=False,
@@ -604,7 +602,7 @@ class ClaudeBashTool(ToolPlugin):
         if foreground.get("cancelled"):
             extra["cancelled"] = True
         return self._result(
-            max_output_chars=int(state["config"].get("max_output_chars", 10000)),
+            max_output_chars=effective_output_limit_chars(state["config"]),
             tool_use_id=tool_use_id,
             message=message,
             success=bool(foreground["success"]),

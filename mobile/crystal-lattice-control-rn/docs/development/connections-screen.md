@@ -7,10 +7,9 @@ separately in [Bridge connection integration](bridge-connection-integration.md).
 
 The Connections header uses the shared action bar with New connection pinned
 and `showMenuButton={false}`. Its single action remains visible independently
-of legacy header pin preferences. Global Settings and local provider settings
-are available through the Home menu on the left; the former global
-Home pinnable bar is removed, leaving the right-hand header area empty until
-login is implemented.
+of legacy header pin preferences. The Home menu on the left provides settings.
+The global account menu sits at the top right of Home.
+
 Saved connection cards share a separate pin preference.
 Only the active record is Open; inactive records are Closed. Open/Delete are
 available for closed records, while Disconnect, Health Check, Server Settings,
@@ -23,10 +22,23 @@ already-open card does not reconnect. The card's Open action uses a separate
 callback and leaves the user on Home. Other card actions likewise do
 not trigger card navigation.
 
-Each card has a separate New session plus button. `ConnectedRoot` opens the
-chosen connection if necessary, respects newer navigation intent, then
-requests the existing Sessions agent picker. Sessions acknowledges the request
-so it works on first mount and is not repeated after remounting.
+Each card registers New session with `ActionsMenuBar`. OIDC bridges also
+register Log in. Both start pinned. `ConnectedRoot` opens the chosen connection
+for New session if necessary, respects newer navigation intent, then requests
+the existing Sessions agent picker. Sessions acknowledges the request so it
+works on first mount and is not repeated after remounting.
+
+The mobile Sessions header registers the same client login action alongside
+its existing New session action. `useBridgeLoginAction` checks the saved profile
+hint and resolves the bridge capability through the account manager. It also
+serves the setup wizard. When a selected bridge supports login, Sessions can
+show its normal action bar without a backend or a session cache. Login remains
+usable while backend actions are disabled.
+
+The cards use `clc_pinned_connection_card_actions_v1` and Sessions uses
+`clc_pinned_sessions_header_actions_v1:<connection ID>`. Pass all saved keys to
+the bar so editing a manual or closed card preserves pins for other connection
+types and states. Existing choices, including an empty list, override defaults.
 
 `ConnectedRoot` owns one horizontal content gutter and compact top inset for
 Home, Sessions, and Messages. Child screens must not add another

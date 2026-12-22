@@ -34,6 +34,14 @@ final class AccountLoginUITests: XCTestCase {
 
   override func setUpWithError() throws {
     continueAfterFailure = false
+    addUIInterruptionMonitor(withDescription: "Decline saving disposable passwords") { dialog in
+      let skip = dialog.buttons["Not Now"]
+      if skip.exists && (dialog.buttons["Save Password"].exists || dialog.buttons["Update Password"].exists) {
+        skip.tap()
+        return true
+      }
+      return false
+    }
   }
 
   private func target(_ identifier: String) -> XCUIElement {
@@ -152,10 +160,22 @@ final class AccountLoginUITests: XCTestCase {
       NSPredicate(format: "label != %@", "")
     ), name: "Provider password field")
     password.typeText(try XCTUnwrap(account["password"]) + "\n")
+    waitForBrowserReturn(view)
+  }
+
+  private func confirmBrowserAccount(_ name: String) throws {
+    let view = browser()
+    _ = try visible(view.staticTexts.matching(NSPredicate(format: "label == %@", "Continue as \(name)?")), name: "Browser account confirmation")
+    let approve = try visible(view.buttons.matching(NSPredicate(format: "label == %@", "Continue")), name: "Browser confirmation button")
+    approve.tap()
+    waitForBrowserReturn(view)
+  }
+
+  private func waitForBrowserReturn(_ view: XCUIElement) {
     let closed = XCTNSPredicateExpectation(
-      predicate: NSPredicate { _, _ in !view.exists }, object: nil
+      predicate: NSPredicate { _, _ in !view.exists || !view.isHittable }, object: nil
     )
-    XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 40), .completed)
+    XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 30), .completed)
   }
 
   private func openBridgeAddress(_ address: String) {
@@ -215,8 +235,8 @@ final class AccountLoginUITests: XCTestCase {
     tap("global-account-menu")
     label("global-account-state", equals: "Signed out")
     tap("global-account-login")
-    // Handle OS domain consent without typing credentials during SSO recovery.
-    acceptSystemAuthenticationConsent(self, app: app)
+    // SSO skips credentials, but must still wait on the provider's confirmation.
+    try confirmBrowserAccount("Session owner")
     let recovered = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "label == %@", "Account Session owner"),
       object: target("global-account-menu")
@@ -225,6 +245,14 @@ final class AccountLoginUITests: XCTestCase {
     tap("global-account-menu")
     label("global-account-state", equals: "Session owner")
     tap("global-account-panel-close")
+
+    // A valid grant and prior consent must not suppress a new browser confirmation.
+    for _ in 0..<2 {
+      openBridgeAddress(try XCTUnwrap(record["bridgeHttpUrl"] as? String))
+      tap("bridge-address-login")
+      try confirmBrowserAccount("Session owner")
+      tap("connection-wizard-modal-close")
+    }
 
     for key in ["bridgeHttpUrl", "matchingBridgeHttpUrl"] {
       openBridgeAddress(try XCTUnwrap(record[key] as? String))
@@ -251,6 +279,10 @@ final class AccountLoginUITests: XCTestCase {
       NSPredicate(format: "identifier BEGINSWITH %@", "connection-bridge-login-")
     ).firstMatch
     XCTAssertTrue(rowLogin.waitForExistence(timeout: 20))
+    let connectionID = String(rowLogin.identifier.dropFirst("connection-bridge-login-".count))
+    XCTAssertFalse(connectionID.isEmpty)
+    tap("connection-bridge-login-\(connectionID)")
+    try confirmBrowserAccount("Bridge visitor")
     tap("global-account-menu")
     label("global-account-state", equals: "Session owner")
     label("global-account-issuer", equals: try XCTUnwrap(URL(string: issuer)?.port.map { "127.0.0.1:\($0)" }))
@@ -258,8 +290,26 @@ final class AccountLoginUITests: XCTestCase {
     tap("global-account-menu")
     label("global-account-state", equals: "Signed out")
     tap("global-account-panel-close")
+    tap("connection-disconnect")
+    label("connection-status-\(connectionID)", equals: "Closed")
     tap("sessions-tab")
-    _ = wait("sessions-bridge-login")
+    XCTAssertTrue(wait("sessions-bridge-login").isEnabled)
+    XCTAssertFalse(wait("sessions-header-action-new-session").isEnabled)
+    tap("sessions-actions-menu")
+    label("actions-menu-pin-bridgeLogin", equals: "Unpin Log in")
+    tap("actions-menu-pin-bridgeLogin")
+    label("actions-menu-pin-bridgeLogin", equals: "Pin Log in")
+    tap("actions-menu-action-bridgeLogin")
+    try confirmBrowserAccount("Bridge visitor")
+    XCTAssertFalse(target("sessions-bridge-login").exists)
+    tap("home-tab")
+    XCTAssertTrue(wait("connection-bridge-login-\(connectionID)").isEnabled)
+    tap("connection-card-\(connectionID)")
+    let newSession = wait("sessions-header-action-new-session")
+    let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      newSession.exists && newSession.isEnabled && newSession.isHittable
+    }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 30), .completed)
     tap("sessions-header-action-new-session")
     tap("new-session-agent-default")
     _ = wait("message-composer-input")

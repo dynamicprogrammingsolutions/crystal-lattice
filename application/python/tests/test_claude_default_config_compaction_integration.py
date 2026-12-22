@@ -2,33 +2,18 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from pathlib import Path
 from typing import Any, Dict
 
 import pytest
-
+from agent_app.application_future import AgentApplication
+from agent_core import Message, Session
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
 from repo_test_env import get_repo_env
 
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-CLAUDE_PLUGIN_SRC = ROOT / "plugins/claude-tools/src"
-if str(CLAUDE_PLUGIN_SRC) not in sys.path:
-    sys.path.insert(0, str(CLAUDE_PLUGIN_SRC))
-
-from agent_core import Message, Session  # noqa: E402
-from claude_tools.claude_compaction_feature import (  # noqa: E402
-    _LOCAL_COMMAND_ARTIFACT,
-    _NO_RESPONSE_REQUESTED,
-)
+pytestmark = pytest.mark.usefixtures("isolated_plugin_installs")
 
 
 def _transcript_path_from_summary(summary_text: str) -> Path:
@@ -46,11 +31,12 @@ def _read_jsonl(path: Path) -> list[dict]:
     ]
 
 
-def _build_default_config_app(
+@pytest.fixture
+def default_config_app(
+    request: pytest.FixtureRequest,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-):
-    from agent_app.application_future import AgentApplication
+) -> AgentApplication:
     from agent_app.events import InMemoryEventStore
 
     openrouter_key = get_repo_env("OPENROUTER_API_KEY")
@@ -107,6 +93,7 @@ def _build_default_config_app(
         str(session_root),
         event_store=InMemoryEventStore(),
     )
+    request.addfinalizer(app.close)
     assert app.get_config_errors() == []
     return app
 
@@ -132,18 +119,18 @@ def _build_default_config_app(
 )
 def test_default_claude_agent_compaction_action_rewrites_history(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    default_config_app: AgentApplication,
     inputs: Dict[str, Any],
     expected_leading_non_system: list[str],
     expected_trailing_contents: list[str],
 ) -> None:
     from agent_terminal_app import server as server_mod
+    from claude_tools.claude_compaction_feature import (
+        _LOCAL_COMMAND_ARTIFACT,
+        _NO_RESPONSE_REQUESTED,
+    )
 
-    app = _build_default_config_app(tmp_path, monkeypatch)
-    previous = getattr(server_mod, "_agent_app", None)
-    if previous is not None:
-        previous.close()
-    server_mod._agent_app = app
+    app = default_config_app
 
     core, base_config, session = app.create_session("claude-openrouter")
     assert base_config["model"] == "anthropic/claude-haiku-4.5"

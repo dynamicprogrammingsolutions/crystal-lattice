@@ -7,13 +7,38 @@ class DummySessionActionExtension:
     name = "dummy_session_action"
     version = "1.0.0"
 
+    def process_chunk(
+        self,
+        native_chunk: Any,
+        partial_messages: list,
+        final_messages: list,
+        native_messages: list,
+        state: dict,
+    ) -> tuple[list, list, list, dict]:
+        return partial_messages, final_messages, native_messages, state
+
     def get_ui_elements(
         self,
         config: Optional[Dict[str, Any]] = None,
         tags: Optional[List[str]] = None,
         models: Optional[List[Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
+        commands = (
+            [
+                {
+                    "ui_type": kind,
+                    "scope": "session",
+                    "id": f"append_marker_{kind}",
+                    "path": [config.get("marker_command", "append-marker")],
+                    "action_id": "append_native_marker",
+                }
+                for kind in ("cli_command", "slash_command")
+            ]
+            if config and config.get("marker_command")
+            else []
+        )
         return [
+            *commands,
             {
                 "ui_type": "session_action",
                 "id": "append_native_marker",
@@ -38,7 +63,7 @@ class DummySessionActionExtension:
                         }
                     ],
                 },
-            }
+            },
         ]
 
     def get_actions(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:

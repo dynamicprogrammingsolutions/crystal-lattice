@@ -33,9 +33,14 @@ select bridge login profiles; account state is keyed by issuer/client and
 reuse requires compatible audience/scopes. Connecting to a bridge on another
 profile does not replace the global account identity.
 
-Authentication-enabled bridge entries and the current bridge's Sessions
-surface expose targeted login. The Connections section header has no account
-login/logout controls. Client-owned standard recovery banners remain usable
+Authentication-enabled bridge entries expose targeted login. On mobile,
+**Log in** and **New session** use the saved connection card and Sessions
+header action bars. Both are pinned by default. The overflow menus retain
+available actions when unpinned. Card preferences are shared across cards,
+while Sessions pins are per connection. A saved empty layout remains empty.
+The selected bridge's login stays enabled in Sessions when the backend is
+disconnected. The Connections section header has no account login/logout
+controls. Client-owned standard recovery banners remain usable
 before backend access and dispatch their own login follow-up. Discovery
 refreshes while the bridge directory is open.
 
@@ -51,13 +56,13 @@ local receiver. Desktop forwards the callback to the originating server, which
 performs the code exchange and stores the refresh credential. Terminal/server login is owned by the server bridge-auth application
 plugin.
 
-Fresh bridge sign-in asks for another account after explicit logout or switching,
-even with an active issuer browser session. Recovery after grant loss retains
-its profile history and may use that browser session without credentials. A
-returned subject that differs from the previous account requires **Continue as …?**.
-The phone uses a native confirmation; Desktop receives a standard application
-notification. Cancel keeps the previous account context. iOS shares its system
-browser session and may present its normal first-use domain-consent prompt.
+First login and explicit logout or switching start fresh authentication. After
+credentials the browser returns directly to the app. A recovery that reuses a
+signed-in browser account displays **Continue as <account name>?**, even for
+the same account. **Not you?** permits a fresh sign-in in the same attempt.
+Canceling before approval keeps the old account context. Desktop and mobile
+complete the callback without a second prompt. iOS may separately present the
+system domain-consent prompt.
 
 ## WebSocket mode
 

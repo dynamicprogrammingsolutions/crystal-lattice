@@ -245,6 +245,8 @@ exploratory.
 - [x] `tasks/20260825-crystal-lattice-product-positioning-and-website/020-current-product-and-compatibility-baseline.md`
 - [x] `tasks/20260825-crystal-lattice-product-positioning-and-website/021-headless-agent-runs-and-optimized-history-api.md`
 - [x] `tasks/20260825-crystal-lattice-product-positioning-and-website/022-session-and-message-query-projections.md`
+- [x] `tasks/20260825-crystal-lattice-product-positioning-and-website/023-bounded-headless-activity-and-session-read-views.md`
+- [x] `tasks/20260825-crystal-lattice-product-positioning-and-website/024-effective-agent-context-and-delegation-guidance.md`
 - [ ] `tasks/20260825-crystal-lattice-product-positioning-and-website/025-integrate-current-visual-baseline-and-bootstrap-asset-pipeline.md`
 - [ ] `tasks/20260825-crystal-lattice-product-positioning-and-website/030-release-safe-early-user-website.md`
 - [ ] `tasks/20260825-crystal-lattice-product-positioning-and-website/040-research-foundation.md`

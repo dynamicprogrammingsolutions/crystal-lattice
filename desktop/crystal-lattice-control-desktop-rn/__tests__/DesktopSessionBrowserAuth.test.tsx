@@ -127,7 +127,7 @@ test('desktop discovers browser auth in Session actions and completes opaquely',
 
   await waitFor(() =>
     expect(DesktopWindowManager?.openReactWindow).toHaveBeenCalledWith({
-      windowKey: 'browserAuthStatus',
+      windowKey: expect.stringMatching(/^browserAuthStatus(?::[0-9]+)?$/),
       moduleName: 'BrowserAuthStatusWindow',
       title: 'Sign in in browser',
       width: 460,
@@ -289,7 +289,7 @@ test('closing the native status window cancels the active login without reopenin
 
   act(() => {
     desktopWindowEvents?.emit('reactWindowCancelled', {
-      windowKey: 'browserAuthStatus',
+      windowKey: (DesktopWindowManager?.openReactWindow as jest.Mock).mock.calls.at(-1)[0].windowKey,
     });
   });
 
@@ -303,4 +303,31 @@ test('closing the native status window cancels the active login without reopenin
     screen.queryByTestId('desktop-session-browser-auth-status'),
   ).toBeNull();
   expect(DesktopWindowManager?.openReactWindow).toHaveBeenCalledTimes(1);
+});
+
+
+test.each([false, true])('a delayed close event cannot cancel a later login (rapid reopen: %s)', async (rapid) => {
+  const native = new FakeDesktopBrowserAuthAdapter();
+  renderBrowserAuthHarness({ browserAuthNativeAdapter: native });
+  const action = await screen.findByTestId('action-menu-item-session_browser_auth:browser-login');
+  fireEvent.press(action);
+  await screen.findByTestId('desktop-session-browser-auth-cancel');
+  const oldKey = (DesktopWindowManager?.openReactWindow as jest.Mock).mock.calls.at(-1)[0].windowKey;
+  act(() => native.complete());
+  const close = await screen.findByTestId('desktop-session-browser-auth-close');
+  if (rapid) {
+    act(() => { fireEvent.press(close); fireEvent.press(action); });
+  } else {
+    fireEvent.press(close);
+    await waitFor(() => expect(screen.queryByTestId('desktop-session-browser-auth-status')).toBeNull());
+    fireEvent.press(action);
+  }
+  await screen.findByTestId('desktop-session-browser-auth-cancel');
+  const newKey = (DesktopWindowManager?.openReactWindow as jest.Mock).mock.calls.at(-1)[0].windowKey;
+  expect(newKey).not.toBe(oldKey);
+  act(() => desktopWindowEvents?.emit('reactWindowCancelled', { windowKey: oldKey }));
+  expect(screen.getByTestId('desktop-session-browser-auth-cancel')).toBeTruthy();
+  expect(screen.getByTestId('desktop-rich-session-ui-last-action').props.children).not.toBe('cancel:attempt');
+  act(() => desktopWindowEvents?.emit('reactWindowCancelled', { windowKey: newKey }));
+  await waitFor(() => expect(screen.getByTestId('desktop-rich-session-ui-last-action').props.children).toBe('cancel:attempt'));
 });

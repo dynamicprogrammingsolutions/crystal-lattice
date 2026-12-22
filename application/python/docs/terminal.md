@@ -64,7 +64,14 @@ persisted.
 Argument completion is available for commands that expose known modes,
 sessions, agents, plugins, or configuration choices.
 
-Application plugins may also contribute slash commands. They appear in
+Run `/tools` to see the active session's advertised schemas, including
+provider-added tools, in YAML-style text. This requires Tool Schema Control.
+It works before the first message and leaves an unsaved session unsaved.
+The [standalone command](headless-agent-runs.md#inspect-a-sessions-tools)
+can also return JSON for a saved session.
+
+Application plugins, features and provider extensions can contribute slash
+commands. They appear in
 `/help` and completion only when their `slash_command` UI element is applicable
 to the active session. Top-level `cli_command` elements use independent token
 paths, so one action may be exposed as both `crystal-lattice auth login codex`

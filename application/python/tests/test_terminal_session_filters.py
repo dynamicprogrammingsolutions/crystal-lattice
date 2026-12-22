@@ -393,6 +393,8 @@ def test_session_completion_includes_filter_ids_values_and_matching_ids(
         terminal.close()
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_terminal_uses_real_pin_and_status_plugin_declarations(
     tmp_path: Path,
 ) -> None:

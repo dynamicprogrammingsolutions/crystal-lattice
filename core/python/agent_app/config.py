@@ -17,7 +17,12 @@ import os
 import importlib
 import re
 
-from .config_merge import MERGE_KEY, copy_config_value, merge_config
+from .config_merge import MERGE_KEY, copy_config_value, is_literal, merge_config
+from .config_runtime import (
+    RuntimeValueCache,
+    evaluate_runtime_values,
+    validate_script_sources,
+)
 from .config_variants import resolve_config_variants, validate_config_variants
 
 
@@ -136,27 +141,53 @@ def load_resolved_config(
     runtime application, but without constructing an AgentApplication.
     """
 
-    raw_config = load_raw_config(config_path)
+    _, resolved, errors, resolution_env = load_config_documents(
+        config_path, env=env, config_env=config_env, env_overrides=env_overrides
+    )
+    return resolved, errors, resolution_env
+
+
+def load_config_documents(
+    config_path: str | Path,
+    *,
+    env: Mapping[str, str] | None = None,
+    config_env: Mapping[str, str] | None = None,
+    env_overrides: Mapping[str, str] | None = None,
+    excluded_plugins: Iterable[str] = (),
+    loaded_files: set[Path] | None = None,
+) -> tuple[Dict[str, Any], Dict[str, Any], List[Dict[str, Any]], Dict[str, str]]:
+    """Shared static pipeline for application startup and packaging.
+
+    Return source, composed configuration, diagnostics and the resolution
+    environment. Packaging may prune disabled plugins before interpolation and
+    collect file paths as they are read. Runtime expressions stay unevaluated.
+    """
+    raw = load_raw_config(config_path)
+    if excluded_plugins:
+        remove_declared_plugin_specs_by_exact_match(raw, excluded_plugins)
     resolution_env = build_config_resolution_env(
-        config_path,
-        env=env,
-        config_env=config_env,
-        env_overrides=env_overrides,
+        config_path, env=env, config_env=config_env, env_overrides=env_overrides
     )
-    resolved_config, placeholder_errors = resolve_placeholders(
-        raw_config, env=resolution_env
-    )
-    include_resolved_config, include_errors = resolve_config_includes(
-        resolved_config,
-        config_dir=Path(config_path).expanduser().resolve().parent,
-    )
-    mixin_resolved_config, mixin_errors = resolve_config_mixins(include_resolved_config)
-    variant_errors = validate_resolved_config_variants(mixin_resolved_config)
-    return (
-        mixin_resolved_config,
-        placeholder_errors + include_errors + mixin_errors + variant_errors,
+    errors: List[Dict[str, Any]] = []
+    prepared = _walk_and_resolve(
+        raw,
+        "",
         resolution_env,
+        errors,
+        preserve_literals=True,
+        loaded_files=loaded_files,
     )
+    documents, include_errors = resolve_config_includes(
+        prepared,
+        config_dir=Path(config_path).expanduser().resolve().parent,
+        env=resolution_env,
+        loaded_files=loaded_files,
+    )
+    composed, mixin_errors = resolve_config_mixins(documents)
+    errors.extend(include_errors)
+    errors.extend(mixin_errors)
+    errors.extend(validate_resolved_config_variants(composed))
+    return raw, composed, errors, resolution_env
 
 
 def coerce_plugin_specs(
@@ -214,11 +245,9 @@ def collect_declared_plugin_specs(
         resolved_config.get("plugins"), "plugins", errors
     )
 
-    providers_cfg = (
-        resolved_config.get("providers")
-        if isinstance(resolved_config.get("providers"), dict)
-        else {}
-    )
+    providers_cfg = resolved_config.get("providers")
+    if not isinstance(providers_cfg, dict):
+        providers_cfg = {}
     provider_plugin_specs: Dict[str, List[Any]] = {}
     for provider_id, provider_cfg in providers_cfg.items():
         if not isinstance(provider_cfg, dict):
@@ -229,11 +258,9 @@ def collect_declared_plugin_specs(
             errors,
         )
 
-    agents_cfg = (
-        resolved_config.get("agents")
-        if isinstance(resolved_config.get("agents"), dict)
-        else {}
-    )
+    agents_cfg = resolved_config.get("agents")
+    if not isinstance(agents_cfg, dict):
+        agents_cfg = {}
     agent_plugin_specs: Dict[str, List[Any]] = {}
     for agent_id, agent_cfg in agents_cfg.items():
         if not isinstance(agent_cfg, dict):
@@ -314,7 +341,11 @@ def remove_declared_plugin_specs_by_exact_match(
 
 
 def _resolve_value(
-    value: Any, path: str, env: Mapping[str, str], errors: List[Dict[str, Any]]
+    value: Any,
+    path: str,
+    env: Mapping[str, str],
+    errors: List[Dict[str, Any]],
+    loaded_files: set[Path] | None = None,
 ) -> Any:
     """Resolve a single value, handling ${env:...} and ${file:...} placeholders.
 
@@ -350,6 +381,8 @@ def _resolve_value(
         file_path = Path(os.path.expanduser(file_ref))
         try:
             text = file_path.read_text(encoding="utf-8")
+            if loaded_files is not None:
+                loaded_files.add(file_path.resolve())
         except Exception as exc:  # pragma: no cover - defensive
             errors.append(
                 {
@@ -365,22 +398,47 @@ def _resolve_value(
 
 
 def _walk_and_resolve(
-    obj: Any, path: str, env: Mapping[str, str], errors: List[Dict[str, Any]]
+    obj: Any,
+    path: str,
+    env: Mapping[str, str],
+    errors: List[Dict[str, Any]],
+    *,
+    preserve_literals: bool = False,
+    loaded_files: set[Path] | None = None,
 ) -> Any:
-    if isinstance(obj, dict) and set(obj.keys()) == {"$raw"}:
+    if is_literal(obj):
+        if preserve_literals and isinstance(obj["$raw"], (dict, list)):
+            return obj
         return _copy_jsonish(obj["$raw"])
     if isinstance(obj, dict):
         out: Dict[str, Any] = {}
         for key, value in obj.items():
             sub_path = f"{path}.{key}" if path else str(key)
-            out[key] = _walk_and_resolve(value, sub_path, env, errors)
+            if key == "$code":
+                out[key] = value
+            else:
+                out[key] = _walk_and_resolve(
+                    value,
+                    sub_path,
+                    env,
+                    errors,
+                    preserve_literals=preserve_literals,
+                    loaded_files=loaded_files,
+                )
         return out
     if isinstance(obj, list):
         return [
-            _walk_and_resolve(value, f"{path}[{index}]", env, errors)
+            _walk_and_resolve(
+                value,
+                f"{path}[{index}]",
+                env,
+                errors,
+                preserve_literals=preserve_literals,
+                loaded_files=loaded_files,
+            )
             for index, value in enumerate(obj)
         ]
-    return _resolve_value(obj, path, env, errors)
+    return _resolve_value(obj, path, env, errors, loaded_files)
 
 
 def resolve_placeholders(
@@ -408,6 +466,8 @@ def _resolve_include_tree(
     max_depth: int,
     errors: List[Dict[str, Any]],
     path: str = "",
+    env: Mapping[str, str] | None = None,
+    loaded_files: set[Path] | None = None,
 ) -> Any:
     """Recursively resolve ``$include`` keys within ``node``'s subtree.
 
@@ -416,7 +476,7 @@ def _resolve_include_tree(
     local keys (local keys win) and the control key consumed.
     """
 
-    if not isinstance(node, Mapping):
+    if not isinstance(node, Mapping) or is_literal(node):
         return copy_config_value(node)
 
     if INCLUDE_KEY in node:
@@ -429,6 +489,8 @@ def _resolve_include_tree(
             max_depth=max_depth,
             errors=errors,
             path=path,
+            env=env,
+            loaded_files=loaded_files,
         )
 
     resolved: Dict[str, Any] = {}
@@ -444,6 +506,8 @@ def _resolve_include_tree(
                 max_depth,
                 errors,
                 child_path,
+                env,
+                loaded_files,
             )
         else:
             resolved[key] = copy_config_value(value)
@@ -459,6 +523,8 @@ def _load_include_file(
     max_depth: int,
     errors: List[Dict[str, Any]],
     path: str,
+    env: Mapping[str, str] | None,
+    loaded_files: set[Path] | None,
 ) -> Dict[str, Any] | None:
     """Load and include-resolve the JSON file referenced by ``$include``.
 
@@ -525,6 +591,15 @@ def _load_include_file(
         )
         return None
 
+    if env is not None:
+        content = _walk_and_resolve(
+            content,
+            path,
+            env,
+            errors,
+            preserve_literals=True,
+            loaded_files=loaded_files,
+        )
     return _resolve_include_tree(
         content,
         resolved_path.parent,
@@ -534,6 +609,8 @@ def _load_include_file(
         max_depth,
         errors,
         path,
+        env,
+        loaded_files,
     )
 
 
@@ -547,6 +624,8 @@ def _resolve_include_node(
     max_depth: int,
     errors: List[Dict[str, Any]],
     path: str,
+    env: Mapping[str, str] | None,
+    loaded_files: set[Path] | None,
 ) -> Dict[str, Any]:
     """Merge the ``$include`` target underneath a node's local keys.
 
@@ -579,6 +658,8 @@ def _resolve_include_node(
             max_depth,
             errors,
             path,
+            env,
+            loaded_files,
         )
         if loaded is not None:
             included = loaded
@@ -596,6 +677,8 @@ def _resolve_include_node(
                 max_depth,
                 errors,
                 child_path,
+                env,
+                loaded_files,
             )
         else:
             local_resolved[key] = copy_config_value(value)
@@ -625,6 +708,8 @@ def resolve_config_includes(
     *,
     config_dir: str | Path | None = None,
     max_depth: int = _DEFAULT_INCLUDE_DEPTH,
+    env: Mapping[str, str] | None = None,
+    loaded_files: set[Path] | None = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """Resolve ``"$include": "path/to.json"`` keys in a config mapping.
 
@@ -658,7 +743,15 @@ def resolve_config_includes(
         else Path.cwd().resolve()
     )
     resolved = _resolve_include_tree(
-        config, base_dir, (), 0, default_mode, max_depth, errors
+        config,
+        base_dir,
+        (),
+        0,
+        default_mode,
+        max_depth,
+        errors,
+        env=env,
+        loaded_files=loaded_files,
     )
     return resolved, errors
 
@@ -1136,14 +1229,19 @@ def build_agent_config(resolved_config: JsonMapping, agent_id: str) -> Dict[str,
 
 
 def resolve_request_config(
-    base_agent_config: JsonMapping, overrides: Mapping[str, Any] | None
+    base_agent_config: JsonMapping,
+    overrides: Mapping[str, Any] | None,
+    *,
+    cache: RuntimeValueCache | None = None,
+    scope: tuple[str, ...] = (),
 ) -> Dict[str, Any]:
-    """Merge per-request overrides into a base agent config.
+    """Select trusted variants, evaluate definitions, then apply final data overrides.
 
     Callers should treat the returned mapping as immutable.
     """
 
-    explicit_overrides = dict(overrides or {})
+    explicit_overrides = {k: v for k, v in (overrides or {}).items() if k != "$runtime"}
+    validate_script_sources(explicit_overrides.get("system_message"))
     selector = {**base_agent_config, **explicit_overrides}
     resolved_base, errors = resolve_config_variants(
         base_agent_config,
@@ -1163,7 +1261,10 @@ def resolve_request_config(
             for error in errors
         )
         raise ValueError(f"Invalid configuration variants: {details}")
-    return {**resolved_base, **explicit_overrides}
+    evaluated = evaluate_runtime_values(
+        resolved_base, explicit_overrides, cache=cache, scope=scope
+    )
+    return {**evaluated, **explicit_overrides}
 
 
 def _import_string(path: str) -> type[Any]:

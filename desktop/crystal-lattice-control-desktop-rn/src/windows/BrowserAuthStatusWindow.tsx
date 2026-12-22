@@ -14,8 +14,6 @@ import {
 } from './browserAuthStatusWindowCoordinator';
 import { DesktopWindowManager } from './desktopWindowManager';
 
-const WINDOW_KEY = 'browserAuthStatus';
-
 export function BrowserAuthStatusWindow(): React.JSX.Element {
   const theme = useDesktopTheme();
   return (
@@ -30,9 +28,10 @@ function BrowserAuthStatusWindowInner(): React.JSX.Element {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
+  const windowKey = active?.windowKey;
   const closeWindow = useCallback(() => {
-    DesktopWindowManager?.closeReactWindow({ windowKey: WINDOW_KEY });
-  }, []);
+    if (windowKey) DesktopWindowManager?.closeReactWindow({ windowKey });
+  }, [windowKey]);
 
   if (!active) {
     return <View style={styles.root} />;

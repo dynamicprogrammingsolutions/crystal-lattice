@@ -12,13 +12,15 @@ window open until it reports completion. Desktop forwards the callback to the
 server you selected. That server saves the credential and reconnects to the
 bridge. Closing the status window during sign-in cancels the attempt.
 
+On first login or after **Log out of bridge**, enter your credentials in the
+browser. A fresh sign-in returns directly to Crystal Lattice. Your server
+saves a credential to keep you signed in and renews it automatically while
+the provider allows it.
 
-Your first login and the first login after **Log out** or **Switch account** ask
-for your account again, even if Authentik is open in the browser. After ordinary
-credential expiry, the app first tries to refresh the saved login. If another
-browser sign-in is needed, it can reuse the same account's browser session.
-If the browser returns a different account, **Continue as …?** asks before
-changing the saved account. Cancel keeps the previous account context.
+If the browser already has a signed-in account during recovery, check the
+address or username on **Continue as …?**. Choose **Continue** to use that
+account, or **Not you?** to sign in with another one. Canceling before approval
+keeps the previous account unchanged.
 
 ## Sign in to a session provider
 
