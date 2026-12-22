@@ -12,6 +12,10 @@ name: Crystal Lattice Manage release
 #
 # Publishing to the download domain is not part of this workflow yet.
 #
+# The toolchain and the Linux packages come from the files of the package,
+# as in every other environment: `src-tauri/rust-toolchain.toml`,
+# `.node-version`, and `scripts/linux-packages.txt`.
+#
 # Signing (INS-104): with `sign` on, macOS signs and notarizes through the
 # variables Tauri reads from the environment. Windows signing with Azure
 # Artifact Signing waits for the account (Q-13 of the task); until then a
@@ -46,7 +50,6 @@ defaults:
     shell: bash
 
 env:
-  TOOLCHAIN: "1.93.1"
   PACKAGE: desktop/crystal-lattice-manage
 
 jobs:
@@ -87,26 +90,29 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: "20"
+          node-version-file: ${{ env.PACKAGE }}/.node-version
+
+      - name: Install the dependencies of the package
+        run: npm ci --workspace "${PACKAGE}"
 
       - name: Install Rust
+        # The channel is the one every environment builds with.
         run: |
-          rustup toolchain install "${TOOLCHAIN}" --profile minimal
-          rustup default "${TOOLCHAIN}"
+          toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' "${PACKAGE}/src-tauri/rust-toolchain.toml")"
+          rustup toolchain install "${toolchain}" --profile minimal
+          rustup default "${toolchain}"
           case "${{ matrix.target }}" in
             macos) rustup target add x86_64-apple-darwin aarch64-apple-darwin ;;
-            windows-*) rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc ;;
+            windows-arm64) rustup target add aarch64-pc-windows-msvc ;;
+            windows-amd64) rustup target add x86_64-pc-windows-msvc ;;
           esac
 
       - name: Install the Linux build packages
         if: runner.os == 'Linux'
         run: |
-          # The list of scripts/linux.Dockerfile, and what the package check needs.
+          # The list the Linux image is built from, and what the package check needs.
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential curl wget file xz-utils libwebkit2gtk-4.1-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libfuse2 \
-            xvfb dbus procps
+          sudo apt-get install -y --no-install-recommends $(grep -v '^#' "${PACKAGE}/scripts/linux-packages.txt")
 
       - name: Stop here if Windows signing was asked for
         if: runner.os == 'Windows' && inputs.sign

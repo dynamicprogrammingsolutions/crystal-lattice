@@ -172,6 +172,11 @@ Approved by the user on 2026-12-21:
 - **D-25** The mobile application's connection documentation and the
       follow-ups for the web application and the desktop installer are their
       own subtasks, 028 and 029.
+- **D-26 (proposed 2026-12-22, with stages F to J of 010)** The environments
+      of verification: this Mac, the container, and UTM for the ARM targets
+      and the universal Mac bundle; EC2 for the two x64 targets; the workflow
+      runs on GitHub once all five targets are verified; the release presets
+      (which environment builds each release) are decided after that.
 
 ## Subtasks
 
@@ -296,6 +301,14 @@ none.
   and `tasks/20260820-windows-desktop-target/` hold earlier, still pending
   desktop distribution plans. `tasks/20261211-crystal-lattice-web-ui/` is the
   Electron web UI.
+- **F-15 — The five targets were verified on real systems (2026-12-22).**
+  INS-109 of subtask 010 is met: a Linux x64 and a Windows x64 machine on
+  EC2 built every form, were checked with the real installers, and ran the
+  service lifecycle tests (010, stages F to I, with its facts F-20 to F-31).
+  Before that, macOS, Windows ARM64, and Linux ARM64 were verified on this
+  Mac, in UTM, and in the container. What remains of 010 before a release
+  can be decided (Q-22): the workflow on GitHub, once, with the user's
+  go-ahead; signing (Q-13); the acceptance walkthrough (stage E).
 
 ### Execution
 

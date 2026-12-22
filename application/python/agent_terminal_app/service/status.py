@@ -227,10 +227,13 @@ def read_connection_record(name: str) -> dict[str, Any] | None:
 
 
 def live_connection_record(
-    record: Mapping[str, Any] | None, server_pid: Any, server_alive: bool
+    record: Mapping[str, Any] | None,
+    server_pid: Any,
+    server_alive: bool,
+    supervisor_pid: Any = None,
 ) -> dict[str, Any] | None:
     """The connection record when it belongs to the running server."""
-    return live_startup_record(record, server_pid, server_alive)
+    return live_startup_record(record, server_pid, server_alive, supervisor_pid)
 
 
 def _recorded_option(arguments: list[str], name: str) -> str | None:
@@ -397,18 +400,40 @@ def read_startup_record(name: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _names_the_process(recorded: Any, running: Any) -> bool:
+    """Whether a record's pid is the pid *running* says is up."""
+    return (
+        not isinstance(running, bool)
+        and isinstance(running, int)
+        and not isinstance(recorded, bool)
+        and recorded == running
+    )
+
+
 def live_startup_record(
-    record: Mapping[str, Any] | None, server_pid: Any, server_alive: bool
+    record: Mapping[str, Any] | None,
+    server_pid: Any,
+    server_alive: bool,
+    supervisor_pid: Any = None,
 ) -> dict[str, Any] | None:
     """The record when it belongs to the running server.
 
     A record of an earlier server, or of one that is gone, says nothing.
+
+    The server is the process that wrote the record. On POSIX it is the
+    process the supervisor started. On Windows the supervisor starts a
+    venv's ``python.exe``, which starts the interpreter as a child, so there
+    the record is recognized by the supervisor it names instead, as long as
+    its writer is still alive.
     """
     if not record or not server_alive:
         return None
-    if isinstance(server_pid, bool) or not isinstance(server_pid, int):
-        return None
-    return dict(record) if record.get("pid") == server_pid else None
+    if _names_the_process(record.get("pid"), server_pid):
+        return dict(record)
+    writer = record.get("pid")
+    if _names_the_process(record.get("supervisor_pid"), supervisor_pid) and pid_alive(writer):
+        return dict(record)
+    return None
 
 
 def missing_runtime_path(definition: ServiceDefinition) -> str | None:
@@ -462,13 +487,15 @@ def status_document(
     supervisor_alive = pid_alive(supervisor_pid)
     server_alive = pid_alive(server_pid)
     healthy = check_health(definition.port)
-    record = live_startup_record(read_startup_record(definition.name), server_pid, server_alive)
+    record = live_startup_record(
+        read_startup_record(definition.name), server_pid, server_alive, supervisor_pid
+    )
     startup_updated_at = None
     if record is not None and isinstance(record.get("updated_at"), (int, float)):
         startup_updated_at = float(record["updated_at"])
     runtime_missing_path = missing_runtime_path(definition)
     connection = live_connection_record(
-        read_connection_record(definition.name), server_pid, server_alive
+        read_connection_record(definition.name), server_pid, server_alive, supervisor_pid
     )
     reach = reachability(definition, connection)
     address = reach["address"]

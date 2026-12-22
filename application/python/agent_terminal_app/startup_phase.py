@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, TextIO
 
-from .service.definition import STARTUP_RECORD_ENV
+from .service.definition import STARTUP_RECORD_ENV, SUPERVISOR_PID_ENV
 
 PHASE_PREPARING_PLUGINS = "preparing_plugins"
 PHASE_STARTING = "starting"
@@ -58,6 +58,21 @@ def startup_phase_detail(record: Mapping[str, Any]) -> str:
     return str(phase) if phase else ""
 
 
+def process_identity() -> dict[str, int]:
+    """The process writing a record, and the supervisor that started it.
+
+    A server names its supervisor so that a reader can tell its record from
+    the record of an earlier server. On Windows the supervisor starts a
+    venv's ``python.exe``, which starts the interpreter as a child process:
+    the pid the supervisor knows is then not the server's own.
+    """
+    identity: dict[str, int] = {"pid": os.getpid()}
+    supervisor = os.environ.get(SUPERVISOR_PID_ENV, "")
+    if supervisor.isdigit():
+        identity["supervisor_pid"] = int(supervisor)
+    return identity
+
+
 class StartupPhaseRecorder:
     """Writes the startup record of one server.
 
@@ -69,7 +84,7 @@ class StartupPhaseRecorder:
         self._path = path
 
     def _write(self, record: dict[str, Any]) -> None:
-        record["pid"] = os.getpid()
+        record.update(process_identity())
         record["updated_at"] = time.time()
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)

@@ -84,11 +84,13 @@ package.
 | `src/*.test.tsx` | Window tests with the application's interface mocked |
 | `src-tauri/tests/real_cli.rs` | The application's code against a real tool; ignored by default |
 | `src-tauri/src/dock.rs` | The Dock icon of macOS: one mode per build, the setting, and opening the desktop application |
-| `scripts/build.py` | The one build command: targets, forms, the pinned archive, and `verify` |
+| `scripts/build.py` | The one build command: targets, forms, the pinned archive, the machine that builds a target of another system, and `verify` |
 | `scripts/package-check.py`, `scripts/package-checks/` | The package checks on Windows, Linux, and macOS |
+| `scripts/tests/` | Tests of the two commands' options; nothing is built |
+| `.node-version`, `src-tauri/rust-toolchain.toml`, `scripts/linux-packages.txt` | The toolchain and the Linux packages, each named once; every environment reads these files |
 | `scripts/linux.Dockerfile` | The Linux build image, for both architectures |
 | `scripts/cli-installer.nsi`, `scripts/uninstall-cli.ps1` | The Windows installer of the tool alone |
-| `scripts/setup-windows-build-vm.ps1` | The tools of the Windows machine that builds |
+| `scripts/setup-windows-build-vm.ps1`, `scripts/setup-linux-build-machine.sh` | The tools of a Windows or a Linux machine that builds |
 
 ## Where to change what
 
@@ -161,6 +163,10 @@ package:
   build's variables per form, pins the released archive, and keeps results in
   `build/release/` (`dist/` is emptied by every frontend build). Every built
   package is checked on its system with `scripts/package-check.py`.
+- A version of Rust, Node.js, or a Linux package is changed in the file that
+  names it (`.node-version`, `src-tauri/rust-toolchain.toml`,
+  `scripts/linux-packages.txt`), never in an environment; the image, the
+  setup scripts, and the workflow read those files.
 - `CRYSTAL_LATTICE_MANAGE_DOCK_ICON` is read when the application is compiled:
   `setting` (the default) or `desktop` with
   `CRYSTAL_LATTICE_MANAGE_DESKTOP_BUNDLE_ID`.

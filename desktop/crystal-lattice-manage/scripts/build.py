@@ -3,17 +3,27 @@
 
     python desktop/crystal-lattice-manage/scripts/build.py build --target macos --form app
     python desktop/crystal-lattice-manage/scripts/build.py build --target windows-arm64 --form app-with-cli
-    python desktop/crystal-lattice-manage/scripts/build.py build --target linux-amd64 --form cli
+    python desktop/crystal-lattice-manage/scripts/build.py build --target linux-amd64 --form app \
+        --machine ubuntu@<host>
     python desktop/crystal-lattice-manage/scripts/build.py verify
 
 Targets and where their commands run
 ------------------------------------
 `macos` (one bundle for Apple silicon and Intel), `macos-arm64` and
-`macos-amd64` run on a Mac. `linux-arm64` and `linux-amd64` run in a Linux
-container when the machine is not Linux (`build/linux.Dockerfile`), and
-natively on Linux. `windows-arm64` and `windows-amd64` run on a Windows
-machine reached over SSH when this machine is not Windows (see
-`setup-windows-build-vm.ps1` for its tools), and natively on Windows.
+`macos-amd64` run on a Mac. `linux-arm64` and `linux-amd64` run natively on
+Linux; on another Linux machine reached over SSH when one is named
+(`--machine user@host`, or `CRYSTAL_LATTICE_LINUX_BUILD_HOST` and `_USER`),
+which is how a cloud machine builds; and otherwise in a Linux container
+(`scripts/linux.Dockerfile`). `windows-arm64` and `windows-amd64` run on a
+Windows machine reached over SSH when this machine is not Windows
+(`--machine user@host`, or `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`;
+`scripts/setup-windows-build-vm.ps1` installs its tools), and natively on
+Windows. A machine builds its own architecture: a package of another
+architecture is cross-compiled from there, which is not verified.
+
+The toolchain is the same in every environment because each reads it from
+the same two files of the package: `src-tauri/rust-toolchain.toml` for Rust
+and `.node-version` for Node.js.
 
 Forms
 -----
@@ -47,8 +57,8 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,8 +80,6 @@ ARCHIVE_PACKAGE = "crystal-lattice-python-runtime"
 PRODUCT = "Crystal Lattice Manage"
 BINARY = "crystal-lattice-manage"
 IMAGE = "crystal-lattice-manage-build"
-TOOLCHAIN = "1.93.1"
-NODE_VERSION = "20.19.5"
 
 
 class BuildError(Exception):
@@ -121,7 +129,6 @@ TARGETS = {
     )
 }
 FORMS = ("app", "cli", "app-with-cli")
-RUST_VERSION = TOOLCHAIN
 
 PE_MACHINES = {0xAA64: "aarch64", 0x8664: "x86_64", 0x14C: "x86"}
 ELF_MACHINES = {183: "aarch64", 62: "x86_64"}
@@ -133,6 +140,14 @@ def say(message: str) -> None:
 
 def package_version() -> str:
     return json.loads((PACKAGE / "package.json").read_text())["version"]
+
+
+def pinned_node_version() -> str:
+    """The Node.js version every environment builds with, from `.node-version`."""
+    version = (PACKAGE / ".node-version").read_text().strip()
+    if not version:
+        raise BuildError(".node-version names no version")
+    return version
 
 
 def sha256(path: Path) -> str:
@@ -212,12 +227,42 @@ def archive_name(version: str, archive_target: str) -> str:
     )
 
 
+def fetch(url: str, destination: Path) -> Path:
+    """Download with curl, which uses the certificate store of its system.
+
+    (A Python of its own, such as the python.org build on a Mac, has no
+    certificates unless they were installed for it.)
+    """
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    partial = destination.with_name(destination.name + ".part")
+    say(f"    downloading {url}")
+    run(
+        [
+            "curl",
+            "--fail",
+            "--location",
+            "--silent",
+            "--show-error",
+            "--retry",
+            "3",
+            "--output",
+            str(partial),
+            url,
+        ],
+        cwd=REPOSITORY,
+    )
+    partial.replace(destination)
+    return destination
+
+
 def released_version() -> str:
     """The version the download domain names as current."""
-    with urllib.request.urlopen(
-        f"{DOWNLOAD_BASE_URL}/latest.txt", timeout=60
-    ) as response:
-        tag = response.read().decode().strip()
+    with tempfile.TemporaryDirectory() as folder:
+        tag = (
+            fetch(f"{DOWNLOAD_BASE_URL}/latest.txt", Path(folder) / "latest.txt")
+            .read_text()
+            .strip()
+        )
     version = tag.removeprefix("crystal-lattice-cli-v").lstrip("v")
     if not version:
         raise BuildError(f"The download domain named no version: {tag!r}")
@@ -226,19 +271,12 @@ def released_version() -> str:
 
 def download(version: str, archive_target: str) -> Path:
     name = archive_name(version, archive_target)
-    destination = CLI_STAGING / name
     url = f"{DOWNLOAD_BASE_URL}/{name}"
-    partial = destination.with_name(destination.name + ".part")
-    say(f"    downloading {url}")
-    with urllib.request.urlopen(url, timeout=600) as response, partial.open(
-        "wb"
-    ) as handle:
-        shutil.copyfileobj(response, handle)
-    if partial.stat().st_size < 1_000_000:
+    destination = fetch(url, CLI_STAGING / name)
+    if destination.stat().st_size < 1_000_000:
         raise BuildError(
-            f"{url} is too small to be the archive ({partial.stat().st_size} bytes)"
+            f"{url} is too small to be the archive ({destination.stat().st_size} bytes)"
         )
-    partial.replace(destination)
     return destination
 
 
@@ -484,10 +522,17 @@ def build(args: argparse.Namespace) -> int:
     return 0
 
 
+def image_source_digest() -> str:
+    """What the image is built from: the Dockerfile and the package list it reads."""
+    digest = hashlib.sha256()
+    for name in ("linux.Dockerfile", "linux-packages.txt"):
+        digest.update((PACKAGE / "scripts" / name).read_bytes())
+    return digest.hexdigest()[:16]
+
+
 def image_exists(tag: str) -> bool:
-    """Whether the image exists and was built from the Dockerfile as it is."""
-    dockerfile = PACKAGE / "scripts" / "linux.Dockerfile"
-    wanted = hashlib.sha256(dockerfile.read_bytes()).hexdigest()[:16]
+    """Whether the image exists and was built from its files as they are."""
+    wanted = image_source_digest()
     inspect = subprocess.run(
         [
             "docker",
@@ -510,6 +555,7 @@ def ensure_image(arch: str, docker: str | None, rebuild: bool = False) -> str:
     if rebuild or not image_exists(tag):
         dockerfile = PACKAGE / "scripts" / "linux.Dockerfile"
         say(f"== building the image {tag}")
+        source = image_source_digest()
         run(
             [
                 "docker",
@@ -519,7 +565,7 @@ def ensure_image(arch: str, docker: str | None, rebuild: bool = False) -> str:
                 "-t",
                 tag,
                 "--label",
-                f"io.crystallattice.dockerfile={hashlib.sha256(dockerfile.read_bytes()).hexdigest()[:16]}",
+                f"io.crystallattice.dockerfile={source}",
                 "-f",
                 str(dockerfile),
                 str(PACKAGE),
@@ -596,6 +642,101 @@ SYNC_EXCLUDED = {"node_modules", "target", "dist", ".DS_Store", "__pycache__"}
 SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20"]
 
 
+#: What names a machine of a target's system in the environment:
+#: CRYSTAL_LATTICE_WINDOWS_BUILD_HOST and _USER, or the same with LINUX.
+SYSTEMS = {"win32": "windows", "linux": "linux"}
+
+
+@dataclass(frozen=True)
+class Machine:
+    """Another computer of the target's system, reached over SSH."""
+
+    user: str
+    host: str
+    port: int | None = None
+    key: str | None = None
+    #: Where the tree is placed there: a path, or an expression of its shell.
+    workspace: str = ""
+    #: A file of known host keys for machines whose keys are new each time.
+    known_hosts: str | None = None
+
+
+def default_workspace(system: str) -> str:
+    """Where a machine keeps the tree when nothing names a place.
+
+    Linux's is an expression of its shell, so that the place belongs to the
+    user that is signed in.
+    """
+    if system == "windows":
+        return r"C:\crystal-lattice-build"
+    return "$HOME/crystal-lattice-build"
+
+
+def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
+    """The machine given for a run of *target*, or None when there is none.
+
+    An option of this run wins over the environment of the target's system
+    (`CRYSTAL_LATTICE_WINDOWS_BUILD_HOST`, `_USER`, `_PORT`, `_KEY`,
+    `_WORKSPACE`, or the same with `LINUX`), which wins over
+    `CRYSTAL_LATTICE_BUILD_MACHINE`, a `user@host[:port]` for any system.
+    `--machine` is the same in an option.
+    """
+    system = SYSTEMS[target.host]
+    known_hosts = args.known_hosts or os.environ.get(
+        "CRYSTAL_LATTICE_BUILD_KNOWN_HOSTS"
+    )
+
+    def given(name: str) -> str | None:
+        option = getattr(args, f"{system}_{name}", None) or getattr(args, name, None)
+        of_system = f"CRYSTAL_LATTICE_{system.upper()}_BUILD_{name.upper()}"
+        # The variables of the target's system first, then those of any system.
+        return (
+            option
+            or os.environ.get(of_system)
+            or os.environ.get(f"CRYSTAL_LATTICE_BUILD_{name.upper()}")
+        )
+
+    user, host, port, key, workspace = (
+        given(name) for name in ("user", "host", "port", "key", "workspace")
+    )
+    named = args.machine or (
+        # For any system, when the system's own variables name no machine.
+        None
+        if (user and host)
+        else os.environ.get("CRYSTAL_LATTICE_BUILD_MACHINE")
+    )
+    if named:
+        user, _, host = named.rpartition("@")
+        if not (user and host):
+            raise BuildError(
+                f"--machine is a user and a host, user@host[:port]: {named!r}"
+            )
+        host, _, port = host.partition(":")
+    if not (user and host):
+        return None
+    return Machine(
+        user=user,
+        host=host,
+        port=int(port) if port else None,
+        key=key,
+        workspace=workspace or default_workspace(system),
+        known_hosts=known_hosts,
+    )
+
+
+def ssh_command(machine: Machine) -> list[str]:
+    """SSH in batch mode: it must know the machine's host key beforehand
+    (`known_hosts`, else the user's own file), and it never prompts."""
+    command = ["ssh", *SSH_OPTIONS]
+    if machine.known_hosts:
+        command += ["-o", f"UserKnownHostsFile={machine.known_hosts}"]
+    if machine.port:
+        command += ["-p", str(machine.port)]
+    if machine.key:
+        command += ["-i", str(Path(machine.key).expanduser())]
+    return command + [f"{machine.user}@{machine.host}"]
+
+
 def powershell(script: str) -> list[str]:
     """A PowerShell command for a session that passes through another shell."""
     encoded = base64.b64encode(script.encode("utf-16-le")).decode()
@@ -609,17 +750,18 @@ def powershell(script: str) -> list[str]:
     ]
 
 
-def ssh_command(args: argparse.Namespace) -> list[str]:
-    command = ["ssh", *SSH_OPTIONS]
-    if args.windows_port:
-        command += ["-p", str(args.windows_port)]
-    if args.windows_key:
-        command += ["-i", str(Path(args.windows_key).expanduser())]
-    return command + [f"{args.windows_user}@{args.windows_host}"]
+#: What a build needs from outside the package: the workspace's manifest and
+#: lock file (npm reads them), and the tool's script installer, which the
+#: tool's installer of the `cli` form wraps.
+OUTSIDE_PACKAGE = (
+    Path("package.json"),
+    Path("package-lock.json"),
+    Path("application/python/scripts/install.ps1"),
+)
 
 
-def sync_tarball(ssh: list[str], workspace: str, target: Target) -> None:
-    """Stream what a build needs of this tree to the Windows machine."""
+def sync_members(target: Target) -> list[Path]:
+    """What a build needs of this tree, each path relative to the repository."""
     members: list[Path] = []
     for directory, subdirectories, files in os.walk(PACKAGE):
         here = Path(directory)
@@ -640,33 +782,123 @@ def sync_tarball(ssh: list[str], workspace: str, target: Target) -> None:
             path = here / name
             if not path.is_symlink() and name != ".DS_Store":
                 members.append(path.relative_to(REPOSITORY))
-    members += [Path("package.json"), Path("package-lock.json")]
+    return members + [path for path in OUTSIDE_PACKAGE if (REPOSITORY / path).is_file()]
+
+
+def sync_tarball(ssh: list[str], workspace: str, target: Target) -> None:
+    """Stream what a build needs of this tree to the machine."""
     with subprocess.Popen(
         [*ssh, f'tar -xf - -C "{workspace}"'], stdin=subprocess.PIPE
     ) as sending:
-        sending_stdin = sending.stdin
-        assert sending_stdin is not None
-        with tarfile.open(fileobj=sending_stdin, mode="w|") as tar:
-            for member in members:
+        stream = sending.stdin
+        assert stream is not None
+        with tarfile.open(fileobj=stream, mode="w|") as tar:
+            for member in sync_members(target):
                 tar.add(REPOSITORY / member, arcname=str(member), recursive=False)
-        sending_stdin.close()
+        stream.close()
         if sending.wait() != 0:
-            raise BuildError("The tree could not be sent to the Windows machine")
+            raise BuildError("The tree could not be sent to the machine")
 
 
-def build_on_windows(target: Target, args: argparse.Namespace, version: str) -> int:
-    """Build a Windows target on a Windows machine reached over SSH.
+def windows_script(
+    target: Target,
+    args: argparse.Namespace,
+    version: str,
+    machine: Machine,
+    inside: list[str],
+) -> str:
+    """What the Windows machine runs.
 
     `scripts/setup-windows-build-vm.ps1` installs the machine's tools; their
     places are known here and set for the session's PATH alone.
     """
-    if not (args.windows_host and args.windows_user):
-        raise BuildError(
-            "A Windows target is built on a Windows machine: give --windows-host and --windows-user "
-            "(or CRYSTAL_LATTICE_WINDOWS_BUILD_HOST and _USER); scripts/setup-windows-build-vm.ps1 installs its tools"
-        )
-    ssh = ssh_command(args)
-    workspace = args.windows_workspace
+    # The C++ tools of Visual Studio are found through their developer
+    # environment (the linker is not on the PATH of a plain session).
+    developer_environment = (
+        "$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\\Installer\\vswhere.exe'; "
+        "$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Workload.VCTools -property installationPath; "
+        "if (-not $vs) { Write-Output 'The Visual Studio C++ tools were not found'; exit 1 }; "
+        "$lines = & cmd /c ('call \"' + $vs + '\\VC\\Auxiliary\\Build\\vcvarsall.bat\" "
+        + ("arm64" if target.archives[0] == "windows-arm64" else "x64")
+        + " >nul 2>&1 && set'); "
+        "foreach ($line in $lines) { if ($line -match '^([^=]+)=(.*)$') { Set-Item -Path ('env:' + $matches[1]) -Value $matches[2] } }; "
+    )
+    # Node.js is where the setup script put it, for the machine's own
+    # architecture: in the profile of this account, or where
+    # CRYSTAL_LATTICE_BUILD_TOOLS and CARGO_HOME name (a cloud machine, set
+    # up by its system account, builds as another account). Python is
+    # installed for every account. LLVM: a C library compiled with a
+    # dependency (`ring`) looks for clang when it does not find the MSVC
+    # compiler the way it expects on an ARM64 host; the CI images have clang
+    # too.
+    return (
+        "$ProgressPreference = 'SilentlyContinue'; "
+        "$nodeArch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture"
+        " -eq 'Arm64') { 'arm64' } else { 'x64' }; "
+        "$tools = if ($env:CRYSTAL_LATTICE_BUILD_TOOLS) { $env:CRYSTAL_LATTICE_BUILD_TOOLS }"
+        " else { Join-Path $env:USERPROFILE 'tools' }; "
+        + f'$node = "$tools\\node-v{pinned_node_version()}-win-$nodeArch"; '
+        + "$cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME }"
+        " else { Join-Path $env:USERPROFILE '.cargo' }; "
+        + '$python = Get-ChildItem -Directory "$env:ProgramFiles\\Python3*" -ErrorAction SilentlyContinue'
+        " | Sort-Object Name -Descending | Select-Object -First 1; "
+        + '$env:PATH = "$cargo\\bin;$node;$env:ProgramFiles\\LLVM\\bin;" + $env:PATH; '
+        + 'if ($python) { $env:PATH = "$($python.FullName);$($python.FullName)\\Scripts;" + $env:PATH }; '
+        + developer_environment
+        + f"Set-Location {machine.workspace}; "
+        + f"npm ci --workspace {PACKAGE.relative_to(REPOSITORY)}; "
+        + "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; "
+        + " ".join(inside)
+    )
+
+
+def linux_script(machine: Machine, inside: list[str]) -> str:
+    """What the Linux machine runs, read from its standard input."""
+    missing = "is not installed here: scripts/setup-linux-build-machine.sh installs what a build needs"
+    return "\n".join(
+        [
+            "set -eu",
+            "# Where the setup script put the tools; what is on the PATH serves too.",
+            'export PATH="$HOME/.cargo/bin:/opt/node/bin:$PATH"',
+            f'cd "{machine.workspace}"',
+            f'command -v npm >/dev/null || {{ echo "Node.js {missing}" >&2; exit 1; }}',
+            f'command -v cargo >/dev/null || {{ echo "Rust {missing}" >&2; exit 1; }}',
+            f"npm ci --workspace {PACKAGE.relative_to(REPOSITORY)}",
+            " ".join(inside),
+        ]
+    )
+
+
+def inside_command(
+    target: Target, form: str, version: str, archive_option: list[str]
+) -> list[str]:
+    """What the machine's own `build.py` is told; the same on every system."""
+    windows = target.host == "win32"
+    script = f"{PACKAGE.relative_to(REPOSITORY).as_posix()}\\scripts\\build.py"
+    return [
+        "python" if windows else "python3",
+        script if windows else script.replace("\\", "/"),
+        "build",
+        "--target",
+        target.name,
+        "--form",
+        form,
+        "--version",
+        version,
+        *archive_option,
+    ]
+
+
+def build_on_machine(
+    target: Target, args: argparse.Namespace, version: str, machine: Machine
+) -> int:
+    """Build on another machine of the target's system, reached over SSH.
+
+    The tree travels there as one stream, the machine runs this same
+    `build.py` natively, and the result travels back as one stream, to be
+    verified here.
+    """
+    ssh = ssh_command(machine)
     relative = PACKAGE.relative_to(REPOSITORY)
     pinned = (
         pin_archives(target, args.cli_archive, args.cli_version)
@@ -680,79 +912,72 @@ def build_on_windows(target: Target, args: argparse.Namespace, version: str) -> 
         if pinned
         else []
     )
-    say(f"== sending the tree to {args.windows_user}@{args.windows_host}")
-    subprocess.run(
-        [*ssh, f'if not exist "{workspace}" mkdir "{workspace}"'], capture_output=True
+    inside = inside_command(target, args.form, version, archive_option)
+    windows = target.host == "win32"
+    say(f"== sending the tree to {machine.user}@{machine.host}")
+    make_directory = (
+        f'if not exist "{machine.workspace}" mkdir "{machine.workspace}"'
+        if windows
+        else f'mkdir -p "{machine.workspace}"'
     )
-    sync_tarball(ssh, workspace, target)
-    node = f"$env:USERPROFILE\\tools\\node-v{NODE_VERSION}-win-arm64"
-    # LLVM: a C library compiled with a dependency (`ring`) looks for clang
-    # when it does not find the MSVC compiler the way it expects on an ARM64
-    # host; the CI images have clang too.
-    llvm = "$env:ProgramFiles\\LLVM\\bin"
-    inside = [
-        "python",
-        f"{relative.as_posix()}\\scripts\\build.py",
-        "build",
-        "--target",
-        target.name,
-        "--form",
-        args.form,
-        "--version",
-        version,
-        *archive_option,
-    ]
-    # The C++ tools of Visual Studio are found through their developer
-    # environment (the linker is not on the PATH of a plain session).
-    developer_environment = (
-        "$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\\Installer\\vswhere.exe'; "
-        "$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Workload.VCTools -property installationPath; "
-        "if (-not $vs) { Write-Output 'The Visual Studio C++ tools were not found'; exit 1 }; "
-        "$lines = & cmd /c ('call \"' + $vs + '\VC\Auxiliary\Build\vcvarsall.bat\" arm64 >nul 2>&1 && set'); "
-        "foreach ($line in $lines) { if ($line -match '^([^=]+)=(.*)$') { Set-Item -Path ('env:' + $matches[1]) -Value $matches[2] } }; "
-    )
-    script = (
-        "$ProgressPreference = 'SilentlyContinue'; "
-        + developer_environment
-        + f'$env:PATH = "$env:USERPROFILE\\.cargo\\bin;{node};{llvm};" + $env:PATH; '
-        f"Set-Location {workspace}; "
-        f"npm ci --workspace {relative}; "
-        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; " + " ".join(inside)
-    )
-    say(f"== building on {args.windows_user}@{args.windows_host} (this takes a while)")
-    # The command travels encoded: the shell of the machine would eat quotes.
-    result = subprocess.run([*ssh, *powershell(script)])
+    subprocess.run([*ssh, make_directory], capture_output=True)
+    sync_tarball(ssh, machine.workspace, target)
+    say(f"== building on {machine.user}@{machine.host} (this takes a while)")
+    if windows:
+        # The command travels encoded: the shell of the machine would eat quotes.
+        result = subprocess.run(
+            [*ssh, *powershell(windows_script(target, args, version, machine, inside))]
+        )
+    else:
+        result = subprocess.run(
+            [*ssh, "bash -s"], input=linux_script(machine, inside), text=True
+        )
     if result.returncode != 0:
         return result.returncode
     # What was built comes back as one stream, to be verified here.
-    remote = f"{workspace}\\{relative}\\build\\release"
+    if windows:
+        results = f"{machine.workspace}\\{relative}\\build\\release"
+        stream_command = (
+            f'tar -C "{results}" -cf - "{version}/{target.name}/{args.form}"'
+        )
+        unpack = ["tar", "-xf", "-", "-C", str(RELEASES)]
+    else:
+        results = f"{machine.workspace}/{relative}/build/release"
+        stream_command = (
+            f'tar -C "{results}" -czf - "{version}/{target.name}/{args.form}"'
+        )
+        unpack = ["tar", "-xzf", "-", "-C", str(RELEASES)]
     local = RELEASES / version / target.name / args.form
     say("== fetching the result")
     shutil.rmtree(local, ignore_errors=True)
     local.parent.mkdir(parents=True, exist_ok=True)
-    with subprocess.Popen(
-        [*ssh, f'tar -C "{remote}" -cf - "{version}/{target.name}/{args.form}"'],
-        stdout=subprocess.PIPE,
-    ) as sending:
+    with subprocess.Popen([*ssh, stream_command], stdout=subprocess.PIPE) as sending:
         stream = sending.stdout
         assert stream is not None
         # The stream names the result from the root of the results.
         RELEASES.mkdir(parents=True, exist_ok=True)
-        received = subprocess.run(
-            ["tar", "-xf", "-", "-C", str(RELEASES)], stdin=stream
-        )
+        received = subprocess.run(unpack, stdin=stream)
         sending.wait()
         if received.returncode != 0 or sending.returncode != 0:
-            raise BuildError("The result could not be fetched from the Windows machine")
+            raise BuildError("The result could not be fetched from the machine")
     return verify(argparse.Namespace(directory=str(local)))
 
 
 def build_elsewhere(target: Target, args: argparse.Namespace, version: str) -> int:
-    if target.host == "linux":
+    machine = machine_for(target, args)
+    if target.host == "linux" and (args.in_container or machine is None):
         return build_in_container(target, args, version)
-    if target.host == "win32":
-        return build_on_windows(target, args, version)
-    raise BuildError(f"Building {target.name} from this machine is not supported")
+    if machine is None:
+        system = SYSTEMS[target.host]
+        setup = {
+            "windows": "scripts/setup-windows-build-vm.ps1",
+            "linux": "scripts/setup-linux-build-machine.sh",
+        }[system]
+        raise BuildError(
+            f"A {target.name} package is built on a {system.capitalize()} machine: give --machine user@host "
+            f"(or CRYSTAL_LATTICE_{system.upper()}_BUILD_HOST and _USER); {setup} installs its tools"
+        )
+    return build_on_machine(target, args, version, machine)
 
 
 def find_makensis() -> str:
@@ -1099,7 +1324,8 @@ def verify(args: argparse.Namespace) -> int:
     return 1 if failures else 0
 
 
-def main() -> int:
+def make_parser() -> argparse.ArgumentParser:
+    """The options of the command, as the command reads them."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -1119,22 +1345,31 @@ def main() -> int:
         "--version", help="the version in the artifacts (default: the package's)"
     )
     build_parser.add_argument(
-        "--windows-host", default=os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_HOST")
+        "--machine",
+        help="a machine of the target's system, user@host[:port], that builds there",
+    )
+    build_parser.add_argument("--key", help="the SSH private key")
+    build_parser.add_argument(
+        "--known-hosts",
+        help="a file with the machine's host keys, for a machine whose keys are new each time",
     )
     build_parser.add_argument(
-        "--windows-user", default=os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_USER")
+        "--workspace",
+        help="where the tree is placed on the machine (default: a folder of its own)",
     )
+    # For each system that is not this one, its machine can be named by these
+    # options or by CRYSTAL_LATTICE_<SYSTEM>_BUILD_<NAME>; `machine_for` reads
+    # the environment itself, so that an option always wins.
+    for system in ("windows", "linux"):
+        build_parser.add_argument(f"--{system}-host")
+        build_parser.add_argument(f"--{system}-user")
+        build_parser.add_argument(f"--{system}-port")
+        build_parser.add_argument(f"--{system}-key")
+        build_parser.add_argument(f"--{system}-workspace")
     build_parser.add_argument(
-        "--windows-port", default=os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_PORT")
-    )
-    build_parser.add_argument(
-        "--windows-key", default=os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_KEY")
-    )
-    build_parser.add_argument(
-        "--windows-workspace",
-        default=os.environ.get(
-            "CRYSTAL_LATTICE_WINDOWS_BUILD_WORKSPACE", r"C:\crystal-lattice-build"
-        ),
+        "--in-container",
+        action="store_true",
+        help="build a Linux target in the local container even when a Linux machine is named",
     )
     build_parser.add_argument(
         "--rebuild-image",
@@ -1153,6 +1388,11 @@ def main() -> int:
         help="one release directory (default: every one under build/release)",
     )
     verify_parser.set_defaults(function=verify)
+    return parser
+
+
+def main() -> int:
+    parser = make_parser()
     args = parser.parse_args()
     try:
         return args.function(args)

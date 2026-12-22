@@ -93,6 +93,7 @@
     "manage:lint": "npm --prefix desktop/crystal-lattice-manage run lint --",
     "manage:test": "npm --prefix desktop/crystal-lattice-manage test --",
     "manage:test:rust": "npm --prefix desktop/crystal-lattice-manage run test:rust --",
+    "manage:test:scripts": "python -m pytest desktop/crystal-lattice-manage/scripts/tests -q",
     "manage:tsc": "npm --prefix desktop/crystal-lattice-manage run tsc --",
     "manage:package": "python desktop/crystal-lattice-manage/scripts/build.py build",
     "manage:package:verify": "python desktop/crystal-lattice-manage/scripts/build.py verify",

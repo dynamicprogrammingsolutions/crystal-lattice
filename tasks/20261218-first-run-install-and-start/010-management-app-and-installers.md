@@ -127,6 +127,20 @@ on. Independent CLI improvements are in
       released archive byte for byte. What needs clicks in the window stays
       with ACC-101. *(Added 2026-12-21 from the user's request; confirmed
       the same day.)*
+- [x] **INS-109 — Cloud machines for the two x64 targets.** One command
+      creates, bootstraps, uses, and destroys a Windows x64 and a Linux x64
+      machine on EC2, in the manner of `deploy/aws-cli-install-lab` (no open
+      ports). Each machine runs the whole verification of its target: every
+      form built, `verify`, the package check, and the service lifecycle
+      tests with the slow-start case. No macOS there. Region and instance
+      type are set locally (Q-20, Q-21); images are baked after the first
+      success (Q-23). *(Proposed and approved 2026-12-22; met the same
+      day, see stage H.)*
+- [ ] **INS-110 — Release presets.** Each target names the environment its
+      release is built in, and the build command takes the preset. Decided
+      as Q-22 after all five targets are verified and the workflow has run
+      once; the leaning is local for ARM and universal, GitHub Actions for
+      x64. *(Proposed 2026-12-22; its decision, Q-22, is still open.)*
 
 ## Open requirement questions
 
@@ -205,6 +219,29 @@ They are revisited when the stage that depends on them starts.
 - **D-18** On Linux the application ships as a `.deb` and an AppImage (Q-5).
 - **D-19** Defaults that differ between presets, such as start at sign-in
       and the Dock icon, are one constant per build preset (Q-9b, Q-16).
+- **D-20 (2026-12-22)** The EC2 build machines reuse the install lab's manner
+  (`deploy/aws-cli-install-lab`): CloudFormation, SSM with no inbound rules,
+  `ALLOW_AWS_DEPLOY=1`, Windows Server 2022 x64. The Linux machine is Ubuntu
+  22.04 x64, the system of the Linux image and the oldest the packages are
+  meant to run on, and not the lab's Amazon Linux 2023: the same package
+  list serves, and the packages built there run on newer systems (changed
+  from the proposal while stage F was built; reported). The existing runners
+  reach a machine through an SSM port forward (`--machine user@localhost
+  --port <forwarded> --known-hosts <file>`), so nothing of them changes.
+- **D-21 (2026-12-22)** Region and instance type are settings of the
+  machine that runs the command (environment variables, as the deploy scripts
+  read them), with defaults: Oregon (`us-west-2`) and `t3a.xlarge` (4 vCPU,
+  16 GB). `t3a.large` (2 vCPU, 8 GB) is the floor: the Windows machine in UTM
+  built with 4 GB and 2 processors.
+- **D-22 (2026-12-22)** Nothing on a cloud machine outlives its run:
+  an instance is terminated at the end of its run and shuts itself down after
+  three hours whatever happened. After the first successful bootstrap an image
+  is baked, and later runs start from it.
+- **D-23 (2026-12-22)** One toolchain source: Rust from
+  `src-tauri/rust-toolchain.toml`, Node from `.node-version`, and the Linux
+  packages from `scripts/linux-packages.txt`, read by every environment
+  (the image, the two setup scripts, the workflow); a test fails when an
+  environment keeps a version of its own.
 
 ## Scope
 
@@ -327,7 +364,78 @@ For acceptance, see F-13 of the parent task. The Windows VM was stopped on
   slow, and a release build may need one job at a time.
 - **F-18 — Host toolchain.** Rust 1.93.1 with the `aarch64-apple-darwin`
   target only; no `cargo-xwin`, `clang-cl`, `lld-link`, `makensis`, or cross
-  C compilers.
+  C compilers.- **F-20 — The existing install lab (2026-12-22).**
+  `deploy/aws-cli-install-lab` creates isolated Amazon Linux 2023 x64 and
+  Windows Server 2022 x64 instances with CloudFormation, reaches them through
+  SSM with no inbound SSH or RDP rules, gates creation behind
+  `ALLOW_AWS_DEPLOY=1`, enables long paths on Windows, and skips EC2 macOS on
+  purpose.
+- **F-21 — The AWS CLI on this Mac.** 2.15.32; the profiles `default` and
+  `digitalocean`; no default region. The deploy scripts expect a profile named
+  `secure`, which does not exist here.
+- **F-22 — What EC2 does not give.** No ARM64 Windows and no ARM Mac, as far
+  as known; the ARM targets stay on this Mac, in the container, and in UTM.
+- **F-23 — A risk.** The package check starts the application and expects it
+  running ten seconds later. On a Server instance nobody is signed in on the
+  console, and WebView2 may refuse a session without a desktop. Plan:
+  automatic sign-in at boot, tried first; failing that, that one step runs in
+  the console session through a scheduled task. *Not needed (2026-12-22):*
+  on the Windows Server machine the package check's start step passed from
+  the SSH session, with WebView2 installed by the installer itself. The
+  service lifecycle tests did need a desktop: F-30.
+- **F-30 — A workspace service on Windows needs its user signed in
+  (2026-12-22).** The Windows backend's task is a task of the user, and Task
+  Scheduler runs it only while that user is signed in. On the cloud machine,
+  where nobody signed in, `service install` ended with "no process is
+  running" and no service log was written. Correct for a per-user workspace
+  (D-14); the machine is what changed: `deploy/aws-build-lab/console.sh`
+  sets automatic sign-in at boot for Administrator (a password made on this
+  machine, sent through SSM, kept nowhere), restarts, and waits for the
+  console session; `bake.sh` switches the sign-in off and removes the
+  password before it keeps an image. The UTM machine always had the user at
+  the console, which is why it never showed there.
+- **F-31 — A Windows image is made after a restart (2026-12-22).** The first
+  Windows image, made from the running machine without a restart, still had
+  the automatic sign-in and its password: `bake.sh` had switched them off
+  through SSM, but the disk was read before the registry change reached it.
+  A machine from the image signed in by itself. The image was deleted and
+  made again the safe way.
+- **F-28 — The cloud machines, 2026-12-22.** First machines: Linux
+  `i-09539131592e859de` (14:47 UTC), Windows `i-095bfcc3a87c46016`; Oregon,
+  the default VPC, `t3a.xlarge`. The Linux machine's tools took under three
+  minutes, the Windows ones about ten (C++ tools 6) and two more on a second
+  pass. Found on the way: the Windows SSM agent refuses a forward to
+  `localhost` (the forward goes to the machine's own address); Canonical
+  publishes no public parameter for its images (the newest Ubuntu 22.04 is
+  found by name and owner); the python.org build of Python on a Mac has no
+  certificates (the build command downloads with curl now); Python's
+  installer folders carry no `v` and its installers are `amd64`; a regular
+  account cannot enable lingering from an SSH session on a real machine
+  (polkit), so the Linux service tests run there as root.
+- **F-29 — The session-manager plugin (2026-12-22).** SSM port forwarding
+  needs it on the Mac; its Homebrew cask wants an administrator password. The
+  package was downloaded, checked against the cask's checksum, expanded with
+  `pkgutil --expand-full`, and its binary put in `~/.local/bin` for the user.
+- **F-24 — Why a slow start showed `degraded` on Windows (2026-12-22).**
+  A venv's `python.exe` on Windows is a launcher that starts the interpreter
+  as its child (measured on the Windows machine: the started process was
+  6312, the interpreter 4816). The run state held the started pid and the
+  phase record the interpreter's, so the record was taken for an earlier
+  server's. Fixed: a server names its supervisor, whose pid it already
+  watched, in both records; the status accepts a record that names the
+  running supervisor while its writer is alive.
+- **F-25 — An SSH session has neither the image's PATH nor its
+  `CARGO_HOME` (2026-12-22).** The Linux runner sets the PATH of its own
+  session (`$HOME/.cargo/bin:/opt/node/bin`); a machine set up by the setup
+  script keeps Rust's registry in the user's home, as on any machine.
+- **F-26 — The package list has comments (2026-12-22).** `xargs` read a
+  comment's words as package names. Every reader takes the lines that are
+  not comments as the names, whole; macOS's `xargs` has no `-d`, so the
+  plain form is used everywhere.
+- **F-27 — The package had no `.dockerignore` (2026-12-22).** An image
+  build sent the whole package as its context, 11 GB of it, 9.3 GB the Rust
+  `target` directory. `build/` is also left out of the Prettier check, which
+  failed as soon as anything was built.
 
 ### Prototype available
 
@@ -344,12 +452,15 @@ for the tray and the build configuration, not a base to grow without review.
 
 Status: Approved. Stages A to C on 2026-12-18; the changes to stages D and
 E proposed on 2026-12-21 (INS-107, INS-108, the build command, the package
-checks, and where each target is built) on 2026-12-21, with these answers:
-Q-17 space was made (99 GB free at the start of stage D); Q-18 the Windows
-packages are built in the Windows machine, with the tools installed there;
-Q-19 no macOS machine in UTM now, so stage E keeps a clean account on this
-Mac; disk images are built the usual way from the agent's shell, and a
-refusal by Finder is reported, not worked around.
+checks, and where each target is built), with these answers: Q-17 space was
+made (99 GB free at the start of stage D); Q-18 the Windows packages are
+built in the Windows machine, with the tools installed there; Q-19 no macOS
+machine in UTM now, so stage E keeps a clean account on this Mac; disk images
+are built the usual way from the agent's shell, and a refusal by Finder is
+reported, not worked around. Stages F to J (the runners generalized, the EC2
+build machines, the x64 targets verified there, images, their documentation)
+and INS-109 and INS-110 were proposed and approved on 2026-12-22 (AWS profile
+`default`). Stage F is done (2026-12-22).
 
 ### Design
 
@@ -464,6 +575,11 @@ installers are not changed by this subtask.
 | C | CLI setup, stable location, phase record, status, wait, version | The application shows a fresh workspace reach "running" without a false failure |
 | D | Installers in three forms, signing, release build | Signed installers for every target exist |
 | E | Clean-machine acceptance, documentation finalized | ACC-101 is met or its gaps are recorded |
+| F | The runners generalized: Linux targets over SSH, an architecture for the Windows bootstrap, one toolchain source, the Windows slow start fixed | Your confirmation of stages F to J |
+| G | The EC2 build lab | F; the AWS profile (Q-20) |
+| H | The two x64 targets verified on EC2: every form, `verify`, the package check, the service lifecycle tests | G |
+| I | Images baked after the first success | H |
+| J | Documentation of the cloud machines; then the workflow on GitHub once; then Q-22 | H |
 
 Stage A starts on approval of this plan. Each later stage starts when the
 questions it depends on are answered; they are listed under "Implementation
@@ -544,6 +660,16 @@ if any should be different.
   machine, with the tools installed there. Q-19: no macOS machine now; a
   clean account on this Mac for stage E. Disk images: the usual build from
   the agent's shell.
+- **Q-20 — Account, profile, and region.** *Answered 2026-12-22:* Oregon
+  (`us-west-2`), the cheapest of the usual regions; region and instance type
+  are local settings (D-21); the commands use the `default` profile of the
+  AWS CLI; the default VPC is assumed and confirmed at the first `up`.
+- **Q-21 — Instance type.** *Answered 2026-12-22:* the smallest instance with
+  enough to build, configurable, with a recommendation (D-21).
+- **Q-22 — Release presets.** Which environment is the release line for each
+  target. The leaning: locally for ARM and universal, GitHub Actions for x64.
+  Decided after all five targets are verified and the workflow has run once.
+- **Q-23 — Baked images.** *Answered 2026-12-22:* agreed (D-22).
 
 
 **What each stage waits for:**
@@ -555,6 +681,11 @@ if any should be different.
 | C | Nothing further for the CLI side |
 | D | Your signing account; Q-17 to Q-19 for the proposed parts |
 | E | All answered |
+| F | Your confirmation of stages F to J |
+| G | F, and the profile of Q-20 |
+| H | G |
+| I | H |
+| J | H; the workflow's run needs your go-ahead |
 
 ### Documentation
 
@@ -563,6 +694,7 @@ if any should be different.
 | A | Package `README.md` and `AGENTS.md`; `docs/index.md`; the specification (`index.md`, `product-spec.md`, `requirements.md`); | Users and developers |
 | C | `application/python/docs/service.md` (states, the phase, and "Upgrades" corrected: a restart runs the new version for a CLI behind `current`; otherwise services are installed again); `quickstart.md`; new rows in the service-management `requirements.md` and the matching `technical-spec.md` sections | Users and developers |
 | D | `docs/development/releases.md`; the three installation pages; a pointer in the distribution sections of `application/python/README.md`; the shared specification "Distribution and first run" | Users and maintainers |
+| G, J | `deploy/aws-build-lab/README.md` in the install lab's manner; a section on the cloud machines in `docs/development/releases.md` | Users who build and verify, and the maintainer who runs the lab |
 | E | Remove each `Not implemented` marker only after its text is verified; then add the package to `docs_site/packages.toml`, because target-only pages are not published | Users |
 
 Target-only user text stays marked `Not implemented` until the behavior
@@ -694,6 +826,95 @@ exists.
 - [ ] Finalize the documentation pages listed under Documentation.
 - [ ] Checkpoint 5: you confirm the human-judged parts.
 
+#### Stage F: the runners, before the cloud (proposed)
+
+- [x] The status during a slow start on Windows. Cause F-24; fixed; the two
+      Windows lifecycle tests pass on the machine (2 passed, 122 s), and the
+      application's default local suite passes against the worktree (999
+      passed, 2 skipped).
+- [x] Linux targets over SSH. Verified with the build image run as an SSH
+      machine (the same caches mounted): `linux-arm64` `app` built there
+      natively, fetched back, verified (exit 0).
+- [x] The Linux package check on a Linux machine over SSH: 9 ok, 0 failures.
+      The Windows package check through the restructured command: 11 ok.
+- [x] The setup script of the Windows machine takes its architecture, and
+      `-DryRun` says what it would install: on the ARM64 machine it names the
+      ARM64 tools, Rust 1.93.1, Node 20.19.5, all read from the files;
+      `-Architecture x64` names the x64 tools. The x64 installation itself is
+      first run on the cloud machine (stage G).
+- [x] One toolchain source: `src-tauri/rust-toolchain.toml`,
+      `.node-version`, `scripts/linux-packages.txt`; the image, both setup
+      scripts, and the workflow read them; `scripts/tests/` (22 tests) fails
+      on a version kept elsewhere. Also done on the way: the workflow now
+      installs the package's dependencies, which it did not; `--machine
+      user@host[:port]` for either system, with `--known-hosts`.
+
+#### Stage G: the EC2 build lab (proposed)
+
+- [x] `deploy/aws-build-lab/` in the install lab's manner: `up`, `bootstrap`,
+      `run`, `forward`, `status`, `bake`, `down`, a README, an offline test
+      (`tests/offline.sh`, 45 checks with a stand-in for the AWS CLI); one
+      stack per system (`linux`, `windows`), no inbound rules, an SSM port
+      forward for SSH with the host key read through SSM.
+- [x] Each machine installed from the same files as the other environments:
+      the bootstrap carries the package's setup scripts with the files they
+      read. Automatic sign-in at boot was not needed (F-23): on Windows
+      Server with nobody signed in, the application starts from the SSH
+      session (the package check passed).
+- [x] Every instance terminates itself three hours after it starts
+      (`InstanceInitiatedShutdownBehavior: terminate`); `up` reads the price
+      of an hour from the Price List API before it creates anything
+      (measured 2026-12-22: Linux 0.1504, Windows 0.2240 USD an hour for
+      `t3a.xlarge` in Oregon).
+
+#### Stage H: the two x64 targets verified on EC2 (proposed)
+
+- [x] Linux x64 on EC2 (Ubuntu 22.04, `i-09539131592e859de`): `app` built
+      natively in 21 minutes (10m 41s of compilation; the AppImage included,
+      4m 38s), `app-with-cli` (deb 103.1 MB carrying the identical released
+      archive; AppImage 178.0 MB), both fetched back and `verify`ied; the
+      package check ran on the machine itself, not in a container (9 and 10
+      ok, 0 failures); the service lifecycle tests natively with systemd as
+      root: 2 passed, 1 skipped (the boot case, the Docker route's), 75 s.
+- [x] Windows x64 on EC2 (Windows Server 2022, `i-095bfcc3a87c46016`):
+      `app` built on the machine in 30 minutes (16m 26s of compilation),
+      `app-with-cli` (pinned the released 0.2.4 archive), both fetched back
+      and `verify`ied; the `cli` form is compiled by makensis where the
+      command runs (here), as designed. The package checks on the machine:
+      `app` 11 ok, 0 failures (the application starts with nobody signed in,
+      F-23); `app-with-cli` with the tool's installer 21 ok, 0 failures, 2
+      skipped (the service steps of the released tool). The service lifecycle
+      tests: first 1 failed ("no process is running": Task Scheduler runs a
+      user's task only while that user is signed in, and nobody was; F-30);
+      after `console.sh` gave the machine a signed-in desktop: 2 passed in
+      3m 11s, slow start included.
+- [x] Both machines destroyed after their run: the Linux one after its image
+      was made; the Windows one after its image (see stage I).
+
+#### Stage I: images (proposed)
+
+- [x] After the first success of each machine, an image was made and noted
+      in `/crystal-lattice/build-lab/<system>/ami` (SSM): Linux
+      `ami-0fa868ac4899186ed` (4.5 GB used, about 12 minutes); a machine from
+      it was ready in three minutes with all its tools. Windows: the first
+      image `ami-0e53c66adbb6df684` (35 GB used, 37 minutes) still carried
+      the automatic sign-in and its password, because a snapshot taken
+      without a restart reads the disk and the change was not on it yet
+      (F-31); `bake.sh` now makes a Windows image only after a restart, and
+      the image was replaced (see the notes). `bake.sh` keeps the newest
+      image of a system, switches the Windows sign-in off first, waits for up
+      to forty minutes (the CLI's own waiter gives up after ten), and `--ami`
+      notes an image that was made already. The image of a system is made
+      again with `up.sh --fresh` followed by `bake.sh`.
+
+#### Stage J: documentation, then the workflow, then the presets (proposed)
+
+- [x] The cloud machines in `releases.md` and the lab's README;
+      `service-verification.md` for the service tests on a machine.
+- [ ] With your go-ahead, the workflow on GitHub, once; what it shows is
+      fixed.
+- [ ] Q-22 decided; INS-110 planned from it.
+
 ### Requirement verification
 
 | Requirement | Smallest reliable evidence |
@@ -712,6 +933,8 @@ exists.
 | STA-102 | Unit tests of the state evaluation with a record; the shared lifecycle test body with a slow-start case, where the server needs more than 30 seconds and `install` still succeeds |
 | STA-103 | Unit test; `--version` added to the release smoke check |
 | STA-104 | Unit test with a definition whose interpreter path does not exist |
+| INS-109 | On each EC2 machine, the full run's output: every form built, `verify`, the package check, and the service lifecycle tests, slow start included |
+| INS-110 | The preset table in `build.py`, and one release build per target from its preset |
 | ACC-101 | A recorded run per system with the steps and the observed results; the human-judged items listed for your confirmation |
 
 A mock that supplies a status document proves the application's rendering
@@ -1168,4 +1391,56 @@ only. The status, wait, and lifecycle rows rely on real processes.
   (the tree, the npm tree, Rust's target), the tools, and the venv of the
   service tests. Nothing of the application or the tool is installed there
   after the check.
+- 2026-12-22. The work of stage C's remainder and stage D is committed as
+  `5c19bea75` ("Add package builds and checks", 42 files). Stages F to J,
+  INS-109, INS-110, D-20 to D-23, Q-20 to Q-23, and F-20 to F-23 are
+  proposed; the plan is Draft for them until the user confirms. Answers of
+  the day: Oregon and local settings for region and instance type (Q-20, the
+  profile still to name), the smallest viable instance with a recommendation
+  (Q-21), images baked (Q-23).
+- 2026-12-22, stage F. The Windows slow start: measured, fixed in the
+  records and the status (`startup_phase.py`, `connection_record.py`,
+  `service/status.py`, the constant moved to `service/definition.py`), tests
+  added in `test_service_startup_phase.py` and `test_service_reachability.py`;
+  2 passed on the Windows machine. The runners: `build.py` builds a Linux
+  target on a Linux machine over SSH as it does on a Windows machine
+  (`build_on_machine`, `inside_command`, `linux_script`, `windows_script`),
+  `--machine user@host[:port]`, `--key`, `--workspace`, `--known-hosts`,
+  `--in-container`; `package-check.py` checks on a Linux machine the same
+  way. An option wins over the system's variables, which win over the
+  generic ones; three tests caught three holes in that order. One block
+  rewrite of `build.py` cut out `find_makensis` and
+  `build_cli_installer`; restored from the commit and verified name by name;
+  later edits to that file use one anchor each. Verified: Windows ARM64 `app`
+  through `--machine` (built in 4m 34s, verified), the Linux container path
+  with the image rebuilt from its files (deb and AppImage), Linux over SSH
+  (build and check). The amd64 image is rebuilt at the next build of that
+  architecture; it was not rebuilt today. The setup script for a Linux
+  machine (`scripts/setup-linux-build-machine.sh`) is written and
+  syntax-checked, and first runs on the cloud machine (stage G). Removed:
+  the stand-in container and an unused volume of 2026-12-21.
+- 2026-12-22, stages G to I. `deploy/aws-build-lab`: `up`, `bootstrap`, `run`,
+  `forward`, `status`, `console`, `bake`, `down`, two templates, the
+  bootstraps, an offline test (45 checks). On EC2 in Oregon: Linux x64 and
+  Windows x64 built every form (the Linux x64 AppImage for the first time),
+  were checked with the real installers on the machines, and ran the service
+  lifecycle tests; images kept: Linux `ami-0fa868ac4899186ed`, Windows
+  `ami-01536ceefdaaad60f` (the first Windows image, which kept the sign-in
+  and its password, F-31, was deleted). A machine from each image was ready
+  in three and six minutes with all its tools. Every machine was deleted at
+  the end; nothing runs. Cost of the day's machines: about 1.8 hours of
+  Linux (0.27 USD) and 2.9 hours of Windows (0.65 USD); the two images keep
+  about 40 GB of snapshots. Also on the way: the build command downloads with
+  curl (the python.org Python on a Mac has no certificates), the tool's
+  installer script travels with the tree, a Linux service-test runner
+  (`scripts/service_machine_test.py`) and the Windows one take the lab's
+  variables (`tests/test_service_machine_runners.py`). Lessons for the next
+  one: never rewrite a script while it runs (bash reads it as it goes: the
+  Windows `up.sh` of the first machine met a function it did not have); a
+  foreground command is cut at ten minutes, so long steps run in the
+  background with a log.
+- 2026-12-22, local checks after stages F to I: the application's default
+  suite 1004 passed, 2 skipped; the package's scripts 22 passed; the lab's
+  offline test 45 ok; ruff, black (the files that were formatted before),
+  Prettier, and the shell syntax of every script under bash 3.2.
 

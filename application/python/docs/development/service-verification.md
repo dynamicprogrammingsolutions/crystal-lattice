@@ -9,8 +9,8 @@ Each backend runs that body against its real service manager in three ways:
 | Backend | Native test | From another OS |
 |---|---|---|
 | macOS launchd | `test_service_macos_integration.py` | — (needs a Mac) |
-| Linux systemd | `test_service_linux_integration.py` | `test_service_linux_docker.py` (Docker, any host) |
-| Windows Task Scheduler | `test_service_windows_integration.py` | `scripts/service_vm_test.py` (Windows VM over SSH) |
+| Linux systemd | `test_service_linux_integration.py` | `test_service_linux_docker.py` (Docker, any host); `scripts/service_machine_test.py` (a Linux machine over SSH) |
+| Windows Task Scheduler | `test_service_windows_integration.py` | `scripts/service_vm_test.py` (a Windows machine over SSH: a VM in UTM, or a cloud machine) |
 
 All lifecycle tests are marked `integration` and `service` (plus `docker`
 for the Docker route), so they never run in the default package run.
@@ -113,6 +113,18 @@ under the VM user's profile, the VM restarted, the user signed in, and
 anyone starting it. To repeat it: reboot the VM (or sign out and in) and
 read the status.
 
+The same harness serves any Windows machine reached over SSH, a cloud
+machine included (`deploy/aws-build-lab`). A workspace service is a task of
+its user, and Task Scheduler runs it only while that user is signed in: on a
+machine where nobody signs in, `service install` ends with "no process is
+running". A machine of the build lab is given a signed-in desktop first:
+
+```bash
+ALLOW_AWS_DEPLOY=1 deploy/aws-build-lab/console.sh --system windows
+deploy/aws-build-lab/run.sh --system windows -- \
+  python3 application/python/scripts/service_vm_test.py run --python "C:\Program Files\Python312\python.exe"
+```
+
 Troubleshooting in the VM, from the host:
 
 - `utmctl exec "Windows" --cmd <program> <args…>` runs a program in the
@@ -127,6 +139,32 @@ Troubleshooting in the VM, from the host:
 - A server that did not start leaves the reason in the service's
   `service.log`, or in `launcher.log` when the supervisor failed before that
   file existed.
+
+## A Linux machine over SSH
+
+`application/python/scripts/service_machine_test.py` runs the same tests on
+a Linux machine with systemd, where no container is involved:
+
+```bash
+python3 application/python/scripts/service_machine_test.py run --host <host> --user root
+```
+
+It syncs the tree, makes a venv on the machine, installs the tool there, and
+runs the test file. `--skip-install` reuses the venv; `--port`, `--key`, and
+`--known-hosts` reach a machine behind a forward.
+
+The account must have a systemd user session and be able to enable
+lingering: an SSH login of root has both. For a regular account,
+`loginctl enable-linger` waits for an administrator to answer on a real
+machine, so the tests do not run there; the Docker route keeps the regular
+account's coverage. The boot case is the Docker route's and is skipped here.
+
+The build lab (`deploy/aws-build-lab`) names its machine to the script:
+
+```bash
+deploy/aws-build-lab/run.sh --system linux --user root -- \
+  python3 application/python/scripts/service_machine_test.py run
+```
 
 ## Unit tests
 

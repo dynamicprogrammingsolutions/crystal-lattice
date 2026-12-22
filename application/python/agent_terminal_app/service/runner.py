@@ -29,11 +29,12 @@ from pathlib import Path
 from typing import Any
 
 from .definition import (
-    SERVICES_DIR_ENV,
-    STARTUP_RECORD_ENV,
-    ServiceDefinition,
     read_run_state,
     remove_run_state,
+    ServiceDefinition,
+    SERVICES_DIR_ENV,
+    STARTUP_RECORD_ENV,
+    SUPERVISOR_PID_ENV,
     write_run_state,
 )
 from .status import pid_alive
@@ -104,7 +105,9 @@ def _child_creation_flags() -> int:
     return 0
 
 
-SUPERVISOR_PID_ENV = "CRYSTAL_SERVICE_SUPERVISOR_PID"
+# ``SUPERVISOR_PID_ENV`` is defined with the other variables the supervisor
+# passes to the server, in ``definition``, so that the server can name the
+# supervisor without importing it.
 # A service log above this size is moved aside at the next start of the
 # service, so that the log stays bounded.
 SERVICE_LOG_ROTATE_BYTES = 10 * 1024 * 1024

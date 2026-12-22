@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .service.definition import STARTUP_RECORD_ENV
+from .startup_phase import process_identity
 
 RECORD_NAME = "connection.json"
 
@@ -89,7 +90,7 @@ class ConnectionRecorder:
         bridge = dict(record.get("bridge") or {})
         bridge["state"] = self._bridge_state
         record["bridge"] = bridge
-        record["pid"] = os.getpid()
+        record.update(process_identity())
         record["updated_at"] = time.time()
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)

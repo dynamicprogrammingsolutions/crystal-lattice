@@ -1,0 +1,28 @@
+# The Debian and Ubuntu packages of a Linux build of Crystal Lattice Manage,
+# one name per line. Read by `linux.Dockerfile`, by the release workflow, and
+# by `setup-linux-build-machine.sh`; change the list here and nowhere else.
+#
+# WebKitGTK and its build dependencies are what Tauri needs to compile and run
+# the application; `file` and `patchelf` are for the AppImage; `xz-utils` and
+# `python3` for the build steps and `build.py`; `xvfb`, `dbus` and `procps` for
+# `package-checks/linux.sh`, which starts the built application under a virtual
+# display.
+build-essential
+curl
+wget
+file
+xz-utils
+python3
+# For a venv on the machine (the service lifecycle tests make one).
+python3-venv
+ca-certificates
+libwebkit2gtk-4.1-dev
+libssl-dev
+libayatana-appindicator3-dev
+librsvg2-dev
+libxdo-dev
+patchelf
+libfuse2
+xvfb
+dbus
+procps

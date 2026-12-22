@@ -451,6 +451,19 @@ def test_the_recorder_writes_the_facts_and_the_bridge_state(tmp_path: Path) -> N
     assert not path.exists()
 
 
+def test_the_connection_record_names_the_supervisor_that_started_the_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "service" / "connection.json"
+    monkeypatch.setenv("CRYSTAL_SERVICE_SUPERVISOR_PID", "4242")
+    recorder = ConnectionRecorder(path)
+    recorder.write({"host": "0.0.0.0", "port": 8123}, bridge_state=BRIDGE_CONNECTING)
+    record = json.loads(path.read_text())
+    assert (record["pid"], record["supervisor_pid"]) == (os.getpid(), 4242)
+    recorder.update_bridge_state(BRIDGE_SIGN_IN_REQUIRED)
+    assert json.loads(path.read_text())["supervisor_pid"] == 4242
+
+
 def test_a_server_without_a_supervisor_writes_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -39,6 +39,10 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 # The environment variable through which the supervisor tells the server
 # where to write what it is doing before it answers.
 STARTUP_RECORD_ENV = "CRYSTAL_SERVICE_STARTUP_RECORD"
+# The environment variable through which the supervisor names itself to the
+# server: the server exits when that process is gone, and names it in the
+# records it writes.
+SUPERVISOR_PID_ENV = "CRYSTAL_SERVICE_SUPERVISOR_PID"
 
 # Letters, digits, dots and hyphens; must start and end with a letter or digit.
 _NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")

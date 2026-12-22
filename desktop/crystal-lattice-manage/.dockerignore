@@ -1,0 +1,8 @@
+# What the Linux image needs is small: `scripts/linux-packages.txt`,
+# `.node-version`, and `src-tauri/rust-toolchain.toml` (see
+# `scripts/linux.Dockerfile`). Everything a build makes stays out of the
+# context, which would otherwise be gigabytes.
+build
+node_modules
+src-tauri/target
+dist

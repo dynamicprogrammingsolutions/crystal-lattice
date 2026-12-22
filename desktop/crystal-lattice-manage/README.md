@@ -38,8 +38,10 @@ command-line tool is led through installing it in the first run.
 
 ## Requirements
 
-- Node.js 20.19 or later.
-- Rust 1.93 or later, from a current `stable` toolchain.
+- Node.js 20.19 or later. The version every environment builds with is in
+  `.node-version`.
+- Rust 1.93.1, the channel in `src-tauri/rust-toolchain.toml`; rustup selects
+  it in this package.
 - The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for
   your system.
 - A `crystal-lattice` that has the `service` command, to do anything with
@@ -105,6 +107,7 @@ From the repository root:
 | `npm run manage:format` | Prettier check; markdown is hand-formatted |
 | `npm run manage:test` | Window tests with Vitest |
 | `npm run manage:test:rust` | Builds the window, then the Rust unit tests |
+| `npm run manage:test:scripts` | The options of the build and package-check commands; nothing is built |
 
 One test needs a real command-line tool and registers a real service for a
 few seconds. It is left out of the default run:

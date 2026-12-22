@@ -2,7 +2,9 @@
 # The package check of Crystal Lattice Manage on Linux.
 #
 # Run by scripts/package-check.py as root in a container of the build image
-# (`scripts/linux.Dockerfile`), with the artifacts mounted at the argument.
+# (`scripts/linux.Dockerfile`), with the artifacts mounted at the argument, or
+# as root through sudo on a Linux machine reached over SSH, with the
+# artifacts sent in a folder named by the argument.
 # It uses the real packages:
 #
 #   1. the Debian package installs, and the package manager lists it;

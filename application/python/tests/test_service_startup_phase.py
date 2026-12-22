@@ -25,6 +25,7 @@ from agent_terminal_app.service import (
     ServiceDefinitionError,
 )
 from agent_terminal_app.service import runner as runner_module
+from agent_terminal_app.service import status as status_module
 from agent_terminal_app.service.cli import (
     MAX_STARTS_DURING_WAIT,
     _wait_for_ready,
@@ -256,6 +257,48 @@ def test_only_the_running_servers_own_record_counts() -> None:
     assert live_startup_record({"pid": 1}, 1, False) is None
     assert live_startup_record({"pid": 2}, 1, True) is None
     assert live_startup_record({"pid": 2}, True, True) is None
+    assert live_startup_record({"pid": 7, "phase": "starting"}, 7, True) == {
+        "pid": 7,
+        "phase": "starting",
+    }
+
+
+def test_a_record_names_the_supervisor_that_started_the_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "startup.json"
+    monkeypatch.setenv("CRYSTAL_SERVICE_SUPERVISOR_PID", "4242")
+    StartupPhaseRecorder(path).starting()
+    assert json.loads(path.read_text(encoding="utf-8"))["supervisor_pid"] == 4242
+    path.unlink()
+    monkeypatch.delenv("CRYSTAL_SERVICE_SUPERVISOR_PID")
+    StartupPhaseRecorder(path).starting()
+    assert "supervisor_pid" not in json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_a_server_started_through_a_launcher_is_recognized_by_its_supervisor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On Windows a venv's python.exe starts the interpreter as its child.
+
+    Measured on Windows ARM64: the process the supervisor started was
+    6312; the interpreter that ran the server was its child, 4816.
+    """
+    started, interpreter, supervisor, other = 6312, 4816, 99, 100
+    record = {"pid": interpreter, "phase": "preparing_plugins", "supervisor_pid": supervisor}
+    monkeypatch.setattr(
+        status_module, "pid_alive", lambda pid: pid in {started, interpreter, supervisor}
+    )
+    # By pid alone the record is a stranger: that was the defect.
+    assert live_startup_record(record, started, True) is None
+    # Named by the running supervisor, with its writer alive, it counts.
+    assert live_startup_record(record, started, True, supervisor) == record
+    assert live_startup_record(record, started, True, other) is None
+    assert live_startup_record(record, started, False, supervisor) is None
+    gone = {"pid": 5, "phase": "starting", "supervisor_pid": supervisor}
+    assert live_startup_record(gone, started, True, supervisor) is None
+    own = {"pid": 7, "phase": "starting", "supervisor_pid": other}
+    assert live_startup_record(own, 7, True, supervisor) == own
     assert live_startup_record({"pid": 7, "phase": "starting"}, 7, True) == {
         "pid": 7,
         "phase": "starting",
