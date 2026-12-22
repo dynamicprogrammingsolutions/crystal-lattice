@@ -127,9 +127,38 @@ class Qualification(aws.Deployment):
 
     def build(self, revision):
         self.env["BRIDGE_ADMIN_REVISION"] = revision
-        result = self.run(SINGLE / "portal-build.sh", *self.args)
+        try:
+            result = self.run(SINGLE / "portal-build.sh", *self.args)
+        except RuntimeError:
+            # The disposable stack removes its log group during teardown.
+            # Collect only build failure summaries before that happens.
+            self.build_failure()
+            raise
         if "PortalRevision=" + revision not in result:
             raise RuntimeError("Unexpected portal revision")
+
+    def build_failure(self):
+        from botocore.exceptions import ClientError
+
+        try:
+            client = self.session.client("codebuild")
+            job = client.list_builds_for_project(
+                projectName=self.name + "-portal-bridge-builder"
+            )["ids"]
+            if not job:
+                return
+            logs = client.batch_get_builds(ids=job[:1])["builds"][0]["logs"]
+            rows = self.session.client("logs").get_log_events(
+                logGroupName=logs["groupName"],
+                logStreamName=logs["streamName"],
+                limit=120,
+            )["events"]
+            for row in rows:
+                message = row["message"]
+                if re.match(r"^#\d+ (ERROR|[0-9.]+ .*error)|^ERROR:", message, re.I):
+                    print(re.sub(r"https?://\S+", "[URL]", message)[:240], flush=True)
+        except (ClientError, KeyError) as error:
+            print("Build diagnostics unavailable", type(error).__name__, flush=True)
 
     def install(self, revision, first=False):
         self.run(
@@ -142,7 +171,7 @@ class Qualification(aws.Deployment):
             *(["--operator", "operator"] if first else []),
             stream=True,
         )
-        aws.eventually(lambda: aws.healthy(self.admin + "/health"))
+        aws.eventually(lambda: aws.healthy(self.admin + "/api/public"))
 
     def prepare(self):
         self.host = Portal(self.name, self.region)
@@ -258,13 +287,19 @@ class Qualification(aws.Deployment):
     def test_workflows(self, inbox, reader, action_key):
         self.add_member("bridge-administrators", self.reviewer)
         enroll(
-            self.origin, self.slug, "itoken=" + self.legacy, "prior-user", self.password
+            self.origin,
+            self.slug,
+            "itoken=" + self.legacy,
+            "prior-user",
+            self.password,
+            portal=self.admin,
         )
         assert grant(
             self.origin, self.client, "prior-user@example.invalid", self.password
         )
         portal.command_checks(self.issuer, reader, action_key)
         with sync_playwright() as pw, pw.chromium.launch() as browser:
+            portal.portal_session_check(browser, self.admin, self.origin, self.password)
             args = (browser, self.admin, self.issuer, inbox, self.password)
             owner = portal.enrollment_check(*args)
             other, denied = portal.request_check(*args)
@@ -379,7 +414,11 @@ echo 'Isolated recovery verified five matching account IDs'
             )
             with sync_playwright() as pw, pw.chromium.launch() as browser:
                 page = portal.sign_in_portal(
-                    browser, self.admin, self.password, "reviewer"
+                    browser,
+                    self.admin,
+                    self.password,
+                    "reviewer",
+                    legacy=version == previous,
                 )
                 # The previous release displayed invitation actions inline.
                 page.get_by_text(address, exact=True).wait_for()
@@ -389,7 +428,9 @@ echo 'Isolated recovery verified five matching account IDs'
                 page.get_by_text("Invitation link copied.").wait_for()
                 if page.evaluate("navigator.clipboard.readText()") != link:
                     raise RuntimeError("Invitation link changed")
-                portal.closed_check(browser, self.admin, self.origin)
+                portal.closed_check(
+                    browser, self.admin, self.origin, legacy=version == previous
+                )
             print("Checked version", version, "bridge probes", len(probes), flush=True)
 
     def check(self):
@@ -419,20 +460,22 @@ free -m; cat /proc/swaps; df -h /"""
             build.result()
         self.output = outputs(self.host.describe(self.host.stack))
         self.admin = self.output["PortalUrl"]
+        assert self.admin == self.host.public
         self.shell(
             "docker run -d --name portal-inbox --network authentik_default --network-alias inbox -p 127.0.0.1:8025:8025 axllent/mailpit:v1.27.8 >/dev/null"
         )
         self.install(revision, first=True)
         with self.mailbox() as inbox:
             self.shell("docker stop authentik-bridge-admin-1")
-            assert requests.get(self.admin + "/health", timeout=15).status_code in (
+            assert requests.get(self.admin + "/api/public", timeout=15).status_code in (
                 502,
                 503,
                 504,
             )
+            assert aws.healthy(self.host.public + "/health")
             self.capacity(False)
             self.shell("docker start authentik-bridge-admin-1")
-            aws.eventually(lambda: aws.healthy(self.admin + "/health"))
+            aws.eventually(lambda: aws.healthy(self.admin + "/api/public"))
             self.capacity(True)
             credentials = json.loads(self.host.secret(self.output["PortalSecretArn"]))
             owner = self.test_workflows(

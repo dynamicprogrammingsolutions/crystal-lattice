@@ -111,3 +111,32 @@ def generated_username(value):
         re.fullmatch(r"(?:bridge-[a-f0-9]{32}|pending-[a-f0-9]{64})", value, re.I)
         is not None
     )
+
+
+def portal_role(user):
+    """Use the same eligibility rules for OIDC and subsequent self lookups."""
+    import os
+
+    if (
+        not user.is_active
+        or user.is_superuser
+        or user.type not in ("internal", "external")
+        or user.username.startswith("pending-")
+    ):
+        return None
+    if user.groups.filter(name="bridge-administrators").exists():
+        return "operator"
+    if os.environ["BRIDGE_ADMIN_URL"].rstrip("/") != os.environ[
+        "BRIDGE_PUBLIC_URL"
+    ].rstrip("/"):
+        return None
+    if user.all_groups().filter(name="bridge-users").exists():
+        return "member"
+    if user.type == "external" and user.path == "users/bridge" and user.email:
+        key = os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode()
+        stamp = mailbox_stamp(key, user.uuid, user.email)
+        if hmac.compare_digest(
+            stamp, user.attributes.get("crystal_verified_email", "")
+        ):
+            return "member"
+    return None

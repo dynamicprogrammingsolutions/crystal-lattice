@@ -8,6 +8,9 @@ mode=${1:-up}
 [[ $BRIDGE_REMOTE_DIR == /* && $BRIDGE_REMOTE_DIR != / && $BRIDGE_REMOTE_ENV_FILE == /* ]]
 [[ $BRIDGE_ADMIN_URL == https://* && $BRIDGE_PUBLIC_URL == https://* ]]
 [[ -z ${BRIDGE_COMPOSE_OVERRIDE:-} || $BRIDGE_COMPOSE_OVERRIDE == /* ]]
+if [[ ${BRIDGE_ADMIN_URL%/} == "${BRIDGE_PUBLIC_URL%/}" ]]; then
+  curl -fsS --max-time 30 "${BRIDGE_PUBLIC_URL%/}/bridge/v1/capabilities" | python3 -c 'import json,sys; assert json.load(sys.stdin).get("relay_policy")=="data-only", "Enable BRIDGE_SHARED_ORIGIN on the running bridge first"'
+fi
 root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 revision=$(git -C "$root" rev-parse --verify "${BRIDGE_ADMIN_REVISION:-HEAD}^{commit}")
 args=()

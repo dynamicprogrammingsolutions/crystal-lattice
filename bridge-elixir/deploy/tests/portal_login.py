@@ -199,12 +199,78 @@ def email_login_checks(browser, issuer, password, recovery_password):
     )
 
 
+def portal_session_check(browser, site, issuer, password, bridge=None):
+    """Use one browser across explicit sign-out, account change and session loss."""
+    from authentik_browser import approve_consent, consent_name
+
+    page = browser.new_page(locale="en-US")
+    try:
+        # Even the first portal visit can begin with a warm Authentik browser.
+        page.goto(issuer + "/if/flow/default-authentication-flow/?next=/if/user/")
+        sign_in(page, "reviewer@example.org", password)
+        page.wait_for_url(issuer + "/if/user/**")
+        page.goto(site + "/admin")
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        sign_in(page, "operator@example.org", password)
+        page.wait_for_url(site + "/admin")
+        page.get_by_role("button", name="Sign out").click()
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        # A previous issuer session must not silently restore the operator.
+        form = page.locator("ak-stage-identification input[name=uidField]")
+        form.or_(page.get_by_role("button", name="Sign out")).first.wait_for()
+        assert form.is_visible(), "Sign-in silently restored the last user after logout"
+        sign_in(page, "reviewer@example.org", password)
+        page.wait_for_url(site + "/portal")
+        page.get_by_text("reviewer@example.org", exact=True).wait_for()
+        # Drop only the portal session, leaving the issuer and login history warm.
+        page.context.clear_cookies(name="__Host-cl-admin")
+        page.goto(site + "/login")
+        assert approve_consent(page) == "reviewer"
+        page.wait_for_url(site + "/portal")
+        page.get_by_text("reviewer@example.org", exact=True).wait_for()
+        page.context.clear_cookies(name="__Host-cl-admin")
+        page.goto(site + "/login")
+        assert consent_name(page) == "reviewer"
+        page.get_by_role("link", name="Not you?").click()
+        sign_in(page, "operator@example.org", password)
+        page.wait_for_url(site + "/portal")
+        page.get_by_text("operator@example.org", exact=True).wait_for()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.get_by_role("button", name="Open menu").click()
+        menu = page.get_by_role("dialog", name="My account menu")
+        menu.get_by_role("link", name="Getting started").click()
+        page.wait_for_url(site + "/portal/getting-started")
+        snippet = page.locator("code").filter(has_text="wss://")
+        assert (
+            json.loads(snippet.inner_text())["application"]["bridge_url"]
+            == (bridge or site).replace("https:", "wss:") + "/ws/websocket"
+        )
+        page.get_by_role("button", name="Open menu").click()
+        menu.get_by_role("link", name="Account", exact=True).click()
+        page.wait_for_url(site + "/portal/account")
+        page.get_by_text("Password", exact=True).wait_for()
+        page.get_by_role("button", name="Sign out of this portal").click()
+        page.get_by_role("link", name="Sign in", exact=True).wait_for()
+        page.goto(site + "/portal/account")
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        form.wait_for()
+        assert urlsplit(page.url).netloc == urlsplit(issuer).netloc
+        sign_in(page, "operator@example.org", password)
+        page.wait_for_url(site + "/portal/account")
+        page.get_by_text("operator@example.org", exact=True).wait_for()
+    finally:
+        page.context.close()
+    print(
+        "Portal logout, account switch and confirmation on recovery passed", flush=True
+    )
+
+
 def login_checks(browser, admin, issuer, operator, password):
     group = issuer.one("core/groups/", "name", "bridge-administrators")["pk"]
     for scenario in ("ordinary", "logout", "revoke"):
         page = browser.new_page(locale="en-US")
         try:
-            page.goto(admin)
+            page.goto(admin + "/admin")
             page.get_by_role("link", name="Sign in").click()
             sign_in(
                 page,
@@ -236,6 +302,14 @@ def login_checks(browser, admin, issuer, operator, password):
                     == 403
                 )
                 if scenario == "logout":
+                    page.get_by_role("link", name="My account").click()
+                    page.wait_for_url(admin + "/portal")
+                    page.get_by_role("link", name="Administration").click()
+                    page.wait_for_url(admin + "/admin")
+                    page.get_by_role("button", name="Users", exact=True).click()
+                    page.wait_for_url(admin + "/admin/users")
+                    page.reload()
+                    page.get_by_role("heading", name="Users", exact=True).wait_for()
                     page.get_by_role("button", name="Sign out").click()
                 else:
                     issuer.api(f"core/groups/{group}/remove_user/", {"pk": operator})
@@ -249,11 +323,11 @@ def login_checks(browser, admin, issuer, operator, password):
         print("Portal", scenario, "passed", flush=True)
 
 
-def sign_in_portal(browser, admin, password, username="operator"):
+def sign_in_portal(browser, admin, password, username="operator", *, legacy=False):
     page = browser.new_page(
         locale="en-US", permissions=["clipboard-write", "clipboard-read"]
     )
-    page.goto(admin)
+    page.goto(admin if legacy or urlsplit(admin).path else admin + "/admin")
     page.get_by_role("link", name="Sign in", exact=True).click()
     sign_in(page, username + "@example.org", password)
     page.get_by_role("button", name="Sign out").wait_for()
@@ -495,7 +569,11 @@ def competing_reviews(browser, admin, issuer, inbox, password):
     identity = issuer.base.removesuffix("/api/v3/")
     username = register(browser, admin, identity, inbox, password)
     applicant = issuer.one("core/users/", "email", username + "@example.org")
-    link = admin + "/?review=" + applicant["attributes"]["crystal_review"]["id"]
+    link = (
+        admin
+        + "/admin/requests?review="
+        + applicant["attributes"]["crystal_review"]["id"]
+    )
     pages = [
         sign_in_portal(browser, link, password, u) for u in ("operator", "reviewer")
     ]
@@ -751,6 +829,10 @@ def command_checks(issuer, token, signing_key):
     def op(name, **args):
         return execute(signed(name, args), name)
 
+    assert op("profile", pk=operator["pk"])["operator"] is True
+    assert op(
+        "profile", pk=issuer.one("core/users/", "username", "ordinary")["pk"]
+    ) == {"error": "denied"}
     assert op("invite", **args)["error"] == "invalid_input"
     assert op("invite", **args, delivery="email")["error"] == "invalid_input"
     assert (
@@ -782,8 +864,9 @@ def register(browser, admin, identity, inbox, password):
     user = "applicant-" + secrets.token_hex(4)
     address = user + "@example.org"
     page = browser.new_page(locale="en-US")
-    page.goto(admin)
-    page.get_by_role("link", name="Request access").click()
+    page.goto(identity + "/?next=ignored")
+    page.wait_for_url(admin + "/")
+    page.get_by_role("link", name="Register").click()
     page.locator("input[name=email]:visible").fill(address)
     page.locator("button[type=submit]:visible").click()
     page.locator("ak-stage-email").wait_for()
@@ -799,6 +882,28 @@ def register(browser, admin, identity, inbox, password):
     return user
 
 
+def member_check(browser, site, address, password, status):
+    page = browser.new_page(locale="en-US")
+    page.goto(site)
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    sign_in(page, address, password)
+    page.wait_for_url(site + "/portal")
+    page.get_by_text(address, exact=True).wait_for()
+    page.get_by_text(status, exact=True).wait_for()
+    page.goto(site + "/admin/users")
+    page.get_by_text(address, exact=True).wait_for()
+    assert not page.get_by_role("link", name="Administration").count()
+    assert page.evaluate(
+        """async () => {
+      const {csrf,operator}=await (await fetch('/api/session')).json();
+      const r=await fetch('/api/operations/list',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:'{}'});
+      return !operator && r.status===403;
+    }"""
+    )
+    page.context.close()
+    print("Personal portal and restricted directory", status, flush=True)
+
+
 def request_check(browser, admin, issuer, inbox, password):
     identity = issuer.base.removesuffix("/api/v3/")
     pending = issuer.one("core/groups/", "name", "bridge-pending")["pk"]
@@ -809,8 +914,12 @@ def request_check(browser, admin, issuer, inbox, password):
         return issuer.one("core/users/", "email", username + "@example.org")
 
     address = username + "@example.org"
+    member_check(browser, admin, address, password, "Awaiting approval")
     link = email_link(
-        inbox, "operator@example.org", "New Crystal Lattice", admin + "/?review="
+        inbox,
+        "operator@example.org",
+        "New Crystal Lattice",
+        admin + "/admin/requests?review=",
     )
     assert link.endswith(user()["attributes"]["crystal_review"]["id"])
     page = sign_in_portal(browser, link, password)
@@ -825,6 +934,7 @@ def request_check(browser, admin, issuer, inbox, password):
         == admin + "/welcome"
     )
     assert pending not in user()["groups"] and access in user()["groups"]
+    member_check(browser, admin, address, password, "Active")
     # Exercise the same signed-in interface at phone width, including Back.
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("heading", name="Access requests").wait_for()
@@ -853,6 +963,8 @@ def request_check(browser, admin, issuer, inbox, password):
         row.get_by_role("button", name="Confirm").click()
         row.get_by_text("Enabled" if enabled else "Disabled", exact=True).wait_for()
         current = user()
+        if not enabled:
+            member_check(browser, admin, address, password, "Disabled")
         assert (
             (access in current["groups"]) == enabled
             and extra in current["groups"]
@@ -861,7 +973,11 @@ def request_check(browser, admin, issuer, inbox, password):
     page.context.close()
     declined = register(browser, admin, identity, inbox, password)
     latest = email_link(
-        inbox, "operator@example.org", "New Crystal Lattice", admin + "/?review=", 2
+        inbox,
+        "operator@example.org",
+        "New Crystal Lattice",
+        admin + "/admin/requests?review=",
+        2,
     )
     assert latest != link
     page = sign_in_portal(browser, latest, password)
@@ -870,6 +986,9 @@ def request_check(browser, admin, issuer, inbox, password):
     row.get_by_role("button", name="Confirm").click()
     page.get_by_text(re.compile("Request declined")).wait_for()
     page.context.close()
+    member_check(
+        browser, admin, declined + "@example.org", password, "Request declined"
+    )
     assert not {pending, access}.intersection(
         issuer.one("core/users/", "email", declined + "@example.org")["groups"]
     )
@@ -917,11 +1036,14 @@ def mail_outage(browser, admin, issuer, inbox, password, compose):
     print("SMTP outage preserved the original invitation and retry link", flush=True)
 
 
-def closed_check(browser, admin, origin):
+def closed_check(browser, admin, origin, *, legacy=False):
     page = browser.new_page(locale="en-US")
     page.goto(admin)
     page.get_by_role("link", name="Sign in", exact=True).wait_for()
-    assert page.get_by_role("link", name="Request access").count() == 0
+    assert page.get_by_role("link", name="Register").count() == 0
+    if not legacy:
+        page.goto(admin + "/register")
+        page.wait_for_url(admin + "/")
     page.goto(origin + "/if/flow/crystal-bridge-request/")
     page.locator("ak-stage-access-denied").wait_for()
     page.context.close()
@@ -955,6 +1077,15 @@ def sdk_check(root, env, origin, spki, owner, other, denied, password):
             from portal_social import social_grants
 
             grants["owner"] = social_grants(root, origin, client, grants["owner"])
+        from portal_relay import check
+
+        check(
+            env["BRIDGE_PUBLIC_URL"],
+            spki,
+            other + "@example.org",
+            password,
+            grants["other"]["access_token"],
+        )
     proxy_check(root, {**env, **trust}, grants)
     return grants
 
@@ -1123,11 +1254,11 @@ def run(root: Path):
     for asset in root.rglob("*.yaml"):
         asset.chmod(0o644)
     ports = []
-    for _ in range(3):
+    for _ in range(2):
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         ports.append(sock)
-    auth, web, relay = (s.getsockname()[1] for s in ports)
+    auth, web = (s.getsockname()[1] for s in ports)
     origin = f"https://issuer.localhost:{auth}"
     admin = f"https://127.0.0.1:{web}"
     name = "portal" + secrets.token_hex(5)
@@ -1150,7 +1281,8 @@ def run(root: Path):
     env.update(
         AUTHENTIK_URL=origin,
         BRIDGE_ADMIN_URL=admin,
-        BRIDGE_PUBLIC_URL=f"https://127.0.0.1:{relay}",
+        BRIDGE_PUBLIC_URL=admin,
+        BRIDGE_SHARED_ORIGIN="true",
         BRIDGE_ADMIN_OPEN_REGISTRATION="true",
         BRIDGE_ADMIN_IMAGE=os.environ.get(
             "BRIDGE_ADMIN_IMAGE", "crystal-lattice-bridge-admin:local"
@@ -1191,13 +1323,16 @@ def run(root: Path):
     networks:
       default:
         aliases: [issuer.localhost]
-    ports: ['127.0.0.1:{auth}:{auth}','127.0.0.1:{web}:9002','127.0.0.1:{relay}:9003']
+    ports: ['127.0.0.1:{auth}:{auth}','127.0.0.1:{web}:9002']
     volumes:
       - ./edge.conf:/etc/nginx/conf.d/default.conf:ro
       - ./tls.pem:/etc/nginx/tls.pem:ro
       - ./tls.key:/etc/nginx/tls.key:ro
 """
     )
+    locations = (
+        PROFILE.parent / "remote-docker/nginx-portal-locations.conf"
+    ).read_text()
     (root / "edge.conf").write_text(
         f"""access_log off;
 ssl_certificate /etc/nginx/tls.pem;
@@ -1206,17 +1341,13 @@ proxy_set_header Host $http_host;
 proxy_set_header X-Forwarded-Proto https;
 proxy_set_header X-Forwarded-Host $http_host;
 proxy_http_version 1.1;
-server {{ listen {auth} ssl; resolver 127.0.0.11 valid=2s; location / {{set $identity authentik-server:9000; proxy_pass http://$identity;}} }}
-server {{ listen 9003 ssl; location / {{
-    proxy_set_header Host $http_host;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header X-Forwarded-Proto https;
-    resolver 127.0.0.11 valid=2s;
-    set $relay bridge:4000;
-    proxy_pass http://$relay;
-}} }}
-server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $portal bridge-admin:4100; proxy_pass http://$portal;}} }}
+server {{ listen {auth} ssl; resolver 127.0.0.11 valid=2s; location = / {{return 302 {admin}/;}} location / {{set $identity authentik-server:9000; proxy_pass http://$identity;}} }}
+map $http_upgrade $bridge_connection_upgrade {{ default upgrade; '' close; }}
+server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
+    set $bridge_origin bridge:4000;
+    set $portal_origin bridge-admin:4100;
+    {locations}
+}}
 """
     )
 
@@ -1303,10 +1434,47 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s; location / {{set $porta
             )
 
         wait_for(ready, 60)
+        # A legacy invitation ends at the issuer root, which now redirects
+        # to the public site. Verify the destination and an actual bridge grant.
+        from authentik_browser import enroll, grant
+        from unittest.mock import patch
+
+        slug = "crystal-bridge-invitation-enrollment"
+        legacy = issuer.api(
+            "stages/invitation/invitations/",
+            dict(
+                name="pre-portal",
+                flow=issuer.one("flows/instances/", "slug", slug)["pk"],
+                single_use=True,
+                expiring=False,
+            ),
+        )
+        with patch.dict(
+            os.environ, REQUESTS_CA_BUNDLE=ca, AUTHENTIK_E2E_TRUSTED_SPKI=spki
+        ):
+            enroll(
+                origin,
+                slug,
+                "itoken=" + legacy["pk"],
+                "prior-user",
+                password,
+                portal=admin,
+            )
+            assert grant(
+                origin,
+                env["BRIDGE_OIDC_CLIENT_ID"],
+                "prior-user@example.invalid",
+                password,
+            )
+        print(
+            "Prior invitation reached the public site and obtained a bridge grant",
+            flush=True,
+        )
         with sync_playwright() as driver, driver.chromium.launch(
             args=[f"--ignore-certificate-errors-spki-list={spki}"]
         ) as browser:
             public = Issuer(origin, env["AUTHENTIK_BOOTSTRAP_TOKEN"], ca)
+            portal_session_check(browser, admin, origin, password)
             if social:
                 portal_social.check(
                     browser, root, public, inbox, password, compose, PROFILE

@@ -1,6 +1,6 @@
 # Hosted bridge administration
 
-The hosted portal supports invitations, registration review and bridge access
+The hosted portal serves the bridge landing page, accounts, invitations, registration review and bridge access
 changes. See the [operator guide](../../../index.md) and [acceptance evidence](requirements.md).
 
 - [Operator and applicant experience](product-spec.md)
@@ -15,7 +15,7 @@ Each project owns its own components, styling, dependencies and release cycle.
 
 ## Ownership
 
-This service owns the administrator's session, admission decisions, enrollment
+This service owns member and administrator sessions, admission decisions, enrollment
 experience, completion pages, and which email is sent to whom. Authentik owns
 identity, groups and actual mail delivery. The portal's confidential client
 and restricted administrator role are separate from regular bridge login.

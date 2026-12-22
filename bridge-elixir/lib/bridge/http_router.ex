@@ -19,7 +19,11 @@ defmodule Bridge.HttpRouter do
   end
 
   get "/bridge/v1/capabilities" do
-    send_json(conn, 200, Bridge.Capabilities.payload())
+    payload = Bridge.Capabilities.payload()
+
+    if Bridge.RelayPolicy.shared?(),
+      do: send_json(conn, 200, Map.put(payload, :relay_policy, "data-only")),
+      else: send_json(conn, 200, payload)
   end
 
   get "/bridge/v1/authentication" do
@@ -638,7 +642,12 @@ defmodule Bridge.HttpRouter do
   end
 
   defp request_headers(conn) do
-    conn.req_headers
+    headers =
+      if Bridge.RelayPolicy.shared?(),
+        do: delete_req_header(conn, "cookie").req_headers,
+        else: conn.req_headers
+
+    headers
     |> Enum.reject(fn {name, _value} ->
       String.downcase(name) in [
         "host",
@@ -660,6 +669,12 @@ defmodule Bridge.HttpRouter do
   end
 
   defp response_headers(headers) do
+    if Bridge.RelayPolicy.shared?(),
+      do: Bridge.RelayPolicy.data_headers(headers),
+      else: application_headers(headers)
+  end
+
+  defp application_headers(headers) do
     headers
     |> Enum.map(fn {name, value} ->
       {String.downcase(to_string(name)), to_string(value)}

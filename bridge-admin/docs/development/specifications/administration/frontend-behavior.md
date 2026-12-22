@@ -10,12 +10,23 @@ which checks the backend owns.
 
 ## Entry and navigation
 
+Use a common left sidebar and a top-left drawer on phones for both workspaces.
+Members open **Overview** at `/portal`, **Getting started** at
+`/portal/getting-started` and **Account** at `/portal/account`. Preserve the
+requested page through login. Show a copy action next to each command and
+the configuration snippet. The public landing page keeps its own layout.
+
 Identify the deployment and the signed-in operator. Offer **Requests**, **Users** and
-**Invitations** after sign-in. Show the sign-in action while signed
+**Invitations** in administration. Show the sign-in action while signed
 out. A person without the administrator role must never see a directory,
 invitation details or pending requests, including during initial loading.
 
-Open **Invitations** on a normal sign-in. Each list has a search field.
+Sign-in from the landing page opens **My account**. Opening `/admin` selects
+**Invitations**. A direct visit to `/admin/requests`, `/admin/users` or
+`/admin/invitations` preserves the section across sign-in and reload.
+Browser history stores only section and opaque selection references. A member
+visiting an operator route sees their account and cannot read the directory.
+Each list has a search field.
 Select a row to open its details in place of the list. Only **Users** and
 **Invitations** lists offer **Invite user**, which opens a separate form.
 Back and Cancel restore the originating list with its search and sort.

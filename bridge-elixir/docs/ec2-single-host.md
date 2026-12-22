@@ -186,8 +186,9 @@ deploying, and source the file again.
 
 Use this add-on when you want [invitation and access management](../../bridge-admin/docs/index.md)
 for the managed single-host installation. The existing account issuer and
-bridge keep their addresses. A third CloudFront address serves the portal
-on the same EC2 host. Authentication still works if the portal is stopped.
+bridge keep their addresses. New installations serve the portal at the bridge
+address. An existing separate portal keeps its CloudFront address.
+Authentication still works if the portal is stopped.
 The generated CloudFront endpoint uses HTTPS for clients. As with the
 existing endpoints, the connection from CloudFront to the instance uses
 HTTP. To terminate HTTPS directly on your server, use the [prepared host
@@ -206,7 +207,7 @@ The server and worker may restart, interrupting a login in progress.
    environment. Use the same AWS account, region and local state as the
    installation. You need permission to deploy another builder and CloudFront
    stack, attach the instance role policy, read and write Secrets Manager
-   values and run SSM commands. Budget for the extra build, distribution,
+   values and run SSM commands. Budget for the extra build,
    storage and two secrets. Check available memory, swap and disk before
    installing. A small host can slow down during simultaneous sign-ins.
    The [capacity checks](development/specifications/bridge-deployment/testing-strategy.md#five-service-capacity-and-isolation)
@@ -231,7 +232,7 @@ export BRIDGE_ADMIN_OPEN_REGISTRATION=false
 Keep registration closed for invitation-only access. Set it to `true` to
 let people request approval. Authentik sends the email for both workflows.
 
-From the repository root, build the release, create its HTTPS endpoint and
+From the repository root, build the release, configure its endpoint and
 install it. Replace `operator` with the exact username you chose.
 
 ```bash
@@ -243,10 +244,19 @@ python "$portal/portal.py" edge "${args[@]}"
 python "$portal/portal.py" up "${args[@]}" --operator operator
 ```
 
-Wait for `up` to complete before using `PortalUrl`. Sign in with the
-selected user. Open **Invitations** and select **Invite user**. A successful
-submission means the worker queued the message. Check actual delivery to a
-mailbox you control before inviting others.
+Open the printed `PortalUrl` and select **Sign in**. On the account page,
+choose **Administration** and then **Invitations**. Select **Invite user**,
+enter an email or assign a username, and choose **Create invitation**. Copy the
+link privately or choose **Send email** for an email invitation. Creation alone
+sends no message. See [account and invitation help](../../bridge-admin/docs/index.md).
+
+The first shared installation enables cookie isolation and restarts the bridge.
+Clients reconnect at the same address. Use `/health` for bridge health and
+`/api/public` for the portal. Open `/if/admin/` on the Authentik hostname for
+identity administration. Its root now redirects to the bridge. A host created
+before shared routing support needs the updated bridge image and Compose
+configuration before installing a shared portal. Keep existing separate portals
+on their original address during upgrades.
 
 For subsequent releases, build from the new commit and run `up` again
 without `--operator`. Reuse the same SMTP and registration settings. If the

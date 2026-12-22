@@ -114,7 +114,7 @@ def admin_login(base, password):
             raise RuntimeError("Administrator browser session did not authenticate")
 
 
-def enroll(base, slug, query, username, password):
+def enroll(base, slug, query, username, password, *, portal=None):
     with page_session(base, "enrollment") as page:
         page.goto(f"{base}/if/flow/{slug}/?{query}")
         page.locator("input[name=username]:visible").fill(username)
@@ -125,7 +125,12 @@ def enroll(base, slug, query, username, password):
         page.locator("input[name=name]").fill(username)
         page.locator("input[name=email]").fill(username + "@example.invalid")
         page.locator("button[type=submit]:visible").click()
-        page.wait_for_url(lambda url: urlsplit(url).path.startswith("/if/user/"))
+        if portal:
+            page.wait_for_url(portal + "/")
+            page.get_by_role("link", name="Sign in", exact=True).wait_for()
+            page.get_by_role("link", name="Getting started", exact=True).wait_for()
+        else:
+            page.wait_for_url(lambda url: urlsplit(url).path.startswith("/if/user/"))
 
 
 class Callback(BaseHTTPRequestHandler):

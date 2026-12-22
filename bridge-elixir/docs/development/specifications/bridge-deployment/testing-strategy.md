@@ -77,6 +77,15 @@ mail capture, verification, enrollment and approval. Measure the additional
 service on the selected host and prove restricted credentials, restart and
 rollback before extending capacity claims to a five-service deployment.
 
+Verify both deployment paths at the shared address. Check the identity root
+redirect separately from discovery, recovery and browser callbacks. Confirm
+`/health` still succeeds while the portal is stopped and `/api/public` fails.
+Run the signed-in browser through the production HTTP SDK and a credentialed
+fetch. The registered Python server must receive application authorization
+without cookies. Its response must leave the portal session unchanged and
+active documents must arrive as inert data. Include rollback to a compatible
+previous portal while the protected relay stays available.
+
 ### Five-service capacity and isolation
 
 A disposable single-host run in `eu-west-1` used an x86_64 `t3.small`, two

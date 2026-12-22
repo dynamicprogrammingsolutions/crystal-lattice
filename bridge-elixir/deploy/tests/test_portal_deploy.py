@@ -303,3 +303,33 @@ def test_social_overlay_survives_ssh_release(tmp_path):
     assert "private-value" not in overlay
     assert "${PORTAL_RELEASE}/social/sources.yaml" in overlay
     assert (store / revision / "social/sources.yaml").is_file()
+
+
+@pytest.mark.parametrize(
+    "existing", [None, "https://bridge.example.org", "https://admin.example.org"]
+)
+def test_edge_preserves_existing_portal_origin(installer, existing):
+    from unittest.mock import Mock
+    from botocore.exceptions import ClientError
+
+    client = installer.Portal.__new__(installer.Portal)
+    client.stack = "sample-portal"
+    client.public = "https://bridge.example.org"
+    client.describe = Mock()
+    if existing is None:
+        client.describe.side_effect = ClientError(
+            {"Error": {"Code": "ValidationError", "Message": "Stack does not exist"}},
+            "DescribeStacks",
+        )
+    else:
+        client.describe.return_value = {
+            "Outputs": [{"OutputKey": "PortalUrl", "OutputValue": existing}]
+        }
+    assert client.bridge_origin() == (
+        "" if existing and existing != client.public else client.public
+    )
+    client.describe.side_effect = ClientError(
+        {"Error": {"Code": "AccessDenied", "Message": "Forbidden"}}, "DescribeStacks"
+    )
+    with pytest.raises(ClientError):
+        client.bridge_origin()

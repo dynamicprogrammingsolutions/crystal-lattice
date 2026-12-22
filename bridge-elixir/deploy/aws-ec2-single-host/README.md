@@ -15,7 +15,7 @@ administrator credentials; keep their output private.
 
 For the [administration add-on](../../docs/ec2-single-host.md#add-the-administration-portal),
 `portal-build.sh` packages the committed portal image and managed identity
-profile. `portal.py edge` creates the dedicated distribution and secret
-references. `portal.py up` deploys the profile and matching image with SSM.
+profile. `portal.py edge` creates the secret references and reuses the bridge
+address on new installs. It preserves an existing separate distribution. `portal.py up` deploys the profile and matching image with SSM.
 The add-on reuses the original host and requires separate removal before
 retiring the base stack.

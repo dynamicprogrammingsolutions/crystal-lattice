@@ -13,23 +13,62 @@ entries:
     identifiers: {name: Crystal Lattice bridge operators}
     attrs:
       expression: |
-        return request.user.is_active and not request.user.is_superuser and request.user.type in ("internal", "external") and request.user.groups.filter(name="bridge-administrators").exists()
+        from data.crystal_policy import portal_role
+        return portal_role(request.user) is not None
+  - model: authentik_providers_oauth2.scopemapping
+    id: portal-subject
+    identifiers: {name: Crystal Lattice portal lookup}
+    attrs:
+      scope_name: crystal_portal
+      expression: |
+        return {"portal_user_id": request.user.pk}
+  # Share the managed user-switch flow, fresh-login marker and consent stage.
+  # The portal has a different client and scopes. Keep the public client's
+  # policy untouched, including when upgrading an existing deployment.
+  - model: authentik_flows.flow
+    id: portal-authorization
+    identifiers: {slug: crystal-portal-authorization}
+    attrs:
+      name: Confirm Crystal Lattice portal sign-in
+      title: Sign in to Crystal Lattice
+      designation: authorization
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    id: portal-confirmation
+    identifiers:
+      target: !KeyOf portal-authorization
+      stage: !Find [authentik_stages_consent.consentstage, [name, crystal-bridge-browser-consent]]
+      order: 10
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies_expression.expressionpolicy
+    id: portal-freshness
+    identifiers: {name: Crystal Lattice portal sign-in confirmation}
+    attrs:
+      expression: !File /blueprints/bridge-admin/confirmation.expr
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf portal-confirmation
+      policy: !KeyOf portal-freshness
+      order: 10
+    attrs: {failure_result: true}
   - model: authentik_providers_oauth2.oauth2provider
     id: portal-client
     identifiers: {name: Crystal Lattice Bridge Administration}
     attrs:
-      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      authorization_flow: !KeyOf portal-authorization
       invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
       client_type: confidential
       client_id: crystal-bridge-admin
       client_secret: !Env [BRIDGE_ADMIN_CLIENT_SECRET, null]
       grant_types: [authorization_code]
       sub_mode: hashed_user_id
+      include_claims_in_id_token: true
       redirect_uris:
         - matching_mode: strict
           url: !Format ["%s/auth/callback", !Env [BRIDGE_ADMIN_URL, null]]
           redirect_uri_type: authorization
       property_mappings:
+        - !KeyOf portal-subject
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
       signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]

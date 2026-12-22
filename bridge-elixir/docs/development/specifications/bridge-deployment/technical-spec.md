@@ -243,7 +243,7 @@ edge routing when an upgrade changes the login or enrollment contract.
 
 Use `deploy/authentik/portal/compose.yml` with the original identity Compose
 file. `BRIDGE_ADMIN_URL`, `AUTHENTIK_URL` and `BRIDGE_PUBLIC_URL` identify
-three distinct HTTPS origins. Provide origins without a trailing slash.
+the portal, issuer and bridge. Only portal and bridge may share an origin. Provide origins without a trailing slash.
 The public bridge address supplies the welcome page. Set separate random
 `BRIDGE_ADMIN_CLIENT_SECRET` and `BRIDGE_ADMIN_SECRET` values, with at least
 64 bytes for the latter. Only the portal and issuer share the client secret.
@@ -312,9 +312,9 @@ Terminate TLS at the portal's configured origin and proxy to the loopback
 listener on port 4100. Check `/health` and the complete administrator sign-in
 separately. A healthy static page does not establish a working identity
 connection. Keep the public identity service reachable from the portal.
-The base EC2 helper provisions two endpoints. The separate portal stack
-adds a third distribution. It forwards the viewer host to a named server on
-the existing Nginx origin port 9000. The portal container listens on loopback
+The base EC2 helper provisions two endpoints. New portal stacks reuse the
+bridge distribution on port 4000 with a named Nginx virtual host. Existing
+separate portals retain the third distribution and origin listener on 9000. The portal container listens on loopback
 port 4100. CloudFront terminates viewer TLS and contacts the EC2 origin over
 HTTP, as in the managed bridge and identity stacks. This layout does not
 provide end-to-end TLS to the origin. Use a prepared host with direct HTTPS
@@ -337,11 +337,17 @@ for a prepared Compose project with its own image and private settings.
 
 | Address | Purpose |
 |---|---|
-| `PortalUrl`, e.g. `https://admin.example.com/` | Main administrator entry, restricted pages, portal callback and public completion pages |
+| `PortalUrl`, e.g. `https://bridge.example.com/` | Landing page, member portal, administration, callback and public completion pages |
 | `AuthentikUrl`, e.g. `https://auth.example.com/` | Existing identity origin, flows, API and privileged diagnostic interface |
 | Existing bridge endpoint, e.g. `wss://bridge.example.com/ws/websocket` | Server registration and client discovery. Use the actual deployment URL in onboarding. |
 
-Use a separate HTTPS origin for the portal with its own host-only cookies.
+When portal and relay share an origin, require the data-only relay policy
+on all nodes. Before routing browser sessions, verify the live capability,
+strip cookies on bridge traffic at the edge including upgrades, and mask
+Set-Cookie. Route `/health`, `/bridge/v1/` and `/ws/` to the relay and other
+paths to the portal. Use `/api/public` for independent portal readiness.
+Only the exact issuer root redirects. Separate operator sites can keep their
+own HTTPS origin and existing relay policy.
 The TLS edge forwards only the intended hosts, replaces untrusted forwarded
 headers, disables caching on dynamic pages and excludes sensitive paths from
 access logs. Bind the container to a private network or loopback origin. Keep
@@ -361,10 +367,10 @@ and session keys privately and independently of the public app configuration.
    Bind the first operator using an explicitly selected existing identity.
    Keep bootstrap credentials out of the running portal. Validate discovery,
    exact redirect allowlists, object permissions and the operator's mailbox.
-3. Start the portal on the same host and publish its own HTTPS address. On a
+3. Start the portal on the same host and publish its configured address. On a
    prepared Docker host, use the existing private Compose override and stable
-   project name. For single-host CloudFormation, publish the portal URL separately
-   and register the callback after the edge origin is known. A portal update
+   project name. For single-host CloudFormation, use the `PortalUrl` output
+   to register the exact callback after selecting the edge origin. A portal update
    must preserve database volumes, signing keys, other services and custom
    source definitions. Do not silently enlarge `deploy:bridge` or
    `deploy:authentik` to overwrite private portal settings.

@@ -353,7 +353,7 @@ def enroll_social(
             page.locator("input[name=email]:visible").wait_for()
     else:
         page.goto(admin)
-        page.get_by_role("link", name="Request access").click()
+        page.get_by_role("link", name="Register").click()
         page.locator("input[name=email]:visible").fill(address)
     page.locator("button[type=submit]:visible").click()
     page.locator("ak-stage-email").wait_for()
@@ -440,6 +440,17 @@ def enrollment_checks(browser, root, issuer, admin, inbox, password):
         },
         True,
     )
+    # The portal shows only the linked method for an Apple-only invitation.
+    page = browser.new_page(locale="en-US")
+    page.goto(admin + "/portal/account")
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    page.get_by_role("button", name="Continue with Apple", exact=True).wait_for()
+    assert callback(page, root, origin, "apple", {"sub": "relay-invited"}) == 302
+    page.wait_for_url(admin + "/portal/account")
+    page.get_by_text(invited["email"], exact=True).wait_for()
+    assert page.get_by_role("listitem").all_text_contents() == ["Apple"]
+    page.context.close()
+    print("Portal Apple-only account and sign-in methods passed", flush=True)
     page = signin(browser, origin)
     assert (
         callback(
@@ -474,7 +485,9 @@ def enrollment_checks(browser, root, issuer, admin, inbox, password):
 
     page = sign_in_portal(
         browser,
-        admin + "/?review=" + applicant["attributes"]["crystal_review"]["id"],
+        admin
+        + "/admin/requests?review="
+        + applicant["attributes"]["crystal_review"]["id"],
         password,
     )
     row = page.get_by_role("article", name=applicant["email"])

@@ -16,6 +16,22 @@ function jsonResponse(data: any, status = 200): Response {
 }
 
 describe('HttpBridgeTransport', () => {
+  it('uses the browser fetch receiver and excludes ambient cookies', async () => {
+    vi.stubGlobal('fetch', function (this: unknown, _url: string, init: RequestInit) {
+      expect(this).toBe(globalThis);
+      expect(init.credentials).toBe('omit');
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+    try {
+      const transport = new HttpBridgeTransport({
+        bridgeUrl: 'https://bridge.test', serverId: 'one', pairingToken: 'paired',
+      });
+      expect((await transport.request({ method: 'GET', path: '/data' })).data).toEqual({ ok: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([404, 405])('explains HTTP capability incompatibility on HTTP %s without fallback', async (status) => {
     const wsFactory = vi.fn(() => { throw new Error('Unexpected socket'); });
     const transport = createBridgeConnectionTransport({

@@ -3,18 +3,22 @@ import { request } from './api';
 import { Administration } from './Administration';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@base-ui/react/button';
-import { ArrowRight, CheckCircle, Copy } from 'lucide-react';
+import { ArrowRight, CheckCircle } from 'lucide-react';
+import { MemberPortal, BridgeAddress, type Profile } from './MemberPortal';
 
-type Session = { name: null } | { name: string; csrf: string };
+type Session = { name: null } | Profile;
 
 function Frame({ children, bridge }: { children: ReactNode; bridge?: string }) {
   return (
     <main className="mx-auto max-w-3xl px-5 pb-12">
       <header className="flex flex-wrap items-center justify-between gap-3 py-8">
-        <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <a
+          href="/"
+          className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+        >
           <img src={logo} alt="" width="32" height="32" />
           Crystal Lattice
-        </div>
+        </a>
         <span className="break-all font-mono text-sm text-muted">{bridge}</span>
       </header>
       <section className="card space-y-5">{children}</section>
@@ -22,20 +26,9 @@ function Frame({ children, bridge }: { children: ReactNode; bridge?: string }) {
   );
 }
 
-function Welcome({ bridge }: { bridge: string }) {
-  const [message, setMessage] = useState('');
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(bridge);
-      setMessage('Bridge address copied.');
-    } catch {
-      setMessage('Select the address above to copy it manually.');
-    }
-  }
+function Setup({ bridge }: { bridge: string }) {
   return (
-    <Frame>
-      <CheckCircle className="text-teal" aria-hidden />
-      <h1 className="text-3xl font-semibold">Welcome to Crystal Lattice</h1>
+    <>
       <ol className="list-decimal space-y-3 pl-5">
         <li>Install Crystal Lattice Control on your phone or desktop.</li>
         <li>
@@ -48,15 +41,8 @@ function Welcome({ bridge }: { bridge: string }) {
           server is running and signed in.
         </li>
       </ol>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
-        <code className="break-all select-all">{bridge}</code>
-        <Button className="subtle" onClick={copy}>
-          <Copy size={16} />
-          Copy bridge address
-        </Button>
-      </div>
-      <p role="status">{message}</p>
-    </Frame>
+      <BridgeAddress bridge={bridge} />
+    </>
   );
 }
 
@@ -81,7 +67,7 @@ export function Portal() {
           'public',
         );
         const user =
-          path === '/' ? await request<Session>('session') : undefined;
+          path === '/welcome' ? undefined : await request<Session>('session');
         if (current === generation) {
           setBridge(info.bridge);
           setRegistration(info.registration ?? '');
@@ -138,14 +124,32 @@ export function Portal() {
         </Button>
       </Frame>
     );
-  if (path === '/welcome' && bridge) return <Welcome bridge={bridge} />;
+  if (path === '/welcome' && bridge)
+    return (
+      <Frame>
+        <CheckCircle className="text-teal" aria-hidden />
+        <h1 className="text-3xl font-semibold">Welcome to Crystal Lattice</h1>
+        <Setup bridge={bridge} />
+        <a href="/portal" className="action">
+          Open portal
+        </a>
+      </Frame>
+    );
   if (!session)
     return (
       <Frame>
         <p role="status">Loading…</p>
       </Frame>
     );
-  if (session.name !== null)
+  const review = location.search.match(/^\?review=[0-9a-f]{32}$/);
+  const admin =
+    path === '/admin' || path.startsWith('/admin/') || Boolean(review);
+  const login = review
+    ? `/login${location.search}`
+    : admin || path.startsWith('/portal/')
+      ? `/login?next=${encodeURIComponent(path)}`
+      : '/login';
+  if (session.name !== null && session.operator && admin) {
     return (
       <Administration
         csrf={session.csrf}
@@ -155,36 +159,73 @@ export function Portal() {
         onLogout={logout}
       />
     );
+  }
+  if (
+    session.name !== null &&
+    (path === '/portal' || path.startsWith('/portal/') || admin)
+  ) {
+    return (
+      <MemberPortal
+        profile={session}
+        bridge={bridge}
+        path={path}
+        onLogout={logout}
+      />
+    );
+  }
   return (
     <Frame bridge={bridge}>
-      <h1 className="text-3xl font-semibold tracking-tight">
-        Bridge administration
+      <p className="eyebrow">Crystal Lattice Bridge</p>
+      <h1 className="max-w-lg text-4xl font-semibold tracking-tight sm:text-5xl">
+        Connect to your servers from anywhere.
       </h1>
-
+      <p className="max-w-lg text-lg text-muted">
+        Pick up your sessions on your phone or desktop, even when you’re away
+        from your computer.
+      </p>
       {new URLSearchParams(location.search).has('login') && (
         <p role="alert">
-          Sign-in failed. Check that you have administrator access to this
-          bridge.
+          Sign-in failed. Try again or contact the bridge administrator.
         </p>
       )}
-      <p className="text-muted">
-        Sign in with your administrator account for this bridge.
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        {session.name !== null ? (
+          <>
+            <a className="action" href="/portal">
+              Open portal <ArrowRight size={18} />
+            </a>
+            {session.operator && (
+              <a href="/admin" className="subtle">
+                Administration
+              </a>
+            )}
+            <Button className="subtle" onClick={logout}>
+              Sign out
+            </Button>
+          </>
+        ) : (
+          <>
+            <a href={login} className="action">
+              Sign in <ArrowRight size={18} />
+            </a>
+            {registration ? (
+              <a className="subtle" href="/register">
+                Register
+              </a>
+            ) : (
+              <span className="text-sm text-muted">
+                Registration is by invitation only.
+              </span>
+            )}
+          </>
+        )}
+      </div>
       <a
-        href={
-          location.search.match(/^\?review=[0-9a-f]{32}$/)
-            ? `/auth/login${location.search}`
-            : '/auth/login'
-        }
-        className="action"
+        href="/welcome"
+        className="inline-block text-sm font-semibold text-teal underline underline-offset-4"
       >
-        Sign in <ArrowRight size={18} />
+        Getting started
       </a>
-      {registration && (
-        <a className="subtle ml-2" href={registration}>
-          Request access
-        </a>
-      )}
     </Frame>
   );
 }

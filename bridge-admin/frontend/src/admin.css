@@ -137,19 +137,22 @@ body:has(.admin dialog[open]) {
   border-radius: 8px;
   flex-shrink: 0;
 }
-.admin .sidebar nav button {
+.admin .sidebar nav :is(button, a) {
   width: 100%;
   display: flex;
+  align-items: center;
   justify-content: flex-start;
+  font-weight: 550;
+  border-radius: 8px;
   gap: 12px;
   padding: 12px 13px;
   color: #c1d1e0;
   margin: 4px 0;
 }
-.sidebar button:hover {
+.sidebar :is(button, a):hover {
   background: #1b344c;
 }
-.admin nav button[aria-current] {
+.admin nav [aria-current='page'] {
   background: #244567;
   color: white;
 }
@@ -467,7 +470,7 @@ body:has(.admin dialog[open]) {
     gap: 10px;
     font-size: 17px;
   }
-  .admin .sidebar nav button {
+  .admin .sidebar nav :is(button, a) {
     min-height: 48px;
     font-size: 15px;
   }

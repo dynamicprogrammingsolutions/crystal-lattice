@@ -1,8 +1,30 @@
-# Bridge administration
+# Bridge accounts and administration
 
 Install on [single-host EC2](../../bridge-elixir/docs/ec2-single-host.md#add-the-administration-portal)
 or a [prepared Docker host](../../bridge-elixir/docs/remote-docker-deployment.md#add-the-administration-portal).
 Existing installations can continue to [manage users through Authentik](../../bridge-elixir/docs/authentik-users.md).
+
+## Open your account
+
+Visit your bridge address in a browser. Select **Sign in** to open your
+portal. On your first visit and after **Sign out**, choose a sign-in method
+again. If your portal session expires while Authentik is still signed in,
+confirm the displayed account or select **Not you?** to switch. Signing out
+of the portal leaves the server and your other apps signed in.
+
+On a phone, open the menu at the top left. On desktop, use the sidebar.
+
+| Page | What you can do |
+|---|---|
+| **Overview** | Check your access status and copy the bridge address. |
+| **Getting started** | Find installation options, copy the configuration for this bridge, and follow the login and startup commands. |
+| **Account** | See your name, email and connected sign-in methods or sign out. |
+| **Administration** | Manage invitations, requests and users if you’re an operator. Select **My account** to return. |
+
+When registration is open, select **Register** and follow the email verification
+instructions. An administrator reviews your request before you can connect a
+server. Invitations work even when public registration is closed. On installations
+with a separate administration address, use that address for operator sign-in.
 
 ## Invite someone
 
@@ -62,11 +84,11 @@ If you use **Hide My Email**, enter your existing account address and agree
 to connect the Apple relay identity. Verify the original mailbox when asked.
 A new connection triggers a security email. Contact the administrator if you
 did not authorize it. If you have no account, use your invitation or select
-**Request access** when available.
+**Register** when available.
 
 ## Review registrations
 
-When registration is open, **Request access** appears on the signed-out
+When registration is open, **Register** appears on the signed-out
 portal. Applicants verify their address, choose credentials and see a request
 receipt. A reviewer follows the email link, signs in, checks the selected
 person under **Requests** and confirms **Approve** or **Decline**.

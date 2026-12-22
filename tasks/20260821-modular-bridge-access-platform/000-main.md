@@ -30,6 +30,9 @@ services.
 - [x] **P2** — Restricted administrators can invite users, approve or decline
   registrations and manage bridge access through a hosted Crystal Lattice
   portal. Authentik handles enrollment and outbound email.
+- [x] **P2** — A single bridge address serves the public site, user portal
+  and restricted administration with isolated relay traffic and a separate
+  identity issuer.
 - [ ] **P2** — Public AWS deployment components expose the configuration,
   metrics, and lifecycle hooks needed by community and hosted deployments.
 
@@ -83,6 +86,7 @@ sheet.
 - [ ] `tasks/20260821-modular-bridge-access-platform/178-android-login-acceptance.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/180-public-aws-bridge-template-modularization.md`
+- [x] `tasks/20260821-modular-bridge-access-platform/185-unified-bridge-portal.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/200-production-autoscaling-public-metrics-and-validation-tools.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/210-public-privacy-terms-store-and-e2ee-documentation.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/220-public-sandbox-integration-harness.md`
@@ -145,6 +149,13 @@ real access expiry, rollback, isolated database recovery and cleanup. The
 invitation-only portal went live on December 16. The owner accepted the
 hosted workflow on December 18 and confirmed invited-user access on December 20. See the completion evidence in
 `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`.
+
+Task 185 owns the unified bridge website, user portal, administration routes
+and safe integration with the existing relay and deployment profiles. It builds
+on the completed administration delivery without reopening its acceptance.
+The December 21 qualification passed on local Compose, disposable single-host
+CloudFormation and prepared-host SSH, including browser relay isolation,
+account states, real expiry, rollback and cleanup.
 
 Commercial account/control-plane storage, payment-provider adapters,
 commercial entitlement administration, private infrastructure composition,
@@ -289,6 +300,9 @@ self-hosters and fail safely when a selected security profile is incomplete.
   `bridge-admin-hosted-e2e` exercises the actual hosted portal, Authentik
   flows, worker and test mailbox, then checks the resulting access through
   normal login, server registration and the production SDK proxy path.
+- Task 185 owns `unified-bridge-portal-e2e` for the single address. Use the
+  deployed edge, browser, portal, Authentik and production SDK with a registered
+  Python server to verify enrollment, role enforcement and relay isolation.
 - Public mobile, desktop, and terminal tests prove global/provider-discovered
   login, active account/server isolation, pairing-policy, and error UX at
   their public boundaries.

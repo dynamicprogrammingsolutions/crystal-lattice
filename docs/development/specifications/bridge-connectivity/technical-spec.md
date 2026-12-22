@@ -210,6 +210,15 @@ Local response `content-length`, `content-encoding`, transfer encoding, and
 hop-by-hop headers are removed before the bridge starts its streamed frontend
 response.
 
+With `BRIDGE_SHARED_ORIGIN=true`, capabilities also advertise
+`relay_policy: data-only`. The SDK omits ambient browser credentials. The
+bridge strips incoming Cookie headers independently. For a proxied response,
+it retains the status and streams the payload with a normalized JSON, plain
+text or binary media type and restrictive browser headers. It discards upstream
+cookies, redirect destinations and other response headers. Connected servers
+cannot rely on document navigation or cookie sessions in this deployment.
+The independent application Authorization header still crosses the relay.
+
 ## Connection recovery
 
 The Python server obtains a current access token when required, reconnects its

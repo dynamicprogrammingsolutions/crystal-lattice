@@ -109,6 +109,7 @@ def prepare(test):
         BRIDGE_ADMIN_URL=admin,
         BRIDGE_PUBLIC_URL=bridge,
         BRIDGE_ADMIN_OPEN_REGISTRATION="true",
+        BRIDGE_SHARED_ORIGIN="true",
         BRIDGE_OIDC_CLIENT_ID="crystal-bridge-public",
         BRIDGE_OIDC_AUDIENCE="crystal-bridge-public",
         BRIDGE_OIDC_ISSUER=origin + "/application/o/crystal-bridge/",

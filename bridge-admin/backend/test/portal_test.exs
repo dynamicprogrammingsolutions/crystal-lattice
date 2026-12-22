@@ -6,6 +6,48 @@ defmodule BridgeAdmin.PortalTest do
   defp call(conn), do: Endpoint.call(conn, Endpoint.init([]))
   defp request(method, path), do: conn(method, "https://admin.example.org" <> path)
 
+  test "login accepts only local admin routes or an opaque review reference" do
+    alias BridgeAdmin.PortalController
+    review = String.duplicate("a", 32)
+
+    assert PortalController.destination(%{"review" => review}) ==
+             "/admin/requests?review=" <> review
+
+    for path <- PortalController.destinations(),
+        do: assert(PortalController.destination(%{"next" => path}) == path)
+
+    for input <- [
+          %{"next" => "//example.org"},
+          %{"next" => "/auth/callback"},
+          %{"review" => "wrong"}
+        ] do
+      assert PortalController.destination(input) == "/portal"
+    end
+
+    assert BridgeAdmin.Operations.validate("profile", %{"pk" => 1}) == :invalid
+  end
+
+  test "fresh portal login preserves only the configured issuer's PKCE request" do
+    origin = "https://identity.example.org"
+
+    next =
+      "/application/o/authorize/?client_id=crystal-bridge-admin&code_challenge_method=S256&state=a%2Bb&nonce=one"
+
+    url = origin <> next
+    assert {:ok, ^url} = Identity.login_url(origin, url, true)
+    assert {:ok, fresh} = Identity.login_url(origin, url, false)
+    assert URI.parse(fresh).path == "/if/flow/crystal-bridge-authentication/"
+    assert URI.decode_query(URI.parse(fresh).query) == %{"next" => next}
+
+    for invalid <- [
+          "https://other.example.org" <> next,
+          String.replace(url, "S256", "plain"),
+          String.replace(url, "authorize", "other")
+        ] do
+      assert :unavailable = Identity.login_url(origin, invalid, false)
+    end
+  end
+
   test "public setup exposes only the configured bridge" do
     conn = call(request(:get, "/api/public"))
     assert Jason.decode!(conn.resp_body) == %{"bridge" => "https://bridge.example.org"}
@@ -36,7 +78,7 @@ defmodule BridgeAdmin.PortalTest do
   end
 
   test "logout requires same origin and session CSRF proof, then invalidates the session" do
-    {:ok, id, session} = Sessions.issue("subject")
+    {:ok, id, session} = Sessions.issue("subject", 1)
 
     logout = fn origin, csrf ->
       request(:post, "/api/logout")
@@ -49,7 +91,9 @@ defmodule BridgeAdmin.PortalTest do
     assert logout.("https://other.example.org", session.csrf).status == 403
     assert logout.(Identity.config(:origin), "wrong").status == 403
     assert Sessions.get(id) == session
-    assert logout.(Identity.config(:origin), session.csrf).status == 200
+    signed_out = logout.(Identity.config(:origin), session.csrf)
+    assert signed_out.status == 200
+    assert signed_out.resp_cookies["__Host-cl-returning"].max_age == 0
     refute Sessions.get(id)
     assert logout.(Identity.config(:origin), session.csrf).status == 403
   end

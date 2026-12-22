@@ -59,37 +59,64 @@ defmodule BridgeAdmin.Operations do
 
   @spec execute(String.t(), String.t(), map()) :: {:ok, map()} | :unavailable | :invalid
   def execute(sub, action, args) do
-    with :ok <- validate(action, args) do
-      url =
-        Identity.config(:identity) <>
-          "/api/v3/flows/executor/crystal-admin-" <> action <> "/?query="
+    with :ok <- validate(action, args), do: submit(sub, action, args)
+  end
 
-      req =
-        Req.new(
-          url: url,
-          auth: {:bearer, Identity.config(:token)},
-          redirect: false,
-          retry: false,
-          receive_timeout: 12_000,
-          connect_options: [transport_opts: Identity.tls()]
-        )
+  # Deliberately separate from the public command validator.
+  def profile(sub, pk) when is_integer(pk) and pk > 0 do
+    case submit(sub, "profile", %{pk: pk}) do
+      {:ok,
+       %{"name" => name, "email" => email, "operator" => operator, "access" => access} = profile}
+      when is_binary(name) and is_binary(email) and is_boolean(operator) and
+             access in ~w(active pending declined disabled) ->
+        # Older profiles may still be active during a coordinated upgrade.
+        methods = Map.get(profile, "methods")
 
-      submit = %{component: "ak-stage-prompt", command: sign(sub, action, args)}
-      # Isolate each flow session. Follow only the same fixed executor endpoint.
-      with {:ok,
-            %Req.Response{status: 200, body: %{"fields" => [%{"field_key" => "command"}]}} = first} <-
-             Req.get(req),
-           {:ok, second} <- Req.post(req, json: submit, headers: cookies([first])),
-           {:ok,
-            %Req.Response{
-              status: 200,
-              body: %{"fields" => [%{"field_key" => "result", "initial_value" => result}]}
-            }} <- finish(req, first, second),
-           {:ok, body} when is_map(body) <- Jason.decode(result) do
-        {:ok, body}
-      else
-        _ -> :unavailable
-      end
+        if is_nil(methods) or
+             (is_list(methods) and Enum.all?(methods, &(&1 in ~w(password apple google)))) do
+          {:ok, Map.take(profile, ~w(name email operator access methods))}
+        else
+          :unavailable
+        end
+
+      {:ok, %{"error" => "denied"}} ->
+        :denied
+
+      _ ->
+        :unavailable
+    end
+  end
+
+  defp submit(sub, action, args) do
+    url =
+      Identity.config(:identity) <>
+        "/api/v3/flows/executor/crystal-admin-" <> action <> "/?query="
+
+    req =
+      Req.new(
+        url: url,
+        auth: {:bearer, Identity.config(:token)},
+        redirect: false,
+        retry: false,
+        receive_timeout: 12_000,
+        connect_options: [transport_opts: Identity.tls()]
+      )
+
+    submit = %{component: "ak-stage-prompt", command: sign(sub, action, args)}
+    # Isolate each flow session. Follow only the same fixed executor endpoint.
+    with {:ok,
+          %Req.Response{status: 200, body: %{"fields" => [%{"field_key" => "command"}]}} = first} <-
+           Req.get(req),
+         {:ok, second} <- Req.post(req, json: submit, headers: cookies([first])),
+         {:ok,
+          %Req.Response{
+            status: 200,
+            body: %{"fields" => [%{"field_key" => "result", "initial_value" => result}]}
+          }} <- finish(req, first, second),
+         {:ok, body} when is_map(body) <- Jason.decode(result) do
+      {:ok, body}
+    else
+      _ -> :unavailable
     end
   end
 

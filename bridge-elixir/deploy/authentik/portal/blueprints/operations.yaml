@@ -28,6 +28,18 @@ entries:
     attrs:
       fields: [!KeyOf result]
   - model: authentik_flows.flow
+    id: profile
+    identifiers: {slug: crystal-admin-profile}
+    attrs:
+      name: Crystal Lattice profile
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf profile, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf profile, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
     id: list
     identifiers: {slug: crystal-admin-list}
     attrs:

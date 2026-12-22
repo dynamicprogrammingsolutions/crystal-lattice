@@ -64,9 +64,9 @@ account authentication.
 
 Use the existing SSH target and prepared Compose project with the standard
 `deploy/authentik/compose.yml`. The login service, bridge and database must
-already be running. Use a separate public HTTPS hostname forwarding to
-loopback port 4100. Preserve the Host and HTTPS scheme, disable caching and
-avoid logging authentication URLs. Keep the private environment and override
+already be running. Use the bridge address for the website and an independent
+HTTPS hostname for Authentik. Existing separate operator sites can keep their
+own hostname and proxy directly to port 4100. Keep the private environment and override
 outside the synchronized source, alongside a dedicated `portal-releases`
 directory. The deployment account needs `flock`, Bash, GNU tar and access
 to the Docker Compose plugin. Check `docker compose version` as that user.
@@ -78,13 +78,38 @@ to the Docker Compose plugin. Check `docker compose version` as that user.
    Load or pull that image on the target before running the helper.
 2. Set `BRIDGE_ADMIN_URL` and `BRIDGE_ADMIN_IMAGE` in your local private
    deployment file. In the **remote** private environment, set
-   `AUTHENTIK_URL`, `BRIDGE_ADMIN_URL` and `BRIDGE_PUBLIC_URL` to the three
-   HTTPS origins without trailing slashes. Add the [SMTP and registration
+   `AUTHENTIK_URL` to the issuer and both `BRIDGE_ADMIN_URL` and
+   `BRIDGE_PUBLIC_URL` to the same bridge HTTPS origin without a trailing slash.
+   For a separate operator site, keep its own origin in `BRIDGE_ADMIN_URL`. Add the [SMTP and registration
    settings](ec2-single-host.md#add-the-administration-portal) there. Generate
    independent random values for `BRIDGE_ADMIN_SECRET` (`openssl rand -hex 64`),
    `BRIDGE_ADMIN_CLIENT_SECRET` and `BRIDGE_ADMIN_ACTION_KEY` (each with
    `openssl rand -hex 32`). Keep these stable. Protect the file with mode `0600`.
-3. Load the local SSH settings and install the identity profile.
+3. For a shared address, set `BRIDGE_SHARED_ORIGIN=true` in the remote
+   environment and deploy the current bridge first. The portal helper requires
+   `relay_policy` to be `data-only` at `/bridge/v1/capabilities`. Keep that
+   setting on every relay node. Cookie forwarding and browser redirects from
+   connected servers are incompatible with hosting the portal on this origin.
+4. Install `deploy/remote-docker/nginx-portal-locations.conf` on the gateway
+   outside the automatically loaded `conf.d` directory. Keep the upgrade map
+   from `nginx-site.example`. Replace the bridge TLS server's `location /`
+   block with the following directives, substituting the private upstreams.
+
+```nginx
+access_log off;
+error_log /dev/null;
+set $bridge_origin 127.0.0.1:4000;
+set $portal_origin 127.0.0.1:4100;
+include /etc/nginx/snippets/nginx-portal-locations.conf;
+```
+
+In the Authentik TLS server add `location = / { return 302 https://bridge.example.com/; }`
+with your actual bridge hostname. Keep the existing issuer proxy for every
+other path. Validate with `sudo nginx -t` before reloading. The portal pages
+become available after the portal starts. Keep `/health` on the bridge and
+check the portal at `/api/public`.
+
+Load the local SSH settings and install the identity profile.
 
 ```bash
 source .crystal/bridge-deploy.env
@@ -108,7 +133,7 @@ unset AUTHENTIK_BOOTSTRAP_TOKEN
 
 Transfer only the resulting `BRIDGE_ADMIN_API_TOKEN` assignment to the remote
 private environment. Keep the bootstrap token out of the web container.
-Start the portal and sign in at `BRIDGE_ADMIN_URL`.
+Start the portal and sign in at `/admin` on `BRIDGE_ADMIN_URL`.
 
 ```bash
 bridge-elixir/deploy/remote-docker/portal.sh up

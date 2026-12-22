@@ -9,9 +9,33 @@ need no local process, CLI, AWS account or Authentik administration session
 for everyday use. See the [technical design](technical-spec.md)
 and [delivery requirements](requirements.md).
 
+## Public website and accounts
+
+The shared bridge address opens a public landing page with **Getting started**,
+**Sign in** and either **Register** or an invitation-only notice. Sign-in from
+this page opens `/portal` with the person's name, email, bridge access status,
+copyable bridge address, setup steps and **Sign out**. A pending, declined or
+disabled membership can still have an active identity. Show its status without
+opening a connection. Deactivated identities cannot use the portal.
+
+**Overview** shows status and the bridge address. **Getting started** includes
+installation and documentation links, a configuration example for the current
+bridge, commands and client instructions. **Account** shows the name, email
+and available linked methods. Method management stays with the issuer.
+
+First sign-in and the next sign-in after explicit logout always require fresh
+authentication, even when the browser already has an identity session. After
+portal session loss a warm browser asks **Continue as [name]?** with **Not you?**
+for switching. Entering credentials should not lead to a second confirmation.
+Signing out of the portal does not revoke the server or other app sessions.
+
+Operators can open **Administration** and return through **My account** with
+the same session. Authentik administration uses `/if/admin/` on the separate
+identity origin. Visiting that origin's root returns to the bridge landing page.
+
 ## Administrator experience
 
-The main administration address opens the portal at `/`. The page identifies
+The administration address is `/admin`. The page identifies
 which bridge is being managed. **Sign in** uses Authentik. An administrator
 returns to the portal with three destinations. A regular user sees no directory,
 invites or administrative controls. Administrator access and permission to use
@@ -89,8 +113,8 @@ computer. Ordinary app-initiated login still returns to the requesting app.
 
 ## Open registration with approval
 
-When the owner enables registration, show **Request access** on the sign-in
-page. The applicant registers and verifies their email. The request appears
+When the owner enables registration, show **Register** on the signed-out
+landing page. The applicant registers and verifies their email. The request appears
 in **Requests** and Authentik emails the administrator a review link.
 The applicant sees the following confirmation after the request is saved.
 

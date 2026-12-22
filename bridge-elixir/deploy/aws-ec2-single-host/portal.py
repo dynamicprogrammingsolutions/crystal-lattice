@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+from botocore.exceptions import ClientError
 import boto3
 import requests
 
@@ -91,6 +92,18 @@ class Portal:
             raise RuntimeError(f"Stack {name} is {stack['StackStatus']}")
         return stack
 
+    def bridge_origin(self):
+        # Never remove an existing CloudFront distribution during an upgrade.
+        try:
+            existing = outputs(self.describe(self.stack))
+        except ClientError as error:
+            if error.response["Error"][
+                "Code"
+            ] != "ValidationError" or "does not exist" not in str(error):
+                raise
+            return self.public
+        return self.public if existing["PortalUrl"] == self.public else ""
+
     def edge(self):
         host = self.session.client("ec2").describe_instances(
             InstanceIds=[self.instance]
@@ -114,6 +127,7 @@ class Portal:
                 "--no-fail-on-empty-changeset",
                 "--parameter-overrides",
                 "OriginHost=" + host["PublicDnsName"],
+                "BridgeOrigin=" + self.bridge_origin(),
                 "HostRole=" + role,
                 "SourceBucket=" + self.bucket,
                 "ProfilePrefix=" + self.name + "/portal",
@@ -218,7 +232,11 @@ class Portal:
                 f"export {key}={shlex.quote(value)}\n"
                 for key, value in settings.items()
             )
-            self.execute(command + (HERE / "portal-host.sh").read_text())
+            locations = (
+                HERE.parent / "remote-docker/nginx-portal-locations.conf"
+            ).read_text()
+            host_script = (HERE / "portal-host.sh").read_text()
+            self.execute(command + host_script.replace("# PORTAL_LOCATIONS", locations))
 
         apply("identity")
         if "BRIDGE_ADMIN_API_TOKEN" not in credentials:

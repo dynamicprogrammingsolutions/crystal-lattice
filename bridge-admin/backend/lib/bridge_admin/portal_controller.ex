@@ -3,6 +3,9 @@ defmodule BridgeAdmin.PortalController do
   alias BridgeAdmin.{Identity, Sessions}
   @login "__Host-cl-login"
   @session "__Host-cl-admin"
+  # This flag can only request a confirmation screen. It carries no identity
+  # and never authenticates the browser or authorizes a portal operation.
+  @returning "__Host-cl-returning"
   @cookie [secure: true, http_only: true, same_site: "Lax", path: "/"]
   plug(:fetch_cookies)
   plug(:fetch_query_params)
@@ -20,32 +23,38 @@ defmodule BridgeAdmin.PortalController do
 
   def health(conn, _), do: json(conn, %{status: "ok"})
 
+  @member_paths ~w(/portal /portal/getting-started /portal/account)
+  @admin_paths ~w(/admin /admin/users /admin/requests /admin/invitations)
+  @destinations @member_paths ++ @admin_paths
+  def destinations, do: @destinations
+  defp registration?, do: Application.get_env(:bridge_admin, :registration, false)
+
   def public(conn, _) do
     info = %{bridge: Identity.config(:bridge)}
-
-    if Application.get_env(:bridge_admin, :registration, false),
-      do:
-        json(
-          conn,
-          Map.put(
-            info,
-            :registration,
-            Identity.config(:identity) <> "/if/flow/crystal-bridge-request/"
-          )
-        ),
-      else: json(conn, info)
+    json(conn, if(registration?(), do: Map.put(info, :registration, "/register"), else: info))
   end
+
+  def register(conn, _) do
+    if registration?(),
+      do:
+        redirect(conn, external: Identity.config(:identity) <> "/if/flow/crystal-bridge-request/"),
+      else: redirect(conn, to: "/")
+  end
+
+  def destination(%{"review" => value}) when is_binary(value) do
+    if Regex.match?(~r/\A[0-9a-f]{32}\z/, value),
+      do: "/admin/requests?review=" <> value,
+      else: "/portal"
+  end
+
+  def destination(%{"next" => path}) when path in @destinations, do: path
+  def destination(_), do: "/portal"
 
   def login(conn, _) do
     Sessions.take(conn.cookies[@login])
 
-    review =
-      case conn.query_params["review"] do
-        value when is_binary(value) -> if Regex.match?(~r/\A[0-9a-f]{32}\z/, value), do: value
-        _ -> nil
-      end
-
-    with {:ok, id, login} <- Sessions.login(review), {:ok, url} <- Identity.redirect(login) do
+    with {:ok, id, login} <- Sessions.login(destination(conn.query_params)),
+         {:ok, url} <- Identity.redirect(login, conn.cookies[@returning] == "1") do
       conn |> put_resp_cookie(@login, id, [max_age: 300] ++ @cookie) |> redirect(external: url)
     else
       _ -> unavailable(conn)
@@ -60,13 +69,14 @@ defmodule BridgeAdmin.PortalController do
            conn.query_params,
          %{state: expected} = login <- attempt,
          true <- Plug.Crypto.secure_compare(expected, state),
-         {:ok, operator} <- Identity.exchange(code, login),
-         {:ok, id, _} <- Sessions.issue(operator.sub) do
+         {:ok, account} <- Identity.exchange(code, login),
+         {:ok, id, _} <- Sessions.issue(account.sub, account.pk) do
       Sessions.take(conn.cookies[@session])
 
       conn
       |> put_resp_cookie(@session, id, [max_age: 3600] ++ @cookie)
-      |> redirect(to: if(login.review, do: "/?review=" <> login.review, else: "/"))
+      |> put_resp_cookie(@returning, "1", [max_age: 30 * 86_400] ++ @cookie)
+      |> redirect(to: login.destination)
     else
       _ -> redirect(conn, to: "/?login=failed")
     end
@@ -74,9 +84,9 @@ defmodule BridgeAdmin.PortalController do
 
   def session(conn, _) do
     case Sessions.get(conn.cookies[@session]) do
-      %{sub: sub, csrf: csrf} ->
-        case Identity.operator(sub) do
-          {:ok, operator} -> json(conn, %{name: operator.name, csrf: csrf})
+      %{sub: sub, pk: pk, csrf: csrf} ->
+        case BridgeAdmin.Operations.profile(sub, pk) do
+          {:ok, profile} -> json(conn, Map.put(profile, "csrf", csrf))
           :denied -> clear(conn)
           :unavailable -> unavailable(conn)
         end
@@ -129,6 +139,7 @@ defmodule BridgeAdmin.PortalController do
     conn
     |> delete_resp_cookie(@session, @cookie)
     |> delete_resp_cookie(@login, @cookie)
+    |> delete_resp_cookie(@returning, @cookie)
     |> json(%{name: nil})
   end
 

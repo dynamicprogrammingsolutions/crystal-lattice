@@ -102,7 +102,7 @@ export class HttpBridgeTransport {
     this.bridgeHttpBaseUrl = (
       options.bridgeHttpBaseUrl ?? deriveBridgeHttpBaseUrl(options.bridgeUrl)
     ).replace(/\/$/, '');
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.clientId = options.clientId ?? generateUuid();
     this.serverId = options.serverId ?? null;
     this.pairingToken = options.pairingToken ?? null;
@@ -389,7 +389,7 @@ export class HttpBridgeTransport {
     }
 
     try {
-      return await this.fetchImpl(url, init);
+      return await this.fetchImpl(url, { ...init, credentials: 'omit' });
     } catch (error) {
       if (didTimeout) {
         throw new Error(`Request timeout after ${timeoutMs}ms (${context})`);

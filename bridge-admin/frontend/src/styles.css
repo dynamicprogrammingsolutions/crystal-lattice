@@ -31,3 +31,11 @@ body {
   outline: 3px solid #22867c;
   outline-offset: 3px;
 }
+
+.eyebrow {
+  color: var(--color-teal);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}

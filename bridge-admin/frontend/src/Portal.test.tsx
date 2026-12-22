@@ -24,16 +24,22 @@ it('shows the bridge and ordinary sign-in link when signed out', async () => {
   render(<Portal />);
   expect(
     (await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href'),
-  ).toBe('/auth/login');
+  ).toBe('/login');
   expect(screen.getByText(info.bridge)).toBeTruthy();
 });
 it('sends the session CSRF proof to sign out and hides the operator on failure', async () => {
+  history.replaceState(null, '', '/admin');
   const calls = vi.fn(async (path: string) => {
     switch (path) {
       case '/api/public':
         return Response.json(info);
       case '/api/session':
-        return Response.json({ name: 'Alice', csrf: 'csrf' });
+        return Response.json({
+          name: 'Alice',
+          csrf: 'csrf',
+          operator: true,
+          access: 'active',
+        });
       case '/api/operations/list':
         return Response.json({ invitations: [], users: [] });
       case '/api/logout':
@@ -71,4 +77,63 @@ it('confirms receipt to an applicant without showing administrative actions', ()
   history.replaceState(null, '', '/request-received');
   render(<Portal />);
   expect(screen.getByRole('heading').textContent).toBe('Request received');
+});
+
+it.each(['pending', 'active', 'declined', 'disabled'])(
+  'keeps %s members in the personal portal',
+  async (access) => {
+    history.replaceState(null, '', '/admin/users');
+    const calls = responses(info, {
+      name: 'Alice',
+      email: 'member@example.org',
+      access,
+      operator: false,
+      csrf: 'sample',
+    });
+    render(<Portal />);
+    expect(await screen.findByText('member@example.org')).toBeTruthy();
+    expect(screen.queryByText('Administration')).toBeNull();
+    expect(calls).toHaveBeenCalledTimes(2);
+  },
+);
+
+const member = {
+  name: 'Sam',
+  email: 'sam@example.org',
+  access: 'active',
+  csrf: 'sample',
+  operator: false,
+  methods: ['apple'],
+};
+it('shows linked providers and no invented password on the account page', async () => {
+  history.replaceState(null, '', '/portal/account');
+  responses(info, member);
+  render(<Portal />);
+  expect(await screen.findByText('Apple')).toBeTruthy();
+  expect(screen.queryByText('Google')).toBeNull();
+  expect(screen.queryByText('Password')).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Sign out of this portal' }),
+  ).toBeTruthy();
+});
+it('uses the deployed bridge for configuration and login guidance', async () => {
+  history.replaceState(null, '', '/portal/getting-started');
+  responses({ bridge: 'https://demo.example.org:4501' }, member);
+  render(<Portal />);
+  const snippet = await screen.findByText(/wss:\/\/demo/, { selector: 'code' });
+  expect(JSON.parse(snippet.textContent ?? '')).toEqual({
+    application: { bridge_url: 'wss://demo.example.org:4501/ws/websocket' },
+  });
+  expect(screen.getByText('crystal-lattice auth login bridge')).toBeTruthy();
+  expect(
+    screen.getByText('crystal-lattice --server --enable-bridge'),
+  ).toBeTruthy();
+});
+it('keeps the requested member page across login', async () => {
+  history.replaceState(null, '', '/portal/account');
+  responses(info, { name: null });
+  render(<Portal />);
+  expect(
+    (await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href'),
+  ).toBe('/login?next=%2Fportal%2Faccount');
 });

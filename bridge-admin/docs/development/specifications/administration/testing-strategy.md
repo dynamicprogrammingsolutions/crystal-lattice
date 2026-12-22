@@ -20,11 +20,26 @@ with Docker Compose and the `postgres:16-alpine` image available. The test
 creates containers with synthetic settings and inspects their actual environment
 without starting the services. It removes its own project and volumes.
 
-The fixture exercises operator sign-in, ordinary-user denial, live role removal,
+The fixture exercises member status, operator sign-in, directory denial, live role removal,
 CSRF, signed command rejection and real portal actions. It uses a private test
 CA for the TLS edge, browser, Python server, bridge and Node SDK. Install the
 repository's SDK test dependencies and Python terminal application first. The
 production SDK test uses the standard loopback callback on port 1455.
+
+The unified portal check uses `portal_relay.py` with the production browser SDK,
+a signed-in account, the Nginx routing include and a registered Python client.
+It checks the application headers and returned media type, session continuity
+and cookie isolation with both the SDK and an explicit credentialed fetch.
+Install the root npm dependencies for the browser bundle. The hosted harness
+runs this check on both CloudFormation and prepared-host installations.
+
+Keep one browser open after signing out. Check that a warm issuer still asks
+for credentials on the first portal visit and after logout from both workspaces.
+Sign in as a different user, remove just the portal session cookie, and verify
+that recovery requires named confirmation. Exercise **Not you?** and a saved
+account route, the mobile drawer and the deployment-specific setup example.
+With social fixtures, sign in to a passwordless Apple account and check the
+exact list of connected methods.
 
 The browser creates both invitation types. Check that creation sends no mail,
 that the link is immediately visible, that copying and requesting email return

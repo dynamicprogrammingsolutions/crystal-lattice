@@ -24,7 +24,7 @@ be configured separately.
 
 On the first start with an empty database, the deployment's
 `AUTHENTIK_BOOTSTRAP_PASSWORD` initializes the `akadmin` password.
-`AUTHENTIK_BOOTSTRAP_EMAIL` is optional. Open your Authentik
+`AUTHENTIK_BOOTSTRAP_EMAIL` is optional. Open `/if/admin/` on your Authentik
 hostname and sign in as `akadmin`. The user dashboard can say **No Applications
 available** because the bridge policy grants access to members of `bridge-users`.
 Select **Admin interface**, or open `/if/admin/` on the same hostname. Under

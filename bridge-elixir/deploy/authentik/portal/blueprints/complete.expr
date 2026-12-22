@@ -118,7 +118,7 @@ with transaction.atomic():
         notice(user.email, "linked", identity.provider)
 
 if not invited:
-    url = os.environ["BRIDGE_ADMIN_URL"].rstrip("/") + "/?review=" + ref
+    url = os.environ["BRIDGE_ADMIN_URL"].rstrip("/") + "/admin/requests?review=" + ref
     for reviewer in User.objects.filter(
         is_active=True, groups__name="bridge-administrators", type__in=["internal", "external"]
     ):

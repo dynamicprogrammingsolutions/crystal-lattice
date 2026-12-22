@@ -1,6 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Add a separately managed administration endpoint to an existing single-host bridge.
+Description: Add the account and administration portal to a single-host bridge.
 Parameters:
+  BridgeOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[a-z0-9]+[.]cloudfront[.]net$'
   OriginHost:
     Type: String
   HostRole:
@@ -9,6 +13,8 @@ Parameters:
     Type: String
   ProfilePrefix:
     Type: String
+Conditions:
+  SeparatePortal: !Equals [!Ref BridgeOrigin, '']
 Resources:
   PortalSettings:
     Type: AWS::SecretsManager::Secret
@@ -33,6 +39,7 @@ Resources:
             Action: s3:GetObject
             Resource: !Sub 'arn:${AWS::Partition}:s3:::${SourceBucket}/${ProfilePrefix}/*/profile.tar.gz'
   PortalDistribution:
+    Condition: SeparatePortal
     Type: AWS::CloudFront::Distribution
     Properties:
       DistributionConfig:
@@ -62,7 +69,7 @@ Resources:
           CloudFrontDefaultCertificate: true
 Outputs:
   PortalUrl:
-    Value: !Sub 'https://${PortalDistribution.DomainName}'
+    Value: !If [SeparatePortal, !Sub 'https://${PortalDistribution.DomainName}', !Ref BridgeOrigin]
   PortalSecretArn:
     Value: !Ref PortalSettings
   MailSecretArn:

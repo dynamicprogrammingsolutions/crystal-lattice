@@ -7,12 +7,12 @@ defmodule BridgeAdmin.Sessions do
   def start_link(_), do: GenServer.start_link(__MODULE__, %{}, name: __MODULE__)
   def random, do: :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
 
-  def login(review \\ nil) do
-    item = %{review: review, state: random(), nonce: random(), verifier: random()}
+  def login(destination \\ nil) do
+    item = %{destination: destination, state: random(), nonce: random(), verifier: random()}
     put(item, @login_ttl)
   end
 
-  def issue(sub), do: put(%{sub: sub, csrf: random()}, @session_ttl)
+  def issue(sub, pk), do: put(%{sub: sub, pk: pk, csrf: random()}, @session_ttl)
   defp put(data, ttl), do: GenServer.call(__MODULE__, {:put, data, ttl})
   def get(id), do: GenServer.call(__MODULE__, {:get, id, false})
   def take(id), do: GenServer.call(__MODULE__, {:get, id, true})

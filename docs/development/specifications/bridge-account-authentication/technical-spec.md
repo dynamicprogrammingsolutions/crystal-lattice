@@ -1,5 +1,13 @@
 # Account session and credential ownership
 
+## Browser portal
+
+The [account portal](../../../../bridge-admin/docs/development/specifications/administration/technical-spec.md)
+uses its own confidential client and server-side session. Portal access,
+operator status and eligibility for a bridge grant are distinct. Redirecting
+the issuer root leaves native client discovery, subject mapping, provider
+callbacks, code exchange and renewal unchanged.
+
 ## Profile selection
 
 Use the global public issuer and client settings for the independent mobile

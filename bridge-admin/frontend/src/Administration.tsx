@@ -44,7 +44,14 @@ type View = { section: Section; id?: string; review?: string };
 function currentView(): View {
   const review = new URLSearchParams(location.search).get('review');
   if (review) return { section: 'Requests', review };
-  return history.state?.adminView ?? { section: 'Invitations' };
+  const section =
+    location.pathname === '/admin/users'
+      ? 'Users'
+      : location.pathname === '/admin/requests'
+        ? 'Requests'
+        : 'Invitations';
+  const saved = history.state?.adminView;
+  return saved?.section === section ? saved : { section };
 }
 const defaultFilter = { query: '', reverse: false };
 export function Administration({
@@ -105,8 +112,9 @@ export function Administration({
   }, [view]);
   function navigate(next: View, replace = false) {
     reset();
-    if (replace) history.replaceState({ adminView: next }, '', '/');
-    else history.pushState({ adminView: next }, '', '/');
+    const route = `/admin/${next.section.toLowerCase()}`;
+    if (replace) history.replaceState({ adminView: next }, '', route);
+    else history.pushState({ adminView: next }, '', route);
     setView(next);
   }
   function back() {

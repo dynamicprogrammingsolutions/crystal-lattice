@@ -58,7 +58,7 @@ under concurrent traffic and after it subsides.
 
 | Component | Responsibility |
 |---|---|
-| React frontend | Render the operator and public pages, validate input for usability, and reconcile views with server results. |
+| React frontend | Render the account, operator and public pages, validate input for usability, and reconcile views with server results. |
 | Phoenix endpoint | Serve versioned assets and page entry points. Own the OIDC exchange, server session, CSRF checks and authenticated JSON routes. |
 | Elixir administration operations | Resolve deployment, operator and target identity. Enforce permitted transitions and reconcile ambiguous results independently of controllers. |
 | Authentik adapter | Use the configured HTTPS origin, map stable IDs, page through scoped results and redact upstream errors. Never expose a general API proxy. |
@@ -71,7 +71,9 @@ tokens, API credentials and PKCE verifiers on the server. An opaque session
 cookie accompanies same-origin requests. Validate write authorization and
 CSRF protection in Phoenix even when the frontend hides an action.
 
-The URL layout reserves `/` for the portal, `/welcome` and
+The URL layout reserves `/` for the public site, `/login` for OIDC initiation,
+`/register` for the configured Authentik request flow, `/portal` for account
+status, `/admin` and its named sections for operators, `/welcome` and
 `/request-received` for public completion pages, and `/api/` for the portal's
 own JSON operations. Keep login, callback, API and asset routes distinct from
 browser navigation so a page fallback cannot swallow an API error or OAuth
@@ -94,34 +96,57 @@ for each operation, including references selected from a filtered list.
 
 ## Administrator identity and authority
 
-The portal provisions a confidential `crystal-bridge-admin` client with
-`hashed_user_id`. Phoenix validates the ID token and matches `sub` against
-`users_obj[].uid` from the exact `bridge-administrators` group. The reader has
-`view_group` on that group alone. Sessions live in memory for up to an hour,
-with five minutes to complete login. A restart ends portal sessions. The
-portal checks active membership again when it reads a session. Administrative
-write operations require the same check and independent issuer enforcement.
+The confidential `crystal-bridge-admin` client retains its issuer, audience
+and `hashed_user_id` subject mapping. On shared origins it admits active bridge
+members, verified managed applicants and former members, and eligible named
+operators. A separate administration origin retains operator-only login.
+The portal-specific `crystal_portal` scope supplies the indexed user key in
+the validated ID token. Only the server session holds that key and subject.
+A signed `profile` lookup rechecks the subject, eligibility and current access
+at the issuer. The browser cannot choose a lookup key or submit that command.
+Return only name, email, access, operator flag, sign-in method labels and session
+CSRF proof. Derive methods from a usable password and enabled managed OAuth
+sources connected to this user. Keep source identifiers and credentials private.
 
-1. Provision a separate confidential OIDC application for the portal, with a
-   strict HTTPS callback on its own origin. Bind it to a dedicated non-superuser
-   administrator group. The deployment owner assigns the first named operator
-   during bootstrap. No one can claim that role by registering first, using a
-   social source, accepting an invitation or joining `bridge-users`.
+1. Keep a strict HTTPS callback on the configured portal origin. For each
+   administrative command, match `sub` against the active members of the exact
+   `bridge-administrators` group. The reader has `view_group` on that group
+   alone. The issuer independently checks current operator eligibility under
+   the transaction lock. The owner assigns the first operator during bootstrap.
+   Enrollment, social login and `bridge-users` membership grant no operator role.
 2. Use authorization code with PKCE, one-use state and nonce. The backend
    exchanges the code and validates the expected issuer, signature, audience,
    nonce and expiry. Keep the existing public bridge client, issuer, scopes,
    subject mapping, device flow and social callbacks intact. Never accept a
    bridge access token as portal authorization.
 3. Keep session state server-side. Use a rotated opaque, host-only `Secure`,
-   `HttpOnly`, `SameSite=Lax` cookie, bounded lifetime, logout invalidation,
+   `HttpOnly`, `SameSite=Lax` cookie, one hour lifetime, logout invalidation,
    CSRF tokens and same-origin checks for writes. An in-memory session store
-   fits a single instance if re-login after restart is acceptable. Require
+   expires on restart. Login attempts expire after five minutes. Require
    current administrator authorization on each action. Fail closed if it
    cannot be verified. Redirect after login only to validated local paths.
 4. Keep bootstrap credentials outside the running portal. Only the dedicated
    service token and the portal's private command key authorize flow requests.
    Verify the configured issuer's HTTPS certificate. Keep the key independent
    of the session secret, OIDC client secret and reader token.
+
+### Portal login and sign-out
+
+A successful callback also sets `__Host-cl-returning` for 30 days. It carries
+only a flag, has the same cookie protections as the session and grants no
+access. Clear it on explicit logout or revoked portal eligibility. Without it,
+start `crystal-bridge-authentication` with a relative `next` value containing
+the complete portal PKCE request. A returning browser enters the normal
+issuer authorization endpoint.
+
+The portal profile binds `crystal-portal-authorization` to the existing
+always-required consent stage. `confirmation.expr` consumes the single-use
+login marker from the managed login flow. Only matching fresh authentication
+for this client, PKCE request, scope set and subject skips the account prompt.
+When reusing the issuer session, display the name and allow a fresh login
+through **Not you?** while preserving state and nonce. Keep the public bridge
+provider and its consent policy independent. This works on existing hosts
+with the managed sign-in blueprints, without replacing their base policy.
 
 ### Email and social sign-in
 

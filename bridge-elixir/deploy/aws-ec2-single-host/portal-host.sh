@@ -66,10 +66,61 @@ PY
 compose=(docker compose --env-file .env --env-file .portal.env -f compose.yml -f compose.bridge-image.yml -f portal/compose.yml)
 "${compose[@]}" config --quiet
 if [[ $MODE == identity ]]; then
-  # An exact virtual host takes precedence over the existing default issuer.
   domain=${BRIDGE_ADMIN_URL#https://}
-  [[ $domain =~ ^[a-z0-9]+\.cloudfront\.net$ ]]
-  cat >/etc/nginx/conf.d/crystal-portal.conf <<NGINX
+  issuer=${AUTHENTIK_URL#https://}
+  [[ $domain =~ ^[a-z0-9]+\.cloudfront\.net$ && $issuer =~ ^[a-z0-9]+\.cloudfront\.net$ && $domain != "$issuer" ]]
+  edge=/etc/nginx/conf.d/crystal-portal.conf
+  if [[ -f $edge ]]; then cp "$edge" "$backup/edge.conf"; fi
+  if [[ $BRIDGE_ADMIN_URL == "$BRIDGE_PUBLIC_URL" ]]; then
+    # Persist across bridge-only updates. Do not mount the identity override
+    # on the bridge or reconcile the database when changing transport policy.
+    grep -q 'BRIDGE_SHARED_ORIGIN:' compose.yml || { echo 'Update the base bridge deployment before sharing its address.' >&2; exit 1; }
+    if ! grep -qx 'BRIDGE_SHARED_ORIGIN=true' .env; then
+      sed -i '/^BRIDGE_SHARED_ORIGIN=/d' .env
+      printf '\nBRIDGE_SHARED_ORIGIN=true\n' >>.env
+      docker compose --env-file .env -f compose.yml -f compose.bridge-image.yml up -d --wait --no-deps --no-build bridge
+    fi
+    curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4001/bridge/v1/capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin).get("relay_policy")=="data-only"'
+    cat >"$edge.next" <<NGINX
+map \$http_upgrade \$bridge_connection_upgrade { default upgrade; '' close; }
+server {
+    listen 4000;
+    server_name $domain;
+    access_log off;
+    error_log /dev/null;
+    client_max_body_size 0;
+    set \$bridge_origin 127.0.0.1:4001;
+    set \$portal_origin 127.0.0.1:4100;
+NGINX
+    cat >>"$edge.next" <<'LOCATIONS'
+# PORTAL_LOCATIONS
+}
+LOCATIONS
+    cat >>"$edge.next" <<NGINX
+server {
+    listen 9000;
+    server_name $issuer;
+    access_log off;
+    error_log /dev/null;
+    location = / { return 302 https://$domain/; }
+    location / {
+        proxy_pass http://127.0.0.1:9001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $issuer;
+        proxy_set_header X-Forwarded-Host $issuer;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_set_header SSL-Client-Cert "";
+        proxy_set_header X-Forwarded-TLS-Client-Cert "";
+        proxy_set_header X-Forwarded-Client-Cert "";
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$auth_connection;
+    }
+}
+NGINX
+  else
+    cat >"$edge.next" <<NGINX
 server {
     listen 9000;
     server_name $domain;
@@ -87,8 +138,12 @@ server {
     }
 }
 NGINX
-  nginx -t
-  systemctl reload nginx
+  fi
+  mv "$edge.next" "$edge"
+  if ! nginx -t || ! systemctl reload nginx; then
+    if [[ -f $backup/edge.conf ]]; then cp "$backup/edge.conf" "$edge"; else mv "$edge" "$backup/rejected.conf"; fi
+    exit 1
+  fi
   "${compose[@]}" up -d --wait --wait-timeout 480 --no-deps --no-build "${remount[@]}" authentik-server authentik-worker
   # Apply embedded expressions even when the YAML's !File path is unchanged.
   for file in portal enrollment operations; do

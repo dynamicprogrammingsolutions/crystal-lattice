@@ -1,6 +1,6 @@
 # Authentik prompt validation policy. Only a signed, single-use portal POST
 # can reach a write. Neither GET nor the policy planner runs an operation.
-from data.crystal_policy import valid_alias
+from data.crystal_policy import portal_role, valid_alias
 import hashlib
 import hmac
 import json
@@ -259,6 +259,36 @@ def decide(access, pending):
         AuthorizationCode.objects.filter(**grants).delete()
         DeviceToken.objects.filter(**grants).delete()
     return {"status": "enabled" if action == "enable" else "disabled"}
+
+# The backend signs the lookup using only the verified ID token and session.
+# Bind the indexed lookup to the issuer subject even if an ID is reused.
+if action == "profile":
+    if set(args) != {"pk"} or type(args["pk"]) is not int:
+        return False
+    user = User.objects.filter(pk=args["pk"]).first()
+    role = portal_role(user) if user and user.uid == cmd["sub"] else None
+    result = {"error": "denied"}
+    if role:
+        groups = set(user.all_groups().values_list("name", flat=True))
+        if "bridge-users" in groups:
+            status = "active"
+        elif "bridge-pending" in groups:
+            status = "pending"
+        elif user.attributes.get("crystal_review", {}).get("decision") == "declined":
+            status = "declined"
+        else:
+            status = "disabled"
+        from authentik.sources.oauth.models import UserOAuthSourceConnection
+        methods = ["password"] if user.has_usable_password() else []
+        sources = set(UserOAuthSourceConnection.objects.filter(
+            user=user, source__enabled=True,
+            source__slug__in=["crystal-bridge-apple", "crystal-bridge-google"],
+        ).values_list("source__slug", flat=True))
+        methods.extend(provider for provider in ("apple", "google") if "crystal-bridge-" + provider in sources)
+        result = dict(name=user.name or user.email or user.username, email=user.email,
+                      access=status, operator=role == "operator", methods=methods)
+    context["prompt_data"]["result"] = json.dumps(result)
+    return True
 
 with transaction.atomic():
     # A shared group row serializes check-and-create across reviewers and workers.

@@ -47,7 +47,7 @@ defmodule BridgeAdmin.OperationsTest do
   end
 
   test "a forged target or invalid browser proof stops before issuing a command" do
-    {:ok, id, session} = Sessions.issue("subject")
+    {:ok, id, session} = Sessions.issue("subject", 1)
 
     send_command = fn csrf, origin ->
       conn(:post, "/api/operations/enable", Jason.encode!(%{id: @user, group: "other"}))

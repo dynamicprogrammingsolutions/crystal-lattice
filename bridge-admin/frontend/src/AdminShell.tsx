@@ -53,6 +53,77 @@ export function AdminShell({
   refresh: () => void;
   children: ReactNode;
 }) {
+  return (
+    <WorkspaceShell
+      title="Administration"
+      section={section}
+      name={operator}
+      subtitle="Administrator"
+      bridge={bridge}
+      onLogout={onLogout}
+      busy={busy}
+      refresh={refresh}
+      navigation={(close) => (
+        <>
+          <nav aria-label="Administration">
+            {(Object.keys(sections) as Section[]).map((label) => {
+              const Icon = sections[label];
+              return (
+                <Button
+                  key={label}
+                  aria-current={section === label ? 'page' : undefined}
+                  disabled={busy}
+                  onClick={() => {
+                    close();
+                    navigate(label);
+                  }}
+                >
+                  <Icon size={18} />
+                  {label}
+                  {label === 'Requests' && pending > 0 && (
+                    <span className="badge">{pending}</span>
+                  )}
+                </Button>
+              );
+            })}
+          </nav>
+          <a
+            className="mx-3 mb-4 mt-2 text-sm font-medium text-slate-200 hover:underline"
+            href="/portal"
+          >
+            ← My account
+          </a>
+        </>
+      )}
+    >
+      {children}
+    </WorkspaceShell>
+  );
+}
+
+export function WorkspaceShell({
+  title,
+  section,
+  name,
+  subtitle,
+  bridge,
+  onLogout,
+  busy,
+  refresh,
+  navigation,
+  children,
+}: {
+  title: string;
+  section: string;
+  name: string;
+  subtitle: string;
+  bridge: string;
+  onLogout: () => void;
+  busy?: boolean;
+  refresh?: () => void;
+  navigation: (close: () => void) => ReactNode;
+  children: ReactNode;
+}) {
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const desktop = window.matchMedia?.('(min-width: 801px)');
@@ -78,36 +149,19 @@ export function AdminShell({
           )}
         </div>
         <div className="deployment">
-          <small>Managing bridge</small>
-          <strong>{bridge}</strong>
+          <small>
+            {title === 'Administration' ? 'Managing bridge' : 'Bridge'}
+          </small>
+          <strong title={bridge}>{bridge.replace(/^https:\/\//, '')}</strong>
         </div>
-        <nav aria-label="Administration">
-          {(Object.keys(sections) as Section[]).map((label) => {
-            const Icon = sections[label];
-            return (
-              <Button
-                key={label}
-                aria-current={section === label ? 'page' : undefined}
-                disabled={busy}
-                onClick={() => {
-                  if (mobile) drawer.current?.close();
-                  navigate(label);
-                }}
-              >
-                <Icon size={18} />
-                {label}
-                {label === 'Requests' && pending > 0 && (
-                  <span className="badge">{pending}</span>
-                )}
-              </Button>
-            );
-          })}
-        </nav>
+        {navigation(() => {
+          if (mobile) drawer.current?.close();
+        })}
         <div className="profile">
-          <Avatar name={operator} />
+          <Avatar name={name} />
           <div>
-            <strong>{operator}</strong>
-            <small>Administrator</small>
+            <strong>{name}</strong>
+            <small>{subtitle}</small>
           </div>
           <Button aria-label="Sign out" title="Sign out" onClick={onLogout}>
             <LogOut size={18} />
@@ -121,7 +175,7 @@ export function AdminShell({
       <aside>{sidebar(false)}</aside>
       <dialog
         ref={drawer}
-        aria-label="Administration menu"
+        aria-label={`${title} menu`}
         id="admin-menu"
         onClick={(e) => {
           if (e.target === drawer.current) drawer.current?.close();
@@ -141,18 +195,20 @@ export function AdminShell({
             <Menu size={23} />
           </Button>
           <span>
-            Administration <ChevronRight size={16} />
+            {title} <ChevronRight size={16} />
           </span>
           <strong>{section}</strong>
-          <Button
-            className="refresh"
-            title="Refresh"
-            aria-label="Refresh"
-            disabled={busy}
-            onClick={refresh}
-          >
-            <RefreshCw size={17} />
-          </Button>
+          {refresh && (
+            <Button
+              className="refresh"
+              title="Refresh"
+              aria-label="Refresh"
+              disabled={busy}
+              onClick={refresh}
+            >
+              <RefreshCw size={17} />
+            </Button>
+          )}
         </header>
         <main>{children}</main>
       </div>
