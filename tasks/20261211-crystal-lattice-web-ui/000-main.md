@@ -7,6 +7,38 @@ functional UI and a complete release lifecycle on every shell first, and
 derive a portable UI specification from the reference implementations (mobile
 first, desktop second) in small steps together with the implementation.
 
+## Order of work
+
+**Set by the user on 2026-12-21. This section is the one place the order is
+kept.** Wherever a subtask, a note, or an earlier entry of this file states
+a different order, that statement is history and this section prevails.
+
+1. **`050`, the complete release pipeline**, for all three artifacts and all
+   five targets, reusing the release workflow of the first-run work.
+   1. Read that workflow where it is being built (read only), merging its
+      branch into this one where useful.
+   2. Rewrite the plan of `050` with the decisions of 2026-12-21 and bring it
+      for approval.
+   3. Build it: shared verification and continuous integration, the version
+      source and the bump script, one workflow per artifact with a candidate
+      and a separate publish, the security check, the documentation. Publish
+      each artifact after the user's acceptance.
+2. **The paperwork owed**: the close-outs of `020`, `030`, and `035`; the
+   pointers in the root README and AGENTS, the specification's overview, and
+   the portable overview.
+3. **`040`**: the `--web` flag (the server serves the page from its own
+   origin and the page connects to itself), the bundle shipping, and the
+   delivery on `app.crystallattice.dev`; then the sign-in core, after the
+   sign-in branch has landed and the bridge cutover is done.
+4. **`038`**: the connection modes of the desktop shell.
+5. **`100`**: the inventory's verification, which fixes the order of what
+   follows.
+6. **`110` to `160`**, then **`200` to `230`**.
+
+**Merging other branches into this one is allowed where useful** (the user,
+2026-12-21). A branch that is in motion is merged for what is finished in it
+and never edited in its own worktree.
+
 ## Requirements checklist
 
 ### Functional requirements
@@ -437,7 +469,7 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/030-vscode-shell.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/035-markdown-rendering.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/038-desktop-shell-connection-modes.md` - Planned on 2026-12-21: every connection type of the desktop app, from the app shell. Draft; its plan is written when its turn comes.
-- [ ] `tasks/20261211-crystal-lattice-web-ui/039-vscode-connect-to-workspace-server.md` - Planned and approved on 2026-12-21: the extension connects by itself to a server that runs for the workspace. Execution started and finished the same day; the user's own look at it in VS Code remains.
+- [x] `tasks/20261211-crystal-lattice-web-ui/039-vscode-connect-to-workspace-server.md` - Planned and approved on 2026-12-21: the extension connects by itself to a server that runs for the workspace. Execution started and finished the same day; the user confirmed it the same day.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md` Approved by the user on 2026-12-20, after a recheck; the server's cross-origin part is `037` now.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md` Approved in part by the user on 2026-12-20: the Electron and the VS Code parts; the Web part waits for `040`.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/100-feature-inventory.md` (the inventory; it decides the order of `110` to `160`)
@@ -452,8 +484,8 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/210-vscode-inline-chat.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/220-vscode-code-completion.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/230-vscode-config-helper.md`
-- [ ] `tasks/20261211-crystal-lattice-web-ui/036-vscode-development-loop.md` - Planned on 2026-12-19 and approved on the same day ("go"); executed on 2026-12-20, with one requirement open for the user's run.
-- [ ] `tasks/20261211-crystal-lattice-web-ui/037-server-cross-origin-access.md` - Planned on 2026-12-20: the server's cross-origin access, taken over from `040`. Its plan is approved by the user (2026-12-20); the work is done the same day, except the test against a started server, which is blocked by a missing plugin descriptor in this worktree (see its completion notes).
+- [x] `tasks/20261211-crystal-lattice-web-ui/036-vscode-development-loop.md` - Planned on 2026-12-19 and approved on the same day ("go"); executed on 2026-12-20, with one requirement open for the user's run.
+- [x] `tasks/20261211-crystal-lattice-web-ui/037-server-cross-origin-access.md` - Planned on 2026-12-20: the server's cross-origin access, taken over from `040`. Its plan is approved by the user (2026-12-20); the work is done the same day, except the test against a started server, which is blocked by a missing plugin descriptor in this worktree (see its completion notes).
 
 ## Scope and ownership
 
@@ -517,3 +549,22 @@ three shells.
 - **LIKELY SUPERSEDED (Q7):**
   `tasks/20260820-windows-desktop-target` plans a React Native Windows host
   that Electron would replace.
+
+**Other work that bears on this task (2026-12-21, read only).**
+
+- `tasks/20260821-modular-bridge-access-platform` in the worktree
+  `20261213-bridge-sign-in`: the sign-in platform, in motion (ten commits
+  beyond `develop`, 46 uncommitted paths). For `040`; see there.
+- `tasks/20261218-first-run-install-and-start` (its `060` is being written):
+  the release path on the download domain, signing, build machines, and
+  Crystal Lattice Manage. For `050` and `038`; see there.
+- `internal/` of the main checkout: the private operations repository
+  (`OPERATIONS.md`: services and domains, servers, configuration and
+  credentials, deployment, Route 53 and TLS at the gateway). For the
+  delivery of `040`. Never changed from here.
+- The rule stays: those worktrees are read for this task, never written.
+
+**Order changed by the user (2026-12-21):** the complete release pipeline
+(`050`) comes now, reusing the release workflow of the first-run work; the
+desktop app stays separate from the management application. The paperwork
+for `020`, `030`, and `035` and the rest of `040` follow it.

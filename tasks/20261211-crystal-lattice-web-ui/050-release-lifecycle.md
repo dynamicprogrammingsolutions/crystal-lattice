@@ -79,7 +79,32 @@ Depends On: `tasks/20261211-crystal-lattice-web-ui/010-web-ui-foundations.md`,
 
 ## Execution plan
 
-Status: Approved, in part
+Status: Draft
+
+**Why Draft again (2026-12-21).** The user approved the direction and answered
+the open decisions (below); they change the plan materially, so it is rewritten
+with them and presented again before execution. The earlier approval, in part
+(Electron and VS Code), is superseded by: all three artifacts.
+
+**Decisions of 2026-12-21 (the user: "go with your recommendations").**
+
+- **All three artifacts, now**: the Web app's workflow is included; its
+  publish step targets a place the user prepares at the gateway
+  (`app.crystallattice.dev`; see the operations repository).
+- **`Q6`, the extension**: published on the download domain as a VSIX through
+  the same publisher as everything else, first; the Marketplace later, as its
+  own step.
+- **One version and one tag for the whole UI**: the version is held in one
+  place, bumped by a script, tagged `crystal-lattice-ui-v<version>`; the
+  command-line tool keeps its own version and tag.
+- **`Q1`, the five targets**: macOS (one universal build), Windows x64,
+  Windows ARM64, Linux x64, Linux ARM64; built the way the first-run work
+  builds them.
+- **The release workflow of the first-run work is reused** (its publisher,
+  signing set-up, build machines, tag manner, and the Mac desktop's release
+  path), read in its worktree, and **its branch may be merged into this one
+  where useful** (the user, 2026-12-21). A branch in motion is merged for
+  what is finished in it; it is never edited there.
 
 Approved by the user on 2026-12-20 for the Electron and the VS Code parts:
 the shared steps (verification entry points, continuous integration, the
@@ -223,3 +248,39 @@ credentials (reuse), and a marketplace token if Q6 chooses the Marketplace.
 - Confirm the new workflows pass `scripts/check_github_actions_security.py`.
 - Confirm the existing React Native desktop download remains unchanged after
   an Electron publication.
+
+## What the other work holds for this task (2026-12-21, read only)
+
+**A release path is being written elsewhere**: `060-publish-and-release.md`
+of `tasks/20261218-first-run-install-and-start` (Draft, untracked in its
+worktree on 2026-12-21). It plans two releases on the download domain, "in
+the manner of the CLI and the Mac desktop": the command-line tool's next
+release first, then Crystal Lattice Manage's first (0.1.0), published by a
+**local publisher** (`deploy/aws-manage-downloads/`) for the first release,
+with a GitHub Release path prepared. Requirements `PBL-101` to `PBL-105`.
+
+Also in that worktree, beyond `develop`: cloud build machines
+(`deploy/aws-build-lab`), package builds and checks, and the open
+constraints of the first-run task: per-user install on Windows (`C-1`),
+services surviving an upgrade (`C-2`), **Windows installers code-signed with
+Azure Artifact Signing** (`C-3`), the default Windows download (`C-4`).
+
+**Clarified by the user (2026-12-21):** what is reused is the **release
+workflow** of that work (the publisher for the download domain, the signing
+set-up, the build machines, the tag manner, the release path of the Mac
+desktop, `tasks/20260820-macos-desktop-distribution/`), not the management
+application. And: **the complete release pipeline is what is needed now**;
+it comes before the rest of this task's features. Not merged into `develop`
+yet; nothing of it is in this worktree, so the first step reads it in its
+worktree.
+
+**`Q1`, the platform matrix, answered by the user (2026-12-21): no target is
+skipped.** The five targets are those the first-run work verified on real
+systems (its fact F-15): **macOS, Windows x64, Windows ARM64, Linux x64,
+Linux ARM64**. For the desktop app that is one universal build for macOS and
+one build each for the other four. Each is built the way that work builds it:
+macOS natively on a Mac; Linux x64 and Windows x64 on the EC2 machines of
+`deploy/aws-build-lab`; Windows ARM64 in a virtual machine on the Mac; Linux
+ARM64 in a container on the Mac; and a workflow on GitHub Actions as the
+common path. Not to be proposed again: leaving Linux or any other target out.
+

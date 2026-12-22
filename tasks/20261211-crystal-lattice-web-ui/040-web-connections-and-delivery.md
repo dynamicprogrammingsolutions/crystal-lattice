@@ -387,3 +387,37 @@ here. The rest of the task does not depend on it and can go on.
 
 **The user agreed to all four (2026-12-21):** the direct connection on the
 subdomain is off; `038` and `039` are created; `039` is started first.
+
+## What the other work holds for this task (2026-12-21, read only)
+
+**The sign-in platform** (`tasks/20260821-modular-bridge-access-platform`, in
+the worktree `20261213-bridge-sign-in`; ten commits beyond `develop` and 46
+uncommitted paths, so it is in motion there). A large task, 4 of 40
+requirements closed. What bears on the sign-in core here:
+
+- The hosted identity provider is Authentik; the OIDC issuer is
+  `https://authdemo.crystallattice.dev/application/o/crystal-bridge/`. Access
+  tokens live 10 minutes, refresh tokens 30 days.
+- The bridge's home, accounts, and portal are `bridgedemo.crystallattice.dev`
+  (the portal under `/portal`); the transport under `/bridge/v1/` and `/ws/`.
+  Its newest step is a unified bridge and account portal (subtask `185`).
+- The SDK keeps the transport contracts (`packages/frontend-sdk`), and
+  `plugins/bridge-auth-app` handles the bridge token on the server side; both
+  have changes on that branch.
+- The bridge environment is being moved: `internal/tasks` lists a bridge
+  server migration and a portal cutover dated 2026-12-20 and 2026-12-21.
+
+**Consequence.** The sign-in core of this task must follow the contracts that
+platform settles. Recommended sequence inside `040`: the `--web` flag, the
+page connecting to itself, and the bundle shipping first, since they depend on
+none of it; the sign-in core once that branch has landed and the cutover is
+done. The redirect target of the Web app (`https://app.crystallattice.dev/…`)
+is registered in Authentik by the operator.
+
+**Delivering on the subdomain** (`internal/OPERATIONS.md`, the private
+operations repository under `internal/` of the main checkout): the three
+domains point to a gateway where Nginx terminates TLS; DNS is Route 53. A new
+subdomain means a record there, a certificate at the gateway, and a place
+that serves the static build; deployments of the bridge are documented in
+`internal/deployments/bridge`. All of it is the operator's, outside this
+repository.

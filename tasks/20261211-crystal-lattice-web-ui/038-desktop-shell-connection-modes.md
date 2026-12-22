@@ -51,3 +51,21 @@ Status: Draft
 
 Not approved. Written when its turn comes: the choice of Q1, the adapter
 surface, the steps, and the evidence for R5.
+
+## What the other work holds for this task (2026-12-21, read only)
+
+**Crystal Lattice Manage** (`desktop/crystal-lattice-manage`, 88 files in
+the worktree `20261218-first-run-install-and-start`, beyond `develop`): a
+small desktop application that lives in the notification area and keeps each
+workspace's server running as a service of the operating system, shows the
+server's state, and leads a new user from installation to a running
+workspace. It knows how to find the command-line tool (an explicit setting,
+the runtime it installed, `PATH`, default locations: its `APP-105`), how to
+install one, and it drives `crystal-lattice service <verb> --json`.
+
+**Clarified by the user (2026-12-21):** "reusing" meant the release
+workflow, not the application. The desktop app stays separate from the
+management application for now. Nothing of Manage is to be taken over here;
+this task keeps to the connection types. (The lookup of the workspace's
+server in `039` reads the same files as the command line, which is the one
+point of contact.)

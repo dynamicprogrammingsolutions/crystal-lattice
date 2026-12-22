@@ -175,3 +175,7 @@ to it; otherwise the connection view, as before; nothing is started.
 
 **For the user to see.** With a server started in a folder, opening the view
 of that workspace in VS Code shows the sessions at once.
+
+**Confirmed by the user (2026-12-21):** "it works well", after installing the
+build and opening a folder with a server started by the worktree's command
+line.
