@@ -436,6 +436,8 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [x] `tasks/20261211-crystal-lattice-web-ui/020-electron-shell.md` (closed 2026-12-15; opening a web link is deferred until the UI shows a link)
 - [ ] `tasks/20261211-crystal-lattice-web-ui/030-vscode-shell.md`
 - [ ] `tasks/20261211-crystal-lattice-web-ui/035-markdown-rendering.md`
+- [ ] `tasks/20261211-crystal-lattice-web-ui/038-desktop-shell-connection-modes.md` - Planned on 2026-12-21: every connection type of the desktop app, from the app shell. Draft; its plan is written when its turn comes.
+- [ ] `tasks/20261211-crystal-lattice-web-ui/039-vscode-connect-to-workspace-server.md` - Planned and approved on 2026-12-21: the extension connects by itself to a server that runs for the workspace. Execution started and finished the same day; the user's own look at it in VS Code remains.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md` Approved by the user on 2026-12-20, after a recheck; the server's cross-origin part is `037` now.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md` Approved in part by the user on 2026-12-20: the Electron and the VS Code parts; the Web part waits for `040`.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/100-feature-inventory.md` (the inventory; it decides the order of `110` to `160`)

@@ -21,15 +21,18 @@ the app from the local server, and delivery of the published static bundle.
   `037-server-cross-origin-access.md` (2026-12-20); this task keeps what the
   browser does.
 - [ ] A command-line flag makes the local server serve the Web app from its
-  own origin and open the browser, and the Web app build ships inside the
-  CLI/application distribution so the flag works from an installed CLI that
-  has no Node toolchain.
+  own origin and open the browser, the page connects to that server by
+  itself, and the Web app build ships inside the CLI/application distribution
+  so the flag works from an installed CLI that has no Node toolchain.
 - [ ] The published Web app is delivered through the approved delivery option
   (Q3), and its origin is a registered login redirect target.
-- [ ] Bridge login also works in the Electron and VS Code shells through
-  their secure credential storage; the shared Web app offers the bridge and
-  automatic discovery as connection types too; and each shell states which
-  connection types it offers.
+- [ ] Each shell offers the connection types that suit it, and says which.
+  The Web app on its subdomain connects through the bridge first, and offers
+  another type only where it is both feasible and convenient, otherwise none.
+  A page served by the server itself (`--web`) connects to that server by
+  itself. The desktop app offers every connection type, from its app shell
+  and not from its web view. The VS Code extension connects by itself to a
+  server that runs for the workspace.
 
 Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
 
@@ -223,9 +226,9 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 - [ ] Present blocked direct connections as approved (Q5).
 - [ ] Implement the Electron and VS Code credential stores and redirect
   handling.
-- [ ] Add automatic discovery and the bridge as connection types of the
-  shared Web app, and make the available connection types configurable per
-  shell.
+- [ ] Make the connection types configurable per shell, as decided on
+  2026-12-21; the shells' own modes belong to `038` and `039` once the user
+  agrees to that structure.
 - [ ] Set up delivery, a separate subdomain, for the chosen option and register the app origin as a
   redirect target.
 - [ ] Run the gated bridge-auth integration suites with their gates enabled.
@@ -298,3 +301,89 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
   loopback server.
 - Manual: an installed CLI archive serves the Web app with the flag on a
   machine without Node.
+
+## Implementation Notes
+
+**The feasibility spike, first results (2026-12-21, this machine: macOS,
+Chrome 159.0.8154.113, Electron 45).**
+
+*Direct connections.*
+
+| Page at | Server at | Result | Evidence |
+|---|---|---|---|
+| `http://127.0.0.1:5173` (loopback) | `127.0.0.1:9000` (loopback) | works | the user, from Chrome: connect, list, create a session (2026-12-21); needs the server's cross-origin access (`037`), including the private-network answer |
+| `http://localhost:5173` | `127.0.0.1:9000` | works | the same, by the earlier runs through the dev server and by hand |
+| a LAN address over `http` (insecure context) | a local server | expected to work once its origin is admitted; **not exercised** | the page uses no ability that only a secure context has (no `crypto.subtle`, `randomUUID`, clipboard, service worker in the SDK or the shared UI) |
+| `https://app.crystallattice.dev` (public) | a local server | needs, besides the above, Chrome's Local Network Access permission, a prompt the user answers once; **not exercisable here** | Chrome 142+ gates requests from a public page to a local address; the server's private-network answer is in place (`037`) |
+
+*Automatic discovery of local servers from the page: **not feasible with
+standard browser abilities on this machine.***
+
+- Chrome's discovery interface is absent: `typeof DNSServiceDiscovery` is
+  `undefined` in Chrome 159 on a loopback page (it is behind a flag or an
+  origin trial).
+- Multicast DNS through a public resolver does not see local services: with
+  a service `cl-spike._http._tcp.local` advertised by `dns-sd` on this
+  machine, `https://dns.google/resolve?name=cl-spike._http._tcp.local&type=PTR`
+  answered `Status: 3` (no such name). It would also send the names of local
+  services to a third party.
+- A page can call a server by its host name (`http://<host>.local:<port>`)
+  only once it knows the name; nothing standard tells it the name.
+
+What remains for discovery in the Web app: through the bridge (the bridge
+connection type, already in scope), or a link the server prints (the page
+taking the server's address from its own URL, or `--web` opening the page
+from the server's own origin, which needs no discovery and no cross-origin
+access). Scanning the network for servers from the page was not tried and
+is not recommended: slow, unreliable, and it looks like an attack.
+
+**Checkpoint for the user (2026-12-21):** the widened `Q9` assumed automatic
+discovery in the shared Web app. The spike says a plain page cannot do it
+here. The rest of the task does not depend on it and can go on.
+
+**Decisions of the user on the checkpoint (2026-12-21).**
+
+- The Web app on the subdomain: the bridge is the first connection type. The
+  others only where feasible and convenient; otherwise off.
+- `--web`: the page connects to the server that serves it, by itself.
+- The desktop app: every connection type works well, from the app shell, not
+  from the web view.
+- VS Code: connects by itself when a server runs for the workspace. The
+  management work (`20261218-first-run-install-and-start`, read only) holds
+  the two facts for it:
+  - **Finding the runtime** (its `APP-105`): an explicit setting, then the
+    runtime the application installed, then `crystal-lattice` on `PATH`, then
+    known default locations. A runtime the application installs lives at a
+    stable per-user location with a `current` link; the exact paths are in
+    that worktree's code. `crystal-lattice version --json` prints the package
+    name, the CLI version, the `agent-core` version, and the runtime layout.
+  - **A workspace's server** (its service work, `SVC-001` to `SVC-013`):
+    `crystal-lattice service list|status --json`; a definition under
+    `~/.crystal/services/<name>/definition.json` holds the project directory,
+    the resolved port, and the command wrapper; a running service writes
+    `run.json`; the server answers `GET /api/health`. The port also comes
+    from the workspace's `.crystal/profile.json` or `~/.crystal/projects.json`
+    (its `SVC-001`). There is no command that prints a workspace's URL as
+    such; it is derived from these.
+
+**Proposals of the agent, awaiting the user (2026-12-21).**
+
+1. On the subdomain, a direct connection is feasible only to a server on the
+   *same machine* as the browser: an `https` page may call `http://localhost`
+   and `http://127.0.0.1`, but the browser blocks `http://` to a private
+   network address as mixed content. Recommended: off for now, the bridge
+   only; `--web` covers the same-machine case better (same origin, nothing to
+   configure).
+2. VS Code: read the workspace's configured port, confirm it with
+   `/api/health`, connect; `service list --json` confirms it is the
+   workspace's service. When no server runs, today's connection view, and
+   nothing is started.
+3. The desktop shell needs an implementation of multicast DNS in its main
+   process: a new dependency of the desktop app, exposed to the page through
+   the platform adapters.
+4. The structure: two new subtasks, `038` for the connection modes of the
+   desktop shell and `039` for the automatic connection of VS Code; `040`
+   keeps the sign-in core, the Web flow, `--web`, and delivery.
+
+**The user agreed to all four (2026-12-21):** the direct connection on the
+subdomain is off; `038` and `039` are created; `039` is started first.
