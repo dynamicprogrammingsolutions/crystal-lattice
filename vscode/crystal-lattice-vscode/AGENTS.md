@@ -8,6 +8,9 @@ package.
 - `src/extension.ts`: the extension host's side. It registers the view and
   the open command, composes the page, and answers the page's messages.
 - `src/webviewHtml.ts`: the page the view loads.
+- `src/workspaceServer.ts`: the server that runs for the workspace (its
+  configured port, confirmed by a probe), which the page connects to by
+  itself.
 - `src/hostBridge.ts` and `src/hostStore.ts`: what the page may ask for,
   and where its saved connections live.
 - `src/webview/`: the page's side. `adapters.ts` satisfies the shared UI's
@@ -105,11 +108,16 @@ The page is not trusted. Keep these when changing the package:
 
 - `npm run test-window` opens a testing window with the extension from the
   sources, in a scratch profile. In VS Code, the tasks `VS Code: Testing
-  window` and `VS Code: Testing window, page live` run it; they are the way
+window` and `VS Code: Testing window, page live` run it; they are the way
   to try the extension, since F5 attaches a debugger that pauses the
   extension host on an uncaught exception. `npm run dev` serves the page at
   `http://127.0.0.1:5174` and watches the extension; a change to the page
   then appears without a reload. `npm run watch` builds both on a change.
+- `npm run install:extension` packages the extension and installs the VSIX
+  into VS Code through its command line (`scripts/install-extension.mjs`).
+  In VS Code, the task `VS Code: Install the extension` runs it. For a
+  testing window it is not needed: that loads the extension from the
+  sources.
 - The page is served by the development server only while
   `CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER` is set. `renderWebviewPage` writes the
   development page in that case and the built page otherwise: the built page

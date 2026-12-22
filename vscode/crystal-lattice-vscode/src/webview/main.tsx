@@ -12,6 +12,13 @@ import { createVsCodeMarkdown } from './markdown';
 import '@vscode/codicons/dist/codicon.css';
 import './styles.css';
 
+/** Written by the extension host into the page when it found the workspace's server. */
+declare global {
+  interface Window {
+    __CRYSTAL_LATTICE_WORKSPACE_SERVER__?: { host: string; port: number };
+  }
+}
+
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error('The page is missing its #root element.');
@@ -30,14 +37,23 @@ const bridge = createWebviewHostBridge();
 void requestHostSettings(bridge, document.documentElement);
 followHostSettings(bridge, document.documentElement);
 
+// The server that runs for the workspace, when the extension host found one.
+// The page starts from it and connects to it by itself; without it, the
+// shared default address applies and the user connects.
+const found = window.__CRYSTAL_LATTICE_WORKSPACE_SERVER__;
+// The form's kind of address: the port is text there.
+const workspaceAddress =
+  found === undefined ? undefined : { host: found.host, port: String(found.port) };
+
 // The shared UI, with what it needs from VS Code, and the components this
 // shell replaces: the layout made for a narrow view, and the Markdown of a
-// message composed with what VS Code can do with a link. The shared default
-// server address applies.
+// message composed with what VS Code can do with a link.
 createRoot(rootElement).render(
   <StrictMode>
     <CrystalLatticeApp
       adapters={createVsCodePlatformAdapters({ bridge })}
+      defaultAddress={workspaceAddress}
+      autoConnectAddress={workspaceAddress}
       components={{
         Layout: NarrowLayout,
         Markdown: createVsCodeMarkdown(createHostActions(bridge)),

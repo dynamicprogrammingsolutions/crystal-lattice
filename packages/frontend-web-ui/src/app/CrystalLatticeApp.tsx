@@ -23,6 +23,12 @@ export interface CrystalLatticeAppProps {
   components?: Partial<UiComponents>;
   /** The address the connect form starts with; the shared default matches the mobile application. */
   defaultAddress?: ConnectionAddress;
+  /**
+   * The address of a server the host already knows, to connect to by itself:
+   * once, when it is first given. After a disconnect nothing connects again
+   * on its own.
+   */
+  autoConnectAddress?: ConnectionAddress;
 }
 
 /** Which session is selected, tied to the connection it belongs to. */
@@ -40,8 +46,9 @@ export function CrystalLatticeApp({
   adapters,
   components,
   defaultAddress,
+  autoConnectAddress,
 }: CrystalLatticeAppProps) {
-  const connection = useConnection(adapters);
+  const connection = useConnection(adapters, { autoConnectAddress });
   const ui = useMemo(() => ({ ...defaultUiComponents, ...components }), [components]);
   const backend = connection.backend;
 

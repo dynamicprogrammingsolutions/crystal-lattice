@@ -49,6 +49,11 @@ export interface WebviewPageOptions {
    * only: the packaged page never sets it.
    */
   devServer?: string;
+  /**
+   * The server that runs for the workspace, when the extension found one.
+   * The page connects to it by itself. Nothing is written when it is absent.
+   */
+  workspaceServer?: { host: string; port: number };
 }
 
 /** A development server of the page: loopback only, so that the policy can name it. */
@@ -67,6 +72,8 @@ const DEV_SERVER = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
  * client and the preamble of React's refresh are written here.
  */
 export function renderWebviewPage(options: WebviewPageOptions): string {
+  // The page reads the server of the workspace before it starts.
+  const state = workspaceServerScript(options.workspaceServer, options.nonce);
   if (options.devServer === undefined) {
     const stylesheet =
       options.styleUri === null ? '' : `<link rel="stylesheet" href="${options.styleUri}">`;
@@ -79,7 +86,7 @@ export function renderWebviewPage(options: WebviewPageOptions): string {
         `script-src 'nonce-${options.nonce}'`,
       ],
       stylesheet,
-      `<script type="module" src="${options.scriptUri}" nonce="${options.nonce}"></script>`,
+      `${state}<script type="module" src="${options.scriptUri}" nonce="${options.nonce}"></script>`,
     );
   }
   const server = options.devServer;
@@ -99,7 +106,7 @@ export function renderWebviewPage(options: WebviewPageOptions): string {
     ],
     '',
     [
-      `<script type="module" src="${server}/@vite/client"></script>`,
+      `${state}<script type="module" src="${server}/@vite/client"></script>`,
       // What the React plugin writes into a page it serves itself.
       `<script type="module" nonce="${options.nonce}">
         import RefreshRuntime from "${server}/@react-refresh";
@@ -111,6 +118,22 @@ export function renderWebviewPage(options: WebviewPageOptions): string {
       `<script type="module" src="${server}/main.tsx"></script>`,
     ].join('\n    '),
   );
+}
+
+/**
+ * The script that tells the page the server of the workspace. It runs before
+ * the page's own script, and only when a server was found. The address is
+ * the extension host's, made of a host and a port; `<` is escaped anyway.
+ */
+export function workspaceServerScript(
+  server: { host: string; port: number } | undefined,
+  nonce: string,
+): string {
+  if (server === undefined) {
+    return '';
+  }
+  const address = JSON.stringify({ host: server.host, port: server.port }).replace(/</g, '\\u003c');
+  return `<script nonce="${nonce}">window.__CRYSTAL_LATTICE_WORKSPACE_SERVER__ = ${address};</script>`;
 }
 
 /** One page: the policy, what goes in the head besides it, and the scripts. */

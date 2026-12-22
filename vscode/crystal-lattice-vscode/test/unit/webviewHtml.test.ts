@@ -155,3 +155,34 @@ describe('the page of the webview, served by a development server', () => {
     expect(built.match(/<script/g)).toHaveLength(1);
   });
 });
+
+describe('the server of the workspace in the page', () => {
+  const base = {
+    scriptUri: 'https://file.vscode-cdn.net/script.js',
+    styleUri: null,
+    cspSource: 'https://file.vscode-cdn.net',
+    nonce: 'n0nce',
+  };
+  const script = 'window.__CRYSTAL_LATTICE_WORKSPACE_SERVER__ = {"host":"127.0.0.1","port":9000};';
+
+  it("is written into the built page, by its nonce, before the page's script", () => {
+    const html = renderWebviewPage({ ...base, workspaceServer: { host: '127.0.0.1', port: 9000 } });
+    const at = html.indexOf(`<script nonce="n0nce">${script}</script>`);
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(html.indexOf(`<script type="module" src="${base.scriptUri}"`));
+  });
+
+  it('is written into the page of the development server too', () => {
+    const html = renderWebviewPage({
+      ...base,
+      devServer: 'http://127.0.0.1:5174',
+      workspaceServer: { host: '127.0.0.1', port: 9000 },
+    });
+    expect(html).toContain(`<script nonce="n0nce">${script}</script>`);
+  });
+
+  it('is not written when no server was found', () => {
+    const html = renderWebviewPage(base);
+    expect(html).not.toContain('__CRYSTAL_LATTICE_WORKSPACE_SERVER__');
+  });
+});

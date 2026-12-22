@@ -47,6 +47,12 @@ export const CONNECT_TIMEOUT_MS = 10_000;
 export interface UseConnectionOptions {
   /** How long an attempt waits for the server's answer, in milliseconds. */
   connectTimeoutMs?: number;
+  /**
+   * The address a host already knows, to connect to by itself: once, the
+   * first time it is given. A failure leaves the connection view with the
+   * reason; after a disconnect nothing connects again on its own.
+   */
+  autoConnectAddress?: { host: string; port: string };
 }
 
 /**
@@ -220,6 +226,20 @@ export function useConnection(
     },
     [activate],
   );
+
+  // A host that knows the server connects by itself: once, the first time an
+  // address is there. A later disconnect, or another address, is the user's.
+  const autoConnectAddress = options.autoConnectAddress;
+  const autoConnectAttempted = useRef(false);
+  useEffect(() => {
+    if (autoConnectAddress === undefined || autoConnectAttempted.current) {
+      return;
+    }
+    autoConnectAttempted.current = true;
+    void connectAddress(autoConnectAddress.host, Number(autoConnectAddress.port));
+    // Once, for the first address there is; `connectAddress` is the one of then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoConnectAddress]);
 
   const connectSaved = useCallback(
     async (connection: ManualConnectionRecord): Promise<boolean> => activate(connection),

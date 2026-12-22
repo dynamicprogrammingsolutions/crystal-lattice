@@ -7,6 +7,7 @@ import { handleWebviewMessage } from './hostBridge';
 import { changesFontSettings, readHostSettings } from './hostSettings';
 import { createHostStore } from './hostStore';
 import { createNonce, readWebviewAssets, renderWebviewPage } from './webviewHtml';
+import { findWorkspaceServer } from './workspaceServer';
 
 export interface WebviewHostOptions {
   /** The webview of a view or of a panel. Its options are set here. */
@@ -88,19 +89,29 @@ export function attachWebviewHost(options: WebviewHostOptions): WebviewHost {
   // of the build, when one is set. The packaged page never has it.
   const devServer = process.env.CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER || undefined;
   const assets = devServer === undefined ? readWebviewAssets(webviewDirectory.fsPath) : null;
-  webview.html = renderWebviewPage({
-    scriptUri:
-      assets === null
-        ? ''
-        : webview.asWebviewUri(vscode.Uri.joinPath(webviewDirectory, assets.script)).toString(),
-    styleUri:
-      assets === null || assets.stylesheet === null
-        ? null
-        : webview.asWebviewUri(vscode.Uri.joinPath(webviewDirectory, assets.stylesheet)).toString(),
-    cspSource: webview.cspSource,
-    nonce: createNonce(),
-    devServer,
-  });
+  void composePage();
+
+  async function composePage(): Promise<void> {
+    const workspaceServer = await findWorkspaceServer({
+      folders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+    });
+    webview.html = renderWebviewPage({
+      workspaceServer: workspaceServer === null ? undefined : workspaceServer,
+      scriptUri:
+        assets === null
+          ? ''
+          : webview.asWebviewUri(vscode.Uri.joinPath(webviewDirectory, assets.script)).toString(),
+      styleUri:
+        assets === null || assets.stylesheet === null
+          ? null
+          : webview
+              .asWebviewUri(vscode.Uri.joinPath(webviewDirectory, assets.stylesheet))
+              .toString(),
+      cspSource: webview.cspSource,
+      nonce: createNonce(),
+      devServer,
+    });
+  }
 
   const requests = new MessageRequestHandler();
   const disposables = [

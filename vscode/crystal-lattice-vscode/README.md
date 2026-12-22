@@ -31,7 +31,17 @@ npm run vscode:package
 ```
 
 This writes `vscode/crystal-lattice-vscode/release/crystal-lattice-0.0.0.vsix`.
-Install it in either way:
+To package and install it into your VS Code in one step:
+
+```bash
+# from the repository root
+npm run vscode:install
+```
+
+In VS Code, the task `VS Code: Install the extension` does the same. It
+installs through VS Code's own command line: the one named in
+`VSCODE_EXECUTABLE`, else the application at its usual place on macOS, else
+`code` on the `PATH`. Reload the window afterwards. To install by hand:
 
 - From the command line: `code --install-extension <path to the VSIX>`.
 - In VS Code: the command "Extensions: Install from Location...".
@@ -44,6 +54,13 @@ The build is not signed, and its publisher is provisional until the release
 lifecycle task sets it.
 
 ## Use
+
+When a Crystal Lattice server runs for the workspace, the view is connected
+to it already when it opens. The extension reads the port configured for the
+workspace, its `.crystal/profile.json` and then `~/.crystal/projects.json`,
+checks that a server answers there, and connects. Nothing is started. Without
+such a server, the steps below apply; to use another server, disconnect
+first.
 
 1. Press **Connect** in the bar at the top.
 2. Enter the server's host and port, and press **Connect**. The server on
@@ -86,6 +103,7 @@ same without the prefix.
 | --- | --- |
 | `src/extension.ts` | Activation, the open command, and the view that holds the page |
 | `src/webviewHtml.ts` | The page the view loads: one script with a nonce, one stylesheet, and the policy |
+| `src/workspaceServer.ts` | The server that runs for the workspace: the configured port, and whether a server answers there |
 | `src/hostBridge.ts` | What the page may ask of the extension host: requests, storage, and web links |
 | `src/hostStore.ts` | The shared UI's storage, kept by VS Code |
 | `src/webview/adapters.ts` | The platform adapters for the shared UI |

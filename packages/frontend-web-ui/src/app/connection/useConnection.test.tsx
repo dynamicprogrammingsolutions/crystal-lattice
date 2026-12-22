@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentBackend, KeyValueStore } from '@crystal-lattice/frontend-sdk';
 
 import { ConnectionView } from './ConnectionView';
-import { useConnection, type UseConnectionResult } from './useConnection';
+import {
+  useConnection,
+  type UseConnectionOptions,
+  type UseConnectionResult,
+} from './useConnection';
 import { createWebPlatformAdapters } from '../../platform/webPlatformAdapters';
 import type { PlatformAdapters } from '../../platform/platformAdapters';
 
@@ -39,7 +43,7 @@ function silentServer(): { adapters: PlatformAdapters; answer: () => void } {
 }
 
 /** The connection, with its page, in one tree: the page follows the connection. */
-function mount(adapters: PlatformAdapters, options?: { connectTimeoutMs?: number }) {
+function mount(adapters: PlatformAdapters, options?: UseConnectionOptions) {
   let latest!: UseConnectionResult;
   function Probe() {
     latest = useConnection(adapters, options);
@@ -127,5 +131,45 @@ describe('connecting to a server that does not answer', () => {
       }
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+
+describe('connecting by itself to an address the host knows', () => {
+  it('connects, the first time the address is there', async () => {
+    const { adapters, answer } = silentServer();
+    const connection = mount(adapters, { autoConnectAddress: { host: '127.0.0.1', port: '9000' } });
+
+    await settle();
+    expect(connection().connecting).toBe(true);
+
+    act(() => {
+      answer();
+    });
+    await waitFor(() => expect(connection().backend).not.toBeNull());
+  });
+
+  it('connects once only: after a disconnect, nothing connects again', async () => {
+    const { adapters, answer } = silentServer();
+    const connection = mount(adapters, { autoConnectAddress: { host: '127.0.0.1', port: '9000' } });
+    act(() => {
+      answer();
+    });
+    await waitFor(() => expect(connection().backend).not.toBeNull());
+
+    act(() => {
+      connection().disconnect();
+    });
+    await settle();
+    await settle();
+    expect(connection().backend).toBeNull();
+    expect(connection().connecting).toBe(false);
+  });
+
+  it('does nothing when the host knows no address', async () => {
+    const { adapters } = silentServer();
+    const connection = mount(adapters, {});
+    await settle();
+    expect(connection().connecting).toBe(false);
+    expect(connection().backend).toBeNull();
   });
 });

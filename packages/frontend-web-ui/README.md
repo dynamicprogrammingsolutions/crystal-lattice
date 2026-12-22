@@ -36,6 +36,9 @@ export function App() {
   session list beside the conversation.
 - `defaultAddress` is where the connect form starts. The default is
   `localhost:8080`.
+- `autoConnectAddress` is an address the host already knows: the UI connects
+  to it once, the first time it is given, and not again after a disconnect.
+  The VS Code shell uses it for the server of the workspace.
 
 The package ships TypeScript sources; the shell's bundler compiles them. The
 Web shell is at `web/crystal-lattice-web`.

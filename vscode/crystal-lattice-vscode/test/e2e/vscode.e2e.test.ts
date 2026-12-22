@@ -1275,4 +1275,41 @@ describe('the extension in real VS Code', () => {
       await running.close();
     }
   });
+
+  it('connects by itself to the server that runs for the workspace', async () => {
+    // A server for the workspace, as far as the page can tell.
+    const answers: Record<string, string> = {
+      '/api/hello': '{}',
+      '/agents': '{"agents":[],"agent_descriptors":[]}',
+      '/sessions': '{"sessions":[]}',
+    };
+    const server = createServer((request, response) => {
+      const url = (request.url ?? '').split('?')[0];
+      const body = answers[url];
+      response.statusCode = body === undefined ? 404 : 200;
+      response.setHeader('content-type', 'application/json');
+      response.end(body ?? '{"detail":"not here"}');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as { port: number }).port;
+
+    const running = await launchVSCode(createProfile('auto'));
+    try {
+      // The workspace's own port, where the command line keeps it.
+      const crystal = path.join(running.workspace, '.crystal');
+      mkdirSync(crystal, { recursive: true });
+      writeFileSync(path.join(crystal, 'profile.json'), JSON.stringify({ port }));
+
+      await openCrystalLattice(running);
+      const view = await findWebview(running);
+      // Connected, with no Connect pressed.
+      await view
+        .locator('[data-testid="connection-indicator"][data-state="connected"]')
+        .waitFor({ timeout: UI_TIMEOUT_MS });
+      await view.getByTestId('narrow-main').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+    } finally {
+      await running.close();
+      server.close();
+    }
+  }, 120_000);
 });
