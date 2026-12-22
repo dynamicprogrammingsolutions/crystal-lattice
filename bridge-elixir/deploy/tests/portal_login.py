@@ -517,6 +517,18 @@ def finish_credentials(page, address, username, password, destination):
     page.wait_for_url(destination)
 
 
+def refuse_public_restart(browser, admin, address):
+    page = browser.new_page(locale="en-US")
+    page.goto(admin + "/register")
+    page.locator("input[name=email]:visible").fill(address)
+    page.locator("button[type=submit]:visible").click()
+    page.get_by_text(
+        "Please contact the administrator for help completing registration."
+    ).first.wait_for()
+    assert not page.locator("ak-stage-email").count()
+    page.context.close()
+
+
 def interrupted_check(browser, admin, issuer, inbox, password):
     username = "interrupted-" + secrets.token_hex(4)
     address = username + "@example.org"
@@ -535,6 +547,7 @@ def interrupted_check(browser, admin, issuer, inbox, password):
         page.locator("ak-stage-email").wait_for()
         page.context.close()
         confirmations.append(email_link(inbox, address, "Verify", prefix, number))
+    refuse_public_restart(browser, admin, address)
     assert confirmations[0] != confirmations[1]
     current = issuer.one("core/users/", "email", address)
     assert not current["is_active"] and not current["groups"]
@@ -860,6 +873,82 @@ def command_checks(issuer, token, signing_key):
     print("Restricted reader and signed operation boundaries passed", flush=True)
 
 
+def registration_link_check(browser, admin, issuer, inbox, password):
+    origin = issuer.base.removesuffix("/api/v3/")
+    prefix = origin + "/if/flow/crystal-bridge-request/"
+    address = "resume-" + secrets.token_hex(4) + "@example.org"
+    page = browser.new_page(locale="en-US")
+    page.set_default_timeout(10000)
+    # Use a short-lived real token. The pinned issuer adds a minute to the
+    # configured lifetime for rounding in the email, so wait for its deadline.
+    stage = issuer.one("stages/email/", "name", "crystal-admin-verify-email")
+    endpoint = issuer.base + "stages/email/" + stage["pk"] + "/"
+
+    def lifetime(value):
+        issuer.session.patch(
+            endpoint, json={"token_expiry": value}, timeout=10
+        ).raise_for_status()
+
+    lifetime("seconds=1")
+    try:
+        page.goto(admin + "/register")
+        page.locator("input[name=email]:visible").fill(address)
+        page.locator("button[type=submit]:visible").click()
+        page.locator("ak-stage-email").wait_for()
+        link = email_link(inbox, address, "Verify", prefix)
+    finally:
+        lifetime(stage["token_expiry"])
+    user = issuer.one("core/users/", "email", address)
+    tokens = issuer.api("core/tokens/", params={"user__username": user["username"]})[
+        "results"
+    ]
+    (token,) = [t for t in tokens if t["identifier"].startswith("ak-email-stage-")]
+    remaining = (
+        dt.datetime.fromisoformat(token["expires"].replace("Z", "+00:00")).timestamp()
+        - time.time()
+    )
+    assert remaining < 70, "Short verification lifetime was not applied"
+    time.sleep(max(0, remaining) + 1)
+    page.goto(link)
+    page.get_by_text(re.compile("link has expired", re.I)).first.wait_for()
+    page.get_by_role("link", name="Return to verification").click()
+    page.get_by_role("button", name="Resend Email").click()
+    replacement = email_link(inbox, address, "Verify", prefix, 2)
+    assert replacement != link
+    page.goto(replacement)
+    page.locator("ak-stage-consent button[name=continue]").click()
+    page.get_by_text("Email and password", exact=True).first.or_(
+        page.locator("input[name=name]:visible")
+    ).first.wait_for()
+    page.context.close()
+    # Restart with no browser session. A new proof must precede any activation.
+    page = browser.new_page(locale="en-US")
+    page.set_default_timeout(10000)
+    page.goto(replacement)
+    page.get_by_text(re.compile("link has expired", re.I)).first.wait_for()
+    page.get_by_role("link", name="Restart registration").click()
+    page.locator("input[name=email]:visible").fill(address)
+    page.locator("button[type=submit]:visible").click()
+    page.locator("ak-stage-email").wait_for()
+    assert not issuer.one("core/users/", "email", address)["is_active"]
+    latest = email_link(inbox, address, "Verify", prefix, 3)
+    assert latest not in (link, replacement)
+    page.goto(latest)
+    finish_credentials(
+        page, address, "New applicant", password, admin + "/request-received"
+    )
+    applicant = issuer.one("core/users/", "email", address)
+    assert applicant["pk"] == user["pk"] and applicant["groups"] == [
+        issuer.one("core/groups/", "name", "bridge-pending")["pk"]
+    ]
+    page.context.close()
+    refuse_public_restart(browser, admin, address)
+    print(
+        "Expired verification, resend, fresh-browser restart and pending-only access passed",
+        flush=True,
+    )
+
+
 def register(browser, admin, identity, inbox, password):
     user = "applicant-" + secrets.token_hex(4)
     address = user + "@example.org"
@@ -915,13 +1004,20 @@ def request_check(browser, admin, issuer, inbox, password):
 
     address = username + "@example.org"
     member_check(browser, admin, address, password, "Awaiting approval")
-    link = email_link(
-        inbox,
-        "operator@example.org",
-        "New Crystal Lattice",
-        admin + "/admin/requests?review=",
-    )
-    assert link.endswith(user()["attributes"]["crystal_review"]["id"])
+
+    def review_email(applicant):
+        expected = (
+            admin
+            + "/admin/requests?review="
+            + applicant["attributes"]["crystal_review"]["id"]
+        )
+        link = email_link(
+            inbox, "operator@example.org", "New Crystal Lattice", expected
+        )
+        assert link == expected
+        return link
+
+    link = review_email(user())
     page = sign_in_portal(browser, link, password)
     row = page.get_by_role("article", name=address)
     row.wait_for()
@@ -972,13 +1068,7 @@ def request_check(browser, admin, issuer, inbox, password):
         )
     page.context.close()
     declined = register(browser, admin, identity, inbox, password)
-    latest = email_link(
-        inbox,
-        "operator@example.org",
-        "New Crystal Lattice",
-        admin + "/admin/requests?review=",
-        2,
-    )
+    latest = review_email(issuer.one("core/users/", "email", declined + "@example.org"))
     assert latest != link
     page = sign_in_portal(browser, latest, password)
     row = page.get_by_role("article", name=declined + "@example.org")
@@ -1479,6 +1569,10 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
                 portal_social.check(
                     browser, root, public, inbox, password, compose, PROFILE
                 )
+                portal_social.registration_recovery(
+                    browser, root, public, admin, inbox, password
+                )
+            registration_link_check(browser, admin, public, inbox, password)
             email_login_checks(
                 browser, public, password, env["AUTHENTIK_BOOTSTRAP_PASSWORD"]
             )

@@ -103,6 +103,12 @@ callback, account checks, email capture, invitation, approval, PKCE, refresh
 and SDK paths. Check the single operator password screen, incorrect password,
 recent password login in the same browser, a fresh browser, automatic Apple
 and Gmail matches, and the separate private relay consent and code flow.
+Exercise a previously linked Apple identity, a rejected profile, Apple and
+Google cancellation and an abandoned redirect. Complete the same request
+with a password and check the original Apple link and pending membership.
+With and without social sources, let a verification link expire, resend,
+restart in a new browser and reject attempts to reuse a completed account or
+an invitation through public registration.
 Signed-device provider UI and real callback registration
 remain separate acceptance checks. Run the same suite without the flag to
 cover an issuer with password sign-in only.

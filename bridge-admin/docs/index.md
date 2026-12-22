@@ -26,6 +26,20 @@ instructions. An administrator reviews your request before you can connect a
 server. Invitations work even when public registration is closed. On installations
 with a separate administration address, use that address for operator sign-in.
 
+### Resume registration
+
+Open the newest verification email. If the link has expired, select **Return
+to verification** and then **Resend Email** in the browser where you started.
+In a new browser, choose **Restart registration** or **Register**, then enter
+the same email address to receive a fresh link. If you started with an invitation
+and can no longer reach verification, ask the administrator for a replacement.
+
+If you cancel Apple or Google sign-in, choose a different method or try again.
+If the provider leaves you on its page, reopen **Register** in the same browser.
+While your email verification is valid, you can continue at the method chooser.
+If the provider is already connected to a Crystal Lattice account, sign in to
+that account or use another method for the new account.
+
 ## Invite someone
 
 Open the administrator address and sign in with the operator account. Check

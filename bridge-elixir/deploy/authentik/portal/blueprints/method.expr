@@ -1,7 +1,8 @@
 # The invite or request mailbox was confirmed before choosing a sign-in method.
 from time import time
+from data.crystal_identity import BeginProvider, clear_attempt
+from authentik.flows.models import Flow, in_memory_stage
 from django.utils.timezone import now
-from authentik.flows.models import Flow
 from authentik.sources.oauth.models import OAuthSource
 
 plan = http_request.session.get("authentik/flows/plan")
@@ -18,8 +19,8 @@ if (
     or http_request.path != f'/api/v3/flows/executor/{slug}/'
 ):
     return False
+clear_attempt(http_request, plan.context)
 if method == 'password':
-    plan.context.pop('crystal_provider', None)
     return True
 if method not in ('apple','google'):
     return False
@@ -28,5 +29,5 @@ if not source or source.user_matching_mode != 'identifier':
     return False
 plan.context['crystal_provider'] = method
 plan.context['crystal_deadline'] = time() + 600
-plan.redirect('/source/oauth/login/' + source.slug + '/')
+plan.insert_stage(in_memory_stage(BeginProvider, provider=method))
 return True

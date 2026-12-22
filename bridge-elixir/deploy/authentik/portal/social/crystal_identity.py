@@ -12,17 +12,19 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseForbidden
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 from django.utils.deprecation import MiddlewareMixin
 from django.utils.timezone import now
 from authentik.stages.redirect.models import RedirectStage
 from requests import RequestException
+from structlog.stdlib import get_logger
+from authentik.sources.oauth.clients.oauth2 import OAuth2Client
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from authentik.core.middleware import SESSION_KEY_IMPERSONATE_USER
 from authentik.core.models import Group, User, UserSourceConnection
 from authentik.events.signals import get_login_event
-from authentik.flows.models import Flow, in_memory_stage
+from authentik.flows.models import Flow, FlowToken, in_memory_stage
 from authentik.flows.planner import FlowPlan, FlowPlanner
 from authentik.flows.stage import StageView
 from authentik.flows.views.executor import (
@@ -41,6 +43,7 @@ from authentik.stages.password.stage import PasswordStageView
 from authentik.stages.prompt.models import PromptStage
 from data.crystal_policy import Identity, Proof, mailbox_stamp, recent_password
 
+LOGGER = get_logger()
 PROVIDERS = {"crystal-bridge-google": "google", "crystal-bridge-apple": "apple"}
 KEY = os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode()
 FAILURE = "Unable to connect this sign-in method. Please sign in with your existing method or contact the bridge administrator."
@@ -307,7 +310,37 @@ class CommitLink(StageView):
         return self.executor.stage_ok()
 
 
-def resume_enrollment(request, source, identity, prior):
+def clear_attempt(request, context):
+    """Discard abandoned OAuth state before accepting another method."""
+    provider = context.pop("crystal_provider", None)
+    if provider in PROVIDERS.values():
+        source = OAuthSource.objects.filter(slug="crystal-bridge-" + provider).first()
+        if source:
+            request.session.pop(OAuth2Client(source, request).session_key, None)
+    context.pop("crystal_deadline", None)
+    context.get("prompt_data", {}).pop("method_notice", None)
+
+
+class BeginProvider(StageView):
+    """Leave the verified chooser in the session before navigating away."""
+
+    def get(self, request, *args, **kwargs):
+        plan = self.executor.plan
+        provider = self.executor.current_stage.provider
+        plan.pop()
+        plan.insert_stage(
+            PromptStage.objects.get(name="crystal-admin-choose-method"), index=0
+        )
+        plan.context["prompt_data"].pop("signin_method", None)
+        request.session[SESSION_KEY_PLAN] = plan
+        return redirect("/source/oauth/login/crystal-bridge-" + provider + "/")
+
+
+class AlreadyConnected(Refuse):
+    pass
+
+
+def verified_enrollment(request, prior):
     c = prior.context
     restored = c.get("is_restored")
     pending = c.get("pending_user")
@@ -317,14 +350,19 @@ def resume_enrollment(request, source, identity, prior):
         or restored.expires <= now()
         or restored.user_id != pending.pk
         or restored.flow_id.hex != prior.flow_pk
-        or c.get("crystal_provider") != identity.provider
-        or time() > c.get("crystal_deadline", 0)
         or not c.get("crystal_reservation")
         or request.user.is_authenticated
     ):
         raise Refuse
     flow = Flow.objects.get(pk=prior.flow_pk)
     if flow.slug == "crystal-bridge-join":
+        invite = c.get("invitation")
+        if (
+            not invite
+            or invite.expires <= now()
+            or invite.name != c["crystal_reservation"]
+        ):
+            raise Refuse
         destination = "crystal-admin-welcome"
     elif (
         flow.slug == "crystal-bridge-request"
@@ -333,9 +371,49 @@ def resume_enrollment(request, source, identity, prior):
         destination = "crystal-admin-request-received"
     else:
         raise Refuse
+    return flow, destination
+
+
+def retry_method(request, prior, provider, reason):
+    flow, destination = verified_enrollment(request, prior)
+    c = prior.context
+    clear_attempt(request, c)
+    label = provider.title()
+    if reason == "linked":
+        message = f"This {label} account is already connected to a Crystal Lattice account. Sign in to that account or choose a different method."
+    elif reason == "cancelled":
+        message = f"{label} sign-in was cancelled. Choose a method to continue."
+    else:
+        message = f"Could not connect {label}. Try again or choose another method."
+    c["prompt_data"] = {"method_notice": message}
+    plan = FlowPlan(flow_pk=prior.flow_pk, context=c)
+    stage(plan, PromptStage, "crystal-admin-retry-method")
+    stage(plan, PromptStage, "crystal-admin-verified-credentials")
+    stage(plan, RedirectStage, destination)
+    request.session[SESSION_KEY_PLAN] = plan
+    request.session[SESSION_KEY_HISTORY] = []
+    return redirect("/if/flow/" + flow.slug + "/")
+
+
+def resume_enrollment(request, source, identity, prior):
+    flow, destination = verified_enrollment(request, prior)
+    c = prior.context
+    pending = c["pending_user"]
+    if c.get("crystal_provider") != identity.provider or time() > c.get(
+        "crystal_deadline", 0
+    ):
+        raise Refuse
     if UserSourceConnection.objects.filter(
         source=source, identifier=identity.identifier
     ).exists():
+        raise AlreadyConnected
+    # An address collision is not proof of an existing provider link.
+    if (
+        identity.email
+        and User.objects.filter(email__iexact=identity.email)
+        .exclude(pk=pending.pk)
+        .exists()
+    ):
         raise Refuse
     plan = FlowPlan(flow_pk=prior.flow_pk, context=c)
     c.update(
@@ -411,11 +489,84 @@ def login(request, source, identity):
     return redirect("/if/flow/crystal-social-sign-in/")
 
 
+ENROLLMENTS = ("crystal-bridge-request", "crystal-bridge-join")
+
+
+def enrollment_page(request, slug):
+    """Handle stale verification URLs before the issuer silently resumes a plan."""
+    prior = request.session.get(SESSION_KEY_PLAN)
+    same_flow = prior and Flow.objects.filter(pk=prior.flow_pk, slug=slug).exists()
+    context = prior.context if same_flow else {}
+    restored = context.get("is_restored")
+    key = request.GET.get("flow_token")
+    if key is not None:
+        # Authentik consumes a link on consent, then navigates back to its
+        # original URL with the verified plan still in this browser.
+        if FlowToken.objects.filter(key=key, flow__slug=slug).exists():
+            # Never merge a different pending attempt into the email's plan.
+            if prior and (not restored or restored.key != key):
+                clear_attempt(request, context)
+                request.session.pop(SESSION_KEY_PLAN, None)
+                request.session.pop(SESSION_KEY_HISTORY, None)
+            return None
+        if (
+            restored
+            and restored.key == key
+            and restored.expires > now()
+            and restored.pk is None
+        ):
+            return None
+        waiting = bool(same_flow and not restored and context.get("email_sent"))
+        response = render(
+            request,
+            "crystal-lattice/verification.html",
+            {
+                "brand": request.brand,
+                "resume": request.path if waiting else None,
+                "restart": (
+                    request.path + "?restart=1"
+                    if slug == "crystal-bridge-request"
+                    and os.environ.get("BRIDGE_ADMIN_OPEN_REGISTRATION") == "true"
+                    else None
+                ),
+            },
+        )
+        response["Cache-Control"] = "no-store"
+        response["Referrer-Policy"] = "no-referrer"
+        return response
+    if not same_flow:
+        return None
+    if (slug == "crystal-bridge-request" and request.GET.get("restart") == "1") or (
+        restored and restored.expires <= now()
+    ):
+        clear_attempt(request, context)
+        for k in (SESSION_KEY_PLAN, SESSION_KEY_GET, SESSION_KEY_HISTORY):
+            request.session.pop(k, None)
+    elif context.get("crystal_provider") and not context.get("crystal_identity"):
+        # Returning without a callback also covers sessions left on the previous
+        # release's persistent redirect. Never repeat a provider redirect here.
+        try:
+            return retry_method(
+                request, prior, context["crystal_provider"], "cancelled"
+            )
+        except Refuse:
+            return HttpResponseForbidden(FAILURE, content_type="text/plain")
+    return None
+
+
 class ManagedSources(MiddlewareMixin):
-    """Handle only the two managed callbacks, including when a browser session exists."""
+    """Handle the two managed callbacks and bridge enrollment pages."""
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         match = request.resolver_match
+        flow = view_kwargs.get("flow_slug")
+        if (
+            match
+            and match.url_name == "if-flow"
+            and request.method == "GET"
+            and flow in ENROLLMENTS
+        ):
+            return enrollment_page(request, flow)
         slug = view_kwargs.get("source_slug")
         if (
             not match
@@ -423,6 +574,10 @@ class ManagedSources(MiddlewareMixin):
             or slug not in PROVIDERS
         ):
             return None
+        provider = PROVIDERS[slug]
+        prior = request.session.get(SESSION_KEY_PLAN)
+        reason = "source"
+        can_retry = False
         try:
             source = OAuthSource.objects.get(
                 slug=slug, enabled=True, provider_type=PROVIDERS[slug]
@@ -432,6 +587,7 @@ class ManagedSources(MiddlewareMixin):
             view = registry.find(source.provider_type, kind=RequestKind.CALLBACK)()
             view.setup(request, **view_kwargs)
             client = view.get_client(source, callback=view.get_callback_url(source))
+            reason = "state"
             if (
                 request.method not in ("GET", "POST")
                 or not client.check_application_state()
@@ -444,17 +600,32 @@ class ManagedSources(MiddlewareMixin):
             ):
                 raise Refuse
             try:
+                can_retry = bool(
+                    prior
+                    and prior.context.get("crystal_provider") == provider
+                    and not prior.context.get("crystal_identity")
+                )
+                error = client.get_request_arg("error")
+                if error:
+                    reason = (
+                        "cancelled"
+                        if error in ("access_denied", "user_cancelled_authorize")
+                        else "provider"
+                    )
+                    raise Refuse
+                reason = "exchange"
                 token = client.get_access_token()
             finally:
                 request.session.pop(client.session_key, None)
             if not token or "error" in token:
                 raise Refuse
+            reason = "profile"
             info = client.get_profile_info(token)
             if not info:
                 raise Refuse
-            return login(
-                request, source, Identity.from_profile(source.provider_type, info)
-            )
+            identity = Identity.from_profile(provider, info)
+            reason = "enrollment" if can_retry else "account"
+            return login(request, source, identity)
         except (
             Refuse,
             ValueError,
@@ -463,5 +634,15 @@ class ManagedSources(MiddlewareMixin):
             KeyError,
             ValidationError,
             OAuthSource.DoesNotExist,
-        ):
+        ) as exc:
+            if isinstance(exc, AlreadyConnected):
+                reason = "linked"
+            LOGGER.info(
+                "Bridge provider callback declined", provider=provider, reason=reason
+            )
+            if can_retry:
+                try:
+                    return retry_method(request, prior, provider, reason)
+                except Refuse:
+                    LOGGER.info("Bridge enrollment no longer valid", provider=provider)
             return HttpResponseForbidden(FAILURE, content_type="text/plain")

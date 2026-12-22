@@ -78,16 +78,20 @@ def callback(page, root, origin, provider, claims, flow="crystal-social-sign-in"
         "accounts.google.com" if provider == "google" else "appleid.apple.com"
     )
     assert params["redirect_uri"] == [origin + "/source/oauth/callback/" + slug + "/"]
-    code = secrets.token_hex(16)
-    f = root / "fixture" / code
-    f.write_text(json.dumps({"provider": provider, **claims}))
-    f.chmod(0o644)
-    kwargs = {
-        "params" if provider == "google" else "data": {
-            "code": code,
-            "state": params["state"][0],
+    if claims is None:
+        data = {
+            "error": (
+                "user_cancelled_authorize" if provider == "apple" else "access_denied"
+            )
         }
-    }
+    else:
+        code = secrets.token_hex(16)
+        f = root / "fixture" / code
+        f.write_text(json.dumps({"provider": provider, **claims}))
+        f.chmod(0o644)
+        data = {"code": code}
+    data["state"] = params["state"][0]
+    kwargs = {"params" if provider == "google" else "data": data}
     reply = session.request(
         "GET" if provider == "google" else "POST",
         params["redirect_uri"][0],
@@ -311,6 +315,99 @@ def link_checks(browser, root, issuer, inbox, address):
     print("Mismatched issuer and audience refused", flush=True)
 
 
+def leave_for_provider(page, origin, provider):
+    # Capture the actual authorization redirect before contacting either provider.
+    # Browser routing does not intercept requests after an HTTP redirect.
+    page.route(
+        "**/source/oauth/login/**",
+        lambda r: r.fulfill(
+            status=200, content_type="text/html", body="<p>Authorization</p>"
+        ),
+    )
+    page.locator("button[type=submit]:visible").click()
+    page.wait_for_url(origin + "/source/oauth/login/crystal-bridge-" + provider + "/")
+    page.unroute("**/source/oauth/login/**")
+
+
+def registration_recovery(browser, root, issuer, admin, inbox, password):
+    from portal_login import email_link
+
+    origin = issuer.base.removesuffix("/api/v3/")
+    flow = "crystal-bridge-request"
+    address = "retry-" + secrets.token_hex(5) + "@example.org"
+    page = browser.new_page(locale="en-US")
+    page.set_default_timeout(10000)
+    page.goto(admin + "/register")
+    page.locator("input[name=email]:visible").fill(address)
+    page.locator("button[type=submit]:visible").click()
+    page.locator("ak-stage-email").wait_for()
+    url = email_link(inbox, address, "Verify", origin + "/if/flow/" + flow + "/?")
+    page.goto(url)
+    page.locator("ak-stage-consent button[name=continue]").click()
+
+    def select(provider):
+        page.get_by_text("Continue with " + provider.title(), exact=True).first.click()
+        leave_for_provider(page, origin, provider)
+
+    select("apple")
+    # The issuer has already connected this subject to the reviewer in check().
+    assert (
+        callback(page, root, origin, "apple", {"sub": "apple-reviewer"}, flow) == 302
+    ), "An existing Apple link stranded the applicant"
+    page.get_by_text(re.compile("already connected"), exact=False).first.wait_for()
+    assert not page.get_by_text("reviewer@example.org", exact=False).count()
+    select("apple")
+    assert (
+        callback(
+            page,
+            root,
+            origin,
+            "apple",
+            {"sub": "unknown", "aud": "wrong-service"},
+            flow,
+        )
+        == 302
+    )
+    page.get_by_text(re.compile("Could not connect Apple")).first.wait_for()
+    select("apple")
+    assert callback(page, root, origin, "apple", None, flow) == 302
+    page.get_by_text(re.compile("cancelled"), exact=False).first.wait_for()
+    select("google")
+    assert callback(page, root, origin, "google", None, flow) == 302
+    page.get_by_text(re.compile("cancelled"), exact=False).first.wait_for()
+    select("apple")
+    # Leave the provider without returning a callback, then reopen registration.
+    page.route("**/source/oauth/login/**", lambda route: route.abort())
+    page.goto(admin + "/register")
+    page.get_by_text("Email and password", exact=True).first.wait_for()
+    current = issuer.one("core/users/", "email", address)
+    assert not current["is_active"] and not current["groups"]
+    page.get_by_text("Email and password", exact=True).first.click()
+    page.locator("button[type=submit]:visible").click()
+    for key, value in [
+        ("name", "Retry"),
+        ("password", password),
+        ("password_repeat", password),
+    ]:
+        page.locator(f"input[name={key}]:visible").fill(value)
+    page.locator("button[type=submit]:visible").click()
+    page.wait_for_url(admin + "/request-received")
+    page.context.close()
+    applicant = issuer.one("core/users/", "email", address)
+    assert applicant["pk"] == current["pk"] and applicant["groups"] == [
+        issuer.one("core/groups/", "name", "bridge-pending")["pk"]
+    ]
+    page = signin(browser, origin)
+    assert callback(page, root, origin, "apple", {"sub": "apple-reviewer"}) == 302
+    same_account(
+        page, origin, issuer.one("core/users/", "email", "reviewer@example.org")["uid"]
+    )
+    print(
+        "Provider conflict, cancellation, abandoned redirect and password fallback passed",
+        flush=True,
+    )
+
+
 def enroll_social(
     browser,
     root,
@@ -363,17 +460,7 @@ def enroll_social(
     page.locator("ak-stage-consent button[name=continue]").click()
     page.get_by_text("Continue with " + provider.title(), exact=True).first.click()
 
-    # Capture the actual authorization redirect before contacting either provider.
-    # Browser routing does not intercept requests after an HTTP redirect.
-    page.route(
-        "**/source/oauth/login/**",
-        lambda r: r.fulfill(
-            status=200, content_type="text/html", body="<p>Authorization</p>"
-        ),
-    )
-    page.locator("button[type=submit]:visible").click()
-    page.wait_for_url(origin + "/source/oauth/login/crystal-bridge-" + provider + "/")
-    page.unroute("**/source/oauth/login/**")
+    leave_for_provider(page, origin, provider)
     assert callback(page, root, origin, provider, claims, flow) == 302
     page.locator("input[name=name]:visible").fill("New member")
     assert not page.locator("input[type=password]").count()

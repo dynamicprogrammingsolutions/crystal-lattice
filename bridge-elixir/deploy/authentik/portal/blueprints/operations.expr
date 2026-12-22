@@ -151,7 +151,7 @@ def dispatch(operator, access, pending):
                 return {"error": "existing_account"}
             # Reissue supersedes an interrupted verification, even if the new
             # recipient will complete the username invitation with another email.
-            reserved.attributes["crystal_reservation"] = secrets.token_hex(16)
+            reserved.attributes["crystal_reservation"] = "reissued-" + secrets.token_hex(16)
             reserved.attributes.pop("crystal_invited_username", None)
             reserved.save(update_fields=["attributes"])
         item = Invitation.objects.create(

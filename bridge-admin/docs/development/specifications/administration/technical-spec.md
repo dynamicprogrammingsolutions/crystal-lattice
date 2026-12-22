@@ -269,6 +269,21 @@ identity with only `bridge-pending`, a random request ID, a timestamp and
 an authenticated mailbox reference. The applicant sees `/request-received`.
 The sign-in and provider callback flows retain their own destinations.
 
+A public restart may reuse only a disabled, unprivileged external reservation
+with the matching temporary username, an unusable password, no assigned alias
+and a public generation (32 lowercase hex digits). Preserve the generation
+so a restart by someone else cannot invalidate a valid link. An invitation
+uses its `cl-portal-` name. Reissue marks the previous generation `reissued-`
+until the replacement is consumed. Every restart still requires mailbox proof.
+
+The issuer checks verification links before opening the flow. A consumed link
+can continue only in its verified session until expiry. A different valid link
+starts from its own saved context. The provider redirect runs once and leaves
+the chooser in the session. A matching OAuth state, a live verified enrollment
+and the expected provider are required to recover a failed callback. Only a
+validated provider identifier can trigger an existing-link notice. Log the
+provider and failure category without addresses, provider data or tokens.
+
 Review links contain just a request reference. Following one can only select
 a pending item. A decision requires confirmation and a signed POST. Authentik
 checks the active target, matching request, unchanged mailbox and pending

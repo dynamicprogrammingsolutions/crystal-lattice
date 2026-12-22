@@ -96,6 +96,16 @@ def mailbox_stamp(key, user_id, email):
     ).hex()
 
 
+def public_reservation(user):
+    value = user.attributes.get("crystal_reservation")
+    return (
+        isinstance(value, str)
+        and re.fullmatch("[0-9a-f]{32}", value) is not None
+        and "crystal_invited_username" not in user.attributes
+        and not user.has_usable_password()
+    )
+
+
 def valid_alias(value):
     """Keep generated account identifiers out of the public username space."""
     return (

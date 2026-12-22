@@ -179,6 +179,7 @@ entries:
     identifiers: {name: crystal-admin-method}
     attrs:
       field_key: signin_method
+      order: 1
       type: radio-button-group
       label: Choose how to sign in
       required: true
@@ -196,6 +197,23 @@ entries:
     identifiers: {name: crystal-admin-choose-method}
     attrs:
       fields: [!KeyOf method]
+      validation_policies: [!KeyOf select-method]
+  - model: authentik_stages_prompt.prompt
+    id: retry-message
+    identifiers: {name: crystal-admin-method-notice}
+    attrs:
+      field_key: method_notice
+      type: alert_warning
+      required: false
+      label: Sign-in method
+      placeholder_expression: true
+      placeholder: |
+        return prompt_context.get("method_notice", "Choose a sign-in method to continue.")
+      order: 0
+  - model: authentik_stages_prompt.promptstage
+    identifiers: {name: crystal-admin-retry-method}
+    attrs:
+      fields: [!KeyOf retry-message, !KeyOf method]
       validation_policies: [!KeyOf select-method]
   - model: authentik_policies_expression.expressionpolicy
     id: available

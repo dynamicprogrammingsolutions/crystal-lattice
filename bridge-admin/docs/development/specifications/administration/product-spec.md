@@ -116,6 +116,13 @@ computer. Ordinary app-initiated login still returns to the requesting app.
 When the owner enables registration, show **Register** on the signed-out
 landing page. The applicant registers and verifies their email. The request appears
 in **Requests** and Authentik emails the administrator a review link.
+An expired or used verification link offers a way back to resend in the waiting
+browser. An applicant can also restart with the same address and verify it again.
+A failed or cancelled provider selection returns to the method chooser while
+verification is valid. Reopening registration after leaving a provider must not
+launch that provider again. After proof of the provider identity, explain an
+existing link without identifying the account or moving the link.
+
 The applicant sees the following confirmation after the request is saved.
 
 > **Request received**

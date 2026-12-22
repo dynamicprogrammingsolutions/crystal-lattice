@@ -181,3 +181,22 @@ def test_assignable_username(username):
 )
 def test_invalid_or_internal_username(username):
     assert not policy["valid_alias"](username)
+
+
+@pytest.mark.parametrize(
+    "generation,alias,password,allowed",
+    [
+        ("a" * 32, False, False, True),
+        ("cl-portal-" + "a" * 32, False, False, False),
+        ("reissued-" + "a" * 32, False, False, False),
+        ("a" * 32, True, False, False),
+        ("a" * 32, False, True, False),
+        (None, False, False, False),
+    ],
+)
+def test_public_reservation(generation, alias, password, allowed):
+    attributes = {"crystal_reservation": generation}
+    if alias:
+        attributes["crystal_invited_username"] = "invited"
+    user = SimpleNamespace(attributes=attributes, has_usable_password=lambda: password)
+    assert policy["public_reservation"](user) is allowed

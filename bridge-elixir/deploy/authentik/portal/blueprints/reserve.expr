@@ -1,6 +1,6 @@
 # Reserve an inactive identity before the Email stage. The reservation generation
 # distinguishes a newly issued invitation from any older verification links.
-from data.crystal_policy import valid_alias
+from data.crystal_policy import valid_alias, public_reservation
 from authentik.stages.invitation.models import Invitation
 import hashlib
 import os
@@ -69,11 +69,18 @@ with transaction.atomic():
             or user.roles.exists()
             or not user.attributes.get("crystal_reservation")
             or user.attributes.get("crystal_reservation") == generation
-            or not invited
+            # A public restart can only resume a public reservation. Invitations
+            # use the issuer's cl-portal- prefix, never a bare random generation.
+            or (not invited and not public_reservation(user))
             or (alias and user.attributes.get("crystal_invited_username"))
         ):
             ak_message("Please contact the administrator for help completing registration.")
             return False
+        if not invited:
+            # Keep outstanding verification links valid. A stranger who knows
+            # the address cannot invalidate someone else's registration.
+            generation = user.attributes["crystal_reservation"]
+            address = user.email
     else:
         user = User(
             username=name,
