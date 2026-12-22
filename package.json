@@ -125,6 +125,7 @@
     "electron:format": "npm --workspace @crystal-lattice/crystal-lattice-desktop-electron run format",
     "vscode:build": "npm --workspace crystal-lattice run build",
     "vscode:package": "npm --workspace crystal-lattice run package",
+    "vscode:install": "npm --workspace crystal-lattice run install:extension",
     "vscode:tsc": "npm --workspace crystal-lattice run tsc",
     "vscode:lint": "npm --workspace crystal-lattice run lint",
     "vscode:format": "npm --workspace crystal-lattice run format",

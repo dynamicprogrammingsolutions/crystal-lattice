@@ -176,3 +176,16 @@ VS Code 1.151.0 with a throwaway profile.
 **Still open:** a commit when the user asks. One timing hiccup seen once in
 the third end-to-end test (the title-bar button not there yet at 3.6
 seconds); it passed in every other run of the day.
+
+## Post-completion follow-up
+
+**2026-12-21, at the user's request: an install step.** The package script
+`install:extension` packages the extension and installs the VSIX into VS
+Code through its command line; the root script is `vscode:install`, and the
+task `VS Code: Install the extension` runs it. The VS Code to install into
+is `VSCODE_EXECUTABLE`, else the application at its usual place on macOS,
+else `code` on the `PATH`; the build under `.vscode-test` is never used.
+Verified: the message without a VSIX; the packaging (a VSIX of 1,128,277
+bytes); the arguments and the final message against a stand-in for the
+command line. Not run against the user's VS Code, by choice: that installs
+a development build into their editor.

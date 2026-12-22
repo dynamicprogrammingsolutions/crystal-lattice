@@ -58,6 +58,7 @@
     "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --sourcemap --outfile=dist/extension.js --log-level=warning",
     "build:webview": "vite build --config vite.webview.config.mts",
     "package": "npm run build && mkdir -p release && vsce package --allow-missing-repository --no-dependencies --out release/crystal-lattice-0.0.0.vsix",
+    "install:extension": "npm run package && node scripts/install-extension.mjs",
     "tsc": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --check .",
