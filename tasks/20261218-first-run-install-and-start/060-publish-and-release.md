@@ -150,6 +150,26 @@ GitHub Release is prepared as well.
   `test_logging_outputs` failure of this machine only); application 1004
   passed, 2 skipped. The tag was moved to the corrected merge
   (`b503481d2`) at 17:15 UTC; nothing had been published under it.
+- **2026-12-23, the third tag (17:23 UTC).** The second run had failed at
+  once in the test job: structlog 26.1.0 (the runner installs the current
+  packages; this machine had 25.5.0) keeps one write lock per file in a
+  weak-keyed dictionary, and the console object was not weakly
+  referenceable. Fixed ("Make the console object weakly referenceable").
+  A throwaway environment with the workflow's exact install
+  (`tmp/venv-ci`, `tmp/ci-like.sh`) then ran the test job's three commands
+  on a clean environment: core 728 passed, application 1005 passed, 1
+  skipped, the three local login tests passed. With that the run's test job
+  passed. **The Linux builds failed after that, for two reasons.**
+  (1) "Smoke-test real agent CLI and SDK access": OpenRouter answered `402
+  Payment Required`, "You requested up to 64000 tokens, but can only afford
+  52067": the account's credits no longer cover what the release's hosted
+  smoke test asks. That is the user's account: the release cannot be built
+  by the workflow until it has credits (or the user decides otherwise about
+  that smoke test). (2) "Smoke-test default installer": the two installer
+  smokes planted their stale directories under the archive's long name; they
+  now use `installed_bundle_folder()` ("Name the installed folder in the
+  installer smokes"). The other builds' results were not read before the
+  run ended in failure. The tag was not moved again after that fix.
 - **Rule for every test run from now on:** `unset LOG_LEVEL LOG_FILE_LEVEL`
   (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
   does.
