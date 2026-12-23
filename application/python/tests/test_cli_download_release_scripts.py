@@ -560,8 +560,14 @@ def test_release_workflow_runs_distribution_smokes_through_npm() -> None:
     assert "matrix.platform == 'windows'" in workflow
     assert "matrix.bash-installer" in workflow
     assert "RUN_CRYSTAL_LATTICE_OPENROUTER_ACCESS_E2E" in workflow
-    assert "inputs.run_agent_access == true" in workflow
+    assert "if: ${{ inputs.run_agent_access == true }}" in workflow
     assert "OPENROUTER_API_KEY is required for real agent access" in workflow
+    # No release run makes a real model call: the scenario is the manual
+    # run's alone (decided 2026-12-23).
+    assert (
+        "startsWith(github.ref, 'refs/tags/crystal-lattice-cli-v') || inputs.run_agent_access"
+        not in workflow
+    )
 
 
 def test_release_workflow_builds_all_native_targets() -> None:

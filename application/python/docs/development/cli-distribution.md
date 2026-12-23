@@ -213,8 +213,10 @@ and PowerShell; Windows ARM64 runs PowerShell. Applicable installer steps are
 still attempted after an archive-smoke failure when archive location
 succeeded.
 
-Release tags additionally require the real agent-access scenario on every
-target. Workflow dispatch runs it only when `run_agent_access` is selected.
+No release run makes a real model call: the gate depends on nothing outside
+GitHub and AWS (decided 2026-12-23). The real agent-access scenario runs only
+when a workflow dispatch selects `run_agent_access`, for example on the tag
+right after a release.
 Public pull-request jobs do not receive or run the provider credential.
 
 Existing deeper optimized-bundle tests target the separate PyInstaller layout
