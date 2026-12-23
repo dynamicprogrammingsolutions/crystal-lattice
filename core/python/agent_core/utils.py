@@ -276,6 +276,8 @@ DEFAULT_FILE_LOG_LEVEL = "INFO"
 # The structlog chain that writes the application log and the handler it
 # writes through, or None when no log file is configured.
 _file_logging: Optional[Dict[str, Any]] = None
+# The console's level, for the events that are meant for the log only.
+_console_level: int = logging.INFO
 
 
 class _RotatingLogWriter:
@@ -344,6 +346,30 @@ class _DualLogger:
 
         call.__name__ = name
         return call
+
+
+def _hide_log_only_events_on_the_console(
+    logger: Any, method_name: str, event_dict: Dict[str, Any]
+) -> Dict[str, Any]:
+    """The console keeps an event marked ``log_only`` for debug level.
+
+    The core's own console is INFO on standard output, and a program that
+    prints machine-readable output there, such as a script that resolves
+    plugins, must not find progress events in it. The event still reaches
+    the application log, which is what it is for; an application whose
+    console is quieter sees no difference.
+    """
+    if event_dict.pop("log_only", False) and _console_level > logging.DEBUG:
+        raise structlog.DropEvent
+    return event_dict
+
+
+def _unmark_log_only_events(
+    logger: Any, method_name: str, event_dict: Dict[str, Any]
+) -> Dict[str, Any]:
+    """The application log keeps the event; the mark is not a field of it."""
+    event_dict.pop("log_only", None)
+    return event_dict
 
 
 def _level_from_name(name: str, default: int) -> int:
@@ -485,6 +511,7 @@ def configure_logging(
     structlog.configure(
         processors=[
             *shared,
+            _hide_log_only_events_on_the_console,
             structlog.dev.ConsoleRenderer(colors=use_colors, pad_event_to=30),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(console_level),
@@ -517,6 +544,7 @@ def configure_logging(
                     structlog.PrintLogger(file=writer),
                     processors=[
                         *shared,
+                        _unmark_log_only_events,
                         structlog.dev.ConsoleRenderer(colors=False, pad_event_to=30),
                     ],
                     wrapper_class=structlog.make_filtering_bound_logger(file_level),
@@ -525,6 +553,8 @@ def configure_logging(
                 ),
             }
 
+    global _console_level
+    _console_level = console_level
     # Mark logging as configured so get_logger() does not reconfigure.
     global _logging_configured
     _logging_configured = True
@@ -556,6 +586,9 @@ def get_logger(name: str):
     Returns:
         Logger instance bound with the specified name. When an application
         log is configured, it writes to the console and to that log.
+
+    A log call may pass ``log_only=True``: the event goes to the application
+    log and comes to the console only at debug level.
     """
     global _logging_configured
     if not _logging_configured:

@@ -9,7 +9,7 @@ from __future__ import annotations
 import dataclasses
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List
 
 import pytest
 
@@ -155,6 +155,18 @@ def test_events_are_logged_when_no_one_listens(
     # The default console level of the application hides these; the log has them.
     assert "plugin_resolve_started" not in console.out
     assert "plugin_resolve_started" in text and "plugin_resolve_finished" in text
+
+
+@pytest.fixture(autouse=True)
+def _leave_logging_for_the_next_test() -> Iterator[None]:
+    """Every test leaves logging unconfigured.
+
+    A test that lets logging configure itself under pytest's capture leaves
+    the console bound to a capture object that is closed when the test ends;
+    without this, the next test that logs would print into it.
+    """
+    yield
+    structlog_reset()
 
 
 def structlog_reset() -> None:
