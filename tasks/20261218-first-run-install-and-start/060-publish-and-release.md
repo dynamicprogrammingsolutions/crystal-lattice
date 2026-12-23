@@ -225,6 +225,19 @@ GitHub Release is prepared as well.
   this morning; a `tar.exe` found in PATH would be Git's GNU tar, which
   reads no zip. With a test that drives it through a made-up `System32`
   ("Unpack with Windows' tar in the Bash installer").
+- **2026-12-23, the fifth tag (21:03 UTC, `b289b181d`, run 51437551585).**
+  With D-60-6 and the Bash installer's unpack: the test job and every build
+  that got a runner passed completely (linux-arm64, linux-amd64,
+  windows-arm64, windows-amd64, darwin-amd64): archives built, the
+  extracted-archive smoke and both installer smokes green. `darwin-arm64`
+  was dropped by GitHub three times after about fifteen minutes in the
+  queue ("The job was not acquired by Runner of type hosted even after
+  multiple attempts … capacity constraints", `macos-15`). Nothing was
+  released or published. **Next:** when GitHub has a macOS ARM64 runner,
+  `gh run rerun 51437551585 --failed` reruns that one job and then the
+  publication, with the five builds kept (the run's artifacts last 90
+  days). A different runner label for the target would be a change of the
+  workflow and of its test (`macos-15` is pinned there): the user's call.
 - **Rule for every test run from now on:** `unset LOG_LEVEL LOG_FILE_LEVEL`
   (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
   does.
@@ -389,8 +402,8 @@ checks; publish.
       installation under the 16-character account name reaches every file
       (the deepest opened through the tool's own Python).
 - [~] N. The tool's release: version 0.2.5; merged, pushed, tagged
-      (2026-12-23, 17:15 UTC, the second time; the first run failed in its
-      test job, see the notes). The workflow's result is pending. The user merges, pushes, and
+      (the fifth time at 21:03 UTC on `b289b181d`: every job that ran
+      passed; `darwin-arm64` waits for a GitHub runner, see the notes). The user merges, pushes, and
       tags; the workflow publishes; the public install scripts replaced;
       the tool's Windows installers built here and published; the public
       one-line installers verified on the three systems.
