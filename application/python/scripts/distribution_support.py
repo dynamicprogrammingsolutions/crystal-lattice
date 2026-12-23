@@ -80,6 +80,18 @@ def archive_package_stem(archive: Path) -> str:
     raise RuntimeError(f"Unsupported archive format: {archive}")
 
 
+def installed_bundle_folder(archive_stem: str) -> str:
+    """The directory the installers give a version.
+
+    The archive's own name without the package's prefix
+    (``crystal-lattice-python-runtime-v0.2.5-linux-amd64`` gives
+    ``v0.2.5-linux-amd64``): short, because Windows limits a path to 260
+    characters unless long paths are switched on for the machine.
+    """
+    prefix = "crystal-lattice-python-runtime-"
+    return archive_stem[len(prefix) :] if archive_stem.startswith(prefix) else archive_stem
+
+
 def resolve_configured_archive() -> Path | None:
     configured = os.environ.get(ARCHIVE_ENV)
     if not configured:
