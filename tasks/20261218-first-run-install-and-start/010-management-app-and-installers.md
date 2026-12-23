@@ -412,6 +412,67 @@ For acceptance, see F-13 of the parent task. The Windows VM was stopped on
   installer folders carry no `v` and its installers are `amd64`; a regular
   account cannot enable lingering from an SSH session on a real machine
   (polkit), so the Linux service tests run there as root.
+- **F-32 — Two reports from the user's Windows machine, 2026-12-22.**
+  (a) "The file size exceeds the limit allowed and cannot be saved" when
+  copying the packages into the machine: the `Z:` drive is UTM's shared
+  folder over WebDAV (`\\localhost@9843\DavWWWRoot`), and Windows' WebDAV
+  client refuses files above `FileSizeLimitInBytes`, 50,000,000 bytes by
+  default (47.7 MB). The tool's installer is 93.9 MB and the application
+  with the tool 95.9 MB; the application alone (2.2 MB) went through. Not a
+  defect of the packages. (b) The installer on the download domain (the
+  October version) unpacks with .NET and fails on the machine after the
+  download with `PathTooLongException` under the real temp folder (16 s);
+  the branch's installer installs the same archive in 88 s. The fix is in
+  the branch and has to be published with the next CLI release.
+- **F-33 — The application's first run on Windows (2026-12-22, measured).**
+  Never run on Windows before (its tests with a real archive are skipped by
+  default). On the ARM64 machine, `tar.exe` unpacks the tool's archive in
+  33 s; the application's own extraction (the zip library) took about 150 s
+  on the x64 machine. The embedded tool's first start on a cold machine is
+  slow while the antivirus reads the fresh files: 84 s on the ARM64 machine,
+  then 8 to 12 s; the application allows 20 s (`READ_TIMEOUT`). The released
+  0.2.4 answers `version --json` with a usage error (exit 2): it has no
+  `version` and no `service` command, so the application cannot use it, by
+  design, but it reaches that verdict only after the slow unpack and the
+  cold start, which looks like a hang. On the x64 machine the check ended
+  with exit status -1073741562 (`0xC000013A`), not explained yet. A fourth
+  defect is in the code: for a batch launcher `Cli::command` returns before
+  it applies the caller's environment, so on Windows every call of the
+  application drops it.
+- **F-34 — On a default Windows machine the tool reaches only the files
+  whose path fits in 260 characters (2026-12-22/23, measured; a release
+  blocker, and true of the released 0.2.4).** Long paths are switched off
+  on Windows by default (`LongPathsEnabled` 0; the UTM machine too). The
+  tool's bundle holds 28,583 files whose paths lie up to 184 characters
+  deep (ours: the default system instructions, in three copies; the
+  Anthropic SDK's resources reach 158), and it is installed at
+  `C:\Users\<name>\.local\opt\crystal-lattice-cli\<bundle>\`, 55
+  characters plus the account's name before the bundle's folder of 52.
+  Measured with the embedded Python at a depth where a module's path is
+  263 characters: `os.stat` and `open` fail (`WinError 3`), the import
+  fails, and the same calls work with the long-path prefix added by hand.
+  So parts of the tool are unreachable: 149 files for `alice`, 196 for
+  `Administrator`, 221 for a 16-character name, 294 for one of 20, with
+  today's folder name. Two corrections of earlier notes: `tar.exe` writes
+  every file even at that depth (the 9,385 of 2026-12-22 was counted
+  without the long-path prefix, which the counting itself needs); and
+  .NET's one-call extraction fails with `PathTooLong` while entry by entry,
+  with the prefix, it writes all of them (110 s on the ARM64 machine).
+  What follows: (a) the application unpacks with tar where that wrote every
+  file and with the zip library otherwise, counting on both sides
+  (2026-12-23); (b) `install.ps1` extracts entry by entry with the prefix
+  and counts (2026-12-23: 28,592 files written in a profile whose paths
+  reach 341 characters, its check of the command passed, 149 s); (c) what
+  would make the tool complete on a default Windows: a shorter name for
+  the installed folder (52 to about 21 characters: 0 files out of reach
+  for `alice` and `Administrator`, 8 for a 16-character name) and shorter
+  names for our deepest paths (184 to under 175: 0 for names up to 20
+  characters): a change of the documented stable location (D-3, D-17), for
+  the user to decide; (d) for longer account names, long paths switched on
+  for the machine is the remedy, and the installer should say so when it
+  applies; (e) the application's real test names its temporary folder so
+  long that, under a long account name, the launcher itself passes 260
+  characters: the test's doing, to shorten.
 - **F-29 — The session-manager plugin (2026-12-22).** SSM port forwarding
   needs it on the Mac; its Homebrew cask wants an administrator password. The
   package was downloaded, checked against the cask's checksum, expanded with
@@ -780,6 +841,51 @@ exists.
   <plugin> (n of m)", then "Starting…"). Step 4, "How to connect", is the
   **Connect…** panel since 027. **Finish**. The public command on the machine
   is the one recorded in 027 under Checkpoint 4 (the phone).
+
+#### Open fixes of the first run on Windows (found 2026-12-22, F-33)
+
+- [x] Extract on Windows completely (2026-12-23): `tar.exe` only where it
+      wrote every file, otherwise the zip library; both counted against the
+      archive, with a message that names the cause when files are missing
+      (F-34). The library's way is slow: see F-34 for the decision that
+      would make the fast way complete.
+- [x] Give the tool time to answer on its first start after an installation
+      (`FIRST_START_TIMEOUT`, ten minutes; the window says the first start
+      can take a minute or two).
+- [x] Apply the caller's environment to a batch launcher too (with a test).
+- [ ] `a_released_archive_is_installed_behind_the_current_link` passes on
+      the Windows ARM64 machine and on the x64 cloud machine with the new
+      tool (0.2.5, once released); with the released 0.2.4 it rejects the
+      tool and says why: on the ARM64 machine 2026-12-23, "__main__.py:
+      error: unknown command: version. Nothing installed before was
+      changed", in 52 s. The exit status `0xC000013A` of the x64 machine is
+      understood or gone (the x64 machine has not run the fixed application
+      yet).
+- [ ] The installer script of the tool (`install.ps1`) unpacks completely
+      on a default Windows machine again and counts its files (F-34).
+- [x] Decide and shorten the installed folder's name and the deepest paths
+      of the archive (F-34 c; agreed 2026-12-23, 060 Q-60-5): the folder is
+      `v<version>-<target>`, the archive's name without the product's
+      prefix, on every system (application `setup::folder_of`, both script
+      installers, the tool's Windows installer and its uninstaller);
+      `default_config/system_messages/reference/default-system-instructions`
+      is `…/instructions` (184 to 169 characters at most). With the folder
+      of 23 characters no file is out of reach for account names up to
+      about 24.
+- [x] The installer says when files would be out of reach (F-34 d): on
+      2026-12-23 in a deep profile it wrote all 28,593 files, installed
+      into `v0.2.4-windows-arm64`, and printed "NOTE: 404 of the tool's
+      files lie beyond Windows' limit of 260 characters…" (133 for 0.2.4
+      under a real profile of 16 characters; 0 for 0.2.5 there).
+- [x] The application checks the tool under the short name, from a staging
+      folder that is 52 characters shallower (2026-12-23): checked under
+      the archive's long name at 199 characters, 0.2.4 crashed on start
+      where the installed place would have let it run. A tool that fails
+      is reported with its own error output, not with its first log line
+      (`json()`; with a test). The application's real test under the real
+      temporary folder of a 16-character account name cannot pass by
+      construction: its own folder names add 81 characters; it runs with
+      `TEMP` on a short path, and names its folders shortly (`clm-…`).
 
 #### Stage D: installers and release build
 

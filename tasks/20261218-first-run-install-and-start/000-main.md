@@ -189,6 +189,7 @@ Approved by the user on 2026-12-21:
 - [ ] `tasks/20261218-first-run-install-and-start/027-connecting-from-other-devices.md`
 - [ ] `tasks/20261218-first-run-install-and-start/028-mobile-connection-docs.md`
 - [ ] `tasks/20261218-first-run-install-and-start/029-connect-follow-ups.md` (deferred until the web application and the new desktop installer exist)
+- [ ] `tasks/20261218-first-run-install-and-start/060-publish-and-release.md` (Draft: the tool's next release, then the application's first, on the download domain; proposed 2026-12-22)
 
 | Requirement | Owning subtask |
 |---|---|
@@ -237,7 +238,9 @@ none.
   `~/.local/opt/crystal-lattice-cli/<archive-stem>` on macOS and Linux and to
   `%USERPROFILE%\.local\opt\crystal-lattice-cli\<archive-stem>` on Windows.
   The directory is versioned, and an installer never removes a previous
-  version.
+  version. *(Changed 2026-12-23: the directory is named `v<version>-<target>`
+  from the tool's 0.2.5 on, on every system, because of Windows' limit of
+  260 characters; 010 F-34, 060 Q-60-5.)*
 - **F-4 — Why C-2 is a constraint.** A service definition records the
   absolute path of the interpreter that ran `install`
   (`application/python/agent_terminal_app/service/cli.py:365-369`). With
