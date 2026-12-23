@@ -216,8 +216,12 @@ jobs:
           CRYSTAL_LATTICE_PYTHON_RUNTIME_ARCHIVE: ${{ env.CRYSTAL_RELEASE_ARCHIVE }}
         run: npm run test:cli:archive
 
+      # A release makes no real model call: its gate depends on nothing
+      # outside GitHub and AWS (decided 2026-12-23). The scenario runs when a
+      # manual run selects `run_agent_access`, for example on the tag right
+      # after a release.
       - name: Smoke-test real agent CLI and SDK access
-        if: ${{ startsWith(github.ref, 'refs/tags/crystal-lattice-cli-v') || inputs.run_agent_access == true }}
+        if: ${{ inputs.run_agent_access == true }}
         env:
           CRYSTAL_LATTICE_PYTHON_RUNTIME_ARCHIVE: ${{ env.CRYSTAL_RELEASE_ARCHIVE }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

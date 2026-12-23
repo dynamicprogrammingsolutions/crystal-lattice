@@ -271,8 +271,10 @@ semantics remain owned by the query specification; distribution tests prove
 packaging, platform quoting, and installed-command availability.
 
 The real provider scenario runs once per native target against the extracted
-archive rather than once per installer transformation. Release tags require
-the scenario; workflow dispatch may opt in. See the
+archive rather than once per installer transformation. No release run
+requires it (decided 2026-12-23: a release's gate depends on nothing outside
+GitHub and AWS); a workflow dispatch may opt in with `run_agent_access`, for
+example on the tag right after a release. See the
 [headless-run technical specification](../headless-agent-runs/technical-spec.md#native-installation-and-model-mediated-acceptance)
 for model, credential-isolation, tool, and child-session requirements.
 

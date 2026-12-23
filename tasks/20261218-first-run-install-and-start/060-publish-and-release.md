@@ -229,6 +229,14 @@ GitHub Release is prepared as well.
   in "Decisions and open questions".
 - **D-60-4 (2026-12-22, the user)** The website gets its links from
   whichever index is simpler: `latest.json`.
+- **D-60-6 (2026-12-23, the user)** No check of a release makes a real
+  model call. The one that did ("Smoke-test real agent CLI and SDK access",
+  12 model-mediated runs per release through OpenRouter, a required step
+  since 2026-09-15) runs only when a workflow dispatch selects
+  `run_agent_access`, for example on the tag right after a release. The
+  repository's own rule said so already: the default run is offline and free
+  of credentials. Changed with it: the workflow, its test, the CLI
+  distribution developer page, and the two specifications (CLIDIST-118).
 - **D-60-5 (2026-12-22, the user)** The application's version follows the
   tool's: 0.2.5 for both.
 
