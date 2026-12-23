@@ -443,8 +443,11 @@ version completes the core loop: connect to a server by address, list
 sessions, read a transcript with streamed replies, set the loaded message
 range, and send messages. The desktop application is built as an unsigned
 macOS build. `vscode/crystal-lattice-vscode` is its VS Code shell, an
-extension that shows the same UI in a view of the side bar, packaged as an
-unsigned VSIX. See
+extension that shows the same UI in a view of the side bar or in an editor
+tab, and connects by itself to a server that runs for the workspace; it is
+packaged as an unsigned VSIX. User and assistant content is Markdown,
+rendered by the shared UI, and in VS Code a file reference in a message opens
+the file in the editor. See
 `packages/frontend-web-ui/README.md`,
 `desktop/crystal-lattice-desktop-electron/README.md`, and
 `vscode/crystal-lattice-vscode/README.md`.

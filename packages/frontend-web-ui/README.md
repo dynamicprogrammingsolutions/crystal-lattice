@@ -13,8 +13,9 @@ Status: first version. It completes the core loop in a browser:
 - set the loaded message range;
 - compose, send, append, resend, and cancel.
 
-Content is plain text. Markdown, the narrow layout, and the Electron and VS
-Code shells are not implemented.
+User and assistant content is Markdown, rendered by the parts described under
+[Markdown and links](#markdown-and-links). The wide layout and the narrow one
+are both in this package; a shell selects one.
 
 ## Use it
 

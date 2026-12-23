@@ -70,10 +70,10 @@ See `mobile/crystal-lattice-control-rn/AGENTS.md` for React Native–specific gu
 - See `desktop/crystal-lattice-control-desktop-rn/README.md` for setup and workflow details.
 
 **Web-based UI (`packages/frontend-web-ui`, `web/crystal-lattice-web`, `desktop/crystal-lattice-desktop-electron`, `vscode/crystal-lattice-vscode`)**
-- `packages/frontend-web-ui`: the shared web-based UI. It holds the views (connection, sessions, conversation), the layouts a host selects, theme tokens that mirror the React Native `Theme` roles, and a platform adapter boundary. It is built on the shared frontend SDK and its React bindings.
+- `packages/frontend-web-ui`: the shared web-based UI. It holds the views (connection, sessions, conversation), the layouts a host selects, Markdown rendering with its default renderer, theme tokens that mirror the React Native `Theme` roles, and a platform adapter boundary. It is built on the shared frontend SDK and its React bindings.
 - `web/crystal-lattice-web`: the Web shell, a Vite application that mounts the shared UI unchanged.
 - `desktop/crystal-lattice-desktop-electron`: the Electron shell, the Crystal Lattice desktop application for macOS. Its renderer makes no request of its own; the application process performs them.
-- `vscode/crystal-lattice-vscode`: the VS Code shell, the Crystal Lattice extension. A webview holds the shared UI with the narrow layout. The page makes no request of its own; the extension host performs them.
+- `vscode/crystal-lattice-vscode`: the VS Code shell, the Crystal Lattice extension. A webview holds the shared UI with the narrow layout, in a view of the side bar or in an editor tab. It connects by itself to a server that runs for the workspace. The page makes no request of its own; the extension host performs them.
 - See `packages/frontend-web-ui/AGENTS.md`, `web/crystal-lattice-web/AGENTS.md`, `desktop/crystal-lattice-desktop-electron/AGENTS.md`, and `vscode/crystal-lattice-vscode/AGENTS.md` for package guidelines, and `packages/frontend-web-ui/README.md` for setup.
 
 **Shared packages – `packages/`**

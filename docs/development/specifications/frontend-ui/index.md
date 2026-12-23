@@ -107,16 +107,18 @@ control.
 ### Connection
 
 A UI lists saved connections, lets the user enter a server address, and
-validates a new connection before it replaces the current one. Everything
-else about connections is specified by the frontend connection lifecycle
-specification.
+validates a new connection before it replaces the current one. An attempt
+that gets no answer ends within a limit, with a reason, and an attempt in
+progress can be stopped (`FUI-045`). Everything else about connections is
+specified by the frontend connection lifecycle specification.
 
 ### Message rendering
 
 Each message is rendered for its role, and its content is always shown. User
-and assistant content is Markdown, rendered as it arrives. Nothing in a
-message is executed, and where the host has an editor, a file reference in a
-message opens the file. Tool output and reasoning are blocks that are
+and assistant content is Markdown, rendered as it arrives. A link can be
+shown, copied, and opened the way the platform offers (`FUI-044`). Nothing in
+a message is executed, and where the host has an editor, a file reference in
+a message opens the file. Tool output and reasoning are blocks that are
 collapsed by default and keep their place in the transcript when opened.
 
 ### Transcript

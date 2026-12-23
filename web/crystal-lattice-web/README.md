@@ -7,6 +7,10 @@ Vite application that mounts the shared web-based UI,
 The build is a static bundle with a relative base, so it can be served from
 any origin or path.
 
+Messages are Markdown, rendered by the shared UI's default renderer with the
+same parts as in the other shells. A web link opens in a new tab; this shell
+has no editor, so a file reference in a message is plain text.
+
 ## Run it against a server
 
 Start the server, for example on port 8080, then:

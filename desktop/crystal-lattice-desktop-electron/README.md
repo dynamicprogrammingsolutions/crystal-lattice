@@ -93,7 +93,13 @@ is its other side, also in the shared SDK; the VS Code shell uses the same two.
 
 ## What is not in this version
 
-Secondary windows, automatic updates, tray integration, Markdown, and the
-provider browser-login callback receiver. See the web UI specification for
+Secondary windows, automatic updates, tray integration, and the provider
+browser-login callback receiver.
+
+Markdown comes from the shared UI's default renderer, with the same parts as in
+the other shells. A web link opens in the system browser; this shell has no
+editor, so a file reference in a message is plain text.
+
+See the web UI specification for
 the platform's requirements and their state:
 `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`.
