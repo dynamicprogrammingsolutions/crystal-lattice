@@ -261,6 +261,35 @@ server:
 crystal-lattice --host 0.0.0.0 --port 9000
 ```
 
+### Serve the Web app
+
+`--web` makes the server serve the Web application from its own origin and
+opens it in the browser:
+
+```bash
+crystal-lattice --web
+```
+
+The page is served from `/` beside the API, so it is on the same origin as its
+server: it connects to that server by itself, and no cross-origin setting is
+needed. The server is plain HTTP on a local address, so the page can also
+reach servers on the local network.
+
+- `--web` implies the server; with `--console`, the terminal runs as well.
+- `--no-open` skips opening the browser.
+- The address is printed either way, for example:
+
+  ```text
+  [crystal-lattice] Web app: http://127.0.0.1:8080/
+  ```
+
+The built Web app ships inside the package, under
+`agent_terminal_app/web/`, so an installed tool serves it without Node. It is
+a build output of `web/crystal-lattice-web`: after a change to that shell,
+run `npm run web:bundle` at the repository root and commit what it changes.
+`npm run web:bundle:check` builds the Web app and fails when the shipped copy
+is not what the build produces.
+
 ### Cross-origin access
 
 A browser page may call the API server only from the origins the server is

@@ -46,6 +46,20 @@ npm run web:build
 npm run web:preview
 ```
 
+## Served by the server
+
+`crystal-lattice --web` serves the built bundle from the server's own origin
+and opens it. The server marks the start page
+(`window.__CRYSTAL_LATTICE_SERVED_BY_SERVER__ = true`); the entry reads the
+mark in `src/selfConnection.ts` and connects to the server that serves the
+page. A bundle served from anywhere else carries no mark and asks for an
+address as before.
+
+The bundle the server ships is a copy of the build, kept in
+`application/python/agent_terminal_app/web/`. After a change to this shell,
+run `npm run web:bundle` at the repository root and commit what it changes;
+`npm run web:bundle:check` builds the Web app and fails when the copy is stale.
+
 ## Checks
 
 From the repository root:
@@ -55,6 +69,8 @@ From the repository root:
 | `npm run web:tsc` | Type-check |
 | `npm run web:lint` | ESLint; warnings fail |
 | `npm run web:format` | Prettier check; run `format:write` in the package to fix |
+| `npm run web:test` | This shell's own unit tests |
+| `npm run web:bundle:check` | The bundle the server ships matches the build |
 
 The UI's own tests are the shared package's: `npm run ui:test` and `npm run
 ui:test:integration`.

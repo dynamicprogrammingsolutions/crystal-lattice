@@ -587,6 +587,13 @@ def verify_package_tree(package_dir: Path) -> None:
         / "agent_terminal_app"
         / "runtime_layout.json",
         package_dir / "application" / "python" / "docs" / "headless-agent-runs.md",
+        # The Web app that the `--web` flag serves ships with the tool.
+        package_dir
+        / "application"
+        / "python"
+        / "agent_terminal_app"
+        / "web"
+        / "index.html",
         package_dir / "core" / "python" / "agent_app",
         package_dir / "core" / "python" / "agent_core",
         package_dir / "plugins" / "message-export-actions" / "agent_plugin.json",

@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI  # type: ignore[reportMissingImports]
-from fastapi.middleware.cors import CORSMiddleware  # type: ignore[reportMissingImports]
+if TYPE_CHECKING:
+    # Loaded when it is used: the command line loads this module at its
+    # start, before the server and its dependencies are needed.
+    from fastapi import FastAPI  # type: ignore[reportMissingImports]
 
 #: The environment variable that carries the setting to the application.
 CORS_ORIGINS_ENV = "CRYSTAL_LATTICE_CORS_ORIGINS"
@@ -77,8 +80,9 @@ def cors_origins_from_environment(
 def trusted_origins(configured: Iterable[str], own: Iterable[str] = ()) -> list[str]:
     """The origins the server trusts: those configured, then the server's own.
 
-    The flag that serves the Web app from the server's own origin gives that
-    origin as ``own``.
+    For a page that is served from the server's own origin and calls it under
+    another address; the ``--web`` page calls it under its own, which a browser
+    does not treat as cross-origin, so the flag needs no origin added.
     """
     origins = list(configured)
     for origin in own:
@@ -98,6 +102,10 @@ def apply_cors(app: FastAPI, origins: Sequence[str]) -> None:
     if getattr(app.state, "cors_origins", None) == list(origins):
         return
     app.state.cors_origins = list(origins)
+    from fastapi.middleware.cors import (  # type: ignore[reportMissingImports]
+        CORSMiddleware,
+    )
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(origins),

@@ -27,6 +27,7 @@ from .cors import (
     cors_origins_from_environment,
     describe_cors_origins,
 )
+from . import webapp
 from .runtime_environment import (
     collect_additional_dotenv_values as _collect_additional_dotenv_values,
 )
@@ -2092,6 +2093,33 @@ def _resolve_project_profile(
         raise SystemExit(2) from exc
 
 
+def _start_web_app(
+    args: argparse.Namespace,
+    parser: argparse.ArgumentParser,
+    host: str,
+    port: int,
+) -> None:
+    """Serve the Web app when ``--web`` is given, and open it unless told not to."""
+    launch = webapp.plan_launch(args.web, args.no_open, host, port)
+    if launch is None:
+        return
+    import agent_terminal_app.server as server_mod  # type: ignore[import-not-found]
+
+    try:
+        server_mod.enable_web()
+    except webapp.WebBundleError as exc:
+        parser.error(str(exc))
+    if launch.open_browser:
+        print(
+            f"[crystal-lattice] Web app: {launch.url} "
+            "(opening in the browser; --no-open skips this)",
+            flush=True,
+        )
+        webapp.open_when_ready(launch.url)
+    else:
+        print(f"[crystal-lattice] Web app: {launch.url}", flush=True)
+
+
 def main() -> None:  # pragma: no cover - manual execution only
     parser = argparse.ArgumentParser(
         description="Agent Terminal App: FastAPI API + prompt_toolkit console",
@@ -2134,6 +2162,20 @@ def main() -> None:  # pragma: no cover - manual execution only
             "for any origin; also read from the environment variable "
             f"{CORS_ORIGINS_ENV} when the flag is not given (default: none)"
         ),
+    )
+    parser.add_argument(
+        "--web",
+        action="store_true",
+        help=(
+            "serve the Web app from the server's own origin and open it in the "
+            "browser; the page connects to this server by itself "
+            "(implies the server)"
+        ),
+    )
+    parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="do not open the Web app in the browser when --web is given",
     )
     parser.add_argument(
         "--log-file",
@@ -2292,6 +2334,9 @@ def main() -> None:  # pragma: no cover - manual execution only
 
     run_server = args.server or not args.console
     run_console = args.console
+    if args.web:
+        # The Web app is served by the server; with --console both run.
+        run_server = True
 
     # --- Resolve project profile (port, name, bridge-server-id, bridge-url) ---
     profile = _resolve_project_profile(args, Path.cwd())
@@ -2569,6 +2614,7 @@ def main() -> None:  # pragma: no cover - manual execution only
         from uvicorn.config import LOGGING_CONFIG  # type: ignore[import-not-found]
 
         server_mod.enable_cors(_publish_cors_origins(args))
+        _start_web_app(args, parser, effective_host, effective_port)
         config = uvicorn.Config(
             "agent_terminal_app.server:app",
             host=effective_host,
@@ -2627,6 +2673,7 @@ def main() -> None:  # pragma: no cover - manual execution only
         _start_supervisor_watchdog()
         try:
             _publish_cors_origins(args)
+            _start_web_app(args, parser, effective_host, effective_port)
             run_api(
                 host=effective_host,
                 port=effective_port,

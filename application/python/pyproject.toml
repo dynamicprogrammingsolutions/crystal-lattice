@@ -44,6 +44,7 @@ include = ["agent_terminal_app*"]
 [tool.setuptools.package-data]
 agent_terminal_app = [
     "*.json",
+    "web/**/*",
     "runtime_layout.json",
     "default_config/**/*.json",
     "default_config/*.md",

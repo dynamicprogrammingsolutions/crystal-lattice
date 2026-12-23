@@ -37,6 +37,10 @@ crystal-lattice --config-local --host 127.0.0.1 --port 9000
 The command creates `.crystal/config.json` when it is missing and listens on
 `http://127.0.0.1:9000`.
 
+To use the server from a browser on this machine, add `--web`: the server then
+also serves the Web application from its own origin and opens it, and the page
+connects to this server by itself.
+
 ## Verify the result
 
 From another terminal:
@@ -71,3 +75,5 @@ Stop the server with `Ctrl-C`.
 
 - For phone connectivity, continue with the
   [mobile connectivity guide](../README.md#mobile-connectivity).
+- To serve the Web application from the server and open it, see
+  [Serve the Web app](../README.md#serve-the-web-app).

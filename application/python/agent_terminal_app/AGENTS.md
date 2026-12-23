@@ -77,6 +77,17 @@ to the core engine, not changing core algorithms.
     reasoning/tool traces, etc.).
   - Any changes should preserve readability in a plain terminal.
 
+- `webapp.py` and `web/`
+  - The Web application that the `--web` flag serves from the server's own
+    origin: the built bundle under `web/`, marked on its start page, served by
+    a route that comes after the API's and answers only what the API does not.
+  - `web/` is a build output of `web/crystal-lattice-web`. Never edit it. After
+    a change to that shell, run `npm run web:bundle` at the repository root and
+    commit what it changes; `npm run web:bundle:check` fails when it is stale.
+  - `cors.py` and `webapp.py` are loaded by the command line at its start, and
+    load FastAPI only when they are used: a packaged tool answers
+    `--runtime-layout-json` before the server's dependencies are installed.
+
 - Session files use the active session root. The default is
   `./.crystal/sessions`; `--sessions-dir` may override it. Tests may create
   temporary session files; do not commit them unless a test explicitly needs
@@ -94,6 +105,11 @@ to the core engine, not changing core algorithms.
   cd application/python
   python -m agent_terminal_app --host 0.0.0.0 --port 9000
   ```
+
+- With `--web`, the server also serves the Web application from `/` and opens
+  it in the browser; `--no-open` skips opening. The page is same-origin with
+  the API and connects to this server by itself. See "Serve the Web app" in
+  the package README.
 
 - The React Native demo app talks to this server via:
   - Direct IP/port: `http://<host>:<port>/api/data` and `/sessions` endpoints.

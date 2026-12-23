@@ -447,7 +447,8 @@ extension that shows the same UI in a view of the side bar or in an editor
 tab, and connects by itself to a server that runs for the workspace; it is
 packaged as an unsigned VSIX. User and assistant content is Markdown,
 rendered by the shared UI, and in VS Code a file reference in a message opens
-the file in the editor. See
+the file in the editor. `crystal-lattice --web` serves the Web shell from the
+server's own origin and opens it. See
 `packages/frontend-web-ui/README.md`,
 `desktop/crystal-lattice-desktop-electron/README.md`, and
 `vscode/crystal-lattice-vscode/README.md`.

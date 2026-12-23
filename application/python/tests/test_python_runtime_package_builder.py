@@ -67,6 +67,11 @@ def test_python_runtime_package_stages_launcher_layout_and_bundle_script(
     assert (
         package_dir / "application" / "python" / "docs" / "headless-agent-runs.md"
     ).is_file()
+    # The Web app that the `--web` flag serves ships with the tool, built; a
+    # user of the package needs no Node to be served it.
+    web_app = package_dir / "application" / "python" / "agent_terminal_app" / "web"
+    assert (web_app / "index.html").is_file()
+    assert any((web_app / "assets").glob("index-*.js"))
 
     output = subprocess.check_output(
         [str(launcher), "--runtime-layout-json"],

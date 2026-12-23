@@ -20,7 +20,7 @@ the app from the local server, and delivery of the published static bundle.
   as approved (Q5). The server's part is delivered by
   `037-server-cross-origin-access.md` (2026-12-20); this task keeps what the
   browser does.
-- [ ] A command-line flag makes the local server serve the Web app from its
+- [x] A command-line flag makes the local server serve the Web app from its
   own origin and open the browser, the page connects to that server by
   itself, and the Web app build ships inside the CLI/application distribution
   so the flag works from an installed CLI that has no Node toolchain.
@@ -221,7 +221,7 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
   the Web app.
 - [ ] Server cross-origin access: delivered by `037`; check the browser side
   against it.
-- [ ] Implement the `--web` flag, bundle shipping, and the refresh and check
+- [x] Implement the `--web` flag, bundle shipping, and the refresh and check
   script, with tests.
 - [ ] Present blocked direct connections as approved (Q5).
 - [ ] Implement the Electron and VS Code credential stores and redirect
@@ -275,7 +275,7 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
 - [ ] Web sign-in and bridge connection implemented
 - [ ] Server cross-origin access delivered by `037`, and the browser side
   checked against it
-- [ ] `--web` flag, bundle shipping, and refresh script implemented and tested
+- [x] `--web` flag, bundle shipping, and refresh script implemented and tested
 - [ ] Blocked direct-connection handling implemented
 - [ ] Bridge login in Electron and VS Code; discovery in the shared Web app;
   connection types configurable per shell
@@ -387,6 +387,90 @@ here. The rest of the task does not depend on it and can go on.
 
 **The user agreed to all four (2026-12-21):** the direct connection on the
 subdomain is off; `038` and `039` are created; `039` is started first.
+### 2026-12-23: the `--web` flag, the shipped bundle, and the refresh script
+
+**What was built.**
+
+- `application/python/agent_terminal_app/webapp.py`: reads the tracked
+  bundle, puts a marker first in the head of the start page
+  (`window.__CRYSTAL_LATTICE_SERVED_BY_SERVER__ = true`), and adds one route
+  after the API's. The start page is never cached; a built file, whose name
+  carries a hash of its content, may be cached for a year. A path below an API
+  prefix gets the API's own not-found answer, never the page; a missing file
+  is not found; any other path is the page. It also holds the launch plan
+  (`--web` gives the address a browser on the machine can open) and the
+  waiting thread that opens the browser once the server answers.
+- `server.py`: `enable_web()`, beside `enable_cors`.
+- `__main__.py`: `--web` (implies the server; with `--console` both run) and
+  `--no-open`; `_start_web_app`, called at the two places the server starts;
+  the printed line `[crystal-lattice] Web app: <address>`.
+- `web/crystal-lattice-web/src/selfConnection.ts`: the page reads the mark and
+  takes its own address as the one to connect to; unit-tested (the shell's
+  first test setup: `npm run web:test`).
+- `application/python/agent_terminal_app/web/`: the built bundle, tracked, 27
+  files, 1.5 MB. `scripts/web-bundle.mjs` builds the Web app and mirrors it;
+  `npm run web:bundle` refreshes, `npm run web:bundle:check` builds and fails
+  when the copy differs (the build is reproducible). It is package data, so a
+  wheel carries it, and the runtime package builder copies it with the tree.
+- The builder of the runtime package now demands the start page of the bundle
+  (`verify_package_tree`), so a package cannot ship without it.
+- Documents: the application README ("Serve the Web app"), the quickstart,
+  the package guidance, the Web shell's README, the root README and agent
+  guidelines, the web UI specification (row `WUI-103`, and the shell
+  composition of the technical specification).
+
+**Same origin, so no cross-origin setting.** A page the server serves calls
+it under its own origin, which a browser does not treat as cross-origin; the
+answer to `Q4` ("`--web` configures it automatically") needs nothing to be
+configured. `cors.trusted_origins`, written for that on 2026-12-20, stays
+what it is and its docstring now says so.
+
+**Evidence.**
+
+| Check | Result |
+| --- | --- |
+| `tests/test_server_web_app.py`, fast | 27 passed: the serving rules on a small bundle, the real application, the flags, the browser opening, the shipped bundle, and the command line's wiring with the browser call replaced |
+| `tests/test_server_web_app.py`, integration | 3 passed: the shipped bundle is what the build produces; a wheel of a clean copy carries all 27 files; a real server started with `--web --no-open` serves the start page with the marker, every file it references, the health endpoint, and the API's own not-found answer |
+| The real page | headless Chrome 159, temporary profile: the page read the mark, reported Connected to its own server, and sent its three API requests to its own origin only; no console error |
+| The runtime package | `test_python_runtime_package_builder.py`: 16 default, 1 integration, passed; the staged package contains the bundle |
+| The command line | `test_cli_e2e.py`, 13 integration tests, passed with the corrected launcher |
+| The cross-origin tests | 26 fast and 1 integration, passed |
+| Web shell | 5 unit tests, type check, lint, format |
+| Shared UI; documentation site | 134 tests; build with the same 14 warnings as before, 19 tests |
+
+**Found and fixed on the way.**
+
+1. **The started-server tests ran the application under the wrong
+   environment.** The launcher started the server with the bare word
+   `python`, which on this machine is the main checkout's environment
+   (Starlette 0.50), while the code came from this worktree (Starlette 1.10).
+   That is why the cross-origin started-server test answered 500 on every
+   request since 2026-12-20: `CORSMiddleware` there knows no
+   `allow_private_network`. The launcher now uses `sys.executable`. A change
+   to a shared test harness outside the planned places; all 13 command-line
+   integration tests pass with it.
+2. **The command line no longer loaded without the server's dependencies**,
+   a regression of the cross-origin work: its helper imported FastAPI at the
+   command line's start, so a packaged tool could not answer
+   `--runtime-layout-json` before its dependencies were installed. Found by
+   the package builder's integration test. Both helpers now load FastAPI when
+   they are used, and a test loads the command line with FastAPI blocked.
+3. A wheel built in the source folder omitted the new data files, because of
+   the metadata an editable install leaves there. That is a local artifact;
+   the test builds from a clean copy, as a release does.
+4. The path a route receives has no leading slash, so the rule for the API
+   prefixes did not match at first. Caught by the tests before anything was
+   served.
+
+**Not run.** An installed archive of the tool on a machine without Node
+(the wheel and the staged runtime package are proven instead); and `--web`
+opening a real browser, which the tests deliberately do not do on the machine
+that runs them: the wiring is tested with the browser call replaced, and the
+real opening is left for your own try.
+
+**For the merge with the other worktree's command line.** Four small things
+to carry: the two options, `_start_web_app`, its two calls, and `enable_web`.
+The rest lives in `webapp.py`.
 
 ## What the other work holds for this task (2026-12-21, read only)
 

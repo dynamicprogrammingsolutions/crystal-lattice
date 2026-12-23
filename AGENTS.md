@@ -71,7 +71,7 @@ See `mobile/crystal-lattice-control-rn/AGENTS.md` for React Native–specific gu
 
 **Web-based UI (`packages/frontend-web-ui`, `web/crystal-lattice-web`, `desktop/crystal-lattice-desktop-electron`, `vscode/crystal-lattice-vscode`)**
 - `packages/frontend-web-ui`: the shared web-based UI. It holds the views (connection, sessions, conversation), the layouts a host selects, Markdown rendering with its default renderer, theme tokens that mirror the React Native `Theme` roles, and a platform adapter boundary. It is built on the shared frontend SDK and its React bindings.
-- `web/crystal-lattice-web`: the Web shell, a Vite application that mounts the shared UI unchanged.
+- `web/crystal-lattice-web`: the Web shell, a Vite application that mounts the shared UI unchanged. Its build is what `crystal-lattice --web` serves from the server's own origin: a tracked copy lives in `application/python/agent_terminal_app/web/`; after a change to the shell run `npm run web:bundle` (`web:bundle:check` fails when the copy is stale).
 - `desktop/crystal-lattice-desktop-electron`: the Electron shell, the Crystal Lattice desktop application for macOS. Its renderer makes no request of its own; the application process performs them.
 - `vscode/crystal-lattice-vscode`: the VS Code shell, the Crystal Lattice extension. A webview holds the shared UI with the narrow layout, in a view of the side bar or in an editor tab. It connects by itself to a server that runs for the workspace. The page makes no request of its own; the extension host performs them.
 - See `packages/frontend-web-ui/AGENTS.md`, `web/crystal-lattice-web/AGENTS.md`, `desktop/crystal-lattice-desktop-electron/AGENTS.md`, and `vscode/crystal-lattice-vscode/AGENTS.md` for package guidelines, and `packages/frontend-web-ui/README.md` for setup.
@@ -251,6 +251,8 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
   - Web-based UI, from the repository root:
     - `npm run ui:test`
     - `npm run ui:test:integration` (starts a real server; needs the repository Python environment)
+    - `npm run web:test`
+    - `npm run web:bundle:check` (builds the Web app; fails when the bundle the server ships is stale)
     - `npm run electron:test`
     - `npm run electron:test:e2e` (launches the real desktop application and a real server; needs the repository Python environment, and downloads Electron on first use)
     - `npm run vscode:test`

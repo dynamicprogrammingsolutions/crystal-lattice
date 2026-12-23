@@ -39,6 +39,12 @@ A shell mounts one component and supplies three things:
 />
 ```
 
+A page that the server itself serves (`crystal-lattice --web`) is marked by
+the server in its start page, before any script of the page. The Web shell's
+entry reads the mark and gives the page its own address, both as the initial
+value of the connect form and as the address to connect to by itself
+(`autoConnectAddress`). A bundle served from anywhere else carries no mark.
+
 The application package never reads `window`, `navigator`, or another host
 global at its module top level. The only place browser APIs are used is the
 web implementation under `src/platform/`. A shell whose page cannot reach
@@ -596,7 +602,6 @@ follow those flags. Unused variables are an ESLint concern instead.
 - **Not covered by an automated test in the VS Code shell:** opening a web
   link, the usability at side-panel width, and how the colors look under a
   person's own themes. These need a person.
-
 ## Test identifiers
 
 Every row, action trigger, and control carries a `data-testid` derived from an

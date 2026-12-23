@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { CrystalLatticeApp, createWebPlatformAdapters } from '@crystal-lattice/frontend-web-ui';
 
 import { WebMarkdown } from './markdown';
+import { isServedByOwnServer, ownServerAddress } from './selfConnection';
 
 import './styles.css';
 
@@ -12,12 +13,14 @@ if (!rootElement) {
   throw new Error('The page is missing its #root element.');
 }
 
-// In development the dev server proxies the API to the server configured by
-// CRYSTAL_LATTICE_DEV_API, so the page's own address is the one to connect to.
-// A built bundle is served statically and keeps the shared default address.
-const defaultAddress = import.meta.env.DEV
-  ? { host: window.location.hostname || 'localhost', port: window.location.port || '8080' }
-  : undefined;
+// The page's own address is its server's in two cases. In development, the
+// dev server proxies the API to the server configured by
+// CRYSTAL_LATTICE_DEV_API. With `crystal-lattice --web`, the server serves the
+// page and marks it, and the page connects to that server by itself.
+// Any other built bundle is served statically and keeps the shared default address.
+const servedByOwnServer = isServedByOwnServer(window);
+const defaultAddress =
+  import.meta.env.DEV || servedByOwnServer ? ownServerAddress(window.location) : undefined;
 
 createRoot(rootElement).render(
   <StrictMode>
@@ -25,6 +28,7 @@ createRoot(rootElement).render(
       adapters={createWebPlatformAdapters()}
       components={{ Markdown: WebMarkdown }}
       defaultAddress={defaultAddress}
+      autoConnectAddress={servedByOwnServer ? defaultAddress : undefined}
     />
   </StrictMode>,
 );

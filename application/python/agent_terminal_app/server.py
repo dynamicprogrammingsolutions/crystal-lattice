@@ -53,6 +53,7 @@ from agent_terminal_app.cors import (
     apply_cors,
     cors_origins_from_environment,
 )
+from agent_terminal_app.webapp import install_web_app
 
 from agent_terminal_app import bonjour as bonjour_mod
 from agent_terminal_app import bridge_client as bridge_mod
@@ -3057,6 +3058,15 @@ def enable_cors(origins: Sequence[str]) -> None:
     For a server started in this process after the application was imported.
     """
     apply_cors(app, origins)
+
+
+def enable_web() -> None:
+    """Serve the built Web app from this origin, before it serves.
+
+    For a server started in this process after the application was imported.
+    The route comes after the API's, so it answers only what they do not.
+    """
+    install_web_app(app)
 
 
 def run_api(

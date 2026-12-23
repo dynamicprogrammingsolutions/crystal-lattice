@@ -256,3 +256,18 @@ the page at `http://127.0.0.1:5173`, connecting to `127.0.0.1:9000` and
 creating a session with the `+` work. That is the end-to-end evidence of
 this task from a real browser; the automated test against a started server
 stays blocked here by the missing plugin descriptor.
+
+## Post-completion follow-up
+
+- **The started-server test's failure of 2026-12-20 is explained and gone
+  (2026-12-23).** The server was not at fault: the test launcher started it
+  with whichever `python` came first on the path, here the main checkout's
+  environment, whose Starlette knows no `allow_private_network`, so every
+  request got a 500. The launcher uses the interpreter of the test run now,
+  and the test passes.
+- **A regression of this task, found and fixed on 2026-12-23.** The command
+  line imported this task's helper at its start, and the helper FastAPI, so a
+  packaged tool could no longer answer `--runtime-layout-json` before its
+  dependencies were installed. The helper loads FastAPI when it is used now.
+  Recorded with the evidence in `040`.
+

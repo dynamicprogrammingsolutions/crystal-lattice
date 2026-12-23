@@ -102,6 +102,7 @@ the documentation site build turns them into repository links.
 | --- | --- | --- | --- | --- | --- |
 | WUI-101 | The built bundle can be served from any origin or path. | Implemented | Unverified | Documented | Real-browser run on 2026-12-13: served from `/web/` on a plain static server, the build mounts with no errors. A one-off run, not a retained test; your confirmation at checkpoint 4 |
 | WUI-102 | Enter submits the message and Shift+Enter adds a line. | Implemented | Automated | Documented | [submits on Enter and keeps Shift+Enter for a new line](../../../../src/app/CrystalLatticeApp.test.tsx) |
+| WUI-103 | A page that the server itself serves (`crystal-lattice --web`) connects to that server by itself; a page served from anywhere else asks for an address. | Implemented | Automated | Documented | [a started server serves the page and every file it references](../../../../../../application/python/tests/test_server_web_app.py), and [the page's choice of address](../../../../../../web/crystal-lattice-web/src/selfConnection.test.ts); a real-browser run on 2026-12-23: the page connected to its own server with no address typed |
 
 ## Electron platform
 

@@ -19,6 +19,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -95,7 +96,10 @@ def _launch_cli(
         env.update(env_overrides)
     process = subprocess.Popen(
         [
-            "python",
+            # The interpreter of this test run: the application under test must
+            # run with the dependencies it is tested against, not with whatever
+            # "python" comes first on the path.
+            sys.executable,
             "-m",
             "agent_terminal_app",
             "--server",
@@ -125,7 +129,10 @@ def _launch_cli_custom(
     env = _make_env(home_dir, workspace)
     process = subprocess.Popen(
         [
-            "python",
+            # The interpreter of this test run: the application under test must
+            # run with the dependencies it is tested against, not with whatever
+            # "python" comes first on the path.
+            sys.executable,
             "-m",
             "agent_terminal_app",
             *cli_args,
