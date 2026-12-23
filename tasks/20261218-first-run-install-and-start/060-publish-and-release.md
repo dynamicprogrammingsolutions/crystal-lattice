@@ -123,6 +123,37 @@ GitHub Release is prepared as well.
   two from 2026-12-22). Removed the same day: the folder, `C:\cl-repro`,
   and exactly those entries; the user's own five entries are as they were.
 
+- **2026-12-23, the first tag, and what it taught.** `develop` (fast-forward)
+  and `main` (merge, which bypasses `main`'s protection rules with the
+  user's account) were pushed and `crystal-lattice-cli-v0.2.5` tagged at
+  16:45 UTC. The release workflow failed in its test job: four core tests
+  (`test_plugin_progress`, `test_plugin_manager_localpath`,
+  `test_plugin_cache_cleanup`) failed on the runner and passed here. Nothing
+  was built or published. **Cause, in two parts.** (1) This session's shell
+  inherits `LOG_LEVEL=WARNING` from the application that runs the agent, so
+  every local test run hid the INFO log lines a clean machine prints: the
+  local green runs were not representative. (2) The task's own commit of
+  2026-12-20 ("Add startup phase and logging contract") made the plugin
+  manager emit INFO events; under the core's default console (INFO on
+  standard output) they polluted the standard output of any program that
+  resolves plugins without the application's logging setup. **Fix**
+  (commits "Keep progress events off the console" and "Let the console
+  follow the standard output"): a log call may mark an event
+  `log_only=True`, which the console chain keeps for debug level while the
+  application log keeps the event; the plugin manager marks its events so
+  except failures; the console chain writes to the standard output of the
+  moment, not to the object it was at configuration time (that binding made
+  tests print into a capture object that a test before them had closed).
+  Tests: `core/python/tests/test_log_only_events.py` (5), and the progress
+  test file leaves logging unconfigured after each of its tests. On a clean
+  environment (`LOG_LEVEL` unset): core 726 passed, 1 failed (the old
+  `test_logging_outputs` failure of this machine only); application 1004
+  passed, 2 skipped. The tag was moved to the corrected merge
+  (`b503481d2`) at 17:15 UTC; nothing had been published under it.
+- **Rule for every test run from now on:** `unset LOG_LEVEL LOG_FILE_LEVEL`
+  (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
+  does.
+
 ## Decisions recorded
 
 - **D-60-1 (2026-12-22, the user)** The first release is published by the
@@ -274,7 +305,9 @@ checks; publish.
       the Windows ARM64 machine and on the x64 cloud machine; a real
       installation under the 16-character account name reaches every file
       (the deepest opened through the tool's own Python).
-- [ ] N. The tool's release: version 0.2.5; the user merges, pushes, and
+- [~] N. The tool's release: version 0.2.5; merged, pushed, tagged
+      (2026-12-23, 17:15 UTC, the second time; the first run failed in its
+      test job, see the notes). The workflow's result is pending. The user merges, pushes, and
       tags; the workflow publishes; the public install scripts replaced;
       the tool's Windows installers built here and published; the public
       one-line installers verified on the three systems.
