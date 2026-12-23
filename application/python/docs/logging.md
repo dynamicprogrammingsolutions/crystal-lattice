@@ -78,6 +78,13 @@ The log has more: when each plugin starts and finishes, how long it took,
 and, at `DEBUG`, every line that pip, git, and npm printed. When an
 installation fails, the error says what the tool printed last.
 
+The start and finish events are for the log. A program that prepares
+plugins itself through the SDK keeps its standard output for its own output:
+the SDK's own console setting is `INFO` on standard output, so a log call
+may mark its event `log_only=True`, which brings it to the console only at
+`DEBUG`. The plugin manager marks its events so, except failures, which are
+for the person at the console too.
+
 ## Records that repeat
 
 A failure that repeats is not logged in full every time. The first

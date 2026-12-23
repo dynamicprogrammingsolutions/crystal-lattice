@@ -71,8 +71,13 @@ fi
 
 log_set_step_total 3
 log_step "Reading $METADATA"
-document="$(curl -fsSL --max-time 60 "$BASE_URL/$METADATA")"
-printf '%s' "$document" | python3 -c 'import json, sys; json.load(sys.stdin)' >/dev/null
+# The document goes to a file: the Python programs below are fed through
+# their standard input.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+document="$work/document.json"
+curl -fsSL --max-time 60 "$BASE_URL/$METADATA" -o "$document"
+python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$document"
 
 check() {
   local label="$1"
@@ -85,9 +90,9 @@ check() {
 }
 
 log_step "Checking what the index says"
-printf '%s' "$document" | VERSION="$VERSION" KIND="$KIND" python3 - <<'PY'
+VERSION="$VERSION" KIND="$KIND" python3 - "$document" <<'PY'
 import json, os, sys
-document = json.load(sys.stdin)
+document = json.load(open(sys.argv[1], encoding="utf-8"))
 version = os.environ["VERSION"]
 if version and document.get("version") != version:
     sys.exit(f"The index names version {document.get('version')}, not {version}")
@@ -98,10 +103,10 @@ for entry in document["files"]:
 PY
 
 log_step "Checking every file by size$( [ "$QUICK" -eq 1 ] && printf ' only' )"
-printf '%s' "$document" | QUICK="$QUICK" python3 - "$BASE_URL" <<'PY'
+QUICK="$QUICK" python3 - "$document" "$BASE_URL" <<'PY'
 import hashlib, json, os, subprocess, sys
-base_url = sys.argv[1]
-document = json.load(sys.stdin)
+document = json.load(open(sys.argv[1], encoding="utf-8"))
+base_url = sys.argv[2]
 quick = os.environ["QUICK"] == "1"
 failures = 0
 for entry in document["files"]:

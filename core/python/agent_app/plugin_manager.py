@@ -26,7 +26,8 @@ ProgressCallback = Callable[[str, Mapping[str, Any]], None]
 
 # The level each event is logged at in the application log. The output of an
 # installation's child process is detail: it is in the log at debug level and
-# never on the console.
+# never on the console. Every event but a failure is for the log only
+# (``log_only``): the console shows it only at debug level.
 _EVENT_LEVELS = {
     "plugin_resolve_started": "info",
     "plugin_resolve_finished": "info",
@@ -145,7 +146,12 @@ class PluginManager:
             for key in ("index", "total"):
                 if merged.get(key) is None and place.get(key) is not None:
                     merged[key] = place[key]
-            getattr(logger, _EVENT_LEVELS.get(event, "debug"))(event, **merged)
+            level = _EVENT_LEVELS.get(event, "debug")
+            # Started and finished are for the log: the console shows one
+            # line per plugin through the application, and a program that
+            # resolves plugins keeps its standard output for its own output.
+            # A failure is what a person needs to see, on the console too.
+            getattr(logger, level)(event, **merged, log_only=level != "error")
             if self._progress is not None:
                 self._progress(event, merged)
 

@@ -111,7 +111,7 @@ kept and the missing image is reported; `--skip-disk-image` skips the step.
 one line per assertion:
 
 ```bash
-python desktop/crystal-lattice-manage/scripts/package-check.py macos --directory <build/release/0.0.0/macos/app-with-cli>
+python desktop/crystal-lattice-manage/scripts/package-check.py macos --directory <build/release/0.2.5/macos/app-with-cli>
 python desktop/crystal-lattice-manage/scripts/package-check.py linux --directory <…/linux-arm64/app-with-cli>
 python desktop/crystal-lattice-manage/scripts/package-check.py linux --directory <…/linux-amd64/app-with-cli> \
     --host <host> --user <user>
