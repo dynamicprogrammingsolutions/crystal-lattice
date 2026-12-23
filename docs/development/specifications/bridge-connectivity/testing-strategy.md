@@ -16,6 +16,7 @@ packages.
 | Frontend descriptor and policy behavior | Frontend SDK unit tests plus production transport integration |
 | Account isolation | One E2E with two real subjects, two registered servers, and production discovery/proxy adapters |
 | Authentik compatibility | Real local Authentik login, refresh, issuer/JWKS, invitations/groups, Apple/Google fixture or real-provider checkpoints |
+| The sign-in flow as a user meets it, from a page | The local sign-in environment: the real provider, the bridge, a server of the account, and a browser on one machine, with no domain |
 | Native UX | Production mobile/desktop components and native browser adapters; physical iOS/Android for hosted acceptance |
 | Edge/deployment | Actual HTTPS/WSS traffic, public descriptor, no-cache/header forwarding, restart, backup/restore, and log inspection |
 
@@ -135,6 +136,32 @@ Both AWS identity source archives must contain the account-switch blueprint and
 all logo variants. The local recording-AWS lifecycle test checks the actual
 uploaded archive members. Compose consumers and the real browser fixture verify
 that the blueprint and mounted media operate on the pinned Authentik version.
+
+## Local sign-in environment
+
+The local sign-in environment is the decisive evidence for the sign-in flow of
+any client that has a page, on one machine and with no domain: the real
+provider with its login page, the bridge in sign-in mode, a server of the
+account, and a browser. Everything is on `localhost` with a port, and every
+address is a setting. It proves, with the real issuer, the real signing keys,
+and the real token lifetimes:
+
+- the return from the provider to the client's address, with the code and the
+  unchanged state;
+- the exchange of the code with the PKCE verifier, from the page, across
+  origins;
+- the bridge accepting the access token and listing the servers of the account,
+  and no other;
+- a server of the account registering through the application plugin's device
+  login, which a headless browser approves;
+- a request from the page to that server, through the bridge, and its answer.
+
+It does not stand in for a deployment. TLS, the edge, hosted providers, and
+device UX keep their own layers above. The bridge runs on the host in it,
+because it fetches the provider's settings at the issuer's address and inside a
+container `localhost` is the container itself. The commands, the addresses, and
+what to know when running it are with the bridge:
+[Local sign-in environment](../../../../bridge-elixir/docs/development/testing.md#local-sign-in-environment).
 
 ## Manual checkpoints
 

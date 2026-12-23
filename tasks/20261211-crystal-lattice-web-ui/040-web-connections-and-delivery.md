@@ -210,6 +210,82 @@ received through the already registered `crystal-lattice://` scheme; VS Code
 `SecretStorage`, with the redirect received through the extension's URI
 handler, whose redirect URI depends on the publisher identity chosen in Q6.
 
+### Amendment of 2026-12-23: a local sign-in environment, and the proof page
+
+Approved by the user on 2026-12-23. It comes before the shared sign-in core.
+
+**The aim.** "The user should be able to log in and see their servers", on
+the developer's own machine, through the real flow: the real identity provider
+with its login page, real redirects, real token lifetimes, the real bridge,
+and a real server registered under the account. No domain: everything is on
+`localhost` with a port, and every address is a setting.
+
+**What the local setup showed on 2026-12-23** (read-only requests to the demo
+deployment, and the bridge's own code):
+
+- The bridge fetches the provider's published settings at the issuer's own
+  address, insists they name the same issuer, and takes the signing keys from
+  an address inside them. Inside a container `localhost` is the container
+  itself. **So the bridge runs on the host**, where `localhost:9000` is the
+  provider; the provider and its database run in Docker. The SDK's
+  `integration:bridge:auth` launches the bridge the same way.
+- The provider stack exists: `bridge-elixir/deploy/authentik/compose.yml`
+  (PostgreSQL, the provider's server and worker, the bridge), with blueprints
+  for the application, the public client, the login flow, ten-minute access
+  tokens, and thirty-day refresh tokens. Passwords, ports, issuer, client,
+  and audience are variables.
+- Registered redirect targets: `http://localhost:1455/auth/callback` and
+  `http://localhost:1457/auth/callback` (the tool's login), and
+  `crystal-lattice://bridge-auth/callback` (the mobile app). The Web app's is
+  missing.
+- The bridge's versioned HTTP routes answer a page from any origin, the token
+  travelling in a header; the provider's token endpoint answered the preflight
+  for the app's origin and for local origins.
+- The bridge consults no account portal for a token, in this worktree and in
+  the sign-in branch; the portal is not needed for this flow.
+- The platform has a browser helper, `deploy/tests/authentik_browser.py`
+  (Playwright), that types credentials into the real login page.
+
+**Steps**
+
+- [x] L1. The Web app's redirect target in the blueprint:
+  `http://localhost:5173/sign-in/callback`, strict like the others.
+- [x] L2. One start script and a stop script for the environment, under
+  `bridge-elixir/deploy/tests/`: an environment file with throwaway values
+  (database password, secret key, bootstrap administrator, issuer
+  `http://localhost:9000/application/o/crystal-bridge/`); the provider
+  services up under their own Compose project name, never touching other
+  containers; wait for health and for the blueprints; the bridge on the host
+  at `localhost:4000`; a test user; the addresses printed.
+- [x] L3. A server to see: the tool started with
+  `--enable-bridge --bridge-url ws://localhost:4000/ws/websocket`, and its
+  login completed without opening a browser on the machine that runs it.
+- [x] L4. The proof page: a throwaway page outside the product code that runs
+  the flow with the mobile app's PKCE logic and the SDK's transports
+  (discovery, the request, the return, the exchange, the servers, a
+  connection). In a browser and in a headless one with the helper.
+- [ ] L5. The automated suite of the product flow, with the `docker` marker,
+  in the SDK's bridge suites; its command in their README.
+- [x] L6a. The documents of the environment (2026-12-23): a section in
+  `bridge-elixir/docs/development/testing.md` with the commands; a row and a
+  section in the bridge connectivity testing strategy
+  (`docs/development/specifications/bridge-connectivity/testing-strategy.md`),
+  which records the decisive evidence for sign-in from a page; a "Sign-in"
+  passage under the technical specification's "Verification boundaries" that
+  says the application's own sign-in is not implemented yet.
+- [ ] L6b. The suite's row in the SDK integration README, with L5.
+  (Corrected on 2026-12-23: a testing-strategy specification does exist, for
+  bridge connectivity; the environment belongs in it.)
+
+**Evidence for the requirement.** The suite of L5, run with the `docker`
+marker on: redirect to the provider, return with the code and the state,
+account shown, the registered server listed, a session opened through the
+bridge. Until it exists, the record of L4.
+
+**What stays open.** The exact production origin and the hosted provider are
+not exercised here: they are checked at delivery. The local stack runs this
+worktree's bridge; the hosted demo runs the sign-in branch's.
+
 ### Steps
 
 - [ ] Run the feasibility spike and record the direct-connection matrix,
@@ -266,9 +342,13 @@ handler, whose redirect URI depends on the publisher identity chosen in Q6.
   issuer token-endpoint CORS.
 - Updated: `packages/frontend-sdk` developer documentation for the shared
   bridge-login core; `web/crystal-lattice-web/README.md`.
+- New sections, for the local sign-in environment (amendment of 2026-12-23):
+  `bridge-elixir/docs/development/testing.md`, the "Verification boundaries"
+  of the web UI technical specification, and the SDK's integration README.
 
 ### Task checklist
 
+- [ ] Local sign-in environment, the proof page, and its suite (amendment of 2026-12-23)
 - [ ] Spike recorded
 - [ ] Q5 resolved (`Q3`, `Q4`, `Q9` answered on 2026-12-20)
 - [ ] Shared bridge-login core implemented and unit-tested
@@ -387,6 +467,78 @@ here. The rest of the task does not depend on it and can go on.
 
 **The user agreed to all four (2026-12-21):** the direct connection on the
 subdomain is off; `038` and `039` are created; `039` is started first.
+### 2026-12-23: the local sign-in environment, a server of the account, and the proof
+
+**Built** (L1 to L4, and the documents L6a):
+
+- `bridge-elixir/deploy/tests/local_sign_in_env.py`: `up`, `status`,
+  `down [--keep-data]`. The provider (PostgreSQL, Authentik's server and
+  worker) in Docker under the Compose project
+  `crystal-lattice-local-sign-in`; the bridge on the host with `mix run`, in
+  sign-in mode; a test user in `bridge-users`, with an e-mail. Every address
+  and secret is a setting in the ignored, private
+  `.crystal/local-sign-in/env`, written once with throwaway values.
+- `bridge-elixir/deploy/tests/local_sign_in_server.py`: `start`, `status`,
+  `stop`. A server of this repository in a scratch workspace, with the
+  bridge-auth plugin and nothing else and `application.bridge_url` set; logged
+  in as the test user through the plugin's device login, approved in a
+  headless browser. A saved login is checked against the provider first: a
+  full `down` makes the provider anew.
+- `bridge-elixir/deploy/tests/local_sign_in_proof.py`: serves the Web
+  application's address on `localhost:5173`, and a browser signs in at the
+  provider's real login page and returns; the return page then does, from the
+  browser, what the Web app will do: checks the state, exchanges the code,
+  lists the account's servers through the bridge, and sends a request to the
+  first of them through the bridge.
+- The blueprint `crystal-bridge.yaml`: the Web app's redirect target
+  `http://localhost:5173/sign-in/callback`, strict like the others.
+
+**Evidence, 2026-12-23, on this machine.** Three complete runs: once from
+nothing, once on kept data, once after a full stop with the server's saved
+login stale. Each printed:
+
+```text
+came back with the code and the right state
+exchanged the code at http://localhost:9000
+the bridge listed 1 server(s) of the account
+the bridge authorized "Local sign-in test server"
+a request to it went through the bridge and came back
+```
+
+| Check | Result |
+| --- | --- |
+| The flow, all five steps | 3 of 3 runs |
+| The account shown | `local-sign-in@crystal-lattice.local`, "Local sign-in test user" |
+| Tokens | access 600 s, refresh received |
+| A start from nothing | about 5 minutes, with the bridge's dependencies compiled |
+| A restart on kept data | 43 s; the server back, still signed in, in 1 s |
+| The stale saved login | recognized, and signed in again |
+| Other containers | six of another project, up six days before and after, untouched |
+| After a full `down` | no container and no volume of the local project; the ports 9000, 4000, 9500, 5173 free |
+| The bridge's lock file | unchanged |
+| Documentation site | built, the same 14 warnings as before; 19 tests |
+
+**Found on the way.**
+
+- The provider asks a user to confirm the first sign-in to an application
+  and remembers it; a proof that always waits for the confirmation stops on
+  its second run. The proof accepts both.
+- The action envelope puts the plugin's result under `result`; the login
+  attempt is `result.auth_status`.
+- The plugin takes the bridge's address from the configuration's
+  `application.bridge_url`, not from the server's `--bridge-url`.
+- After a device is approved, the provider stays on its flow address to say
+  so. The sign that the approval is done is the confirmation stage leaving.
+
+**Not done.** L5, the automated suite of the application's own flow, which
+waits for that flow; and with it L6b, the row in the SDK's integration README.
+The environment is this repository's bridge and provider, not a deployment.
+
+**Where it is written down.** The bridge's testing guide has the commands and
+what to know; the bridge connectivity testing strategy records it as the
+decisive evidence for sign-in from a page; the web UI technical specification
+says that the application's own sign-in is not implemented and points there.
+
 ### 2026-12-23: the `--web` flag, the shipped bundle, and the refresh script
 
 **What was built.**

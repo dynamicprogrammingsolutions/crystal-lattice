@@ -17,10 +17,11 @@ this file states a different order, that statement is history and this section p
 1. **The paperwork owed**: the close-outs of `020`, `030`, and `035`; the
    pointers in the root README and AGENTS, the specification's overview, and
    the portable overview.
-2. **`040`, the web flag first**: the `--web` flag (the server serves the
-   page from its own origin and the page connects to itself), the bundle
-   shipping, and the delivery on `app.crystallattice.dev`; then the sign-in
-   core, after the sign-in branch has landed and the bridge cutover is done.
+2. **`040`**: the web flag, done 2026-12-23; then the local sign-in
+   environment and its proof page (the amendment of 2026-12-23, in `040`),
+   then the delivery on `app.crystallattice.dev`; then the sign-in core, once
+   the environment has shown the path, with the hosted demo checked again
+   when the sign-in branch has landed and the bridge cutover is done.
 3. **`050`, the complete release pipeline**, for all three artifacts and all
    five targets, reusing the release workflow of the first-run work.
    1. Read that workflow where it is being built (read only), merging its
@@ -471,7 +472,7 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/035-markdown-rendering.md` Update 2026-12-21: documents and the verification on the final sources are done; your first look, the review, and the acceptance remain.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/038-desktop-shell-connection-modes.md` - Planned on 2026-12-21: every connection type of the desktop app, from the app shell. Draft; its plan is written when its turn comes.
 - [x] `tasks/20261211-crystal-lattice-web-ui/039-vscode-connect-to-workspace-server.md` - Planned and approved on 2026-12-21: the extension connects by itself to a server that runs for the workspace. Execution started and finished the same day; the user confirmed it the same day.
-- [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md` Approved by the user on 2026-12-20, after a recheck; the server's cross-origin part is `037` now.
+- [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md` Approved by the user on 2026-12-20, after a recheck; the server's cross-origin part is `037` now. 2026-12-23: the `--web` flag, the shipped bundle, and the refresh script are done and tested; the local sign-in environment, a server of the account, and the proof of the flow pass three times; the application's own sign-in and its suite follow.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md` Approved in part by the user on 2026-12-20: the Electron and the VS Code parts; the Web part waits for `040`.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/100-feature-inventory.md` (the inventory; it decides the order of `110` to `160`)
 - [ ] `tasks/20261211-crystal-lattice-web-ui/110-saved-state-and-cache.md`

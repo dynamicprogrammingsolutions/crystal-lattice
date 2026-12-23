@@ -602,6 +602,16 @@ follow those flags. Unused variables are an ESLint concern instead.
 - **Not covered by an automated test in the VS Code shell:** opening a web
   link, the usability at side-panel width, and how the colors look under a
   person's own themes. These need a person.
+- **Sign-in through the bridge: not implemented in this application yet.** The
+  flow a page needs is proven outside it, on one machine, by the bridge's local
+  sign-in environment (`bridge-elixir/docs/development/testing.md`, "Local
+  sign-in environment"). In a real browser, a user signs in at the provider's
+  login page and returns to the application's address with the code and the
+  state; a page there exchanges the code, lists the account's servers through
+  the bridge, and sends a request to one of them. That is a proof script, not
+  a test of this application's code. The application's own sign-in, and its
+  automated suite, are planned.
+
 ## Test identifiers
 
 Every row, action trigger, and control carries a `data-testid` derived from an
