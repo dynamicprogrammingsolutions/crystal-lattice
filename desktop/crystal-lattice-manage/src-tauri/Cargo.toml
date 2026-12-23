@@ -40,7 +40,7 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 # Windows archives are zip files and the `current` link is a directory junction.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 junction = "1"
 
 [profile.release]
