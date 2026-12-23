@@ -234,6 +234,11 @@ none.
   (darwin 92, linux 99, windows 110), published to GitHub Releases and to
   `https://download.crystallattice.dev/crystal-lattice-cli`. The installers
   are `application/python/scripts/install.sh` and `install.ps1`.
+- **F-35 — The agent's shell carries the application's logging variables.**
+  `LOG_LEVEL=WARNING` among them: tests that depend on the default console
+  level pass in it and fail on a clean machine (2026-12-23: four core
+  tests, on the release workflow's runner). Run the suites with the
+  variables unset.
 - **F-3 — Install layout today.** The runtime goes to
   `~/.local/opt/crystal-lattice-cli/<archive-stem>` on macOS and Linux and to
   `%USERPROFILE%\.local\opt\crystal-lattice-cli\<archive-stem>` on Windows.

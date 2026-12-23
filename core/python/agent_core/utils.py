@@ -355,9 +355,10 @@ class _StandardOutput:
     terminal that patches it, or a test's capture. The console is where
     standard output is then, not the object it was when logging was set up;
     bound to that, it would write into a stream that is closed.
-    """
 
-    __slots__ = ()
+    Without ``__slots__``, so that it can be weakly referenced: structlog
+    keeps one write lock per file in a weak-keyed dictionary.
+    """
 
     def write(self, message: str) -> int:
         return sys.stdout.write(message)
