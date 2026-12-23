@@ -202,7 +202,22 @@ extract_archive() {
   mkdir -p "$destination"
   case "$target" in
     windows-*)
-      if command -v unzip >/dev/null 2>&1; then
+      # Windows' own tar, by its place, first: it reads zip archives, takes
+      # long paths, and writes the runtime's 28,000 files in half a minute
+      # where unzip needs minutes (on the release runner, unzip exceeded the
+      # installer smoke's five minutes). A `tar.exe` found in PATH is not
+      # enough: under Git Bash that is GNU tar, which reads no zip archive.
+      windows_tar=""
+      if [ -n "${SYSTEMROOT:-}" ] && [ -x "$SYSTEMROOT/System32/tar.exe" ]; then
+        windows_tar="$SYSTEMROOT/System32/tar.exe"
+      elif [ -x /c/Windows/System32/tar.exe ]; then
+        windows_tar=/c/Windows/System32/tar.exe
+      fi
+      if [ -n "$windows_tar" ]; then
+        "$windows_tar" -xf "$(windows_native_path "$archive")" \
+          -C "$(windows_native_path "$destination")" \
+          || fail "the archive could not be extracted (Windows' tar)"
+      elif command -v unzip >/dev/null 2>&1; then
         unzip -q "$archive" -d "$destination"
       elif command -v powershell.exe >/dev/null 2>&1; then
         archive="$(windows_native_path "$archive")"

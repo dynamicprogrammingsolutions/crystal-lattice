@@ -214,6 +214,17 @@ GitHub Release is prepared as well.
   directory, printed no note, and verified its command (96 s). Under the
   long name it leaves such directories alone, as it should: they are
   remnants of another name.
+- **2026-12-23, the fourth tag (20:42 UTC, with D-60-6).** Test job and
+  five builds passed completely (linux-arm64, linux-amd64, windows-arm64,
+  darwin-amd64; darwin-arm64 was cancelled by the first failure).
+  `windows-amd64` failed in "Smoke-test default installer": under Git Bash the
+  Bash installer unpacks with `unzip`, which needed more than the smoke's
+  300 s for the runtime's files (in the third run too: 17:30:27 to the
+  limit). The Bash installer now unpacks with Windows' own tar, by its
+  place (`System32`), before `unzip`: 33 s for every file on the UTM machine
+  this morning; a `tar.exe` found in PATH would be Git's GNU tar, which
+  reads no zip. With a test that drives it through a made-up `System32`
+  ("Unpack with Windows' tar in the Bash installer").
 - **Rule for every test run from now on:** `unset LOG_LEVEL LOG_FILE_LEVEL`
   (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
   does.
