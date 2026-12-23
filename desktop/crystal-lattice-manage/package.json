@@ -1,7 +1,7 @@
 {
   "name": "@crystal-lattice/crystal-lattice-manage",
   "productName": "Crystal Lattice Manage",
-  "version": "0.0.0",
+  "version": "0.2.5",
   "private": true,
   "license": "Apache-2.0",
   "description": "Crystal Lattice Manage: a tray application that runs workspaces' servers as services.",

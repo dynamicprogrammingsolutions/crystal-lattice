@@ -1,6 +1,6 @@
 [package]
 name = "crystal-lattice-manage"
-version = "0.0.0"
+version = "0.2.5"
 description = "Crystal Lattice Manage: a tray application that runs workspaces' servers as services."
 authors = ["AI Agent Platform Team"]
 license = "Apache-2.0"
