@@ -43,6 +43,9 @@ Parameters:
   DesktopDownloadsPrefix:
     Type: String
     Description: S3 prefix for Crystal Lattice Desktop download artifacts.
+  ManageDownloadsPrefix:
+    Type: String
+    Description: S3 prefix for Crystal Lattice Manage download artifacts.
   DownloadsDistributionId:
     Type: String
     Description: CloudFront distribution ID for CLI downloads.
@@ -111,6 +114,7 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:s3:::${DownloadsBucket}/${DownloadsPrefix}/*"
                   - !Sub "arn:aws:s3:::${DownloadsBucket}/${DesktopDownloadsPrefix}/*"
+                  - !Sub "arn:aws:s3:::${DownloadsBucket}/${ManageDownloadsPrefix}/*"
               - Sid: InvalidateDownloadsDistribution
                 Effect: Allow
                 Action:

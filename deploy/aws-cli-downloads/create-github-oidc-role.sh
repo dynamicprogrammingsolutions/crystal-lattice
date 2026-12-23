@@ -74,6 +74,11 @@ if [ -z "$desktop_downloads_prefix" ] ||
   echo "Download stack does not expose DesktopDownloadsPrefix. Update it before the OIDC role." >&2
   exit 1
 fi
+manage_downloads_prefix="$(stack_output ManageDownloadsPrefix)"
+if [ -z "$manage_downloads_prefix" ] || [ "$manage_downloads_prefix" = "None" ]; then
+  echo "Download stack does not expose ManageDownloadsPrefix. Update it before the OIDC role." >&2
+  exit 1
+fi
 downloads_distribution_id="$(stack_output DownloadsCloudFrontDistributionId)"
 
 oidc_provider_arn="$(
@@ -108,6 +113,7 @@ aws --region "$REGION" cloudformation deploy \
     DownloadsBucket="$downloads_bucket" \
     DownloadsPrefix="$downloads_prefix" \
     DesktopDownloadsPrefix="$desktop_downloads_prefix" \
+    ManageDownloadsPrefix="$manage_downloads_prefix" \
     DownloadsDistributionId="$downloads_distribution_id" \
   --tags \
     Project=crystal-lattice \
