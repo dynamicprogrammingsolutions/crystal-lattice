@@ -204,6 +204,16 @@ GitHub Release is prepared as well.
   `python3 -m venv tmp/venv-ci && tmp/venv-ci/bin/python -m pip install -e
   "core/python[dev]" -e "application/python[dev]"`; `tmp/ci-like.sh` runs
   the test job's three commands in it.
+- **The installer smokes, checked without a real 0.2.5 archive (2026-12-23).**
+  The 0.2.4 archives repackaged under a 0.2.5 name: the Bash smoke on this
+  Mac got past the installer and its stale-directory checks and failed
+  only where the 0.2.4 tool lacks the `inspect` command of 0.2.5; the
+  PowerShell installer on the UTM machine, with a stale target and staging
+  directory planted under the short name, installed into
+  `v0.2.5-windows-arm64`, replaced the stale target, left no staging
+  directory, printed no note, and verified its command (96 s). Under the
+  long name it leaves such directories alone, as it should: they are
+  remnants of another name.
 - **Rule for every test run from now on:** `unset LOG_LEVEL LOG_FILE_LEVEL`
   (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
   does.
