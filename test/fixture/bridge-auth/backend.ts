@@ -60,13 +60,21 @@ export async function startBridgeAuthControl(
   fixture: Awaited<ReturnType<typeof startBridgeAuthFixture>>,
 ) {
   const key = randomBytes(24).toString('hex');
-  const actions = new Set(['expire-offline', 'recover', 'expire-provider', 'recover-provider', 'restart', 'wait-for-sign-in-required', 'approve-desktop-login', 'verify-proxy']);
+  const actions = new Set(['expire-offline', 'recover', 'expire-provider', 'recover-provider', 'restart', 'wait-for-sign-in-required', 'wait-for-registration', 'lose-server-grant', 'revoke-mobile-grants', 'verify-proxy']);
   const handler: http.RequestListener = async (request, response) => {
     response.setHeader('content-type', 'application/json');
     response.setHeader('connection', 'close');
     const action = request.url?.slice(1) ?? '';
     if (request.headers['x-fixture-key'] !== key) {
       response.writeHead(403).end('{}');
+      return;
+    }
+    if (request.method === 'GET' && action === 'accounts/primary') {
+      try {
+        response.end(fs.readFileSync(path.join(fixture.directory, 'accounts/owner-login.json')));
+      } catch {
+        response.writeHead(500).end('{}');
+      }
       return;
     }
     if (request.method === 'GET' && action === 'accounts') {

@@ -44,6 +44,26 @@
       "group": "build"
     },
     {
+      "label": "Mobile: Build iOS Device",
+      "type": "npm",
+      "script": "mobile:ios-device:build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "group": "build"
+    },
+    {
+      "label": "Mobile: Install iOS Device",
+      "type": "npm",
+      "script": "mobile:ios-device:install",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "group": "build"
+    },
+    {
       "label": "Desktop: Start Metro",
       "type": "npm",
       "script": "desktop:start",

@@ -18,6 +18,7 @@ from .openai_responses_runtime import (
 )
 
 from .openai_responses_codex_models import (
+    CODEX_ONLY_EFFORTS as _CODEX_ONLY_EFFORTS,
     available_reasoning_efforts,
     model_controls,
     setting_default_description,
@@ -154,15 +155,24 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
 
         elements: List[Dict[str, Any]] = []
         if effort_options:
+            effort_element: Dict[str, Any] = {
+                "ui_type": "config",
+                "type": "select",
+                "key": "reasoning_effort",
+                "label": "Reasoning Effort",
+                "description": setting_default_description(controls.default_effort),
+                "icon": "sliders",
+                "options": effort_options,
+            }
+            if controls.default_effort is not None:
+                # Display-only: what the provider applies when the key is unset
+                # (the catalog default), so settings UIs can show what
+                # "use default" resolves to. The extension still omits
+                # ``effort`` when the key is unset.
+                effort_element["default"] = controls.default_effort
             elements.append(
                 {
-                    "ui_type": "config",
-                    "type": "select",
-                    "key": "reasoning_effort",
-                    "label": "Reasoning Effort",
-                    "description": setting_default_description(controls.default_effort),
-                    "icon": "sliders",
-                    "options": effort_options,
+                    **effort_element,
                     "rich_ui": {
                         "kind": "dropdown",
                         "label": "Reasoning effort",
@@ -206,6 +216,9 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
                     "type": "select",
                     "key": "reasoning_context",
                     "label": "Reasoning retention",
+                    # Display-only: omitting ``context`` has the same effect as
+                    # ``auto`` on the wire.
+                    "default": "auto",
                     "options": [
                         {"value": "auto", "label": "Auto"},
                         {"value": "current_turn", "label": "Current turn only"},
@@ -566,10 +579,14 @@ class OpenAIResponsesReasoningExtension(ProviderExtensionPlugin):
 
         reasoning = state.get(_REASONING_STATE_KEY)
         existing_reasoning = merged_request_options.get("reasoning")
-        if (
-            isinstance(existing_reasoning, dict)
-            and existing_reasoning.get("effort") == "ultra"
-        ):
+        existing_effort = (
+            existing_reasoning.get("effort")
+            if isinstance(existing_reasoning, dict)
+            else None
+        )
+        if isinstance(existing_effort, str) and existing_effort in _CODEX_ONLY_EFFORTS:
+            # Codex-only modes (ultra, persistent) are client-side; never
+            # forward a saved raw effort even when the model lists it.
             existing_reasoning = {
                 key: value
                 for key, value in existing_reasoning.items()

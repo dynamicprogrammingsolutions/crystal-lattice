@@ -1,5 +1,29 @@
 # Browser authentication
 
+## Sign a server into the bridge
+
+Connect directly to the server and choose **Log in to bridge** in the Sessions
+header or in its **Bridge sign-in required** banner. The header button is pinned
+by default. If you have customized the header, you can find it in **Sessions
+actions**. This works before creating your first chat session.
+
+Complete sign-in in the Mac's default browser and leave the Desktop status
+window open until it reports completion. Desktop forwards the callback to the
+server you selected. That server saves the credential and reconnects to the
+bridge. Closing the status window during sign-in cancels the attempt.
+
+On first login or after **Log out of bridge**, enter your credentials in the
+browser. A fresh sign-in returns directly to Crystal Lattice. Your server
+saves a credential to keep you signed in and renews it automatically while
+the provider allows it.
+
+If the browser already has a signed-in account during recovery, check the
+address or username on **Continue as …?**. Choose **Continue** to use that
+account, or **Not you?** to sign in with another one. Canceling before approval
+keeps the previous account unchanged.
+
+## Sign in to a session provider
+
 An applicable session can contribute a provider-owned browser login action to
 the ordinary **Session actions** menu. On macOS, selecting that action:
 

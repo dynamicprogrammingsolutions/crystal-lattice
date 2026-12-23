@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
-from typing import Any, Dict, BinaryIO, Iterator, List, Mapping, Protocol
+from typing import Any, BinaryIO, Callable, Dict, Iterator, List, Mapping, Optional, Protocol
 
 import csv
 import importlib
@@ -14,6 +14,8 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+from collections import deque
 
 
 class PluginInstallError(Exception):
@@ -31,12 +33,130 @@ class InstallRequest:
     project_dir: Path
     policy: Mapping[str, Any]
     metadata: Dict[str, Any]
+    # Receives the installation's progress events; see ``run_captured``.
+    report: Callable[[str, Mapping[str, Any]], None] | None = None
 
 
 class InstallStrategy(Protocol):
     def ensure_installed(self, request: InstallRequest) -> Path:
         """Ensure the project is installed into the cache and importable."""
         ...
+
+
+ProgressReport = Callable[[str, Mapping[str, Any]], None]
+
+# How many lines of a child process's output are kept to explain a failure.
+OUTPUT_TAIL_LINES = 30
+
+
+def run_captured(
+    cmd: List[str],
+    report: ProgressReport | None,
+    *,
+    plugin: str,
+    tool: str,
+    cwd: str | None = None,
+    env: Mapping[str, str] | None = None,
+    tail_lines: int = OUTPUT_TAIL_LINES,
+) -> tuple[Optional[int], str]:
+    """Run a child process and keep its output out of the console.
+
+    Every line of output is reported as ``plugin_install_output``, and the
+    last lines are returned with the exit status, so that a failure can be
+    explained without the console having carried the whole output.
+    """
+    tail: deque[str] = deque(maxlen=max(1, tail_lines))
+    try:
+        process = subprocess.Popen(  # noqa: S603 - the plugin's own install command
+            cmd,
+            cwd=cwd,
+            env=dict(env) if env is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as exc:
+        return None, str(exc)
+    with process.stdout:
+        for line in process.stdout:
+            line = line.rstrip("\r\n")
+            if line.strip():
+                tail.append(line)
+                if report is not None:
+                    report(
+                        "plugin_install_output",
+                        {"plugin": plugin, "tool": tool, "line": line},
+                    )
+    return process.wait(), "\n".join(tail)
+
+
+def run_step(
+    cmd: List[str],
+    report: ProgressReport | None,
+    *,
+    plugin: str,
+    tool: str,
+    cwd: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> None:
+    """Run one installation step of a plugin.
+
+    The step's output goes to the log and not to the console. A failure
+    raises ``CalledProcessError`` with the last lines of the output, as
+    ``subprocess.check_call`` would have raised without them.
+    """
+    if report is not None:
+        report("plugin_install_started", {"plugin": plugin, "tool": tool})
+    status, output_tail = run_captured(cmd, report, plugin=plugin, tool=tool, cwd=cwd, env=env)
+    if status != 0:
+        if report is not None:
+            report(
+                "plugin_install_failed",
+                {"plugin": plugin, "tool": tool, "output_tail": output_tail},
+            )
+        raise subprocess.CalledProcessError(status, cmd, output=output_tail)
+    if report is not None:
+        report("plugin_install_finished", {"plugin": plugin, "tool": tool})
+
+
+def failure_reason(exc: BaseException) -> str:
+    """Why an installation step failed, in the child's own last words."""
+    output = getattr(exc, "output", None)
+    if isinstance(output, str):
+        reason = last_line(output)
+        if reason:
+            return reason
+    return str(exc)
+
+
+def last_line(text: str, limit: int = 300) -> str:
+    """The last line of a child process's output that says something, shortened.
+
+    pip ends with a notice about upgrading itself, which would otherwise be
+    read as the reason for a failure.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for line in reversed(lines):
+        if not line.lower().startswith("[notice]"):
+            return line[:limit]
+    return lines[-1][:limit] if lines else ""
+
+
+def display_name(request: "InstallRequest") -> str:
+    """What a plugin is called in progress events."""
+    for value in (request.metadata.get("id"), request.safe_id, request.project_dir.name):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return str(request.project_dir)
+
+
+def _exit(status: Optional[int]) -> str:
+    """An exit status in words, for an error message."""
+    if status is None:
+        return "it could not be started"
+    return f"exit status {status}"
 
 
 class PipTargetInstallStrategy:
@@ -104,9 +224,41 @@ class PipTargetInstallStrategy:
                 *pip_args,
             ]
 
+            plugin = display_name(request)
+            started = time.monotonic()
+
+            def report(event: str, fields: Mapping[str, Any]) -> None:
+                if request.report is not None:
+                    request.report(event, fields)
+
+            report(
+                "plugin_install_started",
+                {"plugin": plugin, "tool": "pip", "revision": request.revision},
+            )
+            # pip's output goes to the log, line by line, and not to the
+            # console: it would bury what the person needs to see.
+            status, output_tail = run_captured(cmd, request.report, plugin=plugin, tool="pip")
+            duration_s = round(time.monotonic() - started, 3)
+            if status != 0:
+                report(
+                    "plugin_install_failed",
+                    {
+                        "plugin": plugin,
+                        "tool": "pip",
+                        "duration_s": duration_s,
+                        "output_tail": output_tail,
+                    },
+                )
+                shutil.rmtree(temp_dir, ignore_errors=True)
+                raise PluginInstallError(
+                    detail=f"pip install failed ({_exit(status)}): {last_line(output_tail)}",
+                    path=str(request.project_dir),
+                )
+            report(
+                "plugin_install_finished",
+                {"plugin": plugin, "tool": "pip", "duration_s": duration_s},
+            )
             try:
-                # Installation diagnostics must not pollute CLI/SDK result stdout.
-                subprocess.check_call(cmd, stdout=sys.stderr)
                 meta = dict(request.metadata)
                 meta.setdefault("id", request.safe_id)
                 meta.setdefault("installed_at", datetime.utcnow().isoformat() + "Z")

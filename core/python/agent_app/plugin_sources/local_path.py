@@ -241,6 +241,7 @@ class LocalPathRepoSource:
                         revision=info.revision,
                         project_dir=info.project_dir,
                         policy=ctx.policy,
+                        report=ctx.progress,
                         metadata={
                             "id": info.name,
                             "name": info.name,
@@ -262,6 +263,7 @@ class LocalPathRepoSource:
                     project_dir=project_dir,
                     policy=ctx.policy,
                     metadata=metadata,
+                    report=ctx.progress,
                 )
             )
             self._reactivate_dependency_install_dirs(dependency_install_dirs)

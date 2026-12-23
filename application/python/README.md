@@ -7,9 +7,10 @@ run:
   application actions
 - a `prompt_toolkit` terminal client with slash commands and keyboard shortcuts
 - local Python and one-shot CLI APIs for configured agent tasks, follow-ups,
-  non-retained runs, request-scoped settings, bounded progress, compact
-  history, plugin-filtered session enumeration, and projected canonical
-  message ranges
+  non-retained runs, request-scoped settings, bounded observable activity,
+  compact results and history, plugin-filtered session enumeration, snapshot
+  inventory, explicit live/snapshot reads, and projected canonical message
+  ranges
 - both together, sharing the same session store and in-memory event stream
 - optional Bonjour/mDNS advertisement for LAN discovery
 - optional bridge registration for paired mobile access across networks
@@ -81,7 +82,15 @@ For contributors and local validation:
   pytest application/python/tests -q
   ```
 
-  This package defaults to `-m 'not integration and not docker'`.
+  This package defaults to `-m 'not integration and not docker and not plugin_install'`
+  and runs offline without credentials: a test that tries to reach a
+  non-loopback host fails at teardown unless it is marked for network use.
+
+- Plugin installs (tests that pip-install a plugin; also part of non-API integration):
+
+  ```bash
+  pytest application/python/tests -m 'plugin_install' -q
+  ```
 
 - Non-API integration:
 
@@ -992,12 +1001,12 @@ dist/crystal-lattice-python-runtime/
 Bundled-Python archive names look like:
 
 ```text
-crystal-lattice-python-runtime-v0.2.4-linux-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-linux-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-darwin-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-darwin-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-windows-amd64.zip
-crystal-lattice-python-runtime-v0.2.4-windows-arm64.zip
+crystal-lattice-python-runtime-v0.2.5-linux-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-linux-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-darwin-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-darwin-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-windows-amd64.zip
+crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip
 ```
 
 From that full package, users can create optimized config-specific PyInstaller
@@ -1031,12 +1040,12 @@ dist/crystal-lattice/
 Bundled-Python runtime archive names look like:
 
 ```text
-crystal-lattice-python-runtime-v0.2.4-linux-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-linux-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-darwin-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-darwin-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.4-windows-amd64.zip
-crystal-lattice-python-runtime-v0.2.4-windows-arm64.zip
+crystal-lattice-python-runtime-v0.2.5-linux-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-linux-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-darwin-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-darwin-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.5-windows-amd64.zip
+crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip
 ```
 
 PyInstaller does not cross-compile. Build Linux, macOS, and Windows optimized
@@ -1202,7 +1211,7 @@ Manual republish:
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/publish-assets.sh \
   --profile prod \
   --assets-dir dist/crystal-lattice-python-runtime \
-  --version 0.2.4
+  --version 0.2.5
 ```
 
 To change or retire the public download endpoint, use the deployment scripts in
@@ -1263,8 +1272,8 @@ Official releases are created by pushing a tag that matches the CLI package
 version:
 
 ```bash
-git tag crystal-lattice-cli-v0.2.4
-git push origin crystal-lattice-cli-v0.2.4
+git tag crystal-lattice-cli-v0.2.5
+git push origin crystal-lattice-cli-v0.2.5
 ```
 
 The tag must match `application/python/pyproject.toml`'s `project.version`.

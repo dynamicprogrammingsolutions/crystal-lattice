@@ -81,6 +81,8 @@ def _save_session(
 # - SLIST-005: Asserts the HTTP collection preserves shared application ordering.
 # - SLIST-007: Asserts application filtering and limit behavior beside the HTTP contract.
 # - SLIST-010: Asserts list, exact lookup, missing lookup, and envelope behavior.
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_session_list_http_contract_serializes_shared_summaries(
     session_list_http_client: Tuple[TestClient, AgentApplication, Path],
 ) -> None:
@@ -190,6 +192,8 @@ def test_session_list_http_contract_serializes_shared_summaries(
 # - SLIST-004: Asserts configured pin metadata contributes fields through a real plugin.
 # - SLIST-005: Asserts contributed pin ordering is reflected by the HTTP collection.
 # - SLIST-010: Confirms the HTTP adapter serializes the shared application result.
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_session_list_http_contract_orders_configured_pinned_metadata(
     tmp_path: Path,
 ) -> None:
@@ -284,6 +288,8 @@ def test_session_list_http_contract_orders_configured_pinned_metadata(
 # - SLIST-005: Asserts bucket ordering composes with modification time.
 # - SLIST-007: Asserts archive defaults and explicit show-all filtering.
 # - SLIST-010: Confirms the HTTP adapter returns the shared ordered summaries.
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_session_list_http_contract_sorts_recent_archives_below_other_sessions(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -408,6 +414,8 @@ def test_session_list_http_contract_sorts_recent_archives_below_other_sessions(
 # Requirements:
 # - SLIST-008: Confirms one malformed file yields fallback values without failing HTTP.
 # - SLIST-010: Confirms the HTTP collection remains valid and includes every record.
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_session_list_http_contract_isolates_a_malformed_record(
     session_list_http_client: Tuple[TestClient, AgentApplication, Path],
 ) -> None:

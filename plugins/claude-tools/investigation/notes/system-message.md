@@ -1,5 +1,9 @@
 # Claude Code System Message Investigation Notes
 
+This page describes the historical 2.1.126 investigation. For newer
+model-specific prompts, tool schemas, and a repeatable fake-endpoint workflow,
+see the [2.1.154 to 2.1.346 comparison](cli-refresh-2026-12-11.md).
+
 Fixtures:
 
 - `plugins/claude-tools/investigation/fixtures/system-message/no-tools.json`

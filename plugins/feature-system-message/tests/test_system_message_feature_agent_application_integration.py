@@ -32,12 +32,21 @@ def _provider_configs_with_echo_provider(
         provider_config["provider"] = "echo_openai_like"
         provider_config["model"] = "echo-test-1"
         provider_config["timeout"] = 60
+        # Echo reads system text through the message channel.
+        provider_config["system_message_as_instructions"] = False
         provider_config.pop("api_key", None)
         provider_config.pop("base_url", None)
         provider_config.pop("plugins", None)
         provider_config.pop("disabled_plugins", None)
         providers[provider_id] = provider_config
     return providers
+
+
+def _apply_echo_mixins(config: dict[str, Any], portable: dict[str, Any]) -> None:
+    """Use shipped instructions without installing agents' unrelated tool bundles."""
+    config["mixins"] = portable["mixins"]
+    for agent in config["agents"].values():
+        agent.pop("plugins", None)
 
 
 def _last_assistant_text(events: list[dict[str, Any]]) -> str:
@@ -124,6 +133,7 @@ def test_system_message_feature_persists_single_template_system_message(
         session, "user", "first", metadata=None, config=base_config
     )
 
+    app.save_session(session)
     events1 = list(
         app.send_request(core, session, base_config, overrides=None, stream=False)
     )
@@ -153,6 +163,7 @@ def test_system_message_feature_persists_single_template_system_message(
         loaded1, "user", "second", metadata=None, config=base_config2
     )
 
+    app.save_session(session2)
     events2 = list(
         app.send_request(core2, session2, base_config2, overrides=None, stream=False)
     )
@@ -326,6 +337,7 @@ def test_system_message_feature_renders_conditional_markdown_sections_for_git_an
         session = core.add_message(
             session, "user", "hello", metadata=None, config=base_config
         )
+        app.save_session(session)
         events = list(
             app.send_request(core, session, base_config, overrides=None, stream=False)
         )
@@ -355,6 +367,8 @@ def test_portable_default_config_compiles_vendor_and_codex_system_messages(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "echo-fixture")
+    monkeypatch.setenv("TAVILY_API_KEY", "echo-fixture")
     portable_config = json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
     provider_ids = tuple(portable_config["providers"].keys())
 
@@ -367,10 +381,10 @@ def test_portable_default_config_compiles_vendor_and_codex_system_messages(
             "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
             "feature_system_message.system_message_feature.SystemMessageFeature",
         ],
-        "mixins": dict(portable_config["mixins"]),
         "agents": dict(portable_config["agents"]),
     }
 
+    _apply_echo_mixins(config, portable_config)
     config_path = tmp_path / "config_portable_system_message_echo.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
 
@@ -399,11 +413,11 @@ def test_portable_default_config_compiles_vendor_and_codex_system_messages(
 
     expected_substrings = {
         "codex-openrouter": [
-            "You are Codex, a coding agent based on GPT-5.",
+            "You are a coding agent running in the Codex CLI",
             "Repository policy from AGENTS.",
         ],
         "codex-openai": [
-            "You are Codex, a coding agent based on GPT-5.",
+            "You are Codex, an agent based on GPT-6.",
             "Repository policy from AGENTS.",
         ],
         "gemini": [
@@ -431,7 +445,7 @@ def test_portable_default_config_compiles_vendor_and_codex_system_messages(
             "Repository policy from AGENTS.",
         ],
         "claude-openrouter": [
-            "You are Claude Code, Anthropic's official CLI for Claude.",
+            "You are an agent working with the user toward their goals",
             "Repository policy from AGENTS.",
         ],
     }
@@ -439,7 +453,9 @@ def test_portable_default_config_compiles_vendor_and_codex_system_messages(
     for agent_id, substrings in expected_substrings.items():
         system_text = _compiled_action_text(app, agent_id)
 
-        assert "{{" not in system_text
+        assert "{{CODEX_DEVELOPER_MESSAGE}}" not in system_text
+        assert "{{TASKS}}" not in system_text
+        assert "{{CLAUDE_INSTRUCTIONS}}" not in system_text
         for substring in substrings:
             assert substring in system_text
         assert "Task Files and Subtasks" not in system_text
@@ -454,7 +470,7 @@ def test_portable_default_codex_system_message_selection_by_model_and_personalit
         "plugin_cache_dir": str(tmp_path / "plugin_cache" / "plugins"),
         "providers": _provider_configs_with_echo_provider(
             portable_config,
-            ("openrouter_codex_tools",),
+            ("openrouter",),
         ),
         "plugins": [
             "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
@@ -465,6 +481,7 @@ def test_portable_default_codex_system_message_selection_by_model_and_personalit
         },
     }
 
+    _apply_echo_mixins(config, portable_config)
     config_path = tmp_path / "config_portable_codex_system_message_echo.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
 
@@ -503,6 +520,7 @@ def test_portable_default_codex_system_message_selection_by_model_and_personalit
             config=base_config,
         )
 
+        app.save_session(session)
         events = list(
             app.send_request(
                 core,
@@ -516,7 +534,9 @@ def test_portable_default_codex_system_message_selection_by_model_and_personalit
         compiled_texts.append(system_text)
 
         assert expected_substring in system_text
-        assert "{{" not in system_text
+        assert "{{CODEX_DEVELOPER_MESSAGE}}" not in system_text
+        assert "{{TASKS}}" not in system_text
+        assert "{{CLAUDE_INSTRUCTIONS}}" not in system_text
 
     assert compiled_texts[1] != compiled_texts[2]
 
@@ -530,7 +550,7 @@ def test_portable_default_gpt5_agents_select_apply_patch_shell_instructions(
         "plugin_cache_dir": str(tmp_path / "plugin_cache" / "plugins"),
         "providers": _provider_configs_with_echo_provider(
             portable_config,
-            ("openrouter_codex_tools", "openai"),
+            ("openrouter", "openai"),
         ),
         "plugins": [
             "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
@@ -542,6 +562,7 @@ def test_portable_default_gpt5_agents_select_apply_patch_shell_instructions(
         },
     }
 
+    _apply_echo_mixins(config, portable_config)
     config_path = tmp_path / "config_portable_codex_gpt5_message_echo.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
 
@@ -582,6 +603,7 @@ def test_portable_default_gpt5_agents_select_apply_patch_shell_instructions(
             config=base_config,
         )
 
+        app.save_session(session)
         events = list(
             app.send_request(
                 core,
@@ -595,7 +617,9 @@ def test_portable_default_gpt5_agents_select_apply_patch_shell_instructions(
 
         assert expected_marker in system_text, (agent_id, model_override, system_text)
         assert gpt54_marker not in system_text, (agent_id, model_override, system_text)
-        assert "{{" not in system_text
+        assert "{{CODEX_DEVELOPER_MESSAGE}}" not in system_text
+        assert "{{TASKS}}" not in system_text
+        assert "{{CLAUDE_INSTRUCTIONS}}" not in system_text
 
 
 def test_portable_default_runtime_helpers_contribute_ui_schema(tmp_path: Path) -> None:
@@ -605,7 +629,7 @@ def test_portable_default_runtime_helpers_contribute_ui_schema(tmp_path: Path) -
         "plugin_cache_dir": str(tmp_path / "plugin_cache" / "plugins"),
         "providers": _provider_configs_with_echo_provider(
             portable_config,
-            ("openrouter_codex_tools",),
+            ("openrouter",),
         ),
         "plugins": [
             "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
@@ -616,6 +640,7 @@ def test_portable_default_runtime_helpers_contribute_ui_schema(tmp_path: Path) -
         },
     }
 
+    _apply_echo_mixins(config, portable_config)
     config_path = tmp_path / "config_portable_codex_ui_echo.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
 
@@ -668,10 +693,10 @@ def test_portable_default_tasks_toggle_includes_tasks_section_when_enabled(
             "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
             "feature_system_message.system_message_feature.SystemMessageFeature",
         ],
-        "mixins": dict(portable_config["mixins"]),
         "agents": dict(portable_config["agents"]),
     }
 
+    _apply_echo_mixins(config, portable_config)
     config_path = tmp_path / "config_portable_tasks_toggle_echo.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
 

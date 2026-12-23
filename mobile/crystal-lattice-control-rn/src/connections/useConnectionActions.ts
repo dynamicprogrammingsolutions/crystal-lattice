@@ -19,7 +19,14 @@ export interface ConnectionActionsProps {
 export function useConnectionActions(props: ConnectionActionsProps) {
   const { pinned, setPinned } = usePersistentPinnedActions<string>(
     "clc_pinned_connection_card_actions_v1",
-    ["open", "disconnect", "healthCheck", "serverSettings"]
+    [
+      "newSession",
+      "bridgeLogin",
+      "open",
+      "disconnect",
+      "healthCheck",
+      "serverSettings",
+    ]
   );
   const [busyConnectionId, setBusyConnectionId] = useState<string | null>(null);
   const [healthResult, setHealthResult] = useState<{

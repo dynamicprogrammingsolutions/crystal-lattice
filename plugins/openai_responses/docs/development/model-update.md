@@ -36,7 +36,8 @@ belong to a full model update and are normally planned in a task file (see
 
 Re-verify these facts at every model update; they affect the Fast mode
 extension's wire values and the pricing tier keys (verified against
-`openai/codex` `586bd4b891` on 2026-11-21):
+`openai/codex` `586bd4b891` on 2026-11-21; `ServiceTier::Fast.request_value()`
+re-confirmed as `priority` on `640a5d9e24` on 2026-12-12):
 
 - Codex sends `service_tier: "priority"` as the wire value for the fast
   tier on **both** auth modes (`ServiceTier::Fast.request_value()` in
@@ -82,7 +83,7 @@ Snapshot-state coverage convention (applied since the 2026-11 update):
   `source_commit`, `fetched_at` parses and is within 200 days). It never
   names models, so ordinary releases do not touch it.
 - Each release adds its own small regression test (for example
-  `test_november_2026_release_snapshot_contains_gpt_62_family`) asserting the
+  `test_december_2026_release_snapshot_contains_gpt_63_astra`) asserting the
   newly published ids. The next release replaces it instead of growing a
   permanent lineup list.
 
@@ -110,6 +111,14 @@ python plugins/openai_responses/scripts/refresh_openai_responses_pricing.py
   new row or tier shape, verify the parsed keys are real service tiers; the
   structural snapshot test fails on any tier key that is not a snake-case
   token.
+- Page shapes seen so far: a model can publish a plain `ultrafast` row next to
+  the `ultrafast_list` / `ultrafast_promotion` rows (the GPT-6.2 models did
+  from 2026-12; the plain value equalled the promotion price), and a new
+  flagship can publish no `ultrafast` row at all (`gpt-6.3-astra`: only
+  `standard`, `fast`, `batch`). A per-model diff of the snapshot against
+  `git show HEAD:<snapshot>` is the quickest way to attribute changed prices;
+  the 2026-12 refresh also carried a real `gpt-5.6-sol` increase (input 4→5,
+  output 20→30 per 1M).
 
 Verify: `pytest plugins/openai_responses/tests/test_openai_responses_pricing_unit.py -q`.
 
@@ -151,7 +160,7 @@ Import details learned in the 2026-11 update:
 
 - Every dated asset must ALSO be copied byte-identically to the reference
   archive at
-  `default_config/system_messages/reference/default-system-instructions/codex/<model>/`;
+  `default_config/system_messages/reference/instructions/codex/<model>/`;
   the selection tests assert asset/reference equality per file.
 - Since upstream removed personality variables, `instructions_default` is
   byte-identical to the raw template; upstream now ships
@@ -167,6 +176,22 @@ Import details learned in the 2026-11 update:
   constants; add a selection test file for genuinely new models; keep
   previous-version-file assertions intact (they pin the retained history).
 
+Import details learned in the 2026-12 update:
+
+- The persistent-mode block is not necessarily shared: `gpt-6.3-astra` ships
+  its own 5472-char block while the GPT-6/6.1 models share a 5737-char one.
+  Import what upstream publishes and pin the hash per model. Upstream
+  substitutes `{{ approval_request_channel }}` and `{{ async_message_tool }}`
+  in that block when persistent mode is active (no current import contains
+  them); keep any such literal verbatim like the template placeholders.
+- Check the codex README's "Placeholder behavior" list against the new
+  template's `{{...}}` literals. `{{plugin_id}}` had been shipped in the
+  2026-11-17 GPT-6/6.1 templates without being documented; it is listed now.
+- The template introduction date for the dated suffix is the date of the
+  upstream commit that introduced the current template content, which for a
+  brand-new model is the same commit that adds the model
+  (`gpt-6.3-astra`: `219674a394`, 2026-12-11 → `20261211`).
+
 ## 5. Verify model capabilities
 
 The live and bundled Codex catalogs supply reasoning effort and verbosity for
@@ -178,9 +203,21 @@ family regexes for either control. An omitted capability field and an explicit
 false or empty effort list have different meanings.
 
 Codex defaults are informational; requests send neither field without an
-explicit setting. The `ultra` entry in Codex catalogs is a client-side
-delegation mode, not a selectable OpenAI Responses effort. Pro mode and
-reasoning retention have separate eligibility rules. See
+explicit setting. The `ultra` and `persistent` entries in Codex catalogs are
+client-side modes that Codex never sends verbatim (`ultra` → the model's
+multi-agent effort or `max` on the wire plus proactive delegation;
+`persistent` → effort `disabled` on the wire plus the persistent-mode
+instruction block, first listed for `gpt-6.3-astra`), so this plugin offers
+neither; both live in
+`CODEX_ONLY_EFFORTS` in `openai_responses_codex_models.py`, which also
+governs stripping a saved raw `request_options.reasoning.effort`. When upstream
+adds a new Codex-only mode, add it there and extend the
+`test_saved_*_is_never_forwarded` tests. Pro mode and reasoning retention
+have separate eligibility rules. Pro eligibility is probed per new family
+with a raw hosted request (`reasoning.mode: "pro"`): `gpt-6.3-astra` rejects
+it (HTTP 400 `unsupported_value`, 2026-12-12) and is therefore deliberately
+absent from `_PRO_REASONING_MODEL_PATTERN`; keep the probe test so a later
+API change surfaces. See
 [Model discovery](model-discovery.md) and [Reasoning controls](reasoning-controls.md).
 
 ## 6. Update default configs
@@ -190,10 +227,26 @@ reasoning retention have separate eligibility rules. See
   openai providers moves to the current family only as a deliberate product
   decision (record which model and why in the change description).
 - `application/python/agent_terminal_app/default_config/embedded-ios/config.json`:
-  same treatment for the embedded default.
+  same treatment for the embedded default. Its hardcoded model sites (the
+  reviewer profile and provider, the openai profile) are also pinned by
+  `application/python/tests/test_embedded_ios_default_config.py` and by the
+  mobile runtime tests in
+  `mobile/crystal-lattice-control-rn/python_tests/test_crystal_lattice_mobile_runtime.py`
+  (reviewer model assertions); update those consumers with the default.
 - The `docs_site` default-config reference page is generated from
   `config.json` by `docs_site/scripts/prepare_mkdocs_site.py` at site
   preparation time; there is no checked-in copy to edit.
+- A personal config under `~/.crystal/config.json` is not merged with the
+  default config: it carries its own
+  `mixins.codex_developer_message.codex_developer_messages` rows and a
+  `~/.crystal/codex/` asset copy (the `${file:${env:CONFIG_DIR}/codex/...}`
+  rows resolve against `CONFIG_DIR=~/.crystal`), and bootstrap does not add
+  new model directories to an existing config dir. Migrating it means: back
+  it up (`config.json.bak-YYYYMMDD-<slug>`), copy the new
+  `default_config/codex/<model>/` directory into `~/.crystal/codex/`, add the
+  row, and adjust agent models as the owner decides; verify with the real
+  loader (`agent_app.config.resolve_placeholders`) plus the selection helper.
+  Only do this at the owner's request.
 
 ## 7. Clean up hardcoded model references
 
@@ -220,6 +273,12 @@ Conversions applied in the 2026-11 update (reuse these patterns):
   highest-versioned `gpt-X.Y-sol` flagship — no per-file fallback ids.
 - The real-API discovery test asserts the snapshot flagship is present; the
   ChatGPT discovery test asserts the whole newest snapshot family is present.
+- `default_chatgpt_test_model()` keys on `gpt-X.Y-sol`, so a release whose
+  flagship has no Sol sibling (`gpt-6.3-astra`) leaves the saved-login default
+  on the previous Sol (`gpt-6.2-sol`) even though the product default moved
+  to the new model. That is accepted (2026-12-12); set
+  `OPENAI_RESPONSES_CHATGPT_MODEL` to target another model for a run, and
+  only widen the helper's pattern as a deliberate decision.
 - The permanent pricing snapshot test asserts structure (full price shapes,
   positive input/output prices, nullable legacy cache prices, snake-case tier
   keys, no `priority`), plus the cross-file invariant that every public
@@ -257,3 +316,39 @@ Reporting conventions learned in the 2026-11 update:
 - The saved ChatGPT login expires roughly every five days; check
   `expires_at` in `auth/chatgpt-auth.json` before the run and re-login via
   the chatgpt-auth action when needed.
+
+Reporting conventions learned in the 2026-12 update:
+
+- Before the hosted slice, check which models the key can still serve
+  (`GET https://api.openai.com/v1/models`, free). On 2026-12-12 `gpt-5`,
+  `gpt-5-mini`, and `gpt-5-nano` were gone (`404 model_not_found`,
+  "has been deprecated"), and about 84 hosted tests in 22 files still pin
+  them (mostly through a shared `_config()` default). Each such failure burns
+  ~90 s in SDK retries, so run the slice with those files `--ignore`d, report
+  them as not run with this exact reason, and track their migration to a
+  served small model (for example `gpt-5.4-mini`) as its own task. A hosted
+  test that asserts a Codex-only effort (`ultra`) reaches the wire
+  (`test_openai_responses_reasoning_effort_ultra_gpt_5_6_sol_real_api`) is
+  stale since `ultra` became client-side-only and fails on purpose until it
+  is rewritten.
+- Since ChatGPT auth defaults to the Responses WebSocket
+  (`_resolve_wire_transport`), tests that observe the outbound request by
+  wrapping the HTTP SDK client (`_RecordedClientProxy`) record nothing on
+  that path and fail with "expected at least one recorded request" while the
+  request itself succeeds. For a new live instruction-delivery test, observe
+  the request through the production request debug log
+  (`enable_request_debug_log` + `request_debug_log_path` +
+  `request_debug_log_keep_content`, written from `prepare_request` on either
+  transport) and compare `instructions.content` with the compiled developer
+  message; see
+  `test_terminal_default_config_codex_gpt63_astra_system_instructions_chatgpt_saved_credentials.py`.
+  The older per-model round-trip tests still use the HTTP recorder and need
+  the same conversion.
+- Run the plugin and application default suites sequentially. Running them
+  concurrently made the PTY timing test
+  `test_terminal_progress_pty.py::test_progress_toolbar_redraws_for_request_llm_and_tool_phases`
+  fail under load; it passes alone and in a sequential full run.
+- Saved-login tests that only share markers with the hosted slice skip with
+  "saved ChatGPT login not found at .../.manual-state" when
+  `CHATGPT_TEST_STATE_DIR` is unset; that is the expected gate, not a
+  failure, and the saved-login slice run with the state dir covers them.

@@ -9,3 +9,19 @@ credentials, callbacks and backups, or the
 for a complete AWS installation.
 
 For account administration, see [Manage bridge users](../../docs/authentik-users.md).
+
+Brand assets are derived from `docs_site/source/assets/brand/`. Regenerate them
+from the repository root with:
+
+```bash
+python bridge-elixir/deploy/authentik/generate-branding.py
+```
+
+The sign-in blueprint and read-only media bind mount provision new installations.
+For a running installation whose Compose profile has not yet been updated,
+`apply-branding.py` can run under `ak shell`. Copy the `branding` directory into
+the server container as `/tmp/crystal-lattice-branding`, then pass the script on
+standard input. It saves the previous Brand settings and default flow title in
+`/data/backups/crystal-lattice-branding/` before applying the identity. Treat those
+backups as private operational files. The separate sign-in blueprint configures
+the account-switch flow.

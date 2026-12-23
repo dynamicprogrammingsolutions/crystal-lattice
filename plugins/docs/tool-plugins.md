@@ -387,6 +387,18 @@ Additional common hooks:
   envelope the model sees
 - `to_display_format(...)` produces richer UI-only output for humans
 
+When the async execution adapter falls back to `execute_tool(...)`, it runs
+that synchronous hook in a worker thread. For example, a foreground shell
+command can wait for completion while other sessions continue preparing and
+executing tools on the application's shared async runtime. Explicit
+`execute_tool_async(...)` hooks run on the calling event loop.
+
+The worker receives the same state, context, prepared data, and cancellation
+signal, and inherits the caller's context variables. Synchronous execution
+hooks used through this fallback must support running on a worker thread.
+Cancellation remains cooperative; cancelling an await does not forcibly stop
+the synchronous hook.
+
 ---
 
 ## Tool schemas and interop

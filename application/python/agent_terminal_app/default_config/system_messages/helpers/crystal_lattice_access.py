@@ -1,9 +1,11 @@
 import json
 import os
 from pathlib import Path
+import shlex
 
 
 CONFIG = globals().get("CONFIG", {})
+RUN_CONTEXT = globals().get("RUN_CONTEXT", {})
 
 _CLI_VARIABLES = (
     "CRYSTAL_LATTICE_CLI_ARGV_JSON",
@@ -17,12 +19,39 @@ _FULL_VARIABLES = (
     "CRYSTAL_LATTICE_PYTHON",
     "CRYSTAL_LATTICE_PYTHON_API_MODULE",
 )
+_RESOURCE_VARIABLES = (
+    "CRYSTAL_LATTICE_APPLICATION_SOURCE",
+    "CRYSTAL_LATTICE_CORE_SOURCE",
+    "CRYSTAL_LATTICE_SOURCE_URL",
+)
 
 
 def access_value(name: str) -> str:
-    if name not in {*_CLI_VARIABLES, *_FULL_VARIABLES}:
+    if name not in {*_CLI_VARIABLES, *_FULL_VARIABLES, *_RESOURCE_VARIABLES}:
         return ""
     return os.environ.get(name, "")
+
+
+def current_run_settings() -> dict:
+    settings = RUN_CONTEXT.get("reasoning_settings", {})
+    model = RUN_CONTEXT.get("model")
+    return {
+        **({"model": model} if isinstance(model, str) and model else {}),
+        **settings,
+    }
+
+
+def current_run_arguments(*, windows: bool | None = None) -> str:
+    agent_id = RUN_CONTEXT.get("agent_id")
+    if not isinstance(agent_id, str) or not agent_id:
+        return ""
+    arguments = ["--agent", agent_id]
+    for key, value in current_run_settings().items():
+        arguments.extend(["--set", f"{key}={json.dumps(value, ensure_ascii=False)}"])
+    use_windows = os.name == "nt" if windows is None else windows
+    if use_windows:
+        return " ".join("'" + value.replace("'", "''") + "'" for value in arguments)
+    return shlex.join(arguments)
 
 
 def _cli_argv() -> list[str] | None:

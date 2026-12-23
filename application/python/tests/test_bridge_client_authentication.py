@@ -225,3 +225,32 @@ def test_descriptor_selects_non_oidc_mode_without_refresh(monkeypatch, mode, exp
     monkeypatch.setattr(client, "_auth_mode", descriptor)
     asyncio.run(client.run())
     assert json.loads(socket.sent[0])["payload"] == expected
+
+
+def test_connected_socket_rejoins_when_login_replaces_credential(monkeypatch):
+    from agent_terminal_app.bridge_auth_registry import BridgeCredential
+
+    received = []
+    client = bridge_mod.BridgeClient(
+        _config(
+            credential_provider=lambda _: BridgeCredential("bob", "available", 600),
+            credential_revision=lambda: "new-login",
+        ),
+        test_mode=True,
+    )
+
+    class Socket:
+        async def close(self):
+            received.append("closed")
+
+    client._ws = Socket()
+
+    async def changed(delay, revision):
+        received.append((delay, revision))
+
+    monkeypatch.setattr(client, "_wait_for_retry", changed)
+    asyncio.run(
+        client._renew_while_connected(BridgeCredential("alice", "available", 600))
+    )
+    assert received == [(600, "new-login"), "closed"]
+    assert client._credential_changed is True

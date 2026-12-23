@@ -1,0 +1,24 @@
+{
+  "case": "fetch-offset-middle",
+  "claude_version": "2.1.346 (Claude Code)",
+  "tool": "WebFetch",
+  "arguments": {
+    "url": "https://www.rfc-editor.org/rfc/rfc2606.txt",
+    "prompt": "Summarize the page.",
+    "offset": 1000
+  },
+  "results": [
+    {
+      "tool_use_id": "toolu_probe",
+      "type": "tool_result",
+      "content": "PROBE_OK",
+      "cache_control": {
+        "type": "ephemeral"
+      }
+    }
+  ],
+  "request_count": 3,
+  "auxiliary_message_lengths": [
+    7961
+  ]
+}

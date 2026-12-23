@@ -7,6 +7,7 @@ from .config_merge import (
     DEFAULT_MAX_MERGE_DEPTH,
     MERGE_KEY,
     copy_config_value,
+    is_literal,
     merge_config,
     validate_merge_directives,
 )
@@ -190,7 +191,11 @@ def _validate_mapping(
                 )
 
     for key, child in mapping.items():
-        if key in {VARIANTS_KEY, MERGE_KEY} or not isinstance(child, Mapping):
+        if (
+            key in {VARIANTS_KEY, MERGE_KEY}
+            or not isinstance(child, Mapping)
+            or is_literal(child)
+        ):
             continue
         child_path = f"{path}.{key}" if path else str(key)
         _validate_mapping(
@@ -226,32 +231,6 @@ def validate_config_variants(
     return errors
 
 
-def _resolve_overlay(
-    mapping: Mapping[str, Any],
-    *,
-    selector: Mapping[str, Any],
-    path: str,
-    errors: List[Dict[str, Any]],
-    root_scope: bool,
-    depth: int,
-    max_depth: int,
-) -> Dict[str, Any]:
-    raw_merge = mapping.get(MERGE_KEY)
-    body = {key: value for key, value in mapping.items() if key != MERGE_KEY}
-    resolved = _resolve_mapping(
-        body,
-        selector=selector,
-        path=path,
-        errors=errors,
-        root_scope=root_scope,
-        depth=depth,
-        max_depth=max_depth,
-    )
-    if raw_merge is not None:
-        resolved[MERGE_KEY] = copy_config_value(raw_merge)
-    return resolved
-
-
 def _resolve_mapping(
     mapping: Mapping[str, Any],
     *,
@@ -261,6 +240,7 @@ def _resolve_mapping(
     root_scope: bool,
     depth: int,
     max_depth: int,
+    in_overlay: bool = False,
 ) -> Dict[str, Any]:
     if depth > max_depth:
         _error(
@@ -273,16 +253,17 @@ def _resolve_mapping(
 
     resolved: Dict[str, Any] = {}
     for key, value in mapping.items():
-        if key in {VARIANTS_KEY, MERGE_KEY}:
+        if key == VARIANTS_KEY or (key == MERGE_KEY and not in_overlay):
             continue
         key_path = f"{path}.{key}" if path else str(key)
-        if isinstance(value, Mapping):
+        if isinstance(value, Mapping) and not is_literal(value):
             resolved[key] = _resolve_mapping(
                 value,
                 selector=selector,
                 path=key_path,
                 errors=errors,
                 root_scope=False,
+                in_overlay=in_overlay,
                 depth=depth + 1,
                 max_depth=max_depth,
             )
@@ -304,12 +285,14 @@ def _resolve_mapping(
         ):
             continue
         variant_path = f"{variants_path}[{index}]"
-        overlay = _resolve_overlay(
+        # Keep parent and nested merge policies until this overlay is applied.
+        overlay = _resolve_mapping(
             {key: value for key, value in raw_variant.items() if key != WHEN_KEY},
             selector=selector,
             path=variant_path,
             errors=errors,
             root_scope=root_scope,
+            in_overlay=True,
             depth=depth + 1,
             max_depth=max_depth,
         )
@@ -327,6 +310,7 @@ def _resolve_mapping(
                     error_type="config_variant_protected_key",
                 )
                 overlay.pop(protected_key, None)
+        pending_policy = resolved.get(MERGE_KEY)
         resolved = merge_config(
             resolved,
             overlay,
@@ -337,7 +321,35 @@ def _resolve_mapping(
             max_depth=max_depth,
         )
 
+        if in_overlay and pending_policy is not None:
+            resolved[MERGE_KEY] = pending_policy
+
     return resolved
+
+
+def _selector_keys(mapping: Mapping[str, Any]) -> set[str]:
+    """Find top-level fields used by conditions, including nested variants."""
+    keys: set[str] = set()
+    for key, value in mapping.items():
+        if key == VARIANTS_KEY:
+            for branch in value or []:
+                keys.update(branch[WHEN_KEY])
+                keys.update(_selector_keys(branch))
+        elif key != WHEN_KEY and isinstance(value, Mapping) and not is_literal(value):
+            keys.update(_selector_keys(value))
+    return keys
+
+
+def _has_runtime_definition(value: Any) -> bool:
+    if isinstance(value, Mapping) and not is_literal(value):
+        return (
+            "$code" in value
+            or "$template" in value
+            or any(_has_runtime_definition(item) for item in value.values())
+        )
+    if isinstance(value, list):
+        return any(_has_runtime_definition(item) for item in value)
+    return False
 
 
 def resolve_config_variants(
@@ -364,4 +376,14 @@ def resolve_config_variants(
         depth=0,
         max_depth=max_depth,
     )
+    static_keys = _PROTECTED_ROOT_KEYS | {"model"} | _selector_keys(base_config)
+    for key in sorted(static_keys):
+        if _has_runtime_definition(base_config.get(key)) or _has_runtime_definition(
+            resolved.get(key)
+        ):
+            _error(
+                errors,
+                path=key,
+                detail="A selector or topology field cannot be computed",
+            )
     return resolved, errors

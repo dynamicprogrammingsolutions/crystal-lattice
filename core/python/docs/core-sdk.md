@@ -240,6 +240,16 @@ session = core.create_session()
 session = core.create_session(session_id="user-123")
 ```
 
+#### inspect_request
+
+`AgentCore.inspect_request(session, config)` initializes the ordinary
+provider/extension/feature pipeline without calling inference and returns
+safe agent/model/reasoning context plus compiled `instructions`. It does not
+save or change the supplied session. Initialization may perform configured
+catalog or resource I/O. Product callers normally use the local runtime's
+`inspect_run(...)` wrapper, which also resolves active configuration and
+session settings.
+
 #### send_request
 
 ```python

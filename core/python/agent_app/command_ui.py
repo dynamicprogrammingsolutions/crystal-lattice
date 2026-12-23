@@ -127,6 +127,32 @@ def normalize_command_element(raw: Mapping[str, Any]) -> dict[str, Any]:
             raise CommandCatalogError(
                 f"{plugin}.{element_id}.dialog.inputs contains an invalid field"
             )
+    if "structured_output" in raw and not isinstance(raw["structured_output"], bool):
+        raise CommandCatalogError(f"{plugin}.{element_id}.structured_output must be a boolean")
+    if "json_output" in raw and (
+        not isinstance(raw["json_output"], bool) or ui_type != "cli_command"
+    ):
+        raise CommandCatalogError(
+            f"{plugin}.{element_id}.json_output must be a boolean on a cli_command"
+        )
+    if raw.get("structured_output") and (
+        ui_type != "cli_command"
+        or scope != "session"
+        or raw.get("foreground")
+        or raw.get("browser")
+    ):
+        raise CommandCatalogError(
+            f"{plugin}.{element_id}.structured_output requires a single session CLI action"
+        )
+    if ui_type == "cli_command" and scope == "session" and isinstance(dialog, Mapping):
+        reserved = {"session"}
+        if raw.get("structured_output"):
+            reserved.add("format")
+        for field in dialog.get("inputs") or []:
+            if isinstance(field, Mapping) and field.get("name") in reserved:
+                raise CommandCatalogError(
+                    f"{plugin}.{element_id} reuses reserved option --{field['name']}"
+                )
     disabled = raw.get("disabled")
     if disabled is not None and not isinstance(disabled, bool):
         raise CommandCatalogError(f"{plugin}.{element_id}.disabled must be a boolean")

@@ -1,3 +1,4 @@
+import { useDesktopSessionBrowserAuth } from '../browserAuth/DesktopSessionBrowserAuthContext';
 import React, {
   createContext,
   useCallback,
@@ -293,6 +294,7 @@ export function DesktopGlobalDisplayLayer({
     onCancel: followupDialog.handleCancel,
   });
 
+  const { startApplication } = useDesktopSessionBrowserAuth();
   const followup = useCallback(
     async (
       action: ActionDisplayFollowupAction,
@@ -305,6 +307,11 @@ export function DesktopGlobalDisplayLayer({
         await Linking.openURL(action.url);
       } else if (action.kind === 'copy_text') {
         Clipboard.setString(action.text);
+      } else if (action.kind === 'invoke_ui_element') {
+        if (action.ui_type !== 'application_browser_auth' || !envelope.connectionId ||
+            !await startApplication(envelope.connectionId, action.plugin, action.element_id).catch(() => false)) {
+          Alert.alert('Action unavailable', 'This server does not currently offer this action.');
+        }
       } else if (action.kind === 'run_action') {
         const backend = backendFor(envelope);
         if (!backend) return;
@@ -313,7 +320,7 @@ export function DesktopGlobalDisplayLayer({
         );
       }
     },
-    [backendFor, dismiss, followupDialog.openForAction],
+    [backendFor, dismiss, followupDialog.openForAction, startApplication],
   );
 
   const modalKeys = new Set(items.filter(

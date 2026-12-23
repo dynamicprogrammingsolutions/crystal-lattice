@@ -15,6 +15,7 @@ DOWNLOAD_DOMAIN=""
 BUCKET_NAME_PREFIX=""
 DOWNLOAD_PREFIX="crystal-lattice-cli"
 DESKTOP_DOWNLOAD_PREFIX="crystal-lattice-desktop"
+MANAGE_DOWNLOAD_PREFIX="crystal-lattice-manage"
 JSON_OUTPUT=0
 
 LOG_STEP_TOTAL=0
@@ -84,6 +85,7 @@ parse_common_args() {
       --bucket-name-prefix) BUCKET_NAME_PREFIX="$2"; shift 2 ;;
       --prefix) DOWNLOAD_PREFIX="$2"; shift 2 ;;
       --desktop-prefix) DESKTOP_DOWNLOAD_PREFIX="$2"; shift 2 ;;
+      --manage-prefix) MANAGE_DOWNLOAD_PREFIX="$2"; shift 2 ;;
       --json) JSON_OUTPUT=1; shift ;;
       --help|-h) usage_common; exit 0 ;;
       *) echo "Unknown option: $1" >&2; usage_common >&2; exit 2 ;;
@@ -201,6 +203,9 @@ EOF
 content_type_for_path() {
   case "$1" in
     *.dmg) printf '%s\n' "application/x-apple-diskimage" ;;
+    *.exe) printf '%s\n' "application/vnd.microsoft.portable-executable" ;;
+    *.deb) printf '%s\n' "application/vnd.debian.binary-package" ;;
+    *.AppImage) printf '%s\n' "application/octet-stream" ;;
     *.json) printf '%s\n' "application/json; charset=utf-8" ;;
     *.sha256) printf '%s\n' "text/plain; charset=utf-8" ;;
     *.zip) printf '%s\n' "application/zip" ;;
@@ -214,8 +219,8 @@ content_type_for_path() {
 
 cache_control_for_path() {
   case "$1" in
-    *.zip|*.tar.gz|*.dmg|*.sha256|*.json) printf '%s\n' "public, max-age=31536000, immutable" ;;
-    install.sh|install.ps1|latest.txt) printf '%s\n' "public, max-age=60" ;;
+    *.zip|*.tar.gz|*.dmg|*.exe|*.deb|*.AppImage|*.sha256|*.json) printf '%s\n' "public, max-age=31536000, immutable" ;;
+    install.sh|install.ps1|latest.txt|latest.json) printf '%s\n' "public, max-age=60" ;;
     *) printf '%s\n' "public, max-age=300" ;;
   esac
 }
@@ -231,12 +236,17 @@ invalidate_download_paths() {
 }
 
 print_stack_outputs() {
-  local bucket prefix base_url desktop_prefix desktop_base_url distribution cloudfront certificate hosted_zone domain
+  local bucket prefix base_url desktop_prefix desktop_base_url manage_prefix manage_base_url distribution cloudfront certificate hosted_zone domain
   bucket="$(stack_output DownloadsBucket)"
   prefix="$(stack_output DownloadsPrefix)"
   base_url="$(stack_output DownloadsBaseUrl)"
   desktop_prefix="$(stack_output DesktopDownloadsPrefix)"
   desktop_base_url="$(stack_output DesktopDownloadsBaseUrl)"
+  manage_prefix="$(stack_output ManageDownloadsPrefix)"
+  manage_base_url="$(stack_output ManageDownloadsBaseUrl)"
+  # A stack that was not updated yet does not have the application's outputs.
+  manage_prefix="${manage_prefix:-}"; [ "$manage_prefix" != "None" ] || manage_prefix=""
+  manage_base_url="${manage_base_url:-}"; [ "$manage_base_url" != "None" ] || manage_base_url=""
   distribution="$(stack_output DownloadsCloudFrontDistributionId)"
   cloudfront="$(stack_output DownloadsCloudFrontDomainName)"
   certificate="$(stack_output CertificateArn)"
@@ -244,8 +254,8 @@ print_stack_outputs() {
   domain="$(stack_output DownloadDomainName)"
 
   if [ "$JSON_OUTPUT" -eq 1 ]; then
-    printf '{"AWS_REGION":"%s","DOWNLOADS_BUCKET":"%s","DOWNLOADS_PREFIX":"%s","DOWNLOADS_BASE_URL":"%s","DESKTOP_DOWNLOADS_PREFIX":"%s","DESKTOP_DOWNLOADS_BASE_URL":"%s","DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID":"%s","DOWNLOADS_CLOUDFRONT_DOMAIN":"%s","DOWNLOAD_DOMAIN":"%s","CERTIFICATE_ARN":"%s","HOSTED_ZONE_ID":"%s"}\n' \
-      "$REGION" "$bucket" "$prefix" "$base_url" "$desktop_prefix" "$desktop_base_url" "$distribution" "$cloudfront" "$domain" "$certificate" "$hosted_zone"
+    printf '{"AWS_REGION":"%s","DOWNLOADS_BUCKET":"%s","DOWNLOADS_PREFIX":"%s","DOWNLOADS_BASE_URL":"%s","DESKTOP_DOWNLOADS_PREFIX":"%s","DESKTOP_DOWNLOADS_BASE_URL":"%s","MANAGE_DOWNLOADS_PREFIX":"%s","MANAGE_DOWNLOADS_BASE_URL":"%s","DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID":"%s","DOWNLOADS_CLOUDFRONT_DOMAIN":"%s","DOWNLOAD_DOMAIN":"%s","CERTIFICATE_ARN":"%s","HOSTED_ZONE_ID":"%s"}\n' \
+      "$REGION" "$bucket" "$prefix" "$base_url" "$desktop_prefix" "$desktop_base_url" "$manage_prefix" "$manage_base_url" "$distribution" "$cloudfront" "$domain" "$certificate" "$hosted_zone"
   else
     echo "AWS_REGION=$REGION"
     echo "DOWNLOADS_BUCKET=$bucket"
@@ -253,6 +263,8 @@ print_stack_outputs() {
     echo "DOWNLOADS_BASE_URL=$base_url"
     echo "DESKTOP_DOWNLOADS_PREFIX=$desktop_prefix"
     echo "DESKTOP_DOWNLOADS_BASE_URL=$desktop_base_url"
+    echo "MANAGE_DOWNLOADS_PREFIX=$manage_prefix"
+    echo "MANAGE_DOWNLOADS_BASE_URL=$manage_base_url"
     echo "DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID=$distribution"
     echo "DOWNLOADS_CLOUDFRONT_DOMAIN=$cloudfront"
     echo "DOWNLOAD_DOMAIN=$domain"

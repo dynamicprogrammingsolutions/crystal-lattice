@@ -6,6 +6,7 @@ let mockSessionListActions: any[] = [];
 let mockActionsById: Record<string, any> = {};
 let mockPinnedSessionListActions: string[] = [];
 let mockApplicationActions: any[] = [];
+let mockUseHeaderDefaults = false;
 jest.mock('@crystal-lattice/frontend-sdk-react', () => {
   const ReactModule = require('react');
   const actual = jest.requireActual('@crystal-lattice/frontend-sdk-react');
@@ -47,9 +48,9 @@ jest.mock('@crystal-lattice/frontend-sdk-react', () => {
       sessionListDiagnostics: [],
     }),
     useHydrateControllerFromCache: () => {},
-    usePersistentPinnedActions: () => ({
+    usePersistentPinnedActions: ({ key, initialPinned }: { key: string; initialPinned: string[] }) => ({
       loaded: true,
-      pinned: mockPinnedSessionListActions,
+      pinned: mockUseHeaderDefaults && key.startsWith('clc_pinned_sessions_header_actions_v1') ? initialPinned : mockPinnedSessionListActions,
       setPinned: jest.fn(),
     }),
     usePluginActionDialog: () => ({
@@ -89,9 +90,10 @@ jest.mock('../src/panels/useSessionsPanelTabAutoSelect', () => ({
   }),
 }));
 
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { normalizeSessionListFilterSchema } from '@crystal-lattice/frontend-sdk';
 
+import * as browserAuth from '../src/browserAuth/DesktopSessionBrowserAuthContext';
 import { SessionsPanel } from '../src/panels/SessionsPanel';
 import { MessageLimitPopoverView } from '../src/windows/MessageLimitPopoverView';
 import { clearActiveDesktopPopover } from '../src/windows/desktopPopoverCoordinator';
@@ -104,6 +106,7 @@ describe('SessionsPanel', () => {
     mockActionsById = {};
     mockPinnedSessionListActions = [];
     mockApplicationActions = [];
+    mockUseHeaderDefaults = false;
   });
 
   test('uses one sessions action bar for built-ins and application actions', () => {
@@ -134,6 +137,22 @@ describe('SessionsPanel', () => {
     expect(screen.getByText('Refresh sessions')).toBeTruthy();
     expect(screen.getByText('New session')).toBeTruthy();
     expect(screen.getByText('Reload application')).toBeTruthy();
+  });
+
+  it('starts browser login from the default Sessions header with no selected session', async () => {
+    mockUseHeaderDefaults = true;
+    const startApplication = jest.fn(async () => true);
+    const useAuth = browserAuth.useDesktopSessionBrowserAuth;
+    const hook = jest.spyOn(browserAuth, 'useDesktopSessionBrowserAuth').mockImplementation(() => ({ ...useAuth(), startApplication }));
+    try {
+      mockApplicationActions = [{ ui_type: 'application_action', plugin: 'bridge_auth', id: 'bridge_login',
+        label: 'Log in to bridge', action_id: 'login_start', browser_auth_element_id: 'bridge_login' }];
+      const view = render(<SessionsPanel focusedConnectionId="local" focusedConnectionName="Local"
+        connectionId="local" backend={{} as any} cachedSessions={[]} cachedLastLoadedAt={null} isOnline
+        onUpdateCache={() => {}} onOpenSessionTab={() => {}} />);
+      await act(async () => fireEvent.press(view.getByTestId('action-menu-pinned-bridge_auth-bridge_login')));
+      expect(startApplication).toHaveBeenCalledWith('local', 'bridge_auth', 'bridge_login');
+    } finally { hook.mockRestore(); }
   });
 
   it('reports only the currently rendered Sessions window for status polling', () => {

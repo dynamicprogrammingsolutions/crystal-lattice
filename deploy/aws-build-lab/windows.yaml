@@ -1,0 +1,118 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A Crystal Lattice build machine on EC2: Windows Server 2022 x64. Reached
+  through SSM only, with no inbound rule, and it terminates itself a fixed
+  time after it starts, so that nothing keeps running because a session was
+  forgotten.
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: crystal-lattice-build-windows
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  AmiId:
+    Type: String
+    Description: Windows Server 2022, or an image baked from it by bake.sh.
+  InstanceType:
+    Type: String
+    Default: t3a.xlarge
+  DiskSizeGb:
+    Type: Number
+    Default: 100
+    Description: The build tools and the Rust build directory need the room.
+  ShutdownAfterSeconds:
+    Type: Number
+    Default: 10800
+
+Resources:
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${NamePrefix}-${AWS::Region}-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - { Key: Project, Value: crystal-lattice }
+        - { Key: Component, Value: build-lab }
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref InstanceRole
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Crystal Lattice build lab, SSM only, no inbound access.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress: []
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-sg" }
+        - { Key: Project, Value: crystal-lattice }
+        - { Key: Component, Value: build-lab }
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds:
+        - !Ref SecurityGroup
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: !Ref DiskSizeGb
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      InstanceInitiatedShutdownBehavior: terminate
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-machine" }
+        - { Key: Project, Value: crystal-lattice }
+        - { Key: Component, Value: build-lab }
+        - { Key: OS, Value: windows }
+      UserData:
+        Fn::Base64: !Sub |
+          <powershell>
+          # The machine ends its own run, whatever became of the one that
+          # started it; with the shutdown behaviour above, that terminates it.
+          shutdown /s /t ${ShutdownAfterSeconds} /c "Crystal Lattice build lab: the machine terminates itself three hours after it started."
+          New-ItemProperty `
+            -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name "LongPathsEnabled" `
+            -Value 1 `
+            -PropertyType DWORD `
+            -Force | Out-Null
+          Set-Service -Name AmazonSSMAgent -StartupType Automatic
+          Start-Service -Name AmazonSSMAgent
+          </powershell>
+
+Outputs:
+  InstanceId:
+    Description: The build machine's instance ID.
+    Value: !Ref Instance
+  InstanceType:
+    Description: The instance type.
+    Value: !Ref InstanceType
+  PrivateIp:
+    Description: The private IP address.
+    Value: !GetAtt Instance.PrivateIp

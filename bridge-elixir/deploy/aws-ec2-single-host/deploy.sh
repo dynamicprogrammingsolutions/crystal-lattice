@@ -38,7 +38,7 @@ case "$action" in
     git -C "$single_root" archive --format=tar.gz "HEAD:${single_prefix%/}" -- \
       Dockerfile docker-entrypoint.sh mix.exs mix.lock config lib \
       deploy/authentik/compose.yml deploy/authentik/.env.example \
-      deploy/authentik/blueprints/crystal-bridge.yaml > "$single_bundle"
+      deploy/authentik/blueprints deploy/authentik/branding > "$single_bundle"
     aws_out s3 cp "$single_bundle" "s3://${SOURCE_BUCKET}/${single_source_key}" >/dev/null
     # Pin a freshly built tag to its actual digest so an update changes the SSM association.
     single_tag="${BRIDGE_IMAGE_URI##*:}"

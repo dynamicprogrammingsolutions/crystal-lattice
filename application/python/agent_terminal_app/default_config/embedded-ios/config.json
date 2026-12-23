@@ -29,7 +29,7 @@
         "toolFamily": "codex-like",
         "enabledByDefault": false,
         "baseUrl": "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
-        "model": "gpt-6.2-sol",
+        "model": "gpt-6.3-astra",
         "usesBundledReviewerCA": true
       },
       "openai": {
@@ -38,7 +38,7 @@
         "toolFamily": "codex-like",
         "enabledByDefault": false,
         "baseUrl": "https://api.openai.com/v1",
-        "model": "gpt-6.2-sol",
+        "model": "gpt-6.3-astra",
         "authMode": "api"
       },
       "openrouter": {
@@ -92,7 +92,7 @@
       "provider_transport": "requests",
       "api_key": "${env:EMBEDDED_REVIEWER_API_KEY}",
       "base_url": "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1",
-      "model": "gpt-6.2-sol",
+      "model": "gpt-6.3-astra",
       "tls_ca_bundle": "${env:EMBEDDED_REVIEWER_CA_BUNDLE}",
       "auth_mode": "api",
       "auth_mode_options": [],
@@ -127,6 +127,7 @@
     "anthropic": {
       "provider": "anthropic",
       "provider_transport": "requests",
+      "user_agent": "claude-cli/2.1.280",
       "api_key": "${env:EMBEDDED_ANTHROPIC_API_KEY}",
       "base_url": "${env:EMBEDDED_ANTHROPIC_BASE_URL}",
       "model": "${env:EMBEDDED_ANTHROPIC_MODEL}",

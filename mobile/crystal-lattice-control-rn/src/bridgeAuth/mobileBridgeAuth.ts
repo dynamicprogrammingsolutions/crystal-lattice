@@ -1,11 +1,10 @@
 import { bridgeBrowser, createBridgePkce } from "./bridgeBrowser";
-import { Platform } from "react-native";
 import * as Keychain from "react-native-keychain";
 import {
   discoverBridgeAuthentication,
   type BridgeAuthenticationDescriptor,
 } from "@crystal-lattice/frontend-sdk";
-import { loginProfileId, tokenMatchesBridgeProfile, type BridgeLoginProfile } from "./accountProfileSettings";
+import { bridgeTokenClaims, loginProfileId, tokenMatchesBridgeProfile, type BridgeLoginProfile } from "./accountProfileSettings";
 
 export const DEFAULT_BRIDGE_URL =
   "https://bridgedemo.crystallattice.dev";
@@ -19,13 +18,18 @@ interface StoredBridgeCredential {
   clientId: string;
   issuer: string;
   name?: string;
+  subject?: string;
   scope?: string;
 }
+
+interface LoginHistory { subject?: string; name?: string }
 
 export interface BridgeSecureCredentialStore {
   read(profileId: string): Promise<StoredBridgeCredential | null>;
   write(profileId: string, credential: StoredBridgeCredential): Promise<void>;
   delete(profileId: string): Promise<void>;
+  readHistory?(profileId: string): Promise<LoginHistory | null>;
+  writeHistory?(profileId: string, value: LoginHistory | null): Promise<void>;
 }
 
 interface MobileBridgeAuthOptions {
@@ -83,6 +87,19 @@ class KeychainBridgeCredentialStore implements BridgeSecureCredentialStore {
     });
   }
 
+  async readHistory(profile: string): Promise<LoginHistory | null> {
+    const result = await Keychain.getGenericPassword({service: profileService(profile + ":history")});
+    if (!result || result.username !== profile) return null;
+    try { return JSON.parse(result.password); } catch { return null; }
+  }
+  async writeHistory(profile: string, history: LoginHistory | null): Promise<void> {
+    const service = profileService(profile + ":history");
+    if (!history) { await Keychain.resetGenericPassword({service}); return; }
+    await Keychain.setGenericPassword(profile, JSON.stringify(history), {
+      service, accessible: Keychain.ACCESSIBLE.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    });
+  }
+
   async delete(profile: string): Promise<void> {
     await Keychain.resetGenericPassword({ service: profileService(profile) });
   }
@@ -113,6 +130,7 @@ export class MobileBridgeAuthManager {
   private readonly browser: typeof bridgeBrowser;
   private readonly pkce: typeof createBridgePkce;
   private loginActive = false;
+  private readonly histories = new Map<string, LoginHistory | null>();
   private readonly store: BridgeSecureCredentialStore;
   private readonly descriptors = new Map<
     string,
@@ -128,6 +146,36 @@ export class MobileBridgeAuthManager {
     this.browser = options.browser ?? bridgeBrowser;
     this.pkce = options.pkce ?? createBridgePkce;
     this.store = options.store ?? new KeychainBridgeCredentialStore();
+  }
+
+  private async history(profile: string): Promise<LoginHistory | null> {
+    const saved = await this.store.read(profile);
+    if (saved) {
+      const claims = bridgeTokenClaims(saved.accessToken);
+      return {subject: saved.subject ?? (claims?.iss === saved.issuer ? claims.sub : undefined), name: saved.name ?? claims?.preferred_username ?? claims?.name};
+    }
+    return this.store.readHistory ? this.store.readHistory(profile) : this.histories.get(profile) ?? null;
+  }
+
+  private async saveHistory(profile: string, value: LoginHistory | null): Promise<void> {
+    this.histories.set(profile, value);
+    await this.store.writeHistory?.(profile, value);
+  }
+
+  private async freshUrl(target: URL): Promise<string> {
+    if (target.pathname !== "/application/o/authorize/") {
+      target.searchParams.set("prompt", "login consent");
+      return target.href;
+    }
+    const response = await this.fetchImpl(target.origin + "/api/v3/core/brands/current/");
+    if (!response.ok) throw new Error("bridge_auth_user_switch_flow_required");
+    const brand = await readJson(response);
+    if (typeof brand.flow_user_switch !== "string" || !/^[a-zA-Z0-9_-]+$/.test(brand.flow_user_switch)) {
+      throw new Error("bridge_auth_user_switch_flow_required");
+    }
+    const entry = new URL(`/if/flow/${brand.flow_user_switch}/`, target.origin);
+    entry.searchParams.set("next", target.pathname + target.search);
+    return entry.href;
   }
 
   subscribe(listener: () => void): () => void {
@@ -221,6 +269,9 @@ export class MobileBridgeAuthManager {
     const profile = loginProfileId(settings);
     const generation = (this.generations.get(profile) ?? 0) + 1;
     this.generations.set(profile, generation);
+    await this.mutations.get(profile);
+    const previous = await this.history(profile);
+    if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
     const httpsEndpoint = (value: unknown) => {
       if (typeof value !== "string")
         throw new Error("bridge_auth_invalid_endpoint");
@@ -243,19 +294,20 @@ export class MobileBridgeAuthManager {
     const authorizationUrl = httpsEndpoint(discovery.authorization_endpoint);
     const tokenEndpoint = httpsEndpoint(discovery.token_endpoint).href;
     const { verifier, challenge, state } = await this.pkce();
-    const { redirect, callback } = await this.browser((redirectUri) => {
-      for (const [key, value] of Object.entries({
-        client_id: authentication.client_id,
-        scope: authentication.scopes.join(" "),
-        response_type: "code",
-        ...(Platform.OS === "ios" ? {} : { prompt: "login" }),
-        state,
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-        redirect_uri: redirectUri,
-      }))
-        authorizationUrl.searchParams.set(key, value);
-      return authorizationUrl.href;
+    // Build the provider entry point before presenting the native browser.
+    for (const [key, value] of Object.entries({
+      client_id: authentication.client_id, scope: authentication.scopes.join(" "),
+      response_type: "code", state, code_challenge: challenge, code_challenge_method: "S256",
+      redirect_uri: "crystal-lattice://bridge-auth/callback",
+    })) authorizationUrl.searchParams.set(key, value);
+    // Authentik decides whether this request reused a browser session.
+    if (authorizationUrl.pathname !== "/application/o/authorize/") {
+      authorizationUrl.searchParams.set("prompt", "consent");
+    }
+    const entry = previous ? authorizationUrl.href : await this.freshUrl(authorizationUrl);
+    const { redirect, callback } = await this.browser(redirectUri => {
+      if (redirectUri !== authorizationUrl.searchParams.get("redirect_uri")) throw new Error("bridge_auth_invalid_callback");
+      return entry;
     });
     const url = new URL(callback);
     const params = url.searchParams;
@@ -307,6 +359,7 @@ export class MobileBridgeAuthManager {
         });
         if (infoResponse.ok) {
           const info = await readJson(infoResponse);
+          credential.subject = typeof info.sub === "string" ? info.sub : undefined;
           credential.name = [info.name, info.preferred_username, info.email]
             .find(value => typeof value === "string" && value.length > 0);
         }
@@ -314,7 +367,10 @@ export class MobileBridgeAuthManager {
     }
     if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
     await this.mutate(profile, async () => {
-      if (this.generations.get(profile) === generation) await this.store.write(profile, credential);
+      if (this.generations.get(profile) === generation) {
+        await this.store.write(profile, credential);
+        await this.saveHistory(profile, {subject: credential.subject, name: credential.name});
+      }
     });
     if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
     this.changed();
@@ -330,7 +386,10 @@ export class MobileBridgeAuthManager {
   async logoutProfile(settings: BridgeLoginProfile): Promise<void> {
     const profile = loginProfileId(settings);
     this.generations.set(profile, (this.generations.get(profile) ?? 0) + 1);
-    await this.mutate(profile, () => this.store.delete(profile));
+    await this.mutate(profile, async () => {
+      await this.store.delete(profile);
+      await this.saveHistory(profile, null);
+    });
     this.changed();
   }
 
@@ -374,7 +433,10 @@ export class MobileBridgeAuthManager {
       if (response.status === 400 && payload.error === "invalid_grant") {
         if ((this.generations.get(profile) ?? 0) === generation) {
           await this.mutate(profile, async () => {
-            if ((this.generations.get(profile) ?? 0) === generation) await this.store.delete(profile);
+            if ((this.generations.get(profile) ?? 0) === generation) {
+              await this.saveHistory(profile, (await this.history(profile)) ?? {});
+              await this.store.delete(profile);
+            }
           });
           this.changed();
         }
@@ -395,7 +457,7 @@ export class MobileBridgeAuthManager {
     await this.mutate(profile, async () => {
       if ((this.generations.get(profile) ?? 0) === generation) {
         await this.store.write(profile, {
-          ...refreshed, name: credential.name, scope: refreshed.scope ?? credential.scope,
+          ...refreshed, name: credential.name, subject: credential.subject, scope: refreshed.scope ?? credential.scope,
         });
       }
     });

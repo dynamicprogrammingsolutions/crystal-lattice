@@ -1,3 +1,4 @@
+import { useDesktopSessionBrowserAuth } from '../browserAuth/DesktopSessionBrowserAuthContext';
 import React, {
   useCallback,
   useEffect,
@@ -489,6 +490,7 @@ function SessionsPanelInner({
       },
       ...applicationActions.map(element => ({
         key: applicationActionKey(element.plugin, element.id),
+        testID: `sessions-header-${element.plugin}-${element.id}`,
         label: element.label,
         iconName: typeof element.icon === 'string' ? element.icon : 'zap',
         kind: 'plugin' as const,
@@ -505,7 +507,7 @@ function SessionsPanelInner({
     key: `${PINNED_SESSIONS_HEADER_ACTIONS_STORAGE_KEY_BASE}:${
       connectionId ?? 'default'
     }`,
-    initialPinned: ['serverSettings', 'refreshSessions', 'newSession'],
+    initialPinned: ['serverSettings', 'refreshSessions', 'newSession', applicationActionKey('bridge_auth', 'bridge_login')],
   });
 
   const [pluginActionRunning, setPluginActionRunning] = useState(false);
@@ -540,6 +542,7 @@ function SessionsPanelInner({
     [backend, connectionId],
   );
 
+  const { startApplication } = useDesktopSessionBrowserAuth();
   const executePluginAction = useCallback(
     async (element: ActionUiElement, context: RunActionContext) => {
       if (!backend || !connectionId) {
@@ -549,6 +552,12 @@ function SessionsPanelInner({
 
       setPluginActionRunning(true);
       try {
+        if (typeof element.browser_auth_element_id === 'string') {
+          if (!await startApplication(connectionId, element.plugin, element.browser_auth_element_id)) {
+            Alert.alert('Login unavailable', 'This server does not currently offer this login action.');
+          }
+          return;
+        }
         const { ok, effects, display, errorMessage } =
           await runApplicationAction({
             backend,
@@ -604,6 +613,7 @@ function SessionsPanelInner({
       backend,
       connectionId,
       onOpenSessionTab,
+      startApplication,
       presentActionDisplay,
     ],
   );

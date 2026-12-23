@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import hashlib
+import json
 import math
 from pathlib import Path
 import threading
@@ -10,6 +12,7 @@ from agent_app import (
     AgentApplication,
     CompactHistory,
     InMemoryApplicationNotificationStore,
+    SessionReadSource,
     SessionRequestError,
 )
 from agent_app.sessions import FilesystemSnapshotSelectionStore
@@ -23,6 +26,7 @@ RunPersistence = Literal["persisted", "ephemeral"]
 RunProgressKind = Literal[
     "request_started",
     "assistant_started",
+    "assistant_message",
     "assistant_progress",
     "tool_started",
     "tool_progress",
@@ -33,6 +37,8 @@ RunProgressKind = Literal[
 ]
 ProgressCallback = Callable[["RunProgress"], None]
 _PROGRESS_MESSAGE_LIMIT = 240
+_PROGRESS_ID_LIMIT = 160
+_CLI_RESULT_OUTPUT_JSON_LIMIT = 6_000
 
 
 @dataclass(frozen=True)
@@ -55,6 +61,10 @@ class RunProgress:
     message: str
     tool_name: str | None = None
     tool_call_id: str | None = None
+    sequence: int | None = None
+    message_index: int | None = None
+    content_length: int | None = None
+    content_truncated: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -64,6 +74,10 @@ class RunProgress:
             "message": self.message,
             "tool_name": self.tool_name,
             "tool_call_id": self.tool_call_id,
+            "sequence": self.sequence,
+            "message_index": self.message_index,
+            "content_length": self.content_length,
+            "content_truncated": self.content_truncated,
         }
 
 
@@ -76,6 +90,7 @@ class AgentRunResult:
     persistence: RunPersistence
     output_text: str
     final_messages: tuple[Mapping[str, Any], ...]
+    final_message_indices: tuple[int, ...] = ()
     error: RunError | None = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -87,7 +102,86 @@ class AgentRunResult:
             "persistence": self.persistence,
             "output_text": self.output_text,
             "final_messages": list(self.final_messages),
+            "final_message_indices": list(self.final_message_indices),
             "error": self.error.to_dict() if self.error is not None else None,
+        }
+
+    def to_compact_dict(self) -> Dict[str, Any]:
+        """Return the bounded representation used by ordinary CLI JSON."""
+
+        output_text = _bounded_json_string(
+            self.output_text,
+            max_encoded_chars=_CLI_RESULT_OUTPUT_JSON_LIMIT,
+        )
+        return {
+            "status": self.status,
+            "session_id": self.session_id,
+            "request_id": self.request_id,
+            "agent_id": self.agent_id,
+            "persistence": self.persistence,
+            "output_text": output_text,
+            "output_text_length": len(self.output_text),
+            "output_text_truncated": len(output_text) < len(self.output_text),
+            "final_message_indices": list(self.final_message_indices),
+            "error": self.error.to_dict() if self.error is not None else None,
+        }
+
+
+@dataclass(frozen=True)
+class AgentRunInspection:
+    agent_id: str
+    model: str | None
+    reasoning_settings: Mapping[str, Any]
+    instructions: str
+
+    def to_dict(self, *, include_instructions: bool = False) -> Dict[str, Any]:
+        result = {
+            "agent_id": self.agent_id,
+            "model": self.model,
+            "reasoning_settings": self.reasoning_settings,
+            "instructions_length": len(self.instructions),
+            "instructions_sha256": hashlib.sha256(
+                self.instructions.encode("utf-8")
+            ).hexdigest(),
+        }
+        if include_instructions:
+            result["instructions"] = self.instructions
+        return result
+
+
+@dataclass(frozen=True)
+class SessionSnapshotSummary:
+    snapshot_id: str
+    session_id: str
+    created_at: str
+    reason: str
+    metadata: Mapping[str, Any]
+    message_count: int
+    selected: bool
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "snapshot_id": self.snapshot_id,
+            "session_id": self.session_id,
+            "created_at": self.created_at,
+            "reason": self.reason,
+            "metadata": self.metadata,
+            "message_count": self.message_count,
+            "selected": self.selected,
+        }
+
+
+@dataclass(frozen=True)
+class SessionSnapshotInventory:
+    session_id: str
+    selected_snapshot_id: str | None
+    snapshots: tuple[SessionSnapshotSummary, ...]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "selected_snapshot_id": self.selected_snapshot_id,
+            "snapshots": [snapshot.to_dict() for snapshot in self.snapshots],
         }
 
 
@@ -98,6 +192,31 @@ def _bounded_text(value: Any) -> str:
     if len(normalized) <= _PROGRESS_MESSAGE_LIMIT:
         return normalized
     return normalized[: _PROGRESS_MESSAGE_LIMIT - 3] + "..."
+
+
+def _bounded_json_string(value: str, *, max_encoded_chars: int) -> str:
+    """Bound a string by its JSON-encoded physical-line contribution."""
+
+    if len(json.dumps(value, ensure_ascii=False)) <= max_encoded_chars:
+        return value
+    low = 0
+    high = len(value)
+    while low < high:
+        midpoint = (low + high + 1) // 2
+        encoded_length = len(json.dumps(value[:midpoint], ensure_ascii=False))
+        if encoded_length <= max_encoded_chars:
+            low = midpoint
+        else:
+            high = midpoint - 1
+    return value[:low]
+
+
+def _bounded_identifier(value: Any) -> str | None:
+    if not isinstance(value, str) or not value:
+        return None
+    if len(value) <= _PROGRESS_ID_LIMIT:
+        return value
+    return value[: _PROGRESS_ID_LIMIT - 3] + "..."
 
 
 def _event_identity(event: Mapping[str, Any]) -> tuple[str, str]:
@@ -116,8 +235,8 @@ def _tool_call_identity(call: Any) -> tuple[str | None, str | None]:
     function = call.get("function")
     name = function.get("name") if isinstance(function, dict) else call.get("name")
     return (
-        name if isinstance(name, str) and name else None,
-        call_id if isinstance(call_id, str) and call_id else None,
+        _bounded_identifier(name),
+        _bounded_identifier(call_id),
     )
 
 
@@ -139,10 +258,17 @@ def _tool_result_identity(message: Any) -> tuple[str | None, str | None, str]:
     if not preview:
         preview = _bounded_text(message.get("content"))
     return (
-        tool_name if isinstance(tool_name, str) and tool_name else None,
-        call_id if isinstance(call_id, str) and call_id else None,
+        _bounded_identifier(tool_name),
+        _bounded_identifier(call_id),
         preview,
     )
+
+
+def _message_index(event: Mapping[str, Any], offset: int) -> int | None:
+    start_index = event.get("start_index")
+    if isinstance(start_index, int) and not isinstance(start_index, bool):
+        return start_index + offset
+    return None
 
 
 def normalize_run_progress(event: Mapping[str, Any]) -> tuple[RunProgress, ...]:
@@ -169,8 +295,34 @@ def normalize_run_progress(event: Mapping[str, Any]) -> tuple[RunProgress, ...]:
                 message="Assistant response started",
             ),
         )
+    if event_type == "final":
+        progress = []
+        for offset, message in enumerate(event.get("messages") or []):
+            if not isinstance(message, dict) or message.get("role") != "assistant":
+                continue
+            content = message.get("content")
+            content = content if isinstance(content, str) else ""
+            preview = _bounded_text(content)
+            progress.append(
+                RunProgress(
+                    kind="assistant_message",
+                    session_id=session_id,
+                    request_id=request_id,
+                    message=preview or "Assistant message completed",
+                    message_index=_message_index(event, offset),
+                    content_length=len(content),
+                    content_truncated=len(preview) < len(content),
+                )
+            )
+        return tuple(progress)
     if event_type == "tool_calls":
         progress: list[RunProgress] = []
+        message_index = event.get("message_index")
+        message_index = (
+            message_index
+            if isinstance(message_index, int) and not isinstance(message_index, bool)
+            else None
+        )
         for call in event.get("tool_calls") or []:
             tool_name, call_id = _tool_call_identity(call)
             progress.append(
@@ -179,19 +331,26 @@ def normalize_run_progress(event: Mapping[str, Any]) -> tuple[RunProgress, ...]:
                     session_id=session_id,
                     request_id=request_id,
                     message=(
-                        f"Tool started: {tool_name}"
+                        f"Tool call: {tool_name}"
                         if tool_name is not None
-                        else "Tool started"
+                        else "Tool call"
                     ),
                     tool_name=tool_name,
                     tool_call_id=call_id,
+                    message_index=message_index,
                 )
             )
         return tuple(progress)
     if event_type == "tool_results":
         progress = []
-        for message in event.get("messages") or []:
+        for offset, message in enumerate(event.get("messages") or []):
             tool_name, call_id, preview = _tool_result_identity(message)
+            canonical_content = ""
+            if isinstance(message, dict):
+                raw_content = message.get("content")
+                if isinstance(raw_content, str):
+                    canonical_content = raw_content
+            normalized_content = " ".join(canonical_content.split())
             label = (
                 f"Tool completed: {tool_name}"
                 if tool_name is not None
@@ -207,6 +366,9 @@ def normalize_run_progress(event: Mapping[str, Any]) -> tuple[RunProgress, ...]:
                     message=_bounded_text(label),
                     tool_name=tool_name,
                     tool_call_id=call_id,
+                    message_index=_message_index(event, offset),
+                    content_length=len(canonical_content),
+                    content_truncated=preview != normalized_content,
                 )
             )
         return tuple(progress)
@@ -345,6 +507,7 @@ class LocalAgentRuntime:
         timeout: float | None = None,
         on_progress: ProgressCallback | None = None,
         persistence: RunPersistence = "persisted",
+        instructions_append: str | None = None,
     ) -> AgentRunResult:
         self._require_open()
         if not isinstance(prompt, str) or not prompt.strip():
@@ -358,6 +521,7 @@ class LocalAgentRuntime:
                 "ephemeral runs cannot continue a persisted session; "
                 "use persistence='persisted'"
             )
+        overrides = self._instruction_overrides(overrides, instructions_append)
         if timeout is not None and (
             isinstance(timeout, bool)
             or not isinstance(timeout, (int, float))
@@ -399,16 +563,30 @@ class LocalAgentRuntime:
             selected_agent_id = raw_agent_id
 
         active_request_id: str | None = None
+        progress_sequence = 0
+        final_message_indices: tuple[int, ...] = ()
 
         def observe(event: Dict[str, Any]) -> None:
-            nonlocal active_request_id
+            nonlocal active_request_id, final_message_indices, progress_sequence
             request_id = event.get("request_id")
             if isinstance(request_id, str) and request_id:
                 active_request_id = request_id
+            if event.get("type") == "final":
+                messages = [
+                    item
+                    for item in event.get("messages") or []
+                    if isinstance(item, dict)
+                ]
+                start_index = event.get("start_index")
+                if isinstance(start_index, int) and not isinstance(start_index, bool):
+                    final_message_indices = tuple(
+                        start_index + offset for offset in range(len(messages))
+                    )
             if on_progress is None:
                 return
             for progress in normalize_run_progress(event):
-                on_progress(progress)
+                progress_sequence += 1
+                on_progress(replace(progress, sequence=progress_sequence))
 
         try:
             normalized_metadata = dict(metadata) if metadata is not None else None
@@ -467,6 +645,7 @@ class LocalAgentRuntime:
             persistence=persistence,
             output_text=output_text,
             final_messages=tuple(result.final_messages),
+            final_message_indices=final_message_indices,
             error=error,
         )
 
@@ -478,6 +657,7 @@ class LocalAgentRuntime:
         stream: bool = True,
         timeout: float | None = None,
         on_progress: ProgressCallback | None = None,
+        instructions_append: str | None = None,
     ) -> AgentRunResult:
         """Retry a persisted session request without appending a user message."""
 
@@ -492,6 +672,7 @@ class LocalAgentRuntime:
         ):
             raise ValueError("timeout must be a finite positive number")
 
+        overrides = self._instruction_overrides(overrides, instructions_append)
         session = self._application.load_session_record(session_id)
         if session is None:
             raise KeyError(f"Session {session_id!r} not found")
@@ -504,16 +685,30 @@ class LocalAgentRuntime:
             raise ValueError(f"Session {session_id!r} has no configured agent identity")
 
         active_request_id: str | None = None
+        progress_sequence = 0
+        final_message_indices: tuple[int, ...] = ()
 
         def observe(event: Dict[str, Any]) -> None:
-            nonlocal active_request_id
+            nonlocal active_request_id, final_message_indices, progress_sequence
             request_id = event.get("request_id")
             if isinstance(request_id, str) and request_id:
                 active_request_id = request_id
+            if event.get("type") == "final":
+                messages = [
+                    item
+                    for item in event.get("messages") or []
+                    if isinstance(item, dict)
+                ]
+                start_index = event.get("start_index")
+                if isinstance(start_index, int) and not isinstance(start_index, bool):
+                    final_message_indices = tuple(
+                        start_index + offset for offset in range(len(messages))
+                    )
             if on_progress is None:
                 return
             for progress in normalize_run_progress(event):
-                on_progress(progress)
+                progress_sequence += 1
+                on_progress(replace(progress, sequence=progress_sequence))
 
         try:
             result = self._application.run_session_request(
@@ -543,8 +738,42 @@ class LocalAgentRuntime:
             persistence="persisted",
             output_text=output_text,
             final_messages=tuple(result.final_messages),
+            final_message_indices=final_message_indices,
             error=self._convert_error(result.error),
         )
+
+    @staticmethod
+    def _instruction_overrides(
+        overrides: Mapping[str, Any] | None,
+        instructions_append: str | None,
+    ) -> Mapping[str, Any] | None:
+        if instructions_append is None:
+            return overrides
+        if not isinstance(instructions_append, str) or not instructions_append.strip():
+            raise ValueError("instructions_append must be a non-empty string")
+        return {**(overrides or {}), "system_message_append": instructions_append}
+
+    def inspect_run(
+        self,
+        *,
+        agent_id: str | None = None,
+        session_id: str | None = None,
+        overrides: Mapping[str, Any] | None = None,
+        instructions_append: str | None = None,
+    ) -> AgentRunInspection:
+        """Inspect effective settings and full instructions without inference.
+
+        Existing-session inspection reads live state without changing the
+        selected snapshot. New-agent inspection does not create a session.
+        """
+        self._require_open()
+        resolved = self._instruction_overrides(overrides, instructions_append)
+        result = self._application.inspect_agent_run(
+            agent_id=agent_id,
+            session_id=session_id,
+            overrides=dict(resolved) if resolved is not None else None,
+        )
+        return AgentRunInspection(**result)
 
     @staticmethod
     def _convert_error(error: SessionRequestError | None) -> RunError | None:
@@ -576,6 +805,39 @@ class LocalAgentRuntime:
             exclude=exclude,
         )
 
+    def get_session_summary(self, session_id: str) -> Mapping[str, Any]:
+        """Return one exact shared session summary without collection filters."""
+
+        self._require_open()
+        return self._application.get_session_summary(session_id)
+
+    def list_snapshots(self, session_id: str) -> SessionSnapshotInventory:
+        """Return path-free read-only snapshot inventory for one session."""
+
+        self._require_open()
+        if self._application.load_live_session_record(session_id) is None:
+            raise KeyError(f"Session {session_id!r} not found")
+        selected_snapshot_id = self._application.inspect_selected_session_snapshot(
+            session_id
+        )
+        snapshots = tuple(
+            SessionSnapshotSummary(
+                snapshot_id=record.snapshot_id,
+                session_id=record.session_id,
+                created_at=record.created_at,
+                reason=record.reason,
+                metadata=record.metadata,
+                message_count=record.message_count,
+                selected=record.snapshot_id == selected_snapshot_id,
+            )
+            for record in self._application.list_session_snapshots(session_id)
+        )
+        return SessionSnapshotInventory(
+            session_id=session_id,
+            selected_snapshot_id=selected_snapshot_id,
+            snapshots=snapshots,
+        )
+
     def list_messages(
         self,
         session_id: str,
@@ -584,6 +846,8 @@ class LocalAgentRuntime:
         end: int | None = None,
         include: Sequence[str] | None = None,
         exclude: Sequence[str] | None = None,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> Any:
         """Return one canonical message range with optional JSONPath projection."""
 
@@ -594,6 +858,8 @@ class LocalAgentRuntime:
             end=end,
             include=include,
             exclude=exclude,
+            source=source,
+            snapshot_id=snapshot_id,
         )
 
     def history(
@@ -606,6 +872,8 @@ class LocalAgentRuntime:
         max_messages: int = 100,
         max_content_chars: int = 500,
         max_total_content_chars: int = 20_000,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
     ) -> CompactHistory:
         self._require_open()
         return self._application.get_compact_session_history(
@@ -616,11 +884,25 @@ class LocalAgentRuntime:
             max_messages=max_messages,
             max_content_chars=max_content_chars,
             max_total_content_chars=max_total_content_chars,
+            source=source,
+            snapshot_id=snapshot_id,
         )
 
-    def get_message(self, session_id: str, index: int) -> Dict[str, Any]:
+    def get_message(
+        self,
+        session_id: str,
+        index: int,
+        *,
+        source: SessionReadSource = "selected",
+        snapshot_id: str | None = None,
+    ) -> Dict[str, Any]:
         self._require_open()
-        return self._application.get_session_message(session_id, index)
+        return self._application.get_session_message(
+            session_id,
+            index,
+            source=source,
+            snapshot_id=snapshot_id,
+        )
 
 
 def open_runtime(
@@ -671,12 +953,15 @@ def open_runtime(
 
 __all__ = [
     "AgentRunResult",
+    "AgentRunInspection",
     "LocalAgentRuntime",
     "RunError",
     "RunPersistence",
     "RunProgress",
     "RunProgressKind",
     "RunStatus",
+    "SessionSnapshotInventory",
+    "SessionSnapshotSummary",
     "normalize_run_progress",
     "open_runtime",
 ]

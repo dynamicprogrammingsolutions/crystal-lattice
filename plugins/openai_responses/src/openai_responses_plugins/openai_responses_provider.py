@@ -74,6 +74,7 @@ from .chatgpt_credentials import (
 )
 from .chatgpt_rate_limits import (
     parse_all_rate_limit_headers,
+    parse_rate_limit_event as _parse_rate_limit_event_shared,
     persist_rate_limit_snapshots,
     resolve_rate_limits_path as _resolve_chatgpt_rate_limits_path_shared,
 )
@@ -103,7 +104,11 @@ from .openai_responses_previous_response_extension import (
     continuation_enabled as _previous_response_continuation_enabled,
 )
 from .openai_responses_previous_response_extension import (
-    continuation_point as _previous_response_continuation_point,
+    continuation_input as _continuation_input_shared,
+    continuation_target as _previous_response_continuation_target,
+    response_history_digest as _response_history_digest_shared,
+    CONTINUATION_PREFIX_DIGEST_KEY as _CONTINUATION_PREFIX_DIGEST_KEY,
+    HISTORY_DIGEST_KEY as _HISTORY_DIGEST_KEY,
 )
 from .openai_responses_websocket import (
     DEFAULT_IDLE_TIMEOUT_MS as _DEFAULT_WEBSOCKET_IDLE_TIMEOUT_MS,
@@ -876,30 +881,78 @@ class OpenAIResponsesProvider(ProviderPlugin):
         snapshots = parse_all_rate_limit_headers(header_map)
         if not snapshots:
             return
+        self._persist_chatgpt_rate_limit_snapshots(
+            config, snapshots, state=state, source="x-codex-headers"
+        )
+
+    def _capture_chatgpt_rate_limits_from_event(
+        self,
+        config: Dict[str, Any],
+        event: Any,
+        *,
+        state: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Capture the ``codex.rate_limits`` WebSocket event.
+
+        The socket never carries the ``x-codex-*`` rate-limit headers; the
+        server reports the limits as this event on every response instead.
+        """
+
+        if self._effective_auth_mode(config) != "chatgpt" or not isinstance(
+            event, dict
+        ):
+            return
+        snapshots = _parse_rate_limit_event_shared(event)
+        if not snapshots:
+            return
+        plan_type = event.get("plan_type")
+        if not isinstance(plan_type, str) or not plan_type.strip():
+            plan_type = config.get("chatgpt_plan_type")
+        self._persist_chatgpt_rate_limit_snapshots(
+            config,
+            snapshots,
+            state=state,
+            source="codex.rate_limits",
+            plan_type=plan_type,
+        )
+
+    def _persist_chatgpt_rate_limit_snapshots(
+        self,
+        config: Dict[str, Any],
+        snapshots: List[Dict[str, Any]],
+        *,
+        state: Optional[Dict[str, Any]] = None,
+        source: str = "x-codex-headers",
+        plan_type: Any = None,
+    ) -> None:
+        if plan_type is None:
+            plan_type = config.get("chatgpt_plan_type")
         captured_at = datetime.now(timezone.utc)
-        persist_rate_limit_snapshots(
+        next_state = persist_rate_limit_snapshots(
             self._chatgpt_rate_limits_path(config),
             snapshots,
             captured_at=captured_at,
-            plan_type=config.get("chatgpt_plan_type"),
+            plan_type=plan_type,
+            source=source,
         )
         if isinstance(state, dict):
             state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY] = {
                 "captured_at": isoformat_utc(captured_at),
-                "source": "x-codex-headers",
+                "source": source,
                 "snapshots": snapshots,
             }
-            if isinstance(config.get("chatgpt_plan_type"), str) and config.get(
-                "chatgpt_plan_type"
-            ):
-                state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY]["plan_type"] = (
-                    config.get("chatgpt_plan_type")
-                )
+            if isinstance(plan_type, str) and plan_type:
+                state[_CHATGPT_RATE_LIMIT_SNAPSHOTS_STATE_KEY]["plan_type"] = plan_type
         try:
             append_rate_limit_snapshot(
                 resolve_usage_journal_path(config),
                 snapshots=snapshots,
-                plan_type=config.get("chatgpt_plan_type"),
+                plan_type=(
+                    next_state.get("plan_type")
+                    if isinstance(next_state, dict)
+                    else plan_type
+                ),
+                source=source,
                 captured_at=captured_at,
                 session_id=session_id_from_state(state),
                 working_directory=resolve_working_directory(config),
@@ -2578,6 +2631,56 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
         return md
 
+    def _request_history(
+        self, native_messages: List[Dict[str, Any]], state: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """The history a request was built from, as ``stream_api`` saw it.
+
+        The request-only channel (``request["messages"]``) replaces the native
+        history when extension hooks shaped the request; the same attachment
+        expansion is applied so the digest covers the exact items the request
+        was built from.
+        """
+
+        request = state.get("request")
+        override = request.get("messages") if isinstance(request, dict) else None
+        history = override if isinstance(override, list) else native_messages
+        if isinstance(history, list):
+            history = self._expanded_request_history(
+                history, state, self._request_context(state)
+            )
+        return history if isinstance(history, list) else []
+
+    def _record_history_digest(
+        self,
+        response_md: Dict[str, Any],
+        history: List[Dict[str, Any]],
+        output_items: List[Dict[str, Any]],
+        request: Any,
+    ) -> None:
+        """Record on the response what the server now holds for it.
+
+        The digest covers the input of this request followed by the stored
+        output; a later request may continue from this response only while
+        its history up to here still has that digest (see
+        ``continuation_target``). When only the trailing items were sent, the
+        chain continues from the digest of the part the server already held.
+        """
+
+        if not response_md.get("response_id") or not output_items:
+            return
+        start = (
+            request.get(_CONTINUATION_PREFIX_DIGEST_KEY)
+            if isinstance(request, dict)
+            else None
+        )
+        try:
+            response_md[_HISTORY_DIGEST_KEY] = _response_history_digest_shared(
+                history, output_items, start=start if isinstance(start, str) else None
+            )
+        except Exception:
+            return
+
     def _attach_internal_metadata_to_output(
         self,
         output_items: List[JsonObject],
@@ -2793,6 +2896,7 @@ class OpenAIResponsesProvider(ProviderPlugin):
         output_items = [item for item in output if isinstance(item, dict)]
 
         response_md = self._response_internal_metadata(response_obj)
+        self._record_history_digest(response_md, base_history, output_items, request)
         annotated_output = self._attach_internal_metadata_to_output(
             output_items, response_md
         )
@@ -2843,10 +2947,17 @@ class OpenAIResponsesProvider(ProviderPlugin):
         ] = None
         websocket_session_key = "default"
         if use_websocket:
+            websocket_target = None
             if self._websocket_continuation_enabled(cfg):
-                websocket_continuation = _previous_response_continuation_point(
-                    base_history
-                )
+                # The protocol precondition (history unchanged since the anchor
+                # response) is checked here; a failed check sends the full
+                # history as a new chain on the pooled connection.
+                websocket_target = _previous_response_continuation_target(base_history)
+            websocket_continuation = (
+                (websocket_target.anchor_index, websocket_target.response_id)
+                if websocket_target is not None
+                else None
+            )
             websocket_session_key = self._websocket_session_key(payload, context)
             if self._websocket_warmup_enabled(cfg):
                 websocket_warmup_split = self._websocket_warmup_split(base_history)
@@ -2924,7 +3035,9 @@ class OpenAIResponsesProvider(ProviderPlugin):
 
         def trailing_input_factory() -> List[Dict[str, Any]]:
             assert websocket_continuation is not None
-            trailing = list(base_history[websocket_continuation[0] + 1 :])
+            trailing = _continuation_input_shared(
+                base_history, websocket_continuation[0]
+            )
             return _websocket_input(_websocket_uploaded(trailing), None)
 
         def warmup_input_factory(part: int) -> List[Dict[str, Any]]:
@@ -3476,9 +3589,9 @@ class OpenAIResponsesProvider(ProviderPlugin):
                 received = 0
                 for event in connection.stream(frame):
                     received += 1
-                    if event.get("type") == "codex.response.metadata":
-                        self._capture_chatgpt_rate_limits(
-                            cfg, event.get("headers"), state=capture_state
+                    if event.get("type") == "codex.rate_limits":
+                        self._capture_chatgpt_rate_limits_from_event(
+                            cfg, event, state=capture_state
                         )
                     if (
                         event.get("type") == "error"
@@ -3620,6 +3733,12 @@ class OpenAIResponsesProvider(ProviderPlugin):
             if not output_items and output_items_state:
                 output_items = list(output_items_state)
             response_md = self._response_internal_metadata(response_obj)
+            self._record_history_digest(
+                response_md,
+                self._request_history(native_messages, new_state),
+                output_items,
+                new_state.get("request"),
+            )
             emitted_finals = self._attach_internal_metadata_to_output(
                 output_items, response_md
             )

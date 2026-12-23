@@ -64,6 +64,7 @@ def test_device_login_persists_credentials_and_supplies_bridge_token(
             return _Response(
                 {
                     "device_authorization_endpoint": "https://auth.example/device",
+                    "authorization_endpoint": "https://auth.example/authorize",
                     "token_endpoint": "https://auth.example/token",
                 }
             )
@@ -129,9 +130,9 @@ def test_device_login_persists_credentials_and_supplies_bridge_token(
             and time.monotonic() < deadline
         ):
             time.sleep(0.05)
-        assert (tmp_path / "bridge-oauth.json").exists(), (
-            "Browser approval required a status action"
-        )
+        assert (
+            tmp_path / "bridge-oauth.json"
+        ).exists(), "Browser approval required a status action"
         completed = plugin.execute_action(
             None,
             "check_status",
@@ -172,9 +173,96 @@ def test_login_actions_are_disabled_without_a_configured_bridge(tmp_path: Path) 
     try:
         elements = plugin.get_ui_elements(state)
         login_elements = [
-            item for item in elements if item["action_id"] == "login_start"
+            item
+            for item in elements
+            if item.get("action_id") == "login_start"
+            or item["ui_type"] == "application_browser_auth"
         ]
         assert login_elements
         assert all(item["disabled"] is True for item in login_elements)
+    finally:
+        plugin.close(state)
+
+
+def test_bridge_command_uses_provider_consent_without_app_continuation(tmp_path):
+    from agent_app.command_ui import normalize_command_element
+
+    plugin = BridgeAuthAppPlugin()
+    state = plugin.init(_config(tmp_path))
+    try:
+        raw = next(
+            item
+            for item in plugin.get_ui_elements(state)
+            if item["ui_type"] == "cli_command"
+        )
+        command = normalize_command_element(
+            {**raw, "plugin": plugin.name, "action_owner": "application"}
+        )
+        assert not command["foreground"].get("continuation")
+        assert command["foreground"]["pending_states"] == ["pending"]
+    finally:
+        plugin.close(state)
+
+
+def test_both_commands_print_json_lines_for_a_program(tmp_path) -> None:
+    plugin = BridgeAuthAppPlugin()
+    state = plugin.init(_config(tmp_path))
+    try:
+        commands = {
+            tuple(item["path"]): item
+            for item in plugin.get_ui_elements(state)
+            if item.get("ui_type") == "cli_command"
+        }
+        assert set(commands) == {
+            ("auth", "login", "bridge"),
+            ("auth", "status", "bridge"),
+        }
+        assert all(item["json_output"] is True for item in commands.values())
+        status = commands[("auth", "status", "bridge")]
+        assert status["action_id"] == "check_status"
+        assert "foreground" not in status
+    finally:
+        plugin.close(state)
+
+
+def test_the_sign_in_is_stored_next_to_the_loaded_configuration(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Where a server looks for the sign-in decides who shares it.
+
+    Next to the user's configuration, every workspace on that configuration
+    shares one sign-in; next to a workspace's own configuration, only that
+    workspace does.
+    """
+    config_dir = tmp_path / "user" / ".crystal"
+    config_dir.mkdir(parents=True)
+    monkeypatch.setenv("CONFIG_DIR", str(config_dir))
+    plugin = BridgeAuthAppPlugin()
+    try:
+        state = plugin.init(
+            {"application": {"bridge_url": "wss://bridge.example/ws/websocket"}}
+        )
+        assert (
+            Path(state["_store"].path)
+            == (config_dir / "auth" / "bridge-oauth.json").absolute()
+        )
+        state["_store"].write({"version": 1, "access_token": "a", "refresh_token": "r"})
+        assert (config_dir / "auth" / "bridge-oauth.json").is_file()
+    finally:
+        plugin.close(state)
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.delenv("CONFIG_DIR")
+    monkeypatch.chdir(workspace)
+    plugin = BridgeAuthAppPlugin()
+    state = plugin.init(
+        {"application": {"bridge_url": "wss://bridge.example/ws/websocket"}}
+    )
+    try:
+        assert (
+            Path(state["_store"].path)
+            == (workspace / "auth" / "bridge-oauth.json").absolute()
+        )
     finally:
         plugin.close(state)

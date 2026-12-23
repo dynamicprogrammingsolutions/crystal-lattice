@@ -13,7 +13,7 @@ REFERENCE_SYSTEM_INSTRUCTIONS_ROOT = (
     / "default_config"
     / "system_messages"
     / "reference"
-    / "default-system-instructions"
+    / "instructions"
 )
 RUNTIME_SYSTEM_MESSAGES_ROOT = (
     REPO_ROOT / "application" / "python" / "agent_terminal_app" / "system_messages"
@@ -368,24 +368,20 @@ def test_portable_default_config_is_self_contained() -> None:
     for relative_path in helper_paths:
         assert (DEFAULT_CONFIG_ROOT / relative_path).is_file(), relative_path
 
-    claude_variables = config["mixins"]["claude_system_message"]["system_message"][
-        "variables"
-    ]
-    for key in (
-        "INTRODUCTION",
-        "WORKFLOW",
-        "TOOL_USAGE",
-        "TONE_AND_STYLE",
-        "MEMORY",
-        "CONTEXT_MANAGEMENT",
-    ):
-        files = claude_variables[key]["files"]
-        assert len(files) == 1
-        value = files[0]
-        assert value.startswith(
-            "${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/"
-        ), value
-        relative_path = value[len("${env:BUILTIN_PLUGINS}/") :]
+    claude = config["mixins"]["claude_system_message"]
+    template = claude["system_message"]["template"]
+    assert template == "${file:${env:CONFIG_DIR}/system_messages/claude/template.md}"
+    assert "{{CLAUDE_INSTRUCTIONS}}" in (DEFAULT_CONFIG_ROOT / "system_messages/claude/template.md").read_text()
+    instructions = claude["system_message"]["variables"]["CLAUDE_INSTRUCTIONS"]
+    model_files = [instructions["$template"]]
+    for variant in instructions["$variants"]:
+        selected = variant.get("$template")
+        if selected:
+            model_files.append(selected)
+    assert len(set(model_files)) == 3
+    for value in model_files:
+        assert value.startswith("${file:${env:BUILTIN_PLUGINS}/claude-tools/system_messages/claude/")
+        relative_path = value[len("${file:${env:BUILTIN_PLUGINS}/"):-1]
         assert (REPO_ROOT / "plugins" / relative_path).is_file(), relative_path
 
     cloud_author_variables = config["mixins"]["cloud_script_author_codex_message"][

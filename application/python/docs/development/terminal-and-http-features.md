@@ -44,6 +44,11 @@ When implementing features that modify or inspect history, you need to understan
 - **Configs**
   - Each request uses a base config plus optional per-session overrides.
   - `AgentApplication` helpers resolve the effective config for you.
+  - `GET /sessions/{id}/config/base` returns the unresolved base config;
+    `GET /sessions/{id}/config/effective` returns what a request sent now would
+    resolve (base + the session's overrides as the variant selector), which
+    session settings UIs display. A `null` override masks the inherited value;
+    the plugin default applies.
   - For operations like slicing/forking, always resolve the config the same way as a normal request.
 
 - **Slicing / deleting**

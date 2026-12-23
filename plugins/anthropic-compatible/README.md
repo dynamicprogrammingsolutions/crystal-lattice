@@ -19,6 +19,8 @@ The package currently provides:
   `AnthropicReasoningControlsExtension`, including a model-dependent compact
   composer effort selector;
 - raw request-body overrides through `RequestOptionsFeature`;
+- compiled request-only messages and system instructions from
+  `feature-system-message`, including literal request-scoped instruction append;
 - standard and beta Anthropic SDK requests with configurable beta features
   and beta headers;
 - formatted per-message, turn, and session usage through
@@ -125,10 +127,10 @@ API key, compatible endpoint, or OpenRouter.
 
 OAuth is rejected for nonofficial base URLs. The auth feature preflight
 refreshes expiring credentials under the shared credential lock. The provider
-uses bearer auth, the approved Claude Code identity headers and system block,
-the two required OAuth betas, and known-tool canonicalization only in effective
-OAuth mode. One HTTP 401 may refresh and retry before any output event; no
-post-output auth retry occurs.
+uses bearer auth, the Claude Code `x-app` header and system block, the two
+required OAuth betas, and known-tool canonicalization only in effective OAuth
+mode. The user-agent is configured separately and has no default. One HTTP 401
+may refresh and retry before any output event; no post-output auth retry occurs.
 
 The saved token and refresh adapter remain private runtime state. They are not
 copied into provider config, session/native history, logs, or diagnostics.
@@ -193,7 +195,8 @@ Provider-owned keys:
 - `timeout`: request timeout seconds, default `300`;
 - `max_retries`: SDK pre-output retry count, default `2`;
 - `max_tokens`: maximum generated tokens, default `4096`;
-- `headers`: additional non-secret headers.
+- `headers`: additional non-secret headers;
+- `user_agent`: optional `User-Agent` header, with no default;
 - `betas`: beta identifiers passed through the SDK beta Messages API;
 - `beta_headers`: beta identifiers composed into the Anthropic beta header.
 
@@ -204,6 +207,37 @@ The official SDK remains the default for ordinary installations.
 The provider owns transport, native Messages history, cancellation, model
 discovery, and redacted request failures. It remains usable for plain text when
 all provider extensions are disabled.
+
+### User-agent configuration
+
+Set `user_agent` on the provider to send a specific client identity:
+
+```json
+{
+  "providers": {
+    "anthropic": {
+      "provider": "anthropic",
+      "user_agent": "claude-cli/2.1.280"
+    }
+  }
+}
+```
+
+The value is sent for model discovery and ordinary and streaming Messages
+requests, in API-key and OAuth modes, through both transports. No Claude Code
+version is selected automatically. Choose a value compatible with the models
+you use.
+
+An explicit `User-Agent` in `headers` is also supported, regardless of header
+name casing. `user_agent` takes precedence when both are configured. If neither
+is configured, no `User-Agent` header is sent, including transport-generated
+defaults. Setting `user_agent` to an empty string also omits the header.
+
+The shipped terminal/HTTP and embedded iOS configurations explicitly set
+`claude-cli/2.1.280`. This is a configuration value, not a provider fallback.
+Hosted subscription OAuth tests confirm that Opus 5.5 accepts this value and
+an omitted header through both transports. Advertising `claude-cli/2.1.251`
+instead returns HTTP 400 with `claude_code_version_too_old`.
 
 ## Server web tools
 
@@ -405,15 +439,34 @@ pytest \
 
 Override that model with `OLLAMA_ANTHROPIC_EFFORT_MODEL`.
 
-Hosted Anthropic:
+Hosted Anthropic API-key tests:
 
 ```bash
 pytest plugins/anthropic-compatible/tests \
-  -m "integration and api and anthropic" -q
+  -m "integration and api and anthropic and not saved_credentials" -q
 ```
 
 Hosted tests require `ANTHROPIC_API_KEY`. Set `ANTHROPIC_TEST_MODEL` to
 override the discovered low-cost test model.
+
+Hosted subscription OAuth user-agent acceptance uses a saved login instead
+of an API key:
+
+```bash
+RUN_ANTHROPIC_SAVED_CREDENTIALS_TESTS=1 \
+ANTHROPIC_TEST_CREDENTIALS_PATH="$HOME/.crystal/auth/anthropic-oauth.json" \
+pytest \
+  plugins/anthropic-compatible/tests/test_anthropic_oauth_user_agent_api_integration.py \
+  -m "integration and api and anthropic and saved_credentials" -q
+```
+
+The test copies a valid saved login into a private temporary directory and
+removes the copy afterward. Refresh the source login first if it expires
+within ten minutes. It exercises model discovery and ordinary and streaming
+Opus 5.5 requests through both transports, checking acceptance with the
+configured or omitted user-agent and rejection with the older version.
+Requests use adaptive thinking with low effort because Opus 5.5 does not
+support `thinking.type: disabled`.
 
 Native compaction requires a separate slow hosted run:
 

@@ -3,6 +3,7 @@
 import os
 import sys
 import logging
+from logging.handlers import RotatingFileHandler
 from typing import IO, Any, Callable, List, Tuple, Dict, Optional
 from functools import reduce
 import structlog
@@ -45,9 +46,7 @@ def pipeline(*fixed_params: Any) -> Callable:
                 return initial_transformed[0]
             return initial_transformed
 
-        def reducer(
-            transformed: Tuple[Any, ...], transform: Callable
-        ) -> Tuple[Any, ...]:
+        def reducer(transformed: Tuple[Any, ...], transform: Callable) -> Tuple[Any, ...]:
             result = transform(*fixed_params, *transformed)
             return result if isinstance(result, tuple) else (result,)
 
@@ -247,9 +246,7 @@ def make_position_processor() -> Callable:
         parameters=[CallsiteParameter.PATHNAME, CallsiteParameter.LINENO],
     )
 
-    def add_position(
-        logger: WrappedLogger, method_name: str, event_dict: EventDict
-    ) -> EventDict:
+    def add_position(logger: WrappedLogger, method_name: str, event_dict: EventDict) -> EventDict:
         event_dict = callsite_adder(logger, method_name, event_dict)
         pathname = event_dict.get("pathname")
         lineno = event_dict.get("lineno")
@@ -268,16 +265,113 @@ def make_position_processor() -> Callable:
     return add_position
 
 
+# The application log is bounded: it is rotated by size, keeping this many
+# files of this size.
+LOG_FILE_MAX_BYTES = 10 * 1024 * 1024
+LOG_FILE_BACKUP_COUNT = 5
+# The application log holds what diagnosis needs by default, whatever the
+# console shows.
+DEFAULT_FILE_LOG_LEVEL = "INFO"
+
+# The structlog chain that writes the application log and the handler it
+# writes through, or None when no log file is configured.
+_file_logging: Optional[Dict[str, Any]] = None
+
+
+class _RotatingLogWriter:
+    """A text file for structlog's ``PrintLogger`` that rotates by size.
+
+    ``PrintLogger`` writes a message and a newline and then flushes; lines
+    are handed to a rotating handler at the flush.
+    """
+
+    def __init__(self, path: str, *, max_bytes: int, backup_count: int) -> None:
+        self._handler = RotatingFileHandler(
+            path, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8"
+        )
+        self._pending: List[str] = []
+
+    def write(self, text: str) -> None:
+        self._pending.append(text)
+
+    def flush(self) -> None:
+        text = "".join(self._pending)
+        self._pending.clear()
+        for line in text.splitlines():
+            if line.strip():
+                record = logging.LogRecord("structlog", logging.INFO, "", 0, line, (), None)
+                # Already rendered: a formatter passes it through unchanged.
+                record.structured_rendered = True
+                self._handler.emit(record)
+        self._handler.flush()
+
+
+def _is_bound_logger(value: Any) -> bool:
+    # A bound logger, or the lazy proxy ``structlog.get_logger()`` returns
+    # before its first use.
+    return (
+        isinstance(value, structlog.BoundLoggerBase)
+        or type(value).__name__ == "BoundLoggerLazyProxy"
+    )
+
+
+class _DualLogger:
+    """One logger for two structlog chains: the console and the file.
+
+    Every call goes to both chains. Each chain filters at its own level, so
+    the file can hold more than the console shows. A call that returns a
+    logger, such as ``bind``, returns a proxy of the two results.
+    """
+
+    __slots__ = ("_console", "_file")
+
+    def __init__(self, console: Any, file_logger: Any) -> None:
+        object.__setattr__(self, "_console", console)
+        object.__setattr__(self, "_file", file_logger)
+
+    def __getattr__(self, name: str) -> Any:
+        first = getattr(self._console, name)
+        second = getattr(self._file, name)
+        if not callable(first):
+            return first
+
+        def call(*args: Any, **kwargs: Any) -> Any:
+            left = first(*args, **kwargs)
+            right = second(*args, **kwargs)
+            if _is_bound_logger(left) and _is_bound_logger(right):
+                return _DualLogger(left, right)
+            return left
+
+        call.__name__ = name
+        return call
+
+
+def _level_from_name(name: str, default: int) -> int:
+    return getattr(logging, str(name).upper(), default)
+
+
 def configure_logging(
     *,
     colors: Optional[bool] = None,
     log_file_path: Optional[str] = None,
     output_stream: IO[str] | None = None,
+    log_file_level: Optional[str] = None,
+    log_file_max_bytes: int = LOG_FILE_MAX_BYTES,
+    log_file_backup_count: int = LOG_FILE_BACKUP_COUNT,
 ) -> None:
     """Configure logging based on environment variables and optional overrides.
 
+    There are two destinations, each with its own level:
+
+    - the console, on ``output_stream`` or stdout, at the console level;
+    - the application log, when a log file is configured, at the file level.
+
     Environment variables:
-        LOG_LEVEL: Set log level (DEBUG, INFO, WARNING, ERROR). Default: INFO
+        LOG_LEVEL: Console log level (DEBUG, INFO, WARNING, ERROR). Default: INFO
+        LOG_FILE_LEVEL: Level of the application log (DEBUG, INFO, WARNING,
+            ERROR). Default: INFO when a log file is configured. A console
+            level below it lowers it too, so that asking for debug gives
+            debug in both places.
         LOG_SCOPE: Filter logs by logger name (e.g., "core", "provider"). Default: all
         LOG_DATA: Comma-separated list of data fields to show. Default: show all
             - Not set: Show all data fields (no filtering)
@@ -290,17 +384,21 @@ def configure_logging(
             "file:line" in the "pos" field (e.g., "provider.py:354").
         LOG_COLORS: When set, enable or disable ANSI colors in the
             console renderer. Truthy values: 1,true,yes,y,on. Falsy
-            values: 0,false,no,n,off.
-        LOG_FILE: When set, path to a log file where structlog output is
-            written instead of stdout (overridden by ``log_file_path``).
+            values: 0,false,no,n,off. The file never has color codes.
+        LOG_FILE: When set, path to the application log, in addition to the
+            console (overridden by ``log_file_path``).
 
     Keyword arguments allow applications to override defaults:
         colors: When True/False, force enabling or disabling ANSI colors in
-            the ConsoleRenderer. When None (default), colors are enabled.
-        log_file_path: Optional path to a log file. When provided, takes
-            precedence over the LOG_FILE environment variable.
-        output_stream: Stream used when no log file is selected. Defaults to
-            stdout for compatibility.
+            the console. When None (default), colors are enabled.
+        log_file_path: Optional path to the application log. When provided,
+            takes precedence over the LOG_FILE environment variable. The
+            file is rotated by size.
+        output_stream: Stream for the console. Defaults to stdout.
+        log_file_level: Level of the application log. When provided, takes
+            precedence over the LOG_FILE_LEVEL environment variable.
+        log_file_max_bytes, log_file_backup_count: The rotation of the
+            application log: files of this size, this many kept.
 
     Examples:
         LOG_LEVEL=DEBUG python script.py
@@ -310,7 +408,15 @@ def configure_logging(
         LOG_LEVEL=DEBUG LOG_FILTER="chunk.reasoning:nonempty" python script.py
         LOG_LEVEL=DEBUG LOG_POS=true python script.py  # Include file:line
     """
-    log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+    console_level = _level_from_name(os.getenv("LOG_LEVEL", "INFO"), logging.INFO)
+    file_level_is_set = bool(log_file_level or os.getenv("LOG_FILE_LEVEL"))
+    file_level = _level_from_name(
+        log_file_level or os.getenv("LOG_FILE_LEVEL") or DEFAULT_FILE_LOG_LEVEL,
+        logging.INFO,
+    )
+    if not file_level_is_set and console_level < file_level:
+        file_level = console_level
+
     log_scope = os.getenv("LOG_SCOPE", "")
     log_data_env = os.getenv("LOG_DATA")
     log_filter = os.getenv("LOG_FILTER", "")
@@ -329,15 +435,15 @@ def configure_logging(
     if log_data_env is None:
         allowed_fields = None  # Show everything
     elif log_data_env.strip() == "":
-        allowed_fields = []  # Drop all extra fields
+        allowed_fields = []  # Drop all
     else:
         allowed_fields = [f.strip() for f in log_data_env.split(",") if f.strip()]
 
     # Parse filter expressions
     filter_expressions = [f.strip() for f in log_filter.split(",") if f.strip()]
 
-    # Build processor chain starting with structlog defaults
-    processors: List[Any] = [
+    # Both destinations share these processors; only the rendering differs.
+    shared: List[Any] = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_log_level,
         structlog.processors.StackInfoRenderer(),
@@ -347,22 +453,22 @@ def configure_logging(
 
     # Add logger name filter if specified
     if log_scope:
-        processors.append(make_logger_filter(log_scope))
+        shared.append(make_logger_filter(log_scope))
 
     # Add custom field filters if specified
     if filter_expressions:
-        processors.append(make_field_filter(filter_expressions))
+        shared.append(make_field_filter(filter_expressions))
 
     # Apply data field filtering (whitelist approach)
     # None = show all, [] = drop all extra, ['chunk'] = only show chunk
     if allowed_fields is not None:
-        processors.append(make_data_filter(allowed_fields))
+        shared.append(make_data_filter(allowed_fields))
 
     # Add source position (file:line) when LOG_POS is truthy
     if log_pos_env.lower() in ("1", "true", "yes", "y", "on"):
-        processors.append(make_position_processor())
+        shared.append(make_position_processor())
 
-    # Decide whether to use ANSI colors in the ConsoleRenderer.
+    # Decide whether to use ANSI colors on the console.
     # Precedence: explicit ``colors`` arg > LOG_COLORS > default True.
     if colors is not None:
         use_colors = bool(colors)
@@ -375,40 +481,67 @@ def configure_logging(
         else:
             use_colors = True
 
-    # Use structlog's built-in ConsoleRenderer for (optionally colored) output
-    processors.append(
-        structlog.dev.ConsoleRenderer(
-            colors=use_colors,
-            pad_event_to=30,
-        )
-    )
-
-    # Convert log level string to logging constant
-    min_level = getattr(logging, log_level, logging.INFO)
-
-    # Determine output stream (stdout by default, optional log file)
-    log_stream = output_stream or sys.stdout
-    if log_file_path:
-        try:
-            base_dir = os.path.dirname(log_file_path) or "."
-            os.makedirs(base_dir, exist_ok=True)
-            log_stream = open(log_file_path, "a", encoding="utf-8")
-        except Exception:
-            # Fall back to stdout on any file error
-            log_stream = sys.stdout
-
     # Configure structlog (preserving defaults where possible)
     structlog.configure(
-        processors=processors,
-        wrapper_class=structlog.make_filtering_bound_logger(min_level),
+        processors=[
+            *shared,
+            structlog.dev.ConsoleRenderer(colors=use_colors, pad_event_to=30),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(console_level),
         context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(file=log_stream),
+        logger_factory=structlog.PrintLoggerFactory(file=output_stream or sys.stdout),
         cache_logger_on_first_use=False,
     )
+
+    # The application log is a second chain: the same rendering without
+    # colors, its own level, and a file that rotates.
+    global _file_logging
+    _file_logging = None
+    if log_file_path:
+        writer: Optional[_RotatingLogWriter] = None
+        try:
+            os.makedirs(os.path.dirname(log_file_path) or ".", exist_ok=True)
+            writer = _RotatingLogWriter(
+                log_file_path,
+                max_bytes=log_file_max_bytes,
+                backup_count=log_file_backup_count,
+            )
+        except Exception:
+            # A log file that cannot be written is skipped; the console stays.
+            writer = None
+        if writer is not None:
+            writer._handler.setLevel(file_level)
+            _file_logging = {
+                "handler": writer._handler,
+                "logger": structlog.wrap_logger(
+                    structlog.PrintLogger(file=writer),
+                    processors=[
+                        *shared,
+                        structlog.dev.ConsoleRenderer(colors=False, pad_event_to=30),
+                    ],
+                    wrapper_class=structlog.make_filtering_bound_logger(file_level),
+                    context_class=dict,
+                    cache_logger_on_first_use=False,
+                ),
+            }
 
     # Mark logging as configured so get_logger() does not reconfigure.
     global _logging_configured
     _logging_configured = True
+
+
+def log_file_handler() -> Optional[logging.Handler]:
+    """The handler that writes the application log, when one is configured.
+
+    An application routes the records of standard-library loggers through it,
+    so that they land in the same rotating file as the structured records.
+    Its formatter is the application's to set: a record that came from the
+    structured log carries ``structured_rendered`` and is meant to pass
+    through a formatter unchanged.
+    """
+    if _file_logging is None:
+        return None
+    return _file_logging["handler"]
 
 
 _logging_configured = False
@@ -421,10 +554,14 @@ def get_logger(name: str):
         name: Logger name (e.g., "core", "provider", "extension")
 
     Returns:
-        Logger instance bound with the specified name.
+        Logger instance bound with the specified name. When an application
+        log is configured, it writes to the console and to that log.
     """
     global _logging_configured
     if not _logging_configured:
         configure_logging()
         _logging_configured = True
-    return structlog.get_logger().bind(logger=name)
+    console = structlog.get_logger().bind(logger=name)
+    if _file_logging is None:
+        return console
+    return _DualLogger(console, _file_logging["logger"].bind(logger=name))

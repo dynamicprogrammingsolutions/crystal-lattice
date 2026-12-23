@@ -192,6 +192,35 @@ async function waitUntil(condition: () => boolean) {
 }
 
 describe('SessionBrowserAuthController', () => {
+  it('keeps an application callback on the initiating connection through reconnect', async () => {
+    const native = new FakeNativeAdapter();
+    const service = backend();
+    const send = vi.fn(async ({ actionId }: {actionId: string}) => okResult(actionId === 'complete' ? 'authenticated' : 'pending'));
+    service.executeAction = send;
+    let online = true;
+    const controller = new SessionBrowserAuthController({ nativeAdapter: native, hasConnection: () => true,
+      getBackendForConnection: id => online && id === 'source' ? service : null,
+      now: () => Date.parse('2029-01-01T00:00:00Z'),
+    });
+    try {
+      await controller.start({connectionId: 'source', sessionId: null, element: {
+        ...element(), ui_type: 'application_browser_auth', callback: {plugin: 'auth', action_id: 'complete'},
+      }});
+      online = false;
+      controller.notifyConnectionUnavailable('source');
+      native.emit({type: 'callback_ready', flowId: 'flow-1'});
+      await waitUntil(() => native.calls.includes('consume') && controller.getSnapshot().status === 'awaiting_reconnect');
+      online = true;
+      controller.notifyConnectionAvailable('other');
+      expect(send).toHaveBeenCalledTimes(1);
+      controller.notifyConnectionAvailable('source');
+      await waitUntil(() => controller.getSnapshot().status === 'authenticated');
+      expect(send).toHaveBeenLastCalledWith({pluginId: 'auth', actionId: 'complete',
+        inputs: {login_id: 'login-1', redirect_url: native.callbackUrl}});
+      expect(service.executeSessionActionCallback).not.toHaveBeenCalled();
+    } finally { controller.close(); }
+  });
+
   it('binds before start and forwards one opaque callback to the exact named session', async () => {
     const native = new FakeNativeAdapter();
     const first = backend();

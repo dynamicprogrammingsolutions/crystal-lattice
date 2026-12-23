@@ -225,6 +225,13 @@ The methods use the same active config, plugins, snapshots, session root, and
 canonical serialization as existing application consumers. `history(...)` and
 `get_message(...)` retain their compact/full contracts.
 
+The bounded read-view extension adds `source="selected"|"live"|"snapshot"` and
+`snapshot_id` to per-session message retrieval. Projection continues to select
+canonical message data exactly. A resolved top-level `view` object is attached
+after projection so source and readonly provenance cannot be removed by a
+message-field selector. Explicit live/snapshot reads do not modify selected
+snapshot state.
+
 ## CLI surface
 
 ### Sessions

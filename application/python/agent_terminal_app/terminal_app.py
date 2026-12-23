@@ -18,7 +18,7 @@ from typing import (
 from agent_app.application_owner import AgentApplicationOwner
 from agent_app.application_future import AgentApplication
 from agent_app.command_ui import match_command_path
-from agent_app.config import resolve_request_config
+from agent_app.config_runtime import validate_script_sources
 from agent_app.notifications import (
     is_active_notification,
     notification_revision_token,
@@ -183,10 +183,7 @@ class TerminalApplication:
         """Return cached UI schema for the active core and effective config."""
 
         core, base_config, session = self.require_session()
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        raw = metadata.get("overrides")
-        overrides = raw if isinstance(raw, dict) else {}
-        effective_config = resolve_request_config(base_config, overrides)
+        effective_config = self._app.resolve_effective_config(base_config, session)
 
         cache_key = (
             id(core),
@@ -478,18 +475,24 @@ class TerminalApplication:
         base_md: Dict[str, Any] = metadata or {}
 
         with self._active_session_update():
-            core, _base_config, session = self.require_session()
+            core, base_config, session = self.require_session()
 
             # Append via core so that features (including timestamp plugins)
-            # can enrich metadata such as ``metadata.timestamp``.
+            # can enrich metadata such as ``metadata.timestamp``. The core is
+            # given the resolved request configuration, as a request would
+            # be: it prepares tool schemas for the history it builds, and
+            # feature plugins expect request-time values, not the
+            # ``$template``/``$variants`` descriptors of the base config.
+            config = self._app.resolve_effective_config(base_config, session)
+
             new_session = core.add_message(
                 session,
                 "user",
                 content,
                 base_md,
-                config=_base_config,
+                config=config,
                 context=self._app._context.build_core_handoff_context(
-                    base_config=_base_config
+                    base_config=base_config
                 ),
             )
             self._app.save_session(new_session)
@@ -665,12 +668,7 @@ class TerminalApplication:
             if not normalized:
                 raise TerminalUserError("no messages selected for deletion")
 
-            metadata = session.metadata if isinstance(session.metadata, dict) else {}
-            overrides_val = metadata.get("overrides")
-            overrides: Dict[str, Any] = (
-                overrides_val if isinstance(overrides_val, dict) else {}
-            )
-            config = resolve_request_config(base_config, overrides)
+            config = self._app.resolve_effective_config(base_config, session)
 
             new_session = core.slice_session(session, config, remove_indices=normalized)
             self._app.save_session(new_session)
@@ -869,12 +867,7 @@ class TerminalApplication:
                     f"run /modify {target_index} again"
                 )
 
-            metadata = session.metadata if isinstance(session.metadata, dict) else {}
-            overrides_val = metadata.get("overrides")
-            overrides: Dict[str, Any] = (
-                overrides_val if isinstance(overrides_val, dict) else {}
-            )
-            config = resolve_request_config(base_config, overrides)
+            config = self._app.resolve_effective_config(base_config, session)
 
             new_session = core.modify_message(
                 session,
@@ -1066,13 +1059,7 @@ class TerminalApplication:
 
         core, base_config, session = self.require_session()
 
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-
-        config = resolve_request_config(base_config, overrides)
+        config = self._app.resolve_effective_config(base_config, session)
 
         try:
             return core.get_completions(config, text)
@@ -1097,16 +1084,19 @@ class TerminalApplication:
         )
 
         with self._active_session_update():
-            core, _base_config, session = self.require_session()
+            core, base_config, session = self.require_session()
+
+            # Resolved, as for a request (see ``append_user_message``).
+            config = self._app.resolve_effective_config(base_config, session)
 
             new_session: Session = core.add_message(
                 session,
                 normalized_role,
                 content,
                 metadata,
-                config=_base_config,
+                config=config,
                 context=self._app._context.build_core_handoff_context(
-                    base_config=_base_config
+                    base_config=base_config
                 ),
             )
             self._app.save_session(new_session)
@@ -1283,19 +1273,13 @@ class TerminalApplication:
         """Return applicable, collision-checked slash command UI elements."""
 
         core, base_config, session = self.require_session()
-        elements = self._app.get_session_command_ui_elements_for_session(
+        return self._app.get_session_command_ui_elements_for_session(
             core,
             base_config,
             session,
             "slash_command",
             reserved_paths=[(name,) for name in (reserved_names or [])],
         )
-        session_context = session.to_dict()
-        return [
-            element
-            for element in elements
-            if evaluate_condition(element.get("condition"), session_context)
-        ]
 
     def match_slash_command(
         self,
@@ -1314,11 +1298,7 @@ class TerminalApplication:
         message_index: int | None = None,
     ) -> Dict[str, Any]:
         core, base_config, session = self.require_session()
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        config = resolve_request_config(base_config, overrides)
+        config = self._app.resolve_effective_config(base_config, session)
         try:
             summary = self._app.get_session_summary(session.session_id)
         except Exception:
@@ -1650,6 +1630,19 @@ class TerminalApplication:
             dialog_values=dialog_values,
             form_values=form_values,
         )
+        if (
+            element.get("ui_type") == "slash_command"
+            and element.get("action_owner") in {"feature", "provider_extension"}
+            and effective_context.get("session_id") == self.session_id
+            and not self._app.get_session_file_state(self.session_id).exists
+        ):
+            return self._app.execute_readonly_session_action(
+                *self.require_session(),
+                plugin,
+                action_id,
+                params,
+                context=effective_context,
+            )
         executed = self._app.execute_action_with_metadata(
             plugin,
             action_id,
@@ -2232,6 +2225,8 @@ class TerminalApplication:
         }
 
     def update_override(self, key: str, value: Any) -> Session:
+        if key == "system_message":
+            validate_script_sources(value)
         with self._active_session_update():
             session = self.session
 
@@ -2309,12 +2304,7 @@ class TerminalApplication:
             else:
                 enabled_ids = {p for p in default_ids if isinstance(p, str)}
                 source = "agent"
-
-        overrides_val = metadata.get("overrides")
-        overrides: Dict[str, Any] = (
-            overrides_val if isinstance(overrides_val, dict) else {}
-        )
-        config = resolve_request_config(base_config, overrides)
+        config = self._app.resolve_effective_config(base_config, session)
 
         try:
             active_by_kind = core.get_plugins_for_config(config)

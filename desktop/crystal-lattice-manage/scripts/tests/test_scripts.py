@@ -1,0 +1,643 @@
+"""Tests of the build and package-check commands of Crystal Lattice Manage.
+
+    python -m pytest desktop/crystal-lattice-manage/scripts/tests -q
+
+They read the commands and the files of the environments; nothing here
+builds, downloads, or reaches a machine.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+PACKAGE = SCRIPTS.parent
+REPOSITORY = PACKAGE.parents[1]
+sys.path.insert(0, str(SCRIPTS))
+build = importlib.import_module("build")
+spec = importlib.util.spec_from_file_location(
+    "package_check", SCRIPTS / "package-check.py"
+)
+assert spec is not None and spec.loader is not None
+package_check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(package_check)
+
+ENVIRONMENT_OF_MACHINES = (
+    "CRYSTAL_LATTICE_BUILD_MACHINE",
+    "CRYSTAL_LATTICE_BUILD_KEY",
+    "CRYSTAL_LATTICE_BUILD_WORKSPACE",
+    *(
+        f"CRYSTAL_LATTICE_{system}_BUILD_{name}"
+        for system in ("WINDOWS", "LINUX")
+        for name in ("HOST", "USER", "PORT", "KEY", "WORKSPACE")
+    ),
+)
+
+
+@pytest.fixture(autouse=True)
+def no_machine_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What a machine is named by comes from the options of each test alone."""
+    for name in ENVIRONMENT_OF_MACHINES:
+        monkeypatch.delenv(name, raising=False)
+
+
+def options(*arguments: str) -> argparse.Namespace:
+    """The options of a build; the form is `app` unless the test names one."""
+    form = [] if "--form" in arguments else ["--form", "app"]
+    return build.make_parser().parse_args(["build", *form, *arguments])
+
+
+def text(name: str) -> str:
+    return (PACKAGE / name).read_text()
+
+
+# ---------------------------------------------------------------------------
+# One toolchain, read by every environment from the same files
+# ---------------------------------------------------------------------------
+
+
+def test_the_toolchain_is_read_from_the_same_files_by_every_environment() -> None:
+    node = (PACKAGE / ".node-version").read_text().strip()
+    rust = next(
+        line.split('"')[1]
+        for line in text("src-tauri/rust-toolchain.toml").splitlines()
+        if line.startswith("channel")
+    )
+    assert node.count(".") == 2 and rust[0].isdigit()
+    assert build.pinned_node_version() == node
+    # No environment keeps a version of its own.
+    for name in (
+        "scripts/build.py",
+        "scripts/linux.Dockerfile",
+        "scripts/setup-windows-build-vm.ps1",
+        "scripts/setup-linux-build-machine.sh",
+    ):
+        assert node not in text(name), name
+        assert rust not in text(name), name
+    workflow = (REPOSITORY / ".github/workflows/manage-release.yml").read_text()
+    assert node not in workflow and rust not in workflow
+    # The tools only a Windows machine needs are pinned the same way.
+    tools = text("scripts/windows-tools.txt")
+    for name in ("python", "llvm"):
+        version = next(
+            line.split("=")[1]
+            for line in tools.splitlines()
+            if line.startswith(name + "=")
+        )
+        assert version.count(".") == 2, version
+        assert version not in text("scripts/setup-windows-build-vm.ps1"), name
+        assert version not in text("scripts/build.py"), name
+    assert "windows-tools.txt" in text("scripts/setup-windows-build-vm.ps1")
+    # Each reads the files instead.
+    assert "COPY .node-version" in text("scripts/linux.Dockerfile")
+    assert "COPY src-tauri/rust-toolchain.toml" in text("scripts/linux.Dockerfile")
+    for name in (
+        "scripts/setup-windows-build-vm.ps1",
+        "scripts/setup-linux-build-machine.sh",
+    ):
+        assert ".node-version" in text(name) and "rust-toolchain.toml" in text(
+            name
+        ), name
+    assert "node-version-file" in workflow and "rust-toolchain.toml" in workflow
+
+
+def test_the_linux_packages_are_one_list() -> None:
+    packages = [
+        line.strip()
+        for line in text("scripts/linux-packages.txt").splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    # What the build needs, and what the package check needs.
+    for needed in (
+        "build-essential",
+        "python3",
+        "libwebkit2gtk-4.1-dev",
+        "patchelf",
+        "libfuse2",
+        "xvfb",
+        "dbus",
+        "procps",
+    ):
+        assert needed in packages, needed
+    assert len(packages) == len(set(packages)), "a package is listed twice"
+    assert "linux-packages.txt" in text("scripts/linux.Dockerfile")
+    assert "linux-packages.txt" in text("scripts/setup-linux-build-machine.sh")
+    workflow = (REPOSITORY / ".github/workflows/manage-release.yml").read_text()
+    assert "linux-packages.txt" in workflow
+    assert (
+        "libwebkit2gtk-4.1-dev" not in workflow
+    ), "the workflow keeps a list of its own"
+    # The list has comments: each reader takes the other lines as the names.
+    for reader in (
+        text("scripts/linux.Dockerfile"),
+        text("scripts/setup-linux-build-machine.sh"),
+        workflow,
+    ):
+        assert "grep -v '^#'" in reader
+
+
+def test_the_image_follows_the_dockerfile_and_the_package_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "linux.Dockerfile").write_text("FROM x\n")
+    (scripts / "linux-packages.txt").write_text("a\n")
+    monkeypatch.setattr(build, "PACKAGE", tmp_path)
+    before = build.image_source_digest()
+    (scripts / "linux-packages.txt").write_text("a\nb\n")
+    assert (
+        build.image_source_digest() != before
+    ), "a changed package list rebuilds the image"
+
+
+def test_the_linux_setup_dry_run_names_what_it_would_install() -> None:
+    script = text("scripts/setup-linux-build-machine.sh")
+    assert "linux-packages.txt" in script
+    assert "--default-toolchain" in script and "rustup" in script
+    assert "/opt/node" in script, "where the build looks for Node.js"
+    assert "$HOME/.cargo/bin" in script
+
+
+# ---------------------------------------------------------------------------
+# The machine that builds a target of another system
+# ---------------------------------------------------------------------------
+
+
+def test_nothing_is_named_by_default() -> None:
+    assert (
+        build.machine_for(
+            build.TARGETS["windows-arm64"], options("--target", "windows-arm64")
+        )
+        is None
+    )
+    assert (
+        build.machine_for(
+            build.TARGETS["linux-amd64"], options("--target", "linux-amd64")
+        )
+        is None
+    )
+
+
+def test_a_machine_is_a_user_and_a_host() -> None:
+    args = options("--target", "linux-amd64", "--machine", "ubuntu@10.0.0.1")
+    machine = build.machine_for(build.TARGETS["linux-amd64"], args)
+    assert machine is not None
+    assert (machine.user, machine.host, machine.port, machine.key) == (
+        "ubuntu",
+        "10.0.0.1",
+        None,
+        None,
+    )
+    assert machine.workspace == "$HOME/crystal-lattice-build"
+    assert build.ssh_command(machine) == [
+        "ssh",
+        *build.SSH_OPTIONS,
+        "ubuntu@10.0.0.1",
+    ]
+
+
+def test_a_machine_can_have_a_port_a_key_and_a_folder() -> None:
+    args = options(
+        "--target",
+        "windows-arm64",
+        "--machine",
+        "builder@10.0.0.2:2222",
+        "--key",
+        "~/.ssh/id_build",
+        "--workspace",
+        "D:\\builds\\crystal",
+    )
+    machine = build.machine_for(build.TARGETS["windows-arm64"], args)
+    assert machine is not None
+    assert machine.port == 2222
+    assert machine.workspace == "D:\\builds\\crystal"
+    command = build.ssh_command(machine)
+    assert command[command.index("-p") + 1] == "2222"
+    assert command[command.index("-i") + 1] == str(Path("~/.ssh/id_build").expanduser())
+    assert command[-1] == "builder@10.0.0.2"
+
+
+def test_the_host_keys_of_a_machine_can_be_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plain = build.machine_for(
+        build.TARGETS["linux-amd64"],
+        options("--target", "linux-amd64", "--machine", "u@h"),
+    )
+    assert plain is not None and plain.known_hosts is None
+    assert not any("UserKnownHostsFile" in part for part in build.ssh_command(plain))
+    monkeypatch.setenv("CRYSTAL_LATTICE_BUILD_KNOWN_HOSTS", "/keys/cloud")
+    named = build.machine_for(
+        build.TARGETS["linux-amd64"],
+        options("--target", "linux-amd64", "--machine", "u@h"),
+    )
+    assert named is not None
+    command = build.ssh_command(named)
+    assert "UserKnownHostsFile=/keys/cloud" in command
+    # Batch mode stays: the command never asks, and never accepts an unknown
+    # key on its own.
+    assert "BatchMode=yes" in command
+    assert not any(
+        part.startswith(("StrictHostKeyChecking", "UserKnownHostsFile=/dev/null"))
+        for part in command
+    )
+    by_option = build.machine_for(
+        build.TARGETS["linux-amd64"],
+        options(
+            "--target",
+            "linux-amd64",
+            "--machine",
+            "u@h",
+            "--known-hosts",
+            "/keys/other",
+        ),
+    )
+    assert by_option is not None and by_option.known_hosts == "/keys/other"
+
+
+def test_the_default_folder_is_the_s_of_its_system() -> None:
+    assert build.default_workspace("windows") == "C:\\crystal-lattice-build"
+    assert build.default_workspace("linux") == "$HOME/crystal-lattice-build"
+
+
+def test_a_machine_without_a_user_is_refused() -> None:
+    with pytest.raises(build.BuildError, match="user@host"):
+        build.machine_for(
+            build.TARGETS["linux-amd64"],
+            options("--target", "linux-amd64", "--machine", "10.0.0.1"),
+        )
+
+
+def test_the_environment_of_a_system_names_its_machine_and_only_its_machine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_HOST", "10.0.0.3")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_USER", "ec2-user")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_PORT", "2200")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_WORKSPACE", "/srv/build")
+    linux = build.machine_for(
+        build.TARGETS["linux-amd64"], options("--target", "linux-amd64")
+    )
+    assert linux is not None
+    assert (linux.user, linux.host, linux.port, linux.workspace) == (
+        "ec2-user",
+        "10.0.0.3",
+        2200,
+        "/srv/build",
+    )
+    # A Windows target does not take its machine from the Linux environment.
+    assert (
+        build.machine_for(
+            build.TARGETS["windows-arm64"], options("--target", "windows-arm64")
+        )
+        is None
+    )
+
+
+def test_an_option_wins_over_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CRYSTAL_LATTICE_BUILD_MACHINE", "nobody@10.0.0.4")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_HOST", "10.0.0.5")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_USER", "ec2-user")
+    machine = build.machine_for(
+        build.TARGETS["linux-amd64"],
+        options("--target", "linux-amd64", "--machine", "me@10.0.0.6"),
+    )
+    assert machine is not None and machine.host == "10.0.0.6"
+    named_by_environment = build.machine_for(
+        build.TARGETS["linux-arm64"], options("--target", "linux-arm64")
+    )
+    assert named_by_environment is not None and named_by_environment.host == "10.0.0.5"
+    monkeypatch.delenv("CRYSTAL_LATTICE_LINUX_BUILD_HOST")
+    monkeypatch.delenv("CRYSTAL_LATTICE_LINUX_BUILD_USER")
+    # Parsed with the generic variable in place: it must not count as an option.
+    any_system = build.machine_for(
+        build.TARGETS["linux-arm64"], options("--target", "linux-arm64")
+    )
+    assert any_system is not None and any_system.host == "10.0.0.4"
+    # A key and a folder follow the same order.
+    monkeypatch.setenv("CRYSTAL_LATTICE_BUILD_KEY", "/keys/any")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_KEY", "/keys/linux")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_HOST", "10.0.0.5")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_USER", "ec2-user")
+    ordered = build.machine_for(
+        build.TARGETS["linux-arm64"], options("--target", "linux-arm64")
+    )
+    assert ordered is not None and ordered.key == "/keys/linux"
+    named_key = build.machine_for(
+        build.TARGETS["linux-arm64"],
+        options("--target", "linux-arm64", "--key", "/keys/option"),
+    )
+    assert named_key is not None and named_key.key == "/keys/option"
+
+
+def test_the_windows_options_that_existed_still_name_the_machine() -> None:
+    args = options(
+        "--target",
+        "windows-arm64",
+        "--windows-host",
+        "10.0.0.7",
+        "--windows-user",
+        "builder",
+    )
+    machine = build.machine_for(build.TARGETS["windows-arm64"], args)
+    assert machine is not None
+    assert (machine.user, machine.host, machine.workspace) == (
+        "builder",
+        "10.0.0.7",
+        "C:\\crystal-lattice-build",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Where a target is built when this machine is not its system
+# ---------------------------------------------------------------------------
+
+
+def recorder(calls: list[tuple[str, str]]):
+    def record(target: build.Target, args, version, *rest) -> int:
+        calls.append((target.name, args.form))
+        return 0
+
+    return record
+
+
+def test_a_linux_target_is_built_in_the_container_unless_a_machine_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(build, "build_in_container", recorder(calls))
+    monkeypatch.setattr(build, "build_on_machine", recorder(calls))
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_HOST", "10.0.0.8")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_USER", "ec2-user")
+    target = build.TARGETS["linux-amd64"]
+    assert (
+        build.build_elsewhere(
+            target, options("--target", "linux-amd64", "--form", "app"), "1"
+        )
+        == 0
+    )
+    assert (
+        build.build_elsewhere(
+            target,
+            options("--target", "linux-amd64", "--form", "app", "--in-container"),
+            "1",
+        )
+        == 0
+    )
+    monkeypatch.delenv("CRYSTAL_LATTICE_LINUX_BUILD_HOST")
+    assert (
+        build.build_elsewhere(
+            target, options("--target", "linux-amd64", "--form", "app"), "1"
+        )
+        == 0
+    )
+    assert calls == [("linux-amd64", "app")] * 3
+    assert len({name for name, _ in calls}) == 1
+
+
+def test_a_windows_target_needs_a_windows_machine() -> None:
+    target = build.TARGETS["windows-amd64"]
+    with pytest.raises(
+        build.BuildError, match="--machine user@host.*setup-windows-build-vm"
+    ):
+        build.build_elsewhere(
+            target, options("--target", "windows-amd64", "--form", "app"), "1"
+        )
+
+
+# ---------------------------------------------------------------------------
+# What the machine is told
+# ---------------------------------------------------------------------------
+
+
+def test_the_windows_machine_is_told_what_to_build_and_how_to_find_its_tools() -> None:
+    target = build.TARGETS["windows-amd64"]
+    args = options(
+        "--target",
+        "windows-amd64",
+        "--form",
+        "app-with-cli",
+        "--machine",
+        "builder@10.0.0.9",
+        "--workspace",
+        "D:\\b",
+        "--cli-archive",
+        "build/cli/windows-amd64/one.zip",
+    )
+    machine = build.machine_for(target, args)
+    assert machine is not None
+    script = build.windows_script(
+        target,
+        args,
+        "1.2.3",
+        machine,
+        build.inside_command(target, args.form, "1.2.3", ["--cli-archive", "x"]),
+    )
+    # The C++ tools of the target's architecture, found through their environment.
+    assert 'vcvarsall.bat" x64 >nul' in script
+    arm = build.windows_script(
+        build.TARGETS["windows-arm64"],
+        args,
+        "1.2.3",
+        machine,
+        build.inside_command(build.TARGETS["windows-arm64"], "app", "1.2.3", []),
+    )
+    assert 'vcvarsall.bat" arm64 >nul' in arm
+    # Node.js in the pinned version, for the machine's own architecture,
+    # where the setup put it: this account's profile, or the folders a cloud
+    # machine names; Python for every account; Rust where CARGO_HOME says.
+    assert "if ($env:CRYSTAL_LATTICE_BUILD_TOOLS)" in script
+    assert "Join-Path $env:USERPROFILE 'tools'" in script
+    assert "if ($env:CARGO_HOME)" in script
+    assert 'Directory "$env:ProgramFiles\\Python3*"' in script
+    assert "Sort-Object Name -Descending" in script
+    assert f"node-v{build.pinned_node_version()}-win-$nodeArch" in script
+    assert "OSArchitecture" in script
+    assert "$cargo\\bin" in script and "LLVM\\bin" in script
+    # The same build command, natively, in the folder that was named.
+    assert "Set-Location D:\\b;" in script
+    assert "npm ci --workspace desktop/crystal-lattice-manage;" in script
+    assert (
+        "python desktop/crystal-lattice-manage\\scripts\\build.py build --target windows-amd64 "
+        "--form app-with-cli --version 1.2.3 --cli-archive x" in script
+    )
+
+
+def test_the_linux_machine_is_told_the_same_build_command() -> None:
+    target = build.TARGETS["linux-amd64"]
+    args = options(
+        "--target", "linux-amd64", "--form", "app", "--machine", "ubuntu@10.0.0.10"
+    )
+    machine = build.machine_for(target, args)
+    assert machine is not None
+    script = build.linux_script(
+        machine, build.inside_command(target, args.form, "1.2.3", [])
+    )
+    lines = script.splitlines()
+    assert lines[0] == "set -eu"
+    assert 'export PATH="$HOME/.cargo/bin:/opt/node/bin:$PATH"' in lines
+    assert 'cd "$HOME/crystal-lattice-build"' in lines
+    assert "npm ci --workspace desktop/crystal-lattice-manage" in lines
+    assert lines[-1] == (
+        "python3 desktop/crystal-lattice-manage/scripts/build.py build --target linux-amd64 "
+        "--form app --version 1.2.3"
+    )
+    # A machine without its tools says which script installs them.
+    assert "scripts/setup-linux-build-machine.sh" in script
+    with_folder = build.linux_script(
+        build.Machine(user="u", host="h", workspace="/srv/build"),
+        build.inside_command(target, "app", "1.2.3", []),
+    )
+    assert 'cd "/srv/build"' in with_folder
+
+
+# ---------------------------------------------------------------------------
+# What travels to a machine
+# ---------------------------------------------------------------------------
+
+
+def test_only_what_a_build_needs_travel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = tmp_path / "desktop" / "crystal-lattice-manage"
+    kept = [
+        package / "package.json",
+        package / "src" / "App.tsx",
+        package / "src-tauri" / "Cargo.toml",
+        package / "scripts" / "build.py",
+        package / "build" / "cli" / "linux-amd64" / "runtime-v1-linux-amd64.tar.gz",
+    ]
+    left_behind = [
+        package / "src" / "node_modules" / "dep" / "index.js",
+        package / "dist" / "out.js",
+        package / "src-tauri" / "target" / "x" / "bin",
+        package / "build" / "release" / "0.0.0" / "x" / "installer",
+        package / "build" / "cli" / "windows-arm64" / "runtime-v1-windows-arm64.zip",
+        package / "scripts" / "__pycache__" / "build.cpython-311.pyc",
+        package / ".DS_Store",
+        tmp_path / "notes.txt",
+    ]
+    for path in [*kept, *left_behind]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+    (package / "link").symlink_to(package / "src")
+    (tmp_path / "package.json").write_text("{}")
+    (tmp_path / "package-lock.json").write_text("{}")
+    installer = tmp_path / "application" / "python" / "scripts" / "install.ps1"
+    installer.parent.mkdir(parents=True)
+    installer.write_text("param()\n")
+    monkeypatch.setattr(build, "PACKAGE", package)
+    monkeypatch.setattr(build, "REPOSITORY", tmp_path)
+    monkeypatch.setattr(build, "CLI_BUILD", package / "build" / "cli")
+
+    members = build.sync_members(build.TARGETS["linux-amd64"])
+
+    assert sorted(str(member) for member in members) == sorted(
+        str(path.relative_to(tmp_path))
+        for path in [
+            *kept,
+            tmp_path / "package.json",
+            tmp_path / "package-lock.json",
+            installer,
+        ]
+    )
+
+
+def test_the_form_decides_what_the_bundler_is_told() -> None:
+    target = build.TARGETS["linux-amd64"]
+    assert json.loads(build.config_for(target, "app", "0.1.0")) == {"version": "0.1.0"}
+    assert json.loads(build.config_for(target, "app-with-cli", "0.1.0")) == {
+        "version": "0.1.0",
+        "bundle": {"resources": {"../build/cli/linux-amd64/": "cli/"}},
+    }
+
+
+def test_an_archive_is_named_by_what_it_is() -> None:
+    assert build.archive_name("0.2.4", "windows-arm64") == (
+        "crystal-lattice-python-runtime-v0.2.4-windows-arm64.zip"
+    )
+    assert build.archive_name("0.2.4", "darwin-arm64").endswith(".tar.gz")
+    assert (
+        build.version_of_archive(
+            "crystal-lattice-python-runtime-v0.2.4-linux-amd64.tar.gz", "linux-amd64"
+        )
+        == "0.2.4"
+    )
+    with pytest.raises(build.BuildError):
+        build.version_of_archive(
+            "crystal-lattice-python-runtime-v0.2.4-linux-amd64.zip", "linux-amd64"
+        )
+
+
+# ---------------------------------------------------------------------------
+# The package check
+# ---------------------------------------------------------------------------
+
+
+def check_options(system: str, *arguments: str):
+    return package_check.make_parser().parse_args(
+        [system, "--directory", "somewhere", *arguments]
+    )
+
+
+def test_the_check_names_a_machine_the_same_way(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(SystemExit, match="CRYSTAL_LATTICE_LINUX_BUILD_HOST"):
+        package_check.machine(check_options("linux"))
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_HOST", "10.0.0.11")
+    monkeypatch.setenv("CRYSTAL_LATTICE_LINUX_BUILD_USER", "ec2-user")
+    from_environment = package_check.machine(check_options("linux"))
+    assert (from_environment.user, from_environment.host) == ("ec2-user", "10.0.0.11")
+    assert from_environment.workspace == "$HOME/crystal-lattice-build"
+    named = package_check.machine(
+        check_options(
+            "linux",
+            "--host",
+            "10.0.0.12",
+            "--user",
+            "me",
+            "--port",
+            "2200",
+            "--workspace",
+            "/srv/c",
+        )
+    )
+    assert (named.user, named.host, named.port, named.workspace) == (
+        "me",
+        "10.0.0.12",
+        2200,
+        "/srv/c",
+    )
+
+
+def test_a_linux_package_is_checked_on_a_named_machine_or_in_the_container(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[str] = []
+    monkeypatch.setattr(
+        package_check,
+        "check_linux_on_machine",
+        lambda args, directory: seen.append("machine") or 0,
+    )
+    monkeypatch.setattr(
+        package_check,
+        "check_linux_in_container",
+        lambda directory: seen.append("container") or 0,
+    )
+    assert package_check.check_linux(check_options("linux")) == 0
+    named = check_options("linux", "--host", "10.0.0.13", "--user", "me")
+    assert package_check.check_linux(named) == 0
+    forced = check_options(
+        "linux", "--host", "10.0.0.13", "--user", "me", "--in-container"
+    )
+    assert package_check.check_linux(forced) == 0
+    assert seen == ["container", "machine", "container"]

@@ -15,12 +15,21 @@ terminal interface, HTTP API, local discovery, and bridge connectivity.
   optionally place a release archive on PATH.
 - [Quickstart](quickstart.md): install the command, start the local server, and
   verify its HTTP endpoint.
+- [Running the server as a service](service.md): honor configured ports,
+  register a project with `crystal-lattice service`, control it from the
+  command line, and read its status and logs.
 - [Local headless agent runs](headless-agent-runs.md): call configured agents
-  from Python or one-shot CLI commands, observe progress, continue sessions,
-  and load compact history.
+  from Python or one-shot CLI commands, observe bounded activity, continue
+  sessions, load compact history, and inspect live or snapshot views.
 - [Session and message queries](session-data-query.md): enumerate
   plugin-filtered sessions, project canonical message fields with JSONPath,
   and compose JSON or grep-friendly shell workflows.
+- [Logging](logging.md): what the console shows and what the application
+  log holds, their levels, where the log is, and a service's own level.
+- [Connect from other devices](connecting-from-other-devices.md): how a
+  phone or the desktop application reaches a workspace: on this network by
+  address, by automatic discovery (experimental), or from anywhere through a
+  bridge.
 - [Terminal guide](terminal.md): use slash commands, indexed message headers,
   progress indicators, compact tool results, message history, and terminal
   configuration.

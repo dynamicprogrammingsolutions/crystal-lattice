@@ -24,10 +24,15 @@ async function launch() {
 
 async function requestCount(port: number) {
   const entries = JSON.parse(await fixture.command("accesses")) as Array<{ port: number; path: string }>;
-  return entries.filter(entry => entry.port === port && entry.path === "/application/o/authorize/").length;
+  return entries.filter(entry => entry.port === port && ["/application/o/authorize/", "/if/flow/crystal-bridge-authentication/"].includes(entry.path)).length;
 }
 
 async function waitForAuthorization(port: number, before: number) {
+  if (device.getPlatform() === "ios" && await requestCount(port) <= before) {
+    const args = process.env.ACCOUNT_BROWSER_CONSENT_XCODE_ARGS;
+    if (!args) throw new Error("Use test:ios-ui:accounts for the native system-consent driver");
+    await execute("xcodebuild", JSON.parse(args), {timeout: 120000, maxBuffer: 8 * 1024 * 1024});
+  }
   await waitForAsync(async () => {
     if (await requestCount(port) > before) return true;
     if (device.getPlatform() !== "android") return false;
@@ -40,6 +45,80 @@ async function waitForAuthorization(port: number, before: number) {
   }, { timeoutMs: 30000 });
 }
 
+async function openActions(menuID: string) {
+  await element(by.id(menuID)).tap();
+  await waitFor(element(by.id("actions-menu-close"))).toBeVisible().withTimeout(10000);
+  await settle();
+}
+
+async function closeActions() {
+  await element(by.id("actions-menu-close")).tap();
+  await waitFor(element(by.id("actions-menu-close"))).not.toExist().withTimeout(10000);
+  await settle();
+}
+
+async function togglePin(key: string, from: string, to: string) {
+  const pin = element(by.id(`actions-menu-pin-${key}`));
+  await detoxExpect(pin).toHaveLabel(from);
+  await pin.tap();
+  await waitFor(pin).toHaveLabel(to).withTimeout(5000);
+}
+
+async function checkSavedBridgeActions() {
+  await launch();
+  const { serverId, issuer } = fixture.record.secondary;
+  const info = element(by.label(`serverId: ${serverId}`));
+  await waitFor(info).toBeVisible().withTimeout(15000);
+  const attributes = await info.getAttributes() as {identifier?: string};
+  if (!attributes.identifier?.startsWith("connection-info-")) throw new Error("Missing bridge connection ID");
+  const id = attributes.identifier.slice("connection-info-".length);
+  const login = element(by.id(`connection-bridge-login-${id}`));
+  const plus = element(by.id(`connection-new-session-${id}`));
+  const menu = `connection-actions-menu-${id}`;
+  await waitFor(login).toBeVisible().withTimeout(10000);
+  await detoxExpect(plus).toBeVisible();
+  await openActions(menu);
+  await togglePin("bridgeLogin", "Unpin Log in", "Pin Log in");
+  await togglePin("newSession", "Unpin New session", "Pin New session");
+  await closeActions();
+  await detoxExpect(login).not.toExist();
+  await detoxExpect(plus).not.toExist();
+  await launch();
+  await waitFor(element(by.id(menu))).toBeVisible().withTimeout(10000);
+  await openActions(menu);
+  await detoxExpect(element(by.id("actions-menu-pin-bridgeLogin"))).toHaveLabel("Pin Log in");
+  await detoxExpect(element(by.id("actions-menu-pin-newSession"))).toHaveLabel("Pin New session");
+  await element(by.id("actions-menu-action-newSession")).tap();
+  await waitFor(element(by.id("new-session-agent-default"))).toBeVisible().withTimeout(30000);
+  await settle();
+  await element(by.id("new-session-agent-default")).tap();
+  await waitFor(element(by.id("message-composer-input"))).toBeVisible().withTimeout(30000);
+  await settle();
+  await element(by.id("sessions-tab")).tap();
+  await waitFor(element(by.id("sessions-header-action-new-session"))).toBeVisible().withTimeout(15000);
+  await detoxExpect(element(by.id("sessions-bridge-login"))).not.toExist();
+  await openActions("sessions-actions-menu");
+  await togglePin("bridgeLogin", "Pin Log in", "Unpin Log in");
+  await closeActions();
+  await detoxExpect(element(by.id("sessions-bridge-login"))).toBeVisible();
+  await element(by.id("home-tab")).tap();
+  await openActions(menu);
+  await togglePin("newSession", "Pin New session", "Unpin New session");
+  const port = Number(new URL(issuer).port);
+  const before = await requestCount(port);
+  await element(by.id("actions-menu-action-bridgeLogin")).tap();
+  await waitForAuthorization(port, before);
+  await launch();
+  await waitFor(plus).toBeVisible().withTimeout(15000);
+  await detoxExpect(login).not.toExist();
+  await openActions(menu);
+  await togglePin("bridgeLogin", "Pin Log in", "Unpin Log in");
+  await closeActions();
+  await detoxExpect(login).toBeVisible();
+  await element(by.id(`connection-card-${id}`)).tap();
+  await waitFor(element(by.id("sessions-bridge-login"))).toBeVisible().withTimeout(15000);
+}
+
 describe("global and bridge account entry points", () => {
   beforeAll(async () => {
     fixture = await startBridgeAuthFixture({ tls: true });
@@ -50,6 +129,11 @@ describe("global and bridge account entry points", () => {
     }
   }, 600000);
   afterAll(async () => { await fixture?.stop(); }, 600000);
+
+  if (process.env.ACCOUNT_SAVED_CONNECTION === "1") {
+    it("keeps independent pins and uses the bridge saved by XCTest", checkSavedBridgeActions, 240000);
+    return;
+  }
 
   it("persists global settings and routes independent real browser attempts to their issuers", async () => {
     await device.launchApp({
@@ -91,11 +175,16 @@ describe("global and bridge account entry points", () => {
     await element(by.id("connection-method-bridge")).tap();
     await waitFor(element(by.id("bridge-add-new"))).toBeVisible().withTimeout(10000);
     await element(by.id("bridge-add-new")).tap();
-    await element(by.id("bridge-url-input")).tap();
-    await element(by.id("bridge-url-input")).replaceText(fixture.record.secondary.bridgeHttpUrl);
-    await element(by.id("bridge-url-input")).tapReturnKey();
+    const address = element(by.id("bridge-url-input"));
+    await address.tap();
+    await settle();
+    await address.typeText(fixture.record.secondary.bridgeHttpUrl);
+    await waitFor(address).toHaveText(fixture.record.secondary.bridgeHttpUrl).withTimeout(5000);
+    await address.tapReturnKey();
     await waitFor(element(by.id("bridge-address-login"))).toExist().withTimeout(20000);
+    await settle();
     await element(by.id("connection-wizard-scroll")).scrollTo("bottom");
+    await waitFor(element(by.id("bridge-connect-button"))).toBeVisible().withTimeout(10000);
     const secondPort = Number(new URL(fixture.record.secondary.issuer).port);
     const secondBefore = await requestCount(secondPort);
     await element(by.id("bridge-connect-button")).tap();

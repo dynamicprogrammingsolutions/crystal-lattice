@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import importlib
-import subprocess
 import sys
 import textwrap
 
 import pytest
 
+from agent_app.plugin_sources import install as install_module
 from agent_app.plugin_sources.install import (
     InstallRequest,
     PipTargetInstallStrategy,
@@ -71,7 +71,8 @@ def test_localpath_source_loads_provider(
     assert [getattr(cls, "__name__", "") for cls in res.classes] == ["DevProvider"]
     output = capfd.readouterr()
     assert output.out == "", "Plugin installation must preserve machine-readable stdout"
-    assert "myplugins" in output.err
+    # pip's output goes to the log, not to the console.
+    assert output.err == "", "Plugin installation must not print pip's output"
 
 
 def test_descriptor_reads_local_workspace_dependencies(tmp_path: Path) -> None:
@@ -240,16 +241,18 @@ def test_localpath_source_can_install_sibling_dependency(tmp_path: Path) -> None
         textwrap.dedent(
             """
             from pathlib import Path
+            from urllib.parse import quote
             from setuptools import setup
 
             sibling = (Path(__file__).resolve().parents[1] / "sharedpkg").resolve()
+            location = quote(sibling.as_posix().lstrip("/"), safe="/:")
 
             setup(
                 name="pluginrepo",
                 version="0.0.1",
                 packages=["pluginrepo"],
                 package_dir={"": "src"},
-                install_requires=[f"sharedpkg @ file://{sibling}"],
+                install_requires=[f"sharedpkg @ file:///{location}"],
             )
             """
         ),
@@ -592,15 +595,14 @@ def test_non_preinstalled_bundled_installer_uses_pip_with_dependencies(
     original_sys_path = list(sys.path)
     monkeypatch.setenv("BUILTIN_PLUGINS", str(bundled_root))
 
-    def fake_check_call(cmd, *, stdout):  # type: ignore[no-untyped-def]
-        assert stdout is sys.stderr
+    def fake_run_captured(cmd, report, *, plugin, tool, cwd=None, env=None):  # type: ignore[no-untyped-def]
         commands.append(list(cmd))
         target = Path(cmd[cmd.index("--target") + 1])
         target.mkdir(parents=True, exist_ok=True)
         (target / "plugin_metadata.json").write_text("{}", encoding="utf-8")
-        return 0
+        return 0, ""
 
-    monkeypatch.setattr(subprocess, "check_call", fake_check_call)
+    monkeypatch.setattr(install_module, "run_captured", fake_run_captured)
 
     try:
         install_dir = PipTargetInstallStrategy().ensure_installed(
@@ -704,12 +706,11 @@ def test_pip_target_installer_uses_configured_pip_cache_dir(
     commands: list[list[str]] = []
     original_sys_path = list(sys.path)
 
-    def fake_check_call(cmd, *, stdout):  # type: ignore[no-untyped-def]
-        assert stdout is sys.stderr
+    def fake_run_captured(cmd, report, *, plugin, tool, cwd=None, env=None):  # type: ignore[no-untyped-def]
         commands.append(list(cmd))
-        return 0
+        return 0, ""
 
-    monkeypatch.setattr(subprocess, "check_call", fake_check_call)
+    monkeypatch.setattr(install_module, "run_captured", fake_run_captured)
     try:
         PipTargetInstallStrategy().ensure_installed(
             InstallRequest(
@@ -738,14 +739,13 @@ def test_pip_target_installer_uses_plugin_python_override_when_frozen(
     commands: list[list[str]] = []
     original_sys_path = list(sys.path)
 
-    def fake_check_call(cmd, *, stdout):  # type: ignore[no-untyped-def]
-        assert stdout is sys.stderr
+    def fake_run_captured(cmd, report, *, plugin, tool, cwd=None, env=None):  # type: ignore[no-untyped-def]
         commands.append(list(cmd))
-        return 0
+        return 0, ""
 
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setenv("CRYSTAL_PLUGIN_PYTHON", "/custom/python")
-    monkeypatch.setattr(subprocess, "check_call", fake_check_call)
+    monkeypatch.setattr(install_module, "run_captured", fake_run_captured)
     try:
         PipTargetInstallStrategy().ensure_installed(
             InstallRequest(
@@ -796,12 +796,11 @@ def test_pip_target_installer_uses_cache_for_local_dependency_metadata(
     commands: list[list[str]] = []
     original_sys_path = list(sys.path)
 
-    def fake_check_call(cmd, *, stdout):  # type: ignore[no-untyped-def]
-        assert stdout is sys.stderr
+    def fake_run_captured(cmd, report, *, plugin, tool, cwd=None, env=None):  # type: ignore[no-untyped-def]
         commands.append(list(cmd))
-        return 0
+        return 0, ""
 
-    monkeypatch.setattr(subprocess, "check_call", fake_check_call)
+    monkeypatch.setattr(install_module, "run_captured", fake_run_captured)
     try:
         PipTargetInstallStrategy().ensure_installed(
             InstallRequest(

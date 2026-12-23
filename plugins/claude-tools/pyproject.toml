@@ -49,6 +49,9 @@ include = ["claude_tools*"]
 [tool.setuptools.data-files]
 "" = ["agent_plugin.json"]
 
+[tool.setuptools.package-data]
+claude_tools = ["instruction_assets/*.json", "instruction_assets/*.md"]
+
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

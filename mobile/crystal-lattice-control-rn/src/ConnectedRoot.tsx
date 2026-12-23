@@ -50,7 +50,7 @@ import { DEFAULT_TRANSCRIPT_ANCHOR_STRATEGY } from "./transcriptAnchorStrategy";
 import { SessionBrowserAuthProvider } from "./browserAuth/SessionBrowserAuthContext";
 import { AccountMenu } from "./bridgeAuth/AccountMenu";
 import type { MobileBridgeAccount } from "./bridgeAuth/useBridgeAccount";
-import { BridgeLoginAction } from "./bridgeAuth/BridgeLoginAction";
+import { useBridgeLoginAction } from "./bridgeAuth/useBridgeLoginAction";
 import type { MobileBridgeAuthManager } from "./bridgeAuth/mobileBridgeAuth";
 
 interface ConnectedRootProps {
@@ -169,12 +169,17 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
     recentSessionsWindow,
     removeFromWatchlist,
   } = useHomeWorkspace();
-  const activeConnectionName = useMemo(
-    () =>
-      connections.find((record) => record.id === activeConnectionId)?.name ??
-      "Sessions",
-    [activeConnectionId, connections]
+  const selectedConnection = connections.find(
+    (record) => record.id === activeConnectionId
   );
+  const activeConnectionName = selectedConnection?.name ?? "Sessions";
+  const bridge = selectedConnection?.kind === "bridge" ? selectedConnection : null;
+  const sessionsBridgeLogin = useBridgeLoginAction({
+    manager: bridgeAuthManager,
+    url: bridge?.bridgeUrl,
+    profileHint: bridge?.authenticationProfileId,
+    onLogin: onBridgeLoginRequested,
+  });
   const homeCollections = useMemo(
     () =>
       deriveHomeSessionCollections({
@@ -457,22 +462,13 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
                 >
                   {(() => {
                     const connectionId = activeConnectionId;
-                    const connection = connections.find(item => item.id === connectionId);
-                    const bridgeAccountControl = connection?.kind === "bridge" && bridgeAuthManager && onBridgeLoginRequested ? (
-                      <BridgeLoginAction
-                        manager={bridgeAuthManager} url={connection.bridgeUrl}
-                        profileHint={connection.authenticationProfileId}
-                        onLogin={onBridgeLoginRequested} testID="sessions-bridge-login"
-                      />
-                    ) : null;
                     const cacheEntry = connectionId
                       ? sessionsCache[connectionId] ?? null
                       : null;
 
-                    if (!backend && !cacheEntry) {
+                    if (!backend && !cacheEntry && !sessionsBridgeLogin.available) {
                       return (
                         <View style={styles.placeholderContainer}>
-                          {bridgeAccountControl}
                           <Text style={styles.placeholderText}>
                             No sessions loaded yet. Open a connection from Home
                             to connect to a server.
@@ -483,7 +479,7 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
 
                     return (
                       <SessionsScreen
-                        bridgeAccountControl={bridgeAccountControl}
+                        bridgeLogin={sessionsBridgeLogin}
                         backend={backend}
                         connectionId={connectionId}
                         connectionName={activeConnectionName}

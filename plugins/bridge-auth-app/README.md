@@ -9,6 +9,9 @@ registered-server bridge adapter.
 Current implementation:
 
 - `crystal-lattice auth login bridge`
+- `crystal-lattice auth status bridge`
+- both take `--json` and print each result as one JSON line, flushed, for a
+  program that follows them (Crystal Lattice Manage does)
 - device authorization discovered from `/bridge/v1/authentication` and the
   issuer's OIDC discovery document
 - foreground status polling
@@ -16,12 +19,26 @@ Current implementation:
 - refresh and logout
 - application-level login/status/logout actions for desktop delegation
 
-When Desktop starts **Log in to bridge**, open the verification link and
-approve it in the browser. The server polls Authentik until the attempt
-finishes or expires and saves the login even if the Desktop dialog is closed.
-**Copy code** appears only when the provider requires manual code entry.
-After **Bridge reconnected** appears in the server terminal, the saved login
-is available on restart.
+On Desktop, connect directly to the running server and choose **Log in to
+bridge** in the Sessions header or the **Bridge sign-in required** banner.
+Desktop opens the system browser and receives the redirect on the Mac. Leave
+the login status window open until sign-in finishes. The server exchanges the
+code, saves the credential and reconnects. Closing the status window cancels
+that attempt. Terminal login uses device authorization and continues to offer a
+code when the provider requires manual entry.
+
+On first login or after **Log out of bridge**, enter your credentials in the
+browser. A fresh sign-in returns directly to Crystal Lattice. Your server
+saves a credential to keep you signed in and renews it automatically while
+the provider allows it.
+
+If the browser already has a signed-in account during recovery, check the
+address or username on **Continue as …?**. Choose **Continue** to use that
+account, or **Not you?** to sign in with another one. Canceling before approval
+keeps the previous account unchanged.
+
+Terminal device login always asks you to authorize the requesting device,
+even immediately after entering credentials. Only approve a login you started.
 
 The saved login remains usable across access-token expiry while the identity
 provider permits refresh. Both the token provider and **Bridge login status**
@@ -43,8 +60,8 @@ For a private HTTPS issuer, set `REQUESTS_CA_BUNDLE` in the server process to a
 trusted PEM CA bundle. Verification remains enabled. This affects provider
 HTTP requests, not trust settings on the phone.
 
-Browser/PKCE application-level login, mobile-owned credentials, Authentik
-deployment, and hosted provider acceptance remain part of Task 175 follow-up.
+Desktop uses browser/PKCE application login. The mobile app owns its separate
+account credential. Hosted Apple/Google acceptance remains in Task 175.
 
 The plugin is host-specific and imports the process-local token-provider
 registry from `crystal-lattice-cli`. Install the terminal application before

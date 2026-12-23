@@ -207,7 +207,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
   - `plugins/reference-openai-compatible-provider/tests`
 - Default package-local `pytest` runs are intentionally narrow:
   - `core/python`: excludes `integration`
-  - `application/python`: excludes `integration` and `docker`
+  - `application/python`: excludes `integration`, `docker`, and `plugin_install`
   - `plugins/openrouter`: excludes `integration`
   - `plugins/openai_responses`: excludes `integration` and `saved_credentials`
   - `plugins/reference-openai-compatible-provider`: excludes `integration`
@@ -220,6 +220,7 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 - Integration verification:
   - Core non-API integration: `pytest core/python/tests -m 'integration and not api and not slow_integration' -q`
   - Application non-API integration: `pytest application/python/tests -m 'integration and not api and not slow_integration and not docker' -q`
+  - Application plugin installs only: `pytest application/python/tests -m 'plugin_install' -q` (also part of the non-API integration run)
   - OpenAI Responses non-API integration: `pytest plugins/openai_responses/tests -m 'integration and not api and not slow_integration and not saved_credentials' -q`
   - Local Ollama verification: `pytest core/python/tests -m 'ollama and not api' -q`
 - Hosted API verification:
@@ -336,6 +337,8 @@ Examples: `Improve error handling`, `Add cache validation`, `Update deployment n
 - Use **integration tests** for multi-layer flows or provider-backed behavior; mark them with `integration`.
 - Add `api` for hosted real-provider tests that require credentials and may incur cost.
 - Add `slow_integration` for broad, high-latency, or expensive integration suites that should be run selectively.
+- Add `plugin_install` together with `integration` to tests that install a plugin with pip. They are integration tests: they need the package index, are excluded from every default and unit selection, are selected with `-m plugin_install`, and are not run in CI.
+- Keep the default run offline and free of credentials. It must not need an API key, and only tests marked for network use may resolve or connect to a non-loopback host. The application suite enforces this: such an attempt fails the test at teardown (`test/network_fence.py`). Stub the provider call instead, for example with the `offline_model_discovery` fixture for model discovery.
 - Keep provider selectors such as `openrouter`, `openai`, `ollama`, `gemini`, `fireworks`, `zai`, plus `docker` and `saved_credentials`, so specific integration slices stay easy to target.
 - Treat `not integration` as the practical quick filter for local verification; some intentionally fast local Ollama coverage may still remain in that path if it is not marked `integration`.
 - Use **example / end-to-end tests** for high-level flows (`core/python/examples/tests`, `application/python/tests`).

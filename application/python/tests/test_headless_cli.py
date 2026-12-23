@@ -11,7 +11,9 @@ from typing import Any
 
 import pytest
 
+from agent_terminal_app import open_runtime
 from application.python.tests.fixtures.headless_runtime_plugins import (
+    write_instruction_config,
     write_model_catalog_config,
 )
 
@@ -46,6 +48,172 @@ def _write_config(path: Path, *, delay_ms: int = 0) -> Path:
         encoding="utf-8",
     )
     return path
+
+
+@pytest.mark.parametrize("as_instructions", [False, True])
+def test_inspect_and_run_share_literal_appended_instructions(
+    tmp_path: Path, as_instructions: bool
+) -> None:
+    config = write_instruction_config(
+        tmp_path / "config.json", as_instructions=as_instructions
+    )
+    sessions = tmp_path / "sessions"
+    appended = tmp_path / "child role.txt"
+    appended.write_text("Read-only review.\nKeep {{literal}}.", encoding="utf-8")
+    instruction_file = tmp_path / "compiled instructions.txt"
+    preview = _run(
+        tmp_path,
+        config,
+        sessions,
+        "inspect",
+        "--agent",
+        "alpha",
+        "--set",
+        "model=second-model",
+        "--set",
+        "fail_if_inference=true",
+        "--instructions-append-file",
+        str(appended),
+        "--output",
+        str(instruction_file),
+        "--format",
+        "json",
+    )
+    assert preview.returncode == 0, preview.stderr
+    small = _json_stdout(preview)
+    assert small["agent_id"] == "alpha" and small["model"] == "second-model"
+    assert small["reasoning_settings"] == {"reasoning_effort": "high"}
+    assert "instructions" not in small
+    assert len(preview.stdout) < 1024
+    expected = "Base alpha / second-model / high\n\n" + appended.read_text()
+    assert instruction_file.read_text() == expected
+    assert not list(sessions.glob("*.json"))
+    full = _run(
+        tmp_path,
+        config,
+        sessions,
+        "inspect",
+        "--agent",
+        "alpha",
+        "--set",
+        "model=second-model",
+        "--instructions-append-file",
+        str(appended),
+        "--instructions",
+        "--format",
+        "json",
+    )
+    assert full.returncode == 0, full.stderr
+    assert _json_stdout(full)["instructions"] == expected
+    run = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--set",
+        "model=second-model",
+        "--instructions-append-file",
+        str(appended),
+        "--prompt",
+        "Assignment facts",
+        "--format",
+        "json",
+    )
+    assert run.returncode == 0, run.stderr
+    result = _json_stdout(run)
+    assert json.loads(result["output_text"])["instructions"] == expected
+    follow = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--session",
+        result["session_id"],
+        "--prompt",
+        "Follow-up",
+        "--format",
+        "json",
+    )
+    assert follow.returncode == 0, follow.stderr
+    assert (
+        json.loads(_json_stdout(follow)["output_text"])["instructions"]
+        == "Base alpha / base-model / low"
+    )
+    current = _run(
+        tmp_path,
+        config,
+        sessions,
+        "inspect",
+        "--session",
+        result["session_id"],
+        "--instructions",
+    )
+    assert current.returncode == 0, current.stderr
+    assert current.stdout.rstrip() == "Base alpha / base-model / low"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (),
+        ("--agent", "unknown"),
+        ("--session", "missing"),
+        ("--agent", "alpha", "--instructions-append", " "),
+        ("--agent", "alpha", "--instructions-append-file", "missing.txt"),
+    ],
+)
+def test_inspection_reports_usage_errors_without_writes(tmp_path: Path, args) -> None:
+    config = write_instruction_config(tmp_path / "config.json")
+    result = _run(tmp_path, config, tmp_path / "sessions", "inspect", *args)
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert not list((tmp_path / "sessions").glob("*.json"))
+
+
+def test_resend_combines_instruction_append_and_jsonl_progress(tmp_path: Path) -> None:
+    config = write_instruction_config(tmp_path / "config.json")
+    sessions = tmp_path / "sessions"
+    failed = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--prompt",
+        "Original assignment",
+        "--set",
+        "fail_if_inference=true",
+        "--format",
+        "json",
+    )
+    assert failed.returncode == 1, failed.stderr
+    result = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--session",
+        _json_stdout(failed)["session_id"],
+        "--resend",
+        "--instructions-append",
+        "Retry role",
+        "--progress-format",
+        "jsonl",
+        "--format",
+        "json",
+    )
+    assert result.returncode == 0, result.stderr
+    payload = _json_stdout(result)
+    assert json.loads(payload["output_text"])["instructions"].endswith("\n\nRetry role")
+    assert payload["final_message_indices"]
+    progress = [
+        json.loads(line) for line in result.stderr.splitlines() if line.startswith("{")
+    ]
+    assert [row["sequence"] for row in progress] == list(range(1, len(progress) + 1))
+    assert any(row["kind"] == "assistant_message" for row in progress)
 
 
 def test_models_command_preserves_json_and_prints_readable_rows(tmp_path: Path) -> None:
@@ -161,6 +329,7 @@ def _env(home: Path) -> dict[str, str]:
                 str(ROOT / "core" / "python"),
                 str(ROOT / "application" / "python"),
                 str(ROOT / "application" / "python" / "tests" / "fixtures"),
+                str(ROOT),
             ]
         ),
         "PYTHONUNBUFFERED": "1",
@@ -249,6 +418,9 @@ def test_agents_and_json_run_follow_up_and_history(tmp_path: Path) -> None:
     first_payload = _json_stdout(first)
     assert first_payload["status"] == "succeeded"
     assert first_payload["output_text"] == "SYS= | USER=first CLI task"
+    assert first_payload["output_text_length"] == len(first_payload["output_text"])
+    assert first_payload["output_text_truncated"] is False
+    assert "final_messages" not in first_payload
     assert "Request started" in first.stderr
     assert "Configuring logging" not in first.stdout
     session_id = first_payload["session_id"]
@@ -475,7 +647,12 @@ def test_sessions_and_messages_commands_chain_text_and_json(tmp_path: Path) -> N
                     "content": "SYS= | USER=find Crystal Lattice",
                 },
             },
-        ]
+        ],
+        "view": {
+            "kind": "live",
+            "snapshot_id": None,
+            "readonly": False,
+        },
     }
 
     text = _run(
@@ -700,6 +877,210 @@ def test_cli_long_tool_progress_and_result_remain_compact(tmp_path: Path) -> Non
     tool_row = next(row for row in history_payload["messages"] if row["role"] == "tool")
     assert tool_row["content"] == "Generated deterministic long output"
     assert tool_row["content_truncated"] is True
+
+
+def test_cli_jsonl_progress_and_compact_full_result_modes(tmp_path: Path) -> None:
+    config = _write_config(tmp_path / "config.json")
+    sessions = tmp_path / "sessions"
+    prompt_path = tmp_path / "long-prompt.md"
+    prompt_path.write_text("x" * 10_000, encoding="utf-8")
+
+    compact = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--prompt-file",
+        str(prompt_path),
+        "--progress-format",
+        "jsonl",
+        "--format",
+        "json",
+    )
+
+    assert compact.returncode == 0, compact.stderr
+    payload = _json_stdout(compact)
+    assert payload["output_text_truncated"] is True
+    assert payload["output_text_length"] > len(payload["output_text"])
+    assert len(json.dumps(payload["output_text"])) <= 6_000
+    assert len(compact.stdout) < 8_192
+    assert "final_messages" not in payload
+    progress_lines = [
+        json.loads(line) for line in compact.stderr.splitlines() if line.startswith("{")
+    ]
+    assert progress_lines
+    assert [item["sequence"] for item in progress_lines] == list(
+        range(1, len(progress_lines) + 1)
+    )
+    assert any(item["kind"] == "assistant_message" for item in progress_lines)
+    assert max(len(line) for line in compact.stderr.splitlines()) < 1_024
+
+    full = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--prompt",
+        "full result",
+        "--no-progress",
+        "--full-result",
+        "--format",
+        "json",
+    )
+    assert full.returncode == 0, full.stderr
+    full_payload = _json_stdout(full)
+    assert full_payload["final_messages"]
+    assert full_payload["output_text"] == "SYS= | USER=full result"
+
+    invalid = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--prompt",
+        "invalid",
+        "--full-result",
+    )
+    assert invalid.returncode == 2
+    assert "--full-result requires --format json" in invalid.stderr
+
+
+def test_cli_exact_summary_snapshots_and_explicit_read_views(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent / "fixtures"))
+    config = _write_config(tmp_path / "config.json")
+    sessions = tmp_path / "sessions"
+
+    first = _run(
+        tmp_path,
+        config,
+        sessions,
+        "run",
+        "--agent",
+        "alpha",
+        "--prompt",
+        "before snapshot",
+        "--format",
+        "json",
+    )
+    session_id = _json_stdout(first)["session_id"]
+    with open_runtime(config_path=config, session_root=sessions) as runtime:
+        snapshot = runtime.application.create_session_snapshot(
+            session_id,
+            reason="CLI read view",
+            metadata={"purpose": "verification"},
+        )
+        runtime.run("live tail", session_id=session_id)
+        runtime.application.select_session_snapshot(
+            session_id,
+            snapshot.snapshot_id,
+        )
+
+    exact_summary = _run(
+        tmp_path,
+        config,
+        sessions,
+        "sessions",
+        "--session",
+        session_id,
+        "--format",
+        "json",
+    )
+    assert exact_summary.returncode == 0, exact_summary.stderr
+    assert _json_stdout(exact_summary)["session"]["session_id"] == session_id
+
+    snapshots = _run(
+        tmp_path,
+        config,
+        sessions,
+        "snapshots",
+        "--session",
+        session_id,
+        "--format",
+        "json",
+    )
+    assert snapshots.returncode == 0, snapshots.stderr
+    snapshot_payload = _json_stdout(snapshots)
+    assert snapshot_payload["selected_snapshot_id"] == snapshot.snapshot_id
+    assert snapshot_payload["snapshots"][0] == {
+        "snapshot_id": snapshot.snapshot_id,
+        "session_id": session_id,
+        "created_at": snapshot.created_at,
+        "reason": "CLI read view",
+        "metadata": {"purpose": "verification"},
+        "message_count": 2,
+        "selected": True,
+    }
+    snapshots_text = _run(
+        tmp_path,
+        config,
+        sessions,
+        "snapshots",
+        "--session",
+        session_id,
+    )
+    assert snapshots_text.returncode == 0, snapshots_text.stderr
+    assert snapshots_text.stdout.split("\t")[:2] == [
+        "*",
+        snapshot.snapshot_id,
+    ]
+
+    selected = _run(
+        tmp_path,
+        config,
+        sessions,
+        "messages",
+        "--session",
+        session_id,
+        "--format",
+        "json",
+    )
+    live = _run(
+        tmp_path,
+        config,
+        sessions,
+        "messages",
+        "--session",
+        session_id,
+        "--live",
+        "--format",
+        "json",
+    )
+    explicit = _run(
+        tmp_path,
+        config,
+        sessions,
+        "history",
+        "--session",
+        session_id,
+        "--snapshot",
+        snapshot.snapshot_id,
+        "--format",
+        "json",
+    )
+    assert len(_json_stdout(selected)["messages"]) == 2
+    assert _json_stdout(selected)["view"]["kind"] == "selected_snapshot"
+    assert len(_json_stdout(live)["messages"]) == 4
+    assert _json_stdout(live)["view"]["kind"] == "live"
+    assert _json_stdout(explicit)["view"] == {
+        "kind": "explicit_snapshot",
+        "snapshot_id": snapshot.snapshot_id,
+        "readonly": True,
+    }
+
+    with open_runtime(config_path=config, session_root=sessions) as runtime:
+        assert (
+            runtime.application.get_selected_session_snapshot(session_id)
+            == snapshot.snapshot_id
+        )
 
 
 def test_cli_provider_failure_returns_json_and_failure_exit(tmp_path: Path) -> None:

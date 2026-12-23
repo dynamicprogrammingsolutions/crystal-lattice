@@ -41,7 +41,6 @@ from mcp_shared import (
 
 from .interop import claude_tool_interop_contribution
 
-
 MCP_PREFIX = "mcp__"
 MCP_DELIMITER = "__"
 MAX_TOOL_NAME_LENGTH = 64

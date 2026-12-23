@@ -13,13 +13,19 @@ leave Home.
 
 Tap a card to enter Sessions and open its connection when necessary. The
 card's **Open** action connects while staying on Home. The active connection
-offers Disconnect, Health Check, and server settings. Each card's **+** opens
-the connection when needed, then shows the agent picker for a new session.
-The Connections heading has just **New connection**, without an ellipsis.
-The Home menu on the left provides New connection, Global Settings,
-Development Settings, and
-Local provider settings on iOS. The right-hand header area remains empty until
-login is implemented.
+offers Disconnect, Health Check, and server settings. **New session** (**+**)
+opens the connection when needed, then shows the agent picker. A bridge that
+supports account login also offers **Log in** (person icon).
+
+Open **…** on a card to see all its available actions. Tap the star beside an
+action to pin or unpin it. The cards share your pin choices. The Sessions
+header has its own **…** menu and remembers pins separately for each connection.
+Unpinning an action leaves it in the menu.
+
+The Connections heading offers **New connection**. The Home menu on the left
+provides New connection, Global Settings, Development Settings and, on iOS,
+Local provider settings. The top-right [account menu](bridge-account-login.md)
+works before you connect to a server.
 
 New connection opens setup in a modal. The current connection stays open
 while you configure and validate another. Closing, cancelling, or failed

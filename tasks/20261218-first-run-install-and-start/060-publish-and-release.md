@@ -1,0 +1,304 @@
+# Publish and release: the tool's next release, then the application's first
+
+Parent Task: tasks/20261218-first-run-install-and-start/000-main.md
+
+## Description
+
+Two releases on the download domain, in the manner of the CLI and the Mac
+desktop: the command-line tool's next release first (it carries the Windows
+unpack fix and what the application needs), then Crystal Lattice Manage's
+first release bundling it. The application is published by a local
+publisher (the user's choice for the first release); the path through a
+GitHub Release is prepared as well.
+
+## Requirements checklist
+
+- [ ] **PBL-101 — A place for the application on the download domain.** The
+      prefix `crystal-lattice-manage/` on the bucket and distribution the
+      CLI and the desktop use: cache behaviors and content types for its
+      files, and the release role allowed to write there.
+- [ ] **PBL-102 — A local publisher.** `deploy/aws-manage-downloads/`:
+      one command publishes a verified release directory. It checks every
+      file against its manifest, refuses a version that is already there,
+      refuses unsigned files unless told otherwise, and does nothing but
+      print with `--dry-run`; it names the files as agreed, writes a
+      checksum for each and one release metadata file (version, source
+      commit, the bundled tool's release, which machine built each file),
+      updates `latest.txt` and `latest.json`, invalidates the cache, and a
+      smoke script checks the public files.
+- [ ] **PBL-103 — The path through a GitHub Release, prepared.** A script
+      attaches a verified release directory to a GitHub Release from this
+      machine; `manage-release.yml` gains a publication that takes a GitHub
+      Release's assets to the domain, in the manner of the CLI's. Written
+      and exercised offline and in a dry run; not used for the first
+      release.
+- [ ] **PBL-104 — The command-line tool's next release first.** Version
+      0.2.5 of `application/python`, tag `crystal-lattice-cli-v0.2.5`,
+      built and published by the existing CLI workflow; the domain's
+      `install.sh` and `install.ps1` replaced by this branch's (the Windows
+      unpack fix); the tool's Windows installers published beside the
+      archives; the public one-line installers verified on the three
+      systems, into folders of their own.
+- [ ] **PBL-105 — The application's first release.** Version 0.2.5, the
+      tool's version; tag `crystal-lattice-manage-v0.2.5` naming the bundled
+      tool's release;
+      every form built where the release presets say, verified and checked
+      on its system; published with the local publisher, unsigned for this
+      release; the download links in the README and the installation pages.
+
+## Open requirement questions
+
+- **Q-60-1 — Versions and tags.** *Answered 2026-12-22:* the tool 0.2.5,
+  tag `crystal-lattice-cli-v0.2.5`; the application takes the tool's
+  version, 0.2.5, tag `crystal-lattice-manage-v0.2.5` (the user asked for
+  the same minor version; taken as the same version, since they are
+  released together).
+- **Q-60-2 — Where the release is cut from.** *Answered 2026-12-22:* merge
+  this branch into `develop` and push; merge into `main`, push, and tag
+  there. Done through temporary worktrees, so that no working tree of the
+  user's is touched. The branch is 10 commits ahead of `origin/develop`
+  and 0 behind; `origin/main` has 7 commits of its own.
+- **Q-60-3 — The machines of this first release (Q-22 of 010, for the
+  first time).** *Answered 2026-12-22, agreed:* this Mac for the universal
+  Mac bundle; the Windows machine in UTM for Windows ARM64; the two cloud
+  machines for Windows x64 and Linux x64; the container for Linux ARM64.
+  The GitHub workflow runs once afterwards as a cross-check, and x64 moves
+  there for later releases if its run agrees.
+- **Q-60-4 — Testing domain first?** *Open.* The testing stack
+  (`crystal-lattice-cli-downloads-test`, at
+  `download.crystallattice.dev.dynamicprogrammingsolutions.com`) exists and
+  was last updated in June. The recommendation: rehearse on it what is new
+  (the update of the stack, and the publisher's first real publications:
+  the tool's Windows installers and the application), then production in
+  the same sitting; the tool's archives go to production through the
+  existing workflow, as 0.2.4 did. Production refuses to overwrite a
+  published version, so a mistake in the publisher's first run would cost
+  the version number there.
+
+## Open questions of 2026-12-23
+
+- **Q-60-5 — The tool on a default Windows machine (010, F-34).** *Answered
+  2026-12-23, all three agreed.* The shorter folder name is one rule on
+  every system (the agent's choice, told to the user): the archive's name
+  without its product prefix. The proposal was:
+  (1) the installed folder is named by version and target, about 21
+  characters, instead of the archive's 52 (a change of the documented
+  stable location, D-3 and D-17 of 010); (2) our deepest paths in the tool
+  (`default_config/system_messages/reference/…`) get shorter names, 184 to
+  under 175 characters; (3) the installer computes whether files would be
+  out of reach for the account's name and says how to switch long paths on,
+  without stopping; (4) the documentation names the limit. With (1) and (2)
+  no file is out of reach for account names up to 20 characters on a
+  default Windows; measured 2026-12-23. For the first release, (1) changes
+  the version directory's name on every system or on Windows only: the
+  user's choice.
+- **Q-60-6 — Who updates the production download stack.** *Answered
+  2026-12-23:* the agent may, with the testing stack first as the rehearsal.
+- **Q-60-4 — Testing domain first?** *Answered 2026-12-23:* yes, as
+  recommended.
+
+## Implementation notes
+
+- **2026-12-23, N0.** The folder's short name, the renamed instructions
+  folder, the installer's note, the application's staging and message: done
+  and recorded in 010 (F-34). The tool's version is 0.2.5 in its `pyproject`
+  and documentation (`scripts/bump_version.py`). Local checks: the
+  application suite 1004 passed, 2 skipped; the library's 63 unit tests; the
+  scripts' 22; the installers' 15. The core suite has one failure that is
+  there on the committed state too and is not this work's:
+  `test_logging_outputs.py::test_an_exception_reaches_both_with_its_traceback`
+  (the log shows the boxed error without the "Traceback" header the test
+  looks for, on this machine).
+- **2026-12-23, K.** The testing stack took the update with the new
+  parameter and outputs (exit 0). The testing profile's role, the production
+  stack, its role and the repository variables are not updated yet. The
+  repository variables are set for `prod` only: `configure-github-actions-
+  vars.sh` rewrites every variable with the profile it is given.
+- **2026-12-23, L.** `deploy/aws-manage-downloads/`: `plan_release.py`,
+  `publish-assets.sh`, `smoke.sh`, `tests/offline.sh` (23 checks), README.
+  Not yet run against a real stack.
+- **A slip, undone.** A scratch run of the installer on the UTM machine with
+  a relative profile variable installed a copy under the account's real
+  profile in a doubled folder and added entries to the user's `PATH` (with
+  two from 2026-12-22). Removed the same day: the folder, `C:\cl-repro`,
+  and exactly those entries; the user's own five entries are as they were.
+
+## Decisions recorded
+
+- **D-60-1 (2026-12-22, the user)** The first release is published by the
+  local publisher (option C); the GitHub path is prepared as well (option
+  B).
+- **D-60-2 (2026-12-22, the user)** Unsigned for the first release, and
+  released as normal.
+- **D-60-3 (2026-12-22, the user)** The tag and the file names as proposed
+  in "Decisions and open questions".
+- **D-60-4 (2026-12-22, the user)** The website gets its links from
+  whichever index is simpler: `latest.json`.
+- **D-60-5 (2026-12-22, the user)** The application's version follows the
+  tool's: 0.2.5 for both.
+
+## Supporting details
+
+- **Fact — The download domain (2026-12-22).** One private S3 bucket behind
+  CloudFront at `download.crystallattice.dev`, with the certificate and the
+  Route 53 records (`deploy/aws-cli-downloads`). A path prefix per product:
+  `crystal-lattice-cli/`, `crystal-lattice-desktop/`. Versioned files are
+  cached as immutable for a year, `latest.txt` and the install scripts for
+  a minute; the default is one to five minutes. The release role is assumed
+  in GitHub through OIDC (no stored AWS key) and may put objects under the
+  two existing prefixes only (`github-oidc-role.yaml`).
+- **Fact — The CLI's flow.** Pushing a tag `crystal-lattice-cli-v…` runs
+  tests, builds six targets on GitHub-hosted runners (including
+  `windows-11-arm`), makes a GitHub Release with the archives, then a job
+  assumes the role, downloads the release's archives from GitHub, uploads
+  them with `deploy/aws-cli-downloads/publish-assets.sh`, rewrites
+  `latest.txt`, invalidates, and verifies the public files. The domain's
+  `install.sh` and `install.ps1` are generated and uploaded from this
+  machine by `upload-installer.sh --profile prod`; they are the October
+  versions today.
+- **Fact — The desktop's flow.** Two dispatches on `main`: build, sign,
+  notarize, keep the candidate seven days; then a publication quoting that
+  run's ID uploads exactly that artifact (no rebuild) with
+  `deploy/aws-desktop-downloads/publish-assets.sh`, which verifies the
+  candidate, refuses to overwrite, and writes `.sha256`, a release metadata
+  file, a notarization record, and `latest.txt`. Its rule: public
+  publication is irreversible and follows approval of the exact commit,
+  version, and checksum.
+- **Fact — Versions today.** `application/python` 0.2.4 (the tool;
+  `core/python` is 0.3.0 on its own line); the application 0.0.0 in
+  `package.json`, `tauri.conf.json`, and `Cargo.toml`.
+- **Fact — The user's two reports on Windows (010, F-32).** The "file size
+  exceeds the limit" message is the WebDAV client's 50 MB limit on UTM's
+  shared folder, not the packages. The domain's Windows installer fails
+  after the download with `PathTooLongException` under the real temp
+  folder; this branch's installer installs the same archive in 88 s. The
+  fix has to be published: PBL-104.
+- **Fact — What the tool's archive holds.** 92 MB compressed, 295 MB
+  uncompressed, 29,220 files, 86% the embedded Python's libraries. Any
+  channel with a size limit will refuse it; making it smaller is a separate
+  piece of work.
+
+## Execution plan
+
+Status: Approved on 2026-12-22 with the answers above (Q-60-1 to Q-60-3);
+Q-60-4 is decided before the publication.
+
+### Design
+
+**The domain.** A third prefix in `deploy/aws-cli-downloads/downloads.yaml`
+(`ManageDownloadPrefix`, default `crystal-lattice-manage`), cache behaviors
+for its files (immutable: `.dmg`, `.exe`, `.deb`, `.AppImage`, `.sha256`,
+`-metadata.json`; a minute: `latest.txt`, `latest.json`), the content types
+and cache rules of the new extensions in `lib/common.sh`, and the prefix in
+`github-oidc-role.yaml`. One update of the production stack by the user.
+
+**Names.** One scheme, close to the desktop's:
+
+```text
+crystal-lattice-manage-v0.2.5-macos-universal.dmg
+crystal-lattice-manage-v0.2.5-windows-arm64-setup.exe        (the application alone)
+crystal-lattice-manage-v0.2.5-windows-arm64-with-cli-setup.exe
+crystal-lattice-manage-v0.2.5-linux-arm64.deb, …-linux-arm64.AppImage   (and -x64-)
+crystal-lattice-manage-v0.2.5-metadata.json, one .sha256 per file
+latest.txt: crystal-lattice-manage-v0.2.5
+latest.json: version, the tool's release, each file with its target, form, bytes, sha256
+```
+
+The tool's Windows installers keep the tool's name and go under
+`crystal-lattice-cli/`: `crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe`.
+
+**The local publisher** (`deploy/aws-manage-downloads/publish-assets.sh`)
+takes a release directory: the output of `build.py` for one version, from
+one or more machines (each target and form in its folder with its
+`manifest.json`). It reads the manifests, checks every file's digest, checks
+each application and installer for a signature unless `--allow-unsigned`,
+copies and renames into a staging folder, writes the checksums and the
+metadata file, then uploads as the desktop's publisher does, refusing to
+overwrite versioned objects, and updates the two index files last.
+`--dry-run` prints every command. `smoke.sh` downloads each public file,
+checks its digest against `latest.json`, and reports.
+
+**The prepared GitHub path.** `attach-release.sh` uploads a verified
+release directory to a GitHub Release (`gh release create`/`upload` with the
+checksums); a `publish` dispatch in `manage-release.yml` downloads a tag's
+assets and runs the same publisher in GitHub, with the OIDC role.
+
+**The order of the releases.** The tool first, because the application
+bundles it: bump `application/python` to 0.2.5; the user merges and pushes
+the tag; the CLI workflow builds and publishes; `upload-installer.sh`
+replaces the public install scripts; the tool's Windows installers are
+built here with `build.py --form cli --cli-version 0.2.5` and published.
+Then the application: bump to 0.2.5; build every form with
+`--cli-version 0.2.5` on the machines of Q-60-3; `verify`; the package
+checks; publish.
+
+### Implementation decisions and open questions
+
+- The application's download for a platform is offered in the form with the
+  tool by default; the application alone is the smaller alternative
+  (recommended; the website's wording).
+- `latest.json` rather than "latest" addresses that change: no copies, no
+  edge code, and links go to immutable files.
+- The unsigned first release means Windows shows SmartScreen warnings until
+  signing exists (Q-13 of 010); macOS users are told to open the
+  application with the context menu once. The installation pages say so,
+  for this release only.
+- The public one-line installers are verified on the three systems after
+  the tool's release, into folders of their own, with the real temp folder
+  (the condition of the failure).
+
+### Documentation
+
+| What | Where | For |
+|---|---|---|
+| The publisher, its checks, the smoke, the recovery from a partial publication | `deploy/aws-manage-downloads/README.md` | Whoever publishes |
+| The release procedure of the application, command by command, with the presets | `desktop/crystal-lattice-manage/docs/development/releases.md` | Whoever releases |
+| Download links and the unsigned note | `README.md`, the three installation pages | Users |
+| The new requirements in the table | `docs/development/specifications/distribution-and-first-run/requirements.md` | Maintainers |
+
+### Task checklist
+
+- [x] K (code and the testing stack, 2026-12-23; production, the roles and
+      the variables pending). The domain: the prefix, its cache behaviors and types, the role;
+      the production stack updated by the user.
+- [x] L (written, 23 offline checks, 2026-12-23; the first real run
+      pending). The local publisher and its smoke, with `--dry-run` exercised on a
+      release directory and the refusal cases tested.
+- [ ] M. The prepared GitHub path: `attach-release.sh` and the publication
+      dispatch, exercised offline and in a dry run.
+- [x] N0a (2026-12-23). The tool on a default Windows machine, before the
+      release (010, F-34): the folder's shorter name, our shorter deepest
+      paths, the installer's note, every file written on a machine with long
+      paths off, the application's first-run fixes.
+- [ ] N0b. With the released 0.2.5: the application's real test passes on
+      the Windows ARM64 machine and on the x64 cloud machine; a real
+      installation under the 16-character account name reaches every file
+      (the deepest opened through the tool's own Python).
+- [ ] N. The tool's release: version 0.2.5; the user merges, pushes, and
+      tags; the workflow publishes; the public install scripts replaced;
+      the tool's Windows installers built here and published; the public
+      one-line installers verified on the three systems.
+- [ ] O. The application's release: version 0.2.5; every form built on the
+      machines of Q-60-3 with `--cli-version 0.2.5`; `verify`; the package
+      checks on each system; published (testing, then production, if
+      Q-60-4 says so); smoke; the links in the README and the installation
+      pages; the tag by the user.
+- [ ] P. The GitHub workflow run once as a cross-check (when the branch is
+      pushed), and what it shows fixed.
+
+### Requirement verification
+
+| Requirement | Evidence |
+|---|---|
+| PBL-101 | The updated stack in the account; `aws cloudfront list-distributions` and a `curl -I` of a published file showing the cache rule and the type |
+| PBL-102 | A dry run on the release directory (printed commands); the refusal of an unsigned file, of a changed digest, and of a version that exists; the real publication on the testing domain and its smoke |
+| PBL-103 | The offline test of `attach-release.sh` and of the dispatch; a dry run of the dispatch's publisher step |
+| PBL-104 | The GitHub Release of `crystal-lattice-cli-v0.2.5` with six archives; `latest.txt` on the domain; the one-line installers succeeding on macOS, Windows, and Linux into folders of their own |
+| PBL-105 | `latest.json` on the production domain; each listed file downloaded and its digest equal; on each system, the published installer installed through `package-check.py` from the downloaded files |
+
+### Additional implementation verification
+
+- The application's own first-run install on real Windows, both sources (a
+  bundled archive and a download), which no run has covered yet: the test
+  `a_released_archive_is_installed_behind_the_current_link` on the ARM64
+  machine and on the x64 cloud machine (running at the time of this plan).

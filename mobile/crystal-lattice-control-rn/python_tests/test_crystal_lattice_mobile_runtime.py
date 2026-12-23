@@ -935,7 +935,7 @@ def test_reviewer_agent_requires_global_visibility(
         assert resolved["providers"]["reviewer"]["base_url"] == (
             "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1"
         )
-        assert resolved["providers"]["reviewer"]["model"] == "gpt-6.2-sol"
+        assert resolved["providers"]["reviewer"]["model"] == "gpt-6.3-astra"
     finally:
         visible.application.close()
 
@@ -976,7 +976,7 @@ def test_chatgpt_profile_and_reviewer_ca_use_maintained_config(
     assert runtime_config["providers"]["reviewer"]["base_url"] == (
         "https://ireland-s1.dynamicprogrammingsolutions.com:3443/v1"
     )
-    assert runtime_config["providers"]["reviewer"]["model"] == "gpt-6.2-sol"
+    assert runtime_config["providers"]["reviewer"]["model"] == "gpt-6.3-astra"
     assert runtime_config["agents"]["reviewer-codex"]["enabled"] == "true"
     assert runtime_config["providers"]["openai"]["auth_mode"] == "chatgpt"
     assert "openai-codex" in runtime_config["agents"]

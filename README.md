@@ -370,7 +370,7 @@ Run the common fast test sets:
 
 ```bash
 pytest core/python/tests -q -m "not integration"
-pytest application/python/tests -q -m "not integration and not docker"
+pytest application/python/tests -q -m "not integration and not docker and not plugin_install"
 pytest core/python/examples/tests -qs
 ```
 
@@ -584,7 +584,7 @@ python scripts/generate_examples_md.py
 ## Status And Version
 
 - Core package: `agent-core` 0.3.0
-- Terminal CLI package: `crystal-lattice-cli` 0.2.4 (`crystal-lattice` command)
+- Terminal CLI package: `crystal-lattice-cli` 0.2.5 (`crystal-lattice` command)
 
 See `core/python/pyproject.toml`, `application/python/pyproject.toml`, and the
 source files for the most up-to-date behavior.

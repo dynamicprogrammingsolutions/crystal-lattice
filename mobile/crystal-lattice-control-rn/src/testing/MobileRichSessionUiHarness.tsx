@@ -326,6 +326,7 @@ function createHarnessBackend(options: {
       reasoning_effort: "medium",
       web_search_enabled: false,
     }),
+    getSessionEffectiveConfig: async () => ({}),
     listSessionSnapshots: async () => [],
     getSelectedSessionSnapshot: async () => null,
     listSessionNotifications: async () => [],

@@ -26,6 +26,14 @@ Parameters:
     Default: crystal-lattice-desktop
     AllowedPattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*[A-Za-z0-9]$"
     Description: URL/S3 prefix for Crystal Lattice Desktop downloads.
+  ManageDownloadPrefix:
+    Type: String
+    Default: crystal-lattice-manage
+    AllowedPattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*[A-Za-z0-9]$"
+    Description: >-
+      URL/S3 prefix for Crystal Lattice Manage, the management application.
+      Its index latest.json is cached for a minute; its versioned files for
+      a year.
 
 Mappings:
   CloudFront:
@@ -244,6 +252,104 @@ Resources:
             ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
             TargetOriginId: cli-downloads-s3-origin
             ViewerProtocolPolicy: redirect-to-https
+          - PathPattern: !Sub "${ManageDownloadPrefix}/latest.json"
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: !Ref InstallerCachePolicy
+            Compress: true
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: cli-downloads-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
+          - PathPattern: !Sub "${ManageDownloadPrefix}/*.json"
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: !Ref ArchiveCachePolicy
+            Compress: true
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: cli-downloads-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
+          - PathPattern: !Sub "${ManageDownloadPrefix}/*.sha256"
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: !Ref ArchiveCachePolicy
+            Compress: true
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: cli-downloads-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
+          - PathPattern: !Sub "${ManageDownloadPrefix}/*.dmg"
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: !Ref ArchiveCachePolicy
+            Compress: false
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: cli-downloads-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
+          - PathPattern: !Sub "${ManageDownloadPrefix}/*.exe"
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: !Ref ArchiveCachePolicy
+            Compress: false
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: cli-downloads-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
+          - PathPattern: !Sub "${ManageDownloadPrefix}/*.deb"
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: !Ref ArchiveCachePolicy
+            Compress: false
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: cli-downloads-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
+          - PathPattern: !Sub "${ManageDownloadPrefix}/*.AppImage"
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: !Ref ArchiveCachePolicy
+            Compress: false
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: cli-downloads-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
         ViewerCertificate:
           AcmCertificateArn: !Ref DownloadsCertificate
           MinimumProtocolVersion: TLSv1.2_2021
@@ -304,6 +410,12 @@ Outputs:
   DesktopDownloadsBaseUrl:
     Description: Public base URL for Crystal Lattice Desktop downloads.
     Value: !Sub "https://${DownloadDomainName}/${DesktopDownloadPrefix}"
+  ManageDownloadsPrefix:
+    Description: S3/URL prefix for Crystal Lattice Manage downloads.
+    Value: !Ref ManageDownloadPrefix
+  ManageDownloadsBaseUrl:
+    Description: Public base URL for Crystal Lattice Manage downloads.
+    Value: !Sub "https://${DownloadDomainName}/${ManageDownloadPrefix}"
   DownloadsCloudFrontDistributionId:
     Description: CloudFront distribution ID for CLI downloads.
     Value: !Ref DownloadsDistribution

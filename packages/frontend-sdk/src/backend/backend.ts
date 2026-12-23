@@ -246,6 +246,13 @@ export interface AgentBackend {
   ): Promise<void>;
   getSessionConfigSchema(sessionId: string): Promise<ConfigSchemaEntry[]>;
   getSessionBaseConfig(sessionId: string): Promise<Record<string, any>>;
+  /**
+   * The configuration a request sent right now would resolve: the base
+   * config with the session's current overrides as the variant selector and
+   * explicit overrides applied last. Settings UIs display these values with
+   * their provenance instead of resolving variants client-side.
+   */
+  getSessionEffectiveConfig(sessionId: string): Promise<Record<string, any>>;
   getServerSettings?(): Promise<Record<string, any>>;
   patchServerSettings?(
     values: Record<string, any>,

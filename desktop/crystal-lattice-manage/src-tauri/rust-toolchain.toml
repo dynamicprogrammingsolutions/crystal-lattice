@@ -1,0 +1,6 @@
+# The Rust of every environment: cargo reads this file wherever the package
+# is built, and the other environments (the Linux image, the setup scripts of
+# the Windows and Linux machines, the release workflow) read it for their
+# installation. Node.js is pinned the same way, in the package's `.node-version`.
+[toolchain]
+channel = "1.93.1"

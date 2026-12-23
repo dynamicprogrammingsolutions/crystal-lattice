@@ -67,8 +67,7 @@ export interface SessionBrowserAuthPresentation {
   };
 }
 
-export interface SessionBrowserAuthElement {
-  ui_type: "session_browser_auth";
+interface BrowserAuthElement {
   plugin: string;
   id: string;
   label: string;
@@ -80,10 +79,19 @@ export interface SessionBrowserAuthElement {
   start: SessionBrowserAuthStartBinding;
   authorization_url_path: string;
   foreground: SessionBrowserAuthForeground;
-  callback: SessionBrowserAuthCallbackBinding;
   loopback_receiver: SessionBrowserAuthLoopbackReceiver;
   presentation: SessionBrowserAuthPresentation;
   [key: string]: unknown;
+}
+
+export interface SessionBrowserAuthElement extends BrowserAuthElement {
+  ui_type: "session_browser_auth";
+  callback: SessionBrowserAuthCallbackBinding;
+}
+
+export interface ApplicationBrowserAuthElement extends BrowserAuthElement {
+  ui_type: "application_browser_auth";
+  callback: { plugin: string; action_id: string };
 }
 
 export interface SessionBrowserAuthDiagnostic {
@@ -265,9 +273,9 @@ function validateShape(raw: Record<string, any>): string | null {
   if (
     !isRecord(callback) ||
     !isNonEmptyString(callback.plugin) ||
-    !isNonEmptyString(callback.element_id)
+    !isNonEmptyString(raw.ui_type === "application_browser_auth" ? callback.action_id : callback.element_id)
   ) {
-    return "session_browser_auth.callback must declare plugin and element_id.";
+    return "Browser authentication requires a plugin and a callback binding for its scope.";
   }
 
   const receiver = raw.loopback_receiver;
@@ -461,4 +469,26 @@ export function normalizeSessionBrowserAuthElements(
 
   elements.sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
   return { elements, diagnostics };
+}
+
+/** Resolve a connection-owned declaration and all of its application actions before binding a receiver. */
+export function resolveApplicationBrowserAuthElement(
+  plugin: string,
+  elementId: string,
+  options: SessionBrowserAuthNormalizationOptions,
+): ApplicationBrowserAuthElement | null {
+  const matches = options.elements.filter(element =>
+    element.ui_type === 'application_browser_auth' && element.plugin === plugin && element.id === elementId
+  );
+  if (matches.length !== 1) return null;
+  const raw = matches[0];
+  if (validateShape(raw) || raw.disabled || !evaluateCondition(raw.condition, options.context ?? {})) {
+    return null;
+  }
+  const element = raw as ApplicationBrowserAuthElement;
+  const bindings = [element.start, element.foreground.status, element.foreground.cancel, element.callback];
+  const available = bindings.every(binding =>
+    (binding.plugin ?? plugin) === plugin && actionBindingExists(binding, plugin, options.actionsByKey)
+  );
+  return available ? element : null;
 }

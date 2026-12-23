@@ -16,6 +16,11 @@ class MergePolicy:
     key_modes: Mapping[str, MergeMode]
 
 
+def is_literal(value: Any) -> bool:
+    """An exact $raw wrapper stays atomic until its last interpretation pass."""
+    return isinstance(value, dict) and len(value) == 1 and "$raw" in value
+
+
 def copy_config_value(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: copy_config_value(item) for key, item in value.items()}
@@ -158,6 +163,8 @@ def _resolved_overlay_value(
     max_depth: int,
     preserve_directives: bool,
 ) -> Any:
+    if is_literal(value):
+        return value
     if isinstance(value, Mapping):
         return merge_config(
             {},
@@ -233,6 +240,8 @@ def merge_config(
             mode == "deep"
             and isinstance(base_value, Mapping)
             and isinstance(overlay_value, Mapping)
+            and not is_literal(base_value)
+            and not is_literal(overlay_value)
         ):
             merged[key] = merge_config(
                 base_value,
@@ -280,7 +289,7 @@ def validate_merge_directives(
     """Validate merge directives in mappings without traversing arrays."""
 
     collected_errors = errors if errors is not None else []
-    if not isinstance(value, Mapping):
+    if not isinstance(value, Mapping) or is_literal(value):
         return collected_errors
     if depth > max_depth:
         _error(

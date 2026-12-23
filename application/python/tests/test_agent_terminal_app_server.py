@@ -8,42 +8,28 @@ of going through the HTTP layer.
 
 from __future__ import annotations
 
-import os
-import sys
 import json
-from pathlib import Path
-
+import os
 import threading
 import time
-
-import pytest
-from fastapi.testclient import TestClient
-from fastapi import HTTPException
-
-
-ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-APP_PY = ROOT / "application/python"
-if str(APP_PY) not in sys.path:
-    sys.path.insert(0, str(APP_PY))
-CORE_PY = ROOT / "core/python"
-if str(CORE_PY) not in sys.path:
-    sys.path.insert(0, str(CORE_PY))
-
+from pathlib import Path
 from typing import Any, Dict, Optional
 
+import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.events import InMemoryEventStore
 from agent_app.sessions import FilesystemSnapshotSelectionStore
 from agent_core import Message, Session
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from fixtures.plugin_sources import isolated_plugin_installs as isolated_plugin_installs
 
 # Make dotted-path test plugins available to the application plugin loader.
 from plugins.echo_openai_like_provider import EchoOpenAILikeProvider  # noqa: F401
-from tests.dummy_provider import (
+from tests.dummy_provider import (  # noqa: F401
     CancellableBlockingProvider,
     DummyProvider,
-)  # noqa: F401
+)
 from tests.dummy_tool import DummyCalculator  # noqa: F401
 
 
@@ -1293,6 +1279,95 @@ def test_get_session_base_config_returns_mapping(tmp_path: Path) -> None:
     resp = server_mod.get_session_base_config(session_id, app_instance=app)
     cfg = resp.get("config")
     assert isinstance(cfg, dict)
+
+
+@pytest.mark.integration
+@pytest.mark.plugin_install
+@pytest.mark.usefixtures("offline_model_discovery")
+@pytest.mark.usefixtures("isolated_plugin_installs")
+def test_get_session_effective_config_resolves_rules_and_overrides(
+    tmp_path: Path,
+    request: pytest.FixtureRequest,
+) -> None:
+    """GET /sessions/{id}/config/effective mirrors the request-time resolution.
+
+    The default config derives ``reasoning_context`` from a model variant rule
+    for GPT-5.6-and-later models. ``codex-openai-api`` pins ``gpt-5.4``, so the
+    base config lacks the key and only a matching model override makes the
+    rule contribute ``all_turns``; explicit overrides still win last.
+    """
+
+    from agent_terminal_app import server as server_mod
+
+    base_dir = Path(server_mod.__file__).resolve().parent
+    config_path = base_dir / "default_config" / "config.json"
+    session_root = tmp_path / "sessions"
+
+    events = InMemoryEventStore()
+    app = AgentApplication(
+        str(config_path),
+        str(session_root),
+        event_store=events,
+        env_overrides={
+            "CONFIG_DIR": str(config_path.parent),
+            # The provider plugin requires a credential to be present. This
+            # quick test must not depend on a real one, and never calls the
+            # provider: model discovery is answered without a request (see
+            # the ``offline_model_discovery`` fixture on this test).
+            "OPENAI_API_KEY": "sk-test-unused",
+        },
+    )
+    request.addfinalizer(app.close)
+
+    create_resp = server_mod.create_session(
+        {"agent_id": "codex-openai-api"}, app_instance=app
+    )
+    session_id = create_resp["session"]["session_id"]
+
+    def effective() -> Dict[str, Any]:
+        return server_mod.get_session_effective_config(session_id, app_instance=app)[
+            "config"
+        ]
+
+    base_cfg = server_mod.get_session_base_config(session_id, app_instance=app)[
+        "config"
+    ]
+    assert "reasoning_context" not in base_cfg
+    assert base_cfg["model"] == "gpt-5.4"
+
+    # No override: the rule does not match the pinned model.
+    assert "reasoning_context" not in effective()
+    assert "$variants" not in effective()
+
+    # A model override changes the selector, so the rule now contributes.
+    server_mod.patch_session_overrides(
+        session_id, {"key": "model", "value": "gpt-6.2-sol"}, app_instance=app
+    )
+    assert effective()["reasoning_context"] == "all_turns"
+    assert (
+        "reasoning_context"
+        not in server_mod.get_session_base_config(session_id, app_instance=app)[
+            "config"
+        ]
+    )
+
+    # An explicit override wins over the rule-derived value.
+    server_mod.patch_session_overrides(
+        session_id,
+        {"key": "reasoning_context", "value": "current_turn"},
+        app_instance=app,
+    )
+    assert effective()["reasoning_context"] == "current_turn"
+
+    # A null override masks the rule-derived value; the base config is untouched.
+    server_mod.patch_session_overrides(
+        session_id, {"key": "reasoning_context", "value": None}, app_instance=app
+    )
+    assert effective()["reasoning_context"] is None
+    assert (
+        server_mod.get_session_base_config(session_id, app_instance=app)["config"]
+        == base_cfg
+    )
 
 
 @pytest.mark.integration

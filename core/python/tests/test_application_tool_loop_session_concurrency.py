@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterator, List
@@ -10,7 +12,7 @@ import pytest
 
 from agent_app.application_future import AgentApplication, SessionConflictError
 from agent_core import AgentCore, Message, Session
-from agent_core.types import ProviderPlugin
+from agent_core.types import ProviderPlugin, ToolPlugin
 
 from .dummy_lifecycle_app_plugin import DummyLifecycleAppPlugin  # noqa: F401
 from .dummy_lifecycle_extension import DummyLifecycleExtension  # noqa: F401
@@ -76,6 +78,128 @@ class ConfigAwareProvider(ProviderPlugin):
     ) -> Iterator[Dict[str, Any]]:
         for char in "unused":
             yield {"content": char}
+
+
+class RuntimeIsolationTool(ToolPlugin):
+    name = "runtime_isolation_tool"
+
+    async def prepare_async(
+        self,
+        config: Dict[str, Any],
+        state: Dict[str, Any],
+        *,
+        context: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        return {"ready": True}
+
+    def get_tool_schemas(
+        self, state: Dict[str, Any], *, prepared: Dict[str, Any] | None = None
+    ) -> List[Dict[str, Any]]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": "wait_or_echo",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {"block": {"type": "boolean"}},
+                    },
+                },
+            }
+        ]
+
+    def execute_tool(
+        self,
+        tool_name: str | None,
+        payload: Any,
+        state: Dict[str, Any],
+        *,
+        context: Dict[str, Any] | None = None,
+        prepared: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        assert prepared == {"ready": True}
+        if payload["block"]:
+            assert context is not None
+            runtime = context["app"].get_runtime_store()
+            runtime.get("isolation.started").set()
+            if not runtime.get("isolation.release").wait(timeout=10):
+                raise TimeoutError("Blocking tool was not released")
+        return {"success": True, "result": "blocked" if payload["block"] else "short"}
+
+    def format_tool_result(self, result: Dict[str, Any], state: Dict[str, Any]) -> str:
+        return result["result"]
+
+
+@pytest.mark.integration
+def test_blocking_sync_tool_allows_another_session_to_prepare_and_complete(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "dummy": {"provider": "config_aware_provider", "model": "initial-model"},
+                },
+                "plugins": [
+                    "tests.test_application_tool_loop_session_concurrency.ConfigAwareProvider",
+                    "tests.test_application_tool_loop_session_concurrency.RuntimeIsolationTool",
+                ],
+                "agents": {"default": {"provider": "dummy"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    app = AgentApplication(str(config_path), str(tmp_path / "sessions"), core_factory=AgentCore)
+    started = threading.Event()
+    release = threading.Event()
+    app.get_runtime_store().set("isolation.started", started)
+    app.get_runtime_store().set("isolation.release", release)
+
+    def run_request(block: bool) -> Session:
+        core, base_config, session = app.create_session("default")
+        session = core.add_message(
+            session,
+            "assistant",
+            "",
+            {
+                "tool_calls": [
+                    {
+                        "id": "call_wait_or_echo",
+                        "type": "function",
+                        "function": {
+                            "name": "wait_or_echo",
+                            "arguments": json.dumps({"block": block}),
+                        },
+                    }
+                ]
+            },
+        )
+        app.save_session(session)
+        events = list(app.send_request(core, session, base_config, stream=False))
+        assert not [event for event in events if event["type"] == "error"]
+        assert any(event["type"] == "request_completed" for event in events)
+        stored = app.load_session_record(session.session_id)
+        assert stored is not None
+        return stored
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            try:
+                blocked = executor.submit(run_request, True)
+                assert started.wait(timeout=5), "The first tool did not start"
+                short = executor.submit(run_request, False).result(timeout=5)
+                assert not blocked.done()
+                assert [m.content for m in short.messages if m.role == "tool"] == ["short"]
+                assert short.messages[-1].content == "model=initial-model"
+            finally:
+                release.set()
+            completed = blocked.result(timeout=5)
+            assert completed.session_id != short.session_id
+            assert [m.content for m in completed.messages if m.role == "tool"] == ["blocked"]
+            assert completed.messages[-1].content == "model=initial-model"
+    finally:
+        app.close()
 
 
 def _write_config(tmp_path: Path, *, include_lifecycle: bool = False) -> Path:

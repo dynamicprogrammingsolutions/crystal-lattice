@@ -259,6 +259,14 @@ RCT_EXPORT_METHOD(close
     return -1;
   }
 
+  // Rebind after completed callbacks enter TIME_WAIT; do not share an active
+  // listener (SO_REUSEPORT deliberately remains disabled).
+  int reuseAddress = 1;
+  if (setsockopt(listenerFd, SOL_SOCKET, SO_REUSEADDR, &reuseAddress,
+                 sizeof(reuseAddress)) != 0) {
+    close(listenerFd);
+    return -1;
+  }
   int noSigPipe = 1;
   setsockopt(listenerFd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe,
              sizeof(noSigPipe));
@@ -275,6 +283,8 @@ RCT_EXPORT_METHOD(close
   if (bind(listenerFd, reinterpret_cast<struct sockaddr *>(&address),
            sizeof(address)) != 0 ||
       listen(listenerFd, 4) != 0) {
+    int bindError = errno;
+    NSLog(@"[BrowserAuth] Receiver port %ld unavailable: %s", (long)port, strerror(bindError));
     close(listenerFd);
     return -1;
   }
@@ -287,6 +297,10 @@ RCT_EXPORT_METHOD(close
       dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, flow.listenerFd, 0,
                              self.receiverQueue);
   flow.acceptSource = source;
+  int ownedListenerFd = flow.listenerFd;
+  dispatch_source_set_cancel_handler(source, ^{
+    close(ownedListenerFd);
+  });
   __weak CrystalLatticeDesktopBrowserAuth *weakSelf = self;
   NSString *flowId = flow.flowId;
   dispatch_source_set_event_handler(source, ^{
@@ -348,7 +362,6 @@ RCT_EXPORT_METHOD(close
     return;
   }
 
-  [self closeListenerForFlow:flow];
   BOOL valid = NO;
   NSString *rejectionCode = nil;
   NSString *callbackUrl =
@@ -356,14 +369,19 @@ RCT_EXPORT_METHOD(close
                                      flow:flow
                                     valid:&valid
                             rejectionCode:&rejectionCode];
+  BOOL favicon = !valid && [rejectionCode isEqualToString:@"favicon"];
   NSString *responseString =
-      valid ? @"HTTP/1.1 200 OK\r\n"
+      favicon ? @"HTTP/1.1 204 No Content\r\n"
+                "Cache-Control: no-store\r\n"
+                "Connection: close\r\n"
+                "Content-Length: 0\r\n\r\n"
+      : valid ? @"HTTP/1.1 200 OK\r\n"
               "Content-Type: text/plain; charset=utf-8\r\n"
               "Cache-Control: no-store\r\n"
               "Pragma: no-cache\r\n"
               "Connection: close\r\n"
-              "Content-Length: 51\r\n\r\n"
-              "Authentication complete. You may close this window."
+              "Content-Length: 79\r\n\r\n"
+              "Return to Crystal Lattice to finish signing in. You may close this browser tab."
             : @"HTTP/1.1 400 Bad Request\r\n"
               "Content-Type: text/plain; charset=utf-8\r\n"
               "Cache-Control: no-store\r\n"
@@ -373,6 +391,11 @@ RCT_EXPORT_METHOD(close
   const char *response = responseString.UTF8String;
   send(connectionFd, response, strlen(response), 0);
   close(connectionFd);
+  if (favicon) {
+    // Safari can request this after an earlier callback while a new login binds.
+    return;
+  }
+  [self closeListenerForFlow:flow];
 
   if (!valid || callbackUrl == nil) {
     NSLog(@"[BrowserAuth] Rejected localhost callback: %@",
@@ -447,7 +470,8 @@ RCT_EXPORT_METHOD(close
   NSString *target = requestParts[1];
   BOOL pathMatches = [target isEqualToString:flow.callbackPath] ||
       [target hasPrefix:[flow.callbackPath stringByAppendingString:@"?"]];
-  if (!pathMatches || [target containsString:@"#"] ||
+  BOOL faviconTarget = [target isEqualToString:@"/favicon.ico"];
+  if ((!pathMatches && !faviconTarget) || [target containsString:@"#"] ||
       [target rangeOfCharacterFromSet:
                   [NSCharacterSet whitespaceAndNewlineCharacterSet]]
               .location != NSNotFound) {
@@ -509,6 +533,12 @@ RCT_EXPORT_METHOD(close
     return nil;
   }
 
+  if (faviconTarget) {
+    *valid = NO;
+    *rejectionCode = @"favicon";
+    return nil;
+  }
+
   NSString *callbackUrl =
       [NSString stringWithFormat:@"http://localhost:%ld%@",
                                  (long)flow.port, target];
@@ -538,13 +568,14 @@ RCT_EXPORT_METHOD(close
 
 - (void)closeListenerForFlow:(CLCDesktopBrowserAuthFlow *)flow
 {
+  int listenerFd = flow.listenerFd;
+  flow.listenerFd = -1;
   if (flow.acceptSource != nil) {
+    // The cancellation handler owns the fd until dispatch is finished with it.
     dispatch_source_cancel(flow.acceptSource);
     flow.acceptSource = nil;
-  }
-  if (flow.listenerFd >= 0) {
-    close(flow.listenerFd);
-    flow.listenerFd = -1;
+  } else if (listenerFd >= 0) {
+    close(listenerFd);
   }
 }
 

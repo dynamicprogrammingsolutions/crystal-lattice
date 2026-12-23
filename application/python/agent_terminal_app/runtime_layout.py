@@ -15,6 +15,7 @@ _APPLICATION_DOCS_URL = (
     "https://docs.crystallattice.dev/packages/application-python/"
     "headless-agent-runs/"
 )
+_SOURCE_URL = "https://github.com/dynamicprogrammingsolutions/crystal-lattice"
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,7 @@ class RuntimeLayout:
                 "CRYSTAL_LATTICE_CONFIG": str(config),
                 "CRYSTAL_LATTICE_SESSIONS": str(sessions),
                 "CRYSTAL_LATTICE_DOCS_URL": _APPLICATION_DOCS_URL,
+                "CRYSTAL_LATTICE_SOURCE_URL": _SOURCE_URL,
             }
         )
 
@@ -169,6 +171,17 @@ class RuntimeLayout:
         application_docs = self.application_docs
         if application_docs is not None and application_docs.is_dir():
             values["CRYSTAL_LATTICE_DOCS"] = str(application_docs)
+
+        for resource, variable in (
+            ("application_source", "CRYSTAL_LATTICE_APPLICATION_SOURCE"),
+            ("core_source", "CRYSTAL_LATTICE_CORE_SOURCE"),
+        ):
+            source = self.optional_bundle_path(resource)
+            values[variable] = (
+                str(source)
+                if source is not None and (source / "__init__.py").is_file()
+                else ""
+            )
 
         return values
 

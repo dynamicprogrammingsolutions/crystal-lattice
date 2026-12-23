@@ -124,7 +124,7 @@ export const AttachmentMetadataModal: React.FC<{
     setOverrides((prev) => ({ ...prev, [key]: next }));
   };
 
-  const handleSelectOption = async (key: string, value: string) => {
+  const handleSelectOption = async (key: string, value: string | null) => {
     setOverrides((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -141,6 +141,11 @@ export const AttachmentMetadataModal: React.FC<{
     } finally {
       setSavingKey((current) => (current === key ? null : current));
     }
+  };
+
+  const handleUseDefault = async (key: string) => {
+    // A null override masks the inherited value; the plugin default applies.
+    setOverrides((prev) => ({ ...prev, [key]: null }));
   };
 
   const handleRevertToDefault = async (key: string) => {
@@ -377,6 +382,7 @@ export const AttachmentMetadataModal: React.FC<{
                   selectOption: handleSelectOption,
                   saveText: handleSaveText,
                   revertToDefault: handleRevertToDefault,
+                  useDefault: handleUseDefault,
                 }}
                 renderers={renderers}
                 renderFrame={({ children }) => (

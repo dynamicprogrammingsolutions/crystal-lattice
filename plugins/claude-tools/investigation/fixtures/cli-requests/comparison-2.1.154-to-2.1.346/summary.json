@@ -1,0 +1,800 @@
+[
+  {
+    "capture": "default/claude-haiku-5-5.json",
+    "before_model": "claude-haiku-5-5",
+    "after_model": "claude-haiku-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder",
+      "ListAgents",
+      "ReportFindings",
+      "ToolSearch"
+    ],
+    "tools_no_longer_in_initial_request": [
+      "AskUserQuestion",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterPlanMode",
+      "EnterWorktree",
+      "ExitPlanMode",
+      "ExitWorktree",
+      "Glob",
+      "Grep",
+      "NotebookEdit",
+      "TaskCreate",
+      "TaskGet",
+      "TaskList",
+      "TaskOutput",
+      "TaskStop",
+      "TaskUpdate",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "after_deferred_tool_names": [
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Monitor",
+      "NotebookEdit",
+      "SendMessage",
+      "TaskStop",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "tools_changed": [
+      "Agent",
+      "Bash",
+      "Edit",
+      "Read",
+      "ScheduleWakeup",
+      "Skill",
+      "Workflow",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Agent",
+      "Bash",
+      "Read",
+      "ScheduleWakeup",
+      "Workflow"
+    ],
+    "input_fields_added": {
+      "Agent": [
+        "effort"
+      ],
+      "Read": [
+        "allow_large"
+      ],
+      "ScheduleWakeup": [
+        "noop",
+        "stop"
+      ]
+    }
+  },
+  {
+    "capture": "default/claude-opus-5-5.json",
+    "before_model": "claude-opus-5-5",
+    "after_model": "claude-opus-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder",
+      "ListAgents",
+      "ReportFindings",
+      "ToolSearch"
+    ],
+    "tools_no_longer_in_initial_request": [
+      "AskUserQuestion",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterPlanMode",
+      "EnterWorktree",
+      "ExitPlanMode",
+      "ExitWorktree",
+      "Glob",
+      "Grep",
+      "NotebookEdit",
+      "TaskCreate",
+      "TaskGet",
+      "TaskList",
+      "TaskOutput",
+      "TaskStop",
+      "TaskUpdate",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "after_deferred_tool_names": [
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Monitor",
+      "NotebookEdit",
+      "SendMessage",
+      "TaskStop",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "tools_changed": [
+      "Agent",
+      "Bash",
+      "Read",
+      "ScheduleWakeup",
+      "Skill",
+      "Workflow"
+    ],
+    "input_schemas_changed": [
+      "Agent",
+      "Bash",
+      "Read",
+      "ScheduleWakeup",
+      "Workflow"
+    ],
+    "input_fields_added": {
+      "Agent": [
+        "effort"
+      ],
+      "Read": [
+        "allow_large"
+      ],
+      "ScheduleWakeup": [
+        "noop",
+        "stop"
+      ]
+    }
+  },
+  {
+    "capture": "default/claude-sonnet-5-5.json",
+    "before_model": "claude-sonnet-5-5",
+    "after_model": "claude-sonnet-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder",
+      "ListAgents",
+      "ReportFindings",
+      "ToolSearch"
+    ],
+    "tools_no_longer_in_initial_request": [
+      "AskUserQuestion",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterPlanMode",
+      "EnterWorktree",
+      "ExitPlanMode",
+      "ExitWorktree",
+      "Glob",
+      "Grep",
+      "NotebookEdit",
+      "TaskCreate",
+      "TaskGet",
+      "TaskList",
+      "TaskOutput",
+      "TaskStop",
+      "TaskUpdate",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "after_deferred_tool_names": [
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Monitor",
+      "NotebookEdit",
+      "SendMessage",
+      "TaskStop",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "tools_changed": [
+      "Agent",
+      "Bash",
+      "Edit",
+      "Read",
+      "ScheduleWakeup",
+      "Skill",
+      "Workflow",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Agent",
+      "Bash",
+      "Read",
+      "ScheduleWakeup",
+      "Workflow"
+    ],
+    "input_fields_added": {
+      "Agent": [
+        "effort"
+      ],
+      "Read": [
+        "allow_large"
+      ],
+      "ScheduleWakeup": [
+        "noop",
+        "stop"
+      ]
+    }
+  },
+  {
+    "capture": "eager/claude-haiku-5-5.json",
+    "before_model": "claude-haiku-5-5",
+    "after_model": "claude-haiku-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "ListAgents",
+      "Monitor",
+      "ReportFindings",
+      "SendMessage"
+    ],
+    "tools_no_longer_in_initial_request": [
+      "AskUserQuestion",
+      "EnterPlanMode",
+      "ExitPlanMode",
+      "Glob",
+      "Grep",
+      "TaskCreate",
+      "TaskGet",
+      "TaskList",
+      "TaskOutput",
+      "TaskUpdate"
+    ],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Agent",
+      "Bash",
+      "CronCreate",
+      "Edit",
+      "EnterWorktree",
+      "ExitWorktree",
+      "NotebookEdit",
+      "Read",
+      "ScheduleWakeup",
+      "Skill",
+      "TaskStop",
+      "WebFetch",
+      "WebSearch",
+      "Workflow",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Agent",
+      "Bash",
+      "CronCreate",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Read",
+      "ScheduleWakeup",
+      "TaskStop",
+      "WebFetch",
+      "Workflow"
+    ],
+    "input_fields_added": {
+      "Agent": [
+        "effort"
+      ],
+      "Read": [
+        "allow_large"
+      ],
+      "ScheduleWakeup": [
+        "noop",
+        "stop"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "eager/claude-opus-5-5.json",
+    "before_model": "claude-opus-5-5",
+    "after_model": "claude-opus-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "ListAgents",
+      "Monitor",
+      "ReportFindings",
+      "SendMessage"
+    ],
+    "tools_no_longer_in_initial_request": [
+      "AskUserQuestion",
+      "EnterPlanMode",
+      "ExitPlanMode",
+      "Glob",
+      "Grep",
+      "TaskCreate",
+      "TaskGet",
+      "TaskList",
+      "TaskOutput",
+      "TaskUpdate"
+    ],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Agent",
+      "Bash",
+      "CronCreate",
+      "EnterWorktree",
+      "ExitWorktree",
+      "NotebookEdit",
+      "Read",
+      "ScheduleWakeup",
+      "Skill",
+      "TaskStop",
+      "WebFetch",
+      "WebSearch",
+      "Workflow"
+    ],
+    "input_schemas_changed": [
+      "Agent",
+      "Bash",
+      "CronCreate",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Read",
+      "ScheduleWakeup",
+      "TaskStop",
+      "WebFetch",
+      "Workflow"
+    ],
+    "input_fields_added": {
+      "Agent": [
+        "effort"
+      ],
+      "Read": [
+        "allow_large"
+      ],
+      "ScheduleWakeup": [
+        "noop",
+        "stop"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "eager/claude-sonnet-5-5.json",
+    "before_model": "claude-sonnet-5-5",
+    "after_model": "claude-sonnet-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "ListAgents",
+      "Monitor",
+      "ReportFindings",
+      "SendMessage"
+    ],
+    "tools_no_longer_in_initial_request": [
+      "AskUserQuestion",
+      "EnterPlanMode",
+      "ExitPlanMode",
+      "Glob",
+      "Grep",
+      "TaskCreate",
+      "TaskGet",
+      "TaskList",
+      "TaskOutput",
+      "TaskUpdate"
+    ],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Agent",
+      "Bash",
+      "CronCreate",
+      "Edit",
+      "EnterWorktree",
+      "ExitWorktree",
+      "NotebookEdit",
+      "Read",
+      "ScheduleWakeup",
+      "Skill",
+      "TaskStop",
+      "WebFetch",
+      "WebSearch",
+      "Workflow",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Agent",
+      "Bash",
+      "CronCreate",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Read",
+      "ScheduleWakeup",
+      "TaskStop",
+      "WebFetch",
+      "Workflow"
+    ],
+    "input_fields_added": {
+      "Agent": [
+        "effort"
+      ],
+      "Read": [
+        "allow_large"
+      ],
+      "ScheduleWakeup": [
+        "noop",
+        "stop"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "none/claude-haiku-5-5.json",
+    "before_model": "claude-haiku-5-5",
+    "after_model": "claude-haiku-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [],
+    "input_schemas_changed": [],
+    "input_fields_added": {}
+  },
+  {
+    "capture": "none/claude-opus-5-5.json",
+    "before_model": "claude-opus-5-5",
+    "after_model": "claude-opus-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [],
+    "input_schemas_changed": [],
+    "input_fields_added": {}
+  },
+  {
+    "capture": "none/claude-sonnet-5-5.json",
+    "before_model": "claude-sonnet-5-5",
+    "after_model": "claude-sonnet-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [],
+    "input_schemas_changed": [],
+    "input_fields_added": {}
+  },
+  {
+    "capture": "standard/claude-haiku-4-5-20251001.json",
+    "before_model": "claude-haiku-4-5-20251001",
+    "after_model": "claude-haiku-4-5-20251001",
+    "system_changed": true,
+    "tools_added_to_initial_request": [],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/claude-haiku-5-5.json",
+    "before_model": "claude-haiku-5-5",
+    "after_model": "claude-haiku-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/claude-opus-4-8.json",
+    "before_model": "claude-opus-4-8",
+    "after_model": "claude-opus-4-8",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/claude-opus-5-5.json",
+    "before_model": "claude-opus-5-5",
+    "after_model": "claude-opus-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/claude-sonnet-4-6.json",
+    "before_model": "claude-sonnet-4-6",
+    "after_model": "claude-sonnet-4-6",
+    "system_changed": true,
+    "tools_added_to_initial_request": [],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/claude-sonnet-5-5.json",
+    "before_model": "claude-sonnet-5-5",
+    "after_model": "claude-sonnet-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/haiku.json",
+    "before_model": "claude-haiku-4-5-20251001",
+    "after_model": "claude-haiku-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/opus.json",
+    "before_model": "claude-opus-4-8",
+    "after_model": "claude-opus-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/qwen3-coder-next_cloud.json",
+    "before_model": "qwen3-coder-next:cloud",
+    "after_model": "qwen3-coder-next:cloud",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  },
+  {
+    "capture": "standard/sonnet.json",
+    "before_model": "claude-sonnet-4-6",
+    "after_model": "claude-sonnet-5-5",
+    "system_changed": true,
+    "tools_added_to_initial_request": [
+      "DeferredToolPlaceholder"
+    ],
+    "tools_no_longer_in_initial_request": [],
+    "after_deferred_tool_names": [],
+    "tools_changed": [
+      "Bash",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Read",
+      "WebFetch",
+      "WebSearch",
+      "Write"
+    ],
+    "input_schemas_changed": [
+      "Bash",
+      "Grep",
+      "Read",
+      "WebFetch"
+    ],
+    "input_fields_added": {
+      "Read": [
+        "allow_large"
+      ],
+      "WebFetch": [
+        "offset"
+      ]
+    }
+  }
+]

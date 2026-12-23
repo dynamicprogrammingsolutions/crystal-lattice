@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crystal-lattice-cli"
-version = "0.2.4"
+version = "0.2.5"
 description = "Crystal Lattice command-line and HTTP frontend for agent-core"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -57,9 +57,10 @@ agent_terminal_app = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-m 'not integration and not docker'"
+addopts = "-m 'not integration and not docker and not plugin_install'"
 markers = [
     "integration: integration tests that may hit real services",
+    "plugin_install: tests that install a plugin with pip (slow; excluded from the default run)",
     "api: hosted API integration tests requiring credentials and potentially incurring cost",
     "slow_integration: slow integration tests that should be run selectively",
     "docker: tests that require Docker",
@@ -71,4 +72,5 @@ markers = [
     "zai: tests requiring Z.ai credentials",
     "saved_credentials: tests requiring locally saved login credential files",
     "terminal_ui: deterministic pseudo-terminal UI tests",
+    "service: OS service lifecycle tests (launchd, systemd, Task Scheduler)",
 ]

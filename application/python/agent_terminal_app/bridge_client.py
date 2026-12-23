@@ -52,6 +52,7 @@ from .bridge_auth_registry import (
     RevisionProvider,
     retry_delay,
 )
+from .log_repeats import RepeatingLog
 from .server_integration_settings import (
     DEFAULT_BRIDGE_DEBUG,
     DEFAULT_BRIDGE_HTTP_CHUNK_SIZE_BYTES,
@@ -63,6 +64,11 @@ from .server_integration_settings import (
 
 
 log = logging.getLogger(__name__)
+
+# A failed request repeats while the bridge is unreachable. The first failure
+# keeps its traceback; the repeats are counted.
+_repeats = RepeatingLog(log)
+_FAILED_REQUEST_KEYS = ("http_task_failed", "http_v2_task_failed", "http_v2_request_failed")
 
 BridgeAccessTokenProvider = Callable[[], str | None | Awaitable[str | None]]
 
@@ -127,6 +133,11 @@ class BridgeClient:
         self.config = config
         self.test_mode = test_mode
 
+        self.on_login_state: Callable[[str], None] | None = None
+        # Told how the connection is: connected, sign_in_required, error, or
+        # disconnected. The server's connection record listens here.
+        self.on_state: Callable[[str], None] | None = None
+
         self.instance_id = str(uuid.uuid4())
 
         self._ws: Optional[websockets.WebSocketClientProtocol] = None  # type: ignore[name-defined]
@@ -138,6 +149,7 @@ class BridgeClient:
         self._mode: str | None = None
         self._failure: str | None = None
         self._ever_registered = False
+        self._credential_changed = False
 
         # For tests / observability
         self.pairing_code: Optional[str] = None
@@ -219,6 +231,7 @@ class BridgeClient:
             revision = self.config.credential_revision
             previous_revision = revision() if revision else None
             delay = 0.0
+            self._credential_changed = False
             try:
                 credentials, record = await self._registration_credentials(
                     rejected_token
@@ -238,7 +251,13 @@ class BridgeClient:
                     break
                 if self._failure:
                     self._notice("Bridge reconnected", logging.INFO)
+                _repeats.recovered_all(
+                    _FAILED_REQUEST_KEYS, "Bridge requests are being served again"
+                )
+                if self.on_login_state:
+                    self.on_login_state("authenticated")
                 self._failure = None
+                self._report_state("connected")
                 self._ever_registered = True
                 failures = 0
                 forced_renewal = False
@@ -248,6 +267,9 @@ class BridgeClient:
             except asyncio.CancelledError:
                 raise
             except Exception as error:
+                if self._credential_changed:
+                    # Locally requested reauthentication is an ordinary rejoin.
+                    continue
                 reason = (
                     error.reason
                     if isinstance(error, BridgeConnectionError)
@@ -325,13 +347,22 @@ class BridgeClient:
     async def _renew_while_connected(self, record: BridgeCredential) -> None:
         provider = self.config.credential_provider
         assert provider is not None
-        while record.state != "sign_in_required":
-            await asyncio.sleep(max(0.1, record.check_after))
+        connected_token = record.token
+        while record.state != "sign_in_required" and not self._stopped:
+            revision = self.config.credential_revision
+            previous_revision = revision() if revision else None
+            await self._wait_for_retry(max(0.1, record.check_after), previous_revision)
+            if self._stopped:
+                return
             record = await asyncio.to_thread(provider, None)
             if record.state == "sign_in_required":
                 self._report_failure(record.state, record.check_after)
-                # Drop the old account channel now. The reconnect loop will
-                # wait locally for login, even if Phoenix would keep it open.
+            if record.state == "sign_in_required" or (record.token and record.token != connected_token):
+                # A WebSocket keeps its joining identity. Rejoin promptly when
+                # login or refresh replaces the credential, including a fast
+                # logout/login that completes between renewal checks.
+                if record.token and record.token != connected_token:
+                    self._credential_changed = True
                 if self._ws is not None:
                     await self._ws.close()
                 return
@@ -343,13 +374,24 @@ class BridgeClient:
         if not self.test_mode:
             print(f"[bridge] {message}")
 
+    def _report_state(self, state: str) -> None:
+        """Tell the observer, if any, how the connection is."""
+        if self.on_state is not None:
+            self.on_state(state)
+
     def _report_failure(self, reason: str, delay: float) -> None:
         if reason == self._failure:
             return
         self._failure = reason
         if reason in {"sign_in_required", "authentication_required"}:
+            self._report_state("sign_in_required")
+            if self.on_login_state:
+                self.on_login_state("sign_in_required")
             message = "Bridge sign-in required. Run crystal-lattice auth login bridge in this server's project directory."
         else:
+            self._report_state(
+                "disconnected" if reason == "bridge_unavailable" else "error"
+            )
             messages = {
                 "identity_provider_unavailable": "Identity provider temporarily unavailable. Saved login retained.",
                 "invalid_token": "Bridge rejected the renewed login. Check the bridge issuer, client ID and audience.",
@@ -386,6 +428,7 @@ class BridgeClient:
         self._stop_event.set()
         await self._close_ws()
         await self._release_local_lock()
+        self._report_state("disconnected")
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -438,7 +481,8 @@ class BridgeClient:
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # pragma: no cover - defensive logging
-                log.error(
+                _repeats.error(
+                    "http_task_failed",
                     "Bridge HTTP task failed event=%s request_id=%s: %s",
                     event,
                     request_id,
@@ -470,7 +514,8 @@ class BridgeClient:
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # pragma: no cover - defensive logging
-                log.error(
+                _repeats.error(
+                    "http_v2_task_failed",
                     "Bridge HTTP v2 task failed request_id=%s: %s",
                     request_id,
                     exc,
@@ -784,7 +829,8 @@ class BridgeClient:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            log.exception(
+            _repeats.error(
+                "http_v2_request_failed",
                 "Bridge HTTP v2 request failed request_id=%s method=%s path=%s",
                 request_id,
                 method,

@@ -119,8 +119,8 @@ documentation:
    effective defaults and flattened provider/plugin configuration schema.
 2. Use `models --agent ID --format json` for the model catalog. In the
    interactive terminal, use `/action` to list applicable action-oriented UI
-   elements; a one-shot headless action discovery/execution command is not yet
-   available.
+   elements. For a saved session's effective schemas use
+   [the tools command](#inspect-a-sessions-tools).
 3. If those runtime descriptors do not explain a field or behavior, read the
    owning plugin's README and package documentation under the runtime-provided
    `BUILTIN_PLUGINS` directory. Inspect plugin source there only when the
@@ -132,10 +132,20 @@ archive, or installed runtime rather than assuming a repository checkout.
 General application documentation remains available through
 `CRYSTAL_LATTICE_DOCS` and `CRYSTAL_LATTICE_DOCS_URL`.
 
-Application actions and UI schemas are already available to frontends through
-the HTTP API. Adding equivalent one-shot CLI and `LocalAgentRuntime` discovery
-and execution is a separate follow-up; agents should not infer that every
-plugin procedure is currently callable through the headless commands.
+Application actions and UI schemas are available through the HTTP API.
+Only procedures explicitly exposed as commands by an active plugin can be
+invoked as standalone plugin commands.
+
+The access snippet mandates reading the relevant documentation section before
+an unfamiliar operation or an option whose behavior is not explained there.
+Start with this guide for runs, inspection, progress, and cancellation;
+`session-data-query.md` for filters/projections; `session-snapshots.md` for
+read views; and `configuration-system-messages.md` for instruction templates.
+Use the documentation index and headings to locate the needed section.
+Custom plugin locations come from their active configuration references.
+The runtime also supplies available application/core source locations and a
+public repository URL; source layouts and bundled-Python releases contain
+readable Python, while frozen executables can report local source unavailable.
 
 ## Python first run
 
@@ -201,12 +211,16 @@ result.agent_id        # configured agent used by the session
 result.persistence     # persisted or ephemeral
 result.output_text     # final assistant text
 result.final_messages  # final response messages
+result.final_message_indices  # canonical indices for the final response
 result.error           # bounded RunError or None
 ```
 
 The result intentionally does not contain the complete serialized session.
 Earlier messages, provider-native state, and long tool output therefore do not
 enter a calling script merely because it needs the final answer.
+`result.to_dict()` retains this exact Python result. The CLI uses
+`result.to_compact_dict()` by default so an ordinary shell call does not print
+unrestricted assistant metadata or an arbitrarily long physical JSON line.
 
 An error contains a stable category and bounded message without a traceback or
 complete provider response. Use configured logs or the lower-level event API
@@ -229,9 +243,106 @@ result = runtime.run(
 
 Use `runtime.describe_agent(...)` to discover the selected agent's flattened
 config schema. Overrides apply only to that request and do not mutate the
-source config or a persisted session's stored settings. They also configure
+source config or a persisted session's stored settings. An override whose
+value is `null` masks the agent config value and any configuration variant
+rule for that key, so the plugin default applies (for example
+`{"reasoning_effort": None}` sends no effort and uses the provider default). They also configure
 the session a run creates for `agent_id`, so a setting only the request
 supplies — `model`, when every run names it — needs no agent default.
+
+## Inspect a session's tools
+
+With Tool Schema Control enabled, use the saved session ID to inspect the
+schemas prepared for its selected model and current overrides.
+
+```bash
+crystal-lattice tools --session SESSION_ID
+crystal-lattice tools --session SESSION_ID --format json
+```
+
+The default output shows YAML with the advertised schemas and separate lists
+for unavailable tools and inactive settings. JSON contains `provider_tools`
+for the filtered provider view, `tools` for each tool's original and effective
+schemas and attribution, and `inactive` for unmatched settings. Inspection
+can trigger model discovery. It never requests inference, executes a tool
+call or saves changes. See [Tool Schema Control](../../../plugins/tool-schema-control/README.md#inspect-and-reset).
+
+## Inspect and customize a run's instructions
+
+Inspect proposed settings without sending an inference request:
+
+```bash
+crystal-lattice inspect --agent codex-openai --set model=gpt-6-luna --format json
+crystal-lattice inspect --session SESSION_ID --format json
+```
+
+Default output contains `agent_id`, `model`, `reasoning_settings`,
+`instructions_length`, and `instructions_sha256`. It omits the potentially
+long instruction text. Session inspection uses live stored settings and
+preserves snapshot selection. Agent inspection creates no stored session.
+Configured initialization can still load local resources, discover models,
+or initialize authentication.
+
+Retrieve full text explicitly:
+
+```bash
+crystal-lattice inspect --agent codex-openai --instructions
+crystal-lattice inspect --agent codex-openai --output compiled-instructions.txt
+```
+
+`--output` writes UTF-8 instructions and prints the small summary on stdout.
+Combine `--instructions --format json` for complete instructions in JSON.
+
+For a child that needs a particular role or working method, append literal
+instructions while preserving its configured base:
+
+```bash
+crystal-lattice inspect --agent codex-openai \
+  --instructions-append-file child-role.txt --output compiled-instructions.txt
+crystal-lattice run --agent codex-openai \
+  --instructions-append-file child-role.txt --prompt-file assignment.txt --format json
+```
+
+Both commands also accept `--instructions-append "text"`. Append is
+request-scoped: it applies throughout the run's tool loop, and callers repeat
+it on a later follow-up when needed. It does not update the source config or
+stored session settings. The selected agent must have the system-message
+feature enabled. Text appended through this interface is literal; braces
+such as `{{example}}` are not expanded.
+
+The equivalent Python interface is:
+
+```python
+with open_runtime() as runtime:
+    preview = runtime.inspect_run(
+        agent_id="codex-openai",
+        overrides={"model": "gpt-6-luna"},
+        instructions_append="Review the supplied evidence as an independent reader.",
+    )
+    print(preview.to_dict())       # Small settings/length/digest representation.
+    print(preview.instructions)    # Explicit complete text.
+    result = runtime.run(
+        "Check whether index.csv agrees with notes/ and report discrepancies.",
+        agent_id="codex-openai",
+        overrides={"model": "gpt-6-luna"},
+        instructions_append="Review the supplied evidence as an independent reader.",
+    )
+```
+
+The compiled access guidance reports the current effective agent, model, and
+available reasoning settings for default delegation selection. These values
+come from the active request rather than the configured defaults returned by
+`agents --details`.
+The snippet renders CLI selection arguments and Python overrides for these
+current values. Pass them explicitly on new delegated runs; substitute a
+different selection when the user requests it.
+
+A new child receives its selected agent's configured instructions and the
+assignment supplied by the caller. It does not receive the parent's
+conversation automatically. Put the objective, relevant facts and decisions,
+input locations, scope, constraints, and expected result in a self-contained
+user assignment. Use instruction customization for a particular role or
+working method. A follow-up sees that child's retained history.
 
 ## Progress
 
@@ -251,9 +362,16 @@ with open_runtime() as runtime:
     )
 ```
 
-Progress records are ordered and bounded. They can identify request,
-assistant, and tool phases, but they do not carry complete tool results,
-provider-native payloads, tool arguments, or multipart bodies.
+Progress records are ordered and bounded. Completed intermediary assistant
+messages include bounded text and a canonical `message_index` when available.
+Tool calls include their name and call ID, and tool results prefer the
+plugin-provided one-line display plus their canonical message index. Use
+`runtime.get_message(session_id, index)` when the complete persisted message
+is needed.
+
+Progress never carries hidden reasoning, unrestricted tool arguments, complete
+tool results, provider-native payloads, or multipart bodies. `sequence`
+increases monotonically within one run.
 
 The callback runs synchronously and should return promptly. If it raises,
 Crystal Lattice requests cancellation, completes request cleanup, and
@@ -301,6 +419,11 @@ results have already been saved. It starts a new request from the exact
 persisted conversation; it does not duplicate the last user prompt. Resend is
 available only for persisted sessions and cannot be combined with `--agent`,
 another prompt source, or `--ephemeral`.
+
+Resend accepts request-scoped `overrides` and `instructions_append` in Python,
+or `--set` and the instruction-append flags in the CLI. It supports the same
+bounded progress, `--progress-format jsonl`, compact/full JSON result modes,
+and canonical final-message references as an ordinary run.
 
 ## Non-retained runs
 
@@ -469,6 +592,7 @@ Use JSON for orchestration:
 crystal-lattice run \
   --agent codex-openai \
   --prompt-file investigation.md \
+  --progress-format jsonl \
   --format json \
   > result.json \
   2> progress.log
@@ -483,19 +607,24 @@ Stdout contains exactly one JSON document:
   "request_id": "<request-id>",
   "agent_id": "codex-openai",
   "persistence": "persisted",
-  "output_text": "<assistant response>",
-  "final_messages": [
-    {
-      "role": "assistant",
-      "content": "<assistant response>"
-    }
-  ],
+  "output_text": "<bounded assistant response>",
+  "output_text_length": 128,
+  "output_text_truncated": false,
+  "final_message_indices": [7],
   "error": null
 }
 ```
 
 Application logs, startup output, and progress are kept away from stdout.
-`--no-progress` suppresses ordinary progress but not errors.
+`--progress-format jsonl` emits bounded machine-readable progress records on
+stderr; other diagnostics may also use stderr. `--no-progress` suppresses
+ordinary progress but not errors.
+
+The compact JSON result gives the output preview a 6,000-character serialized
+JSON budget and reports the original text length and truncation state.
+Retrieve a referenced canonical message when more is needed.
+`--full-result --format json` intentionally restores the complete Python
+result, including full final messages, and may be large.
 
 ## Command-line history
 
@@ -528,6 +657,48 @@ crystal-lattice history \
 ```
 
 `--index` cannot be combined with range or role options.
+
+## Live and snapshot reads
+
+The default read source remains the frontend-selected view. Every history,
+single-message, and projected-message result reports whether it came from the
+live session, a selected snapshot, or an explicitly requested snapshot.
+
+List snapshots without selecting one:
+
+```bash
+crystal-lattice snapshots --session "<session-id>" --format json
+```
+
+Read the live tail while a snapshot remains selected:
+
+```bash
+crystal-lattice history \
+  --session "<session-id>" \
+  --live \
+  --start -50 \
+  --format json
+```
+
+Read one snapshot without changing frontend state:
+
+```bash
+crystal-lattice history \
+  --session "<session-id>" \
+  --snapshot "<snapshot-id>" \
+  --start -50 \
+  --format json
+```
+
+Python methods `list_messages()`, `history()`, and `get_message()` accept
+`source="selected"`, `source="live"`, or
+`source="snapshot", snapshot_id="..."`. `list_snapshots()` returns path-free
+metadata and message counts. `get_session_summary()` retrieves one exact
+shared summary without enumerating the session collection.
+
+Explicit reads never select, restore, clear, or delete a snapshot. Compact
+rows include `timestamp` only when the canonical message has a non-empty
+`metadata.timestamp`.
 
 ## Parallel shell runs
 
@@ -573,7 +744,8 @@ Lattice Access Guidance**. When enabled, the agent receives:
 - the active `--config` and `--sessions-dir`, so delegated calls cannot select
   an unrelated project config or session store;
 - examples for agent discovery, initial runs, completed-session follow-ups,
-  compact history, session enumeration, and projected canonical messages;
+  bounded progress, compact results, compact history, snapshot/live reads,
+  exact session lookup, session enumeration, and projected canonical messages;
 - the applicable Python interpreter and
   `from agent_terminal_app import open_runtime` when a general Python runtime
   is available;
@@ -591,12 +763,12 @@ setting remains visible as **Include Crystal Lattice Access Guidance
 invalid values. A previously stored true override cannot compile either
 section in that state.
 
-The config owns a separate parent-only delegation section after the access
-mechanics. It tells the parent agent that a child receives the selected
-agent's own configured system/developer message while the parent supplies a
-self-contained child user prompt. The parent is told not to copy its system
-message, hidden reasoning, or transcript into that prompt. It also explains
-request-scoped settings, persisted follow-ups, and non-retained one-shot runs.
+The config owns concise delegation guidance after the access mechanics. It
+identifies relevant requested operations, reports current effective defaults,
+and explains self-contained child user assignments, inspection and literal
+instruction append, request-scoped settings, progress/results, persisted
+follow-ups, and non-retained runs. It mandates relevant documentation lookup
+when the embedded instructions do not sufficiently explain an operation.
 
 The guidance does not turn ordinary runs into parent-linked persistent
 subagents and does not add mid-run input, detached lifetime, or restart
@@ -622,7 +794,8 @@ delegation section, plus the named runtime-value placeholders and conditions.
 
 The runtime owns `CRYSTAL_LATTICE_SYSTEM_MESSAGES` in the same way it owns
 `BUILTIN_PLUGINS`. The helper contributes availability, conditions, and the
-session checkbox; the configuration owns every line of agent guidance.
+session checkbox and formats current request selection values; the
+configuration owns every line of agent guidance.
 
 The other runtime-owned values are:
 
@@ -635,7 +808,10 @@ The other runtime-owned values are:
 - `CRYSTAL_LATTICE_PYTHON` when available;
 - `CRYSTAL_LATTICE_PYTHON_API_MODULE` when available;
 - `CRYSTAL_LATTICE_DOCS` when local docs are available;
-- `CRYSTAL_LATTICE_DOCS_URL`.
+- `CRYSTAL_LATTICE_DOCS_URL`;
+- `CRYSTAL_LATTICE_APPLICATION_SOURCE` and `CRYSTAL_LATTICE_CORE_SOURCE`,
+  empty when local readable source is unavailable;
+- `CRYSTAL_LATTICE_SOURCE_URL`, the public repository URL.
 
 These values describe runtime locations only. They do not expose provider
 credentials, auth state, plugin-cache contents, or arbitrary environment

@@ -1,0 +1,172 @@
+# Crystal Lattice Manage downloads
+
+Publication of the management application ([Crystal Lattice
+Manage](../../desktop/crystal-lattice-manage)) and of the command-line tool's
+Windows installers to the shared download domain, which
+[`deploy/aws-cli-downloads`](../aws-cli-downloads/README.md) runs:
+one bucket, one CloudFront distribution, one domain, a prefix per product.
+
+| Product                                                   | Prefix                                                             | Index                          |
+| --------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------ |
+| The command-line tool's archives and install scripts      | `crystal-lattice-cli/`                                             | `latest.txt` (the release tag) |
+| Crystal Lattice Desktop                                   | `crystal-lattice-desktop/`                                         | `latest.txt`                   |
+| Crystal Lattice Manage, and the tool's Windows installers | `crystal-lattice-manage/` (the installers: `crystal-lattice-cli/`) | `latest.json`                  |
+
+Production is `https://download.crystallattice.dev`; the testing profile is
+`https://download.crystallattice.dev.dynamicprogrammingsolutions.com`.
+
+## What is published
+
+Files are named after the version, the system and the form, so that a file
+never changes under its name:
+
+```text
+crystal-lattice-manage-v0.2.5-macos-universal.dmg
+crystal-lattice-manage-v0.2.5-macos-universal-with-cli.dmg
+crystal-lattice-manage-v0.2.5-windows-arm64-setup.exe
+crystal-lattice-manage-v0.2.5-windows-arm64-with-cli-setup.exe
+crystal-lattice-manage-v0.2.5-windows-x64-setup.exe
+crystal-lattice-manage-v0.2.5-windows-x64-with-cli-setup.exe
+crystal-lattice-manage-v0.2.5-linux-arm64.deb
+crystal-lattice-manage-v0.2.5-linux-arm64.AppImage
+crystal-lattice-manage-v0.2.5-linux-x64.deb
+crystal-lattice-manage-v0.2.5-linux-x64.AppImage
+crystal-lattice-manage-v0.2.5-macos-universal.dmg.sha256          (one per file)
+crystal-lattice-manage-v0.2.5-metadata.json
+latest.txt
+latest.json
+```
+
+With `-with-cli` the application ships the command-line tool inside its
+installer; without it, the application installs or finds the tool on first
+run. `latest.json` is what a website reads: the version, the tag, the version
+of the tool the forms bundle, the commit the release was built from, what is
+not signed, and every file with its size, its digest and its link:
+
+```json
+{
+  "product": "crystal-lattice-manage",
+  "version": "0.2.5",
+  "tag": "crystal-lattice-manage-v0.2.5",
+  "cli_version": "0.2.5",
+  "files": [
+    {
+      "name": "crystal-lattice-manage-v0.2.5-windows-arm64-setup.exe",
+      "target": "windows-arm64",
+      "form": "app",
+      "bytes": 95900000,
+      "sha256": "…",
+      "url": "https://download.crystallattice.dev/crystal-lattice-manage/crystal-lattice-manage-v0.2.5-windows-arm64-setup.exe"
+    }
+  ]
+}
+```
+
+The tool's Windows installers, which only a Windows machine builds, are
+published next to the tool's archives:
+
+```text
+crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe
+crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-x64-setup.exe
+crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-installers.json
+```
+
+They are not named in the tool's own `latest.txt` or in its release metadata:
+those belong to the workflow that builds the tool's archives.
+
+## Before the first publication
+
+The download stack of each profile needs the application's prefix once
+(2026-12-23: the parameter `ManageDownloadPrefix`, its cache behaviors and
+its outputs), and the GitHub role the permission to write it:
+
+```bash
+ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/up.sh --profile test
+ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/create-github-oidc-role.sh --profile test
+ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/configure-github-actions-vars.sh --profile test
+```
+
+and the same with `--profile prod`. `up.sh` is a change of the live
+distribution: rehearse it on the testing profile.
+
+## Publishing from the machine that built (option C)
+
+The release is what `build.py` left in `desktop/crystal-lattice-manage/build/release/<version>/`
+on each machine that built a target, gathered into one directory:
+
+```text
+build/release/0.2.5/
+  macos/app/            manifest.json and the files it names
+  macos/app-with-cli/
+  windows-arm64/app/    …
+  windows-amd64/cli/    the tool's installers (the form cli)
+```
+
+Then, with a version that every manifest names:
+
+```bash
+# Looks first: verifies, stages, prints every command, sends nothing.
+deploy/aws-manage-downloads/publish-assets.sh \
+  --release-dir desktop/crystal-lattice-manage/build/release/0.2.5 \
+  --version 0.2.5 --kind manage --profile test --dry-run
+
+ALLOW_AWS_DEPLOY=1 deploy/aws-manage-downloads/publish-assets.sh \
+  --release-dir desktop/crystal-lattice-manage/build/release/0.2.5 \
+  --version 0.2.5 --kind manage --profile test \
+  --source-commit "$(git rev-parse HEAD)" --allow-unsigned
+
+deploy/aws-manage-downloads/smoke.sh --profile test --version 0.2.5
+```
+
+The same with `--profile prod` publishes. `--allow-unsigned` is needed only
+while the installers are not signed; the metadata and the index say so.
+
+The tool's Windows installers are published from the same directory with
+`--kind cli`, which reads the form `cli` of `windows-arm64` and
+`windows-amd64` and writes to the tool's prefix.
+
+What the publisher refuses:
+
+- a file that differs from its manifest, by size or digest;
+- a target with one form only (the application is published with and
+  without the tool together), or a required target that is missing;
+- a release that is not signed, unless `--allow-unsigned` says so;
+- to overwrite a file that is published under the same name: a version
+  does not change on the download domain; publish under another version.
+
+The files are uploaded before the indexes, so that the index never names a
+file that is not there yet. Everything published is invalidated in
+CloudFront; versioned files are cached for a year, the indexes for a minute.
+
+## Publishing from GitHub Actions (option B, prepared)
+
+The same files can be published by a workflow instead of by a machine. What
+that needs from the domain is in place:
+
+- the role of `deploy/aws-cli-downloads/github-oidc-role.yaml` may write the
+  application's prefix (the parameter `ManageDownloadsPrefix`);
+- the repository's variables `MANAGE_DOWNLOADS_PREFIX` and
+  `MANAGE_DOWNLOADS_BASE_URL` name it (set by
+  `deploy/aws-cli-downloads/configure-github-actions-vars.sh --profile prod`,
+  which also writes the other profiles' values: it is not run for the
+  testing profile on the production repository).
+
+What is not written yet is the job itself: a workflow that gathers the
+release directory from its build jobs as an artifact and runs
+`plan_release.py`, then `publish-assets.sh` with `--bucket`,
+`--distribution-id` and `--base-url` taken from the variables, then
+`smoke.sh`. The first release is published from the machines that built
+(option C); the job comes when a release is built on GitHub's runners.
+
+## Files
+
+| File                | What it does                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `plan_release.py`   | Verifies a release directory against its manifests, checks signatures where the system can, names the files, writes the digests, the metadata and the indexes to a staging directory, and prints the plan. No AWS. |
+| `publish-assets.sh` | Runs the planner, refuses to overwrite, uploads (indexes last), invalidates. `--dry-run` prints the commands.                                                                                                      |
+| `smoke.sh`          | Reads the index or the metadata from the domain and checks every file by size, or by size and digest. No credentials.                                                                                              |
+| `tests/offline.sh`  | The publisher with a made-up release and a made-up `aws`: 23 checks, no network.                                                                                                                                   |
+
+```bash
+deploy/aws-manage-downloads/tests/offline.sh
+```

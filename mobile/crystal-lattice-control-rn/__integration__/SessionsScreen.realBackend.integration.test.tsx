@@ -640,15 +640,13 @@ describe('SessionsScreen real-backend component integration', () => {
       config: SERVER_CONFIG,
       startupTimeoutMs: 30000,
     });
-    const sessionId = await createMobileComponentSession(started.backend, {
-      agentId: 'default',
-    });
+    const sessionId = await createMobileComponentSession(started.backend);
     const response = await started.backend.executeSessionAction!({
       sessionId,
       pluginId: 'dummy_session_notification',
       actionId: 'emit_session_notification',
       actionOwner: 'application',
-      inputs: { presentation: 'inline', variant: 'warning' },
+      inputs: { presentation: 'inline', variant: 'warning', followup_buttons: 'one' },
     });
     expect(response.status).toBe('ok');
     const summaries = await started.backend.listSessions();
@@ -684,8 +682,11 @@ describe('SessionsScreen real-backend component integration', () => {
 
     const rendered = renderSessionNotifications(summary);
     expect(await screen.findByText('Session notification demo')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Run follow-up'));
-    expect(onFollowupAction).toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText('Follow-up 1'));
+    expect(onFollowupAction).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'followup_1', action_id: 'notification_followup' }),
+      expect.objectContaining({ id: summary?.metadata?.notifications?.items[0].id }),
+    );
     fireEvent.press(screen.getByLabelText('Dismiss notification'));
 
     await waitFor(async () => {

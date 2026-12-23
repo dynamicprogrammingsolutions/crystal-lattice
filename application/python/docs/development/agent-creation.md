@@ -75,7 +75,7 @@ entries also carried `base_instructions` and personality
 
 Assets live under `default_config/codex/<model-id>/`, with reference copies
 under
-`default_config/system_messages/reference/default-system-instructions/codex/<model-id>/`.
+`default_config/system_messages/reference/instructions/codex/<model-id>/`.
 `default_config/codex/README.md` records the upstream commit for each import.
 
 ### Date-versioned developer message files

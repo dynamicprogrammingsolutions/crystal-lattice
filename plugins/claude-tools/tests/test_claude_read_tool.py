@@ -108,10 +108,22 @@ def _execute_with_core(
 
 def test_schema_matches_observed_fixture(tmp_path: Path) -> None:
     tool, state = _wrapper(tmp_path, images_enabled=True)
-
-    assert (
-        tool.get_tool_schemas(state)[0] == _fixture("success-small-file")["tool_schema"]
+    actual = tool.get_tool_schemas(state)[0]
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "investigation/fixtures/cli-requests/2.1.346/standard/claude-sonnet-5-5.json"
     )
+    observed = next(
+        item for item in json.loads(path.read_text())["tools"] if item["name"] == "Read"
+    )
+    assert actual["name"] == observed["name"]
+    # Instruction text is adapted to the runtime; callable field structure stays native.
+    observed["input_schema"]["properties"]["allow_large"]["description"] = actual[
+        "input_schema"
+    ]["properties"]["allow_large"]["description"]
+    assert actual["input_schema"] == observed["input_schema"]
+    assert actual["description"]
+    assert "{{" not in actual["description"]
 
 
 def test_anthropic_schema_converts_to_openai_chat_schema(tmp_path: Path) -> None:

@@ -28,7 +28,7 @@ The production profile fixes:
 | Token endpoint | `https://platform.claude.com/v1/oauth/token` |
 | Redirect URI | `http://localhost:53692/callback` |
 | Bind address for later listener | `127.0.0.1:53692` |
-| User agent for later OAuth provider wiring | `claude-cli/2.1.251` |
+| Messages/discovery user agent | Optional provider `user_agent` setting; omitted when unconfigured |
 | App header for later OAuth provider wiring | `x-app: cli` |
 | Required OAuth betas for later provider wiring | `claude-code-20250219`, `oauth-2025-04-20` |
 | Fixed system identity for later provider wiring | `You are Claude Code, Anthropic's official CLI for Claude.` |
@@ -43,8 +43,9 @@ Authorization-code exchange posts JSON containing `grant_type`, `client_id`,
 response must rotate both tokens and provide a positive `expires_in`.
 
 Fixture configuration can override protocol values and inject a transport and
-clock. Runtime protocol identity is not read from ordinary application
-configuration in this slice.
+clock. OAuth acquisition protocol constants are not read from ordinary
+application configuration. The Messages/discovery user-agent is owned by the
+direct provider's optional `user_agent` configuration instead.
 
 ## Security deviations and transport policy
 

@@ -19,7 +19,9 @@ message has no response id.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+import hashlib
+import json
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from agent_core.types import ProviderExtensionPlugin
 
@@ -96,6 +98,117 @@ def continuation_point(
     return index, response_id
 
 
+CONTINUATION_PREFIX_DIGEST_KEY = "continuation_prefix_digest"
+
+
+class ContinuationTarget(NamedTuple):
+    """Where a continuation may start from, once the protocol precondition holds."""
+
+    anchor_index: int
+    response_id: str
+    prefix_digest: str
+
+
+HISTORY_DIGEST_KEY = "history_digest"
+_HISTORY_DIGEST_SEED = b"openai-responses-history-v1"
+_COMPACTED_ITEM_TYPES = {"compaction", "compaction_summary"}
+
+
+def is_compacted_item(item: Any) -> bool:
+    return isinstance(item, dict) and item.get("type") in _COMPACTED_ITEM_TYPES
+
+
+def _history_item_bytes(item: Any) -> bytes:
+    payload = (
+        {key: value for key, value in item.items() if key != "_metadata"}
+        if isinstance(item, dict)
+        else item
+    )
+    return json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str
+    ).encode("utf-8")
+
+
+def history_digest(items: Iterable[Any], *, start: Optional[str] = None) -> str:
+    """Hash chain over provider-native items as the client stores them.
+
+    Client metadata (``_metadata``) never counts, so attaching internal
+    bookkeeping to an item does not change the history. ``start`` continues the
+    chain from a previously recorded digest, which lets a continuation that
+    sends only part of the history still record the digest of all of it.
+    """
+
+    if isinstance(start, str) and start:
+        digest = bytes.fromhex(start)
+    else:
+        digest = hashlib.sha256(_HISTORY_DIGEST_SEED).digest()
+    for item in items:
+        digest = hashlib.sha256(digest + _history_item_bytes(item)).digest()
+    return digest.hex()
+
+
+def response_history_digest(
+    history: List[Any], output_items: List[Any], *, start: Optional[str] = None
+) -> str:
+    """Digest of the context a response leaves behind on the server.
+
+    ``previous_response_id`` makes the server rebuild a request's context from
+    the response's own input followed by its output, so that is exactly what
+    the digest covers: the input the client sent, then the output it stored.
+    """
+
+    return history_digest([*history, *output_items], start=start)
+
+
+def continuation_target(history: List[Dict[str, Any]]) -> Optional[ContinuationTarget]:
+    """The continuation anchor, or ``None`` when the protocol precondition fails.
+
+    A continuation is only valid while the client's history up to and
+    including the anchor response's last output item is exactly the context
+    the server holds for that response. Every response records the digest of
+    that context on its output items when it completes; any later change to
+    that part of the history — deletion, modification, compaction, restore,
+    anything — makes the digests differ and the next request start a new
+    chain with the full history. Items appended after the response (new user
+    messages, tool outputs) and client metadata do not affect the check.
+    Responses without a digest (older sessions, cancelled streams) are not
+    continued either.
+    """
+
+    index, response_id = continuation_point(history)
+    if response_id is None:
+        return None
+    end = -1
+    expected: Optional[str] = None
+    for position, item in enumerate(history):
+        metadata = item.get("_metadata") if isinstance(item, dict) else None
+        if isinstance(metadata, dict) and metadata.get("response_id") == response_id:
+            end = position
+            raw_digest = metadata.get(HISTORY_DIGEST_KEY)
+            expected = raw_digest if isinstance(raw_digest, str) else None
+    if end < 0 or not expected:
+        return None
+    prefix_digest = history_digest(history[: end + 1])
+    if prefix_digest != expected:
+        return None
+    return ContinuationTarget(
+        anchor_index=index, response_id=response_id, prefix_digest=prefix_digest
+    )
+
+
+def continuation_input(
+    history: List[Dict[str, Any]], index: int
+) -> List[Dict[str, Any]]:
+    """The items a continuation sends after the anchor.
+
+    Compaction items are left out: the server produced them as part of the
+    response it is being asked to continue from, and replaying one as input
+    makes it rebuild the context instead of using the cached prefix.
+    """
+
+    return [item for item in history[index + 1 :] if not is_compacted_item(item)]
+
+
 def wire_transport(config: Any) -> str:
     """``"websocket"`` or ``"http"``, with the provider's default applied.
 
@@ -138,18 +251,24 @@ def prepare_previous_response_request(
         # Rejected by the ChatGPT endpoint over HTTP (400 "Unsupported
         # parameter"); ChatGPT continuation exists on the WebSocket only.
         return native_messages, state
-    index, response_id = continuation_point(native_messages)
-    if response_id is None:
+    target = continuation_target(native_messages)
+    if target is None:
         return native_messages, state
-    trailing = [item for item in native_messages[index + 1 :]]
+    trailing = continuation_input(native_messages, target.anchor_index)
     if not trailing:
         return native_messages, state
     raw_request = state.get("request")
     request: Dict[str, Any] = raw_request if isinstance(raw_request, dict) else {}
     payload = dict(request.get("payload") or {})
-    if payload.get(PREVIOUS_RESPONSE_ID) == response_id:
+    if payload.get(PREVIOUS_RESPONSE_ID) == target.response_id:
         return trailing, state
-    request = {**request, "payload": {**payload, PREVIOUS_RESPONSE_ID: response_id}}
+    request = {
+        **request,
+        "payload": {**payload, PREVIOUS_RESPONSE_ID: target.response_id},
+        # Only the trailing items are sent; the response's digest continues
+        # from the part of the history the server already holds.
+        CONTINUATION_PREFIX_DIGEST_KEY: target.prefix_digest,
+    }
     return trailing, {**state, "request": request}
 
 

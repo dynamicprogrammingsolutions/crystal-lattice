@@ -142,22 +142,24 @@ def glob_search(
     # Try ripgrep-based fast search first
     all_matched_from_rg = []
     ripgrep_ignored_count = 0  # This will come from filtering ignored files
-    
+
     # Use ripgrep for fast file discovery if available
     successful_ripgrep_calls = False
     for directory in search_directories:
         root = Path(directory).resolve()
         if not root.exists():
             continue
-            
+
         # Try fast ripgrep-based approach first
-        rg_matches = _try_glob_with_ripgrep(pattern, directory, respect_git_ignore)
+        rg_matches = _try_glob_with_ripgrep(
+            pattern, directory, respect_git_ignore, case_sensitive=case_sensitive
+        )
         if rg_matches is not None:
             successful_ripgrep_calls = True
-            
+
             for path_str in rg_matches:
                 candidate = Path(path_str)
-                
+
                 # Validate against vendor-specific ignore rules (since ripgrep only handles git ignores)
                 ignored_kind = _path_is_ignored(
                     str(candidate),
@@ -166,13 +168,13 @@ def glob_search(
                     respect_git_ignore=respect_git_ignore,
                     respect_vendor_ignore=respect_vendor_ignore,
                 )
-                
+
                 if ignored_kind is not None:
                     ripgrep_ignored_count += 1
                     continue
-                
+
                 all_matched_from_rg.append(candidate)
-    
+
     if successful_ripgrep_calls:
         # Successfully used ripgrep, return results with deduplication and sorting
         unique_matches = list({path: None for path in all_matched_from_rg}.keys())
@@ -187,7 +189,7 @@ def glob_search(
             "count": len(sorted_matches),
             "ignored_count": ripgrep_ignored_count,
         }
-    
+
     # Fallback to original slow Python-based approach if ripgrep not available
     matched: list[Path] = []
     ignored_count = 0
@@ -232,6 +234,52 @@ def _compile_pattern(pattern: str, *, ignore_case: bool) -> re.Pattern[str]:
     return re.compile(pattern, flags)
 
 
+def _grep_globs(value: str) -> list[str]:
+    patterns: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for char in value:
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth = max(0, depth - 1)
+        if depth == 0 and (char.isspace() or char == ","):
+            if current:
+                patterns.append("".join(current))
+                current = []
+        else:
+            current.append(char)
+    if current:
+        patterns.append("".join(current))
+    return patterns
+
+
+def _expand_grep_braces(pattern: str) -> list[str]:
+    match = re.search(r"\{([^{}]+)\}", pattern)
+    if not match:
+        return [pattern]
+    return [
+        expanded
+        for choice in match[1].split(",")
+        for expanded in _expand_grep_braces(
+            pattern[: match.start()] + choice + pattern[match.end() :]
+        )
+    ]
+
+
+def _matches_grep_globs(relative: str, patterns: list[str]) -> bool:
+    included = not any(not pattern.startswith("!") for pattern in patterns)
+    for pattern in patterns:
+        negative = pattern.startswith("!")
+        value = pattern[1:] if negative else pattern
+        if any(
+            _match_path(value, relative, case_sensitive=True)
+            for value in _expand_grep_braces(value)
+        ):
+            included = not negative
+    return included
+
+
 def _run_ripgrep(
     pattern: str,
     *,
@@ -247,6 +295,7 @@ def _run_ripgrep(
     show_line_numbers: bool = False,
     type_filter: str | None = None,
     multiline: bool = False,
+    only_matching: bool = False,
 ) -> dict[str, Any]:
     rg = shutil.which("rg")
     if not rg:
@@ -257,7 +306,7 @@ def _run_ripgrep(
     target_arg = "." if target.is_dir() else target.name
     args = [rg]
     if count_mode:
-        args.extend(["--count", "--no-messages"])
+        args.extend(["--count", "--with-filename", "--no-messages"])
     elif names_only:
         args.extend(["--files-with-matches", "--no-messages"])
     else:
@@ -268,27 +317,60 @@ def _run_ripgrep(
         args.append("-i")
     if not respect_git_ignore:
         args.append("--no-ignore")
-    if max_matches_per_file is not None and max_matches_per_file > 0 and not names_only and not count_mode:
+    if (
+        max_matches_per_file is not None
+        and max_matches_per_file > 0
+        and not names_only
+        and not count_mode
+    ):
         args.extend(["--max-count", str(max_matches_per_file)])
-    if context_before is not None and not names_only and not count_mode:
+    if (
+        context_before is not None
+        and not names_only
+        and not count_mode
+        and not only_matching
+    ):
         args.extend(["--before-context", str(context_before)])
-    if context_after is not None and not names_only and not count_mode:
+    if (
+        context_after is not None
+        and not names_only
+        and not count_mode
+        and not only_matching
+    ):
         args.extend(["--after-context", str(context_after)])
     if type_filter:
         args.extend(["--type", type_filter])
     if multiline:
-        args.append("--multiline-dotall")
+        args.extend(["--multiline", "--multiline-dotall"])
     if glob_pattern:
-        args.extend(["--glob", glob_pattern])
+        for glob_rule in _grep_globs(glob_pattern):
+            args.extend(["--glob", glob_rule])
     args.extend([pattern, target_arg])
-    completed = subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=False)
+    completed = subprocess.run(
+        args, cwd=cwd, capture_output=True, text=True, check=False
+    )
     if completed.returncode not in {0, 1}:
-        stderr = completed.stderr.strip() or completed.stdout.strip() or "ripgrep failed"
+        stderr = (
+            completed.stderr.strip() or completed.stdout.strip() or "ripgrep failed"
+        )
         return {"ok": False, "error": stderr, "code": "rg_failed"}
-    return {"ok": True, "stdout": completed.stdout, "names_only": names_only, "count_mode": count_mode, "cwd": cwd}
+    return {
+        "ok": True,
+        "stdout": completed.stdout,
+        "names_only": names_only,
+        "count_mode": count_mode,
+        "only_matching": only_matching,
+        "cwd": cwd,
+    }
 
 
-def _try_glob_with_ripgrep(pattern: str, search_directory: str, respect_git_ignore: bool) -> list[str] | None:
+def _try_glob_with_ripgrep(
+    pattern: str,
+    search_directory: str,
+    respect_git_ignore: bool,
+    *,
+    case_sensitive: bool = False,
+) -> list[str] | None:
     """
     Attempt to use ripgrep to find files matching a glob pattern.
     Returns list of absolute file paths if successful, None if ripgrep unavailable or fails.
@@ -296,43 +378,43 @@ def _try_glob_with_ripgrep(pattern: str, search_directory: str, respect_git_igno
     rg = shutil.which("rg")
     if not rg:
         return None
-        
+
     try:
-        # Use ripgrep's --files and --glob for fast file-only search 
+        # Use ripgrep's --files and --glob for fast file-only search
         args = [rg, "--files"]
+        if not case_sensitive:
+            args.append("--glob-case-insensitive")
         if not respect_git_ignore:
             args.append("--no-ignore")
-        
+
         # Add glob pattern (ripgrep format matches the standard glob format)
         args.extend(["--glob", pattern])
         args.append("--no-messages")
-        
+
         completed = subprocess.run(
-            args, 
-            cwd=search_directory, 
-            capture_output=True, 
-            text=True, 
-            check=False
+            args, cwd=search_directory, capture_output=True, text=True, check=False
         )
-        
+
         if completed.returncode not in {0, 1}:  # 0=found, 1=found nothing
             return None
-            
+
         # Parse file paths returned by ripgrep
         paths = []
-        for line in completed.stdout.strip().split('\n'):
+        for line in completed.stdout.strip().split("\n"):
             line = line.strip()
             if line:
                 # Construct absolute path from working directory
                 abs_path = str((Path(search_directory) / line).resolve())
                 paths.append(abs_path)
-                
+
         return paths
     except Exception:
         return None  # Fallback to Python implementation
 
 
-def _parse_ripgrep_output(payload: dict[str, Any], *, search_path: str) -> list[dict[str, Any]]:
+def _parse_ripgrep_output(
+    payload: dict[str, Any], *, search_path: str
+) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     if payload.get("names_only"):
         cwd = Path(payload["cwd"]).resolve()
@@ -378,6 +460,23 @@ def _parse_ripgrep_output(payload: dict[str, Any], *, search_path: str) -> list[
             continue
         absolute_path = str((cwd / text_path).resolve())
         line_text = ((data.get("lines") or {}).get("text") or "").rstrip("\n")
+        if payload.get("only_matching"):
+            if event_type != "match":
+                continue
+            encoded = line_text.encode("utf-8")
+            for match in data.get("submatches", []):
+                matched = match.get("match", {}).get("text", "")
+                if matched:
+                    results.append(
+                        {
+                            "path": absolute_path,
+                            "line_number": int(data.get("line_number") or 0)
+                            + encoded[: match["start"]].count(b"\n"),
+                            "line": matched,
+                            "_verified": True,
+                        }
+                    )
+            continue
         results.append(
             {
                 "path": absolute_path,
@@ -410,8 +509,12 @@ def grep_search(
     show_line_numbers: bool = False,
     type_filter: str | None = None,
     multiline: bool = False,
+    only_matching: bool = False,
 ) -> dict[str, Any]:
+    only_matching = only_matching and not names_only and not count_mode
     compiled = _compile_pattern(pattern, ignore_case=ignore_case)
+    if multiline:
+        compiled = re.compile(pattern, compiled.flags | re.DOTALL | re.MULTILINE)
     excluded = re.compile(exclude_pattern) if exclude_pattern else None
 
     raw_results: list[dict[str, Any]] = []
@@ -431,6 +534,7 @@ def grep_search(
             show_line_numbers=show_line_numbers,
             type_filter=type_filter,
             multiline=multiline,
+            only_matching=only_matching,
         )
         if rg_payload.get("ok"):
             raw_results = _parse_ripgrep_output(rg_payload, search_path=search_path)
@@ -453,13 +557,27 @@ def grep_search(
             if glob_pattern:
                 base = root if root.is_dir() else root.parent
                 relative = candidate.relative_to(base).as_posix()
-                if not _match_path(glob_pattern, relative, case_sensitive=False):
+                if not _matches_grep_globs(relative, _grep_globs(glob_pattern)):
                     continue
             if is_binary_file(candidate):
                 continue
             try:
                 text = read_file_with_encoding(candidate)
             except OSError:
+                continue
+            if multiline and only_matching:
+                for match in compiled.finditer(text):
+                    if match.group() and not (
+                        excluded and excluded.search(match.group())
+                    ):
+                        raw_results.append(
+                            {
+                                "path": str(candidate),
+                                "line_number": text.count("\n", 0, match.start()) + 1,
+                                "line": match.group(),
+                                "_verified": True,
+                            }
+                        )
                 continue
             for line_number, line in enumerate(text.splitlines(), start=1):
                 if not compiled.search(line):
@@ -474,8 +592,28 @@ def grep_search(
                 if max_matches_per_file is not None and seen >= max_matches_per_file:
                     continue
                 per_file_counts[key] = seen + 1
-                raw_results.append({"path": key, "line_number": line_number, "line": line.rstrip()})
+                if only_matching:
+                    raw_results.extend(
+                        {
+                            "path": key,
+                            "line_number": line_number,
+                            "line": match.group(),
+                            "_verified": True,
+                        }
+                        for match in compiled.finditer(line)
+                        if match.group()
+                    )
+                else:
+                    raw_results.append(
+                        {"path": key, "line_number": line_number, "line": line.rstrip()}
+                    )
 
+    if count_mode and not used_rg:
+        counts: dict[str, int] = {}
+        for item in raw_results:
+            key = str(item["path"])
+            counts[key] = counts.get(key, 0) + 1
+        raw_results = [{"path": key, "count": value} for key, value in counts.items()]
     filtered_results: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
     for item in raw_results:
@@ -496,21 +634,27 @@ def grep_search(
             filtered_results.append({"path": path_value})
         elif count_mode:
             # Count mode results just have path and count
-            filtered_results.append({
-                "path": path_value,
-                "count": item.get("count", 0),
-            })
+            filtered_results.append(
+                {
+                    "path": path_value,
+                    "count": item.get("count", 0),
+                }
+            )
         else:
             line = str(item.get("line") or "")
             # Context lines (from --before-context/--after-context) pass through
             # without pattern matching since they are included by ripgrep positionally.
-            if item.get("_type") != "context":
+            if item.get("_type") != "context" and not item.get("_verified"):
                 if not compiled.search(line):
                     continue
                 if excluded and excluded.search(line):
                     continue
             filtered_results.append(
-                {"path": path_value, "line_number": int(item.get("line_number") or 0), "line": line.rstrip()}
+                {
+                    "path": path_value,
+                    "line_number": int(item.get("line_number") or 0),
+                    "line": line.rstrip(),
+                }
             )
         if total_max_matches is not None and len(filtered_results) >= total_max_matches:
             break

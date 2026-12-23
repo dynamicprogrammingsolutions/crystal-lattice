@@ -12,6 +12,19 @@ When signed in, the account menu shows your account and sign-in server. Use
 **Switch account** to sign out and open a fresh sign-in, or **Sign out** to
 remove that account's saved credential.
 
+On first login or after **Sign out** or **Switch account**, enter your credentials in the
+browser. A fresh sign-in returns directly to Crystal Lattice. Your phone
+saves a credential to keep you signed in and renews it automatically while
+the provider allows it.
+
+If the browser already has a signed-in account during recovery, check the
+address or username on **Continue as …?**. Choose **Continue** to use that
+account, or **Not you?** to sign in with another one. Canceling before approval
+keeps the previous account unchanged.
+
+iOS may also ask permission to open the sign-in website. That system prompt
+is separate from account confirmation.
+
 ## Choose the main sign-in server
 
 Choose **Account settings** in the account menu, or open **Home → menu →
@@ -41,8 +54,15 @@ A bridge that supports account login offers a **Log in** action on its
 entry. The address form also offers login after discovering the bridge's
 public authentication settings. If a connection needs login, use **Log in**
 in its standard notification, then connect to the bridge and select a server.
-The selected bridge's login remains available from its saved connection and
-Sessions.
+
+To sign in again, use **Log in** (person icon) on the saved connection card
+or in the **Sessions** header. Both use that bridge's login server. You can
+still sign in from Sessions when the selected server is disconnected.
+
+**Log in** and **New session** are pinned by default. If you have customized
+the bar or space is limited, open **…** to find them. Tap the star to change
+which icons appear. Connection cards share one layout. Sessions remembers its
+own layout for each connection.
 
 A bridge can use the main account when its issuer and public client profile
 match and the credential supports its advertised token requirements. A bridge

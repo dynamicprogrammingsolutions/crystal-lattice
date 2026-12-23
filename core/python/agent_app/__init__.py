@@ -40,6 +40,11 @@ from .history_projection import (
 )
 from .json_projection import JsonProjectionError, project_json_document
 from .session_data_query import normalize_message_range, serialize_session_messages
+from .session_read_views import (
+    ResolvedSessionReadSource,
+    SessionReadSource,
+    SessionReadView,
+)
 from .operations import (
     ApplicationOperationBusyError,
     ApplicationOperationClosedError,
@@ -86,6 +91,9 @@ __all__ = [
     "SessionRequestStatus",
     "SessionRequestStatusService",
     "SessionRequestStatusSnapshot",
+    "ResolvedSessionReadSource",
+    "SessionReadSource",
+    "SessionReadView",
     "SQLiteApplicationNotificationStore",
     "get_managed_process_registry",
     "get_application_operation_service",
