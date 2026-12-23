@@ -119,3 +119,22 @@ def test_resolving_plugins_keeps_standard_output_clean(
     assert result.errors == []
     output = capfd.readouterr()
     assert "plugin_" not in output.out, output.out
+
+
+def test_the_console_is_the_standard_output_of_the_moment() -> None:
+    """Logging set up once, standard output replaced afterwards: the console
+    is where standard output is then, not the object it was (a test's
+    capture or a terminal's patched output closes the old one)."""
+    import contextlib
+    import io
+
+    utils.configure_logging(colors=False)
+    logger = utils.get_logger("PluginManager")
+    first = io.StringIO()
+    with contextlib.redirect_stdout(first):
+        logger.error("plugin_resolve_failed")
+    assert "plugin_resolve_failed" in first.getvalue()
+    second = io.StringIO()
+    with contextlib.redirect_stdout(second):
+        logger.error("plugin_resolve_failed")
+    assert "plugin_resolve_failed" in second.getvalue()

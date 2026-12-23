@@ -348,6 +348,31 @@ class _DualLogger:
         return call
 
 
+class _StandardOutput:
+    """The standard output of the moment.
+
+    A process may replace ``sys.stdout`` after logging was configured: a
+    terminal that patches it, or a test's capture. The console is where
+    standard output is then, not the object it was when logging was set up;
+    bound to that, it would write into a stream that is closed.
+    """
+
+    __slots__ = ()
+
+    def write(self, message: str) -> int:
+        return sys.stdout.write(message)
+
+    def flush(self) -> None:
+        sys.stdout.flush()
+
+    @property
+    def encoding(self) -> str:
+        return getattr(sys.stdout, "encoding", None) or "utf-8"
+
+
+_STANDARD_OUTPUT = _StandardOutput()
+
+
 def _hide_log_only_events_on_the_console(
     logger: Any, method_name: str, event_dict: Dict[str, Any]
 ) -> Dict[str, Any]:
@@ -420,7 +445,9 @@ def configure_logging(
         log_file_path: Optional path to the application log. When provided,
             takes precedence over the LOG_FILE environment variable. The
             file is rotated by size.
-        output_stream: Stream for the console. Defaults to stdout.
+        output_stream: Stream for the console. Defaults to the standard
+            output of the moment, so that a process which replaces
+            ``sys.stdout`` later still sees the console there.
         log_file_level: Level of the application log. When provided, takes
             precedence over the LOG_FILE_LEVEL environment variable.
         log_file_max_bytes, log_file_backup_count: The rotation of the
@@ -516,7 +543,9 @@ def configure_logging(
         ],
         wrapper_class=structlog.make_filtering_bound_logger(console_level),
         context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(file=output_stream or sys.stdout),
+        logger_factory=structlog.PrintLoggerFactory(
+            file=output_stream if output_stream is not None else _STANDARD_OUTPUT
+        ),
         cache_logger_on_first_use=False,
     )
 
