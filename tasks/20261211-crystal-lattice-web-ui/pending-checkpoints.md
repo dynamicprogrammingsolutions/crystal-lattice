@@ -1,0 +1,87 @@
+# Pending checkpoints
+
+What still waits for the user in this task, in one place. Each entry says in a
+line or two what to do, and points to the task file that has the full detail.
+Line numbers are those of 2026-12-23 and move as files grow; the names of the
+sections do not.
+
+Answer a checkpoint with "passed" or "accepted", or with what has to change
+first. When one is answered, it is recorded in its task file and removed here.
+
+Parent Task: `tasks/20261211-crystal-lattice-web-ui/000-main.md`
+
+## 1. `030`, the VS Code shell: second look, review, acceptance
+
+Three checkpoints of its adjustment plan are due since 2026-12-21.
+
+| Checkpoint | What you do |
+| --- | --- |
+| Second look | Install the build, open a folder of yours, and check: the text sizes under your own `window.fontSize` and `editor.fontSize`; the three pages of the action bar; the popovers for the message range and the agent choice; the editor tab, with a conversation completed in it. Judge whether the colors that follow your theme are good enough, in a light and in a dark one. |
+| Specification review | Read the rows under "Layout model" and the thirteen rows under "VS Code platform" of the web UI specification; in the technical specification the sections "VS Code shell", "Layout model", "Theme tokens", "Adjustments after the first looks". |
+| Completion acceptance | Say "accepted" once the two above passed. |
+
+Full detail: `030-vscode-shell.md`
+
+- The passage **How to pass them**, with the commands and the lists to read: under "Implementation notes of the adjustment plan" (around line 870).
+- The checkpoint table of the adjustment plan (around line 766) and its Task checklist (around lines 814 to 816).
+- The main plan's checkpoint 3, the first look and theme: looked on 2026-12-19; open only in whether the colors are good enough, which the second look decides (around lines 339 to 341).
+
+## 2. `035`, Markdown rendering: first look, review, acceptance
+
+Three checkpoints are due since 2026-12-21.
+
+| Checkpoint | What you do |
+| --- | --- |
+| First look | In the three shells, with your own agents: a reply with a list, a table, a code block, a formula, and a link, watched as it streams. Click a link; in VS Code, click a file reference of the workspace. Each in a light and in a dark theme. |
+| Specification review | The rows under "Message rendering" of the web UI specification; the sections "Message rendering" and "Adjustments after the first looks" of the technical specification; the README passages on Markdown. |
+| Completion acceptance | Say "accepted" once the two above passed. |
+
+Full detail: `035-markdown-rendering.md`
+
+- The passage **How to pass them**: in the notes of 2026-12-21 (around line 648; the notes start around line 445).
+- The checkpoint table (around line 569) and the Task checklist (around lines 625 to 627).
+
+The two looks go together: one server, and one reply with a list, a table, code, a formula, and a link shows most of both.
+
+## 3. `036`, the VS Code development loop: your own run
+
+The files exist and the end-to-end test passes; whether the loop serves you in a
+working session is yours to say.
+
+Full detail: `036-vscode-development-loop.md`, requirement R1 (around line 122).
+
+## 4. `040`, the web flag: a real browser opening
+
+The tests never open a browser on the machine that runs them. One start of
+`crystal-lattice --web` by hand shows the real opening.
+
+Full detail: `040-web-connections-and-delivery.md`, the notes of 2026-12-23 on
+the `--web` flag, paragraph "Not run".
+
+## Decisions
+
+| Decision | The question | Full detail |
+| --- | --- | --- |
+| `Q13` | Do the subtasks `100` to `230` gate this task's completion? Recommended: they gate it, unless you name a cut. | `000-main.md`, "Open requirement questions", `Q13` (around line 157) |
+| `Q7` | Does Electron supersede the React Native desktop line, and when is that app retired? Recommended: only after feature parity, as a separate decision. | `000-main.md`, `Q7` (around line 125) |
+| The connection limit | An attempt that gets no answer ends after ten seconds. Keep that, raise it, or make it a setting? Not yet a numbered question. | `000-main.md`, the rule (around line 426) |
+| `038` `Q1` | How multicast DNS is implemented in the desktop's main process. | `038-desktop-shell-connection-modes.md` (around line 27) |
+| `038` `Q2` | The desktop app's own list of connection types. | `038-desktop-shell-connection-modes.md` (around line 31) |
+| Two launch configurations | Keep both, the built page and the live page, or one? | `036-vscode-development-loop.md` (around lines 13, 43 to 50) |
+
+## Approvals that will be asked for
+
+| What | When | Full detail |
+| --- | --- | --- |
+| The rewritten plan of `050` | Before the release pipeline is built | `050-release-lifecycle.md`, "Execution plan" (around line 82) |
+| The delivery of the Web app on `app.crystallattice.dev` | Before anything is applied to the public domain | `040-web-connections-and-delivery.md`, the step "Set up delivery" |
+
+## When their turn comes
+
+- `145`: the list of defects is confirmed by you before anything changes
+  (`145-notification-errors-in-rn-apps.md`, around lines 54 and 76).
+- `100`: the inventory decides the order of `110` to `160`.
+
+## Answered since this list began
+
+Nothing yet.

@@ -37,6 +37,9 @@ this file states a different order, that statement is history and this section p
    follows.
 6. **`110` to `160`**, then **`200` to `230`**.
 
+**What waits for you** is listed, with pointers to the full detail, in
+`tasks/20261211-crystal-lattice-web-ui/pending-checkpoints.md`.
+
 **Merging other branches into this one is allowed where useful** (the user,
 2026-12-21). A branch that is in motion is merged for what is finished in it
 and never edited in its own worktree.
@@ -562,8 +565,10 @@ three shells.
   Crystal Lattice Manage. For `050` and `038`; see there.
 - `internal/` of the main checkout: the private operations repository
   (`OPERATIONS.md`: services and domains, servers, configuration and
-  credentials, deployment, Route 53 and TLS at the gateway). For the
-  delivery of `040`. Never changed from here.
+  credentials, deployment, Route 53 and TLS at the gateway), a repository of
+  its own with its own remote. For the delivery of `040`. Read so far. The
+  operational record of the delivery belongs there, and is written there on
+  the user's word, as a change of that repository.
 - The rule stays: those worktrees are read for this task, never written.
 
 **Order changed by the user (2026-12-21):** the complete release pipeline

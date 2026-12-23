@@ -316,10 +316,22 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 ### Implementation decisions and open questions
 
 - **Q3, Q4, Q5, Q9 (from the parent):** decided with the spike results.
-- **Browser credential storage (security, needs acknowledgment):** tokens live
-  in web storage in a static app; mitigations as above.
-- **Core location (confirm):** `packages/frontend-sdk` versus a separate
-  package.
+- **Core location (decided by the user, 2026-12-23, on the recommendation):**
+  `packages/frontend-sdk`.
+- **Browser credential storage (acknowledged by the user, 2026-12-23):** tokens
+  live in the browser's local storage in a static app; a strict content policy
+  with no third-party scripts, ten-minute access tokens, and refresh-token
+  rotation.
+- **What stays in each shell (confirmed by the user, 2026-12-23):** the core
+  is host-neutral and takes its platform parts injected; where the
+  authorization address opens, what receives the redirect, and where the
+  tokens are kept remain the shell's.
+
+  | Shell | Opens the sign-in page in | Receives the return in | Keeps the tokens in |
+  | --- | --- | --- | --- |
+  | Web | the browser itself, which navigates | the application's own route, `/sign-in/callback` | the browser's local storage |
+  | Electron | the default browser, from the main process | a receiver of the main process: a loopback port, or the registered custom scheme; `038` decides which | the operating system's protected storage, through the main process |
+  | VS Code | the editor's external-link API, from the extension host | the extension's URI handler, whose address depends on the publisher (`050`) | the extension host's secret storage |
 - **Bundle shipping (distribution, confirm):** tracked built assets with a
   check script versus building in the CLI release pipeline.
 - **App origin naming (part of Q3):** the static site's domain or path.
@@ -650,10 +662,16 @@ none of it; the sign-in core once that branch has landed and the cutover is
 done. The redirect target of the Web app (`https://app.crystallattice.dev/…`)
 is registered in Authentik by the operator.
 
-**Delivering on the subdomain** (`internal/OPERATIONS.md`, the private
-operations repository under `internal/` of the main checkout): the three
-domains point to a gateway where Nginx terminates TLS; DNS is Route 53. A new
-subdomain means a record there, a certificate at the gateway, and a place
-that serves the static build; deployments of the bridge are documented in
-`internal/deployments/bridge`. All of it is the operator's, outside this
-repository.
+**Delivering on the subdomain** (the operations repository `internal/`, read
+on 2026-12-21 and 2026-12-23; the repository's own deployment files). Static
+sites are served from S3 behind CloudFront by the repository's stack
+`deploy/aws-static-sites/`, which also makes the certificate and the DNS
+record; `deploy-static-sites.yml` publishes them on a push to `main`. The
+landing site and the documentation site are its two; `app.crystallattice.dev`
+would be its third. The gateway with Nginx and Certbot serves the bridge, the
+provider, and the portal, none of which the Web app needs. Applying the stack
+change is outward-facing: the exact changes are listed first and applied on
+the user's go, with the user's credentials. The return address of the Web app
+is registered in the hosted provider by the same go. The operational record of
+the delivery belongs in `internal/`, as a change of that repository, on the
+user's word.
