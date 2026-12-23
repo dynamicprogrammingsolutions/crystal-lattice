@@ -37,6 +37,11 @@ keeps the previous account unchanged.
 Terminal device login always asks you to authorize the requesting device,
 even immediately after entering credentials. Only approve a login you started.
 
+If access is denied or a request expires, start a new login. Desktop closes
+that attempt and offers login again through the server's sign-in notification
+when needed. In a terminal, run `crystal-lattice auth login bridge` again.
+A failed authorization leaves the saved credential intact.
+
 The saved login remains usable across access-token expiry while the identity
 provider permits refresh. Both the token provider and **Bridge login status**
 renew an expiring access token and atomically save any rotated refresh token.

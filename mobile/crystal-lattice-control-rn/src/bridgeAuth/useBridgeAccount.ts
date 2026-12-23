@@ -42,9 +42,12 @@ export function useBridgeAccount(manager: MobileBridgeAuthManager, store: KeyVal
 
   const login = useCallback(async () => {
     setBusy(true);
-    try { await manager.loginProfile(settings.value); }
+    try {
+      if (status.state === "signed_in") await manager.loginProfile(settings.value, true);
+      else await manager.loginProfile(settings.value);
+    }
     finally { setBusy(false); }
-  }, [manager, settings.value]);
+  }, [manager, settings.value, status.state]);
   const logout = useCallback(
     () => manager.logoutProfile(settings.value), [manager, settings.value],
   );

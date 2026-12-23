@@ -89,3 +89,12 @@ test('another client profile still starts with fresh login', async () => {
   await manager.loginProfile({...profile, clientId: 'another-client'});
   expect(s.entry().pathname).toBe('/if/flow/crystal-bridge-authentication/');
 });
+
+
+test('switch account forces the chooser and keeps the original login on cancellation', async () => {
+  const s = setup(); const manager = s.create(); await manager.loginProfile(profile);
+  s.browser.mockRejectedValueOnce(new Error('bridge_auth_login_canceled'));
+  await expect(manager.loginProfile(profile, true)).rejects.toThrow('canceled');
+  expect(s.entry().pathname).toBe('/if/flow/crystal-bridge-authentication/');
+  expect(await manager.getProfileAccessToken(profile)).toBe('Alice-access');
+});

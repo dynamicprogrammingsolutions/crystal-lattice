@@ -35,6 +35,18 @@ The issuer owns this policy for every client. See the
 [operator setup](../../../../bridge-elixir/docs/authentik-deployment.md#social-login).
 The real-provider checkpoint is tracked in [requirements](requirements.md).
 
+For an existing source association, recheck the account and association
+under lock after MFA. Switching to that verified identity ends the previous
+issuer session before starting Authentik's normal source login. An unrelated
+browser session cannot establish a new link. Preserve the request through
+both the Apple JS challenge and the source redirect endpoint.
+
+The managed profile returns terminal sign-in failures only to a strictly
+registered callback of the originating first-party client, with its original
+state. Authentication input errors remain correctable in the flow. Missing
+or invalid provider state, expired attempts and untrusted destinations must
+stay on the issuer. Enrollment retains its own recovery and completion pages.
+
 ## Fresh login and session confirmation
 
 The Authentik adapter recognizes its authorization endpoint and reads the public

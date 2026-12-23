@@ -70,6 +70,27 @@ defmodule BridgeAdmin.PortalTest do
     refute Map.has_key?(conn.resp_cookies, "__Host-cl-admin")
   end
 
+  test "denial and mixed callbacks return home without a session or exchange" do
+    for query <- [
+          "error=access_denied",
+          "error=server_error&code=unused",
+          "code=a&code=b",
+          "code=a&iss=wrong",
+          "code=a&state=duplicate"
+        ] do
+      {:ok, id, login} = Sessions.login()
+
+      conn =
+        request(:get, "/auth/callback?state=#{login.state}&#{query}")
+        |> put_req_cookie("__Host-cl-login", id)
+        |> call()
+
+      assert get_resp_header(conn, "location") == ["/?login=failed"]
+      refute Sessions.get(id)
+      refute Map.has_key?(conn.resp_cookies, "__Host-cl-admin")
+    end
+  end
+
   test "parallel callbacks can consume a login only once" do
     {:ok, id, login} = Sessions.login()
     results = 1..8 |> Task.async_stream(fn _ -> Sessions.take(id) end) |> Enum.to_list()

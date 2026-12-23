@@ -5,7 +5,7 @@ import re
 import secrets
 import shutil
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 import requests
@@ -198,6 +198,16 @@ def check(browser, root, issuer, inbox, password, compose, profile):
     page = signin(browser, origin)
     assert callback(page, root, origin, "apple", {"sub": apple["sub"]}) == 302
     same_account(page, origin, owner)
+    # Explicit account switching in a browser with another password session.
+    page = signin(browser, origin)
+    sign_in(page, "operator@example.org", password)
+    page.wait_for_url(origin + "/if/user/**")
+    page.goto(origin + "/if/flow/crystal-bridge-authentication/?next=/if/user/")
+    page.get_by_role("button", name="Continue with Apple", exact=True).wait_for()
+    assert callback(page, root, origin, "apple", {"sub": apple["sub"]}) == 302
+    same_account(page, origin, owner)
+    print("Linked Apple account replaced an unrelated browser session", flush=True)
+    callback_failures(browser, root, origin)
     # A new browser must still prove the password for the other provider.
     page = signin(browser, origin)
     google = {"id": "google-reviewer", "email": address, "verified_email": True}
@@ -225,6 +235,113 @@ def check(browser, root, issuer, inbox, password, compose, profile):
         == 403
     )
     page.context.close()
+
+
+def callback_failures(browser, root, origin):
+    """Use the real Apple JS challenge, including its session-bound state."""
+    mobile = "crystal-lattice://bridge-auth/callback"
+    for target in (
+        mobile,
+        "http://localhost:1457/auth/callback",
+        "https://unregistered.invalid/",
+    ):
+        page = browser.new_page(locale="en-US")
+        state = secrets.token_urlsafe(24)
+        params = dict(
+            client_id="crystal-bridge-public",
+            redirect_uri=target,
+            state=state,
+            response_type="code",
+            scope="openid profile email offline_access",
+            code_challenge=secrets.token_urlsafe(32),
+            code_challenge_method="S256",
+        )
+        url = (
+            origin
+            + "/if/flow/crystal-bridge-authentication/?"
+            + urlencode({"next": "/application/o/authorize/?" + urlencode(params)})
+        )
+        with page.expect_response(
+            lambda r: "/flows/executor/crystal-bridge-authentication/" in r.url
+            and r.status == 200
+        ) as response:
+            page.goto(url)
+        sources = response.value.json()["sources"]
+        challenge = next(
+            x["challenge"]
+            for x in sources
+            if x["challenge"]["component"] == "ak-source-oauth-apple"
+        )
+        session = requests.Session()
+        session.verify = str(root / "ca.pem")
+        session.trust_env = False
+        for cookie in page.context.cookies(origin):
+            session.cookies.set(
+                cookie["name"],
+                cookie["value"],
+                domain=cookie["domain"],
+                path=cookie["path"],
+            )
+
+        def cancel(value):
+            return session.post(
+                origin + "/source/oauth/callback/crystal-bridge-apple/",
+                data={"error": "user_cancelled_authorize", "state": value},
+                allow_redirects=False,
+                timeout=10,
+            )
+
+        assert cancel("wrong").status_code == 403
+        result = cancel(challenge["state"])
+        if target.startswith("https:"):
+            assert result.status_code == 403 and "Location" not in result.headers
+        else:
+            assert result.status_code == 302
+            assert result.headers["Location"].partition("?")[0] == target
+            assert parse_qs(urlsplit(result.headers["Location"]).query) == {
+                "error": ["access_denied"],
+                "state": [state],
+            }
+            assert cancel(challenge["state"]).status_code == 403
+        page.context.close()
+    print("Apple cancellation returned to the registered app only", flush=True)
+
+
+def portal_callback_check(browser, root, origin, admin, password):
+    from authentik_browser import sign_in
+
+    # Denial at the final linking stage must not offer generic invalidation.
+    page = signin(browser, origin)
+    sign_in(page, "operator@example.org", password)
+    page.wait_for_url(origin + "/if/user/**")
+    page.goto(admin + "/login")
+    page.get_by_role("button", name="Continue with Google", exact=True).wait_for()
+    google = {
+        "id": "google-reviewer",
+        "email": "reviewer@example.org",
+        "verified_email": True,
+    }
+    assert callback(page, root, origin, "google", google) == 302
+    stage = page.locator("ak-stage-password")
+    stage.get_by_text("Not you?", exact=False).first.click()
+    page.wait_for_url(admin + "/?login=failed")
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    page.get_by_role("button", name="Continue with Google", exact=True).wait_for()
+    assert callback(page, root, origin, "google", google) == 302
+    stage.locator("input[type=password]").fill(password)
+    stage.locator("button[type=submit]:visible").click()
+    page.wait_for_url(admin + "/?login=failed")
+    page.get_by_text("Sign-in failed", exact=False).first.wait_for()
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    page.get_by_role("button", name="Continue with Apple", exact=True).wait_for()
+    assert callback(page, root, origin, "apple", {"sub": "apple-reviewer"}) == 302
+    page.wait_for_url(admin + "/portal")
+    page.get_by_text("reviewer@example.org", exact=True).first.wait_for()
+    page.context.close()
+    print(
+        "Portal returned home after first-link refusal and switched to linked Apple",
+        flush=True,
+    )
 
 
 def email_content(inbox, address, subject):

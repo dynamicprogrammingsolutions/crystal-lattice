@@ -9,7 +9,7 @@ deployment can use an invited username/password account while its Apple and
 Google integrations are being prepared.
 
 When signed in, the account menu shows your account and sign-in server. Use
-**Switch account** to sign out and open a fresh sign-in, or **Sign out** to
+**Switch account** to open a fresh sign-in, or **Sign out** to
 remove that account's saved credential.
 
 On first login or after **Sign out** or **Switch account**, enter your credentials in the
@@ -94,6 +94,16 @@ retain their separate bridge connection credentials.
 Access tokens renew using the saved refresh credential. A temporary sign-in
 service outage retains that credential. When sign-in needs attention, the app
 uses its standard banner with a login follow-up.
+
+If you open a server saved under a different account, select **Switch account**
+from the banner. Sign in with the account that owns that connection. A linked
+Apple or Google account works even if the browser remembers someone else.
+The phone keeps your saved connections and pauses requests to servers owned
+by the other account. Switching back restores the pairing.
+
+If you cancel the switch, your current login stays in place. If the provider
+denies access, use **Log in** to retry. If you leave the provider before it
+returns, close the sign-in window to cancel.
 
 Signing out affects the selected account profile and bridges sharing it.
 Other login profiles remain separate. Signing the phone out does not sign the

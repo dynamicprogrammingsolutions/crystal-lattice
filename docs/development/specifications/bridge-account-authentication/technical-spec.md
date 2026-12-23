@@ -20,6 +20,15 @@ A change of account invalidates reuse of the previous account's connection
 credential. The [transport](../bridge-connectivity/frontend-behavior.md) owns
 how it is presented and validated.
 
+After an authenticated pairing or accepted resume, mobile records the OIDC
+subject alongside the issuer/client profile. These fields only suppress
+requests. The bridge verifies every grant. For an older connection without
+an owner, let the bridge decide and remember a rejected account for that
+connection until the account changes. Foreground reads share an in-flight
+HTTP resume. Background status reads use the same profile and pairing.
+A mismatch leaves both credentials intact. Disconnect an active transport
+when its account signs out or changes, including an established socket.
+
 ## Credential boundaries
 
 Clients separate public settings and credentials as follows.
@@ -65,6 +74,15 @@ a changed credential so discovery belongs to the accepted account.
 The [issuer integration](authentik-integration.md) distinguishes fresh login
 from reuse of an existing browser session. Keep the provider's interaction
 separate from token refresh and from local connection repair.
+
+For authorization-code login, accept exactly one matching state, the expected
+callback and a single code or error. Check the issuer when supplied. A valid
+error completes that attempt without exchanging a code or replacing a saved
+grant. Keep provider descriptions out of the UI and logs. Desktop reports the
+terminal status through its existing foreground action. Mobile displays a
+retry banner for a denial. The portal consumes its own login cookie and returns
+to the public home page on failure. Terminal device authorization retains its
+polling and approval contract.
 
 ## Server renewal and recovery
 

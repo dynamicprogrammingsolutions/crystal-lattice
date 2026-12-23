@@ -1,17 +1,19 @@
 """Managed callbacks for Authentik 2026.8.5. Keep OAuth validation and MFA in the issuer."""
 
 import hmac
+import json
 import os
 import secrets
 from time import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
+from django.contrib.auth import logout
 from django.core.cache import cache
 from authentik.flows.exceptions import FlowNonApplicableException
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, QueryDict
 from django.shortcuts import redirect, render
 from django.utils.deprecation import MiddlewareMixin
 from django.utils.timezone import now
@@ -32,6 +34,11 @@ from authentik.flows.views.executor import (
     SESSION_KEY_PLAN,
     SESSION_KEY_HISTORY,
 )
+from authentik.policies.denied import AccessDeniedResponse
+from authentik.providers.oauth2.models import OAuth2Provider
+from authentik.providers.oauth2.utils import HttpResponseRedirectScheme
+from authentik.flows.challenge import HttpChallengeResponse
+from authentik.flows.views.executor import to_stage_response
 from authentik.sources.oauth.models import OAuthSource, UserOAuthSourceConnection
 from authentik.sources.oauth.types.registry import RequestKind, registry
 from authentik.stages.authenticator_validate.models import AuthenticatorValidateStage
@@ -220,16 +227,19 @@ class CommitLink(StageView):
         identity = c["crystal_identity"]
         try:
             check_attempt(c)
-            # Refuse a stale, different signed-in account before any link is saved.
-            if (
+            switching = (
                 request.user.is_authenticated
                 and request.user.pk != c["crystal_user_id"]
+            )
+            if switching and (
+                not c.get("crystal_existing")
+                or SESSION_KEY_IMPERSONATE_USER in request.session
             ):
                 raise Refuse
-            flow = Flow.objects.get(slug="default-source-authentication")
-            planner = FlowPlanner(flow)
+            planner = FlowPlanner(
+                Flow.objects.get(slug="default-source-authentication")
+            )
             planner.use_cache = False
-            completed = planner.plan(request, c)
             with transaction.atomic():
                 Group.objects.select_for_update().get(name="bridge-administrators")
                 source = OAuthSource.objects.select_for_update().get(
@@ -296,6 +306,13 @@ class CommitLink(StageView):
                     )
                     notice(user.email, "linked", identity.provider)
                 c["pending_user"] = user
+                if switching:
+                    # The stock source flow requires an anonymous or matching
+                    # browser. End the old session only after MFA and locked
+                    # revalidation of the existing provider association.
+                    logout(request)
+                    request.session[SESSION_KEY_PLAN] = plan
+                completed = planner.plan(request, c)
         except (
             Refuse,
             ValidationError,
@@ -554,11 +571,128 @@ def enrollment_page(request, slug):
     return None
 
 
+AUTHORIZE = "/application/o/authorize/"
+LOGIN_FLOWS = (
+    "default-authentication-flow",
+    "crystal-bridge-authentication",
+    "crystal-social-sign-in",
+)
+AUTHORIZATION_FLOWS = ("crystal-bridge-authorization", "crystal-portal-authorization")
+SOURCE_ATTEMPT = "crystal-bridge/provider-request"
+
+
+def error_callback(destination, error="access_denied"):
+    """Only return to a strictly registered first-party PKCE callback."""
+    if (
+        not destination
+        or not destination.startswith(AUTHORIZE + "?")
+        or "#" in destination
+    ):
+        return None
+    try:
+        query = parse_qs(
+            destination.split("?", 1)[1], keep_blank_values=True, max_num_fields=32
+        )
+    except ValueError:
+        return None
+    if any(len(values) != 1 for values in query.values()):
+        return None
+    fields = {k: v[0] for k, v in query.items()}
+    client = fields.get("client_id")
+    uri = fields.get("redirect_uri")
+    state = fields.get("state")
+    if (
+        client
+        not in (
+            os.environ.get("BRIDGE_OIDC_CLIENT_ID", "crystal-bridge-public"),
+            "crystal-bridge-admin",
+        )
+        or not state
+        or not uri
+        or not fields.get("code_challenge")
+        or fields.get("response_type") != "code"
+        or fields.get("code_challenge_method") != "S256"
+        or fields.get("response_mode", "query") != "query"
+        or "request" in fields
+    ):
+        return None
+    provider = OAuth2Provider.objects.filter(client_id=client).first()
+    if not provider or not any(
+        r.matching_mode == "strict" and r.url == uri
+        for r in provider.authorization_redirect_uris
+    ):
+        return None
+    response = HttpResponseRedirectScheme(
+        uri + "?" + urlencode({"error": error, "state": state}),
+        allowed_schemes=["https", "http", "crystal-lattice"],
+    )
+    response["Cache-Control"] = "no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def finish_failed_login(request, callback):
+    for key in (SESSION_KEY_PLAN, SESSION_KEY_GET, SESSION_KEY_HISTORY, SOURCE_ATTEMPT):
+        request.session.pop(key, None)
+    return callback
+
+
+def flow_destination(request, flow):
+    # The executor clears its plan and query before returning a denial. Capture
+    # the original destination first, including across social MFA stages.
+    plan = request.session.get(SESSION_KEY_PLAN)
+    if flow == "crystal-social-sign-in":
+        return (
+            plan.context.get("redirect")
+            if plan and plan.context.get("crystal_identity")
+            else None
+        )
+    query = request.GET.get("query", "")
+    if flow in AUTHORIZATION_FLOWS:
+        return AUTHORIZE + "?" + query
+    return QueryDict(query).get("next")
+
+
 class ManagedSources(MiddlewareMixin):
     """Handle the two managed callbacks and bridge enrollment pages."""
 
+    def process_response(self, request, response):
+        if request.path == AUTHORIZE and isinstance(response, AccessDeniedResponse):
+            return error_callback(request.get_full_path()) or response
+        destination = getattr(request, "crystal_destination", None)
+        if hasattr(request, "crystal_destination") and isinstance(
+            response, HttpChallengeResponse
+        ):
+            challenge = json.loads(response.content)
+            if challenge.get("component") == "ak-stage-identification":
+                # Apple's JS button posts directly to the callback, without
+                # visiting the issuer's source redirect endpoint.
+                for item in challenge.get("sources", []):
+                    if (
+                        item.get("challenge", {}).get("component")
+                        == "ak-source-oauth-apple"
+                    ):
+                        request.session[SOURCE_ATTEMPT] = (
+                            "crystal-bridge-apple",
+                            destination,
+                            time() + 600,
+                        )
+            if destination and challenge.get("component") == "ak-stage-access-denied":
+                callback = error_callback(destination)
+                if callback:
+                    return to_stage_response(request, callback, final_redirect=True)
+        return response
+
     def process_view(self, request, view_func, view_args, view_kwargs):
         match = request.resolver_match
+        if match and match.url_name == "cancel" and not request.GET.get("next"):
+            # Extra password or MFA challenges in the social flow offer a
+            # bare cancellation link. Default invalidation would open the
+            # website inside the system browser and end an unrelated login.
+            destination = flow_destination(request, "crystal-social-sign-in")
+            callback = error_callback(destination)
+            if callback:
+                return finish_failed_login(request, callback)
         flow = view_kwargs.get("flow_slug")
         if (
             match
@@ -567,7 +701,19 @@ class ManagedSources(MiddlewareMixin):
             and flow in ENROLLMENTS
         ):
             return enrollment_page(request, flow)
+        if (
+            match
+            and match.url_name == "flow-executor"
+            and flow in LOGIN_FLOWS + AUTHORIZATION_FLOWS
+        ):
+            request.crystal_destination = flow_destination(request, flow)
         slug = view_kwargs.get("source_slug")
+        if match and match.url_name == "oauth-client-login" and slug in PROVIDERS:
+            # Bind the provider round trip to this sign-in. A second flow in
+            # another tab must not receive the first one's result.
+            destination = request.session.get(SESSION_KEY_GET, {}).get("next")
+            request.session[SOURCE_ATTEMPT] = (slug, destination, time() + 600)
+
         if (
             not match
             or match.url_name != "oauth-client-callback"
@@ -578,6 +724,7 @@ class ManagedSources(MiddlewareMixin):
         prior = request.session.get(SESSION_KEY_PLAN)
         reason = "source"
         can_retry = False
+        destination = None
         try:
             source = OAuthSource.objects.get(
                 slug=slug, enabled=True, provider_type=PROVIDERS[slug]
@@ -600,11 +747,22 @@ class ManagedSources(MiddlewareMixin):
             ):
                 raise Refuse
             try:
+                attempt = request.session.pop(SOURCE_ATTEMPT, None)
+                current = request.session.get(SESSION_KEY_GET, {}).get("next")
+                if (
+                    not attempt
+                    or attempt[0] != slug
+                    or attempt[1] != current
+                    or attempt[2] <= time()
+                ):
+                    raise Refuse
                 can_retry = bool(
                     prior
                     and prior.context.get("crystal_provider") == provider
                     and not prior.context.get("crystal_identity")
                 )
+                if not can_retry:
+                    destination = current
                 error = client.get_request_arg("error")
                 if error:
                     reason = (
@@ -645,4 +803,11 @@ class ManagedSources(MiddlewareMixin):
                     return retry_method(request, prior, provider, reason)
                 except Refuse:
                     LOGGER.info("Bridge enrollment no longer valid", provider=provider)
+            if destination:
+                callback = error_callback(
+                    destination,
+                    "server_error" if reason == "exchange" else "access_denied",
+                )
+                if callback:
+                    return finish_failed_login(request, callback)
             return HttpResponseForbidden(FAILURE, content_type="text/plain")

@@ -132,6 +132,10 @@ sources connected to this user. Keep source identifiers and credentials private.
 
 ### Portal login and sign-out
 
+A failed portal authorization returns to `/?login=failed`. Consume the browser
+attempt once and reject ambiguous or mismatched callback fields before code
+exchange. Native error returns belong to the [originating client](../../../../../docs/development/specifications/bridge-account-authentication/technical-spec.md#login-attempts).
+
 A successful callback also sets `__Host-cl-returning` for 30 days. It carries
 only a flag, has the same cookie protections as the session and grants no
 access. Clear it on explicit logout or revoked portal eligibility. Without it,

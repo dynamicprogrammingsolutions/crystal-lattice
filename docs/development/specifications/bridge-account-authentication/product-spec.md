@@ -26,6 +26,12 @@ The global **Log in** action opens the configured provider chooser. The
 Use the selected bridge's profile when login begins on a saved connection,
 even when another profile is signed in globally.
 
+A saved server may belong to a different account. Pause its connection and
+background requests while preserving the pairing. Offer **Switch account**
+on the standard banner. Canceling a switch preserves the previous login.
+Returning to the owning account restores access without a new code while the
+bridge still accepts the pairing.
+
 ## Desktop and terminal
 
 On Desktop, **Log in to bridge** is pinned by default in the connected server's

@@ -1,3 +1,4 @@
+import { MobileConnectionSessionStatusReader } from "../../connectionSessionStatusReader";
 import { Platform } from "react-native";
 import {
   MobileBridgeAuthManager,
@@ -153,7 +154,10 @@ test.each(["ios", "android"] as const)(
 test.each([
   redirect + "?state=wrong&code=c",
   redirect + "?state=random-state&code=c&code=d",
-  redirect + "?error=access_denied&state=random-state",
+  redirect + "?error=access_denied&state=wrong",
+  redirect + "?error=access_denied&state=random-state&code=c",
+  redirect + "?error=a&error=b&state=random-state",
+  redirect + "?error=a&iss=wrong&state=random-state",
   redirect + "x?state=random-state&code=c",
 ])(
   "rejects an invalid callback without exchange or storage",
@@ -235,4 +239,64 @@ test("expired access tokens refresh once and logout removes the profile credenti
   );
   await manager.logout("https://bridge.example");
   expect(store.values.size).toBe(0);
+});
+
+
+test.each([["access_denied", "bridge_auth_access_denied"], ["server_error", "bridge_auth_login_failed"]])(
+  "handles valid %s without exchanging a code", async (reason, expected) => {
+    const { manager, store, fetchImpl } = setup(redirect + `?error=${reason}&state=random-state&error_description=private`);
+    await expect(manager.login("https://bridge.example")).rejects.toThrow(expected);
+    expect(fetchImpl.mock.calls.some(([url]) => url === "https://auth.example/token")).toBe(false);
+    expect(store.values.size).toBe(0);
+  }
+);
+
+test('saved pairing is suspended for another subject and resumes when the owner returns', async () => {
+  const {manager, store} = setup(redirect + '?code=returned-code&state=random-state');
+  const url = 'https://bridge.example';
+  await manager.login(url);
+  const profile = issuer + '|public-client';
+  const grant = store.values.get(profile);
+  const saved = {
+    kind: 'bridge' as const, id: 'one', name: 'Work', bridgeUrl: url, lastUsedAt: 1,
+    serverName: 'Work', serverId: 'server', pairingToken: 'original',
+    authenticationProfileId: profile, authenticationSubject: 'owner',
+  };
+  store.values.set(profile, {...grant, subject: 'other'});
+  await expect(manager.connectionAccess(url, saved)).rejects.toThrow('account_mismatch');
+  const legacy = {...saved, authenticationSubject: undefined};
+  const {owner} = await manager.connectionAccess(url, legacy);
+  manager.rememberMismatch(legacy.id, owner);
+  await expect(manager.connectionAccess(url, legacy)).rejects.toThrow('account_mismatch');
+  store.values.set(profile, {...grant, subject: 'owner'});
+  expect((await manager.connectionAccess(url, saved)).token).toBe(initialAccess);
+  expect((await manager.connectionAccess(url, legacy)).owner).toMatchObject({authenticationSubject: 'owner'});
+  await expect(manager.connectionAccess(url, {...saved, authenticationProfileId: 'other|client'})).rejects.toThrow('account_mismatch');
+  await manager.logout(url);
+  await expect(manager.connectionAccess(url, saved)).rejects.toThrow('bridge_auth_login_required');
+  expect(saved.pairingToken).toBe('original');
+});
+
+test('background reads send the account credential and stop on a rejected pairing', async () => {
+  const {manager, store} = setup(redirect + '?code=returned-code&state=random-state');
+  const url = 'https://bridge.example';
+  await manager.login(url);
+  const key = issuer + '|public-client';
+  store.values.set(key, {...store.values.get(key), subject: 'other'});
+  const record = {
+    kind: 'bridge' as const, id: 'legacy', name: 'Work', bridgeUrl: url, lastUsedAt: 1,
+    serverName: 'Work', serverId: 'server', pairingToken: 'original',
+  };
+  const reader = new MobileConnectionSessionStatusReader(null, null, manager);
+  const request = jest.spyOn(global, 'fetch').mockImplementation(async () => jsonResponse({error:'account_mismatch'}, 403));
+  try {
+    for (let i = 0; i < 3; i++) {
+      expect(await reader.getSessionRequestStatuses(record, ['id'])).toEqual({status:'unauthorized'});
+    }
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][1]?.headers).toMatchObject({'X-Crystal-Bridge-Access-Token': initialAccess});
+    await manager.logout(url);
+    expect(await reader.getSessionRequestStatuses(record, ['id'])).toEqual({status:'unauthorized'});
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally { request.mockRestore(); }
 });

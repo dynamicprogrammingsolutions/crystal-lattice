@@ -143,7 +143,16 @@ class Callback(BaseHTTPRequestHandler):
         pass  # The query string contains the authorization code.
 
 
-def grant(base, client, username, password, *, denied=False, authenticate=None):
+def grant(
+    base,
+    client,
+    username,
+    password,
+    *,
+    denied=False,
+    authenticate=None,
+    denied_callback=False,
+):
     discovery = requests.get(
         base + "/application/o/crystal-bridge/.well-known/openid-configuration",
         timeout=20,
@@ -180,7 +189,7 @@ def grant(base, client, username, password, *, denied=False, authenticate=None):
                 authenticate(page)
             else:
                 sign_in(page, username, password)
-            if denied:
+            if denied and not denied_callback:
                 page.get_by_text(
                     re.compile(
                         r"access denied|request has been denied|permission denied", re.I
@@ -189,6 +198,9 @@ def grant(base, client, username, password, *, denied=False, authenticate=None):
                 return None
             page.wait_for_url(redirect + "?**")
             query = parse_qs(urlsplit(page.url).query)
+            if denied:
+                assert query == {"error": ["access_denied"], "state": [state]}
+                return None
             if query.get("state") != [state] or len(query.get("code", [])) != 1:
                 raise RuntimeError("Invalid PKCE authorization callback")
         finally:

@@ -97,6 +97,15 @@ allowances, quotas, billing, and push delivery are outside this task.
   the invited username when supplied. Email invitations and open registration
   require no username selection. Preserve approval and membership boundaries.
 
+- [x] **12.6c** — Recover from expired registration links and interrupted
+  provider enrollment without transferring an invitation or bypassing verification.
+- [x] **12.6d** — A proven existing provider association permits switching
+  accounts. Preserve first-link proof, ownership and account eligibility checks.
+- [x] **12.6e** — Each client receives the result of its own login, including
+  denial and cancellation. The native login window must never land on the portal.
+- [x] **12.6f** — Keep saved connections when switching accounts. Suspend
+  retries for other accounts and offer Switch account. Restore access on return.
+
 ### Invitation, compatibility, and deployment
 
 - [x] **P1** — The operator can invite a trusted user, grant bridge access
@@ -1104,6 +1113,37 @@ under [Stage C](#stage-c--deployment-acceptance).
        redemption, mailbox proof and activation. Keep invite URLs out of lists,
        logs and navigation. Exercise browser, captured mail, provider and SDK
        flows using disposable services before coordinated deployment.
+
+       **12.6c — Registration recovery.** Keep interrupted enrollment in its
+       own flow. Offer resend or restart and restore the method chooser when
+       appropriate. Include the local recovery change in the next deployment.
+
+       **12.6d — Switch accounts.** Resolve the provider subject before
+       deciding whether a browser account conflict matters. Recheck the
+       association and eligibility under lock. A different browser session
+       cannot authorize a new link. Preserve confirmation on browser reuse.
+
+       **12.6e — Return to the initiating client.** Keep one managed sign-in
+       flow. Bind the authorization request to the browser attempt, validate
+       client and registered callback before returning code or error with
+       state, and stay on Authentik for correctable input or unsafe targets.
+       Validate the callback before classifying errors. Close native windows,
+       offer actionable app feedback and readable terminal errors. The portal
+       handles its own unsuccessful callback at home. No callback when an
+       upstream browser is abandoned requires local cancellation or timeout.
+
+       **12.6f — Saved servers.** Associate a connection with the authenticated
+       issuer and account. Handle older records using bridge verification.
+       Suspend conflicting connection and background reads without deleting
+       the pairing or invalidating a valid login. Offer Switch account using
+       normal notifications and retry on an account change. The bridge remains
+       authoritative for access.
+
+       **12.6g — Joint acceptance.** Run the regression below across issuer,
+       clients and transport. Prepare the coordinated update, obtain explicit
+       deployment confirmation, then check hosted callbacks and obtain physical
+       iOS acceptance before release review. Preserve Android delegation.
+
     8. **12.7 — Release evidence and invitations.** Resume the deferred
        automated account-disablement check, demonstrate isolated backup restore,
        and review isolation, redaction, support/recovery and actual per-method
@@ -1492,6 +1532,9 @@ and approves activation. Confirm both real sign-ins on iOS in step 12.6.
 - Keep target-only user text visibly marked `Not implemented` until verified;
   remove the marker only with implementation evidence.
 
+Document account switching, callback outcomes and saved connection recovery
+in the owning client and authentication guides and specifications.
+
 ### Task checklist
 
 Stage and step numbers refer to the [Implementation order](#implementation-order).
@@ -1760,6 +1803,14 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **12.6b · implementation and automated verification** — Both invitation types, explicit email, verified enrollment and operator guidance.
 - [x] **12.6a–b · release preparation** — Committed `bf0c7417d`, tested the Linux amd64 image locally, verified the protected backup and staged the image on the application host.
 - [x] **12.6a–b · deployment approval and hosted verification** — Deployed `bf0c7417d` and [verified the hosted release](#december-21-hosted-activation) on December 21. Authenticated invitation delivery was exercised locally with captured mail.
+- [x] **12.6c** — Registration recovery and local verification, `9dc19194f`.
+- [x] **12.6d** — Implement and verify switching and first-link isolation.
+- [x] **12.6e** — Implement and verify issuer and client callback handling.
+- [x] **12.6f** — Implement and verify account-aware connection recovery.
+- [x] **12.6g · automation** — Integrated and native regression checks.
+- [ ] **12.6g · owner approval** — Confirm the hosted deployment commands.
+- [ ] **12.6g · deployment** — Deploy and verify the combined update.
+- [ ] **12.6g · physical iOS** — Owner checks switching, cancellation and reconnection.
 - [ ] **Human test · step 12.6, social login on iOS:** On the signed build, verify both choices in the hosted chooser, complete both logins via `ASWebAuthenticationSession` and check server ownership and access.
 - [x] **Automated test · step 12.7, account disablement:** Portal removal
   and whole-account deactivation denied new access and renewal. Both existing
@@ -1921,6 +1972,16 @@ in the implementation order govern any new actions outside the recorded scope.
 - Remote demo requirement: the approved demo/auth hostnames provide valid
   HTTPS/WSS, Authentik invitation/device login, account-filtered servers,
   pairing-disabled connection, restart/recovery, and wrong-account rejection.
+
+- **12.6c–g** — Use real Authentik and the portal with disposable mail and
+  simulated providers. Exercise expired links, interrupted registration,
+  password A → linked Apple B, first-link refusal, cancellation, denial and
+  invalid redirect/state. Verify client-specific destinations, no portal
+  navigation during native login and no token exchange on errors. Exercise
+  saved B servers while logged in as A, bounded requests and restoration
+  using the production SDK and bridge. Include native XCTest and Detox,
+  terminal callback and portal browser checks. Repeat the switch on signed
+  iOS with hosted Apple and Google after deployment.
 
 ### Additional implementation verification
 
@@ -4597,3 +4658,84 @@ timeouts or HTTP 5xx responses were observed in the initial check.
 The public bundle contained the invitation creation, copy, username and email
 actions. No live credentials were submitted, invitations created or email
 sent. The signed iOS login and ownership check remains open.
+
+### Steps 12.6c–g · December 22, 2026
+
+The owner approved this sequence through local qualification, with hosted
+confirmation next. Registration recovery `9dc19194f` passed 55 focused tests
+and both local portal suites with and without social sources. Deployment is
+pending. The prior revision reproduced the reported error with disposable
+accounts. Password A remained in the browser, Apple B hit the first-link
+conflict guard and Go back followed generic invalidation to the website.
+The hosted trace showed separate website and mobile Google authorizations
+and repeated rejected pairing resumes. The exact live refusal branch was
+not logged. Keep provider identifiers and login payloads out of diagnostics.
+
+**12.6d.** The default source planner also refuses a different browser user.
+After MFA, lock and recheck the existing association and active eligible user,
+then end the previous Authentik session before planning normal login. Local
+Chromium with Authentik and synthetic upstream profiles verified the switch
+from password A to the existing Apple B subject, password proof for new
+links and rejection of a second Google subject with the same address.
+
+**12.6e–f in progress.** The Apple JS challenge can bypass the source redirect
+route. Both variants need the initiating request. Local Authentik verified
+mobile and desktop cancellation, replay rejection and unregistered URI refusal.
+The portal first-link refusal returned home and a subsequent Apple switch
+succeeded. The plugin suite passed 25 tests, the portal backend passed 10,
+and the SDK passed 439. The separate real bridge and Python SDK integration
+check proved another subject cannot resume the saved pairing and its owner
+can reconnect with the same credential. The mobile UI test exercised the
+Switch account banner and preserved a legacy pairing. The full qualification
+run is pending. Use Homebrew OpenSSL 3 first on PATH for the iOS TLS fixture.
+
+**12.6f and joint checks.** A device stores the issuer/client profile and
+subject only after successful connection. A legacy pairing rejected by the
+bridge is suspended for that subject. The mobile UI and SDK each retained
+the same pairing on return. A foreground transport shares one in-flight
+validation. Background status reads previously omitted the access token.
+The full local social run passed with the rebuilt Phoenix image, real issuer,
+portal, bridge, Python server and SDK. The first run exposed an obsolete
+expectation of Authentik's generic denial page. The current check requires
+`/?login=failed` and an anonymous portal session. A clean retry timed out
+before the portal blueprint was reconciled. The next clean run succeeded.
+The first native build succeeded but Detox exceeded four minutes. Allow
+two system consent checks of up to two minutes each plus app interactions.
+
+**12.6e and 12.6g · Local qualification complete.** The final disposable
+portal run with the rebuilt application passed. It exercised the Apple JS
+challenge, original state, denial and cancellation during additional proof,
+portal return with no session, expired mail, invitation and registration,
+Apple and Google grants, refresh, account isolation and disablement. Apple
+and Google were simulated upstream. Real Authentik, PostgreSQL, Chromium,
+mail capture, Python, bridge and SDK participated. Two cold starts had
+blueprint timeouts before successful clean runs. No change to deployment
+readiness thresholds. The native suites exercise real client and issuer
+handoffs with fixture accounts. Live social acceptance remains separate.
+
+- 55 deployment and policy tests, 25 plugin tests (including terminal
+  device denial through polling), 10 portal backend tests, 58 focused
+  mobile tests and 440 SDK tests passed. The SDK integration case passed
+  separately. Mobile type checking, scoped Ruff and strict docs build passed.
+  The full SDK type check still reports 58 diagnostics, identical to the
+  baseline `9dc19194f` with the same compiler and shared test fixtures.
+- `npm --prefix desktop/crystal-lattice-control-desktop-rn run test:macos-ui:bridge-auth`
+  passed with Safari, including recovery after expiry, outage and restart.
+  Result `Test-CrystalLatticeControlDesktopRN-macOS-2026.12.23_00-30-20-+0100.xcresult`.
+- `npm --prefix mobile/crystal-lattice-control-rn run test:ios-ui:accounts`
+  passed both Detox phases and the iOS simulator XCTest. The earlier XCTest
+  raced a dismissed WebView. Waiting for nonexistence avoided querying its
+  hittability after dismissal. Result
+  `Test-CrystalLatticeAccountUITests-2026.12.23_00-48-43-+0100.xcresult`.
+  No disposable project containers, volumes or account simulators remain.
+- The image build warned about existing Plug 1.20.6 and Req 0.5.18
+  advisories, including a high-severity Req decompression issue. No package
+  upgrades in this change. Review those separately before general release.
+
+**Next checkpoint.** Commit only the account recovery work on approval.
+Stage the matching portal image, back up the active configuration and issuer,
+then apply the managed identity profile and portal with the two existing
+`portal.sh` modes after explicit confirmation. Preserve the running relay,
+database and registration setting. Verify the release before owner testing.
+Use a new iOS build and updated server plugin and Desktop for the new client
+behavior. Keep real deployment details in private operations records.

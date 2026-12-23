@@ -282,12 +282,14 @@ def login_checks(browser, admin, issuer, operator, password):
                 password,
             )
             if scenario == "ordinary":
-                page.get_by_text(
-                    re.compile(
-                        "access denied|request has been denied|permission denied", re.I
+                page.wait_for_url(admin + "/?login=failed")
+                page.get_by_text("Sign-in failed", exact=False).first.wait_for()
+                assert (
+                    page.evaluate(
+                        "async()=> (await (await fetch('/api/session')).json()).name"
                     )
-                ).first.wait_for()
-                page.goto(admin)
+                    is None
+                )
             else:
                 page.get_by_role("button", name="Sign out").wait_for()
                 assert (
@@ -1160,7 +1162,14 @@ def sdk_check(root, env, origin, spki, owner, other, denied, password):
             for k, u in [("owner", owner), ("other", other)]
         }
         assert (
-            grant(origin, client, denied + "@example.org", password, denied=True)
+            grant(
+                origin,
+                client,
+                denied + "@example.org",
+                password,
+                denied=True,
+                denied_callback=True,
+            )
             is None
         )
         if spki and os.environ.get("PORTAL_SOCIAL_TESTS") == "1":
@@ -1569,6 +1578,9 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
                 portal_social.check(
                     browser, root, public, inbox, password, compose, PROFILE
                 )
+                portal_social.portal_callback_check(
+                    browser, root, origin, admin, password
+                )
                 portal_social.registration_recovery(
                     browser, root, public, admin, inbox, password
                 )
@@ -1661,6 +1673,7 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
                     other + "@example.org",
                     password,
                     denied=True,
+                    denied_callback=True,
                 )
                 is None
             )

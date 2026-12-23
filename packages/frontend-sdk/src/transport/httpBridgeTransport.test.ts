@@ -16,6 +16,25 @@ function jsonResponse(data: any, status = 200): Response {
 }
 
 describe('HttpBridgeTransport', () => {
+  it('shares foreground validation across concurrent reads and allows later recovery', async () => {
+    let attempts = 0;
+    const transport = new HttpBridgeTransport({
+      bridgeUrl: 'https://bridge.example', serverId: 'srv', pairingToken: 'paired',
+      fetchImpl: async url => {
+        if (String(url).endsWith('/pairings/resume') && ++attempts === 1) {
+          return jsonResponse({error: 'account_mismatch'}, 403);
+        }
+        return jsonResponse({});
+      },
+    });
+    transport.prepareForResume();
+    const read = () => transport.request({method: 'GET', path: '/sessions'});
+    await Promise.all([read(), read(), read()].map(result => expect(result).rejects.toThrow('account_mismatch')));
+    expect(attempts).toBe(1);
+    await read();
+    expect(attempts).toBe(2);
+  });
+
   it('uses the browser fetch receiver and excludes ambient cookies', async () => {
     vi.stubGlobal('fetch', function (this: unknown, _url: string, init: RequestInit) {
       expect(this).toBe(globalThis);

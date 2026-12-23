@@ -172,10 +172,9 @@ final class AccountLoginUITests: XCTestCase {
   }
 
   private func waitForBrowserReturn(_ view: XCUIElement) {
-    let closed = XCTNSPredicateExpectation(
-      predicate: NSPredicate { _, _ in !view.exists || !view.isHittable }, object: nil
-    )
-    XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 30), .completed)
+    // The remote accessibility element can vanish between exists and
+    // isHittable during dismissal. Wait for removal in one XCTest query.
+    XCTAssertTrue(view.waitForNonExistence(timeout: 30), "Authentication browser stayed open")
   }
 
   private func openBridgeAddress(_ address: String) {

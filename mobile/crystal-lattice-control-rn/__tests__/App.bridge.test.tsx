@@ -275,3 +275,46 @@ it('dismisses the keyboard when setup closes without changing saved endpoints', 
   expect(screen.queryByTestId('connection-wizard-modal')).toBeNull();
   expect(await AsyncStorage.getItem(sdk.SAVED_BRIDGES_STORAGE_KEY)).toBeNull();
 }, 10000);
+it('suspends a mismatched legacy pairing and reconnects via Switch account', async () => {
+  const record = {
+    id: 'saved', kind: 'bridge', name: 'Office', lastUsedAt: 1, bridgeUrl: url,
+    serverId: 'server', serverName: 'Office', pairingToken: 'kept',
+  };
+  await AsyncStorage.setItem(sdk.CONNECTIONS_STORAGE_KEY, JSON.stringify([record]));
+  const profile = DEFAULT_LOGIN_PROFILE;
+  let subject = 'wrong';
+  const token = () => `header.${Buffer.from(JSON.stringify({iss: profile.issuer, sub: subject})).toString('base64url')}.signature`;
+  jest.spyOn(MobileBridgeAuthManager.prototype, 'getProfileAccessToken').mockImplementation(async () => token());
+  const login = jest.spyOn(MobileBridgeAuthManager.prototype, 'loginProfile').mockImplementation(async () => {
+    subject = 'owner';
+    return token();
+  });
+  const attempts: string[] = [];
+  global.fetch = jest.fn(async (address, init) => {
+    const path = String(address);
+    if (path.endsWith('/capabilities')) return response({ protocol_version: 1, authentication: {version: 1, path: '/bridge/v1/authentication'} });
+    if (path.endsWith('/authentication')) return response({version: 1, authentication: {
+      mode: 'oidc', provider: 'oidc', issuer: profile.issuer, client_id: profile.clientId,
+      scopes: profile.scopes, audience: profile.clientId, flows: {authorization_code_pkce: true},
+    }, pairing: {mode: 'disabled'}});
+    if (path.endsWith('/pairings/resume')) {
+      attempts.push(subject);
+      expect(init?.headers).toMatchObject({'X-Crystal-Bridge-Token':'kept', 'X-Crystal-Bridge-Access-Token':token()});
+      if (subject === 'wrong') return response({error: 'account_mismatch'}, 403);
+    }
+    return response({sessions: [], agents: [], events: []});
+  });
+  const screen = render(<App />);
+  fireEvent.press(await screen.findByTestId('connection-card-saved', {}, {timeout: 5000}));
+  fireEvent.press(await screen.findByText('Switch account'));
+  await waitFor(async () => {
+    const stored = JSON.parse((await AsyncStorage.getItem(sdk.CONNECTIONS_STORAGE_KEY))!);
+    expect(stored.find((entry: any) => entry.id === 'saved')).toMatchObject({
+      pairingToken: 'kept', authenticationSubject: 'owner',
+      authenticationProfileId: `${profile.issuer}|${profile.clientId}`,
+    });
+  });
+  expect(login).toHaveBeenCalledWith(expect.objectContaining({issuer: profile.issuer}), true);
+  expect(attempts).toEqual(['wrong', 'owner']);
+  expect(Alert.alert).not.toHaveBeenCalled();
+}, 15000);

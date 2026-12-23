@@ -97,6 +97,7 @@ export class HttpBridgeTransport {
   private pairingRequestToken: string | null = null;
   private authenticationDescriptor: BridgeAuthenticationDescriptor | null = null;
   private forceValidateBeforeNextRequest = false;
+  private resuming?: Promise<void>;
 
   constructor(options: BridgeConnectionTransportOptions) {
     this.bridgeHttpBaseUrl = (
@@ -305,6 +306,18 @@ export class HttpBridgeTransport {
   }
 
   private async resumePairing(): Promise<void> {
+    // Foreground activation and concurrent reads share one validation.
+    if (this.resuming) return this.resuming;
+    const pending = this.validatePairing();
+    this.resuming = pending;
+    try {
+      await pending;
+    } finally {
+      if (this.resuming === pending) this.resuming = undefined;
+    }
+  }
+
+  private async validatePairing(): Promise<void> {
     if (!this.pairingToken || !this.serverId) {
       return;
     }

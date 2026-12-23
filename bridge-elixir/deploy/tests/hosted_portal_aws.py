@@ -336,6 +336,7 @@ class Qualification(aws.Deployment):
                 other + "@example.org",
                 self.password,
                 denied=True,
+                denied_callback=True,
             )
             is None
         )

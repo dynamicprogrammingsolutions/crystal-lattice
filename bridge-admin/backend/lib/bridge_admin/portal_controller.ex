@@ -65,10 +65,20 @@ defmodule BridgeAdmin.PortalController do
     attempt = Sessions.take(conn.cookies[@login])
     conn = delete_resp_cookie(conn, @login, @cookie)
 
-    with %{"code" => code, "state" => state} when is_binary(code) and is_binary(state) <-
-           conn.query_params,
-         %{state: expected} = login <- attempt,
+    # Plug's query map collapses repeated keys. Validate a single, unambiguous
+    # callback before considering a code for exchange, including on denial.
+    fields = URI.query_decoder(conn.query_string) |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+
+    with %{state: expected} = login <- attempt,
+         %{"state" => [state]} <- fields,
          true <- Plug.Crypto.secure_compare(expected, state),
+         false <- Map.has_key?(fields, "error"),
+         %{"code" => [code]} when code != "" <- fields,
+         true <-
+           Map.get(fields, "iss") in [
+             nil,
+             [Identity.config(:identity) <> "/application/o/crystal-bridge-admin/"]
+           ],
          {:ok, account} <- Identity.exchange(code, login),
          {:ok, id, _} <- Sessions.issue(account.sub, account.pk) do
       Sessions.take(conn.cookies[@session])

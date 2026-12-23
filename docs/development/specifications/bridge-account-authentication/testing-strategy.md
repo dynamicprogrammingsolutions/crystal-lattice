@@ -41,6 +41,15 @@ The packaged macOS XCTest covers both Sessions and notification entry points
 through the native receiver. Its GUI runner requires an unlocked Mac console.
 [Fixture commands](../../../../test/fixture/bridge-auth/README.md)
 
+Run the portal browser suite with `PORTAL_SOCIAL_TESTS=1`. Verify switching
+from a password session to another existing Apple association, refusal of a
+new cross-account link, Apple JS cancellation, state replay and unregistered
+callbacks. Verify an unsuccessful portal return creates no session. The SDK
+integration case `bridge.auth.e2e.integration.test.ts` uses a real Python
+server and bridge to reject a saved pairing under another subject and resume
+it under its owner. Mobile tests cover the banner, retained pairing and
+background authorization. Repeat Apple and Google on signed iOS for acceptance.
+
 ## Acceptance boundaries
 
 Verify pre-connection mobile login, shared and independent issuer profiles,
