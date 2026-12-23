@@ -170,6 +170,40 @@ GitHub Release is prepared as well.
   now use `installed_bundle_folder()` ("Name the installed folder in the
   installer smokes"). The other builds' results were not read before the
   run ended in failure. The tag was not moved again after that fix.
+- **2026-12-23, the third run's end.** Test job passed; every target built
+  its 0.2.5 archive and passed "Smoke-test extracted archive" (the renamed
+  folder is right in them); every target then failed "Smoke-test real agent
+  CLI and SDK access" (the credits), and the installer smokes (fixed
+  afterwards in "Name the installed folder in the installer smokes", which
+  is on `develop` and `main`, not under the tag). `main` is `8e5908375`,
+  `develop` `933bec5da`, the tag `crystal-lattice-cli-v0.2.5` `4b9d7a8b3`.
+- **What remains, in order, once the OpenRouter account has credits:**
+  1. Move the tag to `main` (`git push origin :refs/tags/crystal-lattice-cli-v0.2.5`,
+     tag `main`, push the tag; nothing is published under it) and watch
+     `gh run watch` for "Release crystal-lattice-cli": tests, six builds,
+     the GitHub Release, the publication. The public `latest.txt` must then
+     name `crystal-lattice-cli-v0.2.5`.
+  2. On the UTM machine: the public one-liner installs 0.2.5 into
+     `v0.2.5-windows-arm64` and prints no note (no file out of reach for a
+     16-character account name); the deepest file opens through the tool's
+     Python.
+  3. The tool's Windows installers: `python desktop/crystal-lattice-manage/scripts/build.py
+     download`, then `build --target windows-arm64 --form cli --machine
+     "Zoltan L Ferenci@192.168.64.2"` and `windows-amd64` on the x64 cloud
+     machine (`deploy/aws-build-lab/up.sh --system windows`, `run.sh`,
+     `down.sh`); gather `build/release/0.2.5/`; publish with
+     `deploy/aws-manage-downloads/publish-assets.sh --kind cli` to `test`
+     (smoke), then `prod`.
+  4. The application 0.2.5: `build --target macos --form app` and
+     `app-with-cli` here; `linux-arm64` in the container; `windows-arm64` on
+     the UTM machine; `windows-amd64` and `linux-amd64` on the cloud
+     machines; gather; `verify`; the package checks; publish `--kind manage`
+     to `test` (smoke, an installation from the testing domain), then
+     `prod`; tag `crystal-lattice-manage-v0.2.5` on `main`.
+  A throwaway environment with the workflow's packages is made by
+  `python3 -m venv tmp/venv-ci && tmp/venv-ci/bin/python -m pip install -e
+  "core/python[dev]" -e "application/python[dev]"`; `tmp/ci-like.sh` runs
+  the test job's three commands in it.
 - **Rule for every test run from now on:** `unset LOG_LEVEL LOG_FILE_LEVEL`
   (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
   does.
