@@ -30,7 +30,10 @@ struct TempDir(PathBuf);
 impl TempDir {
     fn new(label: &str) -> Self {
         let path = std::env::temp_dir().join(format!(
-            "cl-manage-real-cli-{label}-{}-{}",
+            // Short: under a long account name on Windows, every character
+            // of this name is one less for the installed tool's own paths,
+            // which Windows caps at 260 unless long paths are switched on.
+            "clm-{label}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -668,9 +671,9 @@ fn a_released_archive_is_installed_behind_the_current_link() {
     #[cfg(unix)]
     assert_eq!(
         std::fs::read_link(location.current()).unwrap(),
-        PathBuf::from(&stem)
+        PathBuf::from(setup::folder_of(&stem))
     );
-    assert!(location.version_dir(&stem).is_dir());
+    assert!(location.version_dir(&setup::folder_of(&stem)).is_dir());
 
     // The command goes through the link.
     let command = commands.join("crystal-lattice");
@@ -741,7 +744,7 @@ fn a_released_archive_is_installed_behind_the_current_link() {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(
-            location.version_dir(&stem),
+            location.version_dir(&setup::folder_of(&stem)),
             location.root.join("next-version"),
         )
         .unwrap();

@@ -18,8 +18,8 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-// The archive is unpacked with the system `tar` on macOS and Linux.
-#[cfg(unix)]
+// The archive is unpacked with the system `tar`: on macOS and Linux always,
+// on Windows first, where the system's tar reads zip archives too.
 use std::process::{Command, Stdio};
 
 use serde::Serialize;
@@ -49,6 +49,13 @@ const CURRENT: &str = "current";
 const LATEST_MARKER: &str = "latest.txt";
 const TAG_PREFIX: &str = "crystal-lattice-cli-v";
 const DOWNLOAD_CHUNK: usize = 256 * 1024;
+/// How long a freshly installed tool may take to answer its first check.
+///
+/// Its first start is slow while the system reads the tens of thousands of
+/// new files: measured at 84 seconds on one Windows machine, with 8 to 12
+/// seconds for every start after that. A tool that is found on `PATH` has
+/// usually started before and keeps the short timeout.
+const FIRST_START_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Where the stable location is on this machine.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,6 +141,22 @@ fn extension_for(target: &str) -> &'static str {
 /// The name of the archive of a version for a system.
 pub fn archive_name(stem: &str, target: &str) -> String {
     format!("{stem}{}", extension_for(target))
+}
+
+/// The directory an installed version is given: the archive's own name
+/// without the product's prefix (`v0.2.5-windows-arm64`).
+///
+/// Windows caps a path at 260 characters unless long paths are switched on
+/// for the machine, which is not the default, and the tool's files lie up
+/// to 169 characters deep inside its bundle. Every character saved here is
+/// one that the account's name may use (measured 2026-12-23: with the
+/// archive's long name, 149 to 294 files were out of reach; with this name
+/// and the tool's shorter paths, none for account names up to about 24
+/// characters).
+pub fn folder_of(stem: &str) -> String {
+    stem.strip_prefix(&format!("{ARCHIVE_PACKAGE}-"))
+        .unwrap_or(stem)
+        .to_string()
 }
 
 /// The archive's directory name, when the file is an archive for `target`.
@@ -315,13 +338,18 @@ fn install_archive(
 ) -> Result<Installed, String> {
     fs::create_dir_all(&location.root)
         .map_err(|error| format!("{} could not be created: {error}", location.root.display()))?;
-    let version_dir = location.version_dir(stem);
+    // The archive's directory is named by its long name; the version is
+    // installed under the short one (see `folder_of`).
+    let folder = folder_of(stem);
+    let version_dir = location.version_dir(&folder);
     // A version that is already there and answers is kept as it is: a
     // service may be running from it. Nothing is unpacked in that case.
-    if launcher_in(&version_dir).is_file() && check(&launcher_in(&version_dir)).is_ok() {
-        return finish(stem, version, location, command_dir);
+    if launcher_in(&version_dir).is_file()
+        && check(&launcher_in(&version_dir), FIRST_START_TIMEOUT).is_ok()
+    {
+        return finish(&folder, version, location, command_dir);
     }
-    let staging = location.staging_dir(stem);
+    let staging = location.staging_dir(&folder);
     let _ = fs::remove_dir_all(&staging);
     fs::create_dir_all(&staging)
         .map_err(|error| format!("{} could not be created: {error}", staging.display()))?;
@@ -329,6 +357,7 @@ fn install_archive(
         version: version.to_string(),
     });
     let unpacked = staging.join(stem);
+    let staged = staging.join(&folder);
     let result = (|| {
         extract(archive, &staging)?;
         if !launcher_in(&unpacked).is_file() {
@@ -337,12 +366,27 @@ fn install_archive(
                 launcher_in(&unpacked).display()
             ));
         }
+        // Given its short name before it is checked. The archive's own
+        // directory name is 52 characters long, and Windows limits a path
+        // to 260 unless long paths are switched on: checked under the long
+        // name, the tool cannot reach its own deeper files where an account
+        // name is long, and refuses to start.
+        if staged != unpacked {
+            let _ = fs::remove_dir_all(&staged);
+            fs::rename(&unpacked, &staged).map_err(|error| {
+                format!(
+                    "{} could not be given its short name: {error}",
+                    unpacked.display()
+                )
+            })?;
+        }
         report(Progress::Verifying {
             version: version.to_string(),
         });
         // Checked from where it was unpacked: nothing installed before
-        // changes until the tool has answered.
-        check(&launcher_in(&unpacked)).map_err(|error| {
+        // changes until the tool has answered. Its first start is the slow
+        // one, so it has the time a first start takes.
+        check(&launcher_in(&staged), FIRST_START_TIMEOUT).map_err(|error| {
             format!("Version {version} of the command-line tool could not be used. {error} Nothing installed before was changed.")
         })
     })();
@@ -358,27 +402,27 @@ fn install_archive(
         fs::remove_dir_all(&version_dir)
             .map_err(|error| format!("{} could not be replaced: {error}", version_dir.display()))?;
     }
-    fs::rename(&unpacked, &version_dir).map_err(|error| {
+    fs::rename(&staged, &version_dir).map_err(|error| {
         format!(
             "{} could not be moved into place: {error}",
-            unpacked.display()
+            staged.display()
         )
     })?;
     let _ = fs::remove_dir_all(&staging);
-    finish(stem, version, location, command_dir)
+    finish(&folder, version, location, command_dir)
 }
 
 /// Points the `current` link, checks the tool through it, and writes the
 /// command.
 fn finish(
-    stem: &str,
+    folder: &str,
     version: &str,
     location: &Location,
     command_dir: Option<&Path>,
 ) -> Result<Installed, String> {
-    link(&location.current(), stem)?;
+    link(&location.current(), folder)?;
     let launcher = location.launcher();
-    check(&launcher).map_err(|error| {
+    check(&launcher, FIRST_START_TIMEOUT).map_err(|error| {
         format!(
             "The command-line tool could not be used through {}: {error}",
             location.current().display()
@@ -394,10 +438,10 @@ fn finish(
 }
 
 /// Whether a launcher is a tool the application can use, and its version.
-fn check(launcher: &Path) -> Result<String, String> {
+fn check(launcher: &Path, timeout: Duration) -> Result<String, String> {
     let cli = Cli::new(launcher);
     let answer = cli
-        .json::<Value>(&["version", "--json"], READ_TIMEOUT)
+        .json::<Value>(&["version", "--json"], timeout)
         .map_err(|error| {
             format!("It did not answer as the Crystal Lattice command-line tool: {error}")
         })?;
@@ -415,7 +459,7 @@ fn check(launcher: &Path) -> Result<String, String> {
         }
         None => return Err("It did not tell how it is installed.".to_string()),
     }
-    let listed = cli.json::<Value>(&["service", "list", "--json"], READ_TIMEOUT);
+    let listed = cli.json::<Value>(&["service", "list", "--json"], timeout);
     match listed {
         Ok(Value::Array(_)) => Ok(version),
         _ => Err(format!(
@@ -425,13 +469,13 @@ fn check(launcher: &Path) -> Result<String, String> {
 }
 
 /// Makes `current` point at a version directory.
-fn link(current: &Path, stem: &str) -> Result<(), String> {
-    let name = format!("{CURRENT} -> {stem}");
+fn link(current: &Path, folder: &str) -> Result<(), String> {
+    let name = format!("{CURRENT} -> {folder}");
     #[cfg(unix)]
     {
         let temporary = current.with_file_name(format!(".{CURRENT}.new"));
         let _ = fs::remove_file(&temporary);
-        std::os::unix::fs::symlink(stem, &temporary)
+        std::os::unix::fs::symlink(folder, &temporary)
             .map_err(|error| format!("The link {name} could not be made: {error}"))?;
         // Renaming over an existing link replaces it in one step. A real
         // directory of that name is left alone.
@@ -460,7 +504,7 @@ fn link(current: &Path, stem: &str) -> Result<(), String> {
             Err(error) => return Err(format!("The link {name} could not be read: {error}")),
         }
         junction::create(
-            current.parent().unwrap_or(Path::new(".")).join(stem),
+            current.parent().unwrap_or(Path::new(".")).join(folder),
             current,
         )
         .map_err(|error| format!("The link {name} could not be made: {error}"))
@@ -492,6 +536,99 @@ fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
 
 #[cfg(windows)]
 fn extract(archive: &Path, destination: &Path) -> Result<(), String> {
+    // The runtime's files lie up to 184 characters deep inside its bundle,
+    // and Windows refuses paths beyond 260 characters unless long paths are
+    // switched on for the machine, which is not the default. The zip
+    // library writes them all the same, because Rust asks for each file by
+    // its long form; Windows' own tar is three to five times faster, but
+    // quietly leaves out what does not fit (measured: 9,385 files of
+    // 28,583, with exit status 0). So tar is used only where it wrote every
+    // file, and the library does the work otherwise; both are counted.
+    let expected = zip_file_count(archive)?;
+    if extract_with_tar(archive, destination, expected).is_ok() {
+        return Ok(());
+    }
+    let _ = fs::remove_dir_all(destination);
+    fs::create_dir_all(destination)
+        .map_err(|error| format!("{} could not be created: {error}", destination.display()))?;
+    extract_with_zip_library(archive, destination)?;
+    let written = count_files(destination);
+    if written != expected {
+        return Err(format!(
+            "The archive could not be unpacked completely: {written} of {expected} files were written. \
+             Windows limits paths to 260 characters unless long paths are switched on for the machine \
+             (LongPathsEnabled), and this one's account name makes the paths too long."
+        ));
+    }
+    Ok(())
+}
+
+/// The files in a zip archive, not counting its folders.
+#[cfg(windows)]
+fn zip_file_count(archive: &Path) -> Result<usize, String> {
+    let file = fs::File::open(archive).map_err(|error| {
+        format!(
+            "The archive {} could not be read: {error}",
+            archive.display()
+        )
+    })?;
+    let zip = zip::ZipArchive::new(file)
+        .map_err(|error| format!("The archive is not a zip archive: {error}"))?;
+    // Folders have entries of their own (3,042 of the 31,625 in one release);
+    // only files are counted, on both sides.
+    Ok(zip.file_names().filter(|name| !name.ends_with('/')).count())
+}
+
+/// Unpacks with Windows' own tar, and counts: complete, or not at all.
+#[cfg(windows)]
+fn extract_with_tar(archive: &Path, destination: &Path, expected: usize) -> Result<(), String> {
+    let status = Command::new("tar")
+        .arg("-xf")
+        .arg(archive)
+        .arg("-C")
+        .arg(destination)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|error| format!("tar could not be started: {error}"))?;
+    if !status.success() {
+        return Err(format!(
+            "tar ended with exit status {}",
+            status.code().unwrap_or(-1)
+        ));
+    }
+    let written = count_files(destination);
+    if written != expected {
+        return Err(format!("tar wrote {written} of {expected} files"));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn count_files(directory: &Path) -> usize {
+    let mut count = 0;
+    let mut pending = vec![directory.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+#[cfg(windows)]
+fn extract_with_zip_library(archive: &Path, destination: &Path) -> Result<(), String> {
     let file = fs::File::open(archive).map_err(|error| {
         format!(
             "The archive {} could not be read: {error}",
@@ -763,6 +900,17 @@ mod tests {
     const STEM: &str = "crystal-lattice-python-runtime-v9.9.9-darwin-arm64";
 
     #[test]
+    fn the_installed_folder_has_its_own_short_name() {
+        assert_eq!(folder_of(STEM), "v9.9.9-darwin-arm64");
+        assert_eq!(folder_of("v1.0.0-windows-arm64"), "v1.0.0-windows-arm64");
+        // The point of the name: shorter than the archive's by the length
+        // of the product's prefix.
+        assert_eq!(
+            STEM.len() - folder_of(STEM).len(),
+            ARCHIVE_PACKAGE.len() + 1
+        );
+    }
+
     fn archive_names_carry_their_version_and_their_system() {
         assert_eq!(
             archive_name(STEM, "darwin-arm64"),
@@ -852,10 +1000,8 @@ mod tests {
         );
         assert_eq!(location.current(), location.root.join("current"));
         assert_eq!(
-            location.staging_dir(STEM),
-            location
-                .root
-                .join(".crystal-lattice-python-runtime-v9.9.9-darwin-arm64.staging")
+            location.staging_dir(&folder_of(STEM)),
+            location.root.join(".v9.9.9-darwin-arm64.staging")
         );
         if !cfg!(windows) {
             assert_eq!(
@@ -877,9 +1023,9 @@ mod tests {
         // The link is relative, so the root can be moved as a whole.
         assert_eq!(
             fs::read_link(location.current()).unwrap(),
-            PathBuf::from(STEM)
+            PathBuf::from(folder_of(STEM))
         );
-        assert_eq!(check(&location.launcher()).unwrap(), "9.9.9");
+        assert_eq!(check(&location.launcher(), READ_TIMEOUT).unwrap(), "9.9.9");
         let command = installed.command.unwrap();
         assert_eq!(command, dir.join("commands").join("crystal-lattice"));
         assert_eq!(
@@ -887,7 +1033,7 @@ mod tests {
             command_shim(&location.launcher())
         );
         // Nothing is left over from unpacking.
-        assert!(!location.staging_dir(STEM).exists());
+        assert!(!location.staging_dir(&folder_of(STEM)).exists());
         let steps: Vec<&str> = progress
             .iter()
             .map(|step| match step {
@@ -913,7 +1059,7 @@ mod tests {
             "{error}"
         );
         let location = Location::under(&dir.join("home"));
-        assert!(!location.version_dir(STEM).exists());
+        assert!(!location.version_dir(&folder_of(STEM)).exists());
         assert!(!location.current().exists());
         assert!(!dir.join("commands").exists(), "no command was written");
         let _ = fs::remove_dir_all(dir);
@@ -928,7 +1074,7 @@ mod tests {
         assert!(error.contains("Version 0.2.4"), "{error}");
         assert!(error.contains("`service` command"), "{error}");
         let location = Location::under(&dir.join("home"));
-        assert!(!location.version_dir(STEM).exists());
+        assert!(!location.version_dir(&folder_of(STEM)).exists());
         assert!(!location.current().exists());
         let _ = fs::remove_dir_all(dir);
     }
@@ -957,14 +1103,14 @@ mod tests {
         install_fake(&dir, STEM, "9.9.9", true, true).0.unwrap();
         let location = Location::under(&dir.join("home"));
         // A service may be running from the directory: it is not touched.
-        let marker = location.version_dir(STEM).join("in-use");
+        let marker = location.version_dir(&folder_of(STEM)).join("in-use");
         fs::write(&marker, "started by a service").unwrap();
         let (again, progress) = install_fake(&dir, STEM, "9.9.9", true, false);
         assert_eq!(again.unwrap().version, "9.9.9");
         assert!(marker.exists());
         assert_eq!(
             fs::read_link(location.current()).unwrap(),
-            PathBuf::from(STEM)
+            PathBuf::from(folder_of(STEM))
         );
         assert!(progress.is_empty(), "nothing was unpacked");
         // A directory whose tool does not answer is a remnant; it is replaced.
@@ -972,7 +1118,7 @@ mod tests {
         let (replaced, _) = install_fake(&dir, STEM, "9.9.9", true, true);
         assert_eq!(replaced.unwrap().version, "9.9.9");
         assert!(!marker.exists());
-        assert_eq!(check(&location.launcher()).unwrap(), "9.9.9");
+        assert_eq!(check(&location.launcher(), READ_TIMEOUT).unwrap(), "9.9.9");
         let _ = fs::remove_dir_all(dir);
     }
 }

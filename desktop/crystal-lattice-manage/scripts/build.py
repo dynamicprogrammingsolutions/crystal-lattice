@@ -1017,6 +1017,9 @@ def build_cli_installer(
         "ARCHIVE": str(archive),
         "ARCHIVE_NAME": archive.name,
         "STEM": archive.name.removesuffix(".zip"),
+        # The installed directory's name: the archive's without the package's
+        # prefix, as the installer script names it.
+        "FOLDER": archive.name.removesuffix(".zip")[len(ARCHIVE_PACKAGE) + 1 :],
         "ICON": str(PACKAGE / "src-tauri" / "icons" / "icon.ico"),
         "INSTALL_PS1": str(
             REPOSITORY / "application" / "python" / "scripts" / "install.ps1"

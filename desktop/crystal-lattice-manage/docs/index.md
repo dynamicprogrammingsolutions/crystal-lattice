@@ -52,7 +52,7 @@ can be skipped, and each can be reached again from **Settings**.
 
 **Install** puts the command-line tool in `~/.local/opt/crystal-lattice-cli`
 (`%USERPROFILE%\.local\opt\crystal-lattice-cli` on Windows), in a directory
-named after its version, behind a link named `current`. It checks that the
+named `v<version>-<target>`, behind a link named `current`. It checks that the
 tool answers before it changes anything that was installed before. If the
 release it installed cannot be used, for example because it has no `service`
 command yet, it says so and changes nothing.

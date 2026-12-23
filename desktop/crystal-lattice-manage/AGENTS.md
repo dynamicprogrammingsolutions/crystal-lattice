@@ -138,7 +138,13 @@ package:
   page it opens for the mobile application's instructions is a constant in
   `commands.rs`; the window passes no address.
 - An archive is unpacked with the system `tar` on macOS and Linux, as the
-  script installers do, and the entries are not rewritten. The command the
+  script installers do, and the entries are not rewritten. On Windows the
+  system `tar` is used when it wrote every file and the zip library
+  otherwise, counted against the archive on both ways: Windows limits a path
+  to 260 characters unless long paths are switched on for the machine. The
+  same limit is why the installed directory is named `v<version>-<target>`
+  (`setup::folder_of`), not after the archive, in the application and in the
+  script installers alike. The command the
   application writes is its own text, through `current`.
 - Nothing asks for administrator rights.
 

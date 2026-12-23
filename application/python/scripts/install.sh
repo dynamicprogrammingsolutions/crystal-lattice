@@ -265,8 +265,14 @@ install_bundle() {
   local target="$3"
   local temp_dir="$4"
   local extract_dir="$temp_dir/extract"
-  local target_bundle="$INSTALL_ROOT/$archive_stem"
-  local staging_bundle="$INSTALL_ROOT/.$archive_stem.staging"
+  # The version's directory is named by the archive's name without the
+  # package's prefix (v0.2.5-linux-amd64): one rule on every system. On
+  # Windows every character counts: 260-character paths unless long paths are
+  # switched on for the machine, and the tool's files lie up to 169
+  # characters deep inside it.
+  local bundle_folder="${archive_stem#"$ARCHIVE_PACKAGE_NAME"-}"
+  local target_bundle="$INSTALL_ROOT/$bundle_folder"
+  local staging_bundle="$INSTALL_ROOT/.$bundle_folder.staging"
 
   extract_archive "$archive" "$extract_dir" "$target"
 

@@ -297,8 +297,11 @@ download as such, without changing anything that was installed before.
 
 The stable location is `~/.local/opt/crystal-lattice-cli`
 (`%USERPROFILE%\.local\opt\crystal-lattice-cli` on Windows), where a
-directory is named after the archive and a link named `current` points at the
-version in use. Before anything installed before changes, the new tool is
+directory is named `v<version>-<target>`, the archive's name without the
+package's prefix, and a link named `current` points at the version in use.
+The short name is a requirement: Windows limits a path to 260 characters
+unless long paths are switched on for the machine, and the tool's files lie
+up to 169 characters deep inside the version directory. Before anything installed before changes, the new tool is
 checked from where it was unpacked: it must answer `version --json` as an
 installed runtime and have the `service` command. A release without it is
 reported as such and not used. A version directory that is already there and

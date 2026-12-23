@@ -24,7 +24,10 @@ application installs the one of the architecture it runs as.
 ## Where the command-line tool lives
 
 The application installs the released archive, unchanged, under the root the
-script installers use, and adds a `current` link:
+script installers use, in a directory named `v<version>-<target>` (the
+archive's name without the package's prefix; short, because Windows limits a
+path to 260 characters unless long paths are switched on), and adds a
+`current` link:
 
 | System | Root | `current` |
 |---|---|---|

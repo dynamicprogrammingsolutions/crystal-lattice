@@ -12,11 +12,18 @@ def test_powershell_installer_is_native_and_supports_both_windows_architectures(
     assert '"windows-amd64"' in script
     assert '"windows-arm64"' in script
     assert "System.Net.WebClient" in script
-    # The archive is extracted with the tar that ships with Windows 10 1803
-    # and later; nothing else is needed, and nothing is downloaded to get it.
-    assert "& tar.exe -xf" in script
-    assert "System.IO.Compression.ZipFile" not in script
+    # The archive is extracted entry by entry through .NET, by the long form
+    # of each path. Nothing else is needed, and nothing is downloaded to get
+    # it. (Windows' own tar is faster, but leaves out the files whose path is
+    # too long for the machine and reports success: 9,385 of 28,583 on a
+    # default Windows with a long account name, 2026-12-23.)
+    assert (
+        "[IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)"
+        in script
+    )
+    assert '"\\\\?\\$extractDirectory"' in script
     assert "Expand-Archive" not in script
+    assert "& tar.exe" not in script
     assert "Scripts\\crystal-lattice.cmd" in script
     assert "bash" not in script.lower()
     assert "python -m" not in script.lower()
@@ -83,8 +90,12 @@ def test_powershell_installer_handles_long_paths_and_refuses_a_nested_install() 
 
     script = INSTALL_SCRIPT.read_text(encoding="utf-8")
 
-    # Extracted beside the versions, with tar.
+    # Extracted beside the versions, entry by entry by the long form of each
+    # path, and counted: a file that could not be written is an error, not a
+    # runtime that is quietly missing parts.
     assert 'Join-Path $InstallRoot (".extract-"' in script
+    assert "could not be extracted completely" in script
+    assert "$written -ne $expected" in script
     # Removed with the long-path prefix, then by robocopy, which ships with
     # Windows and has no limit on the length of a path; what still stands is
     # an error.

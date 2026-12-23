@@ -24,8 +24,8 @@
 !ifndef ARCHIVE_NAME
   !error "ARCHIVE_NAME is not defined"
 !endif
-!ifndef STEM
-  !error "STEM is not defined"
+!ifndef FOLDER
+  !error "FOLDER is not defined"
 !endif
 !ifndef ICON
   !error "ICON is not defined"
@@ -106,8 +106,8 @@ Section "Crystal Lattice CLI"
   WriteRegStr HKCU "${UNINSTALLKEY}" "DisplayName" "Crystal Lattice CLI"
   WriteRegStr HKCU "${UNINSTALLKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALLKEY}" "Publisher" "Crystal Lattice"
-  WriteRegStr HKCU "${UNINSTALLKEY}" "DisplayIcon" "$PROFILE\${ROOTNAME}\${STEM}\python\python.exe"
-  WriteRegStr HKCU "${UNINSTALLKEY}" "InstallLocation" "$PROFILE\${ROOTNAME}\${STEM}"
+  WriteRegStr HKCU "${UNINSTALLKEY}" "DisplayIcon" "$PROFILE\${ROOTNAME}\${FOLDER}\python\python.exe"
+  WriteRegStr HKCU "${UNINSTALLKEY}" "InstallLocation" "$PROFILE\${ROOTNAME}\${FOLDER}"
   WriteRegStr HKCU "${UNINSTALLKEY}" "UninstallString" '"$PROFILE\${ROOTNAME}\${UNINSTALLER}"'
   WriteRegStr HKCU "${UNINSTALLKEY}" "QuietUninstallString" '"$PROFILE\${ROOTNAME}\${UNINSTALLER}" /S'
   WriteRegDWORD HKCU "${UNINSTALLKEY}" "NoModify" 1
@@ -119,7 +119,7 @@ Section "Uninstall"
   ; The script says in the details what it removed and what it kept, because
   ; a workspace service or the application still uses it.
   SetDetailsPrint both
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\uninstall-cli.ps1" -Root "$INSTDIR" -Stem "${STEM}"'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\uninstall-cli.ps1" -Root "$INSTDIR" -Stem "${FOLDER}"'
   Pop $0
   ${If} $0 == "error"
     DetailPrint "The uninstall script could not be started."

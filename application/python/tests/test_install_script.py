@@ -149,6 +149,8 @@ def test_install_script_installs_linux_tarball_to_isolated_paths(
     tmp_path: Path,
 ) -> None:
     stem = "crystal-lattice-python-runtime-v9.8.7-linux-amd64"
+    # The installed directory: the archive's name without the package's prefix.
+    folder = stem.removeprefix("crystal-lattice-python-runtime-")
     archive = _make_posix_archive(tmp_path, stem)
 
     result, requested_url, install_root, bin_dir = _run_installer(
@@ -160,20 +162,22 @@ def test_install_script_installs_linux_tarball_to_isolated_paths(
 
     assert result.returncode == 0, result.stderr
     assert requested_url.read_text(encoding="utf-8").strip().endswith(f"/{stem}.tar.gz")
-    assert (install_root / stem / "bin" / "crystal-lattice").is_file()
+    assert (install_root / folder / "bin" / "crystal-lattice").is_file()
     assert (
         "[1/5] Checking installer prerequisites and command location" in result.stdout
     )
     assert "[5/5] Verifying the installed command" in result.stdout
     shim = bin_dir / "crystal-lattice"
     assert shim.is_file()
-    assert f'exec "{install_root / stem}/bin/crystal-lattice" "$@"' in shim.read_text(
+    assert f'exec "{install_root / folder}/bin/crystal-lattice" "$@"' in shim.read_text(
         encoding="utf-8"
     )
 
 
 def test_install_script_installs_linux_arm64_tarball(tmp_path: Path) -> None:
     stem = "crystal-lattice-python-runtime-v9.8.7-linux-arm64"
+    # The installed directory: the archive's name without the package's prefix.
+    folder = stem.removeprefix("crystal-lattice-python-runtime-")
     archive = _make_posix_archive(tmp_path, stem)
 
     result, requested_url, install_root, bin_dir = _run_installer(
@@ -185,12 +189,14 @@ def test_install_script_installs_linux_arm64_tarball(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert requested_url.read_text(encoding="utf-8").strip().endswith(f"/{stem}.tar.gz")
-    assert (install_root / stem / "bin" / "crystal-lattice").is_file()
+    assert (install_root / folder / "bin" / "crystal-lattice").is_file()
     assert (bin_dir / "crystal-lattice").is_file()
 
 
 def test_install_script_installs_windows_zip_from_git_bash(tmp_path: Path) -> None:
     stem = "crystal-lattice-python-runtime-v9.8.7-windows-amd64"
+    # The installed directory: the archive's name without the package's prefix.
+    folder = stem.removeprefix("crystal-lattice-python-runtime-")
     archive = _make_windows_archive(tmp_path, stem)
 
     result, requested_url, install_root, bin_dir = _run_installer(
@@ -202,11 +208,11 @@ def test_install_script_installs_windows_zip_from_git_bash(tmp_path: Path) -> No
 
     assert result.returncode == 0, result.stderr
     assert requested_url.read_text(encoding="utf-8").strip().endswith(f"/{stem}.zip")
-    assert (install_root / stem / "Scripts" / "crystal-lattice.cmd").is_file()
+    assert (install_root / folder / "Scripts" / "crystal-lattice.cmd").is_file()
     shim = bin_dir / "crystal-lattice"
     assert shim.is_file()
     assert (
-        f'exec "{install_root / stem}/Scripts/crystal-lattice.cmd" "$@"'
+        f'exec "{install_root / folder}/Scripts/crystal-lattice.cmd" "$@"'
         in shim.read_text(encoding="utf-8")
     )
     windows_shim = bin_dir / "crystal-lattice.cmd"
@@ -218,6 +224,8 @@ def test_install_script_installs_windows_arm64_zip_from_git_bash(
     tmp_path: Path,
 ) -> None:
     stem = "crystal-lattice-python-runtime-v9.8.7-windows-arm64"
+    # The installed directory: the archive's name without the package's prefix.
+    folder = stem.removeprefix("crystal-lattice-python-runtime-")
     archive = _make_windows_archive(tmp_path, stem)
 
     result, requested_url, install_root, bin_dir = _run_installer(
@@ -229,13 +237,15 @@ def test_install_script_installs_windows_arm64_zip_from_git_bash(
 
     assert result.returncode == 0, result.stderr
     assert requested_url.read_text(encoding="utf-8").strip().endswith(f"/{stem}.zip")
-    assert (install_root / stem / "Scripts" / "crystal-lattice.cmd").is_file()
+    assert (install_root / folder / "Scripts" / "crystal-lattice.cmd").is_file()
     assert (bin_dir / "crystal-lattice").is_file()
     assert (bin_dir / "crystal-lattice.cmd").is_file()
 
 
 def test_install_script_selects_existing_user_bin_from_path(tmp_path: Path) -> None:
     stem = "crystal-lattice-python-runtime-v9.8.7-linux-amd64"
+    # The installed directory: the archive's name without the package's prefix.
+    folder = stem.removeprefix("crystal-lattice-python-runtime-")
     archive = _make_posix_archive(tmp_path, stem)
 
     result, _requested_url, install_root, bin_dir = _run_installer(
@@ -247,13 +257,15 @@ def test_install_script_selects_existing_user_bin_from_path(tmp_path: Path) -> N
     )
 
     assert result.returncode == 0, result.stderr
-    assert (install_root / stem).is_dir()
+    assert (install_root / folder).is_dir()
     assert (bin_dir / "crystal-lattice").is_file()
     assert "Add this directory to PATH" not in result.stdout
 
 
 def test_install_script_accepts_local_runtime_archive(tmp_path: Path) -> None:
     stem = "crystal-lattice-python-runtime-v9.8.7-linux-amd64"
+    # The installed directory: the archive's name without the package's prefix.
+    folder = stem.removeprefix("crystal-lattice-python-runtime-")
     archive = _make_posix_archive(tmp_path, stem)
 
     result, requested_url, install_root, bin_dir = _run_installer(
@@ -266,7 +278,7 @@ def test_install_script_accepts_local_runtime_archive(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert not requested_url.exists()
-    assert (install_root / stem).is_dir()
+    assert (install_root / folder).is_dir()
     assert (bin_dir / "crystal-lattice").is_file()
     assert f"from {archive}" in result.stdout
 
@@ -325,6 +337,8 @@ def test_install_script_reuses_existing_runtime_command_directory(
     tmp_path: Path,
 ) -> None:
     stem = "crystal-lattice-python-runtime-v9.8.7-linux-amd64"
+    # The installed directory: the archive's name without the package's prefix.
+    folder = stem.removeprefix("crystal-lattice-python-runtime-")
     archive = _make_posix_archive(tmp_path, stem)
     requested_url = tmp_path / "requested-url.txt"
     fake_bin = _write_fake_commands(tmp_path, archive, requested_url)
@@ -366,7 +380,7 @@ fi
 
     assert result.returncode == 0, result.stderr
     assert f"Installed command: {existing_bin}/crystal-lattice" in result.stdout
-    assert f'exec "{install_root / stem}/bin/crystal-lattice" "$@"' in (
+    assert f'exec "{install_root / folder}/bin/crystal-lattice" "$@"' in (
         existing_bin / "crystal-lattice"
     ).read_text(encoding="utf-8")
     assert not (preferred_bin / "crystal-lattice").exists()

@@ -35,7 +35,9 @@ export function progressText(progress: CliInstallProgress | null): string | null
     case 'unpacking':
       return `Unpacking version ${progress.version}…`;
     case 'verifying':
-      return `Checking that version ${progress.version} answers…`;
+      // The first start of a freshly unpacked tool is slow while the system
+      // reads its new files; the application waits for minutes there.
+      return `Checking that version ${progress.version} answers (its first start can take a minute or two)…`;
     case 'linking':
       return `Putting version ${progress.version} in place…`;
   }

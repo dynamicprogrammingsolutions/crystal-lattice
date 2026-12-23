@@ -262,20 +262,70 @@
             [Parameter(Mandatory = $true)][string]$ArchiveStem,
             [Parameter(Mandatory = $true)][string]$CommandDirectory
         )
-        if (-not (Get-Command tar.exe -ErrorAction SilentlyContinue)) {
-            Fail-Install "tar.exe was not found; it comes with Windows 10 1803 and later"
-        }
-        # Extracted beside the versions, with tar: .NET's zip extraction refuses
-        # paths over MAX_PATH, which a Python runtime reaches under a long user
-        # name. tar has no such limit, and the management application's
-        # installer extracts the same way.
+        # Extracted entry by entry through .NET, asking for each file by the
+        # long form of its path (the prefix \\?\). The runtime's files lie up
+        # to 184 characters deep in its bundle, and Windows caps a path at 260
+        # characters unless long paths are switched on for the machine, which
+        # is not the default. .NET's one-call extraction stops at the first
+        # such path, and Windows' own tar reports success while it leaves the
+        # rest out (measured: 9,385 files of 28,583). Entry by entry, all of
+        # them are written, in under two minutes. Every file is counted.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
         New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
         $extractDirectory = Join-Path $InstallRoot (".extract-" + [Guid]::NewGuid().ToString("N"))
         Remove-Tree $extractDirectory
         New-Item -ItemType Directory -Path $extractDirectory -Force | Out-Null
-        & tar.exe -xf $Archive -C $extractDirectory
-        if ($LASTEXITCODE -ne 0) {
-            Fail-Install "the archive could not be extracted (tar exited with $LASTEXITCODE)"
+        $longExtractDirectory = "\\?\$extractDirectory"
+        $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+        $expected = 0
+        $written = 0
+        $firstFailure = $null
+        $pathLengths = New-Object System.Collections.Generic.List[int]
+        try {
+            foreach ($entry in $zip.Entries) {
+                if ($entry.FullName.EndsWith("/")) { continue }
+                $expected++
+                $pathLengths.Add($entry.FullName.Length - $ArchiveStem.Length - 1)
+                $target = $longExtractDirectory + "\" + $entry.FullName.Replace("/", "\")
+                $folder = [IO.Path]::GetDirectoryName($target)
+                if (-not [IO.Directory]::Exists($folder)) {
+                    $null = [IO.Directory]::CreateDirectory($folder)
+                }
+                try {
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+                    $written++
+                } catch {
+                    if (-not $firstFailure) {
+                        $firstFailure = "$($entry.FullName): $($_.Exception.Message)"
+                    }
+                }
+            }
+        } finally {
+            $zip.Dispose()
+        }
+        if ($written -ne $expected) {
+            Remove-Tree $extractDirectory
+            Fail-Install "the archive could not be extracted completely ($written of $expected files): $firstFailure"
+        }
+
+        # The version's directory is named by the archive's name without the
+        # package's prefix (v0.2.5-windows-arm64). Windows caps a path at 260
+        # characters unless long paths are switched on for the machine, which
+        # is not the default, and the tool's files lie up to 169 characters
+        # deep inside it: the shorter the name, the more account names fit.
+        $BundleFolder = $ArchiveStem.Substring($ArchivePackageName.Length + 1)
+        $targetBundle = Join-Path $InstallRoot $BundleFolder
+
+        # Said, not failed on: the tool works except for the files beyond the
+        # limit, and the remedy is the machine's.
+        $room = 258 - $targetBundle.Length
+        $beyond = 0
+        foreach ($length in $pathLengths) {
+            if ($length -gt $room) { $beyond++ }
+        }
+        $longPaths = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -ErrorAction SilentlyContinue).LongPathsEnabled
+        if ($beyond -gt 0 -and $longPaths -ne 1) {
+            Write-InstallDetail ("NOTE: {0} of the tool's files lie beyond Windows' limit of 260 characters for this account name, and long paths are switched off for this machine, so parts of the tool will not work. To use all of it, have an administrator switch long paths on (LongPathsEnabled = 1 under HKLM\SYSTEM\CurrentControlSet\Control\FileSystem) and start the tool again, or install it for an account with a shorter name." -f $beyond)
         }
 
         $extractedBundle = Join-Path $extractDirectory $ArchiveStem
@@ -288,8 +338,7 @@
         }
 
         New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
-        $targetBundle = Join-Path $InstallRoot $ArchiveStem
-        $stagingBundle = Join-Path $InstallRoot ".$ArchiveStem.staging"
+        $stagingBundle = Join-Path $InstallRoot ".$BundleFolder.staging"
         Remove-Tree $stagingBundle
         Move-Item -LiteralPath $extractedBundle -Destination $stagingBundle
         Remove-Tree $extractDirectory

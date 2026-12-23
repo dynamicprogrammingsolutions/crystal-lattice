@@ -253,15 +253,21 @@ impl Cli {
     ) -> Result<T, CliError> {
         let output = self.output(args, timeout)?;
         let text = output.stdout.trim();
-        if text.is_empty() {
-            return Err(CliError::Failed {
-                exit_code: output.exit_code,
-                stdout: output.stdout,
-                stderr: output.stderr,
-            });
-        }
-        serde_json::from_str(text)
-            .map_err(|error| CliError::InvalidOutput(format!("{error}: {}", first_line(text))))
+        // A tool that failed says why on its error output: a release that is
+        // too old prints its usage, one that cannot start its parts prints
+        // the last line of a traceback. A log line on its standard output
+        // must not hide that.
+        serde_json::from_str(text).map_err(|error| {
+            if text.is_empty() || !output.success {
+                CliError::Failed {
+                    exit_code: output.exit_code,
+                    stdout: output.stdout.clone(),
+                    stderr: output.stderr.clone(),
+                }
+            } else {
+                CliError::InvalidOutput(format!("{error}: {}", first_line(text)))
+            }
+        })
     }
 
     /// Starts the command and hands out what it prints, a line at a time,
@@ -335,6 +341,9 @@ impl Cli {
                 let mut command = Command::new(comspec());
                 command.arg("/d").arg("/s").arg("/c");
                 command.raw_arg(windows_batch_command_line(&launcher, args));
+                // The caller's environment belongs to the tool whichever way
+                // it is started: a batch launcher is a launcher too.
+                command.envs(&self.env);
                 return command;
             }
         }
@@ -448,6 +457,24 @@ mod tests {
     }
 
     #[test]
+    // A batch launcher on Windows, a script elsewhere: the environment the
+    // caller set reaches the tool in both cases. (On Windows a batch
+    // launcher is started through `cmd.exe`, and the environment was once
+    // lost on that way.)
+    fn the_callers_environment_reaches_the_tool_whichever_way_it_is_started() {
+        let mut cli = Cli::new("crystal-lattice.cmd");
+        cli.env.insert("CRYSTAL_A_NAME".into(), "a value".into());
+        let command = cli.command(&["version", "--json"]);
+        let names: Vec<std::ffi::OsString> = command
+            .get_envs()
+            .map(|(name, _)| name.to_os_string())
+            .collect();
+        assert!(
+            names.iter().any(|name| name == "CRYSTAL_A_NAME"),
+            "{names:?}"
+        );
+    }
+
     fn a_batch_launcher_is_told_apart_from_an_executable() {
         assert!(is_batch_launcher(r"C:\bin\crystal-lattice.cmd"));
         assert!(is_batch_launcher(r"c:\bin\CRYSTAL-LATTICE.BAT"));
@@ -476,6 +503,45 @@ mod tests {
             error.to_string(),
             "The Crystal Lattice command-line tool ended with exit status 1"
         );
+    }
+
+    // A tool that fails may leave a log line on its standard output. The
+    // reason is on its error output and must be the message; a tool that
+    // succeeds with something that is not a document is another matter.
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_that_fails_reports_its_error_output_not_its_log_line() {
+        let directory = std::env::temp_dir().join(format!("clm-json-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&directory);
+        let failing = directory.join("fails.sh");
+        std::fs::write(
+            &failing,
+            "#!/bin/sh\nprintf '%s\\n' '[agent_terminal_app] Using config: a log line'\nprintf '%s\\n' \"ModuleNotFoundError: No module named 'pywin32_bootstrap'\" >&2\nexit 1\n",
+        )
+        .unwrap();
+        let odd = directory.join("odd.sh");
+        std::fs::write(&odd, "#!/bin/sh\nprintf '%s\\n' 'just a line'\n").unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for script in [&failing, &odd] {
+                std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+        let error = Cli::new(&failing)
+            .json::<serde_json::Value>(&["version", "--json"], READ_TIMEOUT)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("ModuleNotFoundError: No module named 'pywin32_bootstrap'"),
+            "{error}"
+        );
+        let error = Cli::new(&odd)
+            .json::<serde_json::Value>(&["version", "--json"], READ_TIMEOUT)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("answered unexpectedly"), "{error}");
+        assert!(error.contains("just a line"), "{error}");
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]

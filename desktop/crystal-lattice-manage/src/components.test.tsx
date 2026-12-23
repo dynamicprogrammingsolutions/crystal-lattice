@@ -437,7 +437,7 @@ describe('setting up the command-line tool', () => {
     ).toBe('Downloading version 0.2.5: 0.0 MB');
     expect(progressText({ step: 'unpacking', version: '0.2.5' })).toBe('Unpacking version 0.2.5…');
     expect(progressText({ step: 'verifying', version: '0.2.5' })).toBe(
-      'Checking that version 0.2.5 answers…',
+      'Checking that version 0.2.5 answers (its first start can take a minute or two)…',
     );
     expect(progressText({ step: 'linking', version: '0.2.5' })).toBe(
       'Putting version 0.2.5 in place…',
