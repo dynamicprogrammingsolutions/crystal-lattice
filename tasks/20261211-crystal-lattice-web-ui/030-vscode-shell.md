@@ -274,9 +274,9 @@ of secret storage (040), more than one view, and publication (050).
 | --- | --- | --- | --- |
 | 1. Plan approval | Before step 1 | Approve this plan and decide the open items below | Waits |
 | 2. After the spike | After step 1 | Confirm the approach if the spike changed the picture | Waits if it changed |
-| 3. First look and theme | After step 7 | Open the view in your VS Code, in your light and dark themes; complete the core loop against your server; decide whether the theme mapping stays | Waits |
-| 4. Specification review | After step 9 | Review the VS Code section of the web UI specification and the README and agent guidance | Waits |
-| 5. Completion acceptance | After step 10 | Install the VSIX and complete the core loop; accept completion | Ends |
+| 3. First look and theme | After step 7 | Open the view in your VS Code, in your light and dark themes; complete the core loop against your server; decide whether the theme mapping stays | Looked on 2026-12-19; the colors are judged at the second look |
+| 4. Specification review | After step 9 | Review the VS Code section of the web UI specification and the README and agent guidance | Due since 2026-12-21 |
+| 5. Completion acceptance | After step 10 | Install the VSIX and complete the core loop; accept completion | After the second look |
 | On demand | Any step | Answer a question I raise: a change to shared code, a change outside the planned locations, or a finding that contradicts an approved decision | Waits |
 
 ### Implementation decisions and open questions
@@ -760,7 +760,7 @@ answers its messages is shared with the view. The two do not share state.
   with the view.
 - [x] 16. Extend the end-to-end test: the sizes under two set font sizes,
   the pages, the popovers, and the core loop in the editor tab.
-- [ ] 17. Update the specifications, the package documents, and the root
+- [x] 17. Update the specifications, the package documents, and the root
   pointers; run the verification on the final sources and record it.
 
 **Human checkpoints**
@@ -768,9 +768,9 @@ answers its messages is shared with the view. The two do not share state.
 | Checkpoint | When | What you do | Execution |
 | --- | --- | --- | --- |
 | 1. Plan approval | Before step 11 | Approve this plan and its decisions below | Waits |
-| 2. Second look | After step 16 | Open the view in your VS Code: the text sizes under your settings, the pages, the popovers, and the editor tab; judge the colors that follow the theme | Waits |
-| 3. Specification review | After step 17 | Review the rows that changed state and the technical specification's section | Waits |
-| 4. Completion acceptance | After checkpoint 2 | Accept the VS Code shell as complete | Ends |
+| 2. Second look | After step 16 | Open the view in your VS Code: the text sizes under your settings, the pages, the popovers, and the editor tab; judge the colors that follow the theme | Due since 2026-12-21 |
+| 3. Specification review | After step 17 | Review the rows that changed state and the technical specification's section | Due since 2026-12-21 |
+| 4. Completion acceptance | After checkpoint 2 | Accept the VS Code shell as complete | After checkpoint 2 |
 | On demand | Any step | Answer a question I raise: a change to shared code outside this plan, or a finding that contradicts an approved decision | Waits |
 
 ### Implementation decisions and open questions
@@ -809,8 +809,8 @@ answers its messages is shared with the view. The two do not share state.
 - [x] Message range and agent choice are popovers, with component tests
 - [x] Editor tab opens the UI
 - [x] End-to-end test covers sizes, pages, popovers, and the editor tab
-- [ ] Specifications and documents updated
-- [ ] Verification on the final sources run and recorded
+- [x] Specifications and documents updated
+- [x] Verification on the final sources run and recorded
 - [ ] Human checkpoint 2 passed: second look
 - [ ] Human checkpoint 3 passed: specification reviewed by you
 - [ ] Human checkpoint 4 passed: completion accepted by you
@@ -828,3 +828,63 @@ answers its messages is shared with the view. The two do not share state.
 
 - Manual: the pages, the popovers, and the sizes in a light and a dark
   theme, in your own VS Code.
+
+## Implementation notes of the adjustment plan
+
+### 2026-12-21: the documents completed, and the verification on the final sources
+
+**Documents.** The root README and the root agent guidelines now say that
+the view can open in an editor tab and that the extension connects by itself
+to a server that runs for the workspace. The portable overview's platform
+table carries the two rows of the font sizes and the editor tab. The VS Code
+shell's README and agent guidelines, and the technical specification's
+sections on the layout, the theme, and the adjustments after the first looks,
+were already updated on 2026-12-20.
+
+**Verification on the final sources**, after the merge of `develop`:
+
+| Check | Result |
+| --- | --- |
+| Shared UI unit tests (`npm run ui:test`) | 134 passed |
+| Shared UI lint, format, type check | pass |
+| Web shell lint, format, type check, build | pass |
+| Electron unit tests | 3 passed |
+| Electron lint, format, type check | pass |
+| Electron end-to-end tests, on the build output | 2 passed |
+| VS Code unit tests | 87 passed |
+| VS Code lint, format, type check | pass |
+| Frontend SDK tests | 464 passed |
+| VS Code end-to-end tests, on the build output | 4 of 5 passed. The live-development-server test did not open the view within its 44 seconds; run alone on the same build it passed in 7 seconds. The known timing flake, noted in `036` |
+| Documentation site build | pass; 14 warnings, the same count as on 2026-12-15 |
+
+Not run again for this record: the packaged Electron application and the
+packaged VSIX, both older than the merged sources; the documentation site's
+own tests; and the manual checks, which are yours.
+
+**What remains is yours:** checkpoint 2, the second look (the sizes under
+your settings, the pages, the popovers, the editor tab, and whether the
+colors that follow the theme are good enough); checkpoint 3, the review of
+the rows and the technical specification; checkpoint 4, the acceptance. The
+Completion Notes are written after them.
+
+**How to pass them.** All are due since 2026-12-21. Answer each with
+"passed", or with what has to change first.
+
+1. **Second look.** A server first, in a folder of yours:
+   `.venv/bin/crystal-lattice --server --host 127.0.0.1 --config ~/.crystal/config.test-minimal.json`
+   from the worktree root (the first start in a new home takes a few
+   minutes). Then from the worktree root `npm run vscode:install`, then
+   **Developer: Reload Window**; open that folder and run **Crystal Lattice:
+   Open**.
+   Check the text sizes under your own `window.fontSize` and
+   `editor.fontSize`; switch the three pages from the action bar; open the
+   message range and the agent choice; run **Crystal Lattice: Open in Editor
+   Tab** and complete a conversation there. Judge the colors that follow
+   your theme, in a light and in a dark one.
+2. **Specification review.** In
+   `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`:
+   the rows under "## Layout model" of `requirements.md`, and in `technical-spec.md`
+   the sections "VS Code shell", "Layout model", "Theme tokens", "Adjustments after the first looks". All thirteen rows under "VS Code
+   platform" read Implemented.
+3. **Completion acceptance.** Say "accepted" when the two above passed.
+

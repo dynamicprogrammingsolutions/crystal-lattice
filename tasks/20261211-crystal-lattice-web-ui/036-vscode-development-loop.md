@@ -189,3 +189,13 @@ Verified: the message without a VSIX; the packaging (a VSIX of 1,128,277
 bytes); the arguments and the final message against a stand-in for the
 command line. Not run against the user's VS Code, by choice: that installs
 a development build into their editor.
+
+- **The live-development-server test failed again in a full run
+  (2026-12-21).** In the five-test end-to-end run it did not open the view
+  within its 44 seconds; alone, on the same build, it passed in 7 seconds.
+  Third time it is seen: always in a full run, never alone. Candidate fix:
+  find what the earlier tests leave behind (a development server still
+  running, or a cold pre-bundling of the page's dependencies) and make the
+  test wait for that condition, or give the page a longer limit when it is
+  served by the development server.
+

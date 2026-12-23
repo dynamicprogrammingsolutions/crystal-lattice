@@ -442,6 +442,43 @@ say the rule.
 146 lines with it. Restored from the committed file, with the day's change
 inside it (the second table) applied again; the whole suite passes.
 
+### 2026-12-21: the documents completed, and the verification on the final sources
+
+**Documents.** The Web and the Electron shells' READMEs say in one sentence
+each how their Markdown is composed: the shared UI's default renderer, a link
+opened through the platform, and no editor, so a file reference is plain
+text. The root README says that content is Markdown and that a file reference
+opens in VS Code. The shared UI's README no longer says in its introduction
+that content is plain text. The portable overview names its two requirements
+under Connection (`FUI-045`) and Message rendering (`FUI-044`). The rows of
+the application's specification and the technical specification's sections on
+Markdown and on the adjustments after the first looks were already updated on
+2026-12-20; no row is marked not implemented.
+
+**Verification on the final sources**, after the merge of `develop`:
+
+| Check | Result |
+| --- | --- |
+| Shared UI unit tests (`npm run ui:test`) | 134 passed |
+| Shared UI lint, format, type check | pass |
+| Web shell lint, format, type check, build | pass |
+| Electron unit tests | 3 passed |
+| Electron lint, format, type check | pass |
+| Electron end-to-end tests, on the build output | 2 passed |
+| VS Code unit tests | 87 passed |
+| VS Code lint, format, type check | pass |
+| Frontend SDK tests | 464 passed |
+| VS Code end-to-end tests, on the build output | 4 of 5 passed. The live-development-server test did not open the view within its 44 seconds; run alone on the same build it passed in 7 seconds. The known timing flake, noted in `036` |
+| Documentation site build | pass; 14 warnings, the same count as on 2026-12-15 |
+
+Not run again for this record: the packaged Electron application and the
+packaged VSIX, both older than the merged sources; the documentation site's
+own tests; and the manual checks, which are yours.
+
+**What remains is yours:** checkpoint 2, the first look at real replies in
+the three shells; checkpoint 3, the review of the rows and the READMEs;
+checkpoint 4, the acceptance. The Completion Notes are written after them.
+
 ## Execution plan
 
 Status: Approved
@@ -524,19 +561,19 @@ platform's:
 - [x] 7. Extend the end-to-end tests: Markdown, math, a table, and a
   highlighted code block in the real view, and a file reference that opens
   the file in VS Code.
-- [ ] 8. Update the specifications and the documents: the rows that change
+- [x] 8. Update the specifications and the documents: the rows that change
   state, the technical specification's design of Markdown, the portable
   facts, and the READMEs.
-- [ ] 9. Run the verification on the final sources and record it.
+- [x] 9. Run the verification on the final sources and record it.
 
 **Human checkpoints**
 
 | Checkpoint | When | What you do | Execution |
 | --- | --- | --- | --- |
 | 1. Plan approval | Before step 1 | Approve this plan and decide the items below | Waits |
-| 2. First look | After step 7 | Look at real replies from your own agents in all three shells: lists, tables, code, math, links, and the streaming; in a light and a dark theme | Waits |
-| 3. Specification review | After step 8 | Review the rows, the technical specification's design, and the READMEs | Waits |
-| 4. Completion acceptance | After checkpoint 2 | Accept the Markdown rendering as complete | Ends |
+| 2. First look | After step 7 | Look at real replies from your own agents in all three shells: lists, tables, code, math, links, and the streaming; in a light and a dark theme | Due since 2026-12-21 |
+| 3. Specification review | After step 8 | Review the rows, the technical specification's design, and the READMEs | Due since 2026-12-21 |
+| 4. Completion acceptance | After checkpoint 2 | Accept the Markdown rendering as complete | After checkpoint 2 |
 | On demand | Any step | Answer a question I raise: a change to shared code outside this plan, a change outside the planned locations, or a finding that contradicts an approved decision | Waits |
 
 ### Implementation decisions and open questions
@@ -583,8 +620,8 @@ platform's:
 - [x] File references recognized; VS Code opener
 - [x] Each shell has its renderer and parameters
 - [x] End-to-end tests extended
-- [ ] Specifications and documents updated
-- [ ] Verification on the final sources run and recorded
+- [x] Specifications and documents updated
+- [x] Verification on the final sources run and recorded
 - [ ] Human checkpoint 2 passed: first look
 - [ ] Human checkpoint 3 passed: specification reviewed by you
 - [ ] Human checkpoint 4 passed: completion accepted by you
@@ -607,3 +644,24 @@ platform's:
   with the fonts and the styles of math in the page.
 - A long message, about a hundred kilobytes, renders within a frame budget
   while it streams.
+
+**How to pass them.** All are due since 2026-12-21. Answer each with
+"passed", or with what has to change first.
+
+1. **First look.** A server first, in a folder of yours:
+   `.venv/bin/crystal-lattice --server --host 127.0.0.1 --config ~/.crystal/config.test-minimal.json`
+   from the worktree root (the first start in a new home takes a few
+   minutes). Then the Web shell with `npm run web:dev`, then connect to the server; the Electron shell with `npm run electron:dev`; the VS Code shell as written in `030`.
+   In each, ask your agents for a reply with a list, a table, a code
+   block, a formula, and a link, and watch it stream. Click a link. In VS
+   Code, click a file reference of the workspace. See each in a light and
+   in a dark theme.
+2. **Specification review.** In
+   `packages/frontend-web-ui/docs/development/specifications/frontend-ui/`:
+   the rows under "## Message rendering" of `requirements.md`, and in `technical-spec.md`
+   the sections "Message rendering", "Adjustments after the first looks". The READMEs: the
+   "Markdown and links" section of the shared UI's, the parts on Markdown
+   and file references of the VS Code shell's, and the one sentence in the
+   READMEs of the Web and the Electron shells.
+3. **Completion acceptance.** Say "accepted" when the two above passed.
+

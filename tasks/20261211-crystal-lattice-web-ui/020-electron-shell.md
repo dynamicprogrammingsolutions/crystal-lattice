@@ -467,3 +467,18 @@ and its build.
   Electron-specific piece. It holds no Electron code, and the VS Code shell
   needs the identical piece, so by the task's requirement N2 it belongs in
   the shared SDK. This shell will import it from there.
+
+- **Opening a web link, the deferred part of the host-adapter requirement
+  (`WUI-202`), closed on 2026-12-21.** The UI shows links since the Markdown
+  rendering (`035`), which is the stage the deferral waited for. The
+  end-to-end test "completes the core loop, keeps the saved connection, and
+  keeps its renderer away from the network" now sends a message with a link,
+  clicks the link in the transcript, and finds that the application process
+  handed the link's address to the system's opener. That one call is replaced
+  in the process for the run, so the test proves the whole path and opens
+  nothing outside the application (`e456fa690` added the step). It passed on
+  the final sources on 2026-12-21: both end-to-end tests, on the build
+  output. The specification's row `WUI-202` reads Implemented, Automated,
+  Documented. Not exercised, by design: the system browser itself, which is
+  the platform's.
+
