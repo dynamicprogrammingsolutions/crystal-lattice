@@ -40,62 +40,89 @@ later approved phase.
 - [ ] **FSS-014** The shared benchmark demonstrates improved large-session
   range-read and append behavior without unacceptable regression for small
   sessions.
-- [ ] **FSS-015** The benchmark fixture pool contains one complete turn from
-  each of three to five randomly selected recent sessions under the
+- [ ] **FSS-015** The benchmark fixture pool contains one unchanged complete
+  turn from each of three to five randomly selected recent sessions under the
   repository-local `.crystal/sessions` root.
-- [ ] **FSS-016** A seeded generator randomly mixes the fixture turns until it
-  reaches at least 50, 100, 200, 400, or 800 core messages, stopping only at a
-  complete turn boundary.
-- [ ] **FSS-017** Generated benchmark sessions preserve valid core/native
-  relationships and are reproducible from the fixture version, target message
-  count, and random seed.
-- [ ] **FSS-018** The reusable baseline measures direct session work, local
-  HTTP message access, and an SDK-initiated session load/reload through
-  `ChatController`, `RestAgentBackend`, and `FetchTransport`.
-- [ ] **FSS-019** The baseline separately measures isolated reads,
-  same-session concurrent reads, different-session concurrent reads, and
-  reads overlapping a same-session single-message write.
-- [ ] **FSS-020** Write benchmarks append exactly one message before saving;
-  they do not model one provider turn as one atomic append.
-- [ ] **FSS-021** Benchmark reports identify the fixture hash, target and
-  actual core-message counts, operation boundary, concurrency, payload and
-  file sizes, latency distribution, makespan, throughput, and validation
-  result.
+- [ ] **FSS-016** One seeded random master turn sequence produces natural
+  fixtures of at least 50, 100, 200, 400, and 800 core messages, stopping only
+  at complete-turn boundaries.
+- [ ] **FSS-017** Controlled-tail fixtures for primary last-50 comparisons end
+  with the same fixed real-message suffix, while natural-tail fixtures retain
+  realistic seeded turn-boundary variation.
+- [ ] **FSS-018** Stable extraction verifies source state before and after
+  reading, self-contained native references, native integrity, and
+  export/import/export semantic equivalence.
+- [ ] **FSS-019** The reusable baseline separately measures raw JSON work,
+  session/store operations, application operations, local HTTP, and an
+  SDK-initiated load/reload through `ChatController`, `RestAgentBackend`, and
+  `FetchTransport`.
+- [ ] **FSS-020** Write benchmarks append exactly one message and distinguish
+  raw serialization, store save, application save with post-save reload, and
+  HTTP append with its full-session response.
+- [ ] **FSS-021** Same-session concurrency uses independent controllers,
+  backends, and transports; different-session controls use equivalently warmed
+  payload-identical clones with different session IDs.
+- [ ] **FSS-022** Write/read overlap is proven by lock/save timestamps, and the
+  controlled-delay case releases readers only after the writer enters delayed
+  save while holding the session lock.
+- [ ] **FSS-023** Steady-state, concurrent-batch, and fresh-process sample
+  counts, warmups, reported percentiles, scenario order, and outlier policy are
+  fixed and recorded.
+- [ ] **FSS-024** Reports use precise process/cache-state labels and never
+  claim cold filesystem access unless page-cache state is explicitly
+  controlled.
+- [ ] **FSS-025** Representative 50-, 200-, and 800-message runs record Python
+  and Node CPU/memory/GC data plus storage read/write/import/export/reload
+  counters.
+- [ ] **FSS-026** Actual HTTP response bytes are counted at the ASGI response
+  boundary without cloning, reserializing, or buffering a second copy of the
+  response.
+- [ ] **FSS-027** Fixture reports include actual canonical, compact, core,
+  native, metadata, last-50, role/type, tool, per-message, largest-result, and
+  complete-turn size/composition measures.
+- [ ] **FSS-028** Session-list and request-status baselines use separate
+  session-count and active/inactive matrices rather than one large session
+  standing in for hundreds of records.
 
 ## Scope
 
 ### Current planning scope
 
-This Draft covers only the shared fixture generator and performance baseline
-required by FSS-015 through FSS-021. It does not authorize file-format,
-storage, migration, locking, API, frontend, or bridge optimizations.
+This Draft covers only the shared fixture generator and reusable performance
+baseline required by FSS-015 through FSS-028. It does not authorize a storage
+format, migration, locking, API, frontend, or bridge optimization.
 
 In scope:
 
-- Randomly selecting three to five recent real sessions and one complete turn
-  from each.
-- Keeping the selected turn payloads as received, without placeholder
-  replacement or synthetic-provider generation.
-- Generating approximately 50, 100, 200, 400, and 800 core-message sessions by
-  seeded random turn mixing.
-- Direct Python store/application benchmarks.
-- Local HTTP message-load and one-message-write benchmarks.
-- SDK-initiated initial load and reload through the production frontend SDK.
+- Three to five unchanged complete turns selected randomly from recent real
+  sessions.
+- Seeded natural and controlled-tail fixture generation at approximately 50,
+  100, 200, 400, and 800 core messages.
+- Stable extraction and semantic fixture validation.
+- Raw JSON, core session, store, application, HTTP, and frontend SDK benchmark
+  layers.
+- One-message write decomposition.
 - Same-session and different-session concurrent reads.
-- Same-session reads overlapping one single-message write.
-- A result format reusable by later storage, locking, message API, frontend,
-  snapshot, diagnostics, and bridge tasks.
+- Ordinary and controlled write/read overlap.
+- Precise steady-state and fresh-process measurement policy.
+- Scoped CPU, memory, GC, storage-operation, and wire-byte instrumentation.
+- Separate session-list and request-status workload dimensions.
+- A compact committed baseline report and reusable generated workspace.
 
 Out of the current planning scope:
 
-- Selecting or implementing the optimized storage representation.
-- Creating the persisted-storage specification.
+- Selecting or implementing optimized session storage.
+- Creating a persisted-storage specification.
 - Migration, compaction, recovery, or rollback implementation.
-- Locking changes.
-- Frontend rendering or React Native component timing.
-- Bridge transport timing or compression.
+- Changing the locking mechanism.
+- React, React Native, or native rendering timing.
+- Bridge timing or compression.
 - Settings or UI-schema reload timing.
 - Provider API calls or deterministic provider-plugin generation.
+- Operating-system page-cache eviction.
+- A full Cartesian product of every size, operation, process state, and
+  concurrency level.
+- Latency pass/fail thresholds for the initial baseline.
 
 Parent Task:
 `tasks/20260911-session-performance-and-storage-optimization/000-main.md`
@@ -105,55 +132,90 @@ Depends On:
 
 ## Requirement questions and decisions
 
-- **Decision:** Do not replace selected session content with placeholders.
+- **Decision:** Keep selected session content unchanged; do not introduce
+  placeholders or a redaction framework.
 - **Decision:** Randomly select three to five recent sessions and one complete
-  turn from each.
-- **Decision:** Use a fixed reported seed for reproducibility even though
-  selection and turn mixing are random.
-- **Decision:** Generate by minimum core-message count, not serialized byte
-  target.
+  turn from each using a reported fixed seed.
+- **Decision:** Generate by minimum core-message count, not byte target.
 - **Decision:** Standard targets are 50, 100, 200, 400, and 800 core messages.
-- **Decision:** Stop after the complete turn that first reaches or exceeds the
-  target; exact message counts are unnecessary.
-- **Decision:** Benchmark writes append exactly one message.
-- **Decision:** Include an SDK-driven reload baseline so later backend,
-  transport, SDK, and frontend work can compare against the same scenario.
-- **Decision:** Include both same-session and different-session concurrent
-  reads so per-session locking can be distinguished from general CPU,
-  allocation, filesystem, and HTTP contention.
+- **Decision:** Stop only at complete-turn boundaries, so actual counts may
+  exceed their targets.
+- **Decision:** Generate one seeded natural master sequence through at least
+  800 messages and derive increasing natural fixtures from its prefixes.
+- **Decision:** Use a fixed real suffix only for primary last-50 scaling,
+  concurrent-read, and reload comparisons. Other operations use natural
+  fixtures.
+- **Decision:** Writes append exactly one message.
+- **Decision:** HTTP append is named and reported as an append with a
+  full-session response, not as persistence time.
+- **Decision:** The SDK reload is a first-class production-path measurement.
+- **Decision:** Same-session and different-session concurrency have explicit
+  independent-client topology.
+- **Decision:** No measured sample is discarded as an outlier.
+- **Decision:** Do not claim cold disk behavior. Report fresh-process first
+  access and warm-process measurements while marking filesystem-cache state as
+  unspecified.
+- **Decision:** Detailed resource profiling is limited to representative 50-,
+  200-, and 800-message workloads.
 - **Decision:** Current execution planning ends after baseline creation.
-  Storage implementation will receive a separate Draft plan informed by the
-  results.
-- **Recommendation:** Use five selected sessions when five recent valid
-  candidates exist; accept three or four only when complete-turn extraction
-  rejects candidates.
-- **Recommendation:** Use concurrency levels 1, 2, 4, and 8 for reads, with
-  four as the default focused contention case.
-- **Recommendation:** Measure both an ordinary write and a controlled
-  250-millisecond write delay. The controlled case makes lock waiting visible
-  and reproducible; it is not reported as ordinary persistence time.
+  Storage implementation receives a later Draft informed by the results.
+- **Recommendation:** Select five source sessions when five stable complete
+  turns are available; accept no fewer than three.
+- **Recommendation:** Use read concurrency levels 1, 2, 4, and 8, with four as
+  the focused write/read overlap level.
+- **Recommendation:** Use a separately labeled 250-millisecond controlled save
+  delay.
+- **Open:** Choose and record the exact fixture-selection, turn-mixing, and
+  scenario-order seeds during implementation.
 
 ## Research details
 
-### Existing bottleneck boundaries
+### Why controlled last-50 fixtures are necessary
 
-The current `FilesystemSessionStore` loads one complete pretty-printed JSON
-file and imports the full `Session`. Saving writes the complete file, and the
-application then reloads it.
+Natural real-message tails vary substantially. Previous measurements found
+last-50 responses from approximately 1.2 MB through 4.8 MB. If each generated
+size ends at a different random turn, a slower 800-message last-50 reload may
+be caused by full-session parsing, a larger returned tail, JSON serialization,
+JavaScript parsing, or several of these together.
 
-The HTTP message route:
+Use two fixture families without replacing the approved real content:
+
+1. **Natural:** Increasing complete-turn prefixes of one seeded master
+   sequence. These preserve realistic variation and are used for raw,
+   full-history, write, and general diagnostic scenarios.
+2. **Controlled tail:** The corresponding master prefix followed by the same
+   fixed sequence of complete real turns containing at least 50 messages.
+   Their final 50 messages are byte-equivalent apart from unavoidable
+   session-level identity. These are used only where total-session scaling
+   must be isolated from returned-tail composition.
+
+Every result still records actual last-50 response bytes.
+
+### Existing operation boundaries
+
+The current `FilesystemSessionStore` reads one complete pretty-printed JSON
+file and imports the full `Session`. Saving exports and rewrites the complete
+file. `AgentApplication.save_session` then reloads the stored session.
+
+The message route:
 
 ```text
 GET /sessions/{session_id}/messages
 ```
 
-acquires the process-local same-session lock, loads the complete session, and
-only then applies the requested range. Therefore multiple same-session reads
-currently serialize even though they do not mutate state.
+acquires the same-session process lock, imports the complete session, and only
+then applies the requested range. Same-session reads therefore serialize even
+though they do not mutate state.
 
-An inactive request-status cache miss also loads the complete session.
-Session-list cold resolution may load complete sessions when derived summaries
-are not cached.
+The append route:
+
+```text
+POST /sessions/{session_id}/messages
+```
+
+imports the session, appends one message, saves and rereads it, then returns
+the complete session in the HTTP response. It is an important product-boundary
+measurement but is not an isolated save benchmark.
 
 ### SDK reload boundary
 
@@ -165,71 +227,127 @@ ChatController.loadMessagesFromRangeText()
     -> RestAgentBackend.listMessages()
     -> FetchTransport.request()
     -> GET /sessions/{session_id}/messages
-    -> JSON response decode
-    -> ChatController state replacement
+    -> response JSON decoding
+    -> controller-state replacement
 ```
 
-This measures more than session parsing. It includes server locking, file
-read/import, message projection, response serialization, loopback HTTP
-transfer, JavaScript JSON parsing, SDK normalization, and controller-state
-replacement.
+It includes server locking, file read/import, message projection, response
+serialization, loopback HTTP transfer, JavaScript parsing, SDK normalization,
+and controller update. Initial load and repeated reload remain separate
+scenarios.
 
-The benchmark should measure both:
+### Process and cache-state terminology
 
-- initial load into a new `ChatController`;
-- repeated reload of the same range in the same controller.
+The reusable report uses:
 
-Use last-50 as the primary reload scenario and retain full-history reload as a
-separate diagnostic scenario. This allows later message-API and frontend work
-to reduce transferred data without losing the original full-history baseline.
+- `fresh_process_first_access`: a new application/server process with empty
+  in-process caches, measuring its first operation on the prepared session;
+- `warm_process`: repeated operations in the same process after warmups;
+- `filesystem_cache_unspecified`: the normal label because the benchmark does
+  not evict or otherwise control the operating-system page cache.
 
-### Recent real-session diversity
+For HTTP and SDK fresh-process trials, session preparation happens before
+timing. Server startup is excluded unless a future benchmark explicitly
+measures startup.
 
-A metadata-only inspection on September 12, 2026 found recent candidate
-sessions with useful diversity:
+### Fixture stability and limitations
 
-| Candidate | Core/native messages | Structural value |
-| --- | ---: | --- |
-| `fbd34fa2…` | 190 / 348 | mixed text, custom tools, reasoning, and compaction |
-| `7bbb9ff7…` | 53 / 84 | compact ordinary user/tool cadence |
-| `dc533d63…` | 75 / 153 | one long tool-heavy turn with 58 calls/results |
-| `b5c8008f…` | 341 / 672 | custom tools, web search, reasoning, and compaction |
-| `be5e7d0a…` | 562 / 974 | broad mature-session mix with 312 tool results |
+Extraction records file identity, size, modification time, and content hash
+before and after reading. A changed source is skipped. Prefer inactive source
+sessions when available.
 
-The implementation should perform a seeded random selection from the recent
-eligible set instead of hard-coding these candidate IDs.
+The extracted native records must form a self-contained slice for the chosen
+core turn. Validation includes native integrity and an
+export/import/export semantic hash.
 
-### Simple fixture composition
+Generated fixtures shift native indices and recompute session-level counts and
+integrity. They otherwise retain response IDs, call IDs, usage values,
+timestamps, prose, tool results, and opaque provider values. The benchmark
+must verify that repeated IDs do not make SDK normalization drop or merge
+messages. These generated histories are approved for persistence and read
+testing, not for a subsequent provider request.
 
-Each seed stores one complete user turn and its corresponding provider-native
-records. A complete turn starts with a user message and continues through the
-assistant, reasoning, tool-call, tool-result, phase, and final assistant
-records before the next user message.
+### Measurement decomposition
 
-Generated sessions repeatedly choose one seed turn at random until the target
-core-message count is met. Keep payloads unchanged. Apply only the minimum
-structural adjustments required for a valid composed session:
-
-- shift core `native_indices` by the generated native-history offset;
-- include the system message once;
-- recompute session-level message/native counts and native integrity.
-
-Do not rewrite response IDs, call IDs, usage values, timestamps, prose, tool
-results, or opaque provider values unless an actual import or integrity
-failure proves a specific adjustment necessary.
-
-### Benchmark layers
-
-| Layer | Primary purpose |
+| Layer | Primary operations |
 | --- | --- |
-| Store | Isolate JSON read/import and complete-file save/reload cost |
-| Application | Include runtime/session resolution and derived service work |
-| HTTP | Include locking, route handling, response serialization, and payload size |
-| Frontend SDK | Include HTTP transfer, JavaScript parsing, normalization, and controller update |
-| Concurrency | Distinguish serialized lock waiting from shared CPU/I/O contention |
+| Raw JSON | file read, `json.loads`, `json.dumps` |
+| Core session | `Session.from_dict`, `Session.to_dict`, portable import/export |
+| Store | `FilesystemSessionStore.load`, `FilesystemSessionStore.save` |
+| Application | `load_session_record`, runtime-resolving `load_session`, `save_session` including reload |
+| HTTP | full/last-50 reads and append with full-session response |
+| Frontend SDK | initial load and repeated reload through the production SDK path |
+| Concurrency | same-session serialization, different-session control, write/read overlap |
 
-The benchmark should preserve these separate measurements rather than expose
-only one end-to-end number.
+The benchmark preserves these measurements rather than exposing only one
+end-to-end number.
+
+### Proposed benchmark file structure
+
+```text
+test/
+├── fixture/
+│   └── session-performance/
+│       ├── manifest.json
+│       └── turns/
+│           ├── turn-001.json
+│           ├── turn-002.json
+│           ├── turn-003.json
+│           ├── turn-004.json
+│           └── turn-005.json
+└── session_performance/
+    ├── README.md
+    ├── __init__.py
+    ├── cli.py
+    ├── fixture_extractor.py
+    ├── fixture_generator.py
+    ├── instrumentation.py
+    ├── metrics.py
+    ├── python_runner.py
+    ├── report.py
+    ├── server_instrumentation.py
+    ├── baselines/
+    │   └── monolithic-json-v1.json
+    └── tests/
+        ├── test_fixture_generator.py
+        ├── test_python_runner.py
+        └── test_concurrency_instrumentation.py
+
+packages/frontend-sdk/src/integration/sessionPerformance/
+├── benchmark.ts
+├── instrumentedFetch.ts
+├── resultTypes.ts
+└── sessionPerformance.integration.test.ts
+
+artifacts/session-performance/             # ignored generated output
+├── generated/
+│   └── <fixture-hash>/<mix-seed>/
+│       ├── natural/
+│       │   ├── session-0050.json
+│       │   ├── session-0100.json
+│       │   ├── session-0200.json
+│       │   ├── session-0400.json
+│       │   └── session-0800.json
+│       ├── controlled-tail/
+│       │   ├── session-0050.json
+│       │   ├── session-0100.json
+│       │   ├── session-0200.json
+│       │   ├── session-0400.json
+│       │   └── session-0800.json
+│       └── manifest.json
+└── runs/
+    └── <run-id>/
+        ├── raw/
+        │   ├── python.jsonl
+        │   ├── http.jsonl
+        │   ├── sdk.jsonl
+        │   └── resources.jsonl
+        └── report.json
+```
+
+The five turn files and fixture manifest are committed. Generated sessions and
+raw run data remain ignored. The committed baseline contains only metrics,
+hashes, environment data, and scenario identities, not copied message content.
 
 ## Execution plan
 
@@ -237,234 +355,306 @@ Status: Draft
 
 This plan covers the benchmark foundation only.
 
-### 1. Select and store the seed turns
+### 1. Extract a stable real-turn fixture pool
 
-Add a small read-only extraction command under shared test infrastructure. It
-will:
+Add a read-only extraction command that:
 
-1. Enumerate recent canonical live sessions under a supplied session root.
-2. Exclude malformed records, snapshots, conflict backups, and sessions
-   without a complete user turn.
-3. Use a supplied seed to randomly select five different sessions, accepting
-   no fewer than three.
-4. Use the same seeded generator to select one complete turn from each chosen
-   session.
-5. Store those turns as the compact fixture pool used by the benchmark.
+1. Enumerates recent canonical live sessions from a supplied root.
+2. Excludes snapshots, conflict backups, malformed records, currently changing
+   files, and sessions without a complete user turn.
+3. Records source stat/hash state, reads the candidate, then rechecks the
+   source and discards it if anything changed.
+4. Uses a reported seed to select five different sessions, accepting no fewer
+   than three stable candidates.
+5. Uses the seeded generator to select one complete turn from each session.
+6. Extracts the corresponding self-contained native-history slices.
+7. Performs a simple obvious-credential inspection without changing content.
+8. Writes the compact turn fixtures and content-free fixture manifest.
 
-Keep selected payloads unchanged. Perform only a simple inspection for obvious
-credential patterns before committing the fixture files; do not introduce a
-redaction or placeholder framework.
+Keep payloads unchanged. Record source hashes, selected boundaries, retained
+session metadata keys, core/native counts, and fixture-pool hash.
 
-Record the selection seed, source file hashes, selected turn boundaries, core
-and native record counts, and fixture-pool hash. Source-session naming or
-hashing does not affect benchmark behavior.
+### 2. Generate natural and controlled-tail sessions
 
-### 2. Generate the five realistic session sizes
+Use one reported mixing seed to create a random master sequence of complete
+turns through at least 800 core messages.
 
-Create a deterministic fixture generator under `test/session_performance/`.
-For each target in:
+Natural fixtures are the first complete-turn prefixes that meet or exceed:
 
 ```text
 50, 100, 200, 400, 800
 ```
 
-start with one system message and repeatedly choose a seed turn using the
-reported random seed. Append the complete turn and corresponding native slice.
-Stop after the first complete turn that makes the core-message count at least
-the target.
+Choose one fixed sequence of complete real turns containing at least 50 core
+messages as the controlled suffix. For each target, take the required master
+prefix and append that suffix so the target is met and the final 50 messages
+are identical across controlled-tail fixtures.
 
-Rebase only native indices and session-level integrity/count fields. Validate
-every generated session through `Session.from_dict`, portable
-`AgentCore.import_session`/`export_session`, and the existing native-integrity
-check.
+Apply only the minimum structural changes:
 
-Store generated sessions in a temporary or ignored benchmark workspace.
-Generated full sessions are not committed. Save a small manifest containing
-the fixture hash, target, actual core/native counts, generated file size, turn
-sequence, and seed.
+- include the system message once;
+- shift core native indices by each generated native-history offset;
+- recompute session-level counts and native integrity;
+- assign the generated top-level session ID.
 
-### 3. Add isolated Python and HTTP benchmarks
+Validate `Session.from_dict`, core import/export, semantic export hash,
+native-history integrity, turn boundaries, and SDK-visible message count/order.
+If repeated opaque IDs cause normalization loss, record the finding and add
+only the smallest proven ID adjustment.
 
-Use a fresh temporary session root for each measured run. Separate warmup from
-recorded iterations.
+Write generated sessions and their composition manifest under ignored
+`artifacts/session-performance/generated/`.
 
-Direct store/application scenarios:
+### 3. Add non-duplicating instrumentation
 
-1. full `FilesystemSessionStore.load`;
-2. application `load_session_record`;
-3. append one small user message and save;
-4. append one representative large tool-result message and save;
-5. last-50 load and slice through the current application behavior;
-6. session-list cold and warm resolution;
-7. inactive request-status cold and warm lookup;
-8. portable session export.
+Add benchmark-owned instrumentation around production behavior:
 
-Both write scenarios append one message only. Record file size before and
-after, bytes added by the message, total bytes rewritten where measurable,
-save time, application save-and-reload time, and returned payload size.
+- store/application counters for bytes read/written, temporary/final bytes,
+  imports, exports, saves, and post-save reloads;
+- Python CPU, RSS, allocation, and GC sampling;
+- Node RSS, V8 `heapUsed`, `external`, and optional post-GC sampling;
+- ASGI middleware that counts actual emitted response-body bytes and records
+  request timing by benchmark request ID;
+- a fetch wrapper that adds the request ID without cloning or reserializing
+  responses;
+- lock/save timestamp events and an explicit delayed-save latch.
 
-HTTP scenarios:
+Instrumentation observes the production route, store, SDK, and lock paths. It
+does not replace parsing, normalization, serialization, or locking.
 
-1. full message history;
-2. last 50 messages;
-3. one-message append;
-4. session-list cold and warm request;
-5. inactive request-status cold and warm request.
+### 4. Fix the measurement policy
 
-Use a real local FastAPI server. Record total request time, status, response
-body bytes, returned message count, and server-side operation timing where it
-can be collected by benchmark-only instrumentation without changing
-production response contracts.
+Steady-state isolated operations:
 
-### 4. Add the SDK initial-load and reload baseline
+- 2 untimed warmups;
+- 10 measured samples;
+- raw samples retained;
+- report minimum, median, p90, and maximum;
+- no discarded outliers.
 
-Reuse the frontend SDK integration server harness and production:
+Concurrent operations:
 
-- `FetchTransport`;
-- `RestAgentBackend`;
-- `ChatController`.
+- 1 warmup batch;
+- 5 measured batches at each concurrency level;
+- retain every request latency and batch makespan.
 
-For every generated size, measure:
+Fresh-process diagnostics:
 
-1. a new controller loading last 50 messages;
-2. the same controller reloading last 50 messages;
-3. a new controller loading full history;
-4. the same controller reloading full history.
+- 3 process restarts;
+- only for 50-, 200-, and 800-message fixtures;
+- prepare/reset files before timing;
+- exclude process/server startup;
+- report separately from steady state.
 
-Record total duration, response bytes from a benchmark transport wrapper,
-returned messages, controller messages after update, and JavaScript heap
-change where the Node runtime provides a stable value.
+Randomize measured scenario-group order with a reported seed. Keep each
+group's warmups and measurements together. Label filesystem cache state
+`filesystem_cache_unspecified`.
 
-Keep transport wrapping observational: it may time and count bytes, but it
-must not replace parsing, normalization, or controller behavior.
+### 5. Run the bounded executable matrix
 
-### 5. Add concurrent read and write/read baselines
+For all five natural fixture sizes, run:
 
-For read concurrency, run levels 1, 2, 4, and 8 against:
+1. raw file read;
+2. `json.loads`;
+3. `Session.from_dict`;
+4. combined `FilesystemSessionStore.load`;
+5. `AgentApplication.load_session_record`;
+6. runtime-resolving `AgentApplication.load_session`;
+7. `Session.to_dict`;
+8. `json.dumps`/portable export;
+9. `FilesystemSessionStore.save` after one message;
+10. `AgentApplication.save_session` after one message, including its current
+    post-save reload.
 
-- the same session and same last-50 SDK reload path;
-- different generated sessions of the same approximate size as a control.
+Each write sample starts from a fresh copy of the same fixture. Run separate
+single-message cases for a small user message and one real large tool-result
+message.
 
-Start requests behind one benchmark barrier. Record each request latency,
-overall makespan, throughput, fastest/slowest completion, and the ratio between
-same-session and different-session makespan.
+For all five controlled-tail fixtures, run:
 
-For overlapping write/read behavior:
+1. HTTP last-50;
+2. SDK initial last-50;
+3. SDK repeated last-50 reload.
 
-1. start one HTTP append of exactly one message;
-2. begin four same-session last-50 SDK reloads while that write is active;
-3. record write latency, each read latency, makespan, completion order, and
-   errors;
-4. repeat with a different-session read control.
+For representative 50-, 200-, and 800-message fixtures, additionally run:
 
-Run this once with ordinary persistence and once with a benchmark-controlled
-250-millisecond save delay. The controlled case must verify that the delay is
-active before releasing the read barrier so the result reliably captures
-lock waiting. Report controlled-delay results separately from ordinary
-performance.
+1. full-history HTTP;
+2. full-history SDK initial load and reload;
+3. fresh-process first access;
+4. detailed Python and Node resource diagnostics;
+5. same-session reads at concurrency 1, 2, 4, and 8;
+6. different-session reads at concurrency 1, 2, 4, and 8;
+7. ordinary write/read overlap;
+8. controlled 250-millisecond write/read overlap.
 
-The benchmark is observational. It must not weaken or bypass the production
-locking path to make the scenario pass.
+Name and report the HTTP write scenario:
 
-### 6. Define and record the reusable baseline
+```text
+http_append_with_full_session_response
+```
 
-Use one result schema for Python, HTTP, SDK, and concurrency scenarios. Each
-record includes:
+Separate its store/app timing, server operation timing, emitted response
+bytes, and total round-trip time.
 
-- benchmark and schema version;
-- source fixture and generated-session hashes;
-- random seed;
-- target and actual core/native message counts;
-- operation, layer, history range, and concurrency;
-- warmup and measured iteration counts;
-- median, minimum, maximum, and percentile latency;
-- makespan and throughput where concurrent;
-- request/response and on-disk bytes;
-- success/error counts and validation result;
-- runtime, OS, Python, Node, and relevant package versions.
+### 6. Make concurrency comparisons controlled
 
-Run all five target sizes for the baseline. Use enough repeated iterations for
-stable medians without turning the benchmark into a long soak test. Commit a
-small content-free baseline report so later tasks can compare against the same
-fixture hashes and scenario keys.
+Primary same-session batches use:
 
-Do not introduce pass/fail latency thresholds in this phase. The baseline
-records current behavior. Later optimization tasks define acceptance ratios
-against the applicable scenarios while retaining correctness assertions.
+```text
+N ChatController instances
+N RestAgentBackend instances
+N FetchTransport instances
+1 session ID
+```
 
-### 7. Add minimal benchmark verification
+Different-session controls use N cloned generated sessions with different
+session IDs but otherwise equivalent content, file sizes, cache preparation,
+controllers, backends, and transports.
+
+Start all read requests behind one barrier. Record each latency, completion
+order, batch makespan, throughput, and same/different-session ratio.
+
+For controlled write/read overlap:
+
+1. writer acquires the production same-session lock;
+2. writer enters the delayed store save;
+3. benchmark receives the explicit delay-active signal;
+4. read barrier releases;
+5. reads queue through the production route;
+6. benchmark releases or completes the delayed save.
+
+For ordinary writes, retain all batches and use observed lock acquisition and
+release timestamps to label whether each read actually overlapped the lock.
+Do not merge overlap and non-overlap samples into one unlabeled result.
+
+### 7. Add separate list and status matrices
+
+Session listing:
+
+- 1 record;
+- 50 records;
+- approximately 400 records;
+- equivalent cloned fixtures with distinct session IDs;
+- fresh-process first resolution followed by warm cached resolution.
+
+Request status:
+
+- one inactive 800-message session;
+- a small batch of inactive sessions;
+- a mixed active/inactive batch;
+- fresh-process first access followed by warm cached access.
+
+Do not cross these matrices with every fixture size.
+
+### 8. Record fixture composition and benchmark results
+
+For every generated fixture, record:
+
+- canonical file and compact-JSON bytes;
+- core-message, native-history, and remaining session-metadata bytes;
+- actual last-50 response bytes;
+- message counts by core role and native type;
+- tool-call and tool-result counts;
+- per-message byte minimum, median, p90, and maximum;
+- largest tool-result bytes;
+- complete-turn count;
+- target and actual core/native counts;
+- semantic and fixture hashes.
+
+Each benchmark record includes:
+
+- schema, benchmark, fixture, generated-session, and environment identities;
+- selection, mix, and scenario-order seeds;
+- operation layer and exact scenario name;
+- process/cache state and concurrency topology;
+- every raw latency, summary statistics, batch makespan, and throughput;
+- request, response, canonical, temporary, and final bytes;
+- imports, exports, saves, and reload counts;
+- CPU, RSS, allocation, heap, external-memory, and GC fields when collected;
+- success/error counts and semantic validation status.
+
+Commit a content-free baseline report under
+`test/session_performance/baselines/`. Keep generated sessions and raw run
+records under ignored `artifacts/session-performance/`.
+
+### 9. Add minimal benchmark verification
 
 Add:
 
-- one generator test proving deterministic random mixing, minimum target
-  counts, complete-turn boundaries, and valid native indices;
-- one small Python-runner smoke test using the 50-message fixture;
-- one local integration test proving the SDK scenario reaches the real FastAPI
-  route through `ChatController`, `RestAgentBackend`, and `FetchTransport`;
-- one controlled concurrency test proving all reads are launched while the
-  delayed write is active and that all results are reported.
+- one extraction/generator test covering stable-source checks, deterministic
+  master mixing, target crossing, fixed last-50, native indices, and semantic
+  validation;
+- one small Python-runner/result-schema test using the 50-message fixture;
+- one local SDK integration proving the real FastAPI,
+  `ChatController`/backend/transport path and ASGI byte accounting;
+- one concurrency instrumentation test proving independent clients,
+  synchronized starts, delayed-save latching, and overlap classification.
 
-Run existing focused session-store, message-route, SDK chat-controller, and
-frontend SDK integration tests. The benchmark does not need provider API
-coverage.
+Run existing focused store, application, message-route, session-list,
+request-status, controller, transport, and frontend SDK integration tests. No
+provider API coverage is required.
 
 ### Implementation decisions and open questions
 
-- **Decision:** Use real recent session turns without placeholder replacement.
-- **Decision:** Seeded random selection and mixing provide reproducibility
-  without trying to model exact production distributions.
-- **Decision:** Core-message counts, not bytes, define fixture sizes.
-- **Decision:** Overshooting a target at a turn boundary is expected.
-- **Decision:** Generated full sessions remain outside Git; the compact seed
-  turns and content-free baseline report are committed.
-- **Decision:** Adjust only native indices and session-level integrity/counts
-  unless validation proves another adjustment necessary.
-- **Decision:** Writes append exactly one message.
-- **Decision:** The SDK reload is a first-class baseline, not an inference
-  from Python or HTTP timing.
-- **Decision:** Concurrent same-session reads and read/write overlap are part
-  of the first baseline.
-- **Decision:** Different-session concurrency is the control for identifying
-  per-session serialization.
+- **Decision:** Real selected turn content is retained unchanged.
+- **Decision:** One master sequence supplies nested natural fixture prefixes.
+- **Decision:** Controlled-tail fixtures are limited to last-50 scaling and
+  contention scenarios.
+- **Decision:** All five sizes receive the inexpensive core matrix; only
+  50/200/800 receive expensive diagnostics.
+- **Decision:** Report p90 rather than statistically weak p95.
+- **Decision:** Resource peaks may be reported for a scenario group rather
+  than attributed to each individual request.
+- **Decision:** Actual wire bytes are counted at the ASGI send boundary.
+- **Decision:** The HTTP append response is not labeled persistence time.
+- **Decision:** Different-session controls use equivalent clones and
+  independent SDK client objects.
+- **Decision:** Ordinary overlap samples are retained and classified from
+  timestamps.
+- **Decision:** List/status axes are separate and bounded.
 - **Decision:** No storage implementation or specification is part of this
   execution plan.
-- **Recommendation:** Five source sessions, concurrency levels 1/2/4/8, and a
-  separate 250-millisecond controlled-delay case are the default benchmark
-  settings.
-- **Open:** Choose the exact fixed selection/mixing seed during implementation
-  and record it in the fixture manifest and report.
+- **Open:** Exact seeds and the small inactive/mixed request-status batch size
+  are local reversible choices recorded during implementation.
 
 ### Documentation
 
-- Add a concise benchmark README beside `test/session_performance` with the
-  fixture-generation and baseline commands, result fields, and guidance for
-  reusing an existing generated workspace.
-- Document that fixture turns contain real session content and must not be
-  regenerated from a session root that contains sensitive data.
-- Document ordinary and controlled-delay results separately.
-- Update later performance subtasks to reference benchmark scenario keys
-  rather than duplicating fixture or timing instructions.
+- Add `test/session_performance/README.md` with fixture extraction/generation,
+  baseline commands, fixed sample policy, process/cache terminology, result
+  fields, and generated-workspace reuse.
+- State that fixture turns contain unchanged real session content and must not
+  be regenerated from a root containing sensitive data.
+- Explain natural versus controlled-tail use.
+- Explain ordinary versus controlled-delay overlap.
+- Update later performance subtasks to reference stable scenario keys.
 - Do not create storage, locking, API, frontend, or bridge documentation in
   this benchmark-only phase.
 
 ### Task checklist
 
-- [ ] Add recent-session candidate enumeration and seeded random selection.
-- [ ] Select three to five source sessions and one complete turn from each.
-- [ ] Inspect selected turns for obvious credential content.
-- [ ] Add the compact real-turn fixture pool and fixture manifest.
-- [ ] Add deterministic random turn mixing for 50/100/200/400/800 targets.
-- [ ] Rebase native indices and recompute session integrity/counts.
-- [ ] Validate every generated session through import/export and integrity
-  checks.
-- [ ] Add isolated store and application scenarios.
-- [ ] Add HTTP full, last-50, one-message-write, list, and status scenarios.
-- [ ] Add SDK initial-load and reload scenarios.
-- [ ] Add same-session and different-session concurrent-read scenarios.
-- [ ] Add ordinary and controlled write/read overlap scenarios.
-- [ ] Add the shared result schema and content-free baseline report.
-- [ ] Add the four minimal benchmark tests.
+- [ ] Add stable recent-session enumeration and seeded selection.
+- [ ] Select three to five sessions and one self-contained complete turn from
+  each.
+- [ ] Inspect selected turns for obvious credentials without transforming
+  content.
+- [ ] Add the turn fixture pool and content-free fixture manifest.
+- [ ] Generate one deterministic master turn sequence.
+- [ ] Generate natural 50/100/200/400/800 fixtures from master prefixes.
+- [ ] Generate controlled-tail variants with identical final 50 messages.
+- [ ] Add semantic import/export and SDK-order validation.
+- [ ] Add store/application operation and resource counters.
+- [ ] Add ASGI byte/timing instrumentation and request correlation.
+- [ ] Add delayed-save latching and lock-overlap timestamps.
+- [ ] Implement the fixed warmup/sample/process-state policy.
+- [ ] Add the all-size raw/core/store/application matrix.
+- [ ] Add controlled-tail HTTP and SDK last-50 scenarios.
+- [ ] Add representative full-history, resource, fresh-process, and
+  concurrency diagnostics.
+- [ ] Add separate session-list and request-status matrices.
+- [ ] Add the shared result schema and fixture-composition report.
+- [ ] Add the four focused benchmark tests.
 - [ ] Run focused Python and frontend SDK verification.
+- [ ] Commit the small content-free baseline report.
 - [ ] Record baseline findings in implementation notes.
 - [ ] Return with a separate storage implementation Draft informed by the
   baseline.
@@ -476,29 +666,38 @@ coverage.
 - **FSS-014:** This phase establishes the baseline half of the before/after
   evidence. The requirement remains incomplete until storage optimization is
   implemented and remeasured.
-- **FSS-015:** Fixture manifest records three to five different randomly
-  selected recent source sessions and one complete turn boundary from each.
-- **FSS-016 and FSS-017:** Generator tests and output manifests prove seeded
-  mixing, minimum target counts, turn-boundary stopping, reproducibility, and
-  valid core/native relationships.
-- **FSS-018:** SDK integration verification and benchmark records prove the
-  production SDK-to-HTTP reload path was exercised.
-- **FSS-019:** Concurrency reports contain isolated, same-session,
-  different-session, and write-overlap scenarios with synchronized starts.
-- **FSS-020:** Write scenario inspection and fixture deltas prove exactly one
-  message was appended per measured save.
-- **FSS-021:** Result-schema validation proves every required identity,
-  workload, timing, size, concurrency, and correctness field is present.
+- **FSS-015 and FSS-018:** Extraction records, stable-source checks,
+  self-contained native slices, native integrity, and semantic hashes prove
+  fixture provenance and validity.
+- **FSS-016 and FSS-017:** Generator tests and manifests prove nested natural
+  prefixes, minimum target counts, complete-turn stopping, controlled last-50,
+  and reproducibility.
+- **FSS-019 and FSS-020:** Scenario inventory and counters prove each
+  decomposition layer and one-message write boundary.
+- **FSS-021 and FSS-022:** Client topology, barriers, latches, and lock
+  timestamps prove controlled same/different-session and write/read overlap
+  measurements.
+- **FSS-023 and FSS-024:** Result-schema validation proves fixed samples,
+  warmups, percentiles, ordering seed, outlier retention, and process/cache
+  labels.
+- **FSS-025:** Representative reports contain Python/Node CPU, memory, GC, and
+  storage-operation counters.
+- **FSS-026:** ASGI instrumentation tests prove emitted bytes are counted
+  without response cloning or reserialization.
+- **FSS-027:** Fixture manifests contain the required actual size and
+  composition dimensions.
+- **FSS-028:** List/status reports contain the separate record-count and
+  active/inactive matrices.
 
 ### Additional implementation verification
 
-- Run focused `core/python` session-store, session-list, and request-status
-  tests.
+- Run focused `core/python` store, session-list, and request-status tests.
 - Run focused `application/python` message-route and concurrency tests.
 - Run `npm --workspace @crystal-lattice/frontend-sdk test`.
 - Run the explicitly enabled local backend integration scenario rather than
   accepting a skipped integration test.
-- Run Ruff, Black, Pyright, and TypeScript/Vitest checks over changed
+- Run Ruff, Black, Pyright, TypeScript, and Vitest checks over changed
   benchmark infrastructure.
-- Inspect one generated 800-message session and one baseline report without
-  printing or copying session content into task notes.
+- Inspect one generated natural 800-message session, one controlled-tail
+  800-message session, and one baseline report without copying session content
+  into task notes.
