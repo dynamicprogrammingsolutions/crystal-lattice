@@ -165,6 +165,42 @@ export {
   formatCloudConnectionLink,
   parseCloudConnectionLink,
 } from "./transport/cloudTransport";
+export {
+  ATTEMPT_LIFETIME_MS,
+  LOGIN_TIMEOUT_MS,
+  BridgeLoginManager,
+  bridgeLoginProfile,
+  checkedProviderEndpoint,
+  checkedReturnAddress,
+  createMemoryAttemptStore,
+  createMemoryCredentialStore,
+  noRedirect,
+} from "./bridgeAuth/bridgeLogin";
+export type {
+  BeginLoginOptions,
+  BridgeAccountState,
+  BridgeAccountStatus,
+  BridgeCredentialStore,
+  BridgeLoginAttempt,
+  BridgeLoginAttemptStore,
+  BridgeLoginHistory,
+  BridgeLoginOptions,
+  BridgeLoginRequest,
+  BridgePkce,
+  BridgeRedirectHandler,
+  LoginOptions,
+  StoredBridgeCredential,
+} from "./bridgeAuth/bridgeLogin";
+export {
+  bridgeTokenClaims,
+  isLoopbackHost,
+  loginProfileId,
+  tokenMatchesBridgeProfile,
+} from "./bridgeAuth/bridgeLoginProfile";
+export type {
+  BridgeLoginProfile,
+  BridgeTokenClaims,
+} from "./bridgeAuth/bridgeLoginProfile";
 
 export type {
   BridgeServer,

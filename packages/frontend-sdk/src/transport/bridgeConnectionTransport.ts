@@ -1,26 +1,29 @@
-import type { BridgeServer, WebSocketFactory } from './bridgeTransport';
-import { BridgeTransport } from './bridgeTransport';
-import type { PathPrefixTimeoutRule, Transport, TransportTimeoutRule } from './transport';
-import { HttpBridgeTransport } from './httpBridgeTransport';
-import { HybridBridgeTransport } from './hybridBridgeTransport';
-import { deriveBridgeWebSocketUrl } from './bridgeAddress';
+import type { BridgeServer, WebSocketFactory } from "./bridgeTransport";
+import { loginProfileId } from "../bridgeAuth/bridgeLoginProfile";
+import { BridgeTransport } from "./bridgeTransport";
+import type {
+  PathPrefixTimeoutRule,
+  Transport,
+  TransportTimeoutRule,
+} from "./transport";
+import { HttpBridgeTransport } from "./httpBridgeTransport";
+import { HybridBridgeTransport } from "./hybridBridgeTransport";
+import { deriveBridgeWebSocketUrl } from "./bridgeAddress";
 
-export type BridgeTransportMode = 'websocket' | 'http' | 'hybrid';
+export type BridgeTransportMode = "websocket" | "http" | "hybrid";
 
 export type BridgeAuthenticationMode =
-  | 'local_open'
-  | 'static_server_token'
-  | 'oidc';
-export type BridgePairingMode = 'required' | 'disabled';
+  "local_open" | "static_server_token" | "oidc";
+export type BridgePairingMode = "required" | "disabled";
 
 export interface BridgeAuthenticationDescriptor {
   version: 1;
   authentication:
-    | { mode: 'local_open' }
-    | { mode: 'static_server_token' }
+    | { mode: "local_open" }
+    | { mode: "static_server_token" }
     | {
-        mode: 'oidc';
-        provider: 'oidc';
+        mode: "oidc";
+        provider: "oidc";
         issuer: string;
         client_id: string;
         audience: string;
@@ -36,16 +39,19 @@ export interface BridgeAuthenticationDescriptor {
 }
 
 export type BridgeAccessTokenProvider = () =>
-  | string
-  | null
-  | Promise<string | null>;
+  string | null | Promise<string | null>;
 
 export function bridgeAuthenticationProfileId(
   descriptor: BridgeAuthenticationDescriptor,
 ): string {
   const authentication = descriptor.authentication;
-  return authentication.mode === 'oidc'
-    ? `${authentication.issuer}|${authentication.client_id}`
+  // The key is the same one the saved sign-in is kept under.
+  return authentication.mode === "oidc"
+    ? loginProfileId({
+        issuer: authentication.issuer,
+        clientId: authentication.client_id,
+        scopes: authentication.scopes,
+      })
     : authentication.mode;
 }
 
@@ -86,11 +92,11 @@ export interface BridgeConnectionTransportOptions {
 export function createBridgeConnectionTransport(
   options: BridgeConnectionTransportOptions,
 ): BridgeConnectionTransport {
-  const mode = options.mode ?? 'http';
-  if (mode === 'http') {
+  const mode = options.mode ?? "http";
+  if (mode === "http") {
     return new HttpBridgeTransport(options);
   }
-  if (mode === 'hybrid') {
+  if (mode === "hybrid") {
     return new HybridBridgeTransport({
       ...options,
       bridgeUrl: deriveBridgeWebSocketUrl(options.bridgeUrl),

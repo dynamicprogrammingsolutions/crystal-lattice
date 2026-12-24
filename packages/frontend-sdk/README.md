@@ -45,6 +45,38 @@ remain available for development diagnostics and never provide automatic fallbac
 See [Bridge transports](docs/bridge-transports.md) for pairing, mode routing,
 binary behavior, persistence, lifecycle, and rollback.
 
+## Bridge account sign-in
+
+`BridgeLoginManager` signs in to a bridge's account with OIDC and PKCE, keeps
+the tokens, refreshes them, and reports the account's status. It is the same
+code for every frontend; a host supplies what is its own:
+
+| The host supplies | For |
+| --- | --- |
+| `credentials` | where the tokens are kept: protected storage, or the browser's local storage |
+| `attempts` | where a sign-in under way is kept until the provider returns |
+| `redirect` | how the sign-in page opens, and how the return is received when a receiver can wait |
+| `fetchImpl`, `now`, `pkce` | as they are on the host |
+| the return address | `beginLogin`: the address registered with the provider for this host |
+
+A sign-in has two steps, because a browser navigates away: `beginLogin(profile,
+{ redirectUri })` builds the request and returns the address to open;
+`completeLogin(profile, returnedAddress)` checks the return, exchanges the
+code, and keeps the credential. A host whose receiver waits calls
+`login(profile, { redirectUri })`, which does both. `getAccessToken(bridgeUrl)`
+gives a token for `HttpBridgeTransport`, refreshing it near expiry.
+`accountStatus` says `signed_out`, `signed_in`, or `unavailable`.
+`openAuthorization(request)` opens the sign-in page of a request.
+
+How the person chooses an account differs by host, so it is injected too:
+`accountSwitch` is given the authorization address when no account signed in
+before. The default asks the provider's own account API, as the mobile app
+does; a page cannot, that API answering no page from another origin, and
+supplies its own.
+
+Addresses of the provider must be `https`, except plain `http` on loopback for
+an environment on the same machine.
+
 ## Message transport
 
 `MessageTransport` serves a frontend that cannot reach the network itself,
