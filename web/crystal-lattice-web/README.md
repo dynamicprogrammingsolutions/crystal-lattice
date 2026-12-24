@@ -86,10 +86,10 @@ Two limits, found on the local sign-in environment:
   `prompt=login` makes this provider ask again without end, so the page goes
   straight to the authorization address. Another account is the provider's
   own sign-out away.
-- Reads go through the bridge from the page; a write, such as creating a
-  session, is refused by the bridge's cross-origin allowance, which does not
-  name the `Idempotency-Key` header the SDK sends with its writes. The bridge
-  has to admit it.
+- A write through the bridge from the page, such as creating a session,
+  carries the `Idempotency-Key` header the SDK sends with its writes. The
+  bridge admits it since 2026-12-24; an older bridge refuses the write at
+  the preflight, while reads pass. The hosted bridge needs that version.
 
 ## Checks
 

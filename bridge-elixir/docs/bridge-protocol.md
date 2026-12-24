@@ -158,6 +158,13 @@ direction.
 - Explicit empty request body:
   `X-Crystal-Bridge-Body-Present: 1`
 - Frontend authentication is never forwarded to the local application.
+- A page may call the bridge from any origin: responses carry
+  `Access-Control-Allow-Origin: *`, and a preflight (`OPTIONS /bridge/v1/*`)
+  admits the request headers `content-type`, `authorization`,
+  `x-crystal-bridge-access-token`, `x-crystal-bridge-token`,
+  `x-crystal-bridge-body-present`, and `idempotency-key`. The last is the
+  SDK's mark of a write; a bridge without it refuses a page's write at the
+  preflight, while reads pass.
 - Hop-by-hop and stale framing/encoding headers are removed.
 
 The origin negotiates gzip for eligible viewer responses. Brotli depends on

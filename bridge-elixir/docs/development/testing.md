@@ -118,7 +118,7 @@ itself.
 | 1 | `python3 bridge-elixir/deploy/tests/local_sign_in_env.py up` | Starts the provider, waits for its blueprints, creates the test user in `bridge-users`, compiles the bridge's dependencies when needed, and starts the bridge. |
 | 2 | `python3 bridge-elixir/deploy/tests/local_sign_in_server.py start` | Starts a server of this repository in a scratch workspace, with the bridge-auth plugin and nothing else, and logs it in as the test user through the plugin's device login, approved in a headless browser. |
 | 3 | `python3 bridge-elixir/deploy/tests/local_sign_in_proof.py` | In a browser: the provider's login page, the return to the Web application's address, and, from that page, the exchange of the code, the list of the account's servers, and a request to the first of them through the bridge. |
-| 4 | `npm run dev --prefix web/crystal-lattice-web`, then `python3 bridge-elixir/deploy/tests/local_sign_in_web_app.py` | The Web application itself, in a browser: it opens the provider's sign-in, comes back, finishes the sign-in, lists the servers, connects to one through the bridge, reads its sessions, and keeps the sign-in over a reload. |
+| 4 | `npm run dev --prefix web/crystal-lattice-web`, then `python3 bridge-elixir/deploy/tests/local_sign_in_web_app.py` | The Web application itself, in a browser: it opens the provider's sign-in, comes back, finishes the sign-in, lists the servers, connects to one through the bridge, reads its sessions, creates one, and keeps the sign-in over a reload. |
 | | `python3 bridge-elixir/deploy/tests/local_sign_in_env.py status` | Shows what is reachable, and the test user's password. |
 | | `python3 bridge-elixir/deploy/tests/local_sign_in_server.py stop` | Stops the server. |
 | | `python3 bridge-elixir/deploy/tests/local_sign_in_env.py down` | Stops the bridge and removes the Compose project. `--keep-data` keeps the provider's database, for a faster next start. |
@@ -158,13 +158,14 @@ When the Web application itself is driven, the run ends with these steps:
 6. The page lists 1 server(s) of the account: Local sign-in test server.
 7. Connected through the bridge to “Local sign-in test server”; the page shows it as connected.
 8. The server answered through the bridge: its sessions were read (0 listed).
-9. After a reload the page is still signed in, with the servers, and no new sign-in.
+9. A session was created from the page through the bridge (0 listed before, 1 after).
+10. After a reload the page is still signed in, with the servers, and no new sign-in.
 ```
 
 A sign-in kept by an earlier run is used as it is. The run proves the page's
-reads through the bridge. A write from the page, such as creating a session,
-is refused for now: the bridge's cross-origin allowance does not name the
-`Idempotency-Key` header the SDK sends with its writes.
+reads through the bridge, and a write: the bridge's preflight admits the
+`Idempotency-Key` header the SDK sends with its writes, which it has done
+since 2026-12-24 (`test/bridge/http_router_test.exs` keeps it so).
 
 The scripts need Docker with Compose v2, and Elixir and Erlang for the
 bridge. The server, the proof, and the Web application's run also need the packages

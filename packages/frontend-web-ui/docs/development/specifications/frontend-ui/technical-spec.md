@@ -610,11 +610,12 @@ follow those flags. Unused variables are an ESLint concern instead.
   the account and its servers, a connection through the bridge, that
   server's sessions, and a sign-in kept over a reload. The core and the flow
   have unit tests; the automated suite of the whole path is planned. Two
-  limits: the provider's session in the browser decides the account, because
-  its account API answers no page from another origin; and a write through
-  the bridge from the page is refused until the bridge's cross-origin
-  allowance names the `Idempotency-Key` header. The Electron and VS Code
-  stores and receivers are not built.
+  limit: the provider's session in the browser decides the account, because
+  its account API answers no page from another origin. A write through the
+  bridge from the page depends on the bridge admitting the
+  `Idempotency-Key` header, which it does since 2026-12-24; a hosted bridge
+  needs that version. The Electron and VS Code stores and receivers are not
+  built.
 
 ## Test identifiers
 

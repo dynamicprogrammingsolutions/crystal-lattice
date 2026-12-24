@@ -76,7 +76,6 @@ the `--web` flag, paragraph "Not run".
 | `038` `Q1` | How multicast DNS is implemented in the desktop's main process. | `038-desktop-shell-connection-modes.md` (around line 27) |
 | `038` `Q2` | The desktop app's own list of connection types. | `038-desktop-shell-connection-modes.md` (around line 31) |
 | Two launch configurations | Keep both, the built page and the live page, or one? | `036-vscode-development-loop.md` (around lines 13, 43 to 50) |
-| The bridge's allowance | The SDK sends `Idempotency-Key` with its writes; the bridge's cross-origin allowance does not name it, so a page cannot create a session through the bridge. Proposed: add the header to the bridge's one list, with a test. Outside the places this task planned to change | `040-web-connections-and-delivery.md`, "Checkpoint for the user (2026-12-23): the bridge's allowance" |
 
 ## Approvals that will be asked for
 
@@ -90,8 +89,16 @@ the `--web` flag, paragraph "Not run".
 - `145`: the list of defects is confirmed by you before anything changes
   (`145-notification-errors-in-rn-apps.md`, around lines 54 and 76).
 - `100`: the inventory decides the order of `110` to `160`.
+- The hosted bridge needs the version that admits `Idempotency-Key` before
+  the published app can write (`040-web-connections-and-delivery.md`, "For
+  the delivery", 2026-12-24).
+- The bridge's suite fails one test older than this work: the CloudFront edge
+  template names none of the bridge's headers
+  (`040-web-connections-and-delivery.md`, "Seen on the way, not of this
+  task", 2026-12-24).
 
 ## Answered since this list began
 
 - 2026-12-23, the three of the sign-in core: it lives in the shared SDK;
   browser credential storage is acknowledged; the mobile app keeps its own.
+- 2026-12-24, the bridge's allowance of `Idempotency-Key`: added, with tests.

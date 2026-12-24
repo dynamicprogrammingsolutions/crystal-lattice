@@ -176,8 +176,8 @@ deployed public endpoint after the deployment checks pass.
 An internet-facing bridge requires HTTPS/WSS. The edge must:
 
 - forward WebSocket upgrades, query strings, and all HTTP methods;
-- retain `Authorization`, `X-Crystal-Bridge-Access-Token`, `X-Crystal-Bridge-Token`, and
-  `X-Crystal-Bridge-Body-Present`;
+- retain `Authorization`, `Idempotency-Key`, `X-Crystal-Bridge-Access-Token`,
+  `X-Crystal-Bridge-Token`, and `X-Crystal-Bridge-Body-Present`;
 - accept bodies up to the configured bridge limit;
 - disable request/response buffering for streamed transfer paths;
 - disable caching;

@@ -12,6 +12,9 @@ the test account; this script only watches and reports what the page did.
                                            the address the provider returns to
     local_sign_in_web_app.py [--headed]    this run
 
+It ends with a session created from the page through the bridge, a write,
+after the reads.
+
 A sign-in kept from an earlier run is used as it is: the run then shows the
 page finding the account again, which is what a person sees on a second visit.
 Pass ``--sign-out-first`` to start from a signed-out page.
@@ -202,6 +205,24 @@ def main() -> int:
                 flush=True,
             )
 
+            # A write through the bridge from the page: a session is created.
+            # The bridge admits the idempotency key the SDK sends with a write.
+            rows = page.locator('[data-testid^="session-row-"]')
+            before = rows.count()
+            page.click('[data-testid="sessions-new"]')
+            try:
+                page.locator('[data-testid="agent-picker"]').wait_for(timeout=3_000)
+            except Exception:
+                pass
+            else:
+                page.locator('[data-testid^="agent-option-"]').first.click()
+            rows.nth(before).wait_for(timeout=CONNECT_TIMEOUT_MS)
+            print(
+                f"9. A session was created from the page through the bridge "
+                f"({before} listed before, {rows.count()} after).",
+                flush=True,
+            )
+
             page.reload()
             page.locator(f'{STATUS}[data-state="signed_in"]').wait_for(
                 timeout=START_TIMEOUT_MS
@@ -210,7 +231,7 @@ def main() -> int:
                 timeout=CONNECT_TIMEOUT_MS
             )
             print(
-                "9. After a reload the page is still signed in, with the servers, and no new sign-in.",
+                "10. After a reload the page is still signed in, with the servers, and no new sign-in.",
                 flush=True,
             )
 

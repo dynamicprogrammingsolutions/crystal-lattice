@@ -220,7 +220,7 @@ port 4000 and must:
 
 - require HTTPS/WSS;
 - forward WebSocket upgrades;
-- forward `Authorization`, `Content-Type`,
+- forward `Authorization`, `Content-Type`, `Idempotency-Key`,
   `X-Crystal-Bridge-Access-Token`, `X-Crystal-Bridge-Token`, and
   `X-Crystal-Bridge-Body-Present`;
 - disable caching for `/bridge/v1/*`;

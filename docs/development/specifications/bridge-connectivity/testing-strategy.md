@@ -161,9 +161,9 @@ Driven with the Web application's own page, it proves the application's code
 the same way: the page signs in, the provider returns to it, the page
 finishes the sign-in and keeps the credential, lists the account's servers,
 connects to one through the bridge, reads that server's sessions, and is
-still signed in after a reload. What it shows not to work yet: a write from
-the page through the bridge, refused by the bridge's cross-origin allowance
-until it names the `Idempotency-Key` header the SDK sends.
+still signed in after a reload, and creates a session through the bridge: a
+write, with the `Idempotency-Key` header the SDK sends, which the bridge's
+preflight admits since 2026-12-24.
 
 It does not stand in for a deployment. TLS, the edge, hosted providers, and
 device UX keep their own layers above. The bridge runs on the host in it,

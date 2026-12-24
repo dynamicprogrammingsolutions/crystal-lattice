@@ -522,6 +522,45 @@ its live reload needs more. The served bundle is checked to carry it.
 **For the delivery, later**: the static site must answer `/sign-in/callback`
 with the app's page.
 
+### 2026-12-24: the bridge admits the idempotency header
+
+**The change, on the user's word.** `bridge-elixir/lib/bridge/http_router.ex`:
+the list a preflight admits is a named list now, with `idempotency-key` in
+it and the reason at its side. Two tests of the preflight in
+`test/bridge/http_router_test.exs`: every header a request of the SDK
+carries is admitted from any origin, and the idempotency key in particular.
+Both fail without the header.
+
+**What else says it.** `docs/bridge-protocol.md`, under the common HTTP
+behavior: what a page may send, and that an older bridge refuses a write at
+the preflight. The two deployment documents name the header among those a
+proxy in front of the bridge must pass, or it would strip it. The proof of
+the environment creates a session from the page (step 9), before the reload.
+
+**Evidence, and what is still to be had.**
+
+| Check | Result |
+| --- | --- |
+| The router's tests | 11 passed; the two new fail without the header |
+| The changed bridge, run alone | Answers the preflight with `idempotency-key` in the allowance: every requested header admitted |
+| The bridge's whole suite | 85 tests, 1 failure that predates this work (below), 4 skipped |
+| **Still to be had:** the page creating a session in a browser, step 9 of `local_sign_in_web_app.py` | Not run: the Docker daemon stopped between the two sessions, so the provider could not start. Starting Docker is the user's |
+
+**For the delivery.** The hosted bridge must run this version before the
+published app can write; a proxy in front of it must pass the header, as the
+deployment documents now say.
+
+**Seen on the way, not of this task.** The bridge's suite fails one test at
+the last commits, with or without this change:
+`EC2 CloudFront forwards the frontend pairing token header` reads
+`deploy/aws-ec2/secure-edge.yaml`, which names none of the bridge's headers.
+An edge built from that template would drop the pairing token, and the
+idempotency key with it. The template is `8f943cf47`'s, of the authenticated
+deployment; the user's to place.
+
+**Also fixed, mine.** `stop_bridge` of the environment tolerated a process
+group that was gone, but not one it could no longer signal; it does now.
+
 ### 2026-12-23: the Web app's own sign-in and bridge connection, built
 
 **What a shell says.** `PlatformAdapters` has two optional members:
@@ -592,7 +631,7 @@ is outside the places this task planned to change. Proposed: add
 `idempotency-key` to that one list, with a test of the preflight; the hosted
 bridge then needs a deploy before the published app can write. *How to pass
 it:* say go, or name another way. Until then `WUI-014` stands as not
-implemented.
+implemented. **Passed on 2026-12-24: the user said to add it.**
 
 **Seen on the way, for later.** The Web shell has one layout: at the width
 of a phone the sidebar takes most of the page. Not from this change, and not

@@ -6,6 +6,17 @@ defmodule Bridge.HttpRouter do
 
   @frontend_token_header "x-crystal-bridge-token"
   @access_token_header "x-crystal-bridge-access-token"
+  # What a page may send: the preflight answers with this list. A header
+  # missing here is refused by the browser before the request is made. The
+  # SDK marks every write with an idempotency key.
+  @cors_allowed_headers [
+    "content-type",
+    "authorization",
+    "x-crystal-bridge-access-token",
+    "x-crystal-bridge-token",
+    "x-crystal-bridge-body-present",
+    "idempotency-key"
+  ]
   @chunk_size 64 * 1024
 
   plug(:match)
@@ -731,9 +742,7 @@ defmodule Bridge.HttpRouter do
     |> put_resp_header("access-control-allow-origin", "*")
     |> put_resp_header(
       "access-control-allow-headers",
-      "content-type, authorization, x-crystal-bridge-access-token" <>
-        ", x-crystal-bridge-token" <>
-        ", x-crystal-bridge-body-present"
+      Enum.join(@cors_allowed_headers, ", ")
     )
     |> put_resp_header(
       "access-control-allow-methods",

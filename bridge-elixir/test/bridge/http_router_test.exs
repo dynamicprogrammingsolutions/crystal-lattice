@@ -32,6 +32,53 @@ defmodule Bridge.HttpRouterTest do
            }
   end
 
+  test "a preflight admits the headers a request of the SDK carries, from any origin" do
+    headers = [
+      "content-type",
+      "authorization",
+      "x-crystal-bridge-access-token",
+      "x-crystal-bridge-token",
+      "x-crystal-bridge-body-present",
+      "idempotency-key"
+    ]
+
+    conn =
+      conn(:options, "/bridge/v1/proxy/sessions")
+      |> put_req_header("origin", "https://app.example")
+      |> put_req_header("access-control-request-method", "POST")
+      |> put_req_header(
+        "access-control-request-headers",
+        Enum.join(headers, ", ")
+      )
+      |> Bridge.HttpRouter.call(@opts)
+
+    assert conn.status == 204
+    assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+    assert get_resp_header(conn, "access-control-allow-methods") == ["GET, POST, PUT, PATCH, DELETE, OPTIONS"]
+
+    [allowed] = get_resp_header(conn, "access-control-allow-headers")
+
+    for header <- headers do
+      assert header in String.split(allowed, ", ")
+    end
+  end
+
+  # A page that creates a session through the bridge sends the SDK's
+  # idempotency key: before the bridge admitted it, the browser stopped the
+  # request at its preflight, and only reads went through.
+  test "a preflight that asks for the idempotency key is answered with it" do
+    conn =
+      conn(:options, "/bridge/v1/proxy/sessions")
+      |> put_req_header("origin", "http://localhost:5173")
+      |> put_req_header("access-control-request-method", "POST")
+      |> put_req_header("access-control-request-headers", "content-type, idempotency-key")
+      |> Bridge.HttpRouter.call(@opts)
+
+    assert conn.status == 204
+    [allowed] = get_resp_header(conn, "access-control-allow-headers")
+    assert "idempotency-key" in String.split(allowed, ", ")
+  end
+
   test "authentication descriptor reports effective public policy" do
     conn =
       conn(:get, "/bridge/v1/authentication")

@@ -137,7 +137,9 @@ def say(message: str) -> None:
     print(message, flush=True)
 
 
-def compose(env: dict[str, str], *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+def compose(
+    env: dict[str, str], *args: str, check: bool = True
+) -> subprocess.CompletedProcess[str]:
     command = [
         "docker",
         "compose",
@@ -153,7 +155,9 @@ def compose(env: dict[str, str], *args: str, check: bool = True) -> subprocess.C
     with COMPOSE_LOG.open("a", encoding="utf-8") as log:
         log.write(f"\n$ {' '.join(command)}\n")
         log.flush()
-        result = subprocess.run(command, cwd=str(COMPOSE_FILE.parent), text=True, capture_output=True)
+        result = subprocess.run(
+            command, cwd=str(COMPOSE_FILE.parent), text=True, capture_output=True
+        )
         log.write(result.stdout)
         log.write(result.stderr)
     if check and result.returncode != 0:
@@ -164,7 +168,9 @@ def compose(env: dict[str, str], *args: str, check: bool = True) -> subprocess.C
     return result
 
 
-def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = 10.0) -> Any:
+def get_json(
+    url: str, headers: dict[str, str] | None = None, timeout: float = 10.0
+) -> Any:
     request = urllib.request.Request(url, headers=headers or {})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -189,7 +195,9 @@ def call_json(
         return json.loads(content) if content else None
 
 
-def wait_until(what: str, probe: Callable[[], bool], timeout: float, interval: float = 3.0) -> None:
+def wait_until(
+    what: str, probe: Callable[[], bool], timeout: float, interval: float = 3.0
+) -> None:
     say(f"Waiting for {what} (up to {int(timeout)} s)…")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -212,7 +220,11 @@ def start_provider(env: dict[str, str]) -> None:
         (COMPOSE_FILE.parent / name).mkdir(exist_ok=True)
     say(f"Starting the identity provider under the Compose project “{PROJECT}”…")
     compose(env, "up", "-d", "--no-build", *PROVIDER_SERVICES)
-    wait_until("the identity provider, including its blueprints", lambda: provider_ready(env), PROVIDER_START_TIMEOUT_SECONDS)
+    wait_until(
+        "the identity provider, including its blueprints",
+        lambda: provider_ready(env),
+        PROVIDER_START_TIMEOUT_SECONDS,
+    )
 
 
 def ensure_test_user(env: dict[str, str]) -> None:
@@ -223,15 +235,21 @@ def ensure_test_user(env: dict[str, str]) -> None:
     username = env["SIGN_IN_TEST_USER"]
 
     def group_pk() -> str | None:
-        results = call_json("GET", f"{api}/core/groups/?name={GROUP}", token).get("results", [])
+        results = call_json("GET", f"{api}/core/groups/?name={GROUP}", token).get(
+            "results", []
+        )
         return str(results[0]["pk"]) if results else None
 
     # The provider answers before it has imported the blueprints.
-    wait_until(f"the group “{GROUP}” of the blueprints", lambda: group_pk() is not None, 120.0)
+    wait_until(
+        f"the group “{GROUP}” of the blueprints", lambda: group_pk() is not None, 120.0
+    )
     assert group_pk() is not None
     group = group_pk()
     assert group is not None
-    found = call_json("GET", f"{api}/core/users/?username={username}", token).get("results", [])
+    found = call_json("GET", f"{api}/core/users/?username={username}", token).get(
+        "results", []
+    )
     if found:
         pk = str(found[0]["pk"])
     else:
@@ -250,8 +268,18 @@ def ensure_test_user(env: dict[str, str]) -> None:
             },
         )
         pk = str(created["pk"])
-    call_json("POST", f"{api}/core/users/{pk}/set_password/", token, {"password": env["SIGN_IN_TEST_PASSWORD"]})
-    call_json("PATCH", f"{api}/core/users/{pk}/", token, {"email": env["SIGN_IN_TEST_USER_EMAIL"]})
+    call_json(
+        "POST",
+        f"{api}/core/users/{pk}/set_password/",
+        token,
+        {"password": env["SIGN_IN_TEST_PASSWORD"]},
+    )
+    call_json(
+        "PATCH",
+        f"{api}/core/users/{pk}/",
+        token,
+        {"email": env["SIGN_IN_TEST_USER_EMAIL"]},
+    )
     user = call_json("GET", f"{api}/core/users/{pk}/", token)
     if group not in [str(item) for item in user.get("groups", [])]:
         call_json(
@@ -279,7 +307,9 @@ def bridge_environment(env: dict[str, str]) -> dict[str, str]:
 
 
 def bridge_ready(env: dict[str, str]) -> bool:
-    with urllib.request.urlopen(bridge_http_base(env) + "/health", timeout=3) as response:
+    with urllib.request.urlopen(
+        bridge_http_base(env) + "/health", timeout=3
+    ) as response:
         return response.status == 200
 
 
@@ -298,8 +328,13 @@ def start_bridge(env: dict[str, str]) -> None:
     if bridge_running():
         say("The bridge is already running.")
     else:
-        if not (BRIDGE_DIR / "_build" / "dev").is_dir() or not (BRIDGE_DIR / "deps").is_dir():
-            say("Fetching and compiling the bridge's dependencies; the first time takes a few minutes…")
+        if (
+            not (BRIDGE_DIR / "_build" / "dev").is_dir()
+            or not (BRIDGE_DIR / "deps").is_dir()
+        ):
+            say(
+                "Fetching and compiling the bridge's dependencies; the first time takes a few minutes…"
+            )
             for command in (
                 ["mix", "local.hex", "--if-missing", "--force"],
                 ["mix", "local.rebar", "--if-missing", "--force"],
@@ -309,9 +344,17 @@ def start_bridge(env: dict[str, str]) -> None:
                 with BRIDGE_LOG.open("a", encoding="utf-8") as log:
                     log.write(f"\n$ {' '.join(command)}\n")
                     log.flush()
-                    result = subprocess.run(command, cwd=str(BRIDGE_DIR), text=True, stdout=log, stderr=subprocess.STDOUT)
+                    result = subprocess.run(
+                        command,
+                        cwd=str(BRIDGE_DIR),
+                        text=True,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                    )
                 if result.returncode != 0:
-                    raise SystemExit(f"`{' '.join(command)}` failed with code {result.returncode}; see {BRIDGE_LOG}")
+                    raise SystemExit(
+                        f"`{' '.join(command)}` failed with code {result.returncode}; see {BRIDGE_LOG}"
+                    )
         say("Starting the bridge on the host…")
         with BRIDGE_LOG.open("a", encoding="utf-8") as log:
             process = subprocess.Popen(
@@ -328,7 +371,9 @@ def start_bridge(env: dict[str, str]) -> None:
     descriptor = get_json(bridge_http_base(env) + "/bridge/v1/authentication")
     mode = descriptor.get("authentication", {}).get("mode")
     if mode != "oidc":
-        raise SystemExit(f"The bridge reports sign-in mode “{mode}”, not “oidc”; see {BRIDGE_LOG}")
+        raise SystemExit(
+            f"The bridge reports sign-in mode “{mode}”, not “oidc”; see {BRIDGE_LOG}"
+        )
     say("The bridge is up in sign-in mode.")
 
 
@@ -351,15 +396,24 @@ def stop_bridge() -> None:
             break
         time.sleep(0.25)
     else:
-        os.killpg(pid, signal.SIGKILL)
+        # The last resort. A group that is gone, or no longer ours to signal,
+        # is left alone: the bridge is of no use to anyone half alive.
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
     BRIDGE_PID_FILE.unlink(missing_ok=True)
 
 
 def user_state(env: dict[str, str]) -> dict[str, Any]:
     base = env["SIGN_IN_PROVIDER_URL"].rstrip("/")
     token = env["AUTHENTIK_BOOTSTRAP_TOKEN"]
-    found = call_json("GET", f"{base}/api/v3/core/users/?username={env['SIGN_IN_TEST_USER']}", token).get("results", [])
-    groups = call_json("GET", f"{base}/api/v3/core/groups/?name={GROUP}", token).get("results", [])
+    found = call_json(
+        "GET", f"{base}/api/v3/core/users/?username={env['SIGN_IN_TEST_USER']}", token
+    ).get("results", [])
+    groups = call_json("GET", f"{base}/api/v3/core/groups/?name={GROUP}", token).get(
+        "results", []
+    )
     group_pk = str(groups[0]["pk"]) if groups else None
     if not found:
         return {"exists": False}
@@ -367,7 +421,11 @@ def user_state(env: dict[str, str]) -> dict[str, Any]:
     return {
         "exists": True,
         "active": bool(user.get("is_active")),
-        "in_group": group_pk in [str(item) for item in user.get("groups", [])] if group_pk else False,
+        "in_group": (
+            group_pk in [str(item) for item in user.get("groups", [])]
+            if group_pk
+            else False
+        ),
     }
 
 
@@ -385,8 +443,14 @@ def summary(env: dict[str, str]) -> dict[str, Any]:
     return {
         "provider": env["SIGN_IN_PROVIDER_URL"] if provider else None,
         "issuer": provider.get("issuer") if provider else None,
-        "bridge": f"ws://localhost:{env['SIGN_IN_BRIDGE_PORT']}/ws/websocket" if bridge else None,
-        "bridge_sign_in_mode": bridge.get("authentication", {}).get("mode") if bridge else None,
+        "bridge": (
+            f"ws://localhost:{env['SIGN_IN_BRIDGE_PORT']}/ws/websocket"
+            if bridge
+            else None
+        ),
+        "bridge_sign_in_mode": (
+            bridge.get("authentication", {}).get("mode") if bridge else None
+        ),
         "test_user": env["SIGN_IN_TEST_USER"] if provider else None,
         "test_user_state": user_state(env) if provider else None,
         "web_app": env["SIGN_IN_WEB_APP_URL"],
@@ -400,26 +464,44 @@ def print_summary(env: dict[str, str]) -> None:
     say("Local sign-in environment")
     say(f"  Identity provider : {state['provider'] or 'not reachable'}")
     say(f"  Issuer            : {state['issuer'] or '-'}")
-    say(f"  Bridge            : {state['bridge'] or 'not reachable'}  (sign-in mode {state['bridge_sign_in_mode'] or '-'})")
-    say(f"  Web app           : {state['web_app']}   sign-in return: {state['sign_in_redirect']}")
-    say(f"  Test user         : {state['test_user'] or '-'}  {state['test_user_state'] or ''}")
+    say(
+        f"  Bridge            : {state['bridge'] or 'not reachable'}  (sign-in mode {state['bridge_sign_in_mode'] or '-'})"
+    )
+    say(
+        f"  Web app           : {state['web_app']}   sign-in return: {state['sign_in_redirect']}"
+    )
+    say(
+        f"  Test user         : {state['test_user'] or '-'}  {state['test_user_state'] or ''}"
+    )
     say(f"  Administrator     : akadmin, password and API token in {ENV_FILE}")
     say(f"  Test password     : {env['SIGN_IN_TEST_PASSWORD']}   (also in {ENV_FILE})")
     say("")
     say("A server to see, in a folder of yours:")
-    say(f"  crystal-lattice --server --enable-bridge --bridge-url {state['bridge'] or 'ws://localhost:4000/ws/websocket'}")
+    say(
+        f"  crystal-lattice --server --enable-bridge --bridge-url {state['bridge'] or 'ws://localhost:4000/ws/websocket'}"
+    )
     say("  crystal-lattice auth login bridge")
     say("")
     say(f"Logs: {COMPOSE_LOG}, {BRIDGE_LOG}")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     actions = parser.add_subparsers(dest="action", required=True)
-    actions.add_parser("up", help="start the identity provider, create the test user, start the bridge")
+    actions.add_parser(
+        "up", help="start the identity provider, create the test user, start the bridge"
+    )
     actions.add_parser("status", help="show what is reachable")
-    down = actions.add_parser("down", help="stop the bridge and remove this environment's containers")
-    down.add_argument("--keep-data", action="store_true", help="keep the provider's database volume between runs")
+    down = actions.add_parser(
+        "down", help="stop the bridge and remove this environment's containers"
+    )
+    down.add_argument(
+        "--keep-data",
+        action="store_true",
+        help="keep the provider's database volume between runs",
+    )
     args = parser.parse_args()
 
     env = ensure_env()
