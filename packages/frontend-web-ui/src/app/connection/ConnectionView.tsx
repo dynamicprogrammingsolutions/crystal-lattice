@@ -14,6 +14,7 @@ import {
   type ConnectionAddress,
   type UseConnectionResult,
 } from './useConnection';
+import { BridgeAccountSection } from './BridgeAccountSection';
 
 export interface ConnectionViewProps {
   connection: UseConnectionResult;
@@ -21,9 +22,14 @@ export interface ConnectionViewProps {
   defaultAddress?: ConnectionAddress;
 }
 
-/** Connection status, the connect form, and saved direct connections. */
+/**
+ * Connection status, the account of the bridge with its servers, the connect
+ * form, and saved direct connections: each only when the host offers it.
+ */
 export function ConnectionView({ connection, defaultAddress }: ConnectionViewProps) {
   const { activeConnection, connections, connecting, error } = connection;
+  const offersDirect = connection.connectionTypes.includes('direct');
+  const account = connection.connectionTypes.includes('bridge') ? connection.bridge : null;
   const [host, setHost] = useState(defaultAddress?.host ?? DEFAULT_HOST);
   const [port, setPort] = useState(defaultAddress?.port ?? DEFAULT_PORT);
   const [formOpen, setFormOpen] = useState(!activeConnection);
@@ -76,69 +82,88 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
         </div>
       )}
 
-      <Collapsible open={formOpen} onOpenChange={setFormOpen} data-testid="connection-form">
-        <CollapsibleTrigger
-          data-testid="connection-form-toggle"
-          className="flex w-full items-center gap-1 rounded text-left text-cl-small text-(--cl-text-secondary) hover:text-(--cl-text) focus-visible:outline-2 focus-visible:outline-(--cl-ring)"
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn('size-3.5 transition-transform', formOpen && 'rotate-90')}
+      {account && (
+        <>
+          {!offersDirect && (
+            <span data-testid="connection-how" className="text-cl-small text-(--cl-text-secondary)">
+              Reaches your servers through your bridge account.
+            </span>
+          )}
+          <BridgeAccountSection
+            account={account}
+            activeConnection={activeConnection}
+            connecting={connecting}
+            onConnect={(server) => void connection.connectBridge(server)}
+            onStop={connection.cancelConnecting}
           />
-          <span>Connect to a server</span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <form onSubmit={submit} className="mt-2 flex flex-col gap-2">
-            <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
-              <span>Server host</span>
-              <Input
-                className="bg-(--cl-surface)"
-                data-testid="connection-host"
-                value={host}
-                onChange={(event) => setHost(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
-              <span>Server port</span>
-              <Input
-                className="bg-(--cl-surface)"
-                data-testid="connection-port"
-                inputMode="numeric"
-                value={port}
-                onChange={(event) => setPort(event.target.value)}
-                autoComplete="off"
-              />
-            </label>
-            <Button
-              type="button"
-              data-testid="connection-connect"
-              disabled={connecting}
-              onClick={connect}
-            >
-              {connecting ? (
-                <>
-                  <Spinner className="size-3" />
-                  Connecting…
-                </>
-              ) : (
-                'Connect'
-              )}
-            </Button>
-            {connecting && (
+        </>
+      )}
+
+      {offersDirect && (
+        <Collapsible open={formOpen} onOpenChange={setFormOpen} data-testid="connection-form">
+          <CollapsibleTrigger
+            data-testid="connection-form-toggle"
+            className="flex w-full items-center gap-1 rounded text-left text-cl-small text-(--cl-text-secondary) hover:text-(--cl-text) focus-visible:outline-2 focus-visible:outline-(--cl-ring)"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn('size-3.5 transition-transform', formOpen && 'rotate-90')}
+            />
+            <span>Connect to a server</span>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <form onSubmit={submit} className="mt-2 flex flex-col gap-2">
+              <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
+                <span>Server host</span>
+                <Input
+                  className="bg-(--cl-surface)"
+                  data-testid="connection-host"
+                  value={host}
+                  onChange={(event) => setHost(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-cl-small text-(--cl-text-secondary)">
+                <span>Server port</span>
+                <Input
+                  className="bg-(--cl-surface)"
+                  data-testid="connection-port"
+                  inputMode="numeric"
+                  value={port}
+                  onChange={(event) => setPort(event.target.value)}
+                  autoComplete="off"
+                />
+              </label>
               <Button
                 type="button"
-                variant="outline"
-                data-testid="connection-stop"
-                onClick={connection.cancelConnecting}
+                data-testid="connection-connect"
+                disabled={connecting}
+                onClick={connect}
               >
-                Stop
+                {connecting ? (
+                  <>
+                    <Spinner className="size-3" />
+                    Connecting…
+                  </>
+                ) : (
+                  'Connect'
+                )}
               </Button>
-            )}
-          </form>
-        </CollapsibleContent>
-      </Collapsible>
+              {connecting && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="connection-stop"
+                  onClick={connection.cancelConnecting}
+                >
+                  Stop
+                </Button>
+              )}
+            </form>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
 
       {error && (
         <Alert variant="destructive" data-testid="connection-error">
@@ -146,7 +171,7 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
         </Alert>
       )}
 
-      {saved.length > 0 && (
+      {offersDirect && saved.length > 0 && (
         <div className="flex flex-col gap-1" aria-label="Saved connections">
           <span className="text-cl-tiny tracking-wide text-(--cl-text-muted) uppercase">Saved</span>
           {saved.map((entry) => (

@@ -1,13 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   loadConnections,
   saveConnections,
   type AgentBackend,
+  type BridgeConnectionRecord,
+  type BridgeServer,
   type ConnectionRecord,
   type ManualConnectionRecord,
 } from '@crystal-lattice/frontend-sdk';
 
-import type { PlatformAdapters } from '../../platform/platformAdapters';
+import {
+  offeredConnectionTypes,
+  type ConnectionType,
+  type PlatformAdapters,
+} from '../../platform/platformAdapters';
+import { createBridgeAccount, type BridgeAccount, type BridgeAuthorization } from './bridgeAccount';
 
 /** The server address form defaults, matching the mobile application. */
 export const DEFAULT_HOST = 'localhost';
@@ -26,6 +33,22 @@ export function manualConnectionId(host: string, port: number): string {
 export function baseUrlFor(connection: { host: string; port: number }): string {
   return `http://${connection.host}:${connection.port}`;
 }
+
+export function bridgeConnectionId(serverId: string): string {
+  return `bridge-${serverId}`;
+}
+
+/** How a server of the account is named: as its owner named it, else as its machine. */
+export function bridgeServerName(server: {
+  server_id: string;
+  display_name?: string;
+  computer_name?: string;
+}): string {
+  return server.display_name?.trim() || server.computer_name?.trim() || server.server_id;
+}
+
+/** A connection in place: reached directly, or through the bridge. */
+export type ActiveConnection = ManualConnectionRecord | BridgeConnectionRecord;
 
 function isManualConnection(record: ConnectionRecord): record is ManualConnectionRecord {
   return (
@@ -96,24 +119,34 @@ export interface UseConnectionResult {
   hydrated: boolean;
   /** Saved direct connections, most recently used first. */
   connections: readonly ManualConnectionRecord[];
-  activeConnection: ManualConnectionRecord | null;
+  /** The connection in place, or null while disconnected. */
+  activeConnection: ActiveConnection | null;
   /** The active backend, or null while disconnected. */
   backend: AgentBackend | null;
   connecting: boolean;
   error: string | null;
+  /** The connection types this app offers. */
+  connectionTypes: readonly ConnectionType[];
+  /** The account of the bridge, when this app connects through one. */
+  bridge: BridgeAccount | null;
   /** Validates a server address and, on success, makes it the active connection. */
   connectAddress: (host: string, port: number) => Promise<boolean>;
   /** Validates a saved connection and, on success, makes it the active connection. */
   connectSaved: (connection: ManualConnectionRecord) => Promise<boolean>;
+  /**
+   * Authorizes a server of the account, validates the connection through the
+   * bridge, and, on success, makes it the active connection.
+   */
+  connectBridge: (server: BridgeServer) => Promise<boolean>;
   /** Stops the attempt in progress. The connection in place, if any, stays. */
   cancelConnecting: () => void;
   disconnect: () => void;
   removeConnection: (id: string) => Promise<void>;
 }
 
-/** The active connection: its saved record and the backend that talks to it. */
-interface ActiveConnection {
-  connection: ManualConnectionRecord;
+/** The active connection: its record and the backend that talks to it. */
+interface Active {
+  connection: ActiveConnection;
   backend: AgentBackend;
 }
 
@@ -130,12 +163,32 @@ export function useConnection(
   options: UseConnectionOptions = {},
 ): UseConnectionResult {
   const connectTimeoutMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
+  const connectionTypes = useMemo<readonly ConnectionType[]>(
+    () => offeredConnectionTypes(adapters),
+    [adapters],
+  );
+  const bridge = useMemo<BridgeAccount | null>(
+    () =>
+      adapters.bridge
+        ? createBridgeAccount({
+            bridgeUrl: adapters.bridge.bridgeUrl,
+            clientId: adapters.bridge.clientId,
+            returnAddress: adapters.bridge.returnAddress,
+            createControl: adapters.bridge.createControl,
+            login: adapters.bridge.login,
+          })
+        : null,
+    [adapters.bridge],
+  );
   const [connections, setConnections] = useState<ManualConnectionRecord[]>([]);
-  const [active, setActive] = useState<ActiveConnection | null>(null);
+  const [active, setActive] = useState<Active | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const connectionsRef = useRef<readonly ManualConnectionRecord[]>(connections);
+  // Bridge connections are saved with the direct ones, for whatever reads them
+  // later; the saved list of the view shows direct ones alone.
+  const bridgeRecordsRef = useRef<readonly BridgeConnectionRecord[]>([]);
   const attemptRef = useRef(0);
 
   useEffect(() => {
@@ -173,6 +226,20 @@ export function useConnection(
     };
   }, [adapters]);
 
+  /** Makes a validated connection the active one. The caller saw to it that its attempt stands. */
+  const adopt = useCallback(
+    (record: ActiveConnection, backend: AgentBackend, next: readonly ManualConnectionRecord[]) => {
+      connectionsRef.current = next;
+      setConnections([...next]);
+      setActive({ connection: record, backend });
+      setConnecting(false);
+      saveConnections(adapters.storage, [...next, ...bridgeRecordsRef.current]).catch(() => {
+        // The connection works even when it could not be saved.
+      });
+    },
+    [adapters],
+  );
+
   const activate = useCallback(
     async (candidate: ManualConnectionRecord): Promise<boolean> => {
       const attempt = ++attemptRef.current;
@@ -195,18 +262,44 @@ export function useConnection(
       }
 
       const activated: ManualConnectionRecord = { ...candidate, lastUsedAt: Date.now() };
-      const next = upsertConnection(connectionsRef.current, activated);
-      connectionsRef.current = next;
-      setConnections(next);
-      setActive({ connection: activated, backend: nextBackend });
-      setConnecting(false);
-      saveConnections(adapters.storage, next).catch(() => {
-        // The connection works even when it could not be saved.
-      });
+      adopt(activated, nextBackend, upsertConnection(connectionsRef.current, activated));
       return true;
     },
-    [adapters, connectTimeoutMs],
+    [adopt, adapters, connectTimeoutMs],
   );
+
+  // The account is asked for its status once, when the app opens.
+  useEffect(() => {
+    void bridge?.check();
+  }, [bridge]);
+
+  // A connection through the bridge lives on the account's token: when the
+  // account is no longer signed in, that connection ends.
+  const activeRef = useRef<Active | null>(null);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+  const disconnectRef = useRef<() => void>(() => {});
+  const disconnect = useCallback(() => {
+    attemptRef.current += 1;
+    setActive(null);
+    setConnecting(false);
+    setError(null);
+  }, []);
+  useEffect(() => {
+    disconnectRef.current = disconnect;
+  }, [disconnect]);
+  useEffect(() => {
+    if (!bridge) {
+      return;
+    }
+    return bridge.subscribe(() => {
+      const current = activeRef.current;
+      if (current?.connection.kind === 'bridge' && bridge.getState().status !== 'signed_in') {
+        disconnectRef.current();
+      }
+    });
+  }, [bridge]);
 
   const connectAddress = useCallback(
     async (host: string, port: number): Promise<boolean> => {
@@ -246,16 +339,79 @@ export function useConnection(
     [activate],
   );
 
+  const connectBridge = useCallback(
+    async (server: BridgeServer): Promise<boolean> => {
+      const platform = adapters.bridge;
+      if (!platform || !bridge) {
+        setError('This app does not connect through a bridge.');
+        return false;
+      }
+      const attempt = ++attemptRef.current;
+      setConnecting(true);
+      setError(null);
+
+      // A refusal here is the account's to tell: its section shows why.
+      let authorization: BridgeAuthorization | null;
+      try {
+        authorization = await bridge.authorize(server.server_id);
+      } catch (err) {
+        authorization = null;
+        if (attempt === attemptRef.current) {
+          setError(describeError(err));
+        }
+      }
+      if (attempt !== attemptRef.current) {
+        return false;
+      }
+      if (!authorization) {
+        setConnecting(false);
+        return false;
+      }
+
+      const name = bridgeServerName(server);
+      const backend = platform.createBackend({
+        bridgeUrl: platform.bridgeUrl,
+        serverId: authorization.serverId,
+        pairingToken: authorization.pairingToken,
+        clientId: platform.clientId,
+        accessTokenProvider: () => bridge.accessToken(),
+      });
+      try {
+        await withTimeout(backend.listAgents(), connectTimeoutMs);
+      } catch (err) {
+        if (attempt === attemptRef.current) {
+          setConnecting(false);
+          setError(describeError(err));
+        }
+        return false;
+      }
+      if (attempt !== attemptRef.current) {
+        return false;
+      }
+
+      const record: BridgeConnectionRecord = {
+        id: bridgeConnectionId(server.server_id),
+        kind: 'bridge',
+        name,
+        lastUsedAt: Date.now(),
+        bridgeUrl: platform.bridgeUrl,
+        serverId: server.server_id,
+        serverName: name,
+        pairingToken: authorization.pairingToken,
+      };
+      bridgeRecordsRef.current = [
+        record,
+        ...bridgeRecordsRef.current.filter((entry) => entry.id !== record.id),
+      ];
+      adopt(record, backend, connectionsRef.current);
+      return true;
+    },
+    [adopt, adapters, bridge, connectTimeoutMs],
+  );
+
   const cancelConnecting = useCallback(() => {
     // The attempt is superseded: an answer that comes later is ignored.
     attemptRef.current += 1;
-    setConnecting(false);
-    setError(null);
-  }, []);
-
-  const disconnect = useCallback(() => {
-    attemptRef.current += 1;
-    setActive(null);
     setConnecting(false);
     setError(null);
   }, []);
@@ -283,8 +439,11 @@ export function useConnection(
     backend,
     connecting,
     error,
+    connectionTypes,
+    bridge,
     connectAddress,
     connectSaved,
+    connectBridge,
     cancelConnecting,
     disconnect,
     removeConnection,

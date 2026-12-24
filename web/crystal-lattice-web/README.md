@@ -60,6 +60,37 @@ The bundle the server ships is a copy of the build, kept in
 run `npm run web:bundle` at the repository root and commit what it changes;
 `npm run web:bundle:check` builds the Web app and fails when the copy is stale.
 
+## Sign in and connect through the bridge
+
+What the page offers depends on where it is served from:
+
+| The page | Offers |
+| --- | --- |
+| Served by the command (`crystal-lattice --web`) | The direct connection, to the server that serves it |
+| The development page | Both: the direct connection, and the bridge of the local sign-in environment, `http://localhost:4000` |
+| Built, and served statically | The bridge alone: the one named at build time with `VITE_BRIDGE_URL`, else the demonstration bridge `https://bridgedemo.crystallattice.dev` |
+
+Signing in opens the provider's page; it returns to `/sign-in/callback` of
+this page's origin, which the host must serve with the page. The code leaves
+the address bar at once. The account's tokens are kept in the browser's local
+storage and a sign-in under way in the session storage of its tab.
+
+The built page carries a content policy: scripts from its own origin only, no
+objects, connections to any `https` address and to this machine. The
+development page has none, because its live reload needs more.
+
+Two limits, found on the local sign-in environment:
+
+- The account is the one signed in at the provider in this browser. The
+  provider's account API answers no page from another origin, and
+  `prompt=login` makes this provider ask again without end, so the page goes
+  straight to the authorization address. Another account is the provider's
+  own sign-out away.
+- Reads go through the bridge from the page; a write, such as creating a
+  session, is refused by the bridge's cross-origin allowance, which does not
+  name the `Idempotency-Key` header the SDK sends with its writes. The bridge
+  has to admit it.
+
 ## Checks
 
 From the repository root:
@@ -71,6 +102,10 @@ From the repository root:
 | `npm run web:format` | Prettier check; run `format:write` in the package to fix |
 | `npm run web:test` | This shell's own unit tests |
 | `npm run web:bundle:check` | The bundle the server ships matches the build |
+
+The real path, in a browser, is run by the local sign-in environment of the
+bridge: see [Local sign-in
+environment](../../bridge-elixir/docs/development/testing.md#local-sign-in-environment).
 
 The UI's own tests are the shared package's: `npm run ui:test` and `npm run
 ui:test:integration`.

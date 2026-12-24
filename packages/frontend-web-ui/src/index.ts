@@ -1,4 +1,31 @@
-export type { PlatformAdapters } from './platform/platformAdapters';
+export type {
+  BridgeBackendOptions,
+  BridgePlatform,
+  ConnectionType,
+  PlatformAdapters,
+} from './platform/platformAdapters';
+export { DIRECT_CONNECTION_ONLY, offeredConnectionTypes } from './platform/platformAdapters';
+export { createHttpBridgeBackend } from './platform/bridgeBackend';
+export {
+  SIGN_IN_RETURN_PATH,
+  createMemoryKeyValueStorage,
+  createWebAttemptStore,
+  createWebBridgePlatform,
+  createWebCredentialStore,
+  createWebRedirect,
+  useProviderSession,
+} from './platform/webBridge';
+export type { KeyValueStorage } from './platform/webBridge';
+export type {
+  BridgeAccount,
+  BridgeAccountState,
+  BridgeAuthorization,
+  BridgeControlOptions,
+  BridgeControlPort,
+} from './app/connection/bridgeAccount';
+export { createBridgeAccount, describeAccountError } from './app/connection/bridgeAccount';
+export { BridgeAccountSection } from './app/connection/BridgeAccountSection';
+export { useBridgeAccountState } from './app/connection/useBridgeAccount';
 export { createFetchDirectBackend } from './platform/directBackend';
 export { createWebKeyValueStore } from './platform/webKeyValueStore';
 export { createWebPlatformAdapters } from './platform/webPlatformAdapters';

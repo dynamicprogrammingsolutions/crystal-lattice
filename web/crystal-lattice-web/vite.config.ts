@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { contentSecurityPolicyPlugin } from './build/contentSecurityPolicy.ts';
+
 /** The chunk each library goes to, by its name in `node_modules`. */
 const CHUNK_FOR_LIBRARY = {
   math: /node_modules\/(?:katex)\//,
@@ -25,7 +27,7 @@ export default defineConfig(() => {
   return {
     // A relative base lets the built bundle be served from any origin or path.
     base: './',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), contentSecurityPolicyPlugin()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

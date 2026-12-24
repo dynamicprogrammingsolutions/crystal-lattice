@@ -89,6 +89,28 @@ gets none ends with the reason, and the connection in place stays. While an
 attempt is in progress, the connection page offers "Stop". A shell may set
 the limit for its own use: `useConnection(adapters, { connectTimeoutMs })`.
 
+### Through the bridge
+
+A shell names the connection types it offers (`connectionTypes`: `direct`,
+`bridge`, or both). The connection page shows only those, and says how the
+app connects.
+
+A shell that offers the bridge supplies it (`bridge`): the bridge's address,
+this installation as the bridge knows it, the shared sign-in core with the
+shell's own stores and redirect (`BridgeLoginManager` of the SDK), and a
+backend over the bridge. A host whose page cannot reach the bridge itself
+supplies the bridge's own calls too (`createControl`). For a browser,
+`createWebBridgePlatform` assembles all of it. The connection page then
+shows the account: sign in, sign out, and the account's servers; choosing one
+connects through the bridge, after the same validation as a direct
+connection. A connection through the bridge ends when the account signs out.
+
+A sign-in leaves the page: the provider returns to `SIGN_IN_RETURN_PATH`
+(`/sign-in/callback`) of the page's own origin. The shell reads the returned
+address when the page loads, takes the code out of the address bar, and
+passes the address to the app as `bridgeReturn`; the app finishes the
+sign-in once and shows the outcome in the account section.
+
 ## Documentation
 
 - [Web UI specification](docs/development/specifications/frontend-ui/index.md):

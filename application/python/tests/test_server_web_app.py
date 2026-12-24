@@ -380,6 +380,29 @@ def test_the_shipped_bundle_is_complete_and_marked() -> None:
     assert MARKER_NAME in PAGE_SOURCE.read_text(encoding="utf-8")
 
 
+def test_the_shipped_page_carries_its_content_policy() -> None:
+    # The page keeps the tokens of a bridge account, so nothing else may run in it.
+    policies = re.findall(
+        r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', read_index()
+    )
+    assert len(policies) == 1
+    rules = {
+        rule.split(" ", 1)[0]: rule.split(" ")[1:] for rule in policies[0].split("; ")
+    }
+    # Scripts come from this origin alone: nothing inline, nothing of a third party.
+    assert rules["default-src"] == ["'self'"]
+    assert rules["script-src"] == ["'self'"]
+    assert rules["object-src"] == ["'none'"]
+    assert rules["base-uri"] == ["'self'"]
+    assert rules["form-action"] == ["'self'"]
+    # The bridge and its sign-in provider are the person's to choose.
+    assert "https:" in rules["connect-src"]
+    # Nothing is read from the page's own scripts before the policy is in force.
+    assert read_index().index("Content-Security-Policy") < read_index().index(
+        '<script type="module"'
+    )
+
+
 @pytest.mark.integration
 def test_the_shipped_bundle_is_what_the_build_produces(tmp_path: Path) -> None:
     if shutil.which("node") is None:

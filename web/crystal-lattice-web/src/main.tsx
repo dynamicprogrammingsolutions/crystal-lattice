@@ -5,6 +5,8 @@ import { CrystalLatticeApp, createWebPlatformAdapters } from '@crystal-lattice/f
 
 import { WebMarkdown } from './markdown';
 import { isServedByOwnServer, ownServerAddress } from './selfConnection';
+import { shellBuildFrom, bridgeUrlFor, connectionTypesFor } from './shellConfig';
+import { takeSignInReturn } from './signInReturn';
 
 import './styles.css';
 
@@ -22,13 +24,23 @@ const servedByOwnServer = isServedByOwnServer(window);
 const defaultAddress =
   import.meta.env.DEV || servedByOwnServer ? ownServerAddress(window.location) : undefined;
 
+// What this page connects through, and whether it came back from a sign-in.
+const build = shellBuildFrom(import.meta.env);
+const surface = { servedByOwnServer };
+const bridgeUrl = bridgeUrlFor(build, surface);
+const bridgeReturn = takeSignInReturn(window.location, window.history);
+
 createRoot(rootElement).render(
   <StrictMode>
     <CrystalLatticeApp
-      adapters={createWebPlatformAdapters()}
+      adapters={createWebPlatformAdapters({
+        bridge: bridgeUrl ? { bridgeUrl } : undefined,
+        connectionTypes: connectionTypesFor(build, surface),
+      })}
       components={{ Markdown: WebMarkdown }}
       defaultAddress={defaultAddress}
       autoConnectAddress={servedByOwnServer ? defaultAddress : undefined}
+      bridgeReturn={bridgeReturn}
     />
   </StrictMode>,
 );

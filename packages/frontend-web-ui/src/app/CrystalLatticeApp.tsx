@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { AgentBackend, SessionSummary } from '@crystal-lattice/frontend-sdk';
 import { useAgentsController, useSessionsController } from '@crystal-lattice/frontend-sdk-react';
 
@@ -29,6 +29,11 @@ export interface CrystalLatticeAppProps {
    * on its own.
    */
   autoConnectAddress?: ConnectionAddress;
+  /**
+   * The address the sign-in provider returned to, when the page loaded on
+   * it: the sign-in is finished once, and its outcome is the account's.
+   */
+  bridgeReturn?: string;
 }
 
 /** Which session is selected, tied to the connection it belongs to. */
@@ -47,8 +52,20 @@ export function CrystalLatticeApp({
   components,
   defaultAddress,
   autoConnectAddress,
+  bridgeReturn,
 }: CrystalLatticeAppProps) {
   const connection = useConnection(adapters, { autoConnectAddress });
+
+  // A return is finished once: a second effect for the same address, as the
+  // development mode runs, must not offer the same return twice.
+  const returned = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (bridgeReturn === undefined || returned.current === bridgeReturn || !connection.bridge) {
+      return;
+    }
+    returned.current = bridgeReturn;
+    void connection.bridge.completeSignIn(bridgeReturn);
+  }, [bridgeReturn, connection.bridge]);
   const ui = useMemo(() => ({ ...defaultUiComponents, ...components }), [components]);
   const backend = connection.backend;
 

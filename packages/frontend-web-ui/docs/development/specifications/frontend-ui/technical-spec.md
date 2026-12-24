@@ -602,15 +602,19 @@ follow those flags. Unused variables are an ESLint concern instead.
 - **Not covered by an automated test in the VS Code shell:** opening a web
   link, the usability at side-panel width, and how the colors look under a
   person's own themes. These need a person.
-- **Sign-in through the bridge: not implemented in this application yet.** The
-  flow a page needs is proven outside it, on one machine, by the bridge's local
-  sign-in environment (`bridge-elixir/docs/development/testing.md`, "Local
-  sign-in environment"). In a real browser, a user signs in at the provider's
-  login page and returns to the application's address with the code and the
-  state; a page there exchanges the code, lists the account's servers through
-  the bridge, and sends a request to one of them. That is a proof script, not
-  a test of this application's code. The application's own sign-in, and its
-  automated suite, are planned.
+- **Sign-in through the bridge: in the Web app, proven in a real browser on
+  one machine, not yet in an automated suite.** The shared core
+  (`packages/frontend-sdk`, `BridgeLoginManager`) and the Web app's own flow
+  are driven by the bridge's local sign-in environment
+  (`bridge-elixir/deploy/tests/local_sign_in_web_app.py`): sign in, return,
+  the account and its servers, a connection through the bridge, that
+  server's sessions, and a sign-in kept over a reload. The core and the flow
+  have unit tests; the automated suite of the whole path is planned. Two
+  limits: the provider's session in the browser decides the account, because
+  its account API answers no page from another origin; and a write through
+  the bridge from the page is refused until the bridge's cross-origin
+  allowance names the `Idempotency-Key` header. The Electron and VS Code
+  stores and receivers are not built.
 
 ## Test identifiers
 
