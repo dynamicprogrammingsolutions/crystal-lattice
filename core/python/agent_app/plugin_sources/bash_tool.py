@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from agent_core.tool_hosts.bash_tool_plugin import BashToolPlugin
 from agent_core.utils import get_logger
 
+from .install import failure_reason, run_step
 from .types import PluginContext, PluginResolution
 
 
@@ -249,14 +250,19 @@ class BashToolSource:
 
         try:
             try:
-                subprocess.check_call(["git", "clone", url, str(tmp_clone)])
+                run_step(
+                    ["git", "clone", url, str(tmp_clone)],
+                    ctx.progress,
+                    plugin=url,
+                    tool="git",
+                )
             except Exception as exc:
                 return PluginResolution(
                     classes=[],
                     errors=[
                         {
                             "type": "plugin_install_error",
-                            "detail": f"git clone failed: {exc}",
+                            "detail": f"git clone failed: {failure_reason(exc)}",
                             "path": url,
                         }
                     ],
@@ -264,7 +270,12 @@ class BashToolSource:
 
             if ref_value:
                 try:
-                    subprocess.check_call(["git", "-C", str(tmp_clone), "checkout", ref_value])
+                    run_step(
+                    ["git", "-C", str(tmp_clone), "checkout", ref_value],
+                    ctx.progress,
+                    plugin=url,
+                    tool="git",
+                )
                 except Exception as exc:
                     return PluginResolution(
                         classes=[],

@@ -21,6 +21,7 @@ from boot_smoke import (
 )
 from distribution_support import (
     archive_package_stem,
+    installed_bundle_folder,
     assert_archive_matches_current_platform,
     read_project_version,
     resolve_powershell,
@@ -65,8 +66,12 @@ def smoke_test_powershell_install(archive: Path) -> None:
         bin_dir = local_app_data / "Programs" / "Crystal Lattice" / "bin"
         install_root = home_dir / ".local" / "opt" / "crystal-lattice-cli"
         package_stem = archive_package_stem(archive)
-        installed_bundle = install_root / package_stem
-        staging_bundle = install_root / f".{package_stem}.staging"
+        # The installed directory has its own short name (Windows' limit of
+        # 260 characters for a path); the archive's inner directory keeps the
+        # long one.
+        folder = installed_bundle_folder(package_stem)
+        installed_bundle = install_root / folder
+        staging_bundle = install_root / f".{folder}.staging"
         installed_bundle.mkdir(parents=True)
         staging_bundle.mkdir()
         (installed_bundle / "stale-target").write_text("stale", encoding="utf-8")

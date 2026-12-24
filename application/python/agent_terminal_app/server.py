@@ -48,6 +48,11 @@ from agent_app.request_execution import (
 )
 from agent_app.sessions import FilesystemSnapshotSelectionStore
 from agent_app.json_projection import project_json_document
+
+from .connection_record import (
+    BRIDGE_CONNECTING,
+    ConnectionRecorder,
+)
 from agent_core import Message, Session
 from agent_terminal_app import bonjour as bonjour_mod
 from agent_terminal_app import bridge_client as bridge_mod
@@ -104,6 +109,7 @@ async def application_operation_gate(
 _bonjour_handle: Optional[bonjour_mod.BonjourServiceHandle] = None
 _bridge_client: Optional[bridge_mod.BridgeClient] = None
 _bridge_task: Optional[asyncio.Task[None]] = None
+_connection_recorder: Optional[ConnectionRecorder] = None
 
 
 @dataclass(frozen=True)
@@ -112,10 +118,50 @@ class BonjourRuntimeConfig:
     port: int
 
 
+def connection_facts(connection: "ConnectionRuntimeConfig") -> Dict[str, Any]:
+    """The record's content for *connection*, without the bridge state."""
+    return {
+        "host": connection.host,
+        "port": connection.port,
+        "network": connection.network,
+        "discovery": {
+            "enabled": connection.discovery_enabled,
+            "name": connection.discovery_name,
+        },
+        "bridge": {
+            "enabled": connection.bridge_enabled,
+            "url": connection.bridge_url,
+            "name": connection.bridge_name,
+            "server_id": connection.bridge_server_id,
+        },
+    }
+
+
+def _record_bridge_state(state: str) -> None:
+    if _connection_recorder is not None:
+        _connection_recorder.update_bridge_state(state)
+
+
+@dataclass(frozen=True)
+class ConnectionRuntimeConfig:
+    """How this server can be reached; recorded for ``crystal-lattice service status``."""
+
+    host: str
+    port: int
+    network: bool
+    discovery_enabled: bool = False
+    discovery_name: Optional[str] = None
+    bridge_enabled: bool = False
+    bridge_url: Optional[str] = None
+    bridge_name: Optional[str] = None
+    bridge_server_id: Optional[str] = None
+
+
 @dataclass(frozen=True)
 class ServerIntegrationRuntimeConfig:
     bonjour: Optional[BonjourRuntimeConfig] = None
     bridge: Optional[bridge_mod.BridgeConfig] = None
+    connection: Optional[ConnectionRuntimeConfig] = None
 
 
 _integration_config: Optional[ServerIntegrationRuntimeConfig] = None
@@ -327,6 +373,7 @@ async def _on_startup() -> None:
     """
 
     global _agent_app, _bonjour_handle, _bridge_client, _bridge_task
+    global _connection_recorder
 
     explicit_config = _integration_config
 
@@ -365,10 +412,26 @@ async def _on_startup() -> None:
         client.on_login_state = lambda status: publish_bridge_login_state(
             get_agent_app(), status
         )
+        client.on_state = _record_bridge_state
         _bridge_client = client
         # Run the bridge client in the background for the lifetime of the
         # FastAPI application.
         _bridge_task = asyncio.create_task(client.run())
+
+    # Connection record --------------------------------------------------
+    connection = explicit_config.connection if explicit_config is not None else None
+    recorder = ConnectionRecorder.from_environment()
+    if recorder is not None and connection is not None:
+        recorder.write(
+            connection_facts(connection),
+            bridge_state=BRIDGE_CONNECTING if client is not None else None,
+            discovery_registered=(
+                _bonjour_handle is not None
+                if explicit_config is not None and explicit_config.bonjour is not None
+                else None
+            ),
+        )
+        _connection_recorder = recorder
 
 
 @app.on_event("shutdown")
@@ -376,7 +439,7 @@ async def _on_shutdown() -> None:
     """FastAPI shutdown hook for cleaning up integrations."""
 
     global _agent_app, _application_owner
-    global _bonjour_handle, _bridge_client, _bridge_task
+    global _bonjour_handle, _bridge_client, _bridge_task, _connection_recorder
 
     # Stop bridge client first so that any in-flight requests are
     # cancelled before the HTTP server itself is torn down.
@@ -394,6 +457,9 @@ async def _on_shutdown() -> None:
 
     _bridge_client = None
     _bridge_task = None
+    if _connection_recorder is not None:
+        _connection_recorder.clear()
+        _connection_recorder = None
 
     # Tear down Bonjour advertisement last.
     if _bonjour_handle is not None:

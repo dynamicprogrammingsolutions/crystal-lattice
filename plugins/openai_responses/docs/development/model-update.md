@@ -160,7 +160,7 @@ Import details learned in the 2026-11 update:
 
 - Every dated asset must ALSO be copied byte-identically to the reference
   archive at
-  `default_config/system_messages/reference/default-system-instructions/codex/<model>/`;
+  `default_config/system_messages/reference/instructions/codex/<model>/`;
   the selection tests assert asset/reference equality per file.
 - Since upstream removed personality variables, `instructions_default` is
   byte-identical to the raw template; upstream now ships

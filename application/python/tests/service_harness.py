@@ -22,6 +22,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -323,6 +324,92 @@ def _restarted_with_new_pid(
     )
 
 
+#: The plugin whose installation takes ``SLOW_PLUGIN_SECONDS`` to build.
+SLOW_PLUGIN_DIR = Path(__file__).resolve().parent / "fixtures" / "slow-plugin"
+#: How the tool names it while it installs it: the distribution name.
+SLOW_PLUGIN_NAME = "slow-plugin"
+SLOW_PLUGIN_SECONDS = float(os.environ.get("CRYSTAL_SLOW_PLUGIN_BUILD_SECONDS", "45"))
+#: The window within which a server had to answer before its phase was reported.
+OLD_STARTING_WINDOW = 30
+
+
+def run_slow_start(
+    run: Callable[[list[str]], CliResult],
+    *,
+    name: str,
+    project_dir: Path,
+    port: int,
+    services_dir: Path,
+    home_dir: Path,
+) -> None:
+    """Install a workspace whose first start installs a slow plugin, and assert.
+
+    The plugin's wheel takes ``SLOW_PLUGIN_SECONDS`` to build, longer than the
+    old 30-second window. While it builds, ``status`` says ``starting`` with
+    the phase's words, also after that window; ``install`` keeps waiting and
+    exits 0; the workspace runs. A stop and a start follow (the plugin is
+    built once), then the uninstall. The caller's fixture cleans up by *name*.
+    """
+    del services_dir  # the environment of *run* already carries it
+    config_path = home_dir / ".crystal" / "config.json"
+    config = json.loads(config_path.read_text())
+    config.setdefault("plugins", []).append(f"path:{SLOW_PLUGIN_DIR}")
+    config_path.write_text(json.dumps(config))
+
+    def status() -> dict[str, Any]:
+        result = run(["status", "--name", name])
+        assert result.code in (0, 1), result
+        return result.json
+
+    outcome: dict[str, CliResult] = {}
+
+    def install() -> None:
+        outcome["install"] = run(
+            ["install", "--project-dir", str(project_dir), "--name", name, "--port", str(port)]
+        )
+
+    thread = threading.Thread(target=install, name="slow-start-install")
+    thread.start()
+    try:
+        installing: dict[str, Any] = {}
+
+        def plugin_is_being_installed() -> bool:
+            document = status()
+            if document.get("state") == "starting" and document.get("startup_plugin") == SLOW_PLUGIN_NAME:
+                installing.update(document)
+                return True
+            return False
+
+        assert wait_until(plugin_is_being_installed, timeout=SLOW_PLUGIN_SECONDS), status()
+        assert installing["startup_phase"] == "preparing_plugins", installing
+        assert installing["startup_action"] == "install", installing
+        assert SLOW_PLUGIN_NAME in installing["detail"], installing
+
+        # Past the old window the service is still starting, and not failed.
+        time.sleep(OLD_STARTING_WINDOW + 1)
+        document = status()
+        assert document["state"] == "starting", document
+        assert document["startup_plugin"] == SLOW_PLUGIN_NAME, document
+        assert not is_healthy(port)
+    finally:
+        thread.join(timeout=SLOW_PLUGIN_SECONDS + OLD_STARTING_WINDOW + 120)
+    assert not thread.is_alive(), "install did not return"
+
+    result = outcome["install"]
+    assert result.code == 0, result
+    assert result.json["state"] == "running", result
+    assert is_healthy(port)
+    assert status()["state"] == "running"
+
+    result = run(["stop", "--name", name])
+    assert result.code == 0, result
+    result = run(["start", "--name", name])
+    assert result.code == 0, result
+    assert status()["state"] == "running"
+    result = run(["uninstall", "--name", name])
+    assert result.code == 0, result
+
+
 __all__ = [
     "CliResult",
     "DEFAULT_HEALTH_TIMEOUT",
@@ -332,6 +419,7 @@ __all__ = [
     "kill_pid",
     "reserve_port",
     "run_lifecycle",
+    "run_slow_start",
     "subprocess_runner",
     "terminate_pid",
     "wait_for_health",

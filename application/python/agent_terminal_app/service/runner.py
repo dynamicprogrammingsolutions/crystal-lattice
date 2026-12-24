@@ -29,10 +29,12 @@ from pathlib import Path
 from typing import Any
 
 from .definition import (
-    SERVICES_DIR_ENV,
-    ServiceDefinition,
     read_run_state,
     remove_run_state,
+    ServiceDefinition,
+    SERVICES_DIR_ENV,
+    STARTUP_RECORD_ENV,
+    SUPERVISOR_PID_ENV,
     write_run_state,
 )
 from .status import pid_alive
@@ -103,7 +105,12 @@ def _child_creation_flags() -> int:
     return 0
 
 
-SUPERVISOR_PID_ENV = "CRYSTAL_SERVICE_SUPERVISOR_PID"
+# ``SUPERVISOR_PID_ENV`` is defined with the other variables the supervisor
+# passes to the server, in ``definition``, so that the server can name the
+# supervisor without importing it.
+# A service log above this size is moved aside at the next start of the
+# service, so that the log stays bounded.
+SERVICE_LOG_ROTATE_BYTES = 10 * 1024 * 1024
 
 
 def _child_environment(definition: ServiceDefinition) -> dict[str, str]:
@@ -113,7 +120,22 @@ def _child_environment(definition: ServiceDefinition) -> dict[str, str]:
     # Windows ``schtasks /end`` terminates only the supervisor (pythonw), and
     # a SIGKILLed supervisor elsewhere cannot clean up either.
     environment[SUPERVISOR_PID_ENV] = str(os.getpid())
+    environment[STARTUP_RECORD_ENV] = str(definition.startup_record_file)
+    if definition.log_level:
+        environment["LOG_LEVEL"] = definition.log_level
     return environment
+
+
+def _rotate_log(log_file: Path) -> Path | None:
+    """Move *log_file* aside when it grew too large; return where, or None."""
+    try:
+        if not log_file.is_file() or log_file.stat().st_size < SERVICE_LOG_ROTATE_BYTES:
+            return None
+        kept = log_file.with_name(log_file.name + ".1")
+        os.replace(log_file, kept)
+        return kept
+    except OSError:
+        return None
 
 
 def _exit_code_for(returncode: int | None) -> int:
@@ -170,6 +192,8 @@ def run_service(
 
     log_file = definition.log_file
     log_file.parent.mkdir(parents=True, exist_ok=True)
+    if _rotate_log(log_file) is not None:
+        print(f"service {name!r}: moved the previous service log to {log_file}.1", file=sys.stderr)
     command = [*definition.launch_command, "--server", *definition.server_args]
     delay = RESTART_DELAY_SECONDS
     previous = _install_termination_handlers()
@@ -258,4 +282,4 @@ def _termination_signals() -> tuple[int, ...]:
     return tuple(signals)
 
 
-__all__ = ["SUPERVISOR_PID_ENV", "run_service"]
+__all__ = ["SERVICE_LOG_ROTATE_BYTES", "STARTUP_RECORD_ENV", "SUPERVISOR_PID_ENV", "run_service"]

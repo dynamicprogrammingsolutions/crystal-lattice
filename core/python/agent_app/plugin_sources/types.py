@@ -10,6 +10,14 @@ class PluginContext:
     cache_dir: Path
     policy: Mapping[str, Any]
     claim: Callable[[Path], None] | None = None
+    # Receives progress events of plugin preparation and installation: the
+    # event's name and its fields.
+    progress: Callable[[str, Mapping[str, Any]], None] | None = None
+
+    def report(self, event: str, **fields: Any) -> None:
+        """Report a progress event, when someone is listening."""
+        if self.progress is not None:
+            self.progress(event, dict(fields))
 
 
 @dataclass(frozen=True)

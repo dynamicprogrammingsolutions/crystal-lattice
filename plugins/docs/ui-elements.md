@@ -542,6 +542,13 @@ For a single session CLI action, set `structured_output` to `true` to expose
 logs on stderr. This option reserves `format` and requires an action without
 browser or foreground steps. See [Tool Schema Control](../tool-schema-control/README.md#inspect-and-reset).
 
+For any CLI command whose results a program reads, set `json_output` to
+`true` to expose `--json`. The CLI then prints each action result's `data` as
+one JSON line on stdout, flushed as it happens, and keeps notes and logs on
+stderr; sensitive values are redacted as they are in text. It composes with
+`browser` and with `foreground` steps, whose every result is printed the same
+way, so a program can follow a waiting command such as a sign-in.
+
 Canonical paths and aliases must be unique within their frontend namespace,
 including built-in routes. A collision has no winner: catalog construction
 fails with every conflicting owner in deterministic order. A malformed command

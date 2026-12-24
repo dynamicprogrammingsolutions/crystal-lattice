@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
+import atexit
 import getpass
 import json
 import logging
@@ -37,72 +39,111 @@ from .server_integration_settings import (
 )
 
 
+CLI_DISTRIBUTION = "crystal-lattice-cli"
+
+
+def _cli_version() -> str:
+    """The release of the command-line tool that is installed."""
+    import importlib.metadata
+
+    try:
+        return importlib.metadata.version(CLI_DISTRIBUTION)
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _version_document(runtime_layout: Any) -> dict[str, Any]:
+    """What ``crystal-lattice version`` reports about the installation."""
+    import platform
+
+    layout = getattr(runtime_layout, "layout", None)
+    if not isinstance(layout, str):
+        layout = runtime_layout.to_resolved_dict().get("layout")
+    return {
+        "name": CLI_DISTRIBUTION,
+        "version": _cli_version(),
+        "layout": layout,
+        "python": platform.python_version(),
+        "platform": f"{sys.platform}-{platform.machine()}",
+    }
+
+
+def _run_version_command(arguments: list[str], runtime_layout: Any) -> int:
+    json_output = "--json" in arguments
+    document = _version_document(runtime_layout)
+    if json_output:
+        print(json.dumps(document, indent=2, sort_keys=True))
+        return 0
+    print(f"crystal-lattice {document['version']}")
+    for key in ("layout", "python", "platform"):
+        print(f"{key}: {document.get(key)}")
+    return 0
+
+
+# Records of the standard library's loggers, such as uvicorn and the bridge
+# client, are rendered like the structured log, so that each destination
+# holds one format.
+_RECORD_FORMAT = "%(asctime)s [%(levelname)-8s] %(message)s logger=%(name)s"
+_RECORD_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+# The console shows what a person needs by default; the application log holds
+# what diagnosis needs.
+_DEFAULT_CONSOLE_LEVEL = "WARNING"
+_DEFAULT_FILE_LEVEL = "INFO"
+
+
+class _RecordFormatter(logging.Formatter):
+    """Renders a library's records and passes the structured log's lines through."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        if getattr(record, "structured_rendered", False):
+            return record.getMessage()
+        return super().format(record)
+
+
+def _resolve_log_levels(
+    log_level: Optional[str], log_file_level: Optional[str]
+) -> tuple[int, int]:
+    """Return the console level and the application log's level.
+
+    The console: ``--log-level``, then ``LOG_LEVEL``, else WARNING. The
+    application log: ``--log-file-level``, then ``LOG_FILE_LEVEL``, else INFO.
+    A console level below the file's default lowers the file level too, so
+    that asking for debug gives debug in both places; a file level that was
+    set explicitly is kept.
+    """
+    console_name = (log_level or os.getenv("LOG_LEVEL") or _DEFAULT_CONSOLE_LEVEL).upper()
+    console_level = getattr(logging, console_name, logging.WARNING)
+    file_level_is_set = bool(log_file_level or os.getenv("LOG_FILE_LEVEL"))
+    file_name = (log_file_level or os.getenv("LOG_FILE_LEVEL") or _DEFAULT_FILE_LEVEL).upper()
+    file_level = getattr(logging, file_name, logging.INFO)
+    if not file_level_is_set and console_level < file_level:
+        file_level = console_level
+    return console_level, file_level
+
+
 def _configure_logging(
     log_file: Optional[str],
     *,
     log_level: Optional[str] = None,
+    log_file_level: Optional[str] = None,
     disable_structlog_colors: bool,
     structlog_output_stream: Any | None = None,
 ) -> None:
     """Configure logging for the terminal application.
 
-    Stdout logging remains enabled by default; when ``log_file`` is
-    provided, a file handler is added so that server and terminal
-    output can be captured in a separate file. Structlog (used by the
-    core SDK) is configured so that its output can also be routed to
-    this file, and ANSI colors can be disabled when sharing a terminal
-    with the interactive console.
+    Two destinations, each with its own level. The console is the stream the
+    caller gives, at the console level. The application log is ``log_file``
+    at the file level, rotated by size, and holds everything the console
+    shows. The structured log and the records of the standard library's
+    loggers take both.
     """
+    console_level, file_level = _resolve_log_levels(log_level, log_file_level)
 
-    # Determine effective level:
-    # - CLI flag takes precedence
-    # - then LOG_LEVEL env var
-    # - finally default to WARNING for this application
-    current_env_level = os.getenv("LOG_LEVEL")
-    if log_level:
-        effective_level_name = log_level.upper()
-    elif current_env_level:
-        effective_level_name = current_env_level.upper()
-    else:
-        effective_level_name = "WARNING"
+    # The structured log reads its levels from the environment, and so do
+    # child processes, such as tool hosts.
+    os.environ["LOG_LEVEL"] = logging.getLevelName(console_level)
+    os.environ["LOG_FILE_LEVEL"] = logging.getLevelName(file_level)
 
-    effective_level = getattr(logging, effective_level_name, logging.WARNING)
-
-    # Keep stdlib logging root configured at the chosen level so
-    # uvicorn and other libraries respect it.
-    root = logging.getLogger()
-    root.setLevel(effective_level)
-
-    # Ensure structlog picks up the same default level:
-    # - Respect explicit CLI override even when LOG_LEVEL was already set.
-    # - Otherwise, don't overwrite an existing LOG_LEVEL env var.
-    if log_level:
-        os.environ["LOG_LEVEL"] = effective_level_name
-    elif current_env_level is None:
-        os.environ["LOG_LEVEL"] = effective_level_name
-
-    # Standard library logging: always keep stdout; optionally add file.
-    if log_file:
-        # Ensure the parent directory exists (e.g. .crystal/ may not
-        # have been created yet when logging is configured).
-        parent = Path(log_file).parent
-        if str(parent) and not parent.exists():
-            parent.mkdir(parents=True, exist_ok=True)
-        handler = logging.FileHandler(log_file)
-        handler.setLevel(effective_level)
-        formatter = logging.Formatter(
-            "%(asctime)s %(levelname)s %(name)s - %(message)s"
-        )
-        handler.setFormatter(formatter)
-        root.addHandler(handler)
-
-    # Structlog / core logging:
-    # - Always configure structlog after setting LOG_LEVEL so that
-    #   core loggers pick up the correct minimum level before any
-    #   calls to ``get_logger``.
-    # - For console runs, callers may choose to disable colors to
-    #   avoid raw ANSI codes in prompt_toolkit's patched stdout.
-    # - When ``log_file`` is provided, route structlog output there.
     try:
         from agent_core.utils import configure_logging as configure_structlog
 
@@ -111,10 +152,34 @@ def _configure_logging(
             colors=structlog_colors,
             log_file_path=log_file,
             output_stream=structlog_output_stream,
+            log_file_level=logging.getLevelName(file_level),
         )
     except Exception:
         # Defensive: never let logging configuration prevent startup.
         pass
+
+    # Records of the standard library's loggers take the same two destinations.
+    from agent_core.utils import log_file_handler
+
+    root = logging.getLogger()
+    for existing in list(root.handlers):
+        if getattr(existing, "_crystal_lattice_handler", False):
+            root.removeHandler(existing)
+            existing.close()
+    root.setLevel(min(console_level, file_level))
+    formatter = _RecordFormatter(_RECORD_FORMAT, _RECORD_DATE_FORMAT)
+    console_handler = logging.StreamHandler(structlog_output_stream or sys.stdout)
+    console_handler.setLevel(console_level)
+    console_handler.setFormatter(formatter)
+    console_handler._crystal_lattice_handler = True  # type: ignore[attr-defined]
+    root.addHandler(console_handler)
+    # The application log is written by one rotating handler; the structured
+    # log's lines pass through the formatter unchanged.
+    file_handler = log_file_handler()
+    if file_handler is not None:
+        file_handler.setFormatter(formatter)
+        file_handler._crystal_lattice_handler = True  # type: ignore[attr-defined]
+        root.addHandler(file_handler)
 
 
 def _configure_fastapi_logging(fastapi_log_file: Optional[str]) -> None:
@@ -139,18 +204,19 @@ def _configure_fastapi_logging(fastapi_log_file: Optional[str]) -> None:
         # If the directory can't be created, let FileHandler raise with a clear error.
         pass
 
-    root_level = logging.getLogger().getEffectiveLevel()
+    # The web server's own records follow the console level: by default a
+    # request does not add a line to the log.
+    web_level = getattr(logging, os.getenv("LOG_LEVEL", _DEFAULT_CONSOLE_LEVEL), logging.WARNING)
 
     handler = logging.FileHandler(fastapi_log_file)
-    handler.setLevel(root_level)
-    formatter = logging.Formatter("%(asctime)s %(levelname)s %(name)s - %(message)s")
-    handler.setFormatter(formatter)
+    handler.setLevel(web_level)
+    handler.setFormatter(_RecordFormatter(_RECORD_FORMAT, _RECORD_DATE_FORMAT))
 
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access", "fastapi", "starlette"):
         logger = logging.getLogger(name)
         logger.handlers = []
         logger.addHandler(handler)
-        logger.setLevel(root_level)
+        logger.setLevel(web_level)
         logger.propagate = False
 
 
@@ -342,6 +408,10 @@ def _ensure_crystal_gitignore(crystal_dir: Path) -> None:
         pass
 
 
+# Hosts that only this computer can reach.
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
 def _build_server_integration_config(
     args: argparse.Namespace,
     *,
@@ -364,6 +434,7 @@ def _build_server_integration_config(
     profile_bridge_url = profile.bridge_url if profile is not None else None
 
     bonjour_config = None
+    service_name = None
     if args.enable_bonjour:
         advertised_port = (
             args.bonjour_port if args.bonjour_port is not None else effective_port
@@ -436,12 +507,23 @@ def _build_server_integration_config(
                 takeover_local=args.bridge_takeover_local,
             )
 
-    if bonjour_config is None and bridge_config is None:
-        return None
-
+    # How the server can be reached is recorded for ``service status``, whether
+    # or not anything is advertised.
+    connection_config = server_mod.ConnectionRuntimeConfig(  # type: ignore[attr-defined]
+        host=effective_host,
+        port=effective_port,
+        network=effective_host not in LOOPBACK_HOSTS,
+        discovery_enabled=args.enable_bonjour,
+        discovery_name=service_name if args.enable_bonjour else None,
+        bridge_enabled=bridge_config is not None,
+        bridge_url=bridge_config.bridge_url if bridge_config is not None else None,
+        bridge_name=bridge_config.display_name if bridge_config is not None else None,
+        bridge_server_id=bridge_config.server_id if bridge_config is not None else None,
+    )
     return server_mod.ServerIntegrationRuntimeConfig(  # type: ignore[attr-defined]
         bonjour=bonjour_config,
         bridge=bridge_config,
+        connection=connection_config,
     )
 
 
@@ -451,8 +533,16 @@ def _set_terminal_title(title: str) -> None:
     On POSIX terminals, use a standard ANSI escape sequence.
     On Windows, fall back to the ``title`` console command.
     Failures are silently ignored so that unsupported terminals
-    are unaffected.
+    are unaffected. A stream that is not a terminal, such as a pipe or a
+    file, gets nothing: the sequence would only be noise there.
     """
+    isatty = getattr(sys.stdout, "isatty", None)
+    try:
+        looking = bool(isatty and isatty())
+    except (ValueError, OSError):
+        looking = False
+    if not looking:
+        return
     try:
         # Windows consoles (cmd/PowerShell) don't reliably support the
         # xterm title escape, but they do support the "title" command.
@@ -559,15 +649,44 @@ def _redact_command_text(text: str, sensitive_values: list[str]) -> str:
     return redacted
 
 
+def _redact_json(value: Any, sensitive_values: list[str]) -> Any:
+    """*value* with every sensitive string replaced, at any depth."""
+    if isinstance(value, str):
+        return _redact_command_text(value, sensitive_values)
+    if isinstance(value, dict):
+        return {key: _redact_json(item, sensitive_values) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_redact_json(item, sensitive_values) for item in value]
+    return value
+
+
 def _render_command_result(
     result: dict[str, Any],
     *,
     sensitive_values: list[str] | None = None,
+    json_output: bool = False,
+    output: TextIO | None = None,
 ) -> None:
+    """Print one action result for a person, or as one JSON line for a program."""
     known_sensitive_values = sensitive_values or []
+    if json_output:
+        data = result.get("data") if isinstance(result.get("data"), dict) else result
+        line = json.dumps(
+            _redact_json(data, known_sensitive_values),
+            ensure_ascii=False,
+            sort_keys=True,
+            default=str,
+        )
+        # Flushes: a program reads each line as it happens, through a pipe.
+        print(
+            _redact_command_text(line, known_sensitive_values),
+            file=output,
+            flush=True,
+        )
+        return
     render_action_result(
         result,
-        lambda line: print(_redact_command_text(line, known_sensitive_values)),
+        lambda line: print(_redact_command_text(line, known_sensitive_values), file=output),
     )
 
 
@@ -603,6 +722,13 @@ def _parse_command_ui_args(
             dest="_terminal_no_open",
             action="store_true",
             help="print the browser URL without opening it",
+        )
+    if command.get("json_output") is True:
+        parser.add_argument(
+            "--json",
+            dest="_terminal_json",
+            action="store_true",
+            help="print each result as one JSON line, for a program",
         )
     dialog = command.get("dialog")
     inputs = (
@@ -731,6 +857,7 @@ def _run_standalone_command_element(
         )
     params = dict(params)
     no_open = bool(params.pop("_terminal_no_open", False))
+    json_output = bool(params.pop("_terminal_json", False))
     context = {"ui_context": "cli_command"}
     structured = session is not None and command.get("structured_output") is True
     output_format = params.pop("format", "text") if structured else "text"
@@ -751,6 +878,9 @@ def _run_standalone_command_element(
         != session["session_id"]
     ):
         raise ValueError("Command cannot target a different session")
+    render = partial(
+        _render_command_result, json_output=json_output, output=output
+    )
     executed = app.execute_action_with_metadata(
         command["plugin"],
         command["action_id"],
@@ -766,7 +896,7 @@ def _run_standalone_command_element(
             body = result["display"]["body"]
             print(body, end="" if body.endswith("\n") else "\n", file=output)
         return
-    _render_command_result(result)
+    render(result)
     browser = command.get("browser")
     if (
         not no_open
@@ -855,10 +985,7 @@ def _run_standalone_command_element(
                     if message != str(exc):
                         raise RuntimeError(message) from None
                     raise
-                _render_command_result(
-                    result,
-                    sensitive_values=sensitive_values,
-                )
+                render(result)
                 state = _command_result_path(result, state_path)
                 continue
             if state not in pending:
@@ -880,10 +1007,7 @@ def _run_standalone_command_element(
             ).result
             next_state = _command_result_path(result, state_path)
             if next_state != state or next_state in terminal:
-                _render_command_result(
-                    result,
-                    sensitive_values=sensitive_values,
-                )
+                render(result)
             state = next_state
     except KeyboardInterrupt as exc:
         cancel = foreground.get("cancel")
@@ -899,7 +1023,7 @@ def _run_standalone_command_element(
                 context=context,
                 action_owner=cancel.get("action_owner") or command.get("action_owner"),
             ).result
-            _render_command_result(cancel_result)
+            render(cancel_result)
         raise SystemExit(130) from exc
     if terminal and state not in terminal:
         raise RuntimeError(f"foreground command returned undeclared state {state!r}")
@@ -2049,10 +2173,12 @@ def _resolve_project_profile(
     A configured port that is already in use is reported as a one-line
     error with exit code 2 instead of a traceback.
     """
+    # No name is passed: each of automatic discovery and the bridge takes
+    # its name from its own flag, otherwise from the profile, so that one
+    # flag never names both.
     try:
         return resolve_project_profile(
             project_dir,
-            cli_name=args.bonjour_service_name or args.bridge_display_name,
             cli_port=args.port,
             cli_bridge_server_id=args.bridge_server_id,
             cli_bridge_url=args.bridge_url,
@@ -2101,14 +2227,14 @@ def main() -> None:  # pragma: no cover - manual execution only
         type=str,
         default=None,
         help=(
-            "optional path to a log file; output still goes to stdout. "
-            "Defaults to .crystal/crystal.log when not specified."
+            "path of the application log, in addition to the console; rotated "
+            "by size (default: .crystal/crystal.log in the workspace)"
         ),
     )
     parser.add_argument(
         "--no-log-file",
         action="store_true",
-        help="disable default file logging (overrides the default .crystal/crystal.log)",
+        help="write no application log; the console keeps showing warnings and errors",
     )
     parser.add_argument(
         "--no-tty",
@@ -2136,8 +2262,19 @@ def main() -> None:  # pragma: no cover - manual execution only
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
         default=None,
         help=(
-            "log level for application and core logs "
-            "(default: WARNING; overridden by LOG_LEVEL env var)"
+            "log level for the console: application and core logs "
+            "(default: WARNING; set by the LOG_LEVEL environment variable). "
+            "A level below the log file's default lowers that too."
+        ),
+    )
+    parser.add_argument(
+        "--log-file-level",
+        type=str,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+        default=None,
+        help=(
+            "log level for the log file (default: INFO; set by the "
+            "LOG_FILE_LEVEL environment variable)"
         ),
     )
     parser.add_argument(
@@ -2168,13 +2305,20 @@ def main() -> None:  # pragma: no cover - manual execution only
         action="store_true",
         help="print resolved Crystal Lattice runtime layout paths as JSON and exit",
     )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"crystal-lattice {_cli_version()}",
+        help="print the version of the command-line tool and exit",
+    )
 
     parser.add_argument(
         "command",
         nargs="?",
         help=(
             "standalone command such as agents, models, run, history, bundle, "
-            "or a configured plugin command (use --session ID for session commands)"
+            "service, config, or a configured plugin command (use --session ID "
+            "for session commands)"
         ),
     )
     parser.add_argument(
@@ -2190,6 +2334,9 @@ def main() -> None:  # pragma: no cover - manual execution only
         _run_builtin_bundle_command(args, runtime_layout, parser)
         return
 
+    if args.command == "version":
+        raise SystemExit(_run_version_command(list(args.command_args or []), runtime_layout))
+
     if args.command == "service":
         if args.console or args.server:
             parser.error(
@@ -2199,6 +2346,20 @@ def main() -> None:  # pragma: no cover - manual execution only
         from .service.cli import run_service_command
 
         raise SystemExit(run_service_command(list(args.command_args or [])))
+
+    if args.command in {"config", "bridge"}:
+        if args.console or args.server:
+            parser.error(
+                f"{args.command} is a standalone command and cannot be combined "
+                "with --console or --server"
+            )
+        if args.command == "config":
+            from .cli_config import run_config_command
+
+            raise SystemExit(run_config_command(list(args.command_args or [])))
+        from .cli_bridge import run_bridge_command
+
+        raise SystemExit(run_bridge_command(list(args.command_args or [])))
 
     if args.runtime_layout_json:
         print(json.dumps(runtime_layout.to_resolved_dict(), indent=2, sort_keys=True))
@@ -2223,6 +2384,7 @@ def main() -> None:  # pragma: no cover - manual execution only
         _configure_logging(
             log_file,
             log_level=args.log_level,
+            log_file_level=args.log_file_level,
             disable_structlog_colors=False,
             structlog_output_stream=sys.stderr,
         )
@@ -2268,10 +2430,32 @@ def main() -> None:  # pragma: no cover - manual execution only
     # Configure logging before importing application modules so that
     # any module-level loggers created during import respect the
     # selected level (CLI or environment).
+    # A command that prints JSON lines keeps stdout for them: the console
+    # log goes to stderr, as it does for a person at a terminal.
+    command_json = isinstance(args.command, str) and "--json" in (args.command_args or [])
     _configure_logging(
-        log_file, log_level=args.log_level, disable_structlog_colors=False
+        log_file,
+        log_level=args.log_level,
+        log_file_level=args.log_file_level,
+        disable_structlog_colors=False,
+        structlog_output_stream=sys.stderr if command_json else None,
     )
     _configure_fastapi_logging(fastapi_log_file)
+
+    # What the server is doing before it answers: written for ``service
+    # status`` when it runs under a supervisor, and shown as one line per
+    # plugin when a person is looking at a terminal. The application log
+    # receives the same events from the plugin manager.
+    from .startup_phase import (
+        StartupProgress,
+        console_for_progress,
+        recorder_from_environment,
+    )
+
+    startup_progress = StartupProgress(
+        recorder=recorder_from_environment(), console=console_for_progress()
+    )
+    atexit.register(startup_progress.finished)
 
     if args.app_name:
         _set_terminal_title(args.app_name)
@@ -2376,7 +2560,10 @@ def main() -> None:  # pragma: no cover - manual execution only
                 replay_server_settings_on_startup=first_application,
                 application_control=control,
                 notification_owner_epoch=owner_epoch,
+                plugin_progress=startup_progress,
             )
+            # The plugins are prepared; the server starts now.
+            startup_progress.starting()
             first_application = False
             return application
 
@@ -2411,21 +2598,26 @@ def main() -> None:  # pragma: no cover - manual execution only
     )
 
     if contributed_command:
-        print(f"[agent_terminal_app] Using config: {config_path}")
-        print(f"[agent_terminal_app] Using sessions dir: {session_root}")
+        # A program reading JSON lines reads stdout; the notes go to stderr.
+        notes = sys.stderr if "--json" in (args.command_args or []) else sys.stdout
+        print(f"[agent_terminal_app] Using config: {config_path}", file=notes)
+        print(f"[agent_terminal_app] Using sessions dir: {session_root}", file=notes)
 
         command_app = AgentApplication(
             str(config_path),
             str(session_root),
             config_env=config_env,
             env_overrides=env_overrides,
-        )
+            plugin_progress=startup_progress,
+                )
         try:
             commands = command_app.get_application_command_ui_elements(
                 "cli_command",
                 reserved_paths=[
                     (name,)
-                    for name in sorted({*_LOCAL_HEADLESS_COMMANDS, "bundle", "service"})
+                    for name in sorted(
+                        {*_LOCAL_HEADLESS_COMMANDS, "bundle", "service", "config", "bridge"}
+                    )
                 ],
             )
             command_def, command_argv = match_command_path(
@@ -2469,6 +2661,8 @@ def main() -> None:  # pragma: no cover - manual execution only
             try:
                 _run_standalone_command_element(command_app, command_def, params)
             except Exception as exc:
+                if "--json" in command_argv:
+                    print(json.dumps({"status": "error", "error": str(exc)}))
                 print(str(exc), file=sys.stderr)
                 raise SystemExit(1) from exc
             return

@@ -41,7 +41,7 @@ REFERENCE_CODEX_DIR = (
     / "default_config"
     / "system_messages"
     / "reference"
-    / "default-system-instructions"
+    / "instructions"
     / "codex"
 )
 HELPER_PATH = (
