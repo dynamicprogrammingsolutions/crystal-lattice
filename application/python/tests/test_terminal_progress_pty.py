@@ -62,6 +62,10 @@ def _wait_for_screen_text(child, screen, text: str, timeout: float = 10.0) -> No
             child.send("\x1b[24;1R")
             continue
         if matched == 2:
+            # expect_exact can feed the last screen update and report EOF
+            # in the same call, before the next iteration checks the screen.
+            if _screen_contains(screen, text):
+                return
             raise AssertionError(
                 f"terminal exited before rendering expected text: {text!r}"
             )
@@ -70,6 +74,20 @@ def _wait_for_screen_text(child, screen, text: str, timeout: float = 10.0) -> No
         f"terminal did not render expected text: {text!r}\n"
         f"visible screen:\n{visible}"
     )
+
+
+def test_wait_for_screen_text_checks_final_output_at_eof() -> None:
+    screen = pyte.Screen(100, 24)
+    child = pexpect.spawn(
+        sys.executable, ["-c", "print('Exiting...')"], encoding="utf-8"
+    )
+    child.logfile_read = _ScreenWriter(pyte.Stream(screen))
+    try:
+        _wait_for_screen_text(child, screen, "Exiting...")
+        with pytest.raises(AssertionError, match="terminal exited before rendering"):
+            _wait_for_screen_text(child, screen, "missing output")
+    finally:
+        child.close()
 
 
 def test_progress_toolbar_redraws_for_request_llm_and_tool_phases(
