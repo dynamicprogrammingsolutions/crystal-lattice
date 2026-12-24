@@ -32,6 +32,7 @@ auth_stack="${STACK_NAME}-authentik"
 case "$action" in
   up)
     require_aws_deploy_enabled
+    host_zone=$(identity_host_zone "$auth_stack" "$INSTANCE_TYPE")
     auth_prefix=$(bridge_origin_prefix)
     ensure_source_bucket
     auth_source_key="${SOURCE_BUNDLE_KEY:-${STACK_NAME}/authentik-source.tar.gz}"
@@ -46,6 +47,7 @@ case "$action" in
       deploy/authentik/blueprints deploy/authentik/branding > "$auth_bundle"
     aws_out s3 cp "$auth_bundle" "s3://${SOURCE_BUCKET}/${auth_source_key}" >/dev/null
     deploy_stack "$auth_stack" "$auth_deploy_dir/host.yaml" \
+      HostAvailabilityZone="$host_zone" \
       SourceBucket="$SOURCE_BUCKET" SourceKey="$auth_source_key" \
       OriginPrefixListId="$auth_prefix" \
       InstanceType="$INSTANCE_TYPE"

@@ -178,6 +178,16 @@ The adapter does not forward:
 The application `Authorization` header is preserved. Viewer-facing compression
 is owned by the bridge origin or public edge.
 
+## Integration requirement
+
+See [account authentication](../../../../docs/development/specifications/bridge-account-authentication/technical-spec.md)
+for the credential provider and the renewal contract. Invalid transport
+settings fail startup with a field-specific error.
+
+| ID | Requirement | Implementation | Verification | Documentation | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| BRG-015 | The Python server starts bridge and Bonjour only from explicit process-local runtime configuration; inherited integration environment names cannot activate or configure either service, advanced bridge transport controls have validated application settings and documented defaults, and changing process-owned integration settings requires restart. | Implemented | Automated | Documented | Python settings, CLI isolation, and server lifecycle tests; frontend SDK explicit-runner bridge E2E; application configuration and bridge adapter guides. |
+
 ## Verification
 
 Focused tests:
@@ -195,4 +205,4 @@ transports.
 
 The cross-package
 [bridge-connectivity specification](../../../../docs/development/specifications/bridge-connectivity/index.md)
-owns the complete portable behavior.
+owns the portable registration, transfer and proxy contract.

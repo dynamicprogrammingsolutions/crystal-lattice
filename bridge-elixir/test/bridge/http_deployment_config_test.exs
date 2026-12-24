@@ -14,8 +14,9 @@ defmodule Bridge.HttpDeploymentConfigTest do
 
   test "EC2 CloudFront forwards the frontend pairing token header" do
     config = File.read!("deploy/aws-ec2/secure-edge.yaml")
-    assert config =~ "X-Crystal-Bridge-Token"
-    assert config =~ "X-Crystal-Bridge-Body-Present"
+    # CloudFront managed AllViewer forwards all request headers, including
+    # X-Crystal-Bridge-Token and X-Crystal-Bridge-Body-Present.
+    assert config =~ ~r/^ +OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3$/m
   end
 
   test "TLS HAProxy advertises HTTP/2 with HTTP/1.1 fallback" do

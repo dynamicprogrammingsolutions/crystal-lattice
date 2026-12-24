@@ -43,6 +43,9 @@ The command syncs the checked-out Git commit, validates Compose, builds
 files but refuses to adopt a nonempty directory or a directory belonging to
 another project. The first sync seeds the blueprint directory if it is missing.
 Later bridge syncs leave it alone, including any operator-managed social sources.
+An installed `deploy/authentik/portal/` directory is also preserved. Its
+policies, Compose file and matching portal image need a coordinated release.
+Neither of the commands above updates the portal.
 A failed build leaves the running service in place.
 The host needs Linux, rsync, curl and the Docker Compose plugin with `--wait`
 support; the caller needs Git, rsync, SSH, Python 3 and curl.
@@ -56,6 +59,133 @@ swap activity and response times when building/deploying on a shared host.
 When replacing a bridge hostname, update server configurations and saved app
 URLs. Previously paired servers must log in if the replacement requires
 account authentication.
+
+## Add the administration portal
+
+Use the existing SSH target and prepared Compose project with the standard
+`deploy/authentik/compose.yml`. The login service, bridge and database must
+already be running. Use the bridge address for the website and an independent
+HTTPS hostname for Authentik. Existing separate operator sites can keep their
+own hostname and proxy directly to port 4100. Keep the private environment and override
+outside the synchronized source, alongside a dedicated `portal-releases`
+directory. The deployment account needs `flock`, Bash, GNU tar and access
+to the Docker Compose plugin. Check `docker compose version` as that user.
+
+1. Back up [identity data, keys and configuration](authentik-deployment.md#backup-and-rollback).
+   Choose an active regular operator with a mailbox. Reserve a window for
+   the identity service restart. Build the portal for the target architecture
+   from the same commit, for example `docker build -t crystal-admin:release bridge-admin`.
+   Load or pull that image on the target before running the helper.
+2. Set `BRIDGE_ADMIN_URL` and `BRIDGE_ADMIN_IMAGE` in your local private
+   deployment file. In the **remote** private environment, set
+   `AUTHENTIK_URL` to the issuer and both `BRIDGE_ADMIN_URL` and
+   `BRIDGE_PUBLIC_URL` to the same bridge HTTPS origin without a trailing slash.
+   For a separate operator site, keep its own origin in `BRIDGE_ADMIN_URL`. Add the [SMTP and registration
+   settings](ec2-single-host.md#add-the-administration-portal) there. Generate
+   independent random values for `BRIDGE_ADMIN_SECRET` (`openssl rand -hex 64`),
+   `BRIDGE_ADMIN_CLIENT_SECRET` and `BRIDGE_ADMIN_ACTION_KEY` (each with
+   `openssl rand -hex 32`). Keep these stable. Protect the file with mode `0600`.
+3. For a shared address, set `BRIDGE_SHARED_ORIGIN=true` in the remote
+   environment and deploy the current bridge first. The portal helper requires
+   `relay_policy` to be `data-only` at `/bridge/v1/capabilities`. Keep that
+   setting on every relay node. Cookie forwarding and browser redirects from
+   connected servers are incompatible with hosting the portal on this origin.
+4. Install `deploy/remote-docker/nginx-portal-locations.conf` on the gateway
+   outside the automatically loaded `conf.d` directory. Keep the upgrade map
+   from `nginx-site.example`. Replace the bridge TLS server's `location /`
+   block with the following directives, substituting the private upstreams.
+
+```nginx
+access_log off;
+error_log /dev/null;
+set $bridge_origin 127.0.0.1:4000;
+set $portal_origin 127.0.0.1:4100;
+include /etc/nginx/snippets/nginx-portal-locations.conf;
+```
+
+In the Authentik TLS server add `location = / { return 302 https://bridge.example.com/; }`
+with your actual bridge hostname. Keep the existing issuer proxy for every
+other path. Validate with `sudo nginx -t` before reloading. The portal pages
+become available after the portal starts. Keep `/health` on the bridge and
+check the portal at `/api/public`.
+
+Load the local SSH settings and install the identity profile.
+
+```bash
+source .crystal/bridge-deploy.env
+bridge-elixir/deploy/remote-docker/portal.sh identity
+```
+
+For the first installation only, load `AUTHENTIK_URL` and
+`AUTHENTIK_BOOTSTRAP_TOKEN` from your private issuer settings in the local
+terminal. Use Python 3.11 with `requests`. Replace `operator` with the exact
+username. The command creates a new file and refuses to overwrite an existing
+one. Use a separate path per deployment.
+
+```bash
+umask 077
+mkdir -p "$HOME/.config/crystal-lattice"
+reader="$HOME/.config/crystal-lattice/portal-reader.env"
+python bridge-elixir/deploy/authentik/portal/bootstrap.py \
+  --operator operator --output "$reader"
+unset AUTHENTIK_BOOTSTRAP_TOKEN
+```
+
+Transfer only the resulting `BRIDGE_ADMIN_API_TOKEN` assignment to the remote
+private environment. Keep the bootstrap token out of the web container.
+Start the portal and sign in at `/admin` on `BRIDGE_ADMIN_URL`.
+
+```bash
+bridge-elixir/deploy/remote-docker/portal.sh up
+```
+
+For an application-only update load the new image, change `BRIDGE_ADMIN_IMAGE`
+and run `up`. A changed profile requires `identity` first. Do not repeat the
+one-time bootstrap. To roll back, select the previous image and set
+`BRIDGE_ADMIN_REVISION` to its matching full Git revision. Apply `identity`
+then `up`, keeping your original secrets. Changing registration or SMTP also
+requires reapplying the identity settings. The helper leaves public routing,
+certificates and host capacity to the operator.
+
+For later Compose commands, read the active revision from `portal-releases/current`
+beside the private runtime file. Set `PORTAL_RELEASE` to the absolute directory
+`portal-releases/<revision>`. Use `<revision>.override.yml` after the host
+override. With social login enabled, also include `bridge-social.env` as a
+second environment file and `<revision>.social.yml` as the last override.
+Both generated overrides live in `portal-releases/`.
+
+## Enable Apple and Google for the portal
+
+Use the [Apple and Google registration steps](authentik-deployment.md#social-login).
+Keep both return URLs on the existing public issuer. Before changing the
+issuer, back up PostgreSQL, the runtime settings and identity mounts. Check
+for collisions across usernames and email addresses. Existing accounts keep
+their identifiers. Ordinary password users without email verify a mailbox
+on sign-in. The bootstrap administrator can use `akadmin` without email.
+Apply the issuer profile and matching portal image together. During a mixed
+version rollout, invitation creation can be unavailable until both are updated.
+
+Use the pinned Authentik version. Check for an existing `/data/user_settings.py`
+inside the identity container first. This profile mounts its own settings
+and callback code read-only and requires a dedicated issuer without competing
+custom settings. Preserve any other site's existing settings separately.
+
+Create `bridge-social.env` beside the remote private runtime environment file.
+Set mode `0600`. Use Compose environment syntax with one assignment per line
+for `BRIDGE_GOOGLE_CLIENT_ID`, `BRIDGE_GOOGLE_CLIENT_SECRET`,
+`BRIDGE_APPLE_SERVICES_ID`, `BRIDGE_APPLE_TEAM_ID`, `BRIDGE_APPLE_KEY_ID` and
+`BRIDGE_APPLE_PRIVATE_KEY`. Supply the PEM contents in a quoted multiline
+value. Only the two Authentik containers receive the provider credentials.
+
+Load the same target, portal URL and image as the installed portal. Run
+`bridge-elixir/deploy/remote-docker/portal.sh identity` from the checkout.
+Allow a brief interruption to login. The command keeps the private overrides
+and imports the three portal blueprints and both social sources. It selects
+both on the managed sign-in screen. Keep the protected file in place for later
+updates. Never put a private key in the source tree or print the rendered
+Compose file. Removing the file alone does not remove existing sources from
+Authentik. Before reverting to a release without the managed callback, disable
+both sources in Authentik and restore a compatible profile from backup.
 
 ## Update Authentik sign-in
 

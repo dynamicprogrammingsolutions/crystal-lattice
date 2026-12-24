@@ -133,6 +133,9 @@ function fixedMessage(
   if (status === 'canceled') return 'Browser login canceled.';
   if (status === 'expired') return 'Browser login expired.';
   if (status === 'failed') {
+    if (errorCode === 'access_denied') {
+      return 'Sign-in was canceled or access was denied. Try again with an account that has access.';
+    }
     if (errorCode === 'native_unavailable') {
       return 'Browser login is not available on this device build. Use device code.';
     }
@@ -763,7 +766,8 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
   ): Promise<void> {
     const classified = this.classifyResult(flow, result);
     if (classified.kind === 'terminal') {
-      await this.finishFlow(flow, classified.status);
+      const denied = classified.status === 'failed' && result.auth_status?.error === 'access_denied';
+      await this.finishFlow(flow, classified.status, denied ? 'access_denied' : null);
       return;
     }
     if (classified.kind === 'pending') {
@@ -959,7 +963,8 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
 
   private async finishFlow(
     flow: ActiveBrowserAuthFlow,
-    status: SessionBrowserAuthFlowStatus
+    status: SessionBrowserAuthFlowStatus,
+    errorCode: string | null = null
   ): Promise<void> {
     if (!this.isCurrent(flow)) {
       return;
@@ -971,7 +976,7 @@ export class SessionBrowserAuthController extends SimpleSubscribable<SessionBrow
     if (flow.flowId) {
       await this.safeCloseNative(flow.flowId);
     }
-    this.updateFlowSnapshot(flow, status);
+    this.updateFlowSnapshot(flow, status, errorCode);
   }
 
   private async failFlow(

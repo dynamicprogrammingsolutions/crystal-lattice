@@ -90,6 +90,10 @@ def authorization(
     }
 
 
+class AuthorizationFailure(Exception):
+    """A valid terminal OAuth response for the pending login."""
+
+
 def callback_code(attempt: dict[str, Any], redirect_url: object) -> str:
     if (
         not isinstance(redirect_url, str)
@@ -108,6 +112,13 @@ def callback_code(attempt: dict[str, Any], redirect_url: object) -> str:
     ):
         raise ValueError("bridge_auth_invalid_callback")
     codes = query.get("code", [])
-    if len(codes) != 1 or not codes[0] or "error" in query:
-        raise ValueError("bridge_auth_authorization_rejected")
+    if "iss" in query and query["iss"] != [attempt["issuer"]]:
+        raise ValueError("bridge_auth_invalid_callback")
+    errors = query.get("error", [])
+    if len(errors) == 1 and errors[0] and not codes:
+        raise AuthorizationFailure(
+            "access_denied" if errors[0] == "access_denied" else "authorization_failed"
+        )
+    if len(codes) != 1 or not codes[0] or errors:
+        raise ValueError("bridge_auth_invalid_callback")
     return codes[0]

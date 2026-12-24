@@ -196,6 +196,15 @@ defmodule Bridge.HttpRouterTest do
   end
 
   test "HTTP proxy streams raw response bytes from the server upload" do
+    original = System.get_env("BRIDGE_SHARED_ORIGIN")
+    System.put_env("BRIDGE_SHARED_ORIGIN", "true")
+
+    on_exit(fn ->
+      if original,
+        do: System.put_env("BRIDGE_SHARED_ORIGIN", original),
+        else: System.delete_env("BRIDGE_SHARED_ORIGIN")
+    end)
+
     %{server_id: server_id, server_pid: server_pid} = register_server()
     {:ok, pairing_token} = Bridge.PairingToken.issue(server_id, UUID.uuid4())
 
@@ -203,10 +212,14 @@ defmodule Bridge.HttpRouterTest do
       Task.async(fn ->
         conn(:get, "/bridge/v1/proxy/binary?value=1")
         |> put_req_header("x-crystal-bridge-token", pairing_token)
+        |> put_req_header("cookie", "session=synthetic")
+        |> put_req_header("authorization", "Bearer application")
         |> Bridge.HttpRouter.call(@opts)
       end)
 
     assert_receive {:server_message, {:http_request_v2, request}}, 1_000
+    refute Map.has_key?(request.headers, "cookie")
+    assert request.headers["authorization"] == "Bearer application"
     assert request.path == "/binary?value=1"
     assert request.request_body_present == false
     refute Map.has_key?(request, :body)
@@ -219,7 +232,10 @@ defmodule Bridge.HttpRouterTest do
          "status" => 200,
          "headers" => %{
            "content-type" => "application/octet-stream",
-           "content-length" => "999"
+           "content-length" => "999",
+           "Set-Cookie" => "untrusted=1",
+           "Location" => "/other",
+           "X-Accel-Redirect" => "/internal"
          }
        }}
     )
@@ -243,6 +259,10 @@ defmodule Bridge.HttpRouterTest do
     frontend_conn = Task.await(frontend_task, 2_000)
     upload_conn = Task.await(upload_task, 2_000)
 
+    for header <- ~w(set-cookie location x-accel-redirect),
+        do: assert(get_resp_header(frontend_conn, header) == [])
+
+    assert get_resp_header(frontend_conn, "x-content-type-options") == ["nosniff"]
     assert frontend_conn.status == 200
     assert IO.iodata_to_binary(frontend_conn.resp_body) == payload
     assert get_resp_header(frontend_conn, "content-length") == []

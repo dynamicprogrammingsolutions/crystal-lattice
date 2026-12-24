@@ -12,12 +12,9 @@ packages.
 | --- | --- |
 | Effective policy and verifier | Elixir unit tests using generated signing keys and deterministic discovery/JWKS fixtures |
 | HTTP and WebSocket authorization parity | Real route/channel tests crossing join/header parsing, registry, pairing policy, resume, and proxy authorization |
-| Server login and registration | Python application-plugin/credential tests plus a real Python `BridgeClient` against the bridge |
+| Server registration | A real Python `BridgeClient` authenticates, rejoins and registers against the bridge |
 | Frontend descriptor and policy behavior | Frontend SDK unit tests plus production transport integration |
 | Account isolation | One E2E with two real subjects, two registered servers, and production discovery/proxy adapters |
-| Authentik compatibility | Real local Authentik login, refresh, issuer/JWKS, invitations/groups, Apple/Google fixture or real-provider checkpoints |
-| Native UX | Production mobile/desktop components and native browser adapters; physical iOS/Android for hosted acceptance |
-| Edge/deployment | Actual HTTPS/WSS traffic, public descriptor, no-cache/header forwarding, restart, backup/restore, and log inspection |
 
 ## Security cases
 
@@ -61,99 +58,14 @@ Every implementation change retains:
 - existing valid saved pairing behavior where profile identity remains
   compatible.
 
-## Prepared remote-host acceptance
+## End-to-end evidence
 
-Prepared remote-host deployment has separate coverage:
-`bridge-elixir/deploy/tests/test_remote_compose.py` exercises real Git/rsync and
-local filesystem state through an SSH-command adapter, with recorded Docker
-and HTTP boundaries. It proves source/private-state separation, ownership
-checks and no replacement after a failed build. It also checks that the bridge
-sync preserves watched files, the Authentik target backs up the two managed
-files once, and unsafe targets, missing mounts, unrecognized edits, worker
-failures and issuer mismatches fail the operation. For a real Compose upgrade,
-start with the previous sign-in files, run the Authentik command twice, verify
-the worker's applied hashes and one backup, compare all container IDs and
-start times, then complete a browser login. A local SSH adapter leaves the
-network SSH boundary untested.
-The `integration:bridge:remote-auth` command uses a deployed public issuer and
-bridge, real browser/terminal login and production SDK proxying, including a
-reviewed project-only restart script. It removes only its disposable account/
-invitation fixtures and does not provision infrastructure or reboot the host.
-The real remote deployment and this hosted run have passed together. Native
-OS callback/desktop/device UI acceptance remains separate; the test does not
-claim those boundaries.
+Use the production SDK, bridge and registered server for request and response
+parity, including streaming and cancellation. Exercise non-sticky routing on a
+cluster. Verify TLS forwarding, no caching, compression and redaction at a real
+edge. Keep physical pairing-required and pairing-disabled UX checks separate
+from route tests. A skipped gated case is unverified.
 
-## Single-host AWS acceptance
-
-The single-host deployment uses `integration:bridge:aws:single-host` to
-provision fresh runtime/build resources and run the same real Authentik browser,
-terminal device login, saved-credential CLI registration and production SDK
-account-isolation checks used for hosted acceptance. All auth/client traffic
-uses the generated public endpoints. A whole-instance reboot exercises both
-identity persistence and relay reconnection together.
-
-Capacity evidence records the actual one-instance topology, available host
-memory, container cgroup memory peaks and zero kernel OOM kills before and
-after reboot on the selected 2 GiB instance. A 2 MiB public API upload and
-concurrent downloads exercise the new reverse proxy beyond its ordinary small
-request path. These checkpoints are not a continuous aggregate-memory profile
-or a load/capacity guarantee for larger installations. Other instance sizes
-remain selectable; untested smaller sizes are not qualified by this run.
-
-The fixture checks test-owned stack/runtime/build cleanup even when setup
-fails. Existing two-host entry points keep their original defaults and can be
-run with the original gated command. Native browser callback delivery and
-physical device UX retain their separate manual checkpoints.
-
-## Login intent and account changes
-
-The shared bridge-auth fixture's `check-login-policy` uses two regular invited
-users and a persistent Chromium context. It completes real PKCE callbacks,
-revokes actual refresh grants, and checks server registration/proxying. It covers
-direct callback after fresh login and explicit logout, browser recovery with
-and without cookies, changed and replayed PKCE requests, explicit consent from
-older clients, three successive same-account confirmations, **Not you?**,
-cancellation, and a policy exception. The standard approval screens must omit
-the permissions list. For reused sessions, no callback may arrive before
-approval. The CLI test drives device verification through a PTY and waits for
-browser approval even on fresh sign-in. The saved identity must remain unchanged
-until approval. Refresh-token rotation can still occur while the test waits.
-
-Mobile tests persist token-free profile history in the same secure-store boundary
-as credentials and check generation guards around browser completion. The
-packaged iOS account suite combines Detox entry/notification coverage with XCTest
-browser sign-in and recovery. XCTest verifies the selected bridge account from
-the saved card and from the Sessions menu while disconnected. Detox reuses that
-installation to verify independent pins, relaunch, session creation and the
-issuer reached from the card menu. The pairing suite checks that open and
-static-token bridges omit login. A separate XCTest system-consent driver accepts the
-real iOS authentication alert during Detox's handoff check. The app supplies no
-test-only credentials or login route. macOS XCTest uses the packaged production
-app and default browser and requires an unlocked Mac console.
-
-Both AWS identity source archives must contain the account-switch blueprint and
-all logo variants. The local recording-AWS lifecycle test checks the actual
-uploaded archive members. Compose consumers and the real browser fixture verify
-that the blueprint and mounted media operate on the pinned Authentik version.
-
-## Manual checkpoints
-
-Automation does not replace:
-
-- Apple and Google login through the selected hosted Authentik flow;
-- global mobile login before server selection;
-- desktop-triggered login making the local server authenticated;
-- physical-device pairing-required and pairing-disabled UX;
-- provider-owner credential setup;
-- hosted deployment, relay-visibility, revocation-bound, and invitation
-  acceptance.
-
-Skipped gated tests are reported as not run unless their gate is explicitly
-enabled and the scenario is collected successfully.
-
-The disposable bridge-auth fixture's `check-browser-login` exercises the
-notification and action APIs with a real Authentik account and Chromium
-loopback redirect. It checks notification revisions, resolution and proxy use.
-The packaged macOS XCTest covers both Sessions and notification entry points
-through the native receiver. Its GUI runner requires an unlocked Mac console.
-[Fixture commands](../../../../test/fixture/bridge-auth/README.md)
+- [Account login tests](../bridge-account-authentication/testing-strategy.md) include native callbacks and provider sessions.
+- [Deployment acceptance](../../../../bridge-elixir/docs/development/specifications/bridge-deployment/testing-strategy.md) exercises secure edges, restarts and recovery.
+- [Mobile verification](../../../../mobile/crystal-lattice-control-rn/docs/development/specifications/connection-lifecycle/technical-spec.md#accessibility-and-native-verification) covers the device lifecycle.

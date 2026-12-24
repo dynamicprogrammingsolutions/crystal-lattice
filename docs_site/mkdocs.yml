@@ -87,6 +87,9 @@ plugins:
           - development/specifications/bridge-connectivity/index.md: Bridge-connectivity specification.
           - development/specifications/bridge-connectivity/technical-spec.md: Bridge-connectivity technical contract.
           - development/specifications/bridge-connectivity/protocol.md: Bridge-connectivity wire protocol.
+          - development/specifications/bridge-account-authentication/index.md: Bridge account authentication.
+          - packages/bridge-elixir/development/specifications/bridge-deployment/index.md: Bridge deployment specification.
+          - packages/bridge-admin/development/specifications/administration/index.md: Hosted administration target.
         Guides:
           - packages/application-python/installation.md: Choose a Crystal Lattice CLI installation method.
           - packages/application-python/installation-macos-linux.md: Install the CLI on macOS or Linux.
@@ -186,6 +189,19 @@ nav:
         - Manage Users: packages/bridge-elixir/authentik-users.md
         - Protocol: packages/bridge-elixir/bridge-protocol.md
         - Development: packages/bridge-elixir/development/index.md
+        - Deployment Specification:
+          - Overview: packages/bridge-elixir/development/specifications/bridge-deployment/index.md
+          - Technical: packages/bridge-elixir/development/specifications/bridge-deployment/technical-spec.md
+          - Requirements: packages/bridge-elixir/development/specifications/bridge-deployment/requirements.md
+          - Testing: packages/bridge-elixir/development/specifications/bridge-deployment/testing-strategy.md
+      - Bridge Administration:
+        - Overview: packages/bridge-admin/index.md
+        - Specification: packages/bridge-admin/development/specifications/administration/index.md
+        - Product: packages/bridge-admin/development/specifications/administration/product-spec.md
+        - Frontend Behavior: packages/bridge-admin/development/specifications/administration/frontend-behavior.md
+        - Technical: packages/bridge-admin/development/specifications/administration/technical-spec.md
+        - Requirements: packages/bridge-admin/development/specifications/administration/requirements.md
+        - Testing: packages/bridge-admin/development/specifications/administration/testing-strategy.md
       - Cloud Orchestrator: packages/cloud-orchestrator/index.md
   - Plugin Development:
     - Start Here: plugin-development/index.md
@@ -255,7 +271,15 @@ nav:
         - Product: development/specifications/bridge-connectivity/product-spec.md
         - Technical: development/specifications/bridge-connectivity/technical-spec.md
         - Protocol: development/specifications/bridge-connectivity/protocol.md
-        - Deployment and Operations: development/specifications/bridge-connectivity/deployment-and-operations.md
+        - Authorization: development/specifications/bridge-connectivity/authentication.md
         - Frontend Behavior: development/specifications/bridge-connectivity/frontend-behavior.md
         - Requirements: development/specifications/bridge-connectivity/requirements.md
+        - Testing: development/specifications/bridge-connectivity/testing-strategy.md
+      - Bridge Account Authentication:
+        - Overview: development/specifications/bridge-account-authentication/index.md
+        - Product: development/specifications/bridge-account-authentication/product-spec.md
+        - Technical: development/specifications/bridge-account-authentication/technical-spec.md
+        - Authentik: development/specifications/bridge-account-authentication/authentik-integration.md
+        - Requirements: development/specifications/bridge-account-authentication/requirements.md
+        - Testing: development/specifications/bridge-account-authentication/testing-strategy.md
   - Website: !ENV [PUBLIC_CRYSTAL_LATTICE_SITE_URL, "https://crystallattice.dev"]

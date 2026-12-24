@@ -1,60 +1,40 @@
 # Bridge connectivity
 
-Status: Transport baseline verified; authenticated bridge target approved and
-not implemented
-
-The bridge-connectivity specification defines how a remote Crystal Lattice
-frontend discovers, pairs with, and sends HTTP-shaped requests to a registered
-local server through the distributed bridge service.
-
-It covers the complete current subsystem, including the compatibility
-WebSocket path and the HTTP product path with explicit legacy diagnostics:
+How does a frontend discover a registered server and use it to reach a local
+HTTP application? This cross-package contract connects the frontend SDK,
+the bridge service and the registered-server adapter. It covers the HTTP
+product path and legacy diagnostics. Application payloads remain opaque.
 
 - [Product behavior](product-spec.md)
-- [Technical architecture](technical-spec.md)
+- [Connection and transfer architecture](technical-spec.md)
 - [Wire protocol](protocol.md)
-- [Authentication and pairing policy](authentication.md)
-- [Deployment and operations](deployment-and-operations.md)
-- [Frontend behavior](frontend-behavior.md)
+- [Protocol authentication and authorization](authentication.md)
+- [Frontend transport behavior](frontend-behavior.md)
 - [Testing strategy](testing-strategy.md)
 - [Requirements and evidence](requirements.md)
 
 ## Ownership
 
-The contract is cross-package because no single package owns the end-to-end
-behavior:
-
-| Responsibility | Current owner |
+| Boundary | Owner |
 | --- | --- |
-| WebSocket channels, pairing, server registry, sessions, HTTP API, and transfer coordination | `bridge-elixir` |
-| Frontend transport contract and WebSocket/HTTP/hybrid implementations | `packages/frontend-sdk` |
-| Registered server connection and local HTTP forwarding | `application/python/agent_terminal_app` |
-| Server bridge-account login and credential refresh | first-party bridge-auth application plugin plus `agent_terminal_app` |
-| Global bridge-account login, saved bridge identities, mode selection, foreground recovery, and repair flow | `mobile/crystal-lattice-control-rn` |
-| Desktop-triggered local-server bridge login | `desktop/crystal-lattice-control-desktop-rn` |
-| Cluster and secure-edge configuration | `bridge-elixir` deployment assets |
+| URL handling, capability discovery, mode selection, pairing, resume and proxy contract | [Frontend SDK transport](../../../../packages/frontend-sdk/docs/development/bridge-transport-implementation.md) |
+| Registration, verified subject isolation, cluster visibility and transfer coordination | [Bridge service](../../../../bridge-elixir/docs/development/architecture.md) |
+| Server control channel and local forwarding | [Registered-server adapter](../../../../application/python/docs/development/bridge-server-adapter.md) |
 
-The formal specification owns the portable target and requirement status.
-Package documentation describes the current implementation and operating
-commands without redefining this contract.
+The bridge publishes the effective policy, accepts credentials and enforces
+expiry. Changing how a person signs in, who gets an invitation, or where an
+operator deploys the relay does not change the wire contract.
 
-## Scope
+## Related specifications
 
-The bridge-connectivity subsystem begins when a local server opens its bridge
-control WebSocket and ends where that server forwards a proxied request into
-its local HTTP application. It includes:
-
-- registration, discovery, health, conflict handling, and cluster visibility;
-- public authentication discovery, verified account subjects, authenticated
-  registration, account-filtered discovery, and token expiry;
-- pairing codes, signed pairing credentials, resume, and ephemeral legacy
-  sessions;
-- authenticated pairing-required and pairing-disabled policies;
-- legacy WebSocket proxying and text chunking;
-- HTTP v1 control/proxy routes and v2 server control events;
-- raw request and response streaming, limits, cancellation, and cleanup;
-- frontend transport selection, persistence, and rollback;
-- single-node, clustered, load-balanced, and TLS-edge behavior.
+- [Account authentication](../bridge-account-authentication/index.md) owns sign-in, callback delegation,
+  profile selection and credential renewal.
+- [Frontend connection lifecycle](../frontend-connection-lifecycle/index.md) owns wizard and repair attempts,
+  cancellation, navigation, persistence of workspace state and offline UX.
+- [Deployment and operations](../../../../bridge-elixir/docs/development/specifications/bridge-deployment/index.md) owns infrastructure, secrets,
+  load balancer configuration, capacity, upgrades and recovery.
+- [Hosted administration](../../../../bridge-admin/docs/development/specifications/administration/index.md) owns enrollment, invitations,
+  administrator permissions and access decisions.
 
 ## Explicit exclusions
 
@@ -71,18 +51,8 @@ The specification does not define:
 - push notification routing and delivery;
 - historical or abandoned bridge designs.
 
-## Sources and evidence
+## Evidence
 
-Current claims are bounded to the directly connected bridge modules, SDK
-transports, Python server adapter, mobile connection host, deployment
-definitions, and their focused tests. Inspection alone is not accepted as
-verification. The [requirements table](requirements.md) distinguishes
-implemented behavior, automated evidence, pending evidence, and human rollout
-gates.
-
-Primary delivery tracking:
-
-- `tasks/20260610-mobile-message-refresh-performance/050-plain-http-bridge-large-payload-path.md`
-- `tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
-- commit `61140c0e` (`Add opt-in HTTP bridge transport path`)
-- commit `70346cec` (`Harden HTTP bridge integration coverage`)
+The [requirements table](requirements.md) records implementation and verification
+independently. The [ownership map](requirements.md#related-requirement-owners)
+locates the original BRG identifiers now maintained by other specifications.

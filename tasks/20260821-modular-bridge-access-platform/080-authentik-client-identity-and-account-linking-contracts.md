@@ -55,6 +55,15 @@ is not required for the initial bridge release.
 The implementation plan remains Draft. Enabled social sources, callbacks and
 owner credential setup must be resolved before real-provider acceptance.
 
+## Managed bridge account clarification · December 19, 2026
+
+The approved policy for the initial hosted release is in
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`.
+It permits a first provider connection to the same eligible Authentik subject
+under verified mailbox and provider conditions. It does not merge product
+accounts, delegate billing ownership or make email a permanent ownership key.
+Keep this distinction when extending the broader product identity model.
+
 ## Required reading
 
 - Existing Authentik task and concept document under

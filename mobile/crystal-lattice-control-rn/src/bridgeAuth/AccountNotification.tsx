@@ -5,6 +5,8 @@ import { NotificationBannerHost } from "@crystal-lattice/frontend-rn-components"
 export interface LocalAccountNotice {
   key: string;
   required?: boolean;
+  mismatch?: boolean;
+  denied?: boolean;
   retry: () => Promise<void>;
 }
 
@@ -15,12 +17,14 @@ export function AccountNotification({
   const envelope = normalizeDisplayEnvelope({
     id: notice.key, source: "application_notification", ownershipScope: "connection",
     display: {
-      format: "text", title: notice.required ? "Bridge login required" : "Sign-in needs attention",
-      body: notice.required ? "Log in to this bridge to discover your servers and reconnect." :
+      format: "text", title: notice.mismatch ? "Switch bridge account" : notice.required ? "Bridge login required" : "Sign-in needs attention",
+      body: notice.mismatch ? "This connection belongs to another account. Switch accounts to reconnect." :
+        notice.denied ? "Sign-in was canceled or access was denied. Try again with an account that has bridge access." :
+        notice.required ? "Log in to this bridge to discover your servers and reconnect." :
         "Sign-in could not be completed. Try again to continue.",
       presentation: "banner", variant: "warning", dismissible: true,
       actions: [{
-        kind: "invoke_ui_element", id: "login", label: "Log in",
+        kind: "invoke_ui_element", id: "login", label: notice.mismatch ? "Switch account" : "Log in",
         plugin: "mobile_bridge_account", element_id: "login", ui_type: "mobile_account_login",
       }],
     },

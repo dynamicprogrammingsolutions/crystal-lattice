@@ -27,9 +27,12 @@ services.
 - [ ] **P2** — Authenticated servers can optionally produce account-routed OS
   push notifications selected by an application plugin, with safe
   session/message destinations and push-disabled compatibility.
-- [ ] **P2** — Operators can administer bridge users, bridge-access membership
-  and invitations through a local CLI using the existing deployment settings
-  and protected Authentik API access.
+- [x] **P2** — Restricted administrators can invite users, approve or decline
+  registrations and manage bridge access through a hosted Crystal Lattice
+  portal. Authentik handles enrollment and outbound email.
+- [x] **P2** — A single bridge address serves the public site, user portal
+  and restricted administration with isolated relay traffic and a separate
+  identity issuer.
 - [ ] **P2** — Public AWS deployment components expose the configuration,
   metrics, and lifecycle hooks needed by community and hosted deployments.
 
@@ -79,8 +82,11 @@ sheet.
 - [ ] `tasks/20260821-modular-bridge-access-platform/170-mixed-transport-access-e2ee-and-metering-alignment.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/176-account-routed-push-notification-delivery.md`
-- [ ] `tasks/20260821-modular-bridge-access-platform/177-bridge-user-administration-cli.md`
+- [x] `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`
+- [ ] `tasks/20260821-modular-bridge-access-platform/178-android-login-acceptance.md`
+- [ ] `tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/180-public-aws-bridge-template-modularization.md`
+- [x] `tasks/20260821-modular-bridge-access-platform/185-unified-bridge-portal.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/200-production-autoscaling-public-metrics-and-validation-tools.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/210-public-privacy-terms-store-and-e2ee-documentation.md`
 - [ ] `tasks/20260821-modular-bridge-access-platform/220-public-sandbox-integration-harness.md`
@@ -116,14 +122,40 @@ active registrations to the verified subject. No additional Crystal account,
 ownership, entitlement, or grant-service process is required for that
 milestone.
 
+Task 178 owns physical Android acceptance for bridge, Apple/Google, Codex
+and Anthropic login. Its results are tracked independently of the invited
+release in 175.
+
+The signed iOS social-login test in
+`tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
+uses the system browser and hosted Authentik chooser. Native Apple and Google
+sign-in is a separate follow-up in
+`tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`.
+The invited release can finish independently of native iOS integration.
+
 Task 176 owns the optional account-routed remote-push vertical slice after 175.
 The application plugin selects push-worthy lifecycle actions; the bridge owns
 device routing and provider delivery.
 
-Task 177 owns the operator user/access/invitation administration CLI using
-175's existing deployment/API baseline. Its restricted administrator and
-portal-first web UI are later optional directions, not CLI completion gates
-or prerequisites for 175/176.
+Task 177 owns the [hosted administration portal](../../bridge-admin/docs/development/specifications/administration/product-spec.md)
+using the Authentik baseline from 175. Its first delivery includes restricted
+operator access, invitations, open-registration review, welcome and pending
+pages and Authentik email. The earlier CLI proposal is independent of hosted
+acceptance. The portal adds no relay authorization dependency to 175 or 176.
+The December 15 local release verified scoped operator actions, captured
+mail, invitation-to-SDK connectivity and registration review. The subsequent
+disposable CloudFormation and prepared-host checks verified the same workflows,
+real access expiry, rollback, isolated database recovery and cleanup. The
+invitation-only portal went live on December 16. The owner accepted the
+hosted workflow on December 18 and confirmed invited-user access on December 20. See the completion evidence in
+`tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md`.
+
+Task 185 owns the unified bridge website, user portal, administration routes
+and safe integration with the existing relay and deployment profiles. It builds
+on the completed administration delivery without reopening its acceptance.
+The December 21 qualification passed on local Compose, disposable single-host
+CloudFormation and prepared-host SSH, including browser relay isolation,
+account states, real expiry, rollback and cleanup.
 
 Commercial account/control-plane storage, payment-provider adapters,
 commercial entitlement administration, private infrastructure composition,
@@ -134,6 +166,23 @@ contracts and public keys.
 The demo profile is the required proof that the replaceable contracts support
 trial access, challenge-earned access, tiered limits, expiration, and
 enforcement before production providers are integrated.
+
+## Specification ownership and rollout
+
+The [connectivity contract](../../docs/development/specifications/bridge-connectivity/index.md) covers transport and authorization.
+The [account contract](../../docs/development/specifications/bridge-account-authentication/index.md) owns client login, renewal and hosted
+sign-in. Task 175 uses both, plus the [deployment specification](../../bridge-elixir/docs/development/specifications/bridge-deployment/index.md).
+Task 177 owns the [portal](../../bridge-admin/docs/development/specifications/administration/index.md). The original BRG-024 outcome requires both
+[BRG-024A](../../docs/development/specifications/bridge-account-authentication/requirements.md#managed-issuer)
+for issuer behavior and [BRG-024B](../../bridge-elixir/docs/development/specifications/bridge-deployment/requirements.md#identity-deployment)
+for deployment and recovery. Both remain in progress.
+
+**BRG-014 rollout checkpoint.** Automated mobile verification precedes human
+review of the HTTP product default. Desktop bridge transport rollout waits
+for explicit owner confirmation of that review. The previous automated
+SDK, cluster, restart and native checks and the availability of review builds
+do not establish that confirmation. Desktop delegation of server login and
+the December iOS account review cover separate behavior.
 
 ## Approved delivery grouping — November 12, 2026
 
@@ -248,9 +297,12 @@ self-hosters and fail safely when a selected security profile is incomplete.
 - Public AWS tests prove cluster compatibility, metrics, draining, and
   configurable providers without production credentials.
 - Operator administration is owned by 177. Its decisive connection check
-  `bridge-admin-hosted-e2e` exercises the actual CLI through AWS metadata/secret
-  lookup and the real Authentik API, then confirms the resulting account/access
-  through the normal hosted login and bridge path.
+  `bridge-admin-hosted-e2e` exercises the actual hosted portal, Authentik
+  flows, worker and test mailbox, then checks the resulting access through
+  normal login, server registration and the production SDK proxy path.
+- Task 185 owns `unified-bridge-portal-e2e` for the single address. Use the
+  deployed edge, browser, portal, Authentik and production SDK with a registered
+  Python server to verify enrollment, role enforcement and relay isolation.
 - Public mobile, desktop, and terminal tests prove global/provider-discovered
   login, active account/server isolation, pairing-policy, and error UX at
   their public boundaries.

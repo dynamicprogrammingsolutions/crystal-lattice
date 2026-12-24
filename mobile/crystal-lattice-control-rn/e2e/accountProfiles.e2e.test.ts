@@ -198,5 +198,7 @@ describe("global and bridge account entry points", () => {
     await waitFor(element(by.id("global-account-issuer")))
       .toHaveText(new URL(fixture.record.issuer).host).withTimeout(10000);
     await detoxExpect(element(by.id("global-account-state"))).toHaveText("Signed out");
-  }, 240000);
+  // Two independent system-consent drivers can each take 120 seconds,
+  // in addition to the three launches and the connection wizard.
+  }, 480000);
 });

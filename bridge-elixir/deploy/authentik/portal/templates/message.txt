@@ -1,0 +1,22 @@
+{% autoescape off %}Crystal Lattice
+
+{% if kind == "verify-address" %}Enter this code to add this email to your Crystal Lattice account. It expires in 10 minutes. Never share it.
+
+{{ code }}
+
+If you didn’t start this request, ignore this message.
+{% elif kind == "verify-link" %}Enter this code to connect {{ provider }} to your Crystal Lattice account. It expires in 10 minutes. Never share this code.
+
+{{ code }}
+
+If you didn’t start this request, ignore this message.
+{% elif kind == "linked" %}You can now sign in to Crystal Lattice with {{ provider }}. If you did not connect this account, contact your bridge administrator immediately.
+{% elif kind == "invite" %}You’re invited to join the Crystal Lattice bridge at {{ bridge }}. Accept your invitation, then check your inbox for a verification email.
+{% elif kind == "review" %}Someone has verified their email address and requested bridge access. Sign in to review their request.
+{% elif kind == "approved" %}Your administrator approved your request. Follow the setup instructions to connect your first server.
+{% else %}Verify your email address to continue setting up your Crystal Lattice account. You’ll use this address to sign in.
+{% endif %}
+{{ url }}
+{% if expires %}
+This link expires {{ expires|date:"M j, Y, H:i T" }}.
+{% endif %}{% endautoescape %}

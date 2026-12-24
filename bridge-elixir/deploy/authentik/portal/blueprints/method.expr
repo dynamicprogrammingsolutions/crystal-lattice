@@ -1,0 +1,33 @@
+# The invite or request mailbox was confirmed before choosing a sign-in method.
+from time import time
+from data.crystal_identity import BeginProvider, clear_attempt
+from authentik.flows.models import Flow, in_memory_stage
+from django.utils.timezone import now
+from authentik.sources.oauth.models import OAuthSource
+
+plan = http_request.session.get("authentik/flows/plan")
+if not plan or http_request.method != 'POST':
+    return False
+restored = plan.context.get('is_restored')
+pending = plan.context.get('pending_user')
+method = context['prompt_data'].get('signin_method')
+slug = Flow.objects.get(pk=plan.flow_pk).slug
+if (
+    not pending or not restored or restored.user_id != pending.pk
+    or restored.expires <= now() or restored.flow_id.hex != plan.flow_pk
+    or slug not in ('crystal-bridge-join', 'crystal-bridge-request')
+    or http_request.path != f'/api/v3/flows/executor/{slug}/'
+):
+    return False
+clear_attempt(http_request, plan.context)
+if method == 'password':
+    return True
+if method not in ('apple','google'):
+    return False
+source = OAuthSource.objects.filter(slug='crystal-bridge-'+method, enabled=True,provider_type=method).first()
+if not source or source.user_matching_mode != 'identifier':
+    return False
+plan.context['crystal_provider'] = method
+plan.context['crystal_deadline'] = time() + 600
+plan.insert_stage(in_memory_stage(BeginProvider, provider=method))
+return True

@@ -635,6 +635,7 @@ def normalize_markdown_links(
     output_path: PurePosixPath,
     repo_root: Path,
     source_outputs: Mapping[Path, PurePosixPath],
+    shared_docs_root: Path | None = None,
 ) -> str:
     aliases = _source_output_aliases(source_outputs)
 
@@ -649,6 +650,16 @@ def normalize_markdown_links(
             return match.group(0)
 
         target_path, separator, fragment = target.partition("#")
+        # Shared guides also use site-relative paths for generated pages.
+        # Only links leaving their source tree need repository translation.
+        if shared_docs_root is not None:
+            candidate = (source_path.parent / target_path).resolve()
+            if (
+                not _is_relative_to(candidate, repo_root)
+                or _is_relative_to(candidate, shared_docs_root)
+                or not candidate.exists()
+            ):
+                return match.group(0)
         resolved = _resolve_repo_link_target(
             target_path,
             source_path=source_path,
@@ -693,31 +704,28 @@ def normalize_plugin_docs_links(content: str) -> str:
     return content
 
 
-def copy_tree_contents(
-    source: Path,
-    destination: Path,
-    *,
-    ignore_dirs: set[str] | None = None,
+def _copy_shared_docs(
+    plan: PreparationPlan, source_root: Path, output_root: Path
 ) -> None:
-    ignored = ignore_dirs or set()
-    for child in sorted(source.iterdir()):
-        if child.name in ignored:
+    for source, output in plan.source_outputs.items():
+        if not _is_relative_to(source, source_root):
             continue
-        target = destination / child.name
-        if child.is_dir():
-            shutil.copytree(child, target, dirs_exist_ok=True)
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(child, target)
-
-
-def assemble_base_docs(paths: SitePaths, output_root: Path) -> None:
-    copy_tree_contents(
-        paths.docs_dir,
-        output_root,
-        ignore_dirs=IGNORED_DOCS_DIRS,
-    )
-    copy_tree_contents(paths.source_dir, output_root)
+        target = output_root / output
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.suffix.lower() != ".md":
+            shutil.copy2(source, target)
+            continue
+        content = normalize_markdown_links(
+            source.read_text(encoding="utf-8"),
+            source_path=source,
+            output_path=output,
+            repo_root=plan.paths.repo_root,
+            source_outputs=plan.source_outputs,
+            shared_docs_root=source_root,
+        )
+        if source_root == plan.paths.plugin_docs_dir:
+            content = normalize_plugin_docs_links(content)
+        write_text(target, content)
 
 
 def assemble_package_docs(plan: PreparationPlan, output_root: Path) -> None:
@@ -758,21 +766,6 @@ def assemble_package_docs(plan: PreparationPlan, output_root: Path) -> None:
             )
         index_lines.append("")
     write_text(output_root / "packages" / "index.md", "\n".join(index_lines))
-
-
-def copy_plugin_development_docs(
-    paths: SitePaths, output_root: Path
-) -> None:
-    destination = output_root / "plugin-development"
-    destination.mkdir(parents=True, exist_ok=True)
-    for source in sorted(paths.plugin_docs_dir.rglob("*.md")):
-        if source.name == "AGENTS.md":
-            continue
-        relative = source.relative_to(paths.plugin_docs_dir)
-        content = normalize_plugin_docs_links(
-            source.read_text(encoding="utf-8")
-        )
-        write_text(destination / relative, content)
 
 
 def discover_plugin_readmes(paths: SitePaths) -> list[Path]:
@@ -920,9 +913,10 @@ def generate_default_config_reference(
 def assemble_prepared_tree(
     plan: PreparationPlan, output_root: Path
 ) -> None:
-    assemble_base_docs(plan.paths, output_root)
+    _copy_shared_docs(plan, plan.paths.docs_dir, output_root)
+    shutil.copytree(plan.paths.source_dir, output_root, dirs_exist_ok=True)
     assemble_package_docs(plan, output_root)
-    copy_plugin_development_docs(plan.paths, output_root)
+    _copy_shared_docs(plan, plan.paths.plugin_docs_dir, output_root)
     generate_built_in_plugin_docs(plan, output_root)
     generate_default_config_reference(plan.paths, output_root)
 

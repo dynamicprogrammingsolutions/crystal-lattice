@@ -1,0 +1,336 @@
+# Authentik prompt validation policy. Only a signed, single-use portal POST
+# can reach a write. Neither GET nor the policy planner runs an operation.
+from data.crystal_policy import portal_role, valid_alias
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+from datetime import timedelta
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
+from django.utils.timezone import now
+from authentik.core.models import Group, User, UserGroup
+from authentik.flows.models import Flow
+from authentik.stages.invitation.models import Invitation
+
+key = os.environ.get("BRIDGE_ADMIN_ACTION_KEY", "").encode()
+actor = http_request.user
+if (
+    http_request.method != "POST"
+    or len(key) < 32
+    or not actor.is_authenticated
+    or actor.type != "service_account"
+    or actor.path != "service-accounts/bridge"
+    or not actor.is_active
+    or actor.is_superuser
+):
+    return False
+bearer = http_request.headers.get("Authorization", "")
+if not bearer.startswith("Bearer ") or not re.fullmatch(
+    "bridge-portal-[0-9a-f]{16}", actor.username
+):
+    return False
+encoded = context["prompt_data"]["command"]
+signature, sep, payload = encoded.partition(".")
+if not sep or len(payload) > 2048 or not re.fullmatch("[a-f0-9]{64}", signature):
+    return False
+if not hmac.compare_digest(signature, hmac.digest(key, payload.encode(), "sha256").hex()):
+    return False
+cmd = json.loads(payload)
+action = cmd["action"]
+if (
+    cmd["reader"] != hashlib.sha256(bearer[7:].encode()).hexdigest()
+    or http_request.path != f"/api/v3/flows/executor/crystal-admin-{action}/"
+    or not re.fullmatch("[a-zA-Z0-9_-]{43}", cmd["nonce"])
+    or not -5 <= now().timestamp() - cmd["issued"] < 60
+):
+    return False
+if not isinstance(cmd["args"], dict) or not actor.has_perm(
+    "authentik_core.view_group", Group.objects.get(name="bridge-administrators")
+):
+    return False
+if not cache.add("crystal-admin-" + cmd["nonce"], True, timeout=120):
+    return False
+
+args = cmd["args"]
+portal = os.environ["BRIDGE_ADMIN_URL"].rstrip("/")
+identity = os.environ["AUTHENTIK_URL"].rstrip("/")
+
+def token(kind, value):
+    return hmac.digest(key, (kind + ":" + str(value)).encode(), "sha256").hex()
+
+def customer(user):
+    return (
+        user.type == "external"
+        and user.path == "users/bridge"
+        and not user.is_superuser
+        and not user.all_roles().exists()
+        and not user.all_groups().filter(name="bridge-administrators").exists()
+        and not user.username.startswith("pending-")
+    )
+
+def describe(user, access, pending):
+    groups = set(user.groups.values_list("pk", flat=True))
+    enabled = access.is_member(user)
+    state = user.attributes.get("crystal_review", {})
+    return dict(
+        id=str(user.uuid),
+        name=user.name,
+        email=user.email,
+        active=user.is_active,
+        enabled=enabled,
+        inherited=enabled and access.pk not in groups,
+        pending=pending.pk in groups,
+        review=state.get("id"),
+        decision=state.get("decision"),
+        requested=state.get("requested"),
+    )
+
+def dispatch(operator, access, pending):
+    flow = Flow.objects.get(slug="crystal-bridge-join")
+    invites = Invitation.objects.filter(
+        flow=flow,
+        single_use=True,
+        expiring=True,
+        name__startswith="cl-portal-",
+        expires__gt=now(),
+    )
+    if action == "list" and args == {}:
+        users = User.objects.filter(type="external", path="users/bridge").order_by("email", "pk")
+        return {
+            "invitations": [
+                dict(id=i.name, expires=i.expires.isoformat(), **i.fixed_data)
+                for i in invites.order_by("expires")
+                if set(i.fixed_data) in ({"email"}, {"username"})
+            ],
+            "users": [describe(u, access, pending) for u in users if customer(u)],
+        }
+    # Older issuers send mail for {email, days}. Require explicit link-only
+    # creation so mixed portal/issuer versions reject the operation safely.
+    if action == "invite" and args.get("delivery") == "link" and set(args) in (
+        {"email", "days", "delivery"}, {"username", "days", "delivery"}
+    ):
+        field = "username" if "username" in args else "email"
+        value = args[field]
+        if not isinstance(value, str) or args["days"] not in (1, 7, 14, 30):
+            return {"error": "invalid_input"}
+        if invites.filter(**{f"fixed_data__{field}__iexact": value}).exists():
+            return {"status": "outstanding"}
+        users = User.objects.select_for_update()
+        if field == "username":
+            if not valid_alias(value):
+                return {"error": "invalid_username"}
+            if users.filter(username__iexact=value).exists():
+                return {"error": "existing_account"}
+            matches = list(users.filter(attributes__crystal_invited_username__iexact=value)[:2])
+        else:
+            try:
+                validate_email(value)
+            except ValidationError:
+                return {"error": "invalid_email"}
+            if len(value) > 254 or users.filter(username__iexact=value).exists():
+                return {"error": "invalid_email"}
+            matches = list(users.filter(email__iexact=value)[:2])
+        if matches:
+            reserved = matches[0]
+            if (
+                len(matches) != 1
+                or reserved.is_active
+                or reserved.type != "external"
+                or reserved.path != "users/bridge-unverified"
+                or reserved.groups.exists()
+                or reserved.roles.exists()
+                or not reserved.attributes.get("crystal_reservation")
+                or reserved.username
+                != "pending-" + hashlib.sha256(reserved.email.casefold().encode()).hexdigest()
+            ):
+                return {"error": "existing_account"}
+            # Reissue supersedes an interrupted verification, even if the new
+            # recipient will complete the username invitation with another email.
+            reserved.attributes["crystal_reservation"] = "reissued-" + secrets.token_hex(16)
+            reserved.attributes.pop("crystal_invited_username", None)
+            reserved.save(update_fields=["attributes"])
+        item = Invitation.objects.create(
+            flow=flow,
+            created_by=operator,
+            single_use=True,
+            fixed_data={field: value},
+            name="cl-portal-" + secrets.token_hex(16),
+            expires=now() + timedelta(days=args["days"]),
+        )
+    elif action in ("revoke", "resend", "copy") and set(args) == {"id"}:
+        item = invites.select_for_update().filter(name=args["id"]).first()
+        if not item or set(item.fixed_data) not in ({"email"}, {"username"}):
+            return {"error": "stale"}
+    else:
+        return decide(access, pending)
+    if action == "revoke":
+        item.delete()
+        return {"status": "revoked"}
+    url = identity + "/if/flow/crystal-bridge-join/?itoken=" + str(item.pk)
+    if action == "invite":
+        return {"status": "created", "id": item.name, "url": url}
+    if action == "copy":
+        return {"url": url}
+    if action != "resend" or "email" not in item.fixed_data:
+        return {"error": "invalid_input"}
+    return {
+        "status": "saved",
+        "mail": dict(
+            address=item.fixed_data["email"],
+            subject="Join Crystal Lattice",
+            template="crystal-lattice/message.html",
+            context={
+                "kind": "invite",
+                "bridge": os.environ["BRIDGE_PUBLIC_URL"].rstrip("/"),
+                "url": url,
+                "expires": item.expires,
+            },
+        ),
+    }
+
+def decide(access, pending):
+    if action not in ("approve", "decline", "enable", "disable", "notify"):
+        return {"error": "invalid_input"}
+    review = action in ("approve", "decline", "notify")
+    if set(args) != ({"id", "review"} if review else {"id"}):
+        return {"error": "invalid_input"}
+    user = User.objects.select_for_update().filter(uuid=args["id"]).first()
+    if not user or not user.is_active or not customer(user):
+        return {"error": "ineligible"}
+    state = describe(user, access, pending)
+    if review:
+        record = user.attributes.get("crystal_review", {})
+        if (
+            not args["review"]
+            or args["review"] != record.get("id")
+            or record.get("mailbox") != token("mailbox", user.email.casefold())
+        ):
+            return {"error": "stale"}
+        if action == "notify":
+            if record.get("decision") != "approved" or not state["enabled"] or state["pending"]:
+                return {"error": "stale"}
+        else:
+            if not state["pending"] or state["enabled"] or record.get("decision") != "pending":
+                return {"error": "stale"}
+            if action == "approve":
+                user.groups.add(access)
+            user.groups.remove(pending)
+            record["decision"] = "approved" if action == "approve" else "declined"
+            user.save(update_fields=["attributes"])
+            if action == "decline":
+                return {"status": "declined"}
+        return {
+            "status": "approved",
+            "mail": dict(
+                address=user.email,
+                subject="Your Crystal Lattice access is ready",
+                template="crystal-lattice/message.html",
+                context={"kind": "approved", "url": portal + "/welcome"},
+            ),
+        }
+    if state["pending"] or state["inherited"] or state["decision"] == "pending":
+        return {"error": "ineligible"}
+    if state["enabled"] == (action == "enable"):
+        return {"error": "stale"}
+    if action == "enable":
+        user.groups.add(access)
+    else:
+        user.groups.remove(access)
+        if access.is_member(user):
+            transaction.set_rollback(True)
+            return {"error": "inherited"}
+        # Authentik 2026.8.5 can renew a grant after a group change. Restrict
+        # revocation to this user and the managed bridge OAuth application.
+        from authentik.providers.oauth2.models import (
+            AuthorizationCode,
+            DeviceToken,
+            OAuth2Provider,
+            RefreshToken,
+        )
+
+        provider = OAuth2Provider.objects.get(application__slug="crystal-bridge")
+        grants = {"user": user, "provider": provider}
+        RefreshToken.objects.filter(**grants).update(revoked=True)
+        AuthorizationCode.objects.filter(**grants).delete()
+        DeviceToken.objects.filter(**grants).delete()
+    return {"status": "enabled" if action == "enable" else "disabled"}
+
+# The backend signs the lookup using only the verified ID token and session.
+# Bind the indexed lookup to the issuer subject even if an ID is reused.
+if action == "profile":
+    if set(args) != {"pk"} or type(args["pk"]) is not int:
+        return False
+    user = User.objects.filter(pk=args["pk"]).first()
+    role = portal_role(user) if user and user.uid == cmd["sub"] else None
+    result = {"error": "denied"}
+    if role:
+        groups = set(user.all_groups().values_list("name", flat=True))
+        if "bridge-users" in groups:
+            status = "active"
+        elif "bridge-pending" in groups:
+            status = "pending"
+        elif user.attributes.get("crystal_review", {}).get("decision") == "declined":
+            status = "declined"
+        else:
+            status = "disabled"
+        from authentik.sources.oauth.models import UserOAuthSourceConnection
+        methods = ["password"] if user.has_usable_password() else []
+        sources = set(UserOAuthSourceConnection.objects.filter(
+            user=user, source__enabled=True,
+            source__slug__in=["crystal-bridge-apple", "crystal-bridge-google"],
+        ).values_list("source__slug", flat=True))
+        methods.extend(provider for provider in ("apple", "google") if "crystal-bridge-" + provider in sources)
+        result = dict(name=user.name or user.email or user.username, email=user.email,
+                      access=status, operator=role == "operator", methods=methods)
+    context["prompt_data"]["result"] = json.dumps(result)
+    return True
+
+with transaction.atomic():
+    # A shared group row serializes check-and-create across reviewers and workers.
+    operators = Group.objects.select_for_update().get(name="bridge-administrators")
+    operator = next(
+        (
+            u
+            for u in operators.users.filter(is_active=True, type__in=["internal", "external"])
+            if u.uid == cmd["sub"] and not u.is_superuser
+        ),
+        None,
+    )
+    if (
+        not operator
+        or not UserGroup.objects.select_for_update()
+        .filter(user=operator, group=operators)
+        .first()
+    ):
+        return False
+    access = Group.objects.get(name="bridge-users")
+    pending = Group.objects.get(name="bridge-pending")
+    if any(
+        g.is_superuser or g.parents.exists() or g.roles.exists()
+        for g in (operators, access, pending)
+    ):
+        return False
+    result = dispatch(operator, access, pending)
+
+# No mail on planning, an uncommitted decision, stale request or replay.
+mail = result.pop("mail", None)
+if mail:
+    try:
+        result["queued"] = bool(ak_send_email(**mail))
+    except Exception:
+        result["queued"] = False
+if action != "list":
+    ak_logger.info(
+        "Bridge administration",
+        operator=operator.pk,
+        operation=action,
+        reference=token("audit", args.get("id", args.get("email", args.get("username", ""))))[:16],
+        outcome=result.get("error", result.get("status", "copied")),
+    )
+context["prompt_data"]["result"] = json.dumps(result)
+return True

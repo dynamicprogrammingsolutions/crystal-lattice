@@ -212,8 +212,8 @@ const ConnectedRoot: React.FC<ConnectedRootProps> = ({
     return groups;
   }, [activeConnectionId, homeCollections, sessionsCache, tab]);
   const statusReader = useMemo(
-    () => new MobileConnectionSessionStatusReader(activeConnectionId, backend),
-    [activeConnectionId, backend]
+    () => new MobileConnectionSessionStatusReader(activeConnectionId, backend, bridgeAuthManager),
+    [activeConnectionId, backend, bridgeAuthManager]
   );
   const handleMissingSessionIds = useCallback(
     (connectionId: string, sessionIds: readonly string[]) => {

@@ -82,6 +82,7 @@ services:
     environment:
       MIX_ENV: prod
       PORT: "4000"
+      BRIDGE_SHARED_ORIGIN: ${BRIDGE_SHARED_ORIGIN:-false}
       BRIDGE_CLUSTER_STRATEGY: ${BRIDGE_CLUSTER_STRATEGY:-none}
       BRIDGE_TOKEN_SECRET: ${BRIDGE_TOKEN_SECRET:?bridge signing secret required}
       BRIDGE_TOKEN_SALT: ${BRIDGE_TOKEN_SALT:-pairing-token-v1}

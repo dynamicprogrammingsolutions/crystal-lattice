@@ -131,6 +131,30 @@ stack_exists() {
   aws_out cloudformation describe-stacks --stack-name "$stack" >/dev/null 2>&1
 }
 
+# Only choose a zone on creation. Adding an explicit zone to an older
+# identity subnet can replace it and the instance that holds its database.
+identity_host_zone() {
+  local stack="$1" instance_type="$2" previous zone
+  if previous=$(aws_out cloudformation describe-stacks --stack-name "$stack" \
+    --query "Stacks[0].Parameters[?ParameterKey=='HostAvailabilityZone'].ParameterValue | [0]" \
+    --output text 2>&1); then
+    if [[ "$previous" != None ]]; then printf '%s' "$previous"; fi
+    return 0
+  fi
+  if [[ "$previous" != *'(ValidationError)'*'does not exist'* ]]; then
+    printf '%s\n' "$previous" >&2
+    return 1
+  fi
+  zone=$(aws_out ec2 describe-instance-type-offerings --location-type availability-zone \
+    --filters "Name=instance-type,Values=$instance_type" \
+    --query 'sort(InstanceTypeOfferings[].Location)[0]' --output text) || return 1
+  if [[ -z "$zone" || "$zone" == None ]]; then
+    echo "No availability zone offers $instance_type in $REGION." >&2
+    return 1
+  fi
+  printf '%s' "$zone"
+}
+
 stack_output() {
   local stack="$1"
   local key="$2"

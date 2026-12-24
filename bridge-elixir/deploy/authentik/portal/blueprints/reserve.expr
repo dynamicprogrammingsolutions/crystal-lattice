@@ -1,0 +1,106 @@
+# Reserve an inactive identity before the Email stage. The reservation generation
+# distinguishes a newly issued invitation from any older verification links.
+from data.crystal_policy import valid_alias, public_reservation
+from authentik.stages.invitation.models import Invitation
+import hashlib
+import os
+import secrets
+from django.core.validators import validate_email
+from django.db import transaction
+from django.utils.timezone import now
+from authentik.core.models import Group, User
+from authentik.flows.models import Flow
+
+plan = http_request.session.get("authentik/flows/plan")
+if not plan or http_request.method != "POST" or http_request.user.is_authenticated:
+    return False
+slug = Flow.objects.get(pk=plan.flow_pk).slug
+invited = slug == "crystal-bridge-join"
+alias = None
+if invited:
+    invite = plan.context.get("invitation")
+    if (
+        not invite
+        or not invite.single_use
+        or not invite.flow
+        or invite.flow.slug != slug
+        or not invite.expires
+        or invite.expires <= now()
+        or set(invite.fixed_data) not in ({"email"}, {"username"})
+    ):
+        return False
+    alias = invite.fixed_data.get("username")
+    if "username" in invite.fixed_data and not valid_alias(alias):
+        return False
+    address = context["prompt_data"].get("email") if alias else invite.fixed_data["email"]
+    generation = invite.name
+elif (
+    slug == "crystal-bridge-request"
+    and os.environ.get("BRIDGE_ADMIN_OPEN_REGISTRATION") == "true"
+):
+    address = context["prompt_data"]["email"]
+    generation = secrets.token_hex(16)
+else:
+    return False
+if not address or len(address) > 254:
+    return False
+validate_email(address)
+name = "pending-" + hashlib.sha256(address.casefold().encode()).hexdigest()
+with transaction.atomic():
+    Group.objects.select_for_update().get(name="bridge-administrators")
+    if User.objects.filter(username__iexact=address).exists():
+        return False
+    if alias and (
+        User.objects.filter(username__iexact=alias).exists()
+        or User.objects.filter(attributes__crystal_invited_username__iexact=alias).exists()
+        or Invitation.objects.filter(flow=invite.flow, fixed_data__username__iexact=alias, expires__gt=now()).exists()
+    ):
+        return False
+    matches = list(User.objects.select_for_update().filter(email__iexact=address)[:2])
+    if matches:
+        user = matches[0]
+        if (
+            len(matches) != 1
+            or user.is_active
+            or user.type != "external"
+            or user.path != "users/bridge-unverified"
+            or user.username != name
+            or user.groups.exists()
+            or user.roles.exists()
+            or not user.attributes.get("crystal_reservation")
+            or user.attributes.get("crystal_reservation") == generation
+            # A public restart can only resume a public reservation. Invitations
+            # use the issuer's cl-portal- prefix, never a bare random generation.
+            or (not invited and not public_reservation(user))
+            or (alias and user.attributes.get("crystal_invited_username"))
+        ):
+            ak_message("Please contact the administrator for help completing registration.")
+            return False
+        if not invited:
+            # Keep outstanding verification links valid. A stranger who knows
+            # the address cannot invalidate someone else's registration.
+            generation = user.attributes["crystal_reservation"]
+            address = user.email
+    else:
+        user = User(
+            username=name,
+            email=address,
+            is_active=False,
+            type="external",
+            path="users/bridge-unverified",
+            attributes={},
+        )
+        user.set_unusable_password()
+    user.attributes["crystal_reservation"] = generation
+    if alias:
+        user.attributes["crystal_invited_username"] = alias
+    else:
+        user.attributes.pop("crystal_invited_username", None)
+    user.save()
+# The confirmation stage reads this display-only identifier. Keep the
+# inactive identity and its unique reservation username intact.
+plan.context["pending_user_identifier"] = user.email
+plan.context["pending_user"] = user
+plan.context["crystal_reservation"] = generation
+context["prompt_data"]["email"] = user.email
+return True

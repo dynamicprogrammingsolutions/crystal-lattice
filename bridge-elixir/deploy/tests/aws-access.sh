@@ -24,6 +24,11 @@ if [[ $* == *'s3 cp '*authentik-source.tar.gz* ]]; then
   done
 fi
 case "$*" in
+  *describe-instance-type-offerings*) echo "${FIXTURE_OFFERING:-eu-west-1b}" ;;
+  *describe-stacks*HostAvailabilityZone*)
+    if [[ -n ${FIXTURE_EXISTING_ZONE:-} ]]; then echo "$FIXTURE_EXISTING_ZONE"; exit 0; fi
+    echo 'An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id fixture does not exist' >&2
+    exit 254 ;;
   *get-caller-identity*) echo 123456789012 ;;
   *describe-managed-prefix-lists*) echo pl-123 ;;
   *get-managed-prefix-list-entries*) echo '["54.239.128.0/18"]' ;;
@@ -89,6 +94,14 @@ if ALLOW_AWS_DEPLOY=0 RUN_AWS_BRIDGE_TESTS=0 "$auth" up --stack-name auth-fixtur
 grep -q 'cloudformation deploy --stack-name auth-fixture-authentik' "$AWS_TRACE"
 grep -q 'SourceKey=auth-fixture/authentik-source.tar.gz' "$AWS_TRACE"
 grep -q 'OriginPrefixListId=pl-123' "$AWS_TRACE"
+grep -q 'describe-instance-type-offerings .*instance-type,Values=t3.medium' "$AWS_TRACE"
+grep -q 'deploy --stack-name auth-fixture-authentik .*HostAvailabilityZone=eu-west-1b' "$AWS_TRACE"
+if FIXTURE_OFFERING=None "$auth" up --stack-name no-capacity >/dev/null 2>&1; then exit 1; fi
+! grep -q 'deploy --stack-name no-capacity' "$AWS_TRACE" || exit 1
+FIXTURE_EXISTING_ZONE=None "$auth" up --stack-name legacy >"$tmp/result"
+grep -q 'deploy --stack-name legacy-authentik .*HostAvailabilityZone= ' "$AWS_TRACE"
+FIXTURE_EXISTING_ZONE=eu-west-1c "$auth" up --stack-name current >"$tmp/result"
+grep -q 'deploy --stack-name current-authentik .*HostAvailabilityZone=eu-west-1c' "$AWS_TRACE"
 ! grep -q 'private-.*-fixture' "$tmp/result" || exit 1
 if AUTH_FIXTURE_SCHEME=http "$auth" up --stack-name auth-fixture >"$tmp/not-ready" 2>&1; then exit 1; fi
 ! grep -q '^AuthentikUrl=' "$tmp/not-ready"
@@ -106,6 +119,8 @@ if ALLOW_AWS_DEPLOY=0 RUN_AWS_BRIDGE_TESTS=0 "$single" up --stack-name single-fi
 "$single" build --stack-name single-fixture >"$tmp/result"
 AUTH_FIXTURE_NOT_READY_FILE="$tmp/issuer-not-ready" "$single" up --stack-name single-fixture --json >>"$tmp/result"
 grep -q 'cloudformation deploy --stack-name single-fixture-single-host .*InstanceType=t3.small' "$AWS_TRACE"
+grep -q 'deploy --stack-name single-fixture-single-host .*HostAvailabilityZone=eu-west-1b' "$AWS_TRACE"
+grep -q 'describe-instance-type-offerings .*instance-type,Values=t3.small' "$AWS_TRACE"
 grep -q 'BridgeImageUri=.*@sha256:' "$AWS_TRACE"
 "$single" up --stack-name single-fixture --instance-type t3.medium --json >>"$tmp/result"
 grep -q 'cloudformation deploy --stack-name single-fixture-single-host .*InstanceType=t3.medium' "$AWS_TRACE"
@@ -130,4 +145,20 @@ for folder in ('deploy/aws-ec2', 'bridge-elixir/deploy/aws-ec2', 'bridge-elixir/
     assert 'BridgeTokenSecret:\n    Type: String\n    NoEcho: true' in origin
     assert 'Secret' not in origin.split('\nOutputs:')[1]
     assert '${BridgeTokenSecret}' not in origin and '${Cookie}' not in origin
+PY
+
+# A stop/start keeps StackName but creates a new VPC. The ECS discovery
+# query must follow that origin, even when the previous name is still cached.
+python3 - "$root/bridge-elixir/deploy/aws-fargate/secure-origin.yaml" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+template = Path(sys.argv[1]).read_text()
+namespace = template.split('  PrivateDnsNamespace:\n')[1].split('  DiscoveryService:\n')[0]
+dns = template.split('- Name: BRIDGE_CLUSTER_DNS_NAME\n')[1].split('\n')[0]
+name = re.search(r"Name: !Sub '([^']+)'", namespace)[1]
+query = re.search(r"Value: !Sub '([^']+)'", dns)[1]
+assert '${Vpc}' in name, 'Cloud Map name must change with a replacement VPC'
+assert query == 'bridge.' + name, 'ECS cluster lookup must match the private namespace'
 PY
