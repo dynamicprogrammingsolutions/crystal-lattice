@@ -81,6 +81,31 @@ def validate_name(name: str) -> str:
     return name
 
 
+def supervisor_command(
+    definition: "ServiceDefinition", *, restart_on_failure: bool = False
+) -> list[str]:
+    """The argument list an OS unit runs: the supervisor for *definition*.
+
+    The services root is passed explicitly because a service manager may
+    start the supervisor without the environment of the installing command.
+    *restart_on_failure* makes the supervisor restart the server itself and
+    is for service managers that do not restart a failed action (Task
+    Scheduler); launchd and systemd restart it and leave it off.
+    """
+    command = [
+        *definition.launch_command,
+        "service",
+        "run",
+        "--name",
+        definition.name,
+        "--services-dir",
+        str(service_dir(definition.name).parent),
+    ]
+    if restart_on_failure:
+        command.append("--restart-on-failure")
+    return command
+
+
 def label_for(name: str) -> str:
     """Stable cross-backend identifier derived from the service name."""
     return f"dev.crystallattice.server.{name}"
@@ -254,11 +279,33 @@ def list_definitions() -> list[ServiceDefinition]:
     return definitions
 
 
-def delete_definition(name: str) -> None:
-    """Remove the service directory with the definition and service-owned files."""
+DELETE_TIMEOUT_SECONDS = 10.0
+
+
+def delete_definition(name: str, *, timeout: float = DELETE_TIMEOUT_SECONDS) -> None:
+    """Remove the service directory with the definition and service-owned files.
+
+    Waits up to *timeout* for files to be released: on Windows a server that
+    was just stopped still holds the service log open for a moment, and an
+    open file cannot be deleted. Fails when the directory survives.
+    """
     directory = service_dir(name)
-    if directory.is_dir():
-        shutil.rmtree(directory, ignore_errors=True)
+    if not directory.is_dir():
+        return
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            shutil.rmtree(directory)
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                shutil.rmtree(directory, ignore_errors=True)
+                if directory.exists():
+                    raise ServiceDefinitionError(
+                        f"could not remove {directory}: a file is still in use"
+                    )
+                return
+            time.sleep(0.25)
 
 
 def find_name_conflict(name: str, project_dir: Path) -> ServiceDefinition | None:

@@ -536,6 +536,15 @@ class ToolLoopRunner:
                 # will occupy once appended below (add_message appends
                 # exactly one message per call), so compact renderers can
                 # label the call for later expansion by index.
+                # The event mirrors the tool message the session will hold.
+                # ``toolResult`` repeats the output that ``content`` (and
+                # ``metadata.display``) already carry; it stays with the
+                # message and is not published a third time.
+                event_result = {
+                    key: value
+                    for key, value in last_final.items()
+                    if key != TOOL_RESULT_FIELD
+                }
                 yield {
                     "type": "tool_partial",
                     "session_id": current_session.session_id,
@@ -543,7 +552,7 @@ class ToolLoopRunner:
                     "tool_call_id": call_id,
                     "phase": "end",
                     "message_index": len(current_session.messages),
-                    "payload": {"result": last_final},
+                    "payload": {"result": event_result},
                 }
 
             tool_messages.append(last_final)

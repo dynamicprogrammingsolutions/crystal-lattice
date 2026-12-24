@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
+import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.events import InMemoryEventStore
 from agent_core import AgentCore, Session
@@ -95,6 +96,8 @@ def _assistant_messages(session: Session) -> List[Any]:
     return [m for m in session.messages if getattr(m, "role", None) == "assistant"]
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_tool_duration_stamped_on_checkpoint_session_and_survives_reload(
     tmp_path: Path,
 ) -> None:
@@ -156,6 +159,8 @@ def test_tool_duration_stamped_on_checkpoint_session_and_survives_reload(
     )
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_tool_duration_flows_through_streaming_tool_events(
     tmp_path: Path,
 ) -> None:
@@ -194,6 +199,8 @@ def test_tool_duration_flows_through_streaming_tool_events(
     assert results_md.get("duration_ms") >= 0
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_multiple_tool_calls_accumulate_turn_tool_duration(
     tmp_path: Path,
 ) -> None:

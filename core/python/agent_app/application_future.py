@@ -156,6 +156,12 @@ class ReadonlySessionViewError(RuntimeError):
     """Raised when a mutating operation targets a readonly snapshot view."""
 
 
+# How long the application waits for its async runtime thread to create the
+# event loop. Creating a loop takes milliseconds; the limit only matters
+# when the thread cannot start at all.
+ASYNC_RUNTIME_START_TIMEOUT_SECONDS = 30.0
+
+
 class AsyncRuntimeHost:
     """Application-owned persistent asyncio host for plugin async hooks."""
 
@@ -168,14 +174,34 @@ class AsyncRuntimeHost:
         self._loop_ready = threading.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._closed = False
+        self._startup_error: BaseException | None = None
         self._thread.start()
-        self._loop_ready.wait()
+        # Fail instead of waiting forever. A thread that cannot create its
+        # loop (for example, because the process ran out of file descriptors)
+        # ends silently, and the caller would otherwise be blocked with no
+        # error at all.
+        started = self._loop_ready.wait(ASYNC_RUNTIME_START_TIMEOUT_SECONDS)
+        if not started or self._startup_error is not None:
+            self._closed = True
+            raise RuntimeError(
+                "the application's async runtime thread did not start within "
+                f"{ASYNC_RUNTIME_START_TIMEOUT_SECONDS:.0f} seconds"
+            ) from self._startup_error
 
     def _thread_main(self) -> None:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
+        try:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+        except BaseException as exc:  # reported to the waiting caller
+            self._startup_error = exc
+            self._loop_ready.set()
+            return
         self._loop = loop
         self._loop_ready.set()
+        if self._closed:
+            # The caller stopped waiting before the loop was ready.
+            loop.close()
+            return
         try:
             loop.run_forever()
         finally:
@@ -674,6 +700,15 @@ class AgentApplication:
             },
         )
         self._async_runtime_host = AsyncRuntimeHost()
+        # The loop runs in a thread that keeps the host alive on its own. An
+        # application that is dropped without close() must not leave that
+        # thread and the descriptors it holds behind for the life of the
+        # process, so the host is released when the application is collected.
+        self._async_runtime_finalizer = weakref.finalize(
+            self,
+            AgentApplication._release_async_runtime_host,
+            self._async_runtime_host,
+        )
         self._tool_loop_cfg = _ToolLoopConfig()
         self._request_cancellations_lock = threading.RLock()
         self._cancelled_requests: Dict[str, CancellationMode] = {}
@@ -2469,6 +2504,10 @@ class AgentApplication:
     def _release_runtime_env_overlay(overlay: RuntimeEnvOverlay) -> None:
         overlay.close()
 
+    @staticmethod
+    def _release_async_runtime_host(host: "AsyncRuntimeHost") -> None:
+        host.close()
+
     def close(self) -> None:
         """Release plugin and process-global runtime resources owned by this app."""
 
@@ -2489,6 +2528,7 @@ class AgentApplication:
                 )
         self._runtime_store.close()
         self._async_runtime_host.close()
+        self._async_runtime_finalizer.detach()
         self._plugin_manager.close()
         if self._runtime_env_finalizer.alive:
             self._runtime_env_finalizer()

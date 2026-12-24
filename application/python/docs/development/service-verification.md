@@ -13,9 +13,11 @@ Each backend runs that body against its real service manager in three ways:
 | Windows Task Scheduler | `test_service_windows_integration.py` | `scripts/service_vm_test.py` (Windows VM over SSH) |
 
 All lifecycle tests are marked `integration` and `service` (plus `docker`
-for the Docker route), so they never run in the default package run. Start-at-login
-and start-at-logon on real hardware remain human verification; the Docker
-route proves Linux boot start through a container restart.
+for the Docker route), so they never run in the default package run.
+Linux boot start is proven by the Docker route (a container restart),
+and the Windows logon start was verified in the VM on 2026-12-16.
+Start-at-login on macOS is a check for a person at the machine; it was
+waived by the user on 2026-12-16 and can be repeated by hand (see Native).
 
 ## Native
 
@@ -31,6 +33,15 @@ Each test skips with a reason when the platform's service manager is not
 reachable (for example no `XDG_RUNTIME_DIR` for a systemd user session). The
 tests register real units with unique `cl-svc-test-<id>` names and remove
 them in teardown.
+
+Start-at-login on macOS is a check for a person at the machine:
+
+```bash
+crystal-lattice service install --here --name login-check --port 56789
+# reboot, log in, then:
+crystal-lattice service status --name login-check   # must report running
+crystal-lattice service uninstall --name login-check
+```
 
 ## Linux from macOS or Windows: Docker
 
@@ -83,20 +94,39 @@ One-time setup:
 Then, from the repository root:
 
 ```bash
-python application/python/scripts/service_vm_test.py vm-up --vm "Windows 11"   # prints the IP
-python application/python/scripts/service_vm_test.py run --host <ip> --user <user>
-python application/python/scripts/service_vm_test.py vm-down --vm "Windows 11"
+python application/python/scripts/service_vm_test.py vm-up --vm "Windows"   # prints the IP
+python application/python/scripts/service_vm_test.py run --host <ip> --user "<Windows user>"
+python application/python/scripts/service_vm_test.py vm-down --vm "Windows"
 ```
 
 `run` waits for SSH, streams the working tree (uncommitted changes included)
-as a tar archive into `C:\crystal-lattice-src`, creates
-`C:\crystal-lattice-venv` with the CLI installed from that tree, and runs the
-native Windows test remotely; the exit code is the remote pytest exit code.
-Use `--skip-install` to reuse the venv between runs.
+as a tar archive into `%USERPROFILE%\crystal-lattice-src`, creates
+`%USERPROFILE%\crystal-lattice-venv` with the CLI installed from that tree,
+and runs the native Windows test remotely; the exit code is the remote pytest
+exit code. Use `--skip-install` to reuse the venv between runs. The Windows
+user is the account name shown by `whoami` inside the VM; it may contain
+spaces, so quote it.
 
-Start-at-logon is human verification in the VM: reboot (or sign out and in),
-then `crystal-lattice service status --name <name>` must report `running`
-without anyone starting it.
+Start-at-logon was verified this way on 2026-12-16: a service installed
+under the VM user's profile, the VM restarted, the user signed in, and
+`crystal-lattice service status --name <name>` reported `running` without
+anyone starting it. To repeat it: reboot the VM (or sign out and in) and
+read the status.
+
+Troubleshooting in the VM, from the host:
+
+- `utmctl exec "Windows" --cmd <program> <args…>` runs a program in the
+  guest as `SYSTEM` through the guest agent, for example to read the
+  firewall or a log without SSH.
+- Task Scheduler history is off by default. Enable it once with
+  `utmctl exec "Windows" --cmd C:\Windows\System32\wevtutil.exe sl
+  Microsoft-Windows-TaskScheduler/Operational /e:true`, then read
+  `wevtutil qe Microsoft-Windows-TaskScheduler/Operational /c:60 /rd:true
+  /f:text`: event 200 is the action launch, 201 its completion, 330 a stop
+  by `schtasks /end`.
+- A server that did not start leaves the reason in the service's
+  `service.log`, or in `launcher.log` when the supervisor failed before that
+  file existed.
 
 ## Unit tests
 

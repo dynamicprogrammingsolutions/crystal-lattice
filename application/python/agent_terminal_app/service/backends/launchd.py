@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..backend import BackendOperationError, BackendState
-from ..definition import ServiceDefinition, label_for
+from ..definition import ServiceDefinition, label_for, supervisor_command
 from ..status import pid_alive
 
 THROTTLE_INTERVAL_SECONDS = 5
@@ -86,13 +86,7 @@ class LaunchdBackend:
         """Return the LaunchAgent property list for *definition*."""
         return {
             "Label": label_for(definition.name),
-            "ProgramArguments": [
-                *definition.launch_command,
-                "service",
-                "run",
-                "--name",
-                definition.name,
-            ],
+            "ProgramArguments": supervisor_command(definition),
             "WorkingDirectory": str(definition.project_dir),
             "EnvironmentVariables": dict(definition.environment),
             "RunAtLoad": True,

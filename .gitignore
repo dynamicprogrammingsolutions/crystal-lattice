@@ -364,3 +364,7 @@ application/python/agent_terminal_app/_tmp_sessions_help4/3895d4ba-c74d-410d-847
 
 .AGENTS-LOCAL.md
 /internal
+
+# Skills are local by default. To share a skill, add an exception below
+# using its directory name, for example !/.agents/skills/shared-example/
+/.agents/skills/*

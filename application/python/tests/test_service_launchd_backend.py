@@ -117,6 +117,8 @@ def test_install_writes_launch_agent_plist(
         "run",
         "--name",
         "demo",
+        "--services-dir",
+        str(definition.run_state_file.parent.parent),
     ]
     assert plist["WorkingDirectory"] == str(definition.project_dir)
     assert plist["RunAtLoad"] is True

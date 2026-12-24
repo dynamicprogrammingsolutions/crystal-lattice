@@ -309,6 +309,8 @@ def test_execute_action_without_plugin_reports_ambiguous_action(
     ]
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_execute_session_action_resolves_generic_callback_action_with_session_context(
     tmp_path: Path,
 ) -> None:
@@ -419,6 +421,8 @@ def test_execute_session_action_alias_calls_same_plugin_path(tmp_path: Path) -> 
     assert plugin.executed[-1]["params"] == {"value": "hello"}
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_session_action_callback_http_route_resolves_ui_element(
     tmp_path: Path,
 ) -> None:
@@ -582,6 +586,8 @@ def test_execute_action_envelope_never_embeds_sessions(tmp_path: Path) -> None:
     assert "session" not in result
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("isolated_plugin_installs")
 def test_session_application_ui_schema_hides_chatgpt_actions_for_api_mode(
     tmp_path: Path,
@@ -603,6 +609,8 @@ def test_session_application_ui_schema_hides_chatgpt_actions_for_api_mode(
     assert "Show ChatGPT account status" not in labels
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("isolated_plugin_installs")
 def test_session_application_ui_schema_shows_chatgpt_actions_for_auto_mode(
     tmp_path: Path,

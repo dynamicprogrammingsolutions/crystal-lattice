@@ -240,16 +240,18 @@ def test_localpath_source_can_install_sibling_dependency(tmp_path: Path) -> None
         textwrap.dedent(
             """
             from pathlib import Path
+            from urllib.parse import quote
             from setuptools import setup
 
             sibling = (Path(__file__).resolve().parents[1] / "sharedpkg").resolve()
+            location = quote(sibling.as_posix().lstrip("/"), safe="/:")
 
             setup(
                 name="pluginrepo",
                 version="0.0.1",
                 packages=["pluginrepo"],
                 package_dir={"": "src"},
-                install_requires=[f"sharedpkg @ file://{sibling}"],
+                install_requires=[f"sharedpkg @ file:///{location}"],
             )
             """
         ),

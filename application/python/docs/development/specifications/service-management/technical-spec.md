@@ -197,11 +197,16 @@ name, not stored.
 
 ## `service run`
 
-`service run --name <name>` is the program the backend unit executes; the
-process is called the *supervisor*.
+`service run --name <name> --services-dir <services root>` is the program
+the backend unit executes; the process is called the *supervisor*. The
+services root is passed explicitly (it overrides `CRYSTAL_SERVICES_DIR`),
+because a service manager may start the supervisor without the environment
+of the command that installed it.
 
 1. Load the definition; exit `1` when it is missing and `2` when the project
-   directory no longer exists.
+   directory no longer exists. A missing definition is also written to
+   `launcher.log` in the service directory when the supervisor has no
+   standard streams (Windows).
 2. Change into `project_dir`, apply the recorded environment.
 3. If a server from a previous supervisor is still alive (that supervisor
    was killed without cleaning up), terminate it first so the port is free.
@@ -210,19 +215,34 @@ process is called the *supervisor*.
    stdout and stderr appended to the service log.
 5. Write `~/.crystal/services/<name>/run.json` with the supervisor pid, the
    server pid, and the start time.
-6. Wait for the child. On `SIGTERM`/`SIGINT` terminate the child (`SIGTERM`,
-   then `SIGKILL` after 10 seconds), remove `run.json`, and exit `0`.
+6. Wait for the child. On `SIGTERM`/`SIGINT` (also during a restart delay)
+   terminate the child (`SIGTERM`, then `SIGKILL` after 10 seconds), remove
+   `run.json`, and exit `0`.
 7. Otherwise exit with the child's status (a child killed by a signal maps
-   to `128 + signal`, for example `137` for `SIGKILL`) so the backend's
-   restart policy sees abnormal exits. A child that exits abnormally is
-   therefore restarted by the backend, together with a fresh supervisor.
+   to `128 + signal`, for example `137` for `SIGKILL`; on Windows a killed
+   process reports `1`) so the backend's restart policy sees abnormal exits.
+   A child that exits abnormally is therefore restarted by the backend,
+   together with a fresh supervisor.
+8. With `--restart-on-failure` (set by backends whose manager does not
+   restart a failed action) the supervisor restarts an abnormally exited
+   server itself: after 3 seconds, the delay doubling up to 60 seconds, and
+   reset once a run lasted at least 30 seconds. Each restart is a line in
+   the service log.
+
+The server is started without a console window on Windows
+(`CREATE_NO_WINDOW`): a console program started from the windowless
+supervisor would otherwise open a console in the interactive session.
 
 The server resolves its configuration exactly as a manual start in that
-directory would.
+directory would. It receives the supervisor's pid in
+`CRYSTAL_SERVICE_SUPERVISOR_PID` and exits on its own when that process no
+longer exists (checked every 2 seconds): a supervisor that is terminated
+without cleaning up would otherwise leave the server running as an orphan.
 
-Not resolved: Windows termination details (how `schtasks /end` and
-`taskkill` reach the supervisor and child, and whether `/end` ends the whole
-process tree).
+Windows termination (resolved in the Windows 11 VM): `schtasks /end`
+terminates only the action process, the supervisor; it cannot clean up, so
+the server exits through the watchdog above and `run.json` is removed by
+the next supervisor.
 
 ## Health endpoint
 
@@ -233,11 +253,13 @@ and requires nothing beyond what the server already applies to its routes.
 ## Implementation note
 
 The port rules, the command group, the definition store, the `run`
-supervisor, `/api/health`, the macOS launchd backend, and the Linux systemd
-backend are implemented and verified (Linux through Docker). The Windows
-Task Scheduler backend is implemented but not yet verified on Windows, so
-its section is still a target. See [requirements.md](requirements.md) for
-the current state.
+supervisor, `/api/health`, and all three backends are implemented and
+verified: macOS natively, Linux through Docker, Windows in a Windows 11 for
+ARM virtual machine. The start after a reboot or sign-in was not observed on
+macOS (closed by the user without that check) or Windows (a service is
+installed in the VM; the check needs a sign-in). Linux boot start is proven
+by a container restart. See [requirements.md](requirements.md) for the
+current state.
 
 ## Backends
 
@@ -246,8 +268,8 @@ the current state.
 - LaunchAgent in the user's `gui` domain; it starts at login, not before
   login.
 - Plist (`plistlib`) at `~/Library/LaunchAgents/<label>.plist`:
-  `Label`, `ProgramArguments` = `[<launch_command>, service, run, --name,
-  <name>]`, `WorkingDirectory` = `project_dir`,
+  `Label`, `ProgramArguments` = `<launch_command>` + `service run --name
+  <name> --services-dir <services root>`, `WorkingDirectory` = `project_dir`,
   `EnvironmentVariables` = the recorded environment (launchd starts agents
   without the shell profile; without `PYTHONPATH`/`CRYSTAL_RUNTIME_LAYOUT`
   the supervisor could not even import the application in a bundled
@@ -278,7 +300,8 @@ the current state.
   manager only loads units from its own unit path, and the account's home
   directory (not the client's `HOME`) decides where that is.
 - Unit content: `Type=simple`, `WorkingDirectory`, `ExecStart` =
-  `<launch_command> service run --name <name>` (systemd quoting),
+  `<launch_command> service run --name <name> --services-dir <services
+  root>` (systemd quoting),
   `Environment=` lines for the recorded environment, `Restart=on-failure`,
   `RestartSec=3`, `KillMode=control-group`, `TimeoutStopSec=30`,
   `WantedBy=default.target`.
@@ -296,35 +319,55 @@ the current state.
   is the only running state (a unit listed as `deactivating` is not
   running); `UnitFileState=enabled` decides "installed".
 
-### Windows Task Scheduler (target; implemented, not yet verified on Windows)
+### Windows Task Scheduler (resolved; verified in a Windows 11 for ARM VM)
 
 - One per-user task `Crystal Lattice\<name>`, created from task XML
   (schema 1.2) with `schtasks /create /tn <task> /xml <file> /f`; no
-  administrator rights.
-- Task XML: a `LogonTrigger` for the current user, principal
-  `InteractiveToken`/`LeastPrivilege` (runs only while logged on),
-  `MultipleInstancesPolicy=IgnoreNew`, no battery or idle restrictions,
-  `ExecutionTimeLimit=PT0S`, `RestartOnFailure` every minute (999 times),
-  action `cmd.exe /c "<launch_command> service run --name <name>"` with
-  `WorkingDirectory` = `project_dir`. The task XML is kept in
+  administrator rights. The XML file is UTF-16 with a BOM and its
+  declaration says `UTF-16` (any other declaration is rejected by
+  `schtasks` with "unable to switch the encoding"). It is kept at
   `~/.crystal/services/_tasks/<name>.xml`.
+- Task XML: a `LogonTrigger` for the account reported by `whoami`
+  (`USERDOMAIN` is not reliable for this: it can be `WORKGROUP` for a local
+  account, which Task Scheduler rejects), principal
+  `InteractiveToken`/`LeastPrivilege` (runs only while signed in; there is
+  no start-at-boot), `MultipleInstancesPolicy=IgnoreNew`, no battery or
+  idle restrictions, `ExecutionTimeLimit=PT0S`, `RestartOnFailure` every
+  minute (999 times; it applies to launch failures only), action
+  `pythonw.exe -m agent_terminal_app service run --name <name>
+  --services-dir <services root> --restart-on-failure` with
+  `WorkingDirectory` = `project_dir`.
+- **No console window.** The action is `pythonw.exe` (the windowless
+  interpreter next to the recorded one), not `cmd.exe` or `python.exe`. An
+  interactive task that runs a console program makes Task Scheduler create
+  a console in the desktop session: a visible window, and in the test VM it
+  delayed the action by 30–45 seconds. `pythonw.exe` started in under a
+  second. The server child is started with `CREATE_NO_WINDOW` for the same
+  reason. When there is no `pythonw.exe`, the action falls back to
+  `cmd.exe /s /c "<command>"` with output redirected to `launcher.log`.
+- **Crash restart is done by the supervisor.** `RestartOnFailure` does not
+  restart a task whose program exits non-zero: after a server crash the
+  task was left `Ready` and nothing restarted it. The task therefore passes
+  `--restart-on-failure` (see `service run`).
 - `start` = `/run`; `stop` = `/end` followed by a poll until the task is no
-  longer running; `restart` = `stop` when running, then `/run`; `uninstall`
-  = `/end`, `/delete /f`, and removal of the XML.
+  longer running (`/end` terminates the supervisor only; the server exits
+  through its watchdog); `restart` = `stop` when running, then `/run`;
+  `uninstall` = `/end`, `/delete /f`, removal of the XML, and removal of the
+  service directory (retried for up to 10 seconds, because the exiting
+  server still holds the service log open for a moment).
 - `inspect` reads `Get-ScheduledTask`/`Get-ScheduledTaskInfo` through
   PowerShell, because `schtasks /query` prints localized column names and
-  status words; `State=Running` is running, `LastTaskResult` 267009
+  status words. The task path passed to `Get-ScheduledTask` is rooted
+  (`\Crystal Lattice\`; without the leading backslash the task is reported
+  as not found). `State=Running` is running, `LastTaskResult` 267009
   (running) and 267011 (not yet run) count as no exit status.
+- Process liveness on Windows uses `OpenProcess`/`GetExitCodeProcess` with
+  declared `HANDLE` types (`os.kill(pid, 0)` terminates the process on
+  Windows, and a default-sized handle truncates on 64-bit Windows).
 
-Not resolved (to be verified in the Windows VM before this section is
-current):
-
-- whether `RestartOnFailure` restarts the task when the supervisor exits
-  non-zero after a server crash, or only when the task fails to start;
-- whether `schtasks /end` ends the whole process tree (supervisor and
-  server) or only the action process;
-- whether a console window appears at logon for the `cmd.exe` action;
-- the logon start itself (human verification in the VM).
+Verified on 2026-12-16: after a restart of the VM and the user's sign-in,
+Task Scheduler started the task and `status` reported `running` and
+healthy, with nobody starting it.
 
 ## Files and locations (resolved)
 
@@ -332,7 +375,8 @@ current):
 |---|---|
 | `~/.crystal/services/<name>/definition.json` | Service definition. |
 | `~/.crystal/services/<name>/run.json` | Supervisor and server pids while running. |
-| `~/.crystal/services/<name>/service.log` | Supervisor and server stdout/stderr. |
+| `~/.crystal/services/<name>/service.log` | Supervisor and server stdout/stderr, including restarts. |
+| `~/.crystal/services/<name>/launcher.log` | Windows only: a `run` failure before the service log exists. |
 | `~/Library/LaunchAgents/dev.crystallattice.server.<name>.plist` | launchd unit (macOS). |
 | `~/.crystal/services/<name>/crystal-lattice-<name>.service` | systemd unit file (Linux), linked into `~/.config/systemd/user/`. |
 | Task Scheduler task `Crystal Lattice\<name>` | Windows unit; its XML is kept at `~/.crystal/services/_tasks/<name>.xml`. |
@@ -358,14 +402,14 @@ One shared lifecycle body (install → start → health → forced kill → rest
 | Linux native | A Linux machine or CI runner with a user systemd manager | `integration`, `service` |
 | Linux from macOS | Docker container with systemd as PID 1; `docker restart` stands for boot | `integration`, `docker`, `service` |
 | Windows native | A Windows machine or CI runner | `integration`, `service` |
-| Windows from macOS | Windows 11 ARM VM under UTM, driven over SSH by a harness script | VM harness command |
+| Windows from macOS | Windows 11 ARM VM under UTM, driven over SSH by a harness script | VM harness command (`test_service_windows_integration.py`); the lifecycle passed there |
 
 Start at login or boot on real hardware is human verification and is
 recorded in the owning task's completion notes.
 
-Not resolved: whether the Windows VM harness also runs on a CI runner in
-this task; whether a Linux VM route (Lima/Colima) is documented in addition
-to Docker.
+Decided (2026-12-15): integration tests, the VM harness among them, do not
+run in CI. Docker is the documented route from other operating systems to
+Linux; no Linux VM route is documented.
 
 ## Related specifications
 

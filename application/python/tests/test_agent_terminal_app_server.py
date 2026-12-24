@@ -1281,6 +1281,9 @@ def test_get_session_base_config_returns_mapping(tmp_path: Path) -> None:
     assert isinstance(cfg, dict)
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
+@pytest.mark.usefixtures("offline_model_discovery")
 @pytest.mark.usefixtures("isolated_plugin_installs")
 def test_get_session_effective_config_resolves_rules_and_overrides(
     tmp_path: Path,
@@ -1305,7 +1308,14 @@ def test_get_session_effective_config_resolves_rules_and_overrides(
         str(config_path),
         str(session_root),
         event_store=events,
-        env_overrides={"CONFIG_DIR": str(config_path.parent)},
+        env_overrides={
+            "CONFIG_DIR": str(config_path.parent),
+            # The provider plugin requires a credential to be present. This
+            # quick test must not depend on a real one, and never calls the
+            # provider: model discovery is answered without a request (see
+            # the ``offline_model_discovery`` fixture on this test).
+            "OPENAI_API_KEY": "sk-test-unused",
+        },
     )
     request.addfinalizer(app.close)
 

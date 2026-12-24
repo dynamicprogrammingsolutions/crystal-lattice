@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from .definition import (
+    SERVICES_DIR_ENV,
     ServiceDefinition,
     read_run_state,
     remove_run_state,
@@ -88,9 +89,30 @@ def _stop_stale_server(definition: ServiceDefinition) -> None:
     remove_run_state(definition.name)
 
 
+def _child_creation_flags() -> int:
+    """Process creation flags for the server child.
+
+    On Windows a console program started from a process without a console
+    (the supervisor runs as ``pythonw.exe`` under Task Scheduler) allocates a
+    new console in the interactive session: a visible window, and measured at
+    30+ seconds before the interpreter even started in a VM.
+    ``CREATE_NO_WINDOW`` prevents the console.
+    """
+    if sys.platform == "win32":
+        return getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    return 0
+
+
+SUPERVISOR_PID_ENV = "CRYSTAL_SERVICE_SUPERVISOR_PID"
+
+
 def _child_environment(definition: ServiceDefinition) -> dict[str, str]:
     environment = dict(os.environ)
     environment.update(definition.environment)
+    # The server watches this and exits when the supervisor is gone: on
+    # Windows ``schtasks /end`` terminates only the supervisor (pythonw), and
+    # a SIGKILLed supervisor elsewhere cannot clean up either.
+    environment[SUPERVISOR_PID_ENV] = str(os.getpid())
     return environment
 
 
@@ -102,8 +124,34 @@ def _exit_code_for(returncode: int | None) -> int:
     return returncode
 
 
-def run_service(name: str, definition: ServiceDefinition | None = None) -> int:
-    """Run the server for *name* until it exits; return the exit code."""
+RESTART_DELAY_SECONDS = 3.0
+RESTART_MAX_DELAY_SECONDS = 60.0
+STABLE_RUN_SECONDS = 30.0
+
+
+def run_service(
+    name: str,
+    definition: ServiceDefinition | None = None,
+    *,
+    services_dir: str | Path | None = None,
+    restart_on_failure: bool = False,
+) -> int:
+    """Run the server for *name* until it exits; return the exit code.
+
+    *services_dir* is the services root the OS unit passes explicitly
+    (``--services-dir``): a service manager may start the supervisor without
+    the environment that told the installing command where the definitions
+    live.
+
+    Without *restart_on_failure* the supervisor exits with the server's
+    status so the service manager's restart policy fires. With it, an
+    abnormal server exit is handled here (restart after a delay that backs
+    off up to a minute, reset once a run lasted 30 seconds); this is for
+    service managers that do not restart on a non-zero action exit, such as
+    Windows Task Scheduler.
+    """
+    if services_dir is not None:
+        os.environ[SERVICES_DIR_ENV] = str(services_dir)
     if definition is None:
         from .definition import load_definition
 
@@ -123,52 +171,91 @@ def run_service(name: str, definition: ServiceDefinition | None = None) -> int:
     log_file = definition.log_file
     log_file.parent.mkdir(parents=True, exist_ok=True)
     command = [*definition.launch_command, "--server", *definition.server_args]
-    started = time.time()
-    with open(log_file, "ab") as log:
-        log.write(
-            (
-                f"\n[service {name}] supervisor pid={os.getpid()} starting "
-                f"{command!r} in {str(project_dir)!r} at {started:.0f}\n"
-            ).encode("utf-8")
-        )
-        log.flush()
-        child = subprocess.Popen(  # noqa: S603 - recorded launch command
-            command,
-            cwd=str(project_dir),
-            env=_child_environment(definition),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL,
-        )
-        write_run_state(
-            name,
-            supervisor_pid=os.getpid(),
-            server_pid=child.pid,
-        )
-        previous: dict[int, Any] = {}
-        for signum in (signal.SIGTERM, signal.SIGINT):
-            try:
-                previous[signum] = signal.getsignal(signum)
-                signal.signal(signum, _forward_signal)
-            except (ValueError, OSError):  # pragma: no cover - non-main thread
-                pass
-        try:
-            returncode = child.wait()
-        except KeyboardInterrupt:
-            _terminate_pid(child.pid, grace=TERMINATE_GRACE_SECONDS)
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:  # pragma: no cover - defensive
-                pass
-            return 0
-        finally:
-            remove_run_state(name)
-            for signum, handler in previous.items():
+    delay = RESTART_DELAY_SECONDS
+    previous = _install_termination_handlers()
+    try:
+        with open(log_file, "ab") as log:
+            while True:
+                started = time.time()
+                _append(
+                    log,
+                    f"\n[service {name}] supervisor pid={os.getpid()} starting "
+                    f"{command!r} in {str(project_dir)!r} at {started:.0f}\n",
+                )
+                child = subprocess.Popen(  # noqa: S603 - recorded launch command
+                    command,
+                    cwd=str(project_dir),
+                    env=_child_environment(definition),
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    creationflags=_child_creation_flags(),
+                )
+                write_run_state(name, supervisor_pid=os.getpid(), server_pid=child.pid)
                 try:
-                    signal.signal(signum, handler)
-                except (ValueError, OSError):  # pragma: no cover
-                    pass
-        return _exit_code_for(returncode)
+                    returncode = child.wait()
+                except KeyboardInterrupt:  # SIGTERM/SIGINT forwarded
+                    _terminate_pid(child.pid, grace=TERMINATE_GRACE_SECONDS)
+                    try:
+                        child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:  # pragma: no cover - defensive
+                        pass
+                    remove_run_state(name)
+                    return 0
+                code = _exit_code_for(returncode)
+                if code == 0 or not restart_on_failure:
+                    remove_run_state(name)
+                    return code
+                ran_for = time.time() - started
+                if ran_for >= STABLE_RUN_SECONDS:
+                    delay = RESTART_DELAY_SECONDS
+                _append(
+                    log,
+                    f"[service {name}] server exited with status {code} after "
+                    f"{ran_for:.0f}s; restarting in {delay:.0f}s\n",
+                )
+                try:
+                    time.sleep(delay)
+                except KeyboardInterrupt:  # stopped during the restart delay
+                    remove_run_state(name)
+                    return 0
+                delay = min(delay * 2, RESTART_MAX_DELAY_SECONDS)
+    except KeyboardInterrupt:  # pragma: no cover - stopped before the first start
+        remove_run_state(name)
+        return 0
+    finally:
+        _restore_termination_handlers(previous)
 
 
-__all__ = ["run_service"]
+def _append(log: Any, line: str) -> None:
+    log.write(line.encode("utf-8"))
+    log.flush()
+
+
+def _install_termination_handlers() -> dict[int, Any]:
+    previous: dict[int, Any] = {}
+    for signum in _termination_signals():
+        try:
+            previous[signum] = signal.getsignal(signum)
+            signal.signal(signum, _forward_signal)
+        except (ValueError, OSError):  # pragma: no cover - non-main thread
+            pass
+    return previous
+
+
+def _restore_termination_handlers(previous: dict[int, Any]) -> None:
+    for signum, handler in previous.items():
+        try:
+            signal.signal(signum, handler)
+        except (ValueError, OSError):  # pragma: no cover
+            pass
+
+
+def _termination_signals() -> tuple[int, ...]:
+    signals = [signal.SIGTERM]
+    if hasattr(signal, "SIGINT"):
+        signals.append(signal.SIGINT)
+    return tuple(signals)
+
+
+__all__ = ["SUPERVISOR_PID_ENV", "run_service"]

@@ -1,0 +1,237 @@
+# First-run installation and start
+
+Make it possible for a new user to install Crystal Lattice and start using it
+the first time on Windows, macOS, and Linux: an installer, a management
+application that sets up the command-line interface (CLI) and workspaces,
+package managers including PyPI, visible progress while the software starts,
+and a home page and documentation that match what is shipped.
+
+"CLI" below means the `crystal-lattice` command and the runtime it is
+installed with. "Workspace" means a project directory whose server is run by
+`crystal-lattice service`, as defined by the service-management specification.
+
+## Requirements checklist
+
+### Functional requirements
+
+- [ ] **FR-1 — Installation forms.** On Windows, macOS, and Linux a user
+      without developer tools can install Crystal Lattice in three forms: the
+      management application only, the CLI only, or the management
+      application with the CLI. Each form can be upgraded and uninstalled
+      cleanly.
+- [ ] **FR-2 — First use.** After installation the management application
+      leads the user to a working first use: a CLI is set up or detected, a
+      workspace folder is chosen, that workspace's server runs as a service,
+      and the user has an address for connecting a client.
+- [ ] **FR-3 — Visible start.** While plugins are installed or a server
+      starts, the terminal, `crystal-lattice service status`, and the
+      management application show what is happening, and a start that is
+      still making progress is not reported as failed.
+- [ ] **FR-4 — Package managers and PyPI.** The CLI can be installed and kept
+      current through Scoop, Homebrew, winget, the AUR, and PyPI (pip, pipx,
+      uv) on every supported system and architecture, and Crystal Lattice can
+      be used from PyPI as a dependency.
+- [ ] **FR-5 — Home page and documentation.** The home page presents the
+      installation routes that exist, and the documentation of the first-user
+      path is current, agrees with the product, and is reachable online.
+
+### Constraints
+
+- [ ] **C-1 — Per-user install on Windows.** Installing on Windows is
+      per-user and needs no administrator rights.
+- [ ] **C-2 — Services survive a CLI upgrade.** A service installed from one
+      CLI version keeps working after the CLI is upgraded, and a restart runs
+      the upgraded version.
+- [ ] **C-3 — Signed installers.** Windows installers are code-signed with
+      Azure Artifact Signing. The macOS management application is signed and
+      notarized.
+- [ ] **C-4 — Default Windows download.** The default Windows download on the
+      home page is the installer that contains the management application and
+      the CLI.
+- [ ] **C-5 — User state stays user-owned.** Configuration, credentials,
+      sessions, logs, and plugin caches stay outside installed program and
+      runtime directories.
+- [ ] **C-6 — Website claims follow verification.** The website advertises an
+      installation route only after its release process and verification
+      exist.
+- [ ] **C-7 — No secrets in service definitions.** Secrets are never written
+      into a service definition.
+- [ ] **C-8 — Documentation with each task.** Each subtask updates the
+      documentation that owns the behavior it changes. The cross-cutting pass
+      over documentation not owned by another subtask has one owner.
+
+## Open requirement questions
+
+These are unanswered. They change required outcomes, so they stay open until
+you decide.
+
+- **Q-1 — Release line of the management application.** Does the application
+  get its own release tag and take published CLI archives as input, or is it
+  released together with the CLI under one tag? Affects 010, 030, 050.
+- **Q-2 — PyPI scope.** Which packages are published (`agent-core`,
+  `crystal-lattice-cli`, first-party plugins)? What must work from a pip
+  install, and what does "used as a dependency" cover? Affects 040, 030.
+- **Q-3 — First successful use.** The mobile app is TestFlight-only and the
+  web UI is unreleased. What does a new user do at the end of first use: open
+  a terminal session from the application, use the HTTP address, or
+  something else? Affects 010, 050.
+- **Q-4 — macOS CLI location.** Per-user, as on Windows, or the system-wide
+  location planned in `tasks/20260820-macos-desktop-distribution/`? Affects
+  010.
+- **Q-5 — Linux package format for the application.** deb, AppImage, or
+  both? Affects 010, 030.
+- **Q-6 — Product name of the management application.** The web UI task calls
+  its Electron application "the Crystal Lattice desktop product". Affects
+  010, 030, 050.
+- **Q-7 — "Easily accessible online".** Is it enough that every first-user
+  page is published and linked from the home page, or is there a specific gap
+  to close? Affects 050.
+- **Q-8 — Reported startup phases.** Are only plugin installations reported,
+  or also plugin verification and other preparation before a server listens?
+  On the developer machine the slow start was mostly preparation, not
+  installation. Affects 010, 020.
+
+## Decisions recorded
+
+Approved by the user on 2026-12-18 unless noted.
+
+- **D-1** The management application is built with Tauri and lives in
+  `desktop/crystal-lattice-manage`.
+- **D-2** Windows installation is per-user (C-1).
+- **D-3** The CLI installed by the application lives at a stable location
+  with a `current` link; exact paths are decided in the 010 plan.
+- **D-4** The default Windows download is the combined installer (C-4).
+- **D-5** Windows code signing uses Azure Artifact Signing.
+- **D-6** Windows, macOS, and Linux are all in scope.
+- **D-7** PyPI is in scope: Crystal Lattice is sometimes used as a dependency.
+- **D-8** This task is independent of earlier desktop-distribution and
+  Windows-desktop tasks. No supersession is recorded.
+- **D-9** Decomposition: the management application is first and contains the
+  prerequisites it really depends on, including CLI setup and installers;
+  independent CLI improvements are a separate task; documentation goes with
+  each task plus one cross-cutting task; acceptance belongs to the owning
+  tasks; one task covers the home page and online documentation.
+- **D-10 (proposed, not confirmed)** The management application never owns a
+  server process; it calls `crystal-lattice service`. This matches the
+  service-management specification, under which the operating system's
+  service manager runs the server.
+
+## Subtasks
+
+- [ ] `tasks/20261218-first-run-install-and-start/010-management-app-and-installers.md`
+- [ ] `tasks/20261218-first-run-install-and-start/020-terminal-startup-visibility.md`
+- [ ] `tasks/20261218-first-run-install-and-start/030-package-managers.md`
+- [ ] `tasks/20261218-first-run-install-and-start/040-pypi-publication.md`
+- [ ] `tasks/20261218-first-run-install-and-start/050-home-page-and-online-docs.md`
+
+| Requirement | Owning subtask |
+|---|---|
+| FR-1, FR-2 | 010 |
+| FR-3 | 010 for the server phase, `service status`, and the application; 020 for the terminal |
+| FR-4 | 030 for Scoop, Homebrew, winget, AUR, pipx, and uv; 040 for PyPI publication and dependency use |
+| FR-5 | 050 |
+| C-1, C-2, C-3, C-7 | 010 |
+| C-4 | 050, using the installers from 010 |
+| C-5 | 010 for the installers; 030 and 040 for their packages |
+| C-6 | 030, 040, 050 |
+| C-8 | every subtask; 050 owns the cross-cutting pass |
+
+## Specifications (approval required before creation)
+
+The documentation guide requires explicit approval of purpose, owner, scope,
+file set, and overlap before a substantial new specification is created. That
+approval is requested when the first execution plan is approved.
+
+| Specification | Purpose | Owner and location | Smallest file set | Overlap |
+|---|---|---|---|---|
+| Distribution and first run | Shipping forms, install locations and upgrade behavior, package channels, the PyPI contract, the first-run outcome, start visibility | Shared, because independently maintained components must coordinate: `docs/development/specifications/distribution-and-first-run/` | `index.md`, `product-spec.md`, `requirements.md` | Refines "Installation Choices" in `landing_page/docs/development/specifications/product-website-content/content-spec.md` |
+| Management application | Surfaces, workflows, states, CLI lookup | The application package: `desktop/crystal-lattice-manage/docs/development/specifications/management-application/` | `index.md`, `product-spec.md`, `requirements.md`; a technical spec when substantial | None |
+| Startup phase and status | Phase reporting and wait behavior | Existing: `application/python/docs/development/specifications/service-management/` | New requirement rows in `requirements.md`; matching sections in `technical-spec.md` | None |
+
+The terminal work (020) needs no specification: task, code, tests, and the
+affected pages.
+
+## Supporting details
+
+### Facts
+
+- **F-1 — The service command is unreleased.** The latest public release is
+  `crystal-lattice-cli-v0.2.4` (2026-10-22). It contains no `service` module.
+  On 2026-12-16 `develop` was 135 commits ahead of it.
+- **F-2 — What ships today.** Six bundled-Python archives of 92 to 110 MB
+  (darwin 92, linux 99, windows 110), published to GitHub Releases and to
+  `https://download.crystallattice.dev/crystal-lattice-cli`. The installers
+  are `application/python/scripts/install.sh` and `install.ps1`.
+- **F-3 — Install layout today.** The runtime goes to
+  `~/.local/opt/crystal-lattice-cli/<archive-stem>` on macOS and Linux and to
+  `%USERPROFILE%\.local\opt\crystal-lattice-cli\<archive-stem>` on Windows.
+  The directory is versioned, and an installer never removes a previous
+  version.
+- **F-4 — Why C-2 is a constraint.** A service definition records the
+  absolute path of the interpreter that ran `install`
+  (`application/python/agent_terminal_app/service/cli.py:365-369`). With
+  versioned directories, `service restart` after an upgrade runs the old
+  version.
+- **F-5 — Starts are slow on the developer machine.** Measured on 2026-12-16:
+  shipped runtime with an empty home directory 16 s; source checkout in a
+  fresh workspace 50 to 67 s over three runs; a real service restarting under
+  launchd 80 to 90 s. `service install` on a fresh workspace failed twice with
+  "the service did not become healthy within 30s". The slow runs had no
+  network activity and showed child `git` processes, so the time went to
+  plugin preparation. No other machine was measured.
+- **F-6 — Status flips at 30 seconds.** A process younger than 30 s that does
+  not answer health is `starting`; an older one is `degraded`
+  (`application/python/agent_terminal_app/service/status.py:39`).
+- **F-7 — Tauri prototype (2026-12-18, throwaway, not kept).** A tray-only
+  application with the dialog and shell plugins built as a 5.4 MB macOS ARM
+  application using 69 MB of memory. Resolved crates: `tauri` 2.13.1,
+  `tray-icon` 0.27.0, `tauri-plugin-dialog` 2.9.0,
+  `tauri-plugin-shell` 2.6.0. The latest dialog plugin requires Rust 1.94 or
+  later. The same menu in Python on the shipped interpreter used 76 MB.
+- **F-8 — Tauri on Linux.** Building needs WebKitGTK development files and the
+  Ayatana app-indicator development package. The tray builds against
+  `libappindicator`, and the webview is linked even with no window. On a bare
+  Ubuntu 24.04 ARM64 container, WebKitGTK plus the app indicator is 220
+  packages and 535 MB installed.
+- **F-9 — Why not a Python tray.** pywebview does not run on Windows on ARM
+  (pythonnet issue 1885 is open). pystray's modern Linux backends need
+  PyGObject, which has no prebuilt wheel; only its X11 backend works out of
+  the box, and KDE Plasma 6 dropped that tray protocol.
+- **F-10 — PyPI today.** The Python packages are not published. `agent-core`
+  0.3.0 ships `agent_core*`, `agent_app*`, and `plugins*`; `crystal-lattice-cli`
+  is 0.2.4. The default configuration references built-in plugins as
+  `path:${env:BUILTIN_PLUGINS}/<name>`. Eight plugin `setup.py` files declare
+  `tool-compat-shared @ file:///<repo-relative path>`, which PyPI cannot
+  resolve.
+- **F-11 — Package-channel gates.** Homebrew requires 75 stars or 30 forks or
+  30 watchers for a new package (225 or 90 or 90 for a self-submission), and
+  a macOS cask must pass Gatekeeper. The public repository had 0 stars, 0
+  forks, and 0 watchers on 2026-12-16. Winget validation appears to fail for
+  unsigned installers (winget-pkgs issue 503588, open since 2026-12-11).
+- **F-12 — Home page and docs site.** Installation content is modeled by
+  `InstallationChooserContent` (`defaultMethod` plus `methods`) in
+  `landing_page/src/content/pageTypes.ts`; release metadata lives in
+  `landing_page/src/content/releases/` (today only `desktop.yaml`, for the
+  React Native desktop application). The docs site is driven by the registry
+  `docs_site/packages.toml`. `docs_site/prepared/` and `docs_site/dist/` are
+  never edited.
+- **F-13 — Environments for acceptance.** A Windows 11 ARM64 VM under UTM
+  (connection notes in the maintainer's `~/WindowsVM/README.md`, outside the
+  repository; stopped on 2026-12-18). A Docker fixture with systemd as PID 1
+  in `application/python/tests/fixtures/service-docker/`. Intel and Apple
+  silicon macOS runners and Windows x64 and ARM64 runners in
+  `.github/workflows/release-crystal-lattice-cli.yml`. A signing and
+  notarization pipeline for the React Native desktop application
+  (`docs/development/releases.md`, `.github/workflows/desktop-release.yml`).
+- **F-14 — Related tasks, reference only.** No relations are recorded.
+  `tasks/20260913-cross-platform-cli-installation.md` defines the current
+  installer contract. `tasks/20261212-crystal-lattice-service-management/`
+  delivered the service command. `tasks/20260820-macos-desktop-distribution/`
+  and `tasks/20260820-windows-desktop-target/` hold earlier, still pending
+  desktop distribution plans. `tasks/20261211-crystal-lattice-web-ui/` is the
+  Electron web UI.
+
+### Execution
+
+Execution plans are written as `Draft` in a subtask when its work starts. None
+is written now: the open questions above change the outcomes a plan must fix.

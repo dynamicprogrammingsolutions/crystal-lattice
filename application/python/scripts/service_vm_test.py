@@ -38,25 +38,30 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_REMOTE_WORKSPACE = r"C:\crystal-lattice-src"
-DEFAULT_REMOTE_VENV = r"C:\crystal-lattice-venv"
+# Under the user profile: the SSH user is not elevated and cannot create
+# directories at the drive root. cmd.exe expands %USERPROFILE% remotely.
+DEFAULT_REMOTE_WORKSPACE = r"%USERPROFILE%\crystal-lattice-src"
+DEFAULT_REMOTE_VENV = r"%USERPROFILE%\crystal-lattice-venv"
 INNER_TEST = "application/python/tests/test_service_windows_integration.py"
+# Only what the CLI and its tests need; the rest of the repository is large
+# and irrelevant on the VM.
+SYNC_INCLUDES = (
+    "core",
+    "application",
+    "plugins",
+    "test",
+    "package.json",
+    "pyrightconfig.json",
+)
 SYNC_EXCLUDES = (
-    ".git",
-    ".venv",
-    "venv",
     "node_modules",
     "__pycache__",
     ".pytest_cache",
-    "*.egg-info",
-    "docs_site/prepared",
-    "docs_site/dist",
+    ".plugin_cache",
     "build",
     "dist",
-    ".crystal",
+    "sessions",
 )
-# utmctl ships inside the app bundle and is not added to PATH by the
-# download from getutm.app; Homebrew links it.
 UTMCTL_CANDIDATES = (
     "/Applications/UTM.app/Contents/MacOS/utmctl",
     "/Applications/UTM.app/Contents/MacOS/xpc/utmctl",
@@ -146,10 +151,10 @@ def sync_workspace(args: argparse.Namespace) -> None:
     archive = ROOT / "tmp" / "service-vm-sync.tar.gz"
     archive.parent.mkdir(exist_ok=True)
     with tarfile.open(archive, "w:gz") as tar:
-        for entry in sorted(ROOT.iterdir()):
-            if entry.name in {".git", ".venv", "node_modules", "tmp", ".crystal"}:
-                continue
-            tar.add(entry, arcname=entry.name, filter=_tar_filter)
+        for name in SYNC_INCLUDES:
+            entry = ROOT / name
+            if entry.exists():
+                tar.add(entry, arcname=name, filter=_tar_filter)
     with open(archive, "rb") as handle:
         subprocess.run(
             [*_ssh_base(args), f'tar xzf - -C "{workspace}"'],
@@ -183,9 +188,11 @@ def run_tests(args: argparse.Namespace) -> int:
         f"set PYTHONPATH={args.workspace}\\core\\python;{args.workspace}\\application\\python&& "
         f"set PYTHONUNBUFFERED=1&& "
     )
+    # SSH sessions start in the user's home directory; run from the workspace.
     command = (
-        env_prefix
-        + f'"{args.venv}\\Scripts\\python.exe" -m pytest {INNER_TEST} -q -p no:warnings '
+        f'cd /d "{args.workspace}" && '
+        + env_prefix
+        + f'"{args.venv}\\Scripts\\python.exe" -m pytest {INNER_TEST} -q -p no:warnings -rs '
         '-m "integration and service" -x'
     )
     result = subprocess.run(
@@ -275,7 +282,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if ip else 1
 
     wait_for_ssh(args)
-    print(f"[vm-test] syncing {ROOT} -> {args.user}@{args.host}:{args.workspace}")
+    workspace = _remote(args, f"echo {args.workspace}", timeout=30).stdout.strip()
+    print(f"[vm-test] syncing {ROOT} -> {args.user}@{args.host}:{workspace}")
     sync_workspace(args)
     install_cli(args)
     print(f"[vm-test] running {INNER_TEST} on {args.host}")

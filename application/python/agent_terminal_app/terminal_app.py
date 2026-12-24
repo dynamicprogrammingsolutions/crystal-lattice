@@ -475,18 +475,24 @@ class TerminalApplication:
         base_md: Dict[str, Any] = metadata or {}
 
         with self._active_session_update():
-            core, _base_config, session = self.require_session()
+            core, base_config, session = self.require_session()
 
             # Append via core so that features (including timestamp plugins)
-            # can enrich metadata such as ``metadata.timestamp``.
+            # can enrich metadata such as ``metadata.timestamp``. The core is
+            # given the resolved request configuration, as a request would
+            # be: it prepares tool schemas for the history it builds, and
+            # feature plugins expect request-time values, not the
+            # ``$template``/``$variants`` descriptors of the base config.
+            config = self._app.resolve_effective_config(base_config, session)
+
             new_session = core.add_message(
                 session,
                 "user",
                 content,
                 base_md,
-                config=_base_config,
+                config=config,
                 context=self._app._context.build_core_handoff_context(
-                    base_config=_base_config
+                    base_config=base_config
                 ),
             )
             self._app.save_session(new_session)
@@ -1078,16 +1084,19 @@ class TerminalApplication:
         )
 
         with self._active_session_update():
-            core, _base_config, session = self.require_session()
+            core, base_config, session = self.require_session()
+
+            # Resolved, as for a request (see ``append_user_message``).
+            config = self._app.resolve_effective_config(base_config, session)
 
             new_session: Session = core.add_message(
                 session,
                 normalized_role,
                 content,
                 metadata,
-                config=_base_config,
+                config=config,
                 context=self._app._context.build_core_handoff_context(
-                    base_config=_base_config
+                    base_config=base_config
                 ),
             )
             self._app.save_session(new_session)

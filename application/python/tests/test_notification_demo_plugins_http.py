@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+import pytest
 from agent_app.application_future import AgentApplication
 from agent_app.application_notifications import (
     ApplicationNotificationStore,
@@ -77,6 +78,8 @@ def _owner(
     return owner
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_application_notification_history_survives_server_owner_restart(
     tmp_path: Path,
 ) -> None:
@@ -115,6 +118,8 @@ def test_application_notification_history_survives_server_owner_restart(
     second_store.close()
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_notification_ui_effects_survive_public_http_contract(
     tmp_path: Path,
 ) -> None:
@@ -171,6 +176,8 @@ def test_notification_ui_effects_survive_public_http_contract(
     owner.close()
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_demo_plugins_exercise_public_notification_and_display_contract(
     tmp_path: Path,
 ) -> None:

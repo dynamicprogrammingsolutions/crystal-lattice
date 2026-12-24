@@ -102,6 +102,8 @@ def test_build_task_xml(
 ) -> None:
     monkeypatch.setenv("USERDOMAIN", "DESKTOP")
     monkeypatch.setenv("USERNAME", "tester")
+    # Realistic: the services root lives under a user profile with spaces.
+    monkeypatch.setenv("CRYSTAL_SERVICES_DIR", str(tmp_path / "services dir"))
 
     root = ET.fromstring(build_task_xml(definition))
 
@@ -139,9 +141,16 @@ def test_build_task_xml(
     # Action: the launch command with the supervisor, in the project directory.
     assert root.findtext("t:Actions/t:Exec/t:Command", namespaces=NS) == "cmd.exe"
     arguments = root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS)
+    services_root = tmp_path / "services dir"
+    assert " " in str(services_root)  # the quoting below is exercised
+    # /s /c "…": cmd strips only the outer quotes, so the quoted program path
+    # and the quoted services directory survive; output lands in the log.
     assert arguments == (
-        '/c "C:\\Users\\tester\\.local\\opt\\crystal-lattice-cli\\python\\python.exe" -m '
-        "agent_terminal_app service run --name demo"
+        '/s /c ""C:\\Users\\tester\\.local\\opt\\crystal-lattice-cli\\python\\python.exe" -m '
+        f'agent_terminal_app service run --name demo --services-dir "{services_root}" '
+        # Task Scheduler does not restart a failed action; the supervisor does.
+        "--restart-on-failure "
+        f'>> "{services_root / "demo" / "launcher.log"}" 2>&1"'
     )
     assert root.findtext("t:Actions/t:Exec/t:WorkingDirectory", namespaces=NS) == str(
         definition.project_dir
@@ -259,3 +268,37 @@ def test_inspect_states(
         assert "No MSFT_ScheduledTask" in observed.detail
     else:
         assert observed.detail == state
+
+
+def test_action_uses_pythonw_when_available(tmp_path: Path) -> None:
+    """A console action makes Task Scheduler create a console window in the
+    interactive session (visible at logon, and slow to start); pythonw has
+    no console."""
+    scripts = tmp_path / "venv" / "Scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "python.exe").write_bytes(b"")
+    (scripts / "pythonw.exe").write_bytes(b"")
+    definition = ServiceDefinition(
+        name="demo",
+        project_dir=Path(r"C:\Users\tester\Dev\demo project"),
+        launch_command=(str(scripts / "python.exe"), "-m", "agent_terminal_app"),
+        server_args=(),
+        port=8123,
+        backend="task_scheduler",
+        created_at=0.0,
+    )
+
+    root = ET.fromstring(build_task_xml(definition))
+
+    assert root.findtext("t:Actions/t:Exec/t:Command", namespaces=NS) == str(
+        scripts / "pythonw.exe"
+    )
+    arguments = root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS)
+    # Command is the program; Arguments start at the module (an earlier
+    # version repeated the program path here, and pythonw took it as a script).
+    assert arguments is not None and arguments.startswith(
+        "-m agent_terminal_app service run"
+    )
+    assert "pythonw.exe" not in arguments
+    assert "cmd.exe" not in arguments and ">>" not in arguments
+    assert " --services-dir " in arguments

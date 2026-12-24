@@ -19,6 +19,8 @@ from application.python.tests.fixtures.headless_runtime_plugins import (
 pytestmark = pytest.mark.usefixtures("isolated_plugin_installs")
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.parametrize("as_instructions", [False, True])
 def test_preview_matches_provider_input_and_append_is_request_scoped(
     tmp_path: Path, as_instructions: bool
@@ -90,6 +92,8 @@ def test_preview_matches_provider_input_and_append_is_request_scoped(
         assert config.read_bytes() == original_config
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_inspection_uses_live_overrides_and_provider_normalized_model(
     tmp_path: Path,
 ) -> None:
@@ -111,6 +115,8 @@ def test_inspection_uses_live_overrides_and_provider_normalized_model(
         assert preview.instructions == "Base beta / canonical-model / medium"
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_concurrent_inspections_do_not_share_request_context(tmp_path: Path) -> None:
     config = write_instruction_config(tmp_path / "config.json")
     with open_runtime(
@@ -133,6 +139,8 @@ def test_concurrent_inspections_do_not_share_request_context(tmp_path: Path) -> 
         assert not list((tmp_path / "sessions").glob("*.json"))
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_context_reflects_final_request_options_model_and_reasoning(
     tmp_path: Path,
 ) -> None:
@@ -152,6 +160,8 @@ def test_context_reflects_final_request_options_model_and_reasoning(
         assert json.loads(run.output_text)["instructions"] == preview.instructions
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_resend_preserves_append_progress_and_full_message_references(
     tmp_path: Path,
 ) -> None:
@@ -189,6 +199,8 @@ def test_resend_preserves_append_progress_and_full_message_references(
         ] == ["Original assignment"]
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 def test_invalid_inspection_or_append_does_not_create_sessions(tmp_path: Path) -> None:
     config = write_instruction_config(tmp_path / "config.json")
     sessions = tmp_path / "sessions"

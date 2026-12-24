@@ -74,11 +74,17 @@ plan) and updates the specification in the same change.
 
 ### Shared verification harness
 
-- [ ] **SC-012** A shared service-test helper provides: platform/backend
+- [x] **SC-012** A shared service-test helper provides: platform/backend
       detection, a throwaway service name and isolated services root, the
       full lifecycle body (install → start → health OK → forced kill →
       restart → stop → start → uninstall), and cleanup guarantees. The same
       body runs natively on each OS and when invoked remotely from macOS.
+      *Evidence (2026-12-14): `application/python/tests/service_harness.py`
+      (`make_env`, `reserve_port`, health waits, `run_lifecycle`, the
+      platform-specific kill); run by the macOS, Linux and Windows
+      lifecycle tests, the last two from this Mac through Docker and the
+      VM harness. Platform detection is the CLI's `backend_for_platform`,
+      which every lifecycle goes through; the harness needs none itself.*
 - [x] **SC-013** A `service` marker is registered in `pyproject.toml`;
       lifecycle tests are gated by `integration` and `service`; default
       package runs are unchanged.
@@ -244,7 +250,7 @@ Open, to decide at the start of execution (recommendation in parentheses):
 - [x] Service package (definition, env, backend protocol, status, runner, CLI)
 - [x] `service` wiring in `__main__.py`, reserved path, `service` marker
 - [x] Component tests
-- [ ] Shared harness module
+- [x] Shared harness module
 - [x] `docs/service.md` + index link; specification update
 - [x] `ruff check`, `black`, `pyright` on touched code; full default test run
 

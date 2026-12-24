@@ -44,6 +44,8 @@ def _write_config(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.mark.integration
+@pytest.mark.plugin_install
 @pytest.mark.usefixtures("isolated_plugin_installs")
 def test_tool_loop_persists_asset_backed_view_image_message(
     tmp_path: Path, request: pytest.FixtureRequest
