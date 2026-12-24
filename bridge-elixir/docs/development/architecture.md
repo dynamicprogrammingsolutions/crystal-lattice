@@ -8,11 +8,37 @@
 - `Bridge.HttpProxyTaskSupervisor` for non-blocking legacy response waiters;
 - `Bridge.HttpTransferSupervisor` for temporary v2 coordinators;
 - `Bridge.ClusterSupervisor`;
+- `Bridge.AccessPolicy` and `Bridge.OIDCVerifier`;
 - server, pairing, persistent-pairing, and session managers;
 - `Bridge.Endpoint`.
 
 `Bridge.HttpRouter` runs before `Plug.Parsers`, allowing proxy and transfer
 routes to consume raw request bytes. `Bridge.Router` owns `/health`.
+
+## Authentication and registry state
+
+`Bridge.Identity` is the provider-neutral verification boundary. Its OIDC
+implementation returns normalized issuer/subject/audience/expiry identity
+without exposing Authentik-specific administration objects to channels,
+registry, pairing, or proxy code.
+
+OIDC discovery and JWKS are cached under supervision. Unknown `kid` triggers
+one bounded refresh before rejection. Refresh outage does not permit an unknown
+key. Cached known keys remain usable within their configured cache lifetime.
+
+Each bridge node maintains an ETS view of active servers. Each registration
+contains the following fields.
+
+- stable `server_id`;
+- normalized authentication profile/issuer/subject when authenticated;
+- display name, computer name, and optional location;
+- owning channel PID and node;
+- connection timestamp.
+
+Registration and unregistration are broadcast over `servers:registry`, so
+every connected node converges on the current record. The owning node monitors
+the channel PID and removes the record if it dies. Remote records contain the
+remote PID, which remains a routable Erlang PID while the cluster is connected.
 
 ## WebSocket channels
 
@@ -30,13 +56,14 @@ does not block the channel mailbox, so later requests can progress.
 
 ## State managers
 
-`Bridge.ServerRegistry` stores a per-node ETS view and replicates changes over
-the `servers:registry` PubSub topic. The owning node monitors the active server
-channel. Duplicate IDs either take over or are rejected according to
+`Bridge.ServerRegistry` handles duplicate IDs by takeover or rejection according to
 `BRIDGE_SERVER_ID_CONFLICT_POLICY`.
 
 `Bridge.PairingManager` stores pending six-digit codes in ETS on the owner
-node. Codes have expiry and attempt limits.
+node. The key is `{server_id, client_id}`. Codes have expiry and attempt limits.
+A signed HTTP confirmation handle identifies the owner. Resolve it only against
+the finite set of connected nodes before calling `:erpc` for validation. Never
+create an atom from untrusted input.
 
 `Bridge.PersistentPairingManager` is a compatibility façade over stateless
 `Bridge.PairingToken` credentials. It does not persist sessions or token

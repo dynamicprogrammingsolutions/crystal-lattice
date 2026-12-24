@@ -35,6 +35,8 @@ export interface BridgeConnectionRecord extends BaseConnectionRecord {
   serverName: string;
   pairingToken: string | null;
   authenticationProfileId?: string;
+  /** OIDC subject scoped to authenticationProfileId, learned after bridge acceptance. */
+  authenticationSubject?: string;
   transportMode?: BridgeTransportMode;
 }
 

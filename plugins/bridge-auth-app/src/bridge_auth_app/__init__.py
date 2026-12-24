@@ -568,7 +568,28 @@ class BridgeAuthAppPlugin:
                 or attempt["expires_at"] <= _utcnow()
             ):
                 raise ValueError("bridge_auth_inactive_attempt")
-            code = browser.callback_code(attempt, params.get("redirect_url"))
+            try:
+                code = browser.callback_code(attempt, params.get("redirect_url"))
+            except browser.AuthorizationFailure as exc:
+                attempt.pop("verifier")
+                attempt.update(state="failed", error=str(exc))
+                attempt["stop"].set()
+                store.pending_login.unlink()
+                publish_bridge_login_state(
+                    app,
+                    (
+                        "authenticated"
+                        if self._credential_status(store.read())["state"]
+                        == "authenticated"
+                        else "sign_in_required"
+                    ),
+                )
+                status = self._public_attempt(attempt)
+                return {
+                    "status": "ok",
+                    "auth_status": status,
+                    "display": self._display(status),
+                }
             verifier = attempt.pop("verifier")
         try:
             tokens = _request_json(
@@ -1044,6 +1065,18 @@ class BridgeAuthAppPlugin:
             title = "Bridge login complete"
             body = "This Crystal server can register with the authenticated bridge."
             variant = "success"
+        elif state in ("failed", "expired", "canceled"):
+            title = "Bridge sign-in did not finish"
+            if state == "expired" or status.get("error") in (
+                "device_code_expired",
+                "expired_token",
+            ):
+                body = "The sign-in request expired. Start a new bridge login."
+            elif state == "canceled" or status.get("error") == "access_denied":
+                body = "Sign-in was canceled or access was denied. Try again with an account that has bridge access."
+            else:
+                body = "Could not complete bridge sign-in. Please try again."
+            variant = "info" if state == "canceled" else "error"
         elif state == "logged_out":
             title = "Bridge logout complete"
             body = "The saved bridge account credential was removed."

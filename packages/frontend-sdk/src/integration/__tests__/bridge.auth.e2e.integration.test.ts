@@ -205,6 +205,22 @@ describe('authenticated bridge production path', () => {
       expect(hello.status).toBe(200);
       expect(hello.data.message).toMatch(/Hello from Bonjour Server!/);
 
+      // Reopen the same saved connection under another login, then restore
+      // its owner without replacing the pairing or registering again.
+      let current = signToken('account-b');
+      const saved = new HttpBridgeTransport({
+        bridgeUrl, serverId, pairingToken: owner.getPairingToken(),
+        accessTokenProvider: async () => current,
+      });
+      try {
+        await expect(saved.connect()).rejects.toThrow('account_mismatch');
+        current = ownerToken;
+        await saved.connect();
+        expect((await saved.request({method: 'GET', path: '/api/hello'})).status).toBe(200);
+      } finally {
+        saved.disconnect();
+      }
+
       const other = new HttpBridgeTransport({
         bridgeUrl,
         accessTokenProvider: async () => signToken('account-b'),

@@ -27,6 +27,10 @@ The default instance is `t3.small` with 2 GiB RAM and a 24 GB EBS disk. Choose
 an instance type before deploying; this profile uses x86_64 images and an
 x86_64 Amazon Linux AMI. For example, choose `t3.medium` for 4 GiB RAM.
 
+For a new Authentik host, allow `ec2:DescribeInstanceTypeOfferings` so the
+installer can choose an availability zone offering the selected instance type.
+Updates keep the existing placement.
+
 Your AWS identity needs permissions for CloudFormation, EC2/VPC networking,
 IAM roles, Systems Manager associations and commands, CloudFront, S3, ECR,
 CodeBuild and Secrets Manager. Budget for the instance, its disk and public
@@ -178,6 +182,94 @@ To require six-digit pairing in addition to account login, add
 `export BRIDGE_PAIRING_MODE=required` to the saved settings file before
 deploying, and source the file again.
 
+## Add the administration portal
+
+Use this add-on when you want [invitation and access management](../../bridge-admin/docs/index.md)
+for the managed single-host installation. The existing account issuer and
+bridge keep their addresses. New installations serve the portal at the bridge
+address. An existing separate portal keeps its CloudFront address.
+Authentication still works if the portal is stopped.
+The generated CloudFront endpoint uses HTTPS for clients. As with the
+existing endpoints, the connection from CloudFront to the instance uses
+HTTP. To terminate HTTPS directly on your server, use the [prepared host
+instructions](remote-docker-deployment.md#add-the-administration-portal).
+Allow a maintenance window when adding or changing the identity profile.
+The server and worker may restart, interrupting a login in progress.
+
+1. Back up the [identity data and configuration](authentik-deployment.md#backup-and-rollback).
+   Keep an off-host backup. Preserve the deployment settings, credentials,
+   previous Git revision and any unused invitation links.
+2. Choose a regular active Authentik user with a monitored email address to
+   administer the bridge. You can create one using the first three steps of
+   [Create your first user](#create-your-first-user). Bridge usage is a
+   separate permission. Never use `akadmin` as the portal operator.
+3. Install Python 3.11 with `boto3` and `requests` in your deployment
+   environment. Use the same AWS account, region and local state as the
+   installation. You need permission to deploy another builder and CloudFront
+   stack, attach the instance role policy, read and write Secrets Manager
+   values and run SSM commands. Budget for the extra build,
+   storage and two secrets. Check available memory, swap and disk before
+   installing. A small host can slow down during simultaneous sign-ins.
+   The [capacity checks](development/specifications/bridge-deployment/testing-strategy.md#five-service-capacity-and-isolation)
+   used 2 GiB of temporary swap. The installer does not add swap.
+4. Add the following exports to the private deployment file. Use the settings
+   from your SMTP relay. The example uses STARTTLS. For implicit TLS use the
+   relay's corresponding port, set `USE_TLS` to `false` and `USE_SSL` to
+   `true`. Keep passwords out of shell history. Use the actual variable
+   names shown below.
+
+```bash
+export AUTHENTIK_EMAIL__FROM='bridge@example.org'
+export AUTHENTIK_EMAIL__HOST='smtp.example.org'
+export AUTHENTIK_EMAIL__PORT=587
+export AUTHENTIK_EMAIL__USE_TLS=true
+export AUTHENTIK_EMAIL__USE_SSL=false
+export AUTHENTIK_EMAIL__USERNAME='replace-with-your-smtp-user'
+export AUTHENTIK_EMAIL__PASSWORD='replace-with-your-smtp-password'
+export BRIDGE_ADMIN_OPEN_REGISTRATION=false
+```
+
+Keep registration closed for invitation-only access. Set it to `true` to
+let people request approval. Authentik sends the email for both workflows.
+
+From the repository root, build the release, configure its endpoint and
+install it. Replace `operator` with the exact username you chose.
+
+```bash
+source "$HOME/.config/crystal-lattice/single-host-bridge.env"
+portal=bridge-elixir/deploy/aws-ec2-single-host
+args=(--stack-name "$BRIDGE_STACK_NAME" --region "$AWS_REGION")
+"$portal/portal-build.sh" "${args[@]}"
+python "$portal/portal.py" edge "${args[@]}"
+python "$portal/portal.py" up "${args[@]}" --operator operator
+```
+
+Open the printed `PortalUrl` and select **Sign in**. On the account page,
+choose **Administration** and then **Invitations**. Select **Invite user**,
+enter an email or assign a username, and choose **Create invitation**. Copy the
+link privately or choose **Send email** for an email invitation. Creation alone
+sends no message. See [account and invitation help](../../bridge-admin/docs/index.md).
+
+The first shared installation enables cookie isolation and restarts the bridge.
+Clients reconnect at the same address. Use `/health` for bridge health and
+`/api/public` for the portal. Open `/if/admin/` on the Authentik hostname for
+identity administration. Its root now redirects to the bridge. A host created
+before shared routing support needs the updated bridge image and Compose
+configuration before installing a shared portal. Keep existing separate portals
+on their original address during upgrades.
+
+For subsequent releases, build from the new commit and run `up` again
+without `--operator`. Reuse the same SMTP and registration settings. If the
+instance DNS changes, run `edge` again first. Keep the printed `PortalRevision`
+for each release. To switch back to a previously built, compatible version,
+use `python "$portal/portal.py" up "${args[@]}" --revision "$previous_revision"`
+with its full commit hash and matching configuration. This reapplies the
+matching portal flows and image. It preserves current user data. It does
+not reverse account decisions or restore a database. The installer stores
+a private database dump and deployment files in `.portal-releases/backup.*`
+beneath `/opt/crystal-authentik/deploy/authentik` on the host. Review disk
+usage and keep independent backups of the original issuer and signing keys.
+
 ## Maintain the deployment
 
 Reload your saved settings in each new terminal before running the helpers.
@@ -196,7 +288,19 @@ stop the local server:
 crystal-lattice auth logout bridge
 ```
 
-Load the same settings file, then remove the runtime:
+Load the same settings file. If you installed the portal, remove its two
+stacks **only when retiring the installation**. This removes its public
+endpoint, credentials, role policy and build project. Keep the portal
+stack in place while using the bridge installation.
+
+```bash
+for suffix in portal portal-builder; do
+  aws cloudformation delete-stack --region "$AWS_REGION" --stack-name "$BRIDGE_STACK_NAME-$suffix"
+  aws cloudformation wait stack-delete-complete --region "$AWS_REGION" --stack-name "$BRIDGE_STACK_NAME-$suffix"
+done
+```
+
+Then remove the runtime.
 
 ```bash
 bridge-elixir/deploy/aws-ec2-single-host/deploy.sh down \
@@ -221,5 +325,6 @@ aws ecr delete-repository --region "$AWS_REGION" \
 
 The build prints the source bucket and bridge object key. Remove that object
 and `$BRIDGE_STACK_NAME/authentik-source.tar.gz` from the same bucket using
-`aws s3api delete-object`. Delete a bucket only if it is empty, exclusively
+`aws s3api delete-object`. For the portal, remove its build inputs under
+`$BRIDGE_STACK_NAME/portal/` in that bucket. Delete a bucket only if it is empty, exclusively
 owned by this installation and unused by other deployments.

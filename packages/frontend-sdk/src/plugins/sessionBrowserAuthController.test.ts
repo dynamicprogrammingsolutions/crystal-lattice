@@ -192,6 +192,30 @@ async function waitUntil(condition: () => boolean) {
 }
 
 describe('SessionBrowserAuthController', () => {
+  it('closes an application receiver after server-validated denial without exposing callback details', async () => {
+    const native = new FakeNativeAdapter();
+    native.callbackUrl = 'http://localhost:1455/auth/callback?error=access_denied&state=secret';
+    const service = backend();
+    service.executeAction = async ({actionId}) => {
+      if (actionId !== 'complete') return okResult('pending');
+      const denied = okResult('failed');
+      return {...denied, result: {auth_status: {...denied.result.auth_status, error: 'access_denied'}}};
+    };
+    const controller = new SessionBrowserAuthController({ nativeAdapter: native, hasConnection: () => true,
+      getBackendForConnection: () => service, now: () => Date.parse('2029-01-01T00:00:00Z'),
+    });
+    try {
+      await controller.start({connectionId: 'source', sessionId: null, element: {
+        ...element(), ui_type: 'application_browser_auth', callback: {plugin: 'auth', action_id: 'complete'},
+      }});
+      native.emit({type: 'callback_ready', flowId: 'flow-1'});
+      await waitUntil(() => controller.getSnapshot().status === 'failed');
+      expect(native.calls).toContain('close');
+      expect(controller.getSnapshot().message).toContain('denied');
+      expect(JSON.stringify(controller.getSnapshot())).not.toContain('secret');
+    } finally { controller.close(); }
+  });
+
   it('keeps an application callback on the initiating connection through reconnect', async () => {
     const native = new FakeNativeAdapter();
     const service = backend();

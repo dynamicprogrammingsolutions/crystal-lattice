@@ -13,6 +13,9 @@ another terminal. Docker-based setup is in the
 [local quickstart](../quickstart.md).
 
 - [Architecture](architecture.md)
+- [Bridge deployment and operations specification](specifications/bridge-deployment/index.md)
+- [Account authentication specification](../../../docs/development/specifications/bridge-account-authentication/index.md)
+- [Hosted administration target](../../../bridge-admin/docs/development/specifications/administration/index.md)
 - [Testing](testing.md)
 
 Current public integration guidance:
@@ -23,7 +26,7 @@ Current public integration guidance:
 
 The cross-package
 [bridge-connectivity specification](../../../docs/development/specifications/bridge-connectivity/index.md)
-owns portable behavior and live requirement status.
+owns transport, protocol authorization and their verification status.
 
 `BRIDGE_PLAN.md` is historical planning material. Use the protocol guide,
 architecture and cross-package specification for current behavior.

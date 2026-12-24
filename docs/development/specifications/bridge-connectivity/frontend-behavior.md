@@ -25,44 +25,10 @@ authentication descriptor. The descriptor determines:
 - pairing required/disabled;
 - whether login is required before discovery.
 
-Mobile owns account sessions outside server connections. The global account
-has a default, user-configurable OIDC issuer and public client ID in app
-settings and can log in without selecting a bridge. A stable top-right Home
-account menu owns login/status/switch/logout. Bridge descriptors independently
-select bridge login profiles; account state is keyed by issuer/client and
-reuse requires compatible audience/scopes. Connecting to a bridge on another
-profile does not replace the global account identity.
-
-Authentication-enabled bridge entries expose targeted login. On mobile,
-**Log in** and **New session** use the saved connection card and Sessions
-header action bars. Both are pinned by default. The overflow menus retain
-available actions when unpinned. Card preferences are shared across cards,
-while Sessions pins are per connection. A saved empty layout remains empty.
-The selected bridge's login stays enabled in Sessions when the backend is
-disconnected. The Connections section header has no account login/logout
-controls. Client-owned standard recovery banners remain usable
-before backend access and dispatch their own login follow-up. Discovery
-refreshes while the bridge directory is open.
-
-The first mobile action is one global `Log in` action opening the
-Authentik-hosted provider chooser. The hosted chooser offers Apple and Google.
-Refresh credentials use platform secure storage; access tokens stay in memory
-when practical and are injected into transports through an auth-session
-provider.
-
-Desktop starts login from the connected server's pinned Sessions header action
-or its application notification. Both open the Mac's browser after binding the
-local receiver. Desktop forwards the callback to the originating server, which
-performs the code exchange and stores the refresh credential. Terminal/server login is owned by the server bridge-auth application
-plugin.
-
-First login and explicit logout or switching start fresh authentication. After
-credentials the browser returns directly to the app. A recovery that reuses a
-signed-in browser account displays **Continue as <account name>?**, even for
-the same account. **Not you?** permits a fresh sign-in in the same attempt.
-Canceling before approval keeps the old account context. Desktop and mobile
-complete the callback without a second prompt. iOS may separately present the
-system domain-consent prompt.
+A host supplies a compatible [account session](../bridge-account-authentication/technical-spec.md#profile-selection)
+when required. The transport injects its current access token only at the
+[bridge credential boundary](authentication.md#credential-transport). The
+connection wizard and repair UI use [frontend lifecycle rules](../frontend-connection-lifecycle/frontend-behavior.md#bridge).
 
 ## WebSocket mode
 
@@ -154,58 +120,20 @@ including records with historical WebSocket/hybrid modes. Server identity,
 pairing credentials, URLs, and cache ownership are retained. New mobile records
 persist HTTP even during a diagnostic override.
 
-Saved bridge endpoints are independent entries with a URL, optional label, and
-last-use timestamp. They contain no pairing credential or transport preference.
-Removing an endpoint does not delete paired server connections.
-
 Changing modes retains the same server ID and pairing credential. A mode
 change affects a newly constructed transport and does not retry an in-flight
 request.
 
-## Mobile lifecycle
+## Saved connection and resume
 
-The Home connection modal shows the configured default bridge and saved bridge
-endpoints first and offers Add New Bridge. Selecting an endpoint reads its
-public descriptor. If login is required and no current account session exists,
-the wizard offers global login before protected server discovery. Successful
-descriptor discovery saves the endpoint before login/pairing, including an
-empty server list. Failed descriptor discovery does not save it. Normal setup
-contains no transport selector.
-The address placeholder uses the bare-domain form. Explicit HTTP(S)/WS(S)
-addresses remain supported; legacy diagnostics derive the corresponding
-WebSocket endpoint when needed. Existing configured WebSocket endpoints
-remain intact. Setup uses a keyboard-adjusted viewport on both mobile
-platforms so the input and actions remain reachable.
+Resolve the profile, then validate the saved server ID and connection
+credential. Report invalid credentials, unavailable servers and identity
+mismatches distinctly. A profile or account change prevents silent reuse.
+A repair must validate the current account and reauthorize or pair according
+to the descriptor. Only the authoritative host operation may clear a saved
+credential. See [repair ownership](../frontend-connection-lifecycle/technical-spec.md)
+and [mobile behavior](../frontend-connection-lifecycle/mobile-ux.md#bridge-reconnect-and-repair).
 
-Home → Development Settings opens a general settings window whose Bridge
-section offers the HTTP product default and explicit legacy WebSocket/hybrid
-diagnostics. The override is separately persisted and app-wide. Changing or
-resetting it affects later transport construction, preserves other settings,
-and leaves an open transport and its requests untouched. Bridge construction
-waits for preference hydration.
-
-Reopening a saved bridge record:
-
-1. constructs HTTP unless an explicit development override is active;
-2. resolves the current bridge authentication profile/account session;
-3. validates/resumes with the saved server ID and pairing credential;
-4. enters a repair flow if the credential is invalid, the server is absent, or
-   the expected server mismatches;
-5. clears an invalid or mismatched credential before automatic authorization
-   or re-pairing.
-
-When authenticated pairing is disabled, selecting an owned server performs
-automatic authorization and skips pairing-code UI. When pairing is required,
-the established six-digit UI remains. A saved record whose authentication
-profile or account changes cannot silently reuse the previous connection
-credential.
-
-On foreground recovery, the host calls `prepareForResume()` and reconnects
-through the structural bridge interface rather than checking for one concrete
-transport class.
-
-## Rollout rule
-
-Existing legacy implementations remain development controls and never provide
-automatic fallback. Authenticated mobile/desktop behavior remains target-only
-until BRG-018 through BRG-025 receive implementation and human evidence.
+On foreground recovery, call `prepareForResume()` through the structural
+bridge interface. An explicit development override applies to later transport
+construction. No transport performs automatic fallback or request replay.

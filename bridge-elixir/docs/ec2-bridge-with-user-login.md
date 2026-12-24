@@ -25,6 +25,10 @@ and one for the bridge. Each has a generated CloudFront HTTPS endpoint.
 No custom domain or local Docker installation is needed for that option.
 You can instead use an existing Authentik issuer and deploy only the bridge.
 
+For a new Authentik host, allow `ec2:DescribeInstanceTypeOfferings` so the
+installer can choose an availability zone offering the selected instance type.
+Updates keep the existing placement.
+
 Your AWS identity needs permissions for CloudFormation, EC2/VPC networking,
 IAM roles, Systems Manager, CloudFront, S3, ECR, CodeBuild and Secrets Manager.
 Budget for the instances, disks, public IPv4 addresses, traffic, builds,

@@ -1,0 +1,161 @@
+version: 1
+metadata:
+  name: Crystal Lattice scoped administration
+entries:
+  - model: authentik_stages_prompt.prompt
+    id: command
+    identifiers: {name: crystal-admin-command}
+    attrs: {field_key: command, label: Signed operation, type: text, required: true}
+  - model: authentik_stages_prompt.prompt
+    id: result
+    identifiers: {name: crystal-admin-result}
+    attrs: {field_key: result, label: Result, type: text_read_only, required: false}
+  - model: authentik_policies_expression.expressionpolicy
+    id: authority
+    identifiers: {name: Crystal Lattice scoped operation}
+    attrs:
+      execution_logging: false
+      expression: !File /blueprints/bridge-admin/operations.expr
+  - model: authentik_stages_prompt.promptstage
+    id: submit
+    identifiers: {name: crystal-admin-submit-operation}
+    attrs:
+      fields: [!KeyOf command]
+      validation_policies: [!KeyOf authority]
+  - model: authentik_stages_prompt.promptstage
+    id: response
+    identifiers: {name: crystal-admin-operation-result}
+    attrs:
+      fields: [!KeyOf result]
+  - model: authentik_flows.flow
+    id: profile
+    identifiers: {slug: crystal-admin-profile}
+    attrs:
+      name: Crystal Lattice profile
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf profile, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf profile, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: list
+    identifiers: {slug: crystal-admin-list}
+    attrs:
+      name: Crystal Lattice list
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf list, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf list, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: invite
+    identifiers: {slug: crystal-admin-invite}
+    attrs:
+      name: Crystal Lattice invite
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf invite, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf invite, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: copy
+    identifiers: {slug: crystal-admin-copy}
+    attrs:
+      name: Crystal Lattice copy
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf copy, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf copy, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: resend
+    identifiers: {slug: crystal-admin-resend}
+    attrs:
+      name: Crystal Lattice resend
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf resend, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf resend, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: revoke
+    identifiers: {slug: crystal-admin-revoke}
+    attrs:
+      name: Crystal Lattice revoke
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf revoke, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf revoke, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: approve
+    identifiers: {slug: crystal-admin-approve}
+    attrs:
+      name: Crystal Lattice approve
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf approve, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf approve, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: decline
+    identifiers: {slug: crystal-admin-decline}
+    attrs:
+      name: Crystal Lattice decline
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf decline, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf decline, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: enable
+    identifiers: {slug: crystal-admin-enable}
+    attrs:
+      name: Crystal Lattice enable
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf enable, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf enable, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: disable
+    identifiers: {slug: crystal-admin-disable}
+    attrs:
+      name: Crystal Lattice disable
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf disable, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf disable, stage: !KeyOf response, order: 20}
+  - model: authentik_flows.flow
+    id: notify
+    identifiers: {slug: crystal-admin-notify}
+    attrs:
+      name: Crystal Lattice notify
+      title: Bridge administration
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf notify, stage: !KeyOf submit, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf notify, stage: !KeyOf response, order: 20}

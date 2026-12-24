@@ -1,0 +1,44 @@
+# Only a new login event for this exact portal request can skip confirmation.
+from time import time
+from urllib.parse import urlencode
+
+plan = context["flow_plan"].context
+session = http_request.session
+fresh = session.pop("crystal-bridge/fresh-login", None)
+user = request.user
+params = plan.get("goauthentik.io/providers/oauth2/params")
+if (
+    not params or plan["application"].slug != "crystal-bridge-admin"
+    or params.client_id != "crystal-bridge-admin" or params.response_type != "code"
+    or params.code_challenge_method != "S256" or not params.code_challenge
+    or not params.state or not params.nonce
+    or set(params.scope) != {"openid", "profile", "crystal_portal"}
+):
+    return True
+
+event = session.get("login_event")
+if fresh and event and not params.prompt and (
+    event.pk != fresh["previous"] and event.user["pk"] == fresh["user"] == user.pk
+    and time() <= fresh["expires"] and fresh["scope"] == set(params.scope)
+    and fresh["request"] == [params.client_id, params.redirect_uri, params.state, params.code_challenge]
+):
+    return False
+
+plan["consent_header"] = f"Continue as {user.name or user.email or user.username}?"
+plan["pending_user_identifier"] = user.email or user.username
+plan["consent_permissions"] = []
+# Preserve the validated request, including nonce, when selecting “Not you?”.
+fields = {
+    "client_id": params.client_id, "redirect_uri": params.redirect_uri,
+    "state": params.state, "nonce": params.nonce, "response_type": "code",
+    "scope": " ".join(sorted(params.scope)), "code_challenge": params.code_challenge,
+    "code_challenge_method": "S256",
+}
+if params.prompt:
+    fields["prompt"] = " ".join(sorted(params.prompt))
+query = session["authentik/flows/get"].copy()
+query["next"] = "/if/flow/crystal-bridge-authentication/?" + urlencode({
+    "next": "/application/o/authorize/?" + urlencode(fields),
+})
+session["authentik/flows/get"] = query
+return True

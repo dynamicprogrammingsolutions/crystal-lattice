@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Crystal Lattice</title>
+  </head>
+  <body style="margin:0;background:#f4f7f6;color:#162e36;font:16px/1.5 Arial,sans-serif">
+    <div style="padding:28px 14px">
+      <div style="max-width:460px;margin:auto;padding:28px;background:#fff;border:1px solid #dfe7ea;border-radius:16px">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td><img src="cid:logo" alt="" width="40" height="40" style="display:block"></td>
+            <td style="padding-left:12px;color:#192b42;font-size:21px;font-weight:bold">Crystal Lattice</td>
+          </tr>
+        </table>
+        {% if kind == "verify-address" %}
+          <h1 style="font-size:24px">Verify your email address</h1>
+          <p>Enter this code to add this email to your Crystal Lattice account. It expires in 10 minutes. Never share it.</p>
+          <p style="font-size:24px;letter-spacing:2px"><strong>{{ code }}</strong></p>
+          <p>If you didn’t start this request, ignore this message.</p>
+        {% elif kind == "verify-link" %}
+          <h1 style="font-size:24px">Confirm your sign-in</h1>
+          <p>Enter this code to connect {{ provider }} to your Crystal Lattice account. It expires in 10 minutes. Never share it.</p>
+          <p style="font-size:24px;letter-spacing:2px"><strong>{{ code }}</strong></p>
+          <p>If you didn’t start this request, ignore this message.</p>
+        {% elif kind == "linked" %}
+          <h1 style="font-size:24px">New sign-in method</h1>
+          <p>You can now sign in to Crystal Lattice with {{ provider }}. If you did not connect this account, contact your bridge administrator immediately.</p>
+        {% elif kind == "invite" %}
+          <h1 style="font-size:24px;margin:28px 0 12px">You’re invited</h1>
+          <p>Join the Crystal Lattice bridge at <strong style="overflow-wrap:anywhere">{{ bridge }}</strong>. Accept your invitation, then check your inbox for a verification email.</p>
+        {% elif kind == "review" %}
+          <h1 style="font-size:24px;margin:28px 0 12px">New access request</h1>
+          <p>Someone has verified their email address and requested bridge access. Sign in to review their request.</p>
+        {% elif kind == "approved" %}
+          <h1 style="font-size:24px;margin:28px 0 12px">Your access is ready</h1>
+          <p>Your administrator approved your request. Follow the setup instructions to connect your first server.</p>
+        {% else %}
+          <h1 style="font-size:24px;margin:28px 0 12px">Verify your email address</h1>
+          <p>Confirm this address to continue setting up your Crystal Lattice account. You’ll use this address to sign in.</p>
+        {% endif %}
+        {% if url %}
+        <p style="margin:24px 0"><a id="confirm" href="{{ url }}" style="display:inline-block;padding:12px 20px;background:#006a62;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold">{% if kind == "invite" %}Accept invitation{% elif kind == "review" %}Review request{% elif kind == "approved" %}Get started{% else %}Verify email address{% endif %}</a></p>
+        {% if expires %}<p style="font-size:14px;color:#52666d">This link expires {{ expires|date:"M j, Y, H:i T" }}.</p>{% endif %}
+        <div style="border-top:1px solid #dfe7ea;font-size:13px;color:#52666d;overflow-wrap:anywhere">
+          <p>If the button doesn’t work, copy this link into your browser.</p>
+          <p style="word-break:break-all">{{ url }}</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </body>
+</html>

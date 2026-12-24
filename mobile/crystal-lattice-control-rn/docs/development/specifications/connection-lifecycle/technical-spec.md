@@ -265,6 +265,29 @@ host mapping and presentation. Detox on iOS and Android verifies:
 Native tests use production screens and adapters or deterministic production
 adapter injection rather than duplicate test-only UI.
 
+## Bridge endpoint and mode persistence
+
+Saved bridge endpoints are independent entries with a URL, optional label, and
+last-use timestamp. They contain no pairing credential or transport preference.
+Removing an endpoint does not delete paired server connections.
+
+Home → Development Settings opens a general settings window whose Bridge
+section offers the HTTP product default and explicit legacy WebSocket/hybrid
+diagnostics. The override is separately persisted and app-wide. Changing or
+resetting it affects later transport construction, preserves other settings,
+and leaves an open transport and its requests untouched. Bridge construction
+waits for preference hydration.
+
+New connection records persist HTTP even during a diagnostic override. Existing
+records retain their server identity, credentials and cache ownership. Apply the
+override only when constructing a transport. On foreground revalidation the
+host calls `prepareForResume()` on the structural transport interface. Guard
+late results with the active lifecycle generation.
+
+See the [mobile setup flow](../../../../../../docs/development/specifications/frontend-connection-lifecycle/mobile-ux.md#bridge-setup-and-transport-settings),
+[account selection](../../../../../../docs/development/specifications/bridge-account-authentication/product-spec.md#mobile-accounts) and
+[wire and transport contract](../../../../../../docs/development/specifications/bridge-connectivity/index.md).
+
 ## Compatibility
 
 The host migration preserves:
