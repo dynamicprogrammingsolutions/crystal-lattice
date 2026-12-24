@@ -17,11 +17,14 @@ this file states a different order, that statement is history and this section p
 1. **The paperwork owed**: the close-outs of `020`, `030`, and `035`; the
    pointers in the root README and AGENTS, the specification's overview, and
    the portable overview.
-2. **`040`**: the web flag, done 2026-12-23; then the local sign-in
-   environment and its proof page (the amendment of 2026-12-23, in `040`),
-   then the delivery on `app.crystallattice.dev`; then the sign-in core, once
-   the environment has shown the path, with the hosted demo checked again
-   when the sign-in branch has landed and the bridge cutover is done.
+2. **`040`**: the web flag, done 2026-12-23; the local sign-in environment
+   and its proof page, done; the sign-in core and the Web app's own flow, done
+   on 2026-12-23 and proven in a real browser on that environment. Next: one
+   decision of the user on the bridge's cross-origin allowance (a write from
+   the page), the automated suite of the whole path (L5, L6b), the Electron
+   and VS Code stores, then the delivery on `app.crystallattice.dev`, with
+   the hosted demo checked again when the sign-in branch has landed and the
+   bridge cutover is done.
 3. **`050`, the complete release pipeline**, for all three artifacts and all
    five targets, reusing the release workflow of the first-run work.
    1. Read that workflow where it is being built (read only), merging its

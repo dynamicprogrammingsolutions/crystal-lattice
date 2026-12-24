@@ -17,6 +17,7 @@ packages.
 | Account isolation | One E2E with two real subjects, two registered servers, and production discovery/proxy adapters |
 | Authentik compatibility | Real local Authentik login, refresh, issuer/JWKS, invitations/groups, Apple/Google fixture or real-provider checkpoints |
 | The sign-in flow as a user meets it, from a page | The local sign-in environment: the real provider, the bridge, a server of the account, and a browser on one machine, with no domain |
+| The sign-in as the Web application performs it, from its own page | The same environment, driving the application's page (`bridge-elixir/deploy/tests/local_sign_in_web_app.py`). An automated suite of the repository is planned |
 | Native UX | Production mobile/desktop components and native browser adapters; physical iOS/Android for hosted acceptance |
 | Edge/deployment | Actual HTTPS/WSS traffic, public descriptor, no-cache/header forwarding, restart, backup/restore, and log inspection |
 
@@ -155,6 +156,14 @@ and the real token lifetimes:
 - a server of the account registering through the application plugin's device
   login, which a headless browser approves;
 - a request from the page to that server, through the bridge, and its answer.
+
+Driven with the Web application's own page, it proves the application's code
+the same way: the page signs in, the provider returns to it, the page
+finishes the sign-in and keeps the credential, lists the account's servers,
+connects to one through the bridge, reads that server's sessions, and is
+still signed in after a reload. What it shows not to work yet: a write from
+the page through the bridge, refused by the bridge's cross-origin allowance
+until it names the `Idempotency-Key` header the SDK sends.
 
 It does not stand in for a deployment. TLS, the edge, hosted providers, and
 device UX keep their own layers above. The bridge runs on the host in it,

@@ -11,7 +11,7 @@ the app from the local server, and delivery of the published static bundle.
   browser redirect flow, stores and refreshes credentials in the browser,
   shows account status, signs out, and lists and connects to the account's
   servers through the HTTP bridge transport.
-- [ ] The bridge-login logic is a host-neutral shared core with host-injected
+- [x]  with host-injected
   credential storage, PKCE state storage, redirect handling, `fetch`, and
   clock, and the mobile application's behavior is unchanged.
 - [ ] The Web app connects directly to servers wherever browser security rules
@@ -292,8 +292,8 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
   including whether a browser can discover local servers, and how.
 - [ ] Resolve Q5 with the recorded results; `Q3`, `Q4`, and `Q9` are answered
   (2026-12-20).
-- [ ] Implement the shared bridge-login core with unit tests.
-- [ ] Implement the Web redirect flow, account UI, and bridge connection in
+- [x] Implement the shared bridge-login core with unit tests.
+- [x] 
   the Web app.
 - [ ] Server cross-origin access: delivered by `037`; check the browser side
   against it.
@@ -302,7 +302,7 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 - [ ] Present blocked direct connections as approved (Q5).
 - [ ] Implement the Electron and VS Code credential stores and redirect
   handling.
-- [ ] Make the connection types configurable per shell, as decided on
+- [x] , as decided on
   2026-12-21; the shells' own modes belong to `038` and `039` once the user
   agrees to that structure.
 - [ ] Set up delivery, a separate subdomain, for the chosen option and register the app origin as a
@@ -363,8 +363,8 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 - [ ] Local sign-in environment, the proof page, and its suite (amendment of 2026-12-23)
 - [ ] Spike recorded
 - [ ] Q5 resolved (`Q3`, `Q4`, `Q9` answered on 2026-12-20)
-- [ ] Shared bridge-login core implemented and unit-tested
-- [ ] Web sign-in and bridge connection implemented
+- [x] Shared bridge-login core implemented and unit-tested
+- [x] 
 - [ ] Server cross-origin access delivered by `037`, and the browser side
   checked against it
 - [x] `--web` flag, bundle shipping, and refresh script implemented and tested
@@ -479,6 +479,237 @@ here. The rest of the task does not depend on it and can go on.
 
 **The user agreed to all four (2026-12-21):** the direct connection on the
 subdomain is off; `038` and `039` are created; `039` is started first.
+### 2026-12-23: the Web app's own sign-in and bridge connection: the design
+
+**What a shell tells the shared UI** (`PlatformAdapters`, two new optional
+members):
+
+- `connectionTypes`: which types the shell offers, `direct`, `bridge`, or
+  both. The view shows only what is offered and says how the app connects.
+  The published app offers the bridge; the page the command serves offers
+  both, as does the development page.
+- `bridge`: the bridge's address and the shared sign-in core with the shell's
+  own stores and redirect handler. Absent where a shell offers no bridge.
+
+**The account** (`app/connection/bridgeAccount.ts`, no `window`): one object
+over the core with a state that views subscribe to: the status, the account's
+name, its servers, whether it is busy, and the last error. It signs in (the
+request is built and opened; the page navigates away), finishes a return,
+signs out, lists the servers, and authorizes one, giving the pairing token.
+
+**The connection** (`useConnection`): a new `connectBridge(server)` beside
+`connectAddress`. It authorizes the server through the account, builds a
+backend over the bridge's HTTP transport with the account's token provider
+(so the token is refreshed as it expires), validates it like a direct one,
+and activates it. A bridge connection is saved as the SDK's record of its
+kind, under `bridge-<server id>`; the saved list keeps showing direct ones.
+
+**The return.** The Web shell reads its own address when it loads: on
+`/sign-in/callback` it removes the code from the address bar at once and hands
+the returned address to the app, which finishes the sign-in once and shows the
+outcome in the account section.
+
+**The browser's parts** (`platform/webBridge.ts`): the credential store on
+`localStorage`, the attempt store on `sessionStorage`, the redirect handler
+that navigates, and the default backend over the bridge.
+
+**The content policy of the published build**: a `meta` policy in the built
+`index.html`: scripts and frames from the app's own origin only, no objects,
+connections to any `https` address (the bridge and the provider are the
+user's to configure) and to loopback. The development page has none, because
+its live reload needs more. The served bundle is checked to carry it.
+
+**For the delivery, later**: the static site must answer `/sign-in/callback`
+with the app's page.
+
+### 2026-12-23: the Web app's own sign-in and bridge connection, built
+
+**What a shell says.** `PlatformAdapters` has two optional members:
+`connectionTypes`, and `bridge` (the bridge's address, this installation's
+client id, the return address, the sign-in core with the shell's stores and
+redirect, a backend over the bridge, and optionally the bridge's own calls).
+A shell that says nothing gets the direct connection alone; every existing
+test and the Electron and VS Code shells pass unchanged.
+
+**What the shared UI does with it.** `bridgeAccount.ts`: one account object
+over the core with a state views subscribe to. `useConnection`: `connectBridge`
+beside `connectAddress`, the same validation and the same promise that a
+failed attempt changes nothing; a bridge connection is saved as the SDK's
+record of its kind; it ends when the account signs out. `ConnectionView`:
+the account section (`BridgeAccountSection`) with sign-in, sign-out, the
+servers, and "Stop"; the direct form only when offered; a sentence saying how
+the app connects. `CrystalLatticeApp`: `bridgeReturn`, finished once.
+
+**What the Web shell does.** `shellConfig.ts`: what the page offers from each
+place it is served (the command's page: direct; development: both, with the
+local environment's bridge; built and static: the bridge named with
+`VITE_BRIDGE_URL`, else the demonstration bridge). `signInReturn.ts`: the
+return route, the code taken out of the address bar. `build/
+contentSecurityPolicy.ts`: the policy of the built page. The bundle the
+server ships is rebuilt.
+
+**Where the morning's design changed, and why.** Each found by running the
+real page.
+
+- *The core called the global `fetch` as one of its own methods.* Node, where
+  its tests run, allows that; a browser refuses it. Fixed in the core with a
+  test that fails without the fix.
+- *The account built the request and nobody opened it*: the opening sat in
+  the waiting flow. The core got `openAuthorization`, and the account uses it.
+- *The provider's account API answers no page from another origin.* How the
+  person chooses an account is now injected (`accountSwitch`); the default
+  stays the mobile behavior. A page goes straight to the authorization
+  address: `prompt=login` was tried and this provider showed its login again
+  after a successful login, without end. So the account is the provider's
+  session in that browser.
+- *The page the command serves offers the direct connection alone*: it knows
+  no bridge. The morning's note said both.
+- *Signing out ends a connection made through the bridge*: its token is gone.
+
+**Evidence.**
+
+| Check | Result |
+| --- | --- |
+| The core, `bridgeLogin.test.ts` | 37 passed, with the regression test of `fetch` |
+| The whole SDK suite | 501 passed |
+| The shared UI: `webBridge`, `bridgeAccount`, `bridgeConnection` | 36 new; the package 170 passed; types and lint clean |
+| The Web shell: `shellConfig`, `signInReturn`, `contentSecurityPolicy` | 11 new; the package 16 passed; types and lint clean |
+| The application: the shipped page carries its policy | 28 fast and 3 integration passed; the bundle current |
+| Electron and VS Code against the changed contract | types, lint, and unit tests pass (3 and 87) |
+| **The real page, in a browser, on the local environment** (`bridge-elixir/deploy/tests/local_sign_in_web_app.py`) | From a fresh profile: signed out → the provider's sign-in → back → finished, one credential kept, nothing under way, the address bar clean → 1 server listed → connected through the bridge → the server's sessions read → still signed in after a reload |
+| The page the command serves, under its policy | Connected to its own server; every request to its own origin; no violation reported |
+| The documentation site | Builds; the same fourteen warnings as before |
+
+**Found, not fixed: a write through the bridge from a page.** Creating a
+session from the page is refused before it starts: the SDK sends
+`Idempotency-Key` with its writes, and the bridge's cross-origin allowance
+(`bridge-elixir/lib/bridge/http_router.ex`, `put_common_headers`) names five
+headers, that one not among them. Reads pass. The mobile app has no such
+rule, and the proof of the environment only read.
+
+**Checkpoint for the user (2026-12-23): the bridge's allowance.** The bridge
+is outside the places this task planned to change. Proposed: add
+`idempotency-key` to that one list, with a test of the preflight; the hosted
+bridge then needs a deploy before the published app can write. *How to pass
+it:* say go, or name another way. Until then `WUI-014` stands as not
+implemented.
+
+**Seen on the way, for later.** The Web shell has one layout: at the width
+of a phone the sidebar takes most of the page. Not from this change, and not
+of this task; noted for the feature subtasks.
+
+**Next in `040`.** The automated suite of the whole path (L5, L6b), now that
+there is a product flow to suite; the Electron and VS Code stores and
+receivers; the delivery.
+
+### 2026-12-23: the shared sign-in core, built
+
+**Where.** `packages/frontend-sdk/src/bridgeAuth/`: `bridgeLogin.ts` (the
+manager, the injected stores, the redirect handler, the address rules, and
+stores in memory) and `bridgeLoginProfile.ts` (the profile, the key of a saved
+sign-in, the claims of a token, and whether a token fits a profile), exported
+from the package. The transport's `bridgeAuthenticationProfileId` uses the
+same function for the key, so the two cannot drift.
+
+**What it keeps from the mobile manager**, checked line by line while lifting:
+the discovery and the profile; the saved credential used within its margin,
+else one refresh at a time; the generations that cancel what a logout or a
+new login leaves behind; `invalid_grant` forgetting the sign-in and keeping
+the account; a provider that cannot be reached; the account-switch entry for
+a first sign-in; every check on the return; the exchange; the account's name
+and subject from the user-info endpoint; the history; the status; the
+subscription; and the error codes.
+
+**What it adds for every host**, as the design of the morning says:
+
+- The two steps, `beginLogin` and `completeLogin`, so that a browser which
+  navigates away finishes on the page it returns to, even in a new instance.
+- `login`, for a host whose receiver waits, with the mobile's five-minute
+  wait; `cancelLogin`.
+- A sign-in under way older than fifteen minutes is dropped.
+- `https` for the provider, with plain `http` on loopback as the one
+  exception, for the local environment.
+- The return address may be `https`, an application's own scheme, or plain
+  `http` on loopback.
+
+**One answer kept on purpose.** A return that comes after a logout is refused
+as `bridge_auth_login_canceled`, as on the mobile: the attempt is not removed
+by the logout, only refused by its generation, until replaced or expired. A
+return after `cancelLogin` finds no sign-in under way.
+
+**Evidence.**
+
+| Check | Result |
+| --- | --- |
+| `src/bridgeAuth/bridgeLogin.test.ts` | 36 passed: the profile; the accepted addresses; the request built and kept; the return refused in six ways and nothing exchanged; a refused return followed by the right one; the issuer sent; a return nobody asked for, or too late; a logout or a cancel in between; a token for another audience; the exchange failing; the two steps finished by a new instance; the waiting login, its guard, and its timeout; the token saved, refreshed once for three callers, rotated, and kept with its name; another issuer or client; the rejected refresh; the provider out of reach before and after the end; a logout during the refresh |
+| The SDK's whole suite | 500 passed |
+| The shared UI | 134 passed |
+| Types | the two new files strict, with the package's settings |
+| Documents | a section "Bridge account sign-in" in the package's README |
+
+**Not yet.** The Web app's own flow on top of it, the stores of each shell, and
+the automated suite of the whole path on the local environment.
+
+### 2026-12-23: the shared sign-in core: the design before the code
+
+**Read first.** The mobile app's manager
+(`mobile/crystal-lattice-control-rn/src/bridgeAuth/mobileBridgeAuth.ts`, 495
+lines) with its two helpers, `bridgeBrowser.ts` (the call that opens the
+browser and waits for the return, and the PKCE generator, both native) and
+`accountProfileSettings.ts` (the profile, the profile id, the claims of a
+token, and whether a token fits a profile).
+
+**What travels unchanged into the core**, being the platform's behavior:
+
+- Discovery of the bridge's sign-in settings, and the profile that follows:
+  `issuer|clientId`.
+- The use of a saved credential: its issuer and client must match the
+  profile; it is used while unexpired, with a margin; otherwise one refresh
+  at a time per profile.
+- The generations: a login or a logout cancels what was under way.
+- A refresh that fails with `invalid_grant` deletes the credential and keeps
+  the history; a refresh that cannot reach the provider uses the unexpired
+  token, or reports the provider unavailable.
+- The sign-in request: PKCE with S256, one state, the scopes of the bridge,
+  and the provider's account-switch entry when the account signed in before.
+- The checks on the return: the exact address, no fragment, exactly one state
+  that equals ours, exactly one code, no error, and the issuer when sent.
+- The exchange, the credential from the answer, the check that the token fits
+  the profile, the account's name and subject from the user-info endpoint,
+  and the history.
+- The status `signed_out`, `signed_in`, or `unavailable`, and the
+  subscription.
+
+**What each shell supplies**, as the user confirmed on 2026-12-23:
+
+| Injected | What it is | Web | Electron | VS Code |
+| --- | --- | --- | --- | --- |
+| The credential store | read, write, delete, and the history | the browser's local storage | the operating system's protected storage, through the main process | the extension host's secret storage |
+| The attempt store | the verifier, the state, and the return address of a login under way | the browser's session storage: the page navigates away and comes back | the main process's memory | the extension host's memory |
+| The redirect | opening the sign-in page, and waiting for the return when a receiver can | the page navigates; nothing waits | the default browser, and a receiver of the main process | the editor's external-link API, and the extension's URI handler |
+| The return address | registered with the provider per shell | the application's route | a loopback port, or the custom scheme; `038` decides | depends on the publisher; `050` |
+| `fetch`, the clock, PKCE | as they are | the browser's | the main process's | the extension host's |
+
+**The one change the local environment forces.** The manager accepts only
+`https` endpoints. The local provider is `http://localhost:9000`. The core
+keeps the rule and adds one exception: plain `http` on loopback (`localhost`,
+`127.0.0.1`, `::1`), which leaves a machine no further than itself. Nothing
+else.
+
+**The shape of a login.** A browser navigates away, so no promise can span
+the sign-in. The core splits it in two, and joins it for a shell that can wait:
+
+- `beginLogin(profile, returnAddress)` builds the request, keeps the attempt,
+  and returns the address to open.
+- `completeLogin(returnedAddress)` checks the return, exchanges the code,
+  keeps the credential, and returns the access token.
+- `login(profile, options)` does both, and waits for the return when the shell
+  supplied a receiver.
+
+**Where it lives.** `packages/frontend-sdk/src/bridgeAuth/`, exported from the
+package, with unit tests over injected fakes that take the cases of the mobile
+manager's own tests. The mobile app keeps its implementation in this delivery.
+
 ### 2026-12-23: the local sign-in environment, a server of the account, and the proof
 
 **Built** (L1 to L4, and the documents L6a):

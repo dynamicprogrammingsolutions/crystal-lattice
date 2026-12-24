@@ -26,6 +26,10 @@ Full detail: `030-vscode-shell.md`
 - The checkpoint table of the adjustment plan (around line 766) and its Task checklist (around lines 814 to 816).
 - The main plan's checkpoint 3, the first look and theme: looked on 2026-12-19; open only in whether the colors are good enough, which the second look decides (around lines 339 to 341).
 
+### Observations
+
+After command `.venv/bin/crystal-lattice --server --host 127.0.0.1 --config ~/.crystal/config.test-minimal.json` and `npm run web:dev` the web client (port 5173) cannot connect to the server. Electron works.
+
 ## 2. `035`, Markdown rendering: first look, review, acceptance
 
 Three checkpoints are due since 2026-12-21.
@@ -50,6 +54,10 @@ working session is yours to say.
 
 Full detail: `036-vscode-development-loop.md`, requirement R1 (around line 122).
 
+### Observation
+
+VS Code opens well in /Users/ferenci84/Dev/Mine/ai-agent-platform/.
+
 ## 4. `040`, the web flag: a real browser opening
 
 The tests never open a browser on the machine that runs them. One start of
@@ -68,6 +76,7 @@ the `--web` flag, paragraph "Not run".
 | `038` `Q1` | How multicast DNS is implemented in the desktop's main process. | `038-desktop-shell-connection-modes.md` (around line 27) |
 | `038` `Q2` | The desktop app's own list of connection types. | `038-desktop-shell-connection-modes.md` (around line 31) |
 | Two launch configurations | Keep both, the built page and the live page, or one? | `036-vscode-development-loop.md` (around lines 13, 43 to 50) |
+| The bridge's allowance | The SDK sends `Idempotency-Key` with its writes; the bridge's cross-origin allowance does not name it, so a page cannot create a session through the bridge. Proposed: add the header to the bridge's one list, with a test. Outside the places this task planned to change | `040-web-connections-and-delivery.md`, "Checkpoint for the user (2026-12-23): the bridge's allowance" |
 
 ## Approvals that will be asked for
 
@@ -84,4 +93,5 @@ the `--web` flag, paragraph "Not run".
 
 ## Answered since this list began
 
-Nothing yet.
+- 2026-12-23, the three of the sign-in core: it lives in the shared SDK;
+  browser credential storage is acknowledged; the mobile app keeps its own.

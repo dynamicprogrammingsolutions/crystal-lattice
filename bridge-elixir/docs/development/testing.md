@@ -118,6 +118,7 @@ itself.
 | 1 | `python3 bridge-elixir/deploy/tests/local_sign_in_env.py up` | Starts the provider, waits for its blueprints, creates the test user in `bridge-users`, compiles the bridge's dependencies when needed, and starts the bridge. |
 | 2 | `python3 bridge-elixir/deploy/tests/local_sign_in_server.py start` | Starts a server of this repository in a scratch workspace, with the bridge-auth plugin and nothing else, and logs it in as the test user through the plugin's device login, approved in a headless browser. |
 | 3 | `python3 bridge-elixir/deploy/tests/local_sign_in_proof.py` | In a browser: the provider's login page, the return to the Web application's address, and, from that page, the exchange of the code, the list of the account's servers, and a request to the first of them through the bridge. |
+| 4 | `npm run dev --prefix web/crystal-lattice-web`, then `python3 bridge-elixir/deploy/tests/local_sign_in_web_app.py` | The Web application itself, in a browser: it opens the provider's sign-in, comes back, finishes the sign-in, lists the servers, connects to one through the bridge, reads its sessions, and keeps the sign-in over a reload. |
 | | `python3 bridge-elixir/deploy/tests/local_sign_in_env.py status` | Shows what is reachable, and the test user's password. |
 | | `python3 bridge-elixir/deploy/tests/local_sign_in_server.py stop` | Stops the server. |
 | | `python3 bridge-elixir/deploy/tests/local_sign_in_env.py down` | Stops the bridge and removes the Compose project. `--keep-data` keeps the provider's database, for a faster next start. |
@@ -142,13 +143,32 @@ the bridge authorized "Local sign-in test server"
 a request to it went through the bridge and came back
 ```
 
-To follow it by hand, pass `--headed` to the proof. To sign in from the Web
-application itself, serve it on `http://localhost:5173`, the address the
-provider is configured to return to.
+To follow either by hand, pass `--headed`. The Web application's page is
+served on `http://localhost:5173`, the address the provider is configured to
+return to.
+
+When the Web application itself is driven, the run ends with these steps:
+
+```text
+1. The page opened. The account is signed out.
+2. The page opened the provider's sign-in
+3. Signed in at the provider as local-sign-in.
+4. The provider came back to the page, which finished the sign-in.
+5. Signed in as “…”. The address bar is http://localhost:5173/; a credential is kept (1), nothing is under way (0).
+6. The page lists 1 server(s) of the account: Local sign-in test server.
+7. Connected through the bridge to “Local sign-in test server”; the page shows it as connected.
+8. The server answered through the bridge: its sessions were read (0 listed).
+9. After a reload the page is still signed in, with the servers, and no new sign-in.
+```
+
+A sign-in kept by an earlier run is used as it is. The run proves the page's
+reads through the bridge. A write from the page, such as creating a session,
+is refused for now: the bridge's cross-origin allowance does not name the
+`Idempotency-Key` header the SDK sends with its writes.
 
 The scripts need Docker with Compose v2, and Elixir and Erlang for the
-bridge. The server and the proof also need the packages of the platform's
-browser helper, `playwright` with its Chromium and `requests`; the server
+bridge. The server, the proof, and the Web application's run also need the packages
+of the platform's browser helper, `playwright` with its Chromium and `requests`; the server
 itself runs with the interpreter of the repository's `.venv`, whichever
 interpreter runs the script.
 
