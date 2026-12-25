@@ -204,6 +204,54 @@ On foreground recovery, the host calls `prepareForResume()` and reconnects
 through the structural bridge interface rather than checking for one concrete
 transport class.
 
+## Web page lifecycle
+
+A Web UI that offers the bridge connects through the account on the shared
+sign-in core, `BridgeLoginManager` of the frontend SDK. It was lifted from
+the mobile manager and is host-neutral: the host injects the credential
+store, the store of attempts under way, the redirect handler, `fetch`, the
+clock, the PKCE pair, and the account switch. The sign-in is in two steps
+where the host cannot wait for the return: `beginLogin(profile, {
+redirectUri })` returns the authorization request, the host opens it
+(`openAuthorization`), and after the provider's return
+`completeLogin(profile, returnedAddress)` exchanges the code and keeps the
+credential. A host that can wait for the return calls `login()`. A logout or
+a new sign-in leaves behind what its generation cancels; a return that comes
+after a logout is refused as canceled.
+
+On a browser page:
+
+- The account is state held outside the page's tree (`createBridgeAccount` of
+  the Web UI package): unknown, signed out, signed in, or unavailable; its
+  servers; whether it is busy; and an error. The connection page shows it:
+  sign in, sign out, and the account's servers. Choosing a server connects
+  through the bridge after the same validation as a direct connection, and
+  the connection ends when the account signs out. Reads and writes alike go
+  through the bridge from the page.
+- The provider returns to `/sign-in` of the page's own origin. The route is
+  one level deep because the built page addresses its assets relatively; the
+  page takes the code out of the address bar at once and finishes the sign-in
+  once. Opening the route with nothing in the query is no return.
+- The page goes straight to the authorization address, with the provider's
+  own browser session: the provider's account API admits no page from another
+  origin, and `prompt=login` makes it show its login again without end. To
+  use another account, the user signs out of the provider itself.
+- Credentials are kept in the browser's local storage, an attempt under way
+  in its session storage, and the built page admits scripts from its own
+  origin only. This is inherent to a static single-page app, and is
+  acknowledged as such.
+- A shell names the connection types it offers, and the connection page shows
+  only those: the page the command serves (`--web`) connects to the server
+  that serves it; the development page offers both; the published page offers
+  the bridge alone.
+
+*Not implemented:* Electron and VS Code supply their own stores and receivers
+on the same core. Decided on 2026-12-25: Electron opens the system browser and
+receives the return on a loopback port; VS Code opens the editor's external
+link, receives the return through its URI handler,
+`vscode://dynamicprogrammingsolutions.crystal-lattice/…`, and keeps the
+credential in `SecretStorage`.
+
 ## Rollout rule
 
 Existing legacy implementations remain development controls and never provide

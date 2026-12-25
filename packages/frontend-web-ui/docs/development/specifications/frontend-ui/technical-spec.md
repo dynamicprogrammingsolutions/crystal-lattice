@@ -261,7 +261,13 @@ theme's kind through `color-scheme`.
 outside. Vite builds the page into `dist/webview/`, with a manifest.
 `@vscode/vsce` packages `dist/`, the icon, and the documents into
 `release/crystal-lattice-0.0.0.vsix`: 11 files, 141 KB. The build is not
-signed, and the publisher is provisional.
+signed, and the package still names the provisional publisher
+`crystal-lattice`. Decided on 2026-12-25: the publisher is
+`dynamicprogrammingsolutions` and the extension's name stays `crystal-lattice`,
+so its identity is `dynamicprogrammingsolutions.crystal-lattice` and a sign-in
+returns to `vscode://dynamicprogrammingsolutions.crystal-lattice/…`. The
+package changes with the shell's sign-in, and the identity is registered with
+the provider then. *Not implemented.*
 
 ## Connection handling
 
@@ -725,10 +731,11 @@ with one of its own notifications.
   identity yet. Signing, notarization, and publication are the release work's.
 - **One window, default icon.** The Electron application opens one window,
   keeps Electron's icon, and has no tray integration.
-- **Unsigned VSIX, provisional publisher.** The VS Code extension is
-  packaged without a signature, under the provisional publisher
-  `crystal-lattice`. Its identity and its publication are the release
-  work's.
+- **Unsigned VSIX, provisional publisher in the package.** The VS Code
+  extension is packaged without a signature, and its package still names the
+  provisional publisher `crystal-lattice`. The publisher is decided
+  (`dynamicprogrammingsolutions`, 2026-12-25) and changes with the shell's
+  sign-in; its publication is the release work's.
 - **One view, in the side bar.** The VS Code shell has one view and no
   panel in the editor area yet, no status-bar item, and no keybindings or
   settings of its own. The editor tab is decided and planned.

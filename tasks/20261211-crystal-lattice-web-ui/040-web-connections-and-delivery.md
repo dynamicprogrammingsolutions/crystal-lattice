@@ -308,7 +308,9 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 - [ ] Set up delivery, a separate subdomain, for the chosen option and register the app origin as a
   redirect target.
 - [ ] Run the gated bridge-auth integration suites with their gates enabled.
-- [ ] Add the portable behavior to the portable specification; record how it
+  Done on 2026-12-25 for the three that run on this machine (bridge, auth,
+  CLI); the hosted and remote ones wait on the user's word.
+- [x] Add the portable behavior to the portable specification; record how it
   applies to each shell, platform-specific requirements, state, and decision
   records in the web UI specification and its platform sections; update the
   server, bridge deployment, and package documentation.
@@ -373,7 +375,7 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
   connection types configurable per shell
 - [ ] Delivery set up and redirect target registered
 - [ ] Gated bridge-auth suites run with gates enabled
-- [ ] Portable and web UI specifications and documentation updated
+- [x] Portable and web UI specifications and documentation updated
 
 ### Requirement verification
 
@@ -731,6 +733,35 @@ Neither sentence named the cause or a way that works. That was the open step
 `CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:<port> npm run web:dev`, with the
 address the server prints; or `crystal-lattice --web`, which is checkpoint 4
 of the list as well.
+
+**The gated suites of the SDK, run with their gates on (step 1 of the plan
+as it stood).** They had not run since the bridge's allowance and the SDK's
+transport changed.
+
+| Suite | Result |
+| --- | --- |
+| `npm run integration:bridge` (Docker mode) | 5 passed |
+| `npm run integration:bridge:auth` (a stand-in issuer and a bridge on the host) | 1 passed |
+| `npm run integration:bridge:cli` (the real command-line entrypoint, Docker) | 1 passed |
+| `npm run integration:bridge:web-sign-in` | the suite of this task, above |
+| `integration:bridge:hosted-auth`, `integration:bridge:remote-auth` | **Not run**: they use the hosted deployments and their credentials |
+| `integration:bridge:aws:*` | **Not run**: they create resources that cost money |
+
+No container of the suites remains; the user's own were not touched. The
+step "Run the gated bridge-auth integration suites" stays open for the two
+hosted ones, which wait on the user's word.
+
+**The portable behavior in its specifications.** The Web page's sign-in and
+bridge connection (`bridge-connectivity/frontend-behavior.md`, "Web page
+lifecycle"; `authentication.md` on a static page's storage; `BRG-028`), the
+cause of a failed direct connection
+(`frontend-connection-lifecycle/frontend-behavior.md`, `FCL-025`), and the
+decisions for the shells in the Web UI specification's VS Code section. The
+portable `frontend-ui` specification is unchanged: it hands connections to
+those two, and its platform facts already say what the user decided (a loopback
+receiver in Electron; a URI handler that depends on the publisher). Text for
+what is not built carries a *Not implemented* marker. The documentation site
+builds with the same fourteen warnings as before.
 
 **Ticked.** The spike's rows, `Q5`'s, and the requirement on direct
 connections: where the browser allows, the page connects; the server admits

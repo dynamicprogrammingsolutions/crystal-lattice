@@ -157,6 +157,24 @@ rather than a sequence of blocking alerts. Pairing codes and other explicit
 user decisions may retain modal presentation where platform conventions
 require it.
 
+A direct connection that could not be made names its cause and a way that
+works. A host may give a page one opaque failure for every request that never
+arrived; the cause is then read from what else is true:
+
+- Nothing answers at the address: the user is told to check the host and the
+  port, and where the server prints its address.
+- Something answered, but not as the application's server.
+- The server answered and admits no page from this page's origin: the user is
+  told the setting that admits the page, and the page the server serves
+  itself. To tell this from nothing answering, the page asks the address once
+  more with a request any server answers, whatever it thinks of the page's
+  origin.
+- A page loaded over HTTPS cannot reach a server over plain HTTP unless it is
+  on the same machine.
+
+The limit's words and a failure's own words are kept. Implemented in the Web
+UI; the other frontends report the failure's words.
+
 ## Draft presentation
 
 The composer remains available offline. Text and attachment changes enter a

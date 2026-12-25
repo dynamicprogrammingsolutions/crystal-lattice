@@ -185,6 +185,13 @@ Clients store:
 Account tokens and refresh credentials must not appear in connection metadata,
 logs, diagnostics, exceptions, event records, URLs, or backend request headers.
 
+A static page has no secure storage. The Web UI keeps the account's tokens and
+refresh credentials in the browser's local storage under keys of its own,
+signs in again only through the provider, and ships a content security policy
+that admits scripts from its own origin only. Access tokens live ten minutes
+and refresh credentials rotate. This is inherent to the delivery and is
+acknowledged; it is not a claim of secure storage.
+
 ## Client ownership
 
 - Mobile owns a global bridge-account session before server connection.
