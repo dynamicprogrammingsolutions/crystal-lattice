@@ -26,10 +26,6 @@ Full detail: `030-vscode-shell.md`
 - The checkpoint table of the adjustment plan (around line 766) and its Task checklist (around lines 814 to 816).
 - The main plan's checkpoint 3, the first look and theme: looked on 2026-12-19; open only in whether the colors are good enough, which the second look decides (around lines 339 to 341).
 
-### Observations
-
-After command `.venv/bin/crystal-lattice --server --host 127.0.0.1 --config ~/.crystal/config.test-minimal.json` and `npm run web:dev` the web client (port 5173) cannot connect to the server. Electron works.
-
 ## 2. `035`, Markdown rendering: first look, review, acceptance
 
 Three checkpoints are due since 2026-12-21.
@@ -46,6 +42,11 @@ Full detail: `035-markdown-rendering.md`
 - The checkpoint table (around line 569) and the Task checklist (around lines 625 to 627).
 
 The two looks go together: one server, and one reply with a list, a table, code, a formula, and a link shows most of both.
+
+
+### Observations
+
+After command `.venv/bin/crystal-lattice --server --host 127.0.0.1 --config ~/.crystal/config.test-minimal.json` and `npm run web:dev` the web client (port 5173) cannot connect to the server. Electron works.
 
 ## 3. `036`, the VS Code development loop: your own run
 
@@ -102,3 +103,9 @@ the `--web` flag, paragraph "Not run".
 - 2026-12-23, the three of the sign-in core: it lives in the shared SDK;
   browser credential storage is acknowledged; the mobile app keeps its own.
 - 2026-12-24, the bridge's allowance of `Idempotency-Key`: added, with tests.
+- 2026-12-25, the return route of the sign-in: `/sign-in`, one level deep.
+- 2026-12-25, the Electron and VS Code sign-in: the publisher is
+  `dynamicprogrammingsolutions`, the extension `crystal-lattice`, and
+  Electron receives the return on a loopback port
+  (`040-web-connections-and-delivery.md`, 2026-12-25, late).
+- 2026-12-25, the sign-in tried by hand: checked by the user.

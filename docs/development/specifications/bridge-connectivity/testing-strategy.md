@@ -17,7 +17,7 @@ packages.
 | Account isolation | One E2E with two real subjects, two registered servers, and production discovery/proxy adapters |
 | Authentik compatibility | Real local Authentik login, refresh, issuer/JWKS, invitations/groups, Apple/Google fixture or real-provider checkpoints |
 | The sign-in flow as a user meets it, from a page | The local sign-in environment: the real provider, the bridge, a server of the account, and a browser on one machine, with no domain |
-| The sign-in as the Web application performs it, from its own page | The same environment, driving the application's page (`bridge-elixir/deploy/tests/local_sign_in_web_app.py`). An automated suite of the repository is planned |
+| The sign-in as the Web application performs it, from its own page | The same environment, driving the application's built page served statically: the suite `npm run integration:bridge:web-sign-in` (`bridge-elixir/deploy/tests/local_sign_in_suite.py`), which starts and stops everything. By hand: `local_sign_in_web_app.py` |
 | Native UX | Production mobile/desktop components and native browser adapters; physical iOS/Android for hosted acceptance |
 | Edge/deployment | Actual HTTPS/WSS traffic, public descriptor, no-cache/header forwarding, restart, backup/restore, and log inspection |
 

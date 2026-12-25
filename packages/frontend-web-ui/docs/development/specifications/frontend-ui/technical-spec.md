@@ -602,14 +602,14 @@ follow those flags. Unused variables are an ESLint concern instead.
 - **Not covered by an automated test in the VS Code shell:** opening a web
   link, the usability at side-panel width, and how the colors look under a
   person's own themes. These need a person.
-- **Sign-in through the bridge: in the Web app, proven in a real browser on
-  one machine, not yet in an automated suite.** The shared core
-  (`packages/frontend-sdk`, `BridgeLoginManager`) and the Web app's own flow
-  are driven by the bridge's local sign-in environment
-  (`bridge-elixir/deploy/tests/local_sign_in_web_app.py`): sign in, return,
+- **Sign-in through the bridge: in the Web app, and in an automated suite
+  on one machine.** The shared core (`packages/frontend-sdk`,
+  `BridgeLoginManager`) and the Web app's own flow are driven on the bridge's
+  local sign-in environment by its suite,
+  `npm run integration:bridge:web-sign-in`: the built page served statically,
+  as a published app is, and a real browser; sign in, return to `/sign-in`,
   the account and its servers, a connection through the bridge, that
-  server's sessions, and a sign-in kept over a reload. The core and the flow
-  have unit tests; the automated suite of the whole path is planned. Two
+  server's sessions, a session created, and a sign-in kept over a reload. One
   limit: the provider's session in the browser decides the account, because
   its account API answers no page from another origin. A write through the
   bridge from the page depends on the bridge admitting the

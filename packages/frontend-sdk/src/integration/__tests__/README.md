@@ -71,6 +71,7 @@ forwarded after `--`.
 | Bridge e2e | `npm run integration:bridge` | Bridge e2e in Docker mode by default. |
 | Bridge e2e / remote host | `npm run integration:bridge:remote-auth` | Existing HTTPS/WSS Authentik and bridge; real browser/CLI/SDK login and a reviewed project-only restart. No infrastructure provisioning. |
 | Bridge e2e / real issuer | `npm run integration:bridge:hosted-auth` | Existing HTTPS/WSS bridge and private tokens obtained through real Authentik PKCE flows; no resource creation. |
+| Bridge e2e / local | `npm run integration:bridge:web-sign-in` | The Web app's own sign-in and bridge connection on the local sign-in environment: the provider in Docker, the bridge on the host, a server of the account, and the Web app built for that bridge and served statically, as a published app is. A real browser signs in, comes back, lists the servers, connects through the bridge, reads its sessions, creates one, and is still signed in after a reload. Starts and stops everything it needs; requires Docker, Elixir, Node, and Playwright with Chromium in `PYTHON`. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-secure` | Bridge e2e against AWS Fargate secure deployment. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:fargate-public` | Bridge e2e against AWS Fargate public-task deployment. |
 | Bridge e2e / AWS | `npm run integration:bridge:aws:single-host` | Fresh Authentik and bridge on one 2 GiB EC2 host; shared browser/CLI/SDK acceptance plus memory/OOM checks. |

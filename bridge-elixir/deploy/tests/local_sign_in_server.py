@@ -44,12 +44,27 @@ PLUGIN = "bridge_auth"
 WORKSPACE = environment.STATE_DIR / "server"
 SERVER_LOG = environment.STATE_DIR / "server.log"
 SERVER_PID = environment.STATE_DIR / "server.pid"
+
+
 def config(env: dict[str, str]) -> dict[str, object]:
-    """The smallest configuration that has the plugin: no agents, no providers.
-    The plugin takes the bridge's address from the configuration."""
+    """The smallest configuration that has the plugin, and one agent.
+
+    The agent sits on the echo provider that ships with the core for tests,
+    so that a session can be created on this server: the suite of the Web app
+    creates one from the page, a write through the bridge. The plugin takes
+    the bridge's address from the configuration."""
     return {
-        "plugins": ["path:${env:BUILTIN_PLUGINS}/bridge-auth-app"],
-        "application": {"bridge_url": f"ws://localhost:{env['SIGN_IN_BRIDGE_PORT']}/ws/websocket"},
+        "plugins": [
+            "path:${env:BUILTIN_PLUGINS}/bridge-auth-app",
+            "plugins.echo_openai_like_provider.EchoOpenAILikeProvider",
+        ],
+        "providers": {
+            "echo_default": {"provider": "echo_openai_like", "model": "echo-fallback"}
+        },
+        "agents": {"default": {"provider": "echo_default"}},
+        "application": {
+            "bridge_url": f"ws://localhost:{env['SIGN_IN_BRIDGE_PORT']}/ws/websocket"
+        },
     }
 
 
@@ -77,19 +92,27 @@ def healthy(env: dict[str, str]) -> bool:
 
 
 def action(
-    env: dict[str, str], action_id: str, inputs: dict[str, Any] | None = None, *, must_succeed: bool = True
+    env: dict[str, str],
+    action_id: str,
+    inputs: dict[str, Any] | None = None,
+    *,
+    must_succeed: bool = True,
 ) -> dict[str, Any]:
     """Run one of the plugin's actions over the server's own API."""
     request = urllib.request.Request(
         server_url(env) + "/actions",
         method="POST",
-        data=json.dumps({"plugin": PLUGIN, "action_id": action_id, "inputs": inputs or {}}).encode("utf-8"),
+        data=json.dumps(
+            {"plugin": PLUGIN, "action_id": action_id, "inputs": inputs or {}}
+        ).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=60) as response:
         envelope = json.loads(response.read().decode("utf-8"))
     if envelope.get("status") != "ok" and must_succeed:
-        raise SystemExit(f"The action “{action_id}” failed: {json.dumps(envelope)[:600]}")
+        raise SystemExit(
+            f"The action “{action_id}” failed: {json.dumps(envelope)[:600]}"
+        )
     result = envelope.get("result")
     return result if isinstance(result, dict) else envelope
 
@@ -119,7 +142,9 @@ def start(env: dict[str, str]) -> None:
     else:
         WORKSPACE.mkdir(parents=True, exist_ok=True)
         (WORKSPACE / ".crystal").mkdir(exist_ok=True)
-        (WORKSPACE / ".crystal" / "config.json").write_text(json.dumps(config(env), indent=2) + "\n", encoding="utf-8")
+        (WORKSPACE / ".crystal" / "config.json").write_text(
+            json.dumps(config(env), indent=2) + "\n", encoding="utf-8"
+        )
         repo = environment.REPO
         process_env = {
             **os.environ,
@@ -171,8 +196,13 @@ def start(env: dict[str, str]) -> None:
     if status.get("state") == "authenticated":
         renewed = action(env, "refresh", must_succeed=False)
         renewed_status = renewed.get("auth_status") or {}
-        if renewed.get("status") == "ok" and renewed_status.get("state") == "authenticated":
-            say("The server is already logged in to the bridge, and the provider still knows it.")
+        if (
+            renewed.get("status") == "ok"
+            and renewed_status.get("state") == "authenticated"
+        ):
+            say(
+                "The server is already logged in to the bridge, and the provider still knows it."
+            )
             return
         say("The saved login does not hold at this provider; signing in again.")
         action(env, "logout", must_succeed=False)
@@ -191,8 +221,12 @@ def start(env: dict[str, str]) -> None:
         browser = driver.chromium.launch(headless=True)
         page = browser.new_page(locale="en-US")
         page.goto(address)
-        page.locator("ak-stage-identification").wait_for(state="visible", timeout=60_000)
-        authentik_browser.sign_in(page, env["SIGN_IN_TEST_USER"], env["SIGN_IN_TEST_PASSWORD"])
+        page.locator("ak-stage-identification").wait_for(
+            state="visible", timeout=60_000
+        )
+        authentik_browser.sign_in(
+            page, env["SIGN_IN_TEST_USER"], env["SIGN_IN_TEST_PASSWORD"]
+        )
         consent = page.locator("ak-stage-consent")
         try:
             consent.wait_for(state="visible", timeout=30_000)
@@ -210,7 +244,12 @@ def start(env: dict[str, str]) -> None:
         browser.close()
 
     def authenticated() -> bool:
-        state = (action(env, "check_status", {"login_id": attempt.get("login_id")}).get("auth_status") or {}).get("state")
+        state = (
+            action(env, "check_status", {"login_id": attempt.get("login_id")}).get(
+                "auth_status"
+            )
+            or {}
+        ).get("state")
         if state in {"error", "denied", "expired"}:
             raise SystemExit(f"The login ended as “{state}”; see {SERVER_LOG}")
         return state == "authenticated"
@@ -238,7 +277,12 @@ def stop() -> None:
             break
         time.sleep(0.25)
     else:
-        os.killpg(pid, signal.SIGKILL)
+        # The last resort. A group that is gone, or no longer ours to signal,
+        # is left alone: a server is of no use to anyone half alive.
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
     SERVER_PID.unlink(missing_ok=True)
 
 
@@ -246,11 +290,15 @@ def status(env: dict[str, str]) -> None:
     if not running():
         say("The server is not running.")
         return
-    say(f"The server answers at {server_url(env)}: {action(env, 'check_status').get('auth_status')}")
+    say(
+        f"The server answers at {server_url(env)}: {action(env, 'check_status').get('auth_status')}"
+    )
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("start", help="start the server and log it in as the test user")
     actions.add_parser("status", help="show the server's bridge login")

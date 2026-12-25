@@ -106,10 +106,13 @@ connects through the bridge, after the same validation as a direct
 connection. A connection through the bridge ends when the account signs out.
 
 A sign-in leaves the page: the provider returns to `SIGN_IN_RETURN_PATH`
-(`/sign-in/callback`) of the page's own origin. The shell reads the returned
-address when the page loads, takes the code out of the address bar, and
-passes the address to the app as `bridgeReturn`; the app finishes the
-sign-in once and shows the outcome in the account section.
+(`/sign-in`) of the page's own origin. The route is one level deep on
+purpose: the built page addresses its assets relatively, so that it can be
+served from any path, and two levels deep they would no longer resolve. The
+shell reads the returned address when the page loads, takes the code out of
+the address bar, and passes the address to the app as `bridgeReturn`; the
+app finishes the sign-in once and shows the outcome in the account section.
+Opening the route by hand, with nothing in the query, is no return.
 
 ## Documentation
 

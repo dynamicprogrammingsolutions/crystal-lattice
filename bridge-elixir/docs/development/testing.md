@@ -130,7 +130,7 @@ The addresses by default:
 | The provider | `http://localhost:9000` |
 | The issuer | `http://localhost:9000/application/o/crystal-bridge/` |
 | The bridge | `ws://localhost:4000/ws/websocket` |
-| The Web application, and its sign-in return | `http://localhost:5173`, `/sign-in/callback` |
+| The Web application, and its sign-in return | `http://localhost:5173`, `/sign-in` (one level deep: the built page's relative assets resolve there) |
 | The server of the account | `http://127.0.0.1:9500` |
 
 When all is well, the proof ends with these steps:
@@ -146,6 +146,11 @@ a request to it went through the bridge and came back
 To follow either by hand, pass `--headed`. The Web application's page is
 served on `http://localhost:5173`, the address the provider is configured to
 return to.
+
+All of it in one command, as a suite that starts and stops everything:
+`npm run integration:bridge:web-sign-in` in `packages/frontend-sdk`. It
+builds the Web app for the environment's bridge and serves the build
+statically, as a published app is served, and runs the steps below.
 
 When the Web application itself is driven, the run ends with these steps:
 

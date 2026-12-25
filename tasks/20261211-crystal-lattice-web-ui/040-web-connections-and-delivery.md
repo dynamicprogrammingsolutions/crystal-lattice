@@ -11,7 +11,7 @@ the app from the local server, and delivery of the published static bundle.
   browser redirect flow, stores and refreshes credentials in the browser,
   shows account status, signs out, and lists and connects to the account's
   servers through the HTTP bridge transport.
-- [x]  with host-injected
+- [x] The bridge-login logic is a host-neutral shared core with host-injected
   credential storage, PKCE state storage, redirect handling, `fetch`, and
   clock, and the mobile application's behavior is unchanged.
 - [ ] The Web app connects directly to servers wherever browser security rules
@@ -264,7 +264,7 @@ deployment, and the bridge's own code):
   the flow with the mobile app's PKCE logic and the SDK's transports
   (discovery, the request, the return, the exchange, the servers, a
   connection). In a browser and in a headless one with the helper.
-- [ ] L5. The automated suite of the product flow, with the `docker` marker,
+- [x] L5. The automated suite of the product flow, with the `docker` marker,
   in the SDK's bridge suites; its command in their README.
 - [x] L6a. The documents of the environment (2026-12-23): a section in
   `bridge-elixir/docs/development/testing.md` with the commands; a row and a
@@ -273,7 +273,7 @@ deployment, and the bridge's own code):
   which records the decisive evidence for sign-in from a page; a "Sign-in"
   passage under the technical specification's "Verification boundaries" that
   says the application's own sign-in is not implemented yet.
-- [ ] L6b. The suite's row in the SDK integration README, with L5.
+- [x] L6b. The suite's row in the SDK integration README, with L5.
   (Corrected on 2026-12-23: a testing-strategy specification does exist, for
   bridge connectivity; the environment belongs in it.)
 
@@ -293,7 +293,7 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 - [ ] Resolve Q5 with the recorded results; `Q3`, `Q4`, and `Q9` are answered
   (2026-12-20).
 - [x] Implement the shared bridge-login core with unit tests.
-- [x] 
+- [x] Implement the Web redirect flow, account UI, and bridge connection in
   the Web app.
 - [ ] Server cross-origin access: delivered by `037`; check the browser side
   against it.
@@ -302,7 +302,7 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 - [ ] Present blocked direct connections as approved (Q5).
 - [ ] Implement the Electron and VS Code credential stores and redirect
   handling.
-- [x] , as decided on
+- [x] Make the connection types configurable per shell, as decided on
   2026-12-21; the shells' own modes belong to `038` and `039` once the user
   agrees to that structure.
 - [ ] Set up delivery, a separate subdomain, for the chosen option and register the app origin as a
@@ -329,7 +329,7 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 
   | Shell | Opens the sign-in page in | Receives the return in | Keeps the tokens in |
   | --- | --- | --- | --- |
-  | Web | the browser itself, which navigates | the application's own route, `/sign-in/callback` | the browser's local storage |
+  | Web | the browser itself, which navigates | the application's own route, `/sign-in` since 2026-12-25; `/sign-in/callback` before | the browser's local storage |
   | Electron | the default browser, from the main process | a receiver of the main process: a loopback port, or the registered custom scheme; `038` decides which | the operating system's protected storage, through the main process |
   | VS Code | the editor's external-link API, from the extension host | the extension's URI handler, whose address depends on the publisher (`050`) | the extension host's secret storage |
 - **Bundle shipping (distribution, confirm):** tracked built assets with a
@@ -360,11 +360,11 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 
 ### Task checklist
 
-- [ ] Local sign-in environment, the proof page, and its suite (amendment of 2026-12-23)
+- [x] Local sign-in environment, the proof page, and its suite (amendment of 2026-12-23)
 - [ ] Spike recorded
 - [ ] Q5 resolved (`Q3`, `Q4`, `Q9` answered on 2026-12-20)
 - [x] Shared bridge-login core implemented and unit-tested
-- [x] 
+- [x] Web sign-in and bridge connection implemented
 - [ ] Server cross-origin access delivered by `037`, and the browser side
   checked against it
 - [x] `--web` flag, bundle shipping, and refresh script implemented and tested
@@ -519,8 +519,179 @@ connections to any `https` address (the bridge and the provider are the
 user's to configure) and to loopback. The development page has none, because
 its live reload needs more. The served bundle is checked to carry it.
 
-**For the delivery, later**: the static site must answer `/sign-in/callback`
-with the app's page.
+**For the delivery, later**: the static site must answer `/sign-in` (one
+level deep since 2026-12-25) with the app's page.
+
+### 2026-12-25: the suite of the whole path, built; its first run found a defect
+
+**The suite (L5).** `bridge-elixir/deploy/tests/local_sign_in_suite.py`,
+one command, `npm run integration:bridge:web-sign-in` in
+`packages/frontend-sdk` (its row in the integration README is L6b). It
+starts the environment, a server of the account, builds the Web app for the
+environment's bridge and serves the build statically on the address the
+provider returns to, as a published app is served; runs the flow of the
+proof script (now a callable core, `drive`); and stops everything it
+started, whatever happened. It starts nothing where something else listens,
+and removes only its own. The suites of the SDK gate by command, not by a
+pytest marker; the plan's "`docker` marker" is that command, which needs
+Docker.
+
+**The first run failed on a real defect, not on the harness.** Everything
+came up; the page opened the provider's sign-in; the provider came back to
+`/sign-in/callback` with the code and the state. There the page was blank:
+`Failed to load module script … MIME type "text/html"`.
+
+**Why.** The built page addresses its assets relatively (`base: './'`), so
+that it can be served from any path (`WUI-101`). On a return two levels
+deep, `./assets/…` resolves to `/sign-in/assets/…`; a static host has no
+such file and answers with the page itself, which is not a script. The
+development page never showed it: its assets are addressed absolutely. Seen
+on the built page served statically:
+
+| The path | The app |
+| --- | --- |
+| `/` | mounts |
+| `/sign-in`, one level deep | mounts |
+| `/sign-in/callback`, two levels deep | blank |
+| `/some/deeper/place` | blank |
+
+So a published app would come back from the provider to a blank page. The
+proof on the development page could not see it.
+
+**Checkpoint for the user (2026-12-25): the return route.** `/sign-in/callback`
+is an approved, registered return address (the blueprint's L1; the plan's
+design; `WUI-012`). To change it is the user's. The ways out:
+
+1. *Recommended: a return route one level deep, `/sign-in`.* Works with the
+   relative base on any static host that serves the page for unknown paths.
+   Changes the registered address in the blueprint, and later in the hosted
+   provider; `SIGN_IN_RETURN_PATH`; `WUI-012`; the documents. Nothing else
+   moves.
+2. *The root as the return address.* Works the same way; the code lands on
+   the page's root, and there is no route of its own.
+3. *Keep `/sign-in/callback`; the host answers it with a redirect* to the
+   root with the query kept (a rule of the static host, and of the `--web`
+   server). The registered address stays; two more moving parts, and the
+   page must then take a return on the root too.
+4. *Root-relative assets in the build.* Fixes this and loses `WUI-101`, the
+   serving from any path.
+
+**Decided by the user on 2026-12-25: the first.** The return route is
+`/sign-in`.
+
+**Evidence so far.** The suite's first run: the environment, the server, the
+build, and the static page all came up and went down cleanly; steps 1 to 3
+of the flow held; step 4 did not, for the reason above.
+
+### 2026-12-25: the return route is `/sign-in`, and the suite is green
+
+**The decision, carried out.** The return route is `SIGN_IN_RETURN_PATH =
+'/sign-in'`: one constant in the shared UI; the blueprint's registered
+target; the environment's summary; the older proof page's path; two tests
+that assert the route; the documents; `WUI-012`. A visit of the route with
+nothing in the query is no return, so a person who opens it by hand is not
+told that a sign-in is missing; a refusal of the provider, which carries an
+`error`, is a return, so that it is shown. The shipped bundle is rebuilt.
+
+**What the three runs of the suite taught, each fixed where it belongs.**
+
+1. *The built page was blank on the return*: the route, two levels deep
+   (above). Fixed by the user's decision.
+2. *The suite's own wait asked the page to evaluate a string*, which the
+   built page's content policy forbids. The policy is right; the wait now
+   stays on the browser's side.
+3. *The server answered 400 to the session*: the test server had no agent,
+   by design the smallest configuration there was. It has one now, on the
+   echo provider that ships with the core for tests, so that a session can
+   be created from the page.
+
+**Evidence (L5, L6b).**
+
+| Check | Result |
+| --- | --- |
+| `npm run integration:bridge:web-sign-in`, the built page served statically, a fresh browser | Passed, ten steps: signed out; the provider's sign-in; back to `/sign-in`; the sign-in finished, one credential kept, nothing under way, the address bar clean; 1 server listed; connected through the bridge; its sessions read; **a session created from the page through the bridge**; still signed in after a reload |
+| The same, a second time from nothing | Passed, the ten steps; the server listed the session of the run before, then one more: the write persisted |
+| The older proof page on the changed route (`/sign-in`) | Passed: the bridge listed the server, and a request to it through the bridge came back |
+| The Web shell | 18 passed; types, lint, format clean |
+| The shared UI | 170 passed; types, lint, format clean |
+| The application's tests of the shipped page | 28 passed; the bundle current |
+| The bridge's preflight and the write | the write passed in a browser: the suite's step 9 |
+
+The suites of the SDK gate by command, not by a pytest marker; the plan's
+"`docker` marker" is that command, which needs Docker. The command and its
+requirements are a row of the SDK's integration README.
+
+**Still open in `040`.** The Electron and VS Code stores and receivers; the
+delivery on `app.crystallattice.dev`, whose static site must answer
+`/sign-in` with the page, with the hosted bridge on the version that admits
+the idempotency header; the requirement "the published Web app supports
+bridge login" waits for that delivery.
+
+### 2026-12-25, evening: the user's own try, and what it caught
+
+**The try.** At the user's request the environment was brought up for a try
+by hand: the provider and the bridge, a server of the test account, and the
+built page served statically on `http://localhost:5173`, with the test
+account's credentials.
+
+**What went wrong, and whose it was.** "Sign in" said "The bridge could not
+be reached." The page served was the production build, pointing at the
+demonstration bridge and the hosted provider, which refuses the page's
+origin. Two causes, both mine:
+
+- The bundle check (`web:bundle:check`) rebuilds the Web app's `dist/`
+  without the local bridge; the page was served from that folder.
+- My look before serving searched that build for `localhost:4000`, a string
+  the production build holds anyway as an unused development constant: a
+  check that could not fail.
+
+The suite itself builds for the environment's bridge, so it never had the
+fault; only a build served by hand did.
+
+**What was done.**
+
+- The page was rebuilt for the environment's bridge, and "Sign in" was seen
+  in a browser to reach the local provider's login page, with every request
+  on this machine.
+- *The page's words are true to the step*: a request to the provider that
+  never arrives is "The sign-in provider could not be reached."; one to the
+  bridge, "The bridge could not be reached." Two tests.
+- *A guard*: the flow script records every address the page talks to, and
+  fails when one is not this machine. The rule is a function of the
+  environment module, `foreign_hosts`, with a test that names the hosted
+  demo.
+
+**Evidence.**
+
+| Check | Result |
+| --- | --- |
+| The shared UI | 172 passed; types and lint clean |
+| The guard's test (`bridge-elixir/deploy/tests/test_local_sign_in_scripts.py`) | 3 passed |
+| "Sign in" on the rebuilt page, in a browser | The local provider's login page; requests to `localhost` alone; no failure |
+
+**Lesson kept.** The suite's row of the README and the bridge testing guide
+say that the suite builds the page. A build served by hand must be built
+for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
+flow script now refuses one that was not.
+
+### 2026-12-25, late: the try by hand passed; decisions for the shells
+
+**The try.** The user tried the flow by hand on the rebuilt page and reports
+it checked ("OK, I checked."). The environment was stopped afterwards; the
+shipped bundle was refreshed for the page's new wording.
+
+**Decisions of the user, 2026-12-25, for the Electron and VS Code sign-in.**
+
+| What | Decision |
+| --- | --- |
+| The publisher of the VS Code extension | `dynamicprogrammingsolutions` |
+| The extension's name | `crystal-lattice` (hyphen, as the other packages of the repository); the return address is `vscode://dynamicprogrammingsolutions.crystal-lattice/…` |
+| Electron's receiver | A loopback port; not the custom scheme |
+
+**Records repaired.** Seven ticked lines of this file had lost the beginning
+of their sentence: the script that ticked them replaced the matched text
+with the box. All seven were restored from the history; no other task file
+was affected. Ticking replaces the box alone from now on.
 
 ### 2026-12-24: the bridge admits the idempotency header
 

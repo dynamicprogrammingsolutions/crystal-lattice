@@ -70,9 +70,11 @@ What the page offers depends on where it is served from:
 | The development page | Both: the direct connection, and the bridge of the local sign-in environment, `http://localhost:4000` |
 | Built, and served statically | The bridge alone: the one named at build time with `VITE_BRIDGE_URL`, else the demonstration bridge `https://bridgedemo.crystallattice.dev` |
 
-Signing in opens the provider's page; it returns to `/sign-in/callback` of
-this page's origin, which the host must serve with the page. The code leaves
-the address bar at once. The account's tokens are kept in the browser's local
+Signing in opens the provider's page; it returns to `/sign-in` of this
+page's origin, which the host must serve with the page. The route is one
+level deep on purpose: the built page addresses its assets relatively, so
+that it can be served from any path, and two levels deep they would not
+resolve. The code leaves the address bar at once. The account's tokens are kept in the browser's local
 storage and a sign-in under way in the session storage of its tab.
 
 The built page carries a content policy: scripts from its own origin only, no

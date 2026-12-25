@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -44,22 +45,16 @@ def text_of(page, selector: str) -> str:
     return " ".join(page.locator(selector).first.inner_text().split())
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--headed", action="store_true", help="show the browser window")
-    parser.add_argument(
-        "--sign-out-first", action="store_true", help="start from a signed-out page"
-    )
-    args = parser.parse_args()
-
+def drive(page_url: str, *, headed: bool = False, sign_out_first: bool = False) -> int:
+    """Drives the page at `page_url` in a browser. Returns 0 when every step held."""
     env = environment.ensure_env()
-    page_url = env["SIGN_IN_WEB_APP_URL"].rstrip("/")
     problems: list[str] = []
+    hosts: set[str] = set()
 
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as driver:
-        browser = driver.chromium.launch(headless=not args.headed)
+        browser = driver.chromium.launch(headless=not headed)
         context = browser.new_context(
             locale="en-US", viewport={"width": 1280, "height": 800}
         )
@@ -70,10 +65,21 @@ def main() -> int:
                 problems.append(message.text) if message.type == "error" else None
             ),
         )
+        page.on("request", lambda request: hosts.add(urlsplit(request.url).netloc))
+
+        def foreign_hosts() -> list[str]:
+            # A page that talked to another machine is not the build for this
+            # environment, whatever it showed.
+            return environment.foreign_hosts(hosts)
 
         def where() -> None:
             # Say where the browser is, so that a stop is not a guess.
             print("The browser is at: " + page.url, file=sys.stderr)
+            if foreign_hosts():
+                print(
+                    "The page talked to other machines: " + ", ".join(foreign_hosts()),
+                    file=sys.stderr,
+                )
             print(
                 "The page shows: "
                 + " ".join(page.locator("body").inner_text().split())[:700],
@@ -91,7 +97,7 @@ def main() -> int:
                 flush=True,
             )
 
-            if args.sign_out_first and state == "signed_in":
+            if sign_out_first and state == "signed_in":
                 page.click('[data-testid="bridge-sign-out"]')
                 page.locator(f'{STATUS}[data-state="signed_out"]').wait_for(
                     timeout=START_TIMEOUT_MS
@@ -182,11 +188,12 @@ def main() -> int:
             )
 
             wanted.click()
-            # Exactly "Connected": "Not connected" holds the same word.
-            page.wait_for_function(
-                "document.querySelector('[data-testid=\"connection-status\"]')?.textContent?.trim() === 'Connected'",
-                timeout=CONNECT_TIMEOUT_MS,
-            )
+            # Exactly "Connected": "Not connected" holds the same word. The wait
+            # stays on the browser's side: the built page's content policy
+            # forbids evaluating a string in the page.
+            page.get_by_test_id("connection-status").get_by_text(
+                "Connected", exact=True
+            ).wait_for(timeout=CONNECT_TIMEOUT_MS)
             active = text_of(page, '[data-testid^="connection-active-bridge-"]')
             print(
                 f"7. Connected through the bridge to “{active}”; the page shows it as connected.",
@@ -239,6 +246,12 @@ def main() -> int:
                 print("Console errors seen:", file=sys.stderr)
                 for problem in problems[-10:]:
                     print("  " + problem[:300], file=sys.stderr)
+            if foreign_hosts():
+                print(
+                    "The page talked to other machines: " + ", ".join(foreign_hosts()),
+                    file=sys.stderr,
+                )
+                return 5
             return 0
         except Exception as error:  # noqa: BLE001 - reported with the page's state
             print(
@@ -249,6 +262,22 @@ def main() -> int:
             return 1
         finally:
             browser.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--headed", action="store_true", help="show the browser window")
+    parser.add_argument(
+        "--sign-out-first", action="store_true", help="start from a signed-out page"
+    )
+    args = parser.parse_args()
+
+    env = environment.ensure_env()
+    return drive(
+        env["SIGN_IN_WEB_APP_URL"].rstrip("/"),
+        headed=args.headed,
+        sign_out_first=args.sign_out_first,
+    )
 
 
 if __name__ == "__main__":
