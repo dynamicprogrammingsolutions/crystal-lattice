@@ -206,17 +206,56 @@ On POSIX, cleanup owns the command's process group. On Windows, `.cmd`
 launchers run in a dedicated process group with a `CTRL_BREAK_EVENT` attempt
 and `taskkill /T /F` fallback. Every path verifies that the server port closes.
 
-The release workflow builds Linux AMD64/ARM64, macOS AMD64/ARM64, and Windows
-AMD64/ARM64 archives on native runners. Every target runs the direct archive
-smoke. macOS and Linux run the Bash installer; Windows AMD64 runs both Bash
-and PowerShell; Windows ARM64 runs PowerShell. Applicable installer steps are
-still attempted after an archive-smoke failure when archive location
-succeeded.
+## Building and releasing by commit
+
+A build is of a commit, never of a version label, and a release builds
+nothing. `application/python/scripts/release_cli.py` is one command for
+every environment; GitHub's runners, this machine, and a build machine all
+call the same subcommands.
+
+| Subcommand | What it does |
+| --- | --- |
+| `build --target T [--sha S]` | Checks the commit's sources out into a scratch worktree, fetches the target's Python runtime with `uv`, builds the archive with the package builder, runs the target's scenarios with the runtime's own interpreter, and writes `record.json` beside the archive: digest, size, environment, time, and the scenarios. A failed or skipped scenario leaves no record, so the archive cannot count. |
+| `store put`, `store get`, `store status`, `store tests` | The build store: a private bucket, one per download profile, where each commit's archives and records are kept under its id until released or for thirty days. |
+| `plan --preset P --sha S` | Where each target is built, and whether it is already stored. |
+| `run --preset P --sha S` | The driver: builds the preset's local targets here, its machine targets on their machines, starts the build workflow for its GitHub targets, and reports the store. |
+| `release --sha S` | For a commit that is complete in the store: tags it, or uses its tag, and starts the release workflow. |
+| `publish --tag T` | What the release workflow runs: fetches the commit's archives from the store, verifies them, gives them the GitHub Release, and publishes to the download domain with `publish-assets.sh`. `--draft` stops before anything is published. |
+
+The scenarios a target runs where it was built are the same as before: the
+extracted-archive smoke everywhere; the Bash installer on macOS and Linux and
+on Windows x64; the PowerShell installer on Windows.
+
+Where each target is built is the release preset's to say (`release-presets/`;
+`default.json` unless a name is given). The tool's default builds the Mac
+targets on the machine the release is driven from, the Intel one under
+Rosetta, Windows ARM64 on its machine over SSH, and the other three on
+GitHub's runners. A build machine is named as for the management application's
+build (`--machine user@host`, or `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and
+`_USER`); its address never enters the repository.
+
+Two workflows replace the one that built on a tag:
+
+- `build-crystal-lattice-cli.yml`: a push to `main`, or a manual run for any
+  commit, tests the commit and builds the preset's GitHub targets that are not
+  stored yet, each on the runner the target table names (Linux AMD64/ARM64,
+  macOS AMD64/ARM64, Windows AMD64/ARM64, each native); then it records that
+  the commit's tests passed. It publishes nothing.
+- `release-crystal-lattice-cli.yml`: a version tag, or a manual run for a tag
+  that already exists, requires the tagged commit's six archives and test
+  record in the store, checks every digest and that the tag's version is the
+  one the commit declares, creates the GitHub Release, publishes to the
+  download domain, and verifies the public downloads.
+
+A release tags the commit it was built from: the archive carries the version
+its commit declares, so the tag's version must equal it.
 
 No release run makes a real model call: the gate depends on nothing outside
-GitHub and AWS (decided 2026-12-23). The real agent-access scenario runs only
-when a workflow dispatch selects `run_agent_access`, for example on the tag
-right after a release.
+GitHub and AWS (decided 2026-12-23). The real agent-access scenario runs when
+the build workflow's manual run selects `run_agent_access`: it rebuilds the
+preset's GitHub targets, stored or not, and stores nothing. For a target built
+elsewhere, run `npm run test:cli:agent-access` there with
+`CRYSTAL_LATTICE_PYTHON_RUNTIME_ARCHIVE` set to the archive.
 Public pull-request jobs do not receive or run the provider credential.
 
 Existing deeper optimized-bundle tests target the separate PyInstaller layout
@@ -301,5 +340,11 @@ placement.
   `application/python/scripts/install_dev.py`
 - Isolated optimized-build orchestrator:
   `application/python/scripts/build_optimized_archive.py`
+- Release command (build by commit, store, plan, run, release, publish):
+  `application/python/scripts/release_cli.py`, with `release_base.py` and
+  `build_store.py`
+- Release presets: `release-presets/`, read by `scripts/release_presets.py`
+- Build machines: `scripts/build_machine.py`
+- Build workflow: `.github/workflows/build-crystal-lattice-cli.yml`
 - Release workflow: `.github/workflows/release-crystal-lattice-cli.yml`
 - Focused helper/script tests: `application/python/tests/test_cli_distribution_*.py`

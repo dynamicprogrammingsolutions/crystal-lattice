@@ -63,6 +63,35 @@ Resources:
         - Key: Component
           Value: cli-downloads
 
+  # What was built from a commit, kept by commit until it is released (or
+  # for thirty days). Private: no distribution serves it, and the role the
+  # build workflow assumes is the only writer.
+  BuildStoreBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${BucketNamePrefix}-builds-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: RemoveBuildsAfterThirtyDays
+            Status: Enabled
+            ExpirationInDays: 30
+      Tags:
+        - Key: Project
+          Value: crystal-lattice
+        - Key: Component
+          Value: cli-build-store
   DownloadsOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
@@ -431,6 +460,12 @@ Outputs:
   HostedZoneId:
     Description: Route 53 hosted zone ID used for validation and aliases.
     Value: !Ref HostedZoneId
+  BuildStoreBucket:
+    Description: Private S3 bucket where builds are kept by commit until released.
+    Value: !Ref BuildStoreBucket
+  BuildStorePrefix:
+    Description: S3 prefix under which the tool's builds are kept.
+    Value: crystal-lattice-cli
   AwsRegion:
     Description: Region used for this CloudFormation stack.
     Value: !Ref AWS::Region

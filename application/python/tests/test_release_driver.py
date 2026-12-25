@@ -1,0 +1,664 @@
+"""The release side of the release command: the plan, the driver, releasing
+a stored commit, and publishing it.
+
+GitHub and AWS are replaced by ``fixtures/fake_gh_release.py`` and
+``fixtures/fake_aws_store.py``; the repository, its tags, its bare remote,
+the archives and the digests are real.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPTS_DIR = ROOT / "application" / "python" / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import build_store  # type: ignore[import-not-found]  # noqa: E402
+import release_base  # type: ignore[import-not-found]  # noqa: E402
+import release_cli  # type: ignore[import-not-found]  # noqa: E402
+
+from test_build_store import BUCKET, Store, build_fake  # noqa: E402
+
+TAG = "crystal-lattice-cli-v0.2.5"
+COMMIT_FULL = "b289b181d23315dfcbf35e015aa44959e952d8d7"
+COMMIT12 = COMMIT_FULL[:12]
+EVERY_TARGET = tuple(release_base.TARGETS)
+SLUG = "example/crystal-lattice"
+
+
+def git(repo: Path, *args: str) -> str:
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Release Test",
+            "-c",
+            "user.email=release@test.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+def fake_executable(bin_dir: Path, name: str, module: str) -> None:
+    (bin_dir / name).write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        f"sys.path.insert(0, {str(ROOT / 'application' / 'python' / 'tests' / 'fixtures')!r})\n"
+        f"import {module}\n"
+        f"sys.exit({module}.main(sys.argv[1:]))\n"
+    )
+    os.chmod(bin_dir / name, 0o755)
+
+
+class Hub(Store):
+    """The fake bucket, a fake GitHub, and a repository with a version, the
+    real presets, and a bare ``origin``."""
+
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        super().__init__(tmp_path, monkeypatch)
+        # The command's default repository is this one, never the checkout
+        # the tests run in: nothing a test does may touch its build directory.
+        monkeypatch.setattr(release_cli, "ROOT", self.repo)
+        self.state = tmp_path / "gh-state.json"
+        self.gh_log = tmp_path / "gh.log"
+        fake_executable(tmp_path / "bin", "gh", "fake_gh_release")
+        monkeypatch.setenv("FAKE_GH_STATE", str(self.state))
+        monkeypatch.setenv("FAKE_GH_LOG", str(self.gh_log))
+        monkeypatch.setenv("GITHUB_REPOSITORY", SLUG)
+        monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
+
+        (self.repo / "application" / "python").mkdir(parents=True)
+        (self.repo / "application" / "python" / "pyproject.toml").write_text(
+            '[project]\nname = "crystal-lattice-cli"\nversion = "0.2.5"\n'
+        )
+        shutil.copytree(ROOT / "release-presets", self.repo / "release-presets")
+        git(self.repo, "-c", "init.defaultBranch=main", "init", "-q")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "One commit")
+        self.remote = tmp_path / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(self.remote)], check=True)
+        git(self.repo, "remote", "add", "origin", str(self.remote))
+        self.commit = git(self.repo, "rev-parse", "HEAD")
+
+    def gh_calls(self) -> list[str]:
+        """Every GitHub call as one line, without ``gh``."""
+
+        if not self.gh_log.exists():
+            return []
+        return [
+            " ".join(json.loads(line)) for line in self.gh_log.read_text().splitlines()
+        ]
+
+    def store_everything(self) -> None:
+        for target in EVERY_TARGET:
+            build_fake(self.repo, self.commit, target, target.encode())
+        build_store.put(self.repo, self.commit, bucket=BUCKET)
+        build_store.put_tests(
+            self.commit, {"result": "passed", "workflow": {}}, bucket=BUCKET
+        )
+
+    def preset(self, name: str, local: tuple[str, ...], rest: str = "github") -> None:
+        """A preset: the targets of ``local`` here, every other target on
+        ``rest``."""
+
+        (self.repo / "release-presets" / "cli" / f"{name}.json").write_text(
+            json.dumps(
+                {
+                    "description": "Written by a test.",
+                    "targets": {
+                        target: (
+                            {"where": "local"} if target in local else {"where": rest}
+                        )
+                        for target in EVERY_TARGET
+                    },
+                }
+            )
+        )
+
+
+@pytest.fixture
+def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Hub:
+    return Hub(tmp_path, monkeypatch)
+
+
+def command(hub: Hub, *args: str) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = release_cli.main([*args, "--repo", str(hub.repo)])
+    return code, out.getvalue(), err.getvalue()
+
+
+def last_json(output: str) -> dict[str, Any]:
+    lines = [line for line in output.splitlines() if line.startswith("{")]
+    assert lines, output
+    return json.loads(lines[-1])
+
+
+def test_the_plan_says_where_each_target_is_built_and_what_is_stored(
+    hub: Hub,
+) -> None:
+    build_fake(hub.repo, hub.commit, "linux-amd64")
+    build_store.put(hub.repo, hub.commit, bucket=BUCKET)
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET)
+
+    assert code == 0, err
+    plan = last_json(out)
+    assert plan["commit"] == hub.commit
+    assert plan["version"] == "0.2.5"
+    assert plan["preset"]["name"] == "default"
+    assert plan["tests"] is None
+    assert plan["targets"]["darwin-amd64"] == {
+        "where": "local",
+        "via": "rosetta",
+        "available": True,
+        "stored": False,
+        "built_here": False,
+    }
+    assert plan["targets"]["linux-amd64"]["stored"] is True
+    assert plan["targets"]["linux-amd64"]["built_here"] is True
+    assert plan["targets"]["windows-arm64"]["where"] == "machine"
+    assert plan["targets"]["windows-arm64"]["available"] is True
+
+    code, out, err = command(hub, "plan", "--targets", "linux-amd64", "--without-store")
+    assert code == 0, err
+    assert sorted(last_json(out)["targets"]) == ["linux-amd64"]
+
+
+def test_the_status_names_what_is_stored_and_what_is_built_here(hub: Hub) -> None:
+    hub.store_everything()
+
+    code, out, err = command(hub, "status", "--bucket", BUCKET)
+
+    assert code == 0, err
+    report = last_json(out)
+    assert report["version"] == "0.2.5"
+    assert report["store"]["complete"] is True
+    assert report["store"]["tests"]["result"] == "passed"
+    assert sorted(report["built_here"]) == sorted(EVERY_TARGET)
+
+
+def test_a_dry_run_prints_what_the_driver_would_do_and_does_nothing(
+    hub: Hub,
+) -> None:
+    # The default preset names a machine for Windows ARM64: without one
+    # named, the driver says which target waits for it.
+    code, out, err = command(hub, "run", "--bucket", BUCKET, "--dry-run")
+    assert code == 1
+    assert "windows-arm64 is built on a machine: give --machine user@host" in err
+
+    code, out, err = command(
+        hub, "run", "--bucket", BUCKET, "--dry-run", "--machine", "builder@vm.example"
+    )
+    assert code == 0, err
+    assert "darwin-arm64: would build here" in out
+    assert "darwin-amd64: would build here" in out
+    workspace = "C:\\crystal-lattice-build\\cli-" + hub.commit[:12]
+    machine_lines = [
+        line
+        for line in out.splitlines()
+        if "vm.example" in line and not line.startswith("{")
+    ]
+    assert machine_lines == [
+        f'ssh builder@vm.example: if exist "{workspace}" rmdir /s /q …; mkdir',
+        f"git archive {hub.commit[:12]} | ssh builder@vm.example tar -xf - -C "
+        f'"{workspace}"',
+        f"the command's files | ssh builder@vm.example tar -xf - -C " f'"{workspace}"',
+        "ssh builder@vm.example powershell: python "
+        "application/python/scripts/release_cli.py build --target windows-arm64 "
+        f"--sha {hub.commit} --source . --environment machine",
+        f'ssh builder@vm.example: tar -C "{workspace}\\build\\release" -cf - '
+        f"{hub.commit[:12]}/windows-arm64",
+    ]
+    assert last_json(out)["machines"] == {
+        "windows-arm64": {
+            "machine": "builder@vm.example",
+            "workspace": workspace,
+        }
+    }
+    assert hub.gh_calls() == []
+
+    hub.preset("here", local=("darwin-arm64", "darwin-amd64"))
+    code, out, err = command(
+        hub, "run", "--bucket", BUCKET, "--dry-run", "--preset", "here"
+    )
+
+    assert code == 0, err
+    assert "darwin-arm64: would build here" in out
+    assert "darwin-amd64: would build here" in out
+    dispatched = [
+        line for line in out.splitlines() if line.startswith("gh workflow run")
+    ]
+    assert dispatched == [
+        f"gh workflow run {release_cli.BUILD_WORKFLOW} --repo {SLUG} "
+        f"--ref {release_cli.TOOLING_REF} -f sha={hub.commit} -f preset=here "
+        "-f targets=linux-amd64,linux-arm64,windows-amd64,windows-arm64"
+    ]
+    assert hub.gh_calls() == []
+    assert last_json(out)["workflow"]["dispatched"] is False
+
+
+def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: list[str] = []
+
+    def recording(args: Any) -> dict[str, Any]:
+        built.append(args.target)
+        assert args.environment == "local"
+        assert args.sha == hub.commit
+        return {}
+
+    monkeypatch.setattr(release_cli, "build", recording)
+    hub.preset("here", local=("darwin-arm64",))
+    # Already stored: not built again.
+    build_fake(hub.repo, hub.commit, "linux-amd64")
+    build_store.put(hub.repo, hub.commit, bucket=BUCKET, targets=["linux-amd64"])
+
+    code, out, err = command(hub, "run", "--bucket", BUCKET, "--preset", "here")
+
+    assert code == 0, err
+    result = last_json(out)
+    assert built == ["darwin-arm64"]
+    assert result["workflow"] == {"dispatched": True, "run_id": "1"}
+    calls = hub.gh_calls()
+    # What is already stored is not built again; the run is found by what
+    # appeared since the list before the dispatch.
+    assert calls[0].startswith(
+        f"run list --repo {SLUG} --workflow {release_cli.BUILD_WORKFLOW}"
+    )
+    assert (
+        f"workflow run {release_cli.BUILD_WORKFLOW} --repo {SLUG} "
+        f"--ref {release_cli.TOOLING_REF} -f sha={hub.commit} -f preset=here "
+        # darwin-amd64 is a GitHub target of this preset; linux-amd64 is stored.
+        "-f targets=linux-arm64,darwin-amd64,windows-amd64,windows-arm64" in calls
+    )
+    assert f"run watch 1 --repo {SLUG} --exit-status" in calls
+    assert len(calls) == 4
+    assert result["store"]["targets"]["linux-amd64"]["state"] == "stored"
+    assert result["store"]["complete"] is False
+
+
+def test_release_refuses_a_commit_that_is_not_completely_in_the_store(
+    hub: Hub,
+) -> None:
+    build_fake(hub.repo, hub.commit, "darwin-arm64")
+    build_store.put(hub.repo, hub.commit, bucket=BUCKET)
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET)
+
+    assert code == 1
+    assert "does not hold a complete build" in err
+    assert "linux-amd64 (missing)" in err
+    assert "the workflow's tests" in err
+    assert hub.gh_calls() == []
+
+
+def test_release_of_a_tag_that_exists_starts_the_release_workflow(hub: Hub) -> None:
+    hub.store_everything()
+    git(hub.repo, "tag", TAG, hub.commit)
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET)
+
+    assert code == 0, err
+    result = last_json(out)
+    assert result["existed"] is True
+    assert result["workflow"] == {"dispatched": True, "run_id": "1"}
+    calls = hub.gh_calls()
+    assert calls[0].startswith(
+        f"run list --repo {SLUG} --workflow {release_cli.RELEASE_WORKFLOW}"
+    )
+    assert (
+        f"workflow run {release_cli.RELEASE_WORKFLOW} --repo {SLUG} "
+        f"--ref {release_cli.TOOLING_REF} -f tag={TAG}" in calls
+    )
+    assert f"run watch 1 --repo {SLUG} --exit-status" in calls
+    assert len(calls) == 4
+
+
+def test_release_of_a_commit_without_a_tag_tags_and_pushes_it(hub: Hub) -> None:
+    hub.store_everything()
+    # The run the tag's push starts on GitHub, as it will appear.
+    hub.state.write_text(
+        json.dumps(
+            {
+                "releases": {},
+                "runs": [
+                    {
+                        "databaseId": "7",
+                        "workflow": release_cli.RELEASE_WORKFLOW,
+                        "event": "push",
+                        "commit": hub.commit,
+                        "inputs": {},
+                    }
+                ],
+            }
+        )
+    )
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET)
+
+    assert code == 0, err
+    assert git(hub.remote, "tag", "-l") == TAG
+    assert git(hub.repo, "rev-parse", f"{TAG}^{{commit}}") == hub.commit
+    assert last_json(out)["workflow"] == {"dispatched": True, "run_id": "7"}
+    assert [call for call in hub.gh_calls() if call.startswith("workflow run")] == []
+    assert f"run watch 7 --repo {SLUG} --exit-status" in hub.gh_calls()
+
+
+def test_release_refuses_when_an_archive_declares_another_version_than_the_commit(
+    hub: Hub,
+) -> None:
+    hub.store_everything()
+    # A record that says another version than the commit declares.
+    folder = release_base.release_dir(hub.repo, hub.commit) / "linux-amd64"
+    record = release_base.read_json(folder / "record.json")
+    record["version"] = "9.9.9"
+    release_base.write_json(folder / "record.json", record)
+    build_store.upload(
+        BUCKET,
+        hub.commit,
+        "linux-amd64",
+        "record.json",
+        path=folder / "record.json",
+        content_type="application/json",
+    )
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET)
+
+    assert code == 1
+    assert "declare version 9.9.9, the commit declares 0.2.5" in err
+    assert hub.gh_calls() == []
+
+
+def test_a_publish_dry_run_takes_the_six_from_the_store_and_prints_the_rest(
+    hub: Hub,
+) -> None:
+    hub.store_everything()
+    git(hub.repo, "tag", TAG, hub.commit)
+
+    code, out, err = command(
+        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--dry-run"
+    )
+
+    assert code == 0, err
+    result = last_json(out)
+    assets = Path(result["assets"])
+    assert sorted(path.name for path in assets.iterdir()) == (
+        release_cli.expected_archives("0.2.5")
+    )
+    assert all(path.read_bytes() for path in assets.iterdir())
+    commands = result["github"]["commands"]
+    assert [
+        "release",
+        "create",
+        TAG,
+        "--repo",
+        SLUG,
+        "--verify-tag",
+        "--draft",
+        "--generate-notes",
+    ] in commands
+    upload = next(
+        command for command in commands if command[:2] == ["release", "upload"]
+    )
+    assert upload[2] == TAG
+    assert upload[-3:] == ["--repo", SLUG, "--clobber"]
+    assert sorted(
+        Path(path).name for path in upload[3:-3]
+    ) == release_cli.expected_archives("0.2.5")
+    assert [command[:2] for command in commands].count(["release", "upload"]) == 1
+    assert [
+        "release",
+        "edit",
+        TAG,
+        "--repo",
+        SLUG,
+        "--draft=false",
+        "--latest",
+    ] in commands
+    publisher = [
+        line
+        for line in out.splitlines()
+        if line.startswith("bash ") and "publish-assets.sh" in line
+    ]
+    assert len(publisher) == 1
+    assert "--assets-dir " + str(assets) in publisher[0]
+    assert publisher[0].endswith("--version 0.2.5 --profile prod")
+    # The commit's sources were checked out for the installers, and removed.
+    assert not (hub.repo / "tmp" / f"release-src-{hub.commit[:12]}").exists()
+    # Only the look-up of the release, which changes nothing.
+    assert hub.gh_calls() == [f"release view {TAG} --repo {SLUG}"]
+
+
+def test_a_draft_publish_stops_before_the_release_and_the_domain(hub: Hub) -> None:
+    hub.store_everything()
+    git(hub.repo, "tag", TAG, hub.commit)
+
+    code, out, err = command(
+        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--draft", "--dry-run"
+    )
+
+    assert code == 0, err
+    result = last_json(out)
+    assert result["github"]["draft"] is True
+    assert not any(
+        command[:2] == ["release", "edit"] for command in result["github"]["commands"]
+    )
+    assert "publish-assets.sh" not in out
+    assert hub.gh_calls() == [f"release view {TAG} --repo {SLUG}"]
+
+
+def test_publish_refuses_a_tag_whose_version_the_commit_does_not_declare(
+    hub: Hub,
+) -> None:
+    hub.store_everything()
+    git(hub.repo, "tag", "crystal-lattice-cli-v9.9.9", hub.commit)
+
+    code, out, err = command(
+        hub,
+        "publish",
+        "--bucket",
+        BUCKET,
+        "--tag",
+        "crystal-lattice-cli-v9.9.9",
+        "--dry-run",
+    )
+
+    assert code == 1
+    assert "the tag names version 9.9.9, the commit declares 0.2.5" in err
+    assert hub.gh_calls() == []
+
+
+def test_the_github_release_is_created_filled_checked_and_published(
+    hub: Hub, tmp_path: Path
+) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    expected = release_cli.expected_archives("0.2.5")
+    for name in expected:
+        (assets / name).write_bytes(b"archive")
+
+    done = release_cli.release_on_github(TAG, assets, SLUG, draft=False, dry_run=False)
+
+    state = json.loads(hub.state.read_text())
+    assert done["draft"] is False
+    assert state["releases"][TAG] == {"draft": False, "assets": expected}
+    calls = hub.gh_calls()
+    assert sum(call.startswith("release create") for call in calls) == 1
+    assert f"release edit {TAG} --repo {SLUG} --draft=false --latest" in calls
+
+    # A second run uploads over the same release and creates none.
+    release_cli.release_on_github(TAG, assets, SLUG, draft=True, dry_run=False)
+    assert sum(call.startswith("release create") for call in hub.gh_calls()) == 1
+
+    (assets / expected[0]).unlink()
+    with pytest.raises(release_base.ReleaseError) as short:
+        release_cli.release_on_github(TAG, assets, SLUG, draft=False, dry_run=False)
+    assert "not the six of the tag" in str(short.value)
+
+
+def test_the_publisher_is_given_the_domains_variables_or_reads_the_profile(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source"
+    assets = tmp_path / "assets"
+    here = release_cli.downloads_command(
+        source, assets, "0.2.5", profile="test", environ={}
+    )
+    assert here[-2:] == ["--profile", "test"]
+    assert here[:2] == [
+        "bash",
+        str(source / "deploy" / "aws-cli-downloads" / "publish-assets.sh"),
+    ]
+
+    variables = {
+        "CLI_DOWNLOADS_BUCKET": "bucket",
+        "CLI_DOWNLOADS_PREFIX": "crystal-lattice-cli",
+        "CLI_DOWNLOADS_BASE_URL": "https://downloads.example.invalid",
+        "CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID": "E123",
+        "AWS_REGION": "eu-west-1",
+    }
+    workflow = release_cli.downloads_command(
+        source, assets, "0.2.5", profile="prod", environ=variables
+    )
+    assert "--profile" not in workflow
+    assert workflow[workflow.index("--bucket") + 1] == "bucket"
+    assert workflow[workflow.index("--distribution-id") + 1] == "E123"
+    assert (
+        workflow[workflow.index("--base-url") + 1]
+        == "https://downloads.example.invalid"
+    )
+
+
+def test_a_machine_is_named_by_an_option_or_by_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in list(os.environ):
+        if name.startswith("CRYSTAL_LATTICE_"):
+            monkeypatch.delenv(name)
+    target = release_base.TARGETS["windows-arm64"]
+
+    by_option = release_cli.machine_for_target(
+        target, argparse.Namespace(machine="builder@vm.example:2222", known_hosts=None)
+    )
+    assert by_option is not None
+    assert (by_option.user, by_option.host, by_option.port) == (
+        "builder",
+        "vm.example",
+        2222,
+    )
+    assert by_option.system == "windows"
+    assert by_option.workspace == "C:\\crystal-lattice-build"
+    assert by_option.path("cli-abc123") == "C:\\crystal-lattice-build\\cli-abc123"
+    assert release_cli.machine_workspace(by_option, "abc123") == (
+        "C:\\crystal-lattice-build\\cli-abc123"
+    )
+
+    unnamed = argparse.Namespace(machine=None, known_hosts="keys")
+    assert release_cli.machine_for_target(target, unnamed) is None
+    monkeypatch.setenv("CRYSTAL_LATTICE_WINDOWS_BUILD_HOST", "vm.internal")
+    monkeypatch.setenv("CRYSTAL_LATTICE_WINDOWS_BUILD_USER", "builder")
+    monkeypatch.setenv("CRYSTAL_LATTICE_BUILD_MACHINE", "anyone@anywhere")
+    by_environment = release_cli.machine_for_target(target, unnamed)
+    assert by_environment is not None
+    # The system's own variables win over the one for any system.
+    assert (by_environment.user, by_environment.host) == ("builder", "vm.internal")
+    assert by_environment.known_hosts == "keys"
+    linux = release_cli.machine_for_target(release_base.TARGETS["linux-amd64"], unnamed)
+    assert linux is not None and (linux.user, linux.host) == ("anyone", "anywhere")
+    # Linux's workspace is an expression of its shell, as the application's.
+    assert linux.path("cli-abc123") == "$HOME/crystal-lattice-build/cli-abc123"
+
+    with pytest.raises(release_base.ReleaseError, match="user and a host"):
+        release_cli.machine_for_target(
+            target, argparse.Namespace(machine="no-at-sign", known_hosts=None)
+        )
+
+
+def test_what_a_machine_streams_lands_where_builds_are_kept_and_is_checked(
+    tmp_path: Path,
+) -> None:
+    """The machine's stream names the result from the root of the results
+    (`<commit>/<target>/…`); unpacking it into the commit's own folder put it
+    one level too deep on the first real build."""
+
+    import hashlib
+    import io
+    import tarfile
+
+    target = release_base.TARGETS["windows-arm64"]
+    content = b"the archive as the machine built it"
+    name = "crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip"
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for path, data in (
+            (f"{COMMIT12}/windows-arm64/{name}", content),
+            (
+                f"{COMMIT12}/windows-arm64/record.json",
+                json.dumps(
+                    {
+                        "schema": 1,
+                        "target": "windows-arm64",
+                        "commit": COMMIT_FULL,
+                        "version": "0.2.5",
+                        "archive": {
+                            "name": name,
+                            "sha256": hashlib.sha256(content).hexdigest(),
+                            "bytes": len(content),
+                        },
+                        "builder": {"environment": "machine"},
+                        "scenarios": [],
+                    }
+                ).encode(),
+            ),
+        ):
+            info = tarfile.TarInfo(path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+    item = release_cli.receive_result(
+        tmp_path, COMMIT_FULL, target, io.BytesIO(buffer.getvalue())
+    )
+
+    expected = release_base.release_dir(tmp_path, COMMIT_FULL) / "windows-arm64"
+    assert item.archive == expected / name
+    assert item.archive.read_bytes() == content
+    assert item.sha256 == hashlib.sha256(content).hexdigest()
+    assert not (expected / COMMIT12).exists()
+
+    # A record that does not describe the archive it came with is refused.
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for path, data in (
+            (f"{COMMIT12}/windows-arm64/{name}", b"something else"),
+            (f"{COMMIT12}/windows-arm64/record.json", b"{}"),
+        ):
+            info = tarfile.TarInfo(path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    with pytest.raises(release_base.ReleaseError, match="describes"):
+        release_cli.receive_result(
+            tmp_path / "elsewhere", COMMIT_FULL, target, io.BytesIO(buffer.getvalue())
+        )

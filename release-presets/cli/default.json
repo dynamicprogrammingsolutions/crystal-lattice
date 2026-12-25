@@ -1,0 +1,11 @@
+{
+  "description": "The Mac targets on the maintainer's Mac (the Intel one under Rosetta), Windows ARM64 on its machine, the other three on GitHub.",
+  "targets": {
+    "darwin-arm64": { "where": "local" },
+    "darwin-amd64": { "where": "local", "via": "rosetta" },
+    "windows-arm64": { "where": "machine" },
+    "linux-amd64": { "where": "github" },
+    "linux-arm64": { "where": "github" },
+    "windows-amd64": { "where": "github" }
+  }
+}

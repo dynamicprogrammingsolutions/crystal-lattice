@@ -141,6 +141,11 @@ on. Independent CLI improvements are in
       as Q-22 after all five targets are verified and the workflow has run
       once; the leaning is local for ARM and universal, GitHub Actions for
       x64. *(Proposed 2026-12-22; its decision, Q-22, is still open.)*
+      *2026-12-24:* the preset mechanism itself (the directory
+      `release-presets/`, the format, the loader) is built by
+      `tasks/20261224-release-builds-by-commit.md` for the tool first; the
+      application's build takes presets in this subtask once Q-22 is
+      decided.
 
 ## Open requirement questions
 

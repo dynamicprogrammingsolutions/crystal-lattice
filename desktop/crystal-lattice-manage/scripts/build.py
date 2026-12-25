@@ -46,7 +46,6 @@ when the build signed it; a pinned archive is the released one.
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -61,6 +60,22 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+
+# One way to reach a build machine, shared with the tool's release command.
+REPOSITORY_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
+if REPOSITORY_SCRIPTS not in sys.path:
+    sys.path.insert(0, REPOSITORY_SCRIPTS)
+
+from build_machine import (  # noqa: E402
+    SSH_OPTIONS,  # noqa: F401  # the tests read it here
+    SYSTEMS,
+    Machine,
+    MachineError,
+    default_workspace,  # noqa: F401  # the tests read it here
+    machine_for_system,
+    powershell,
+    ssh_command,
+)
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
@@ -639,37 +654,6 @@ def build_in_container(target: Target, args: argparse.Namespace, version: str) -
 
 
 SYNC_EXCLUDED = {"node_modules", "target", "dist", ".DS_Store", "__pycache__"}
-SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20"]
-
-
-#: What names a machine of a target's system in the environment:
-#: CRYSTAL_LATTICE_WINDOWS_BUILD_HOST and _USER, or the same with LINUX.
-SYSTEMS = {"win32": "windows", "linux": "linux"}
-
-
-@dataclass(frozen=True)
-class Machine:
-    """Another computer of the target's system, reached over SSH."""
-
-    user: str
-    host: str
-    port: int | None = None
-    key: str | None = None
-    #: Where the tree is placed there: a path, or an expression of its shell.
-    workspace: str = ""
-    #: A file of known host keys for machines whose keys are new each time.
-    known_hosts: str | None = None
-
-
-def default_workspace(system: str) -> str:
-    """Where a machine keeps the tree when nothing names a place.
-
-    Linux's is an expression of its shell, so that the place belongs to the
-    user that is signed in.
-    """
-    if system == "windows":
-        return r"C:\crystal-lattice-build"
-    return "$HOME/crystal-lattice-build"
 
 
 def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
@@ -679,75 +663,17 @@ def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
     (`CRYSTAL_LATTICE_WINDOWS_BUILD_HOST`, `_USER`, `_PORT`, `_KEY`,
     `_WORKSPACE`, or the same with `LINUX`), which wins over
     `CRYSTAL_LATTICE_BUILD_MACHINE`, a `user@host[:port]` for any system.
-    `--machine` is the same in an option.
+    `--machine` is the same in an option. The rule itself is `build_machine`'s.
     """
     system = SYSTEMS[target.host]
-    known_hosts = args.known_hosts or os.environ.get(
-        "CRYSTAL_LATTICE_BUILD_KNOWN_HOSTS"
-    )
 
-    def given(name: str) -> str | None:
-        option = getattr(args, f"{system}_{name}", None) or getattr(args, name, None)
-        of_system = f"CRYSTAL_LATTICE_{system.upper()}_BUILD_{name.upper()}"
-        # The variables of the target's system first, then those of any system.
-        return (
-            option
-            or os.environ.get(of_system)
-            or os.environ.get(f"CRYSTAL_LATTICE_BUILD_{name.upper()}")
-        )
+    def option(name: str) -> object:
+        return getattr(args, f"{system}_{name}", None) or getattr(args, name, None)
 
-    user, host, port, key, workspace = (
-        given(name) for name in ("user", "host", "port", "key", "workspace")
-    )
-    named = args.machine or (
-        # For any system, when the system's own variables name no machine.
-        None
-        if (user and host)
-        else os.environ.get("CRYSTAL_LATTICE_BUILD_MACHINE")
-    )
-    if named:
-        user, _, host = named.rpartition("@")
-        if not (user and host):
-            raise BuildError(
-                f"--machine is a user and a host, user@host[:port]: {named!r}"
-            )
-        host, _, port = host.partition(":")
-    if not (user and host):
-        return None
-    return Machine(
-        user=user,
-        host=host,
-        port=int(port) if port else None,
-        key=key,
-        workspace=workspace or default_workspace(system),
-        known_hosts=known_hosts,
-    )
-
-
-def ssh_command(machine: Machine) -> list[str]:
-    """SSH in batch mode: it must know the machine's host key beforehand
-    (`known_hosts`, else the user's own file), and it never prompts."""
-    command = ["ssh", *SSH_OPTIONS]
-    if machine.known_hosts:
-        command += ["-o", f"UserKnownHostsFile={machine.known_hosts}"]
-    if machine.port:
-        command += ["-p", str(machine.port)]
-    if machine.key:
-        command += ["-i", str(Path(machine.key).expanduser())]
-    return command + [f"{machine.user}@{machine.host}"]
-
-
-def powershell(script: str) -> list[str]:
-    """A PowerShell command for a session that passes through another shell."""
-    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
-    return [
-        "powershell",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-EncodedCommand",
-        encoded,
-    ]
+    try:
+        return machine_for_system(system, option)
+    except MachineError as error:
+        raise BuildError(str(error)) from error
 
 
 #: What a build needs from outside the package: the workspace's manifest and

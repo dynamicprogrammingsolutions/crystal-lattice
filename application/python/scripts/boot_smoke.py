@@ -15,7 +15,6 @@ from typing import Any, Callable, Literal, Mapping, Sequence
 import urllib.error
 import urllib.request
 
-
 PluginCacheExpectation = Literal["empty", "populated"]
 ConfigMode = Literal["explicit", "local-default"]
 
@@ -337,6 +336,28 @@ def _prepare_empty_directory(path: Path, *, label: str) -> None:
         raise ValueError(f"{label} must be empty: {path}")
 
 
+def windows_command_line(command: list[str], env: dict[str, str]) -> str | None:
+    """How a ``.bat`` or ``.cmd`` command is started on Windows, or None for
+    any other command.
+
+    It goes through ``cmd.exe``, which takes one command line. That line is
+    written here, once: given to ``cmd.exe`` as a list, Windows would quote
+    the launcher's own quotes a second time (``\\"…\\"``), and a launcher
+    under a path with a space in it would not be found.
+    """
+
+    resolved = shutil.which(command[0], path=env.get("PATH"))
+    command_path = Path(resolved or command[0])
+    if command_path.suffix.lower() not in {".bat", ".cmd"}:
+        return None
+    comspec = env.get("COMSPEC") or os.environ.get("COMSPEC", "cmd.exe")
+    if " " in comspec:
+        comspec = f'"{comspec}"'
+    # /s: cmd.exe strips the first and last quote of what follows /c and
+    # takes the rest as it is written.
+    return f'{comspec} /d /s /c "{subprocess.list2cmdline(command)}"'
+
+
 def _start_process(
     command: list[str],
     *,
@@ -344,21 +365,13 @@ def _start_process(
     env: dict[str, str],
     log_file: Any,
 ) -> subprocess.Popen[Any]:
-    process_command = command
+    process_command: list[str] | str = command
     kwargs: dict[str, Any] = {}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-        resolved = shutil.which(command[0], path=env.get("PATH"))
-        command_path = Path(resolved or command[0])
-        if command_path.suffix.lower() in {".bat", ".cmd"}:
-            command_line = subprocess.list2cmdline(command)
-            process_command = [
-                env.get("COMSPEC") or os.environ.get("COMSPEC", "cmd.exe"),
-                "/d",
-                "/s",
-                "/c",
-                command_line,
-            ]
+        through_cmd = windows_command_line(command, env)
+        if through_cmd is not None:
+            process_command = through_cmd
     else:
         kwargs["start_new_session"] = True
 

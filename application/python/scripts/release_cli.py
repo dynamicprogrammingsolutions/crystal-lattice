@@ -1,0 +1,1513 @@
+#!/usr/bin/env python3
+"""Build, store and release the command-line tool's archives by commit.
+
+One entry point for every environment (CLIDIST-091): a GitHub runner, this
+machine (natively, or under Rosetta for the Intel target), the Linux
+container, and a machine over SSH all call the same subcommands.
+
+A build is of a commit, never of a version label. ``build`` checks the
+commit's sources out into a scratch worktree, builds one target's archive
+from them, runs the target's scenarios against that archive where it was
+built, and writes a record beside the archive: digest, size, environment,
+time, and the scenarios that passed. No record is written when a scenario
+fails or is skipped, because an archive counts only after its scenarios
+passed.
+
+    release_cli.py build --target darwin-arm64 [--sha SHA] [--environment local]
+    release_cli.py targets
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import tomllib
+from typing import Any, Callable
+
+from build_runtime_archive import build_with_runtime, find_managed_runtime
+from progress import StepLogger
+
+# The preset format is a repository-wide module (both products read it).
+REPOSITORY_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+if str(REPOSITORY_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_SCRIPTS))
+
+from build_machine import (  # noqa: E402  # after the repository's scripts
+    Machine,
+    MachineError,
+    machine_for_system,
+    powershell,
+    ssh_command,
+)
+from release_base import (  # noqa: E402
+    ARCHIVE_PACKAGE,
+    ARCHIVE_VARIABLE,
+    ENVIRONMENTS,
+    RECORD_NAME,
+    ROOT,
+    TARGETS,
+    TARGET_NAMES,
+    ReleaseError,
+    Target,
+    cache_dir,
+    commit_of,
+    git,
+    locate_archive,
+    release_dir,
+    resolve_commit,
+    sha256_of,
+    version_of,
+)
+
+
+def checkout(repo: Path, commit: str) -> Path:
+    """A detached scratch worktree of ``commit`` under ``repo/tmp``."""
+
+    parent = Path(os.environ.get("CRYSTAL_RELEASE_WORKTREES") or (repo / "tmp"))
+    destination = parent / f"release-src-{commit[:12]}"
+    remove_checkout(repo, destination)
+    (repo / "tmp").mkdir(parents=True, exist_ok=True)
+    git(repo, "worktree", "add", "--detach", str(destination), commit)
+    return destination
+
+
+def remove_checkout(repo: Path, source: Path) -> None:
+    if not source.exists():
+        try:
+            git(repo, "worktree", "prune")
+        except subprocess.CalledProcessError:
+            pass
+        return
+    try:
+        git(repo, "worktree", "remove", "--force", str(source))
+    except subprocess.CalledProcessError:
+        pass
+    shutil.rmtree(source, ignore_errors=True)
+
+
+def uv_command() -> list[str]:
+    if shutil.which("uv"):
+        return ["uv"]
+    try:
+        import uv  # noqa: F401
+    except ImportError:
+        raise ReleaseError(
+            "uv is required to fetch the Python runtime: python -m pip install uv"
+        ) from None
+    return [sys.executable, "-m", "uv"]
+
+
+def provision_runtime(request: str, cache: Path, progress: StepLogger) -> Path:
+    """The uv-managed runtime ``request`` asks for, installed once under
+    ``cache`` and reused by every later build."""
+
+    install_dir = cache / request
+    if install_dir.is_dir():
+        try:
+            return find_managed_runtime(install_dir)
+        except RuntimeError:
+            shutil.rmtree(install_dir, ignore_errors=True)
+    cache.mkdir(parents=True, exist_ok=True)
+    # uv reads a request that names an existing path of its working directory
+    # as that path, not as a download, and it creates the install directory
+    # (named after the request) before it reads the request: so it runs from
+    # an empty directory, never from the cache.
+    with tempfile.TemporaryDirectory(prefix="crystal-uv-") as empty:
+        progress.run_visible(
+            [
+                *uv_command(),
+                "python",
+                "install",
+                "--install-dir",
+                str(install_dir.resolve()),
+                "--no-bin",
+                "--python-preference",
+                "only-managed",
+                request,
+            ],
+            cwd=Path(empty),
+        )
+    return find_managed_runtime(install_dir)
+
+
+def runtime_python(runtime: Path) -> Path:
+    """The runtime's own interpreter: at its root on Windows (a standalone
+    runtime is not a venv), under ``bin`` elsewhere."""
+
+    for candidate in (
+        runtime / "python.exe",
+        runtime / "Scripts" / "python.exe",
+        runtime / "bin" / "python3",
+        runtime / "bin" / "python",
+    ):
+        if candidate.exists():
+            return candidate
+    raise ReleaseError(f"The runtime {runtime.name} has no interpreter")
+
+
+def describe_builder(runtime: Path, environment: str) -> dict[str, str | None]:
+    """What built the archive. Never the machine's name: only what a reader
+    of the record needs to judge the archive."""
+
+    python = runtime_python(runtime)
+    try:
+        asked = subprocess.run(
+            [
+                str(python),
+                "-c",
+                "import platform, sys; "
+                "print(platform.machine()); "
+                "print('.'.join(str(part) for part in sys.version_info[:3]))",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ReleaseError(
+            f"The runtime {runtime.name} cannot run on this machine "
+            f"({platform.system()} {platform.machine()}), so the archive "
+            "cannot be built here."
+        ) from error
+    interpreter_machine, interpreter_version = asked.stdout.split("\n")[:2]
+    host_machine = platform.machine()
+    uv_version = subprocess.run(
+        [*uv_command(), "--version"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    return {
+        "environment": environment,
+        "host_system": platform.system(),
+        "host_machine": host_machine,
+        "interpreter_machine": interpreter_machine,
+        "interpreter_version": interpreter_version,
+        "via": (
+            "rosetta"
+            if platform.system() == "Darwin"
+            and host_machine == "arm64"
+            and interpreter_machine == "x86_64"
+            else None
+        ),
+        "python_runtime": runtime.name,
+        "uv": uv_version,
+    }
+
+
+def run_scenarios(
+    source: Path,
+    target: Target,
+    archive: Path,
+    *,
+    python: Path,
+    progress: StepLogger,
+) -> list[dict[str, Any]]:
+    """The target's scenarios, run against ``archive`` from the commit's
+    own sources, with ``python``: the runtime the archive was built from,
+    which reports the target's platform (under Rosetta too). The first
+    failure stops the build: nothing is recorded."""
+
+    results: list[dict[str, Any]] = []
+    for name in target.scenarios:
+        progress.step(f"Scenario {name} against {archive.name}")
+        started = time.monotonic()
+        try:
+            subprocess.run(
+                [
+                    str(python),
+                    str(
+                        source
+                        / "application"
+                        / "python"
+                        / "scripts"
+                        / "run_distribution_smoke.py"
+                    ),
+                    name,
+                ],
+                cwd=str(source),
+                env={**os.environ, ARCHIVE_VARIABLE: str(archive)},
+                check=True,
+            )
+        except subprocess.CalledProcessError as error:
+            raise ReleaseError(
+                f"Scenario {name} failed against {archive.name} (exit code "
+                f"{error.returncode}); the archive is not recorded."
+            ) from error
+        results.append(
+            {
+                "name": name,
+                "result": "passed",
+                "seconds": round(time.monotonic() - started, 1),
+            }
+        )
+    return results
+
+
+def make_record(
+    *,
+    target: Target,
+    commit: str,
+    archive: Path,
+    builder: dict[str, str | None],
+    scenarios: list[dict[str, Any]],
+) -> dict[str, Any]:
+    return {
+        "schema": 1,
+        "target": target.name,
+        "commit": commit,
+        "version": version_of(archive),
+        "archive": {
+            "name": archive.name,
+            "sha256": sha256_of(archive),
+            "bytes": archive.stat().st_size,
+        },
+        "builder": builder,
+        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "scenarios": scenarios,
+    }
+
+
+def build(args: argparse.Namespace) -> dict[str, Any]:
+    target = TARGETS[args.target]
+    repo = Path(args.repo).resolve()
+    commit = commit_of(repo, args.sha)
+    output = (
+        Path(args.output).resolve()
+        if args.output
+        else release_dir(repo, commit) / target.name
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    # A record of an earlier build must not outlive the archive it described.
+    (output / RECORD_NAME).unlink(missing_ok=True)
+    progress = StepLogger(total_steps=4 + len(target.scenarios))
+    # On a machine the commit's tree is already there; here it is checked
+    # out into a scratch worktree.
+    source = Path(args.source).resolve() if args.source else checkout(repo, commit)
+    try:
+        progress.step(f"Preparing the Python runtime of {target.name}")
+        runtime = provision_runtime(
+            target.python, cache_dir(repo, "uv-python"), progress
+        )
+        builder = describe_builder(runtime, args.environment)
+
+        progress.step(f"Building the archive of {target.name} from {commit[:12]}")
+        with tempfile.TemporaryDirectory(prefix="crystal-release-build-") as temporary:
+            build_with_runtime(
+                runtime,
+                argparse.Namespace(
+                    version=None,
+                    platform_name=target.platform,
+                    arch=target.arch,
+                    output=output,
+                ),
+                temp_dir=Path(temporary),
+                progress=progress,
+                root=source,
+                pip_cache=cache_dir(repo, "pip-cache"),
+            )
+        archive = locate_archive(output, target)
+        # The unpacked package stays in the scratch checkout; the scenarios
+        # use the archive.
+        shutil.rmtree(source / "build" / ARCHIVE_PACKAGE, ignore_errors=True)
+
+        if args.skip_scenarios:
+            progress.detail(
+                "scenarios skipped at the caller's request: no record is written"
+            )
+            return {"archive": str(archive), "record": None}
+
+        scenarios = run_scenarios(
+            source,
+            target,
+            archive,
+            python=runtime_python(runtime),
+            progress=progress,
+        )
+        record = make_record(
+            target=target,
+            commit=commit,
+            archive=archive,
+            builder=builder,
+            scenarios=scenarios,
+        )
+        record_path = output / RECORD_NAME
+        record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        progress.detail(f"archive: {archive}")
+        progress.detail(f"sha256: {record['archive']['sha256']}")
+        progress.detail(f"record: {record_path}")
+        return {"archive": str(archive), "record": record}
+    finally:
+        if not args.source and not args.keep_source:
+            remove_checkout(repo, source)
+
+
+def target_table() -> dict[str, dict[str, Any]]:
+    return {
+        name: {
+            "platform": target.platform,
+            "arch": target.arch,
+            "python": target.python,
+            "suffix": target.suffix,
+            "scenarios": list(target.scenarios),
+            "runner": target.runner,
+        }
+        for name, target in TARGETS.items()
+    }
+
+
+def print_targets(args: argparse.Namespace) -> None:
+    print(json.dumps(target_table(), indent=2))
+
+
+def add_build_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001
+    targets = commands.add_parser("targets", help="print the native targets as JSON")
+    targets.set_defaults(handler=print_targets)
+
+    build_parser = commands.add_parser(
+        "build", help="build one target's archive of one commit"
+    )
+    build_parser.add_argument("--target", choices=sorted(TARGETS), required=True)
+    build_parser.add_argument(
+        "--sha", default=None, help="the commit to build (default: HEAD)"
+    )
+    build_parser.add_argument(
+        "--repo",
+        type=Path,
+        default=ROOT,
+        help="the repository to build from (default: the one this command is in)",
+    )
+    build_parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="where the archive and its record go "
+        "(default: build/release/<commit>/<target>)",
+    )
+    build_parser.add_argument(
+        "--environment",
+        choices=ENVIRONMENTS,
+        default="local",
+        help="where this build runs, for the record (default: local)",
+    )
+    build_parser.add_argument(
+        "--skip-scenarios",
+        action="store_true",
+        help="build only: no record is written, so the archive cannot count",
+    )
+    build_parser.add_argument(
+        "--keep-source", action="store_true", help="keep the scratch checkout"
+    )
+    build_parser.add_argument(
+        "--source",
+        type=Path,
+        default=None,
+        help="an existing checkout of the commit (a machine's copy of its tree)",
+    )
+    build_parser.set_defaults(handler=build)
+
+
+def chosen_targets(given: str | None) -> list[str] | None:
+    if not given:
+        return None
+    names = [name.strip() for name in given.split(",") if name.strip()]
+    unknown = [name for name in names if name not in TARGETS]
+    if unknown or not names:
+        raise ReleaseError(
+            "unknown target(s) in --targets: " + ", ".join(unknown or ["<none>"])
+        )
+    return [target for target in TARGETS if target in set(names)]
+
+
+def store_put(args: argparse.Namespace) -> dict[str, Any]:
+    import build_store
+
+    repo = Path(args.repo).resolve()
+    commit = commit_of(repo, args.sha)
+    bucket = build_store.resolve_bucket(args.bucket, args.profile)
+    result = build_store.put(
+        repo,
+        commit,
+        bucket=bucket,
+        targets=chosen_targets(args.targets),
+        replace=args.replace,
+        dry_run=args.dry_run,
+        log=print,
+    )
+    if not result["stored"]:
+        raise ReleaseError(
+            f"nothing counts as built for {commit[:12]} under "
+            f"{release_dir(repo, commit)}: build a target first"
+        )
+    return result
+
+
+def store_get(args: argparse.Namespace) -> dict[str, Any]:
+    import build_store
+
+    repo = Path(args.repo).resolve()
+    commit = commit_of(repo, args.sha)
+    bucket = build_store.resolve_bucket(args.bucket, args.profile)
+    targets = chosen_targets(args.targets) or list(TARGETS)
+    destination = release_dir(repo, commit)
+    missing = build_store.get(commit, destination, bucket=bucket, targets=targets)
+    verified = (
+        None if missing else build_store.verify_fetched(destination, commit, targets)
+    )
+    return {
+        "commit": commit,
+        "bucket": bucket,
+        "directory": str(destination),
+        "missing": missing,
+        "verified": verified,
+    }
+
+
+def store_status(args: argparse.Namespace) -> dict[str, Any]:
+    import build_store
+
+    commit = commit_of(Path(args.repo).resolve(), args.sha)
+    bucket = build_store.resolve_bucket(args.bucket, args.profile)
+    return build_store.status(
+        commit, bucket=bucket, targets=chosen_targets(args.targets) or list(TARGETS)
+    )
+
+
+def store_tests(args: argparse.Namespace) -> dict[str, Any]:
+    import build_store
+
+    commit = commit_of(Path(args.repo).resolve(), args.sha)
+    bucket = build_store.resolve_bucket(args.bucket, args.profile)
+    return build_store.put_tests(
+        commit,
+        {
+            "result": args.result,
+            "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "workflow": {
+                "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+                "run_url": args.run_url or "",
+            },
+        },
+        bucket=bucket,
+        dry_run=args.dry_run,
+    )
+
+
+def add_store_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001
+    store = commands.add_parser(
+        "store", help="the build store: put, get, status, tests"
+    )
+    sub = store.add_subparsers(dest="store_command", required=True)
+    for name, help_text in (
+        ("put", "store what was built for a commit on this machine"),
+        ("get", "fetch a commit's archives and records, verified"),
+        ("status", "what the store holds for a commit"),
+        ("tests", "record the outcome of the workflow's test job"),
+    ):
+        command = sub.add_parser(name, help=help_text)
+        command.add_argument(
+            "--sha", default=None, required=name != "put", help="the commit"
+        )
+        command.add_argument("--repo", type=Path, default=ROOT)
+        command.add_argument("--bucket", default=None, help="the store's bucket")
+        command.add_argument(
+            "--profile",
+            choices=("prod", "test"),
+            default="prod",
+            help="whose stack names the bucket (default: prod)",
+        )
+        command.add_argument(
+            "--targets", default=None, help="comma-separated targets (default: all)"
+        )
+        command.add_argument("--dry-run", action="store_true")
+        if name == "put":
+            command.add_argument(
+                "--replace",
+                action="store_true",
+                help="replace an archive that is stored with another digest",
+            )
+        if name == "tests":
+            command.add_argument("--result", default="passed")
+            command.add_argument("--run-url", default="")
+        command.set_defaults(handler=globals()[f"store_{name}"])
+
+
+# The release side -------------------------------------------------------------
+
+BUILD_WORKFLOW = "build-crystal-lattice-cli.yml"
+RELEASE_WORKFLOW = "release-crystal-lattice-cli.yml"
+# The workflows are started from this branch, so that the command that
+# builds or releases is today's, whatever commit it works on.
+TOOLING_REF = "main"
+TAG_PREFIX = "crystal-lattice-cli-v"
+# What this command can do itself; a preset may name more (the loader knows
+# the format), and the driver says so when it meets one it cannot do yet.
+AVAILABLE_ENVIRONMENTS = ("local", "github", "machine")
+RUN_DISCOVERY_ATTEMPTS = 30
+RUN_DISCOVERY_SECONDS = 10
+DOWNLOAD_VARIABLES = (
+    "CLI_DOWNLOADS_BUCKET",
+    "CLI_DOWNLOADS_PREFIX",
+    "CLI_DOWNLOADS_BASE_URL",
+    "CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID",
+)
+
+
+def gh(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["gh", *args], check=check, capture_output=True, text=True
+        )
+    except FileNotFoundError:
+        raise ReleaseError(
+            "the GitHub CLI is required for workflows and releases: "
+            "https://cli.github.com"
+        ) from None
+
+
+def github_repo(repo: Path) -> str:
+    """``owner/name`` of the repository: the workflow's variable, else the
+    ``origin`` remote."""
+
+    named = os.environ.get("GITHUB_REPOSITORY")
+    if named:
+        return named
+    try:
+        remote = git(repo, "remote", "get-url", "origin")
+    except subprocess.CalledProcessError:
+        raise ReleaseError(f"{repo} has no origin remote") from None
+    matched = re.match(
+        r"(?:https://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?$", remote
+    )
+    if not matched:
+        raise ReleaseError(f"cannot read owner/name from the remote {remote!r}")
+    return matched.group(1)
+
+
+def declared_version(repo: Path, commit: str) -> str:
+    """The version the commit declares (``application/python/pyproject.toml``)."""
+
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", f"{commit}:application/python/pyproject.toml"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        return str(tomllib.loads(shown.stdout)["project"]["version"])
+    except (KeyError, ValueError, tomllib.TOMLDecodeError) as error:
+        raise ReleaseError(
+            f"the commit {commit[:12]} declares no version in "
+            f"application/python/pyproject.toml ({error})"
+        ) from error
+
+
+def tag_of(version: str) -> str:
+    return f"{TAG_PREFIX}{version}"
+
+
+def commit_of_tag(repo: Path, tag: str) -> str | None:
+    shown = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            f"refs/tags/{tag}^{{commit}}",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    return shown.stdout.strip() if shown.returncode == 0 else None
+
+
+def load_preset(repo: Path, name: str | None) -> Any:
+    import release_presets
+
+    return release_presets.load("cli", TARGET_NAMES, name=name, repo=repo)
+
+
+def store_report(commit: str, bucket: str) -> dict[str, Any]:
+    import build_store
+
+    return build_store.status(commit, bucket=bucket)
+
+
+def plan_of(
+    repo: Path,
+    commit: str,
+    *,
+    preset: str | None,
+    bucket: str | None,
+    targets: list[str] | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Where each target of the commit is built, and whether it is already
+    in the store or built on this machine. The build matrix lists the
+    GitHub targets that are not stored yet, or all of them when ``force``."""
+
+    chosen = load_preset(repo, preset)
+    report = store_report(commit, bucket) if bucket else None
+    planned: dict[str, Any] = {}
+    for name, placement in chosen.targets.items():
+        if targets is not None and name not in targets:
+            continue
+        stored = (
+            report is not None
+            and report["targets"].get(name, {}).get("state") == "stored"
+        )
+        planned[name] = {
+            "where": placement.where,
+            "via": placement.via,
+            "available": placement.where in AVAILABLE_ENVIRONMENTS,
+            "stored": stored,
+            "built_here": (release_dir(repo, commit) / name / RECORD_NAME).is_file(),
+        }
+    matrix = [
+        {"target": name, "runner": TARGETS[name].runner}
+        for name, state in planned.items()
+        if state["where"] == "github" and (force or not state["stored"])
+    ]
+    return {
+        "commit": commit,
+        "version": declared_version(repo, commit),
+        "preset": {
+            "name": chosen.name,
+            "description": chosen.description,
+        },
+        "targets": planned,
+        "matrix": {"include": matrix},
+        "tests": report["tests"] if report else None,
+    }
+
+
+def run_ids(workflow: str, slug: str, commit: str, event: str) -> list[str]:
+    """The ids of the workflow's runs. A tag's push run carries the released
+    commit as its head; a run started by hand carries the head of the branch
+    it was started from, so only push runs are looked up by commit (the
+    others are told apart by what appeared since)."""
+
+    scope = ["--commit", commit] if event == "push" else ["--branch", TOOLING_REF]
+    listed = gh(
+        "run",
+        "list",
+        "--repo",
+        slug,
+        "--workflow",
+        workflow,
+        "--event",
+        event,
+        *scope,
+        "--limit",
+        "20",
+        "--json",
+        "databaseId",
+        "--jq",
+        ".[].databaseId",
+    )
+    return [line for line in listed.stdout.split() if line]
+
+
+def wait_for_run(
+    workflow: str, slug: str, commit: str, before: list[str], event: str
+) -> str:
+    """The id of the run that appeared for ``commit`` since ``before``."""
+
+    for attempt in range(RUN_DISCOVERY_ATTEMPTS):
+        fresh = [
+            run for run in run_ids(workflow, slug, commit, event) if run not in before
+        ]
+        if fresh:
+            return fresh[0]
+        if attempt + 1 < RUN_DISCOVERY_ATTEMPTS:
+            time.sleep(RUN_DISCOVERY_SECONDS)
+    raise ReleaseError(
+        f"no run of {workflow} appeared for {commit[:12]} "
+        f"({RUN_DISCOVERY_ATTEMPTS * RUN_DISCOVERY_SECONDS} seconds)"
+    )
+
+
+def dispatch(
+    workflow: str,
+    slug: str,
+    commit: str,
+    inputs: dict[str, str],
+    *,
+    event: str,
+    before: list[str],
+    dry_run: bool,
+    watch: bool,
+) -> dict[str, Any]:
+    command = [
+        "gh",
+        "workflow",
+        "run",
+        workflow,
+        "--repo",
+        slug,
+        "--ref",
+        TOOLING_REF,
+        *[part for name, value in inputs.items() for part in ("-f", f"{name}={value}")],
+    ]
+    if dry_run:
+        print(" ".join(command))
+        return {"dispatched": False, "command": command[1:]}
+    gh(*command[1:])
+    run_id = wait_for_run(workflow, slug, commit, before, event)
+    if watch:
+        gh("run", "watch", run_id, "--repo", slug, "--exit-status")
+    return {"dispatched": True, "run_id": run_id}
+
+
+def plan(args: argparse.Namespace) -> dict[str, Any]:
+    repo = Path(args.repo).resolve()
+    commit = resolve_commit(repo, args.sha)
+    return plan_of(
+        repo,
+        commit,
+        preset=args.preset,
+        bucket=None if args.without_store else build_bucket(args),
+        targets=chosen_targets(args.targets),
+        force=args.force,
+    )
+
+
+def build_bucket(args: argparse.Namespace) -> str:
+    import build_store
+
+    return build_store.resolve_bucket(args.bucket, args.profile)
+
+
+def status(args: argparse.Namespace) -> dict[str, Any]:
+    repo = Path(args.repo).resolve()
+    commit = commit_of(repo, args.sha)
+    report = store_report(commit, build_bucket(args))
+    directory = release_dir(repo, commit)
+    return {
+        "commit": commit,
+        "version": declared_version(repo, commit) if (repo / ".git").exists() else None,
+        "store": report,
+        "built_here": [
+            target
+            for target in TARGET_NAMES
+            if (directory / target / RECORD_NAME).is_file()
+        ],
+    }
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    """The driver: build the preset's local targets here, have the build
+    workflow build its GitHub targets for the same commit, and say what the
+    store holds afterwards."""
+
+    repo = Path(args.repo).resolve()
+    commit = resolve_commit(repo, args.sha)
+    bucket = build_bucket(args)
+    planned = plan_of(
+        repo,
+        commit,
+        preset=args.preset,
+        bucket=bucket,
+        targets=chosen_targets(args.targets),
+    )
+    todo = [name for name, state in planned["targets"].items() if not state["stored"]]
+    beyond = [
+        f"{name} ({planned['targets'][name]['where']})"
+        for name in todo
+        if not planned["targets"][name]["available"]
+    ]
+    if beyond:
+        raise ReleaseError(
+            "this command cannot build yet: "
+            + ", ".join(beyond)
+            + "; it can build "
+            + ", ".join(AVAILABLE_ENVIRONMENTS)
+        )
+    here = [name for name in todo if planned["targets"][name]["where"] == "local"]
+    there = [name for name in todo if planned["targets"][name]["where"] == "github"]
+    elsewhere = [
+        name for name in todo if planned["targets"][name]["where"] == "machine"
+    ]
+    for name in here:
+        if args.dry_run:
+            print(f"{name}: would build here from {commit[:12]}")
+            continue
+        build(
+            argparse.Namespace(
+                target=name,
+                sha=commit,
+                repo=repo,
+                output=None,
+                environment="local",
+                skip_scenarios=False,
+                keep_source=False,
+            )
+        )
+    machines: dict[str, Any] = {}
+    for name in elsewhere:
+        target = TARGETS[name]
+        machine = machine_for_target(target, args)
+        if machine is None:
+            raise ReleaseError(
+                f"{name} is built on a machine: give --machine user@host (or "
+                f"CRYSTAL_LATTICE_{target.platform.upper()}_BUILD_HOST and _USER)"
+            )
+        machines[name] = build_on_machine(
+            repo, commit, target, machine, dry_run=args.dry_run
+        )
+    workflow: dict[str, Any] | None = None
+    if there:
+        slug = github_repo(repo)
+        workflow = dispatch(
+            BUILD_WORKFLOW,
+            slug,
+            commit,
+            {
+                "sha": commit,
+                "preset": planned["preset"]["name"],
+                "targets": ",".join(there),
+            },
+            event="workflow_dispatch",
+            before=(
+                []
+                if args.dry_run
+                else run_ids(BUILD_WORKFLOW, slug, commit, "workflow_dispatch")
+            ),
+            dry_run=args.dry_run,
+            watch=not args.no_wait,
+        )
+    if args.dry_run:
+        return {
+            "commit": commit,
+            "planned": planned,
+            "machines": machines,
+            "workflow": workflow,
+        }
+    return {
+        "commit": commit,
+        "built_here": here,
+        "built_on_machines": machines,
+        "workflow": workflow,
+        "store": store_report(commit, bucket) if not args.no_wait else None,
+    }
+
+
+def release(args: argparse.Namespace) -> dict[str, Any]:
+    """Release a commit that is completely in the store: by its tag, which
+    starts the release workflow (it builds nothing)."""
+
+    repo = Path(args.repo).resolve()
+    commit = resolve_commit(repo, args.sha)
+    bucket = build_bucket(args)
+    report = store_report(commit, bucket)
+    if not report["complete"]:
+        missing = [
+            f"{name} ({state['state']})"
+            for name, state in report["targets"].items()
+            if state["state"] != "stored"
+        ]
+        if report["tests"] is None:
+            missing.append("the workflow's tests")
+        raise ReleaseError(
+            f"the store does not hold a complete build of {commit[:12]}: "
+            + ", ".join(missing)
+        )
+    version = str(next(iter(report["targets"].values()))["version"])
+    declared = declared_version(repo, commit)
+    if version != declared:
+        raise ReleaseError(
+            f"the archives of {commit[:12]} declare version {version}, the commit "
+            f"declares {declared}: a release tags the commit it was built from"
+        )
+    tag = tag_of(version)
+    slug = github_repo(repo)
+    existing = commit_of_tag(repo, tag)
+    if existing is not None and existing != commit:
+        raise ReleaseError(
+            f"the tag {tag} already names another commit ({existing[:12]})"
+        )
+    if existing is not None:
+        workflow = dispatch(
+            RELEASE_WORKFLOW,
+            slug,
+            commit,
+            {"tag": tag},
+            event="workflow_dispatch",
+            before=(
+                []
+                if args.dry_run
+                else run_ids(RELEASE_WORKFLOW, slug, commit, "workflow_dispatch")
+            ),
+            dry_run=args.dry_run,
+            watch=not args.no_wait,
+        )
+        return {"commit": commit, "tag": tag, "existed": True, "workflow": workflow}
+    if args.dry_run:
+        print(f"git tag {tag} {commit}")
+        print(f"git push origin {tag}")
+        return {"commit": commit, "tag": tag, "existed": False, "workflow": None}
+    git(repo, "tag", tag, commit)
+    pushed = subprocess.run(
+        ["git", "-C", str(repo), "push", "origin", tag], capture_output=True, text=True
+    )
+    if pushed.returncode != 0:
+        raise ReleaseError(f"the tag could not be pushed: {pushed.stderr.strip()}")
+    run_id = wait_for_run(RELEASE_WORKFLOW, slug, commit, [], "push")
+    if not args.no_wait:
+        gh("run", "watch", run_id, "--repo", slug, "--exit-status")
+    return {
+        "commit": commit,
+        "tag": tag,
+        "existed": False,
+        "workflow": {"dispatched": True, "run_id": run_id},
+    }
+
+
+def expected_archives(version: str) -> list[str]:
+    return sorted(
+        f"{ARCHIVE_PACKAGE}-v{version}-{name}{target.suffix}"
+        for name, target in TARGETS.items()
+    )
+
+
+def release_on_github(
+    tag: str, assets: Path, slug: str, *, draft: bool, dry_run: bool
+) -> dict[str, Any]:
+    """The GitHub Release with the six archives, created as a draft, filled,
+    checked, and published unless ``draft``."""
+
+    expected = expected_archives(tag[len(TAG_PREFIX) :])
+    held = sorted(path.name for path in assets.iterdir() if path.is_file())
+    if held != expected:
+        raise ReleaseError(
+            f"the archives at hand are {held}, not the six of the tag: {expected}"
+        )
+    commands: list[list[str]] = []
+
+    def call(*args: str) -> str:
+        commands.append(list(args))
+        return "" if dry_run else gh(*args).stdout
+
+    # Read-only, so a dry run may ask too.
+    exists = gh("release", "view", tag, "--repo", slug, check=False).returncode == 0
+    if not exists:
+        call(
+            "release",
+            "create",
+            tag,
+            "--repo",
+            slug,
+            "--verify-tag",
+            "--draft",
+            "--generate-notes",
+        )
+    call(
+        "release",
+        "upload",
+        tag,
+        *[str(assets / name) for name in expected],
+        "--repo",
+        slug,
+        "--clobber",
+    )
+    if not dry_run:
+        published = sorted(
+            line
+            for line in gh(
+                "release",
+                "view",
+                tag,
+                "--repo",
+                slug,
+                "--json",
+                "assets",
+                "--jq",
+                ".assets[].name",
+            ).stdout.splitlines()
+            if line
+        )
+        if published != expected:
+            raise ReleaseError(
+                f"the GitHub Release {tag} holds {published}, not the six archives"
+            )
+    if not draft:
+        call("release", "edit", tag, "--repo", slug, "--draft=false", "--latest")
+    return {"tag": tag, "draft": draft, "commands": commands}
+
+
+def downloads_command(
+    source: Path, assets: Path, version: str, *, profile: str, environ: dict[str, str]
+) -> list[str]:
+    """The existing publisher, run from the commit's own sources. With the
+    download domain's variables in the environment (a workflow) they are
+    passed; otherwise the publisher reads the profile's stack (here)."""
+
+    command = [
+        "bash",
+        str(source / "deploy" / "aws-cli-downloads" / "publish-assets.sh"),
+        "--assets-dir",
+        str(assets),
+        "--version",
+        version,
+    ]
+    if all(environ.get(name) for name in DOWNLOAD_VARIABLES) and environ.get(
+        "AWS_REGION"
+    ):
+        command += [
+            "--region",
+            environ["AWS_REGION"],
+            "--bucket",
+            environ[DOWNLOAD_VARIABLES[0]],
+            "--prefix",
+            environ[DOWNLOAD_VARIABLES[1]],
+            "--base-url",
+            environ[DOWNLOAD_VARIABLES[2]],
+            "--distribution-id",
+            environ[DOWNLOAD_VARIABLES[3]],
+        ]
+    else:
+        command += ["--profile", profile]
+    return command
+
+
+def publish(args: argparse.Namespace) -> dict[str, Any]:
+    """What the release workflow runs: take the commit's six archives from
+    the store, verify them, give them the GitHub Release, and publish them
+    to the download domain. ``--draft`` stops before the release is
+    published and before the domain is touched."""
+
+    import build_store
+
+    repo = Path(args.repo).resolve()
+    if not args.tag.startswith(TAG_PREFIX):
+        raise ReleaseError(f"{args.tag!r} is not a version tag ({TAG_PREFIX}...)")
+    version = args.tag[len(TAG_PREFIX) :]
+    commit = commit_of_tag(repo, args.tag)
+    if commit is None:
+        raise ReleaseError(f"{repo} has no tag {args.tag}")
+    declared = declared_version(repo, commit)
+    if version != declared:
+        raise ReleaseError(
+            f"the tag names version {version}, the commit declares {declared}"
+        )
+    bucket = build_bucket(args)
+    report = build_store.status(commit, bucket=bucket)
+    if not report["complete"]:
+        raise ReleaseError(
+            f"the store does not hold a complete build of {commit[:12]}: "
+            + ", ".join(
+                f"{name} ({state['state']})"
+                for name, state in report["targets"].items()
+                if state["state"] != "stored"
+            )
+            + ("" if report["tests"] is not None else "; the workflow's tests")
+        )
+    destination = release_dir(repo, commit)
+    missing = build_store.get(commit, destination, bucket=bucket)
+    if missing:
+        raise ReleaseError(f"not in the store: {', '.join(missing)}")
+    verified = build_store.verify_fetched(destination, commit)
+    if verified["version"] != version:
+        raise ReleaseError(
+            f"the archives in the store declare {verified['version']}, the tag {version}"
+        )
+    # The publisher takes the six archives in one folder.
+    assets = destination / "publish"
+    shutil.rmtree(assets, ignore_errors=True)
+    assets.mkdir(parents=True)
+    for target in TARGET_NAMES:
+        archive = build_store.built_in(destination / target, commit, target).archive
+        shutil.copyfile(archive, assets / archive.name)
+    slug = args.github_repo or github_repo(repo)
+    on_github = release_on_github(
+        args.tag, assets, slug, draft=args.draft, dry_run=args.dry_run
+    )
+    downloads: list[str] | None = None
+    if not args.draft and not args.skip_downloads:
+        # The installers published with the archives are the commit's own.
+        source = checkout(repo, commit)
+        try:
+            downloads = downloads_command(
+                source, assets, version, profile=args.profile, environ=dict(os.environ)
+            )
+            if args.dry_run:
+                print(" ".join(downloads))
+                downloads = None
+            else:
+                published = subprocess.run(
+                    downloads, env={**os.environ, "ALLOW_AWS_DEPLOY": "1"}
+                )
+                if published.returncode != 0:
+                    raise ReleaseError(
+                        f"the publisher failed with exit code {published.returncode}"
+                    )
+        finally:
+            remove_checkout(repo, source)
+    return {
+        "commit": commit,
+        "tag": args.tag,
+        "version": version,
+        "assets": str(assets),
+        "github": on_github,
+        "downloads": downloads,
+    }
+
+
+# Machines ----------------------------------------------------------------------
+
+#: The command's own files, laid over the commit's tree on a machine: the
+#: command is today's, whatever commit it builds.
+TOOLING = (
+    "application/python/scripts/release_cli.py",
+    "application/python/scripts/release_base.py",
+    "application/python/scripts/build_store.py",
+    "application/python/scripts/build_runtime_archive.py",
+    "application/python/scripts/progress.py",
+    "scripts/build_machine.py",
+    "scripts/release_presets.py",
+)
+
+
+def machine_for_target(target: Target, args: argparse.Namespace) -> Machine | None:
+    """The machine named for *target*'s system: by an option of this run,
+    else by the environment, as for the application's build
+    (`scripts/build_machine.py`)."""
+
+    def option(name: str) -> object:
+        return getattr(args, f"{target.platform}_{name}", None) or getattr(
+            args, name, None
+        )
+
+    try:
+        return machine_for_system(target.platform, option)
+    except MachineError as error:
+        raise ReleaseError(str(error)) from error
+
+
+def machine_workspace(machine: Machine, commit: str) -> str:
+    """Where the commit's tree goes on the machine: its own folder under the
+    workspace, apart from whatever else the machine builds there."""
+
+    return machine.path(f"cli-{commit[:12]}")
+
+
+def on_machine(ssh: list[str], command: str, *, stdin=None, capture=False):
+    return subprocess.run(
+        [*ssh, command],
+        stdin=stdin,
+        capture_output=capture,
+        text=capture,
+    )
+
+
+def send_tree(repo: Path, commit: str, ssh: list[str], workspace: str) -> None:
+    """The commit's tree as ``git archive`` writes it, then the command's own
+    files: two streams, each unpacked where the machine keeps the tree."""
+
+    unpack = f'tar -xf - -C "{workspace}"'
+    archiving = subprocess.Popen(
+        ["git", "-C", str(repo), "archive", "--format=tar", commit],
+        stdout=subprocess.PIPE,
+    )
+    assert archiving.stdout is not None
+    extracting = subprocess.Popen([*ssh, unpack], stdin=archiving.stdout)
+    archiving.stdout.close()
+    if extracting.wait() != 0 or archiving.wait() != 0:
+        raise ReleaseError("The commit's tree could not be sent to the machine")
+    with subprocess.Popen([*ssh, unpack], stdin=subprocess.PIPE) as sending:
+        stream = sending.stdin
+        assert stream is not None
+        with tarfile.open(fileobj=stream, mode="w|") as tar:
+            for member in TOOLING:
+                tar.add(ROOT / member, arcname=member, recursive=False)
+        stream.close()
+        if sending.wait() != 0:
+            raise ReleaseError("The command could not be sent to the machine")
+
+
+PATH_SNAPSHOT = "path-before.txt"
+
+# The scripts the machine runs, with @@name@@ where a value goes: a
+# PowerShell script is full of braces, so these are filled by replacement.
+MACHINE_BUILD = "\n".join(
+    [
+        "$ProgressPreference = 'SilentlyContinue'",
+        "Set-Location -LiteralPath '@@WORKSPACE@@'",
+        # The commit's own scenarios start the archive's launcher the way
+        # cmd.exe needs a space-free path for (GitHub's runners have one);
+        # a profile with a space in its name does not.
+        "$scratch = Join-Path (Split-Path -Parent '@@WORKSPACE@@') 'temp'",
+        "New-Item -ItemType Directory -Force -Path $scratch | Out-Null",
+        "$env:TEMP = $scratch; $env:TMP = $scratch",
+        "# uv fetches the Python runtime; it is run through Python, so it needs no PATH.",
+        "python -m pip install --quiet --disable-pip-version-check uv",
+        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+        "python application/python/scripts/release_cli.py build "
+        "--target @@TARGET@@ --sha @@COMMIT@@ --source . --environment machine",
+        "exit $LASTEXITCODE",
+    ]
+)
+
+# The PowerShell installer adds its command folder to the *user's* PATH, in
+# the registry, whatever scratch profile the scenario gives it. The value
+# from before the build is put back afterwards, so a build leaves no trace.
+PATH_RESTORE = "\n".join(
+    [
+        "$before = Get-Content -LiteralPath '@@SNAPSHOT@@' -Raw",
+        "$after = (Get-ItemProperty -Path 'HKCU:\\Environment' -Name Path "
+        "-ErrorAction SilentlyContinue).Path",
+        "if ($null -eq $after) { $after = '' }",
+        "if ($after -ne $before) {",
+        "  $added = @($after -split ';' | Where-Object { $_ -and -not ($before -split ';' -contains $_) })",
+        "  if ($before) { Set-ItemProperty -Path 'HKCU:\\Environment' -Name Path -Value $before }",
+        "  else { Remove-ItemProperty -Path 'HKCU:\\Environment' -Name Path -ErrorAction SilentlyContinue }",
+        "  Write-Output ('entries the installer scenario added to the user''s PATH, removed again: ' + $added.Count)",
+        "}",
+    ]
+)
+
+
+def filled(script: str, **values: str) -> str:
+    for name, value in values.items():
+        script = script.replace(f"@@{name}@@", value)
+    return script
+
+
+def build_on_machine(
+    repo: Path,
+    commit: str,
+    target: Target,
+    machine: Machine,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Build *target* of *commit* on *machine*, and bring the result back to
+    be verified here: the tree travels there as one stream, the machine runs
+    this same command natively, and the archive and its record travel back
+    as one stream."""
+
+    if machine.system != "windows":
+        raise ReleaseError(
+            f"this command builds on a Windows machine; {machine.name} is named "
+            "with a Linux workspace"
+        )
+    ssh = ssh_command(machine)
+    workspace = machine_workspace(machine, commit)
+    snapshot = machine.path(f"cli-{commit[:12]}", PATH_SNAPSHOT)
+    script = filled(
+        MACHINE_BUILD, WORKSPACE=workspace, TARGET=target.name, COMMIT=commit
+    )
+    restore = filled(PATH_RESTORE, SNAPSHOT=snapshot)
+    if dry_run:
+        print(f'ssh {machine.name}: if exist "{workspace}" rmdir /s /q …; mkdir')
+        print(
+            f'git archive {commit[:12]} | ssh {machine.name} tar -xf - -C "{workspace}"'
+        )
+        print(f'the command\'s files | ssh {machine.name} tar -xf - -C "{workspace}"')
+        print(f"ssh {machine.name} powershell: {script.splitlines()[-2].strip()}")
+        print(
+            f'ssh {machine.name}: tar -C "{workspace}\\build\\release" -cf - {commit[:12]}/{target.name}'
+        )
+        return {"machine": machine.name, "workspace": workspace}
+    say = print
+    say(f"== preparing {workspace} on {machine.name}")
+    # cmd.exe reads an `if` with the rest of its line as its body: one call each.
+    on_machine(ssh, f'if exist "{workspace}" rmdir /s /q "{workspace}"', capture=True)
+    on_machine(ssh, f'if not exist "{workspace}" mkdir "{workspace}"', capture=True)
+    say(f"== sending the tree of {commit[:12]} to {machine.name}")
+    send_tree(repo, commit, ssh, workspace)
+    taken = subprocess.run(
+        [
+            *ssh,
+            *powershell(
+                f"(Get-ItemProperty -Path 'HKCU:\\Environment' -Name Path "
+                f"-ErrorAction SilentlyContinue).Path | Set-Content -LiteralPath "
+                f"'{snapshot}' -NoNewline"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if taken.returncode != 0:
+        raise ReleaseError(
+            f"the user's PATH could not be read on {machine.name}: "
+            f"{taken.stderr.strip()[-300:]}"
+        )
+    say(
+        f"== building {target.name} of {commit[:12]} on {machine.name} (this takes a while)"
+    )
+    try:
+        built = subprocess.run([*ssh, *powershell(script)])
+    finally:
+        subprocess.run([*ssh, *powershell(restore)], capture_output=False)
+    if built.returncode != 0:
+        raise ReleaseError(
+            f"the build of {target.name} on {machine.name} ended with exit code "
+            f"{built.returncode}; nothing was fetched"
+        )
+    say("== fetching the archive and its record")
+    streamed = subprocess.Popen(
+        [
+            *ssh,
+            f'tar -C "{machine.path(workspace, "build", "release")}" '
+            f"-cf - {commit[:12]}/{target.name}",
+        ],
+        stdout=subprocess.PIPE,
+    )
+    assert streamed.stdout is not None
+    item = receive_result(repo, commit, target, streamed.stdout)
+    streamed.stdout.close()
+    if streamed.wait() != 0:
+        raise ReleaseError("The result could not be fetched from the machine")
+    return {"archive": str(item.archive), "record": item.record}
+
+
+def receive_result(repo: Path, commit: str, target: Target, stream: Any) -> Any:
+    """Unpack what the machine streams (its paths start with the commit's
+    id) where this machine keeps builds, and check what came against the
+    record that came with it."""
+
+    import build_store
+
+    # The stream names the result from the root of the results.
+    root = release_dir(repo, commit).parent
+    root.mkdir(parents=True, exist_ok=True)
+    try:
+        with tarfile.open(fileobj=stream, mode="r|") as tar:
+            # Only plain files and folders of the stream, below the root.
+            tar.extractall(root, filter="data")
+    except (tarfile.TarError, OSError) as error:
+        raise ReleaseError(f"The result could not be unpacked: {error}") from error
+    return build_store.built_in(
+        release_dir(repo, commit) / target.name, commit, target.name
+    )
+
+
+def add_machine_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--machine", default=None, help="user@host[:port] of the target's machine"
+    )
+    command.add_argument(
+        "--known-hosts", default=None, help="a file of the machine's host keys"
+    )
+
+
+def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001
+    def common(command: argparse.ArgumentParser, *, sha: bool = True) -> None:
+        command.add_argument("--repo", type=Path, default=ROOT)
+        command.add_argument("--bucket", default=None, help="the store's bucket")
+        command.add_argument(
+            "--profile",
+            choices=("prod", "test"),
+            default="prod",
+            help="whose stack names the buckets (default: prod)",
+        )
+        command.add_argument("--dry-run", action="store_true")
+        command.add_argument(
+            "--no-wait", action="store_true", help="do not watch the workflow run"
+        )
+        if sha:
+            command.add_argument(
+                "--sha", default=None, help="the commit (default: HEAD)"
+            )
+
+    status_parser = commands.add_parser(
+        "status", help="what the store holds for a commit"
+    )
+    common(status_parser)
+    status_parser.set_defaults(handler=status)
+
+    plan_parser = commands.add_parser("plan", help="where a commit's targets are built")
+    common(plan_parser)
+    plan_parser.add_argument(
+        "--preset", default=None, help="a preset (default: default)"
+    )
+    plan_parser.add_argument("--targets", default=None, help="comma-separated targets")
+    plan_parser.add_argument(
+        "--without-store", action="store_true", help="do not ask the store"
+    )
+    plan_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="list every GitHub target, stored or not (for a run that only tests)",
+    )
+    plan_parser.set_defaults(handler=plan)
+
+    run_parser = commands.add_parser(
+        "run",
+        help="build a commit everywhere but GitHub, and have GitHub build the rest",
+    )
+    common(run_parser)
+    run_parser.add_argument(
+        "--preset", default=None, help="a preset (default: default)"
+    )
+    run_parser.add_argument("--targets", default=None, help="comma-separated targets")
+    add_machine_options(run_parser)
+    run_parser.set_defaults(handler=run)
+
+    release_parser = commands.add_parser(
+        "release", help="release a commit that is complete in the store"
+    )
+    common(release_parser)
+    release_parser.set_defaults(handler=release)
+
+    publish_parser = commands.add_parser(
+        "publish",
+        help="what the release workflow runs: from the store to the GitHub Release and the domain",
+    )
+    common(publish_parser, sha=False)
+    publish_parser.add_argument("--tag", required=True, help="the version tag")
+    publish_parser.add_argument(
+        "--draft", action="store_true", help="stop before anything is published"
+    )
+    publish_parser.add_argument("--skip-downloads", action="store_true")
+    publish_parser.add_argument(
+        "--github-repo", default=None, help="owner/name (default: origin's)"
+    )
+    publish_parser.set_defaults(handler=publish)
+
+
+def make_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="release_cli.py",
+        description="Build, store and release the tool's archives by commit.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    add_build_parser(commands)
+    add_store_parser(commands)
+    add_release_parsers(commands)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = make_parser().parse_args(argv)
+    handler: Callable[[argparse.Namespace], Any] = args.handler
+    try:
+        result = handler(args)
+    except ReleaseError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        print(
+            f"error: a command failed with exit code {error.returncode}",
+            file=sys.stderr,
+        )
+        return 1
+    # The result is one line of JSON at the end, for whatever called this.
+    if isinstance(result, dict):
+        print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
