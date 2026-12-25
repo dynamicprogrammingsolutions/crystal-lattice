@@ -278,6 +278,21 @@ signed, and the publisher is provisional.
   attempt cannot take over.
 - An address entered in the form gets the id `manual-<host>:<port>`, so the
   same address is saved once.
+- A direct connection that fails says why, in words, and a way that works
+  (`describeDirectConnectionFailure`). A browser gives a page one opaque
+  failure for every request that never arrived, so the cause is read from what
+  else is true. A page loaded over HTTPS cannot reach a server over plain HTTP
+  unless it is on the same machine: said without asking. Otherwise one request,
+  which any server answers whatever it thinks of the page's origin
+  (`mode: 'no-cors'`, five seconds at most), tells whether something answers
+  at the address: then the server answered and the page was not admitted, and
+  the message names `--cors-origins` with the page's origin and the page the
+  server serves itself with `--web`; else nothing answers there, and a page
+  that is not on the local network is told that the browser may have kept it
+  from it. An answer that is not a success is reported as an address that
+  answered, but not as the server. The limit's words and a failure's own words
+  are kept. A shell may add a line under the reason (`connectionHint`); the
+  Web shell's development page names its proxy there.
 - The active connection is held together with its backend, not looked up in the
   saved list, so the two cannot disagree.
 - Saved connections are read when the application mounts. Nothing connects
@@ -474,8 +489,10 @@ Dark mode is not implemented: no dark values are mapped.
   `/events`, `/server`, `/sessions`, `/api`) to `CRYSTAL_LATTICE_DEV_API`
   (default `http://127.0.0.1:8080`). The shell then prefills the connect form
   with the page's own address, so the UI connects to the dev server, which
-  keeps requests same-origin. A built bundle is served statically and keeps the
-  shared default address.
+  keeps requests same-origin. The dev server says at its start where it
+  forwards the API and whether anything answers there: a server picks its own
+  port unless `--port` is given, so the default address is often not where it
+  is. A built bundle is served statically and keeps the shared default address.
 
 ## Toolchain
 
@@ -698,8 +715,11 @@ with one of its own notifications.
 ## Known limitations and follow-ups
 
 - **Direct connections from another origin.** A page that is not served by the
-  server it calls needs either the development proxy, server CORS support, or
-  to be served by the server itself. Only the first exists in this version.
+  server it calls reaches it through the development proxy, through the
+  server's `--cors-origins`, or by being served by the server itself
+  (`--web`). All three exist; a connection that fails names what was missing.
+  A page on the public domain that reaches a server on the local network
+  depends besides on the browser's permission, which cannot be exercised here.
 - **Unsigned desktop build.** The Electron application is packaged without a
   signature, a disk image, or automatic updates, and it has no release
   identity yet. Signing, notarization, and publication are the release work's.

@@ -20,13 +20,19 @@ export interface ConnectionViewProps {
   connection: UseConnectionResult;
   /** The address the form starts with. */
   defaultAddress?: ConnectionAddress;
+  /** A line under the reason of a failed connection: how this page reaches a server, when that is not obvious. */
+  connectionHint?: string;
 }
 
 /**
  * Connection status, the account of the bridge with its servers, the connect
  * form, and saved direct connections: each only when the host offers it.
  */
-export function ConnectionView({ connection, defaultAddress }: ConnectionViewProps) {
+export function ConnectionView({
+  connection,
+  defaultAddress,
+  connectionHint,
+}: ConnectionViewProps) {
   const { activeConnection, connections, connecting, error } = connection;
   const offersDirect = connection.connectionTypes.includes('direct');
   const account = connection.connectionTypes.includes('bridge') ? connection.bridge : null;
@@ -167,7 +173,10 @@ export function ConnectionView({ connection, defaultAddress }: ConnectionViewPro
 
       {error && (
         <Alert variant="destructive" data-testid="connection-error">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error}
+            {connectionHint ? <span className="mt-1 block">{connectionHint}</span> : null}
+          </AlertDescription>
         </Alert>
       )}
 

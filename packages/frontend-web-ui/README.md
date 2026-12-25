@@ -89,6 +89,24 @@ gets none ends with the reason, and the connection in place stays. While an
 attempt is in progress, the connection page offers "Stop". A shell may set
 the limit for its own use: `useConnection(adapters, { connectTimeoutMs })`.
 
+A direct connection that fails says why, in words, and a way that works. A
+browser gives a page one opaque failure for every request that never arrived,
+so the cause is read from what else is true:
+
+- Nothing answers at the address: check the host and the port; the server
+  prints its address when it starts.
+- Something answered, but not as this app's server (an HTTP error).
+- The server answered, but admits no page from this page's origin: start it
+  with `--cors-origins <origin>`, or open the page it serves itself with
+  `--web`. To tell this from nothing answering, the page asks the address
+  once more with a request any server answers (`mode: 'no-cors'`).
+- A page loaded over HTTPS cannot reach a server over plain HTTP unless it is
+  on the same machine.
+
+The limit's words and a failure's own words are kept. A shell may add a line
+under the reason (`connectionHint` of `CrystalLatticeApp`); the development
+page of the Web shell does, naming its proxy.
+
 ### Through the bridge
 
 A shell names the connection types it offers (`connectionTypes`: `direct`,

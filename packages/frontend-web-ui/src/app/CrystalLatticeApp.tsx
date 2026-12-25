@@ -24,6 +24,12 @@ export interface CrystalLatticeAppProps {
   /** The address the connect form starts with; the shared default matches the mobile application. */
   defaultAddress?: ConnectionAddress;
   /**
+   * A line under a failed connection's reason, for a page whose way to a
+   * server is not the obvious one: the development page reaches a server
+   * through its own proxy.
+   */
+  connectionHint?: string;
+  /**
    * The address of a server the host already knows, to connect to by itself:
    * once, when it is first given. After a disconnect nothing connects again
    * on its own.
@@ -51,6 +57,7 @@ export function CrystalLatticeApp({
   adapters,
   components,
   defaultAddress,
+  connectionHint,
   autoConnectAddress,
   bridgeReturn,
 }: CrystalLatticeAppProps) {
@@ -149,7 +156,13 @@ export function CrystalLatticeApp({
     <ThemeProvider>
       <UiComponentsProvider value={ui}>
         <ui.Layout
-          connection={<ConnectionView connection={connection} defaultAddress={defaultAddress} />}
+          connection={
+            <ConnectionView
+              connection={connection}
+              defaultAddress={defaultAddress}
+              connectionHint={connectionHint}
+            />
+          }
           sessions={
             <SessionsView
               state={sessionsState}

@@ -15,6 +15,11 @@ import {
   type PlatformAdapters,
 } from '../../platform/platformAdapters';
 import { createBridgeAccount, type BridgeAccount, type BridgeAuthorization } from './bridgeAccount';
+import {
+  describeDirectConnectionFailure,
+  pageFromLocation,
+  type ReachabilityProbe,
+} from './connectionFailure';
 
 /** The server address form defaults, matching the mobile application. */
 export const DEFAULT_HOST = 'localhost';
@@ -76,6 +81,8 @@ export interface UseConnectionOptions {
    * reason; after a disconnect nothing connects again on its own.
    */
   autoConnectAddress?: { host: string; port: string };
+  /** How the page asks whether anything answers at an address; its own request by default. */
+  reachabilityProbe?: ReachabilityProbe;
 }
 
 /**
@@ -163,6 +170,7 @@ export function useConnection(
   options: UseConnectionOptions = {},
 ): UseConnectionResult {
   const connectTimeoutMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
+  const reachabilityProbe = options.reachabilityProbe;
   const connectionTypes = useMemo<readonly ConnectionType[]>(
     () => offeredConnectionTypes(adapters),
     [adapters],
@@ -250,9 +258,17 @@ export function useConnection(
       try {
         await withTimeout(nextBackend.listAgents(), connectTimeoutMs);
       } catch (err) {
+        // The cause of a direct failure is asked of the address itself, which
+        // takes a moment: the attempt may have been replaced meanwhile.
+        const reason = await describeDirectConnectionFailure(
+          err,
+          candidate,
+          pageFromLocation(globalThis.location),
+          reachabilityProbe,
+        );
         if (attempt === attemptRef.current) {
           setConnecting(false);
-          setError(describeError(err));
+          setError(reason);
         }
         return false;
       }
@@ -265,7 +281,7 @@ export function useConnection(
       adopt(activated, nextBackend, upsertConnection(connectionsRef.current, activated));
       return true;
     },
-    [adopt, adapters, connectTimeoutMs],
+    [adopt, adapters, connectTimeoutMs, reachabilityProbe],
   );
 
   // The account is asked for its status once, when the app opens.

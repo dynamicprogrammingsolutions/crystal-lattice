@@ -134,6 +134,7 @@ function renderApp(
     createBackend?: (baseUrl: string) => StubBackend;
     defaultAddress?: { host: string; port: string };
     components?: Partial<UiComponents>;
+    connectionHint?: string;
   } = {},
 ): Harness {
   const harness: Harness = { backends: [], store: createMemoryStore() };
@@ -150,6 +151,7 @@ function renderApp(
       adapters={adapters}
       components={options.components}
       defaultAddress={options.defaultAddress}
+      connectionHint={options.connectionHint}
     />,
   );
   return harness;
@@ -251,6 +253,65 @@ describe('CrystalLatticeApp', () => {
     expect(screen.getByTestId('connection-status').textContent).toBe('Connected');
     expect(screen.getByTestId('connection-active-manual-127.0.0.1:57889')).toBeTruthy();
     expect(screen.getByTestId('session-row-session-1')).toBeTruthy();
+  });
+
+  it('explains a server that answered but admits no page from this one, with the hint of the shell', async () => {
+    // The browser's own failure is opaque; the page asks the address, with a
+    // request any server answers, whether something is there.
+    const probe = vi.fn(async () => undefined);
+    vi.stubGlobal('fetch', probe);
+    try {
+      renderApp({
+        createBackend: () =>
+          createStubBackend({ listAgentsError: new TypeError('Failed to fetch') }),
+        connectionHint: 'A hint of the shell.',
+      });
+      await connectTo('127.0.0.1', '57743').catch(() => undefined);
+      await waitFor(() =>
+        expect(screen.getByTestId('connection-error').textContent).toContain(
+          'The server at 127.0.0.1:57743 answered, but not to this page',
+        ),
+      );
+      expect(screen.getByTestId('connection-error').textContent).toContain('A hint of the shell.');
+      expect(probe).toHaveBeenCalledWith(
+        'http://127.0.0.1:57743/',
+        expect.objectContaining({ mode: 'no-cors' }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('says that nothing answers where nothing does', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+    try {
+      renderApp({
+        createBackend: () =>
+          createStubBackend({ listAgentsError: new TypeError('Failed to fetch') }),
+      });
+      await connectTo('127.0.0.1', '57744').catch(() => undefined);
+      expect((await screen.findByTestId('connection-error')).textContent).toContain(
+        'No server answers at http://127.0.0.1:57744',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('names an address that answers, but not as the server', async () => {
+    renderApp({
+      createBackend: () =>
+        createStubBackend({ listAgentsError: new Error('HTTP 502 GET /agents:') }),
+    });
+    await connectTo('127.0.0.1', '5173').catch(() => undefined);
+    expect((await screen.findByTestId('connection-error')).textContent).toContain(
+      "Something answered at 127.0.0.1:5173, but not as this app's server (HTTP 502)",
+    );
   });
 
   it('rejects an invalid port before contacting any server', async () => {
