@@ -47,15 +47,22 @@ DEFAULT_REGION = "us-east-1"
 def aws(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     """The AWS CLI in the region of the download stacks: ``AWS_REGION`` (a
     workflow sets it with its credentials), else the region the deploy
-    scripts use by default."""
+    scripts use by default. Works with the CLI's versions 1 and 2 (a
+    workflow installs version 1 with pip)."""
 
     region = os.environ.get("AWS_REGION", DEFAULT_REGION)
-    command = ["aws", "--region", region, "--output", "json", "--no-cli-pager", *args]
+    command = ["aws", "--region", region, "--output", "json", *args]
     try:
         return subprocess.run(command, check=check, capture_output=True, text=True)
     except FileNotFoundError:
         raise ReleaseError(
             "the AWS CLI is required for the build store: https://aws.amazon.com/cli/"
+        ) from None
+    except subprocess.CalledProcessError as error:
+        lines = [line for line in (error.stderr or "").splitlines() if line.strip()]
+        raise ReleaseError(
+            f"the AWS CLI failed ({' '.join(args[:2])}, exit code "
+            f"{error.returncode}): {lines[-1] if lines else 'no message'}"
         ) from None
 
 

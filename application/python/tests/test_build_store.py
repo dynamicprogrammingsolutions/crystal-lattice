@@ -66,7 +66,7 @@ class Store:
         calls: list[list[str]] = []
         for line in self.log.read_text().splitlines():
             call = json.loads(line)
-            while call and call[0] in ("--no-cli-pager", "--output", "--region"):
+            while call and call[0] in ("--output", "--region"):
                 del call[: 2 if call[0] in ("--output", "--region") else 1]
             calls.append(call)
         return calls
@@ -142,6 +142,8 @@ def test_what_counts_as_built_is_stored_with_its_record(store: Store) -> None:
         "crystal-lattice-python-runtime-v0.2.5-darwin-arm64.tar.gz"
     )
     assert archive.read_bytes() == b"darwin-arm64"
+    # Version 1 of the CLI, which a workflow installs, knows no pager option.
+    assert "--no-cli-pager" not in store.log.read_text()
     uploads = store.uploads()
     assert len(uploads) == 2 * len(THREE)
     assert all("--metadata" in call for call in uploads)
