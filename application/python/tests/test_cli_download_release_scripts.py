@@ -599,6 +599,11 @@ def test_the_build_workflow_builds_the_preset_targets_on_their_runners() -> None
     assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in build_workflow
     assert "runs-on: ${{ matrix.runner }}" in build_workflow
     assert "release_cli.py plan" in build_workflow
+    # The commit may be an older one given by hand: the plan reads its tree.
+    plan_job = build_workflow[
+        build_workflow.index("  plan:") : build_workflow.index("  build:")
+    ]
+    assert "fetch-depth: 0" in plan_job
     assert "if: needs.plan.outputs.empty != 'true'" in build_workflow
     assert "release-presets" in build_workflow
     assert "fail-fast: false" in build_workflow

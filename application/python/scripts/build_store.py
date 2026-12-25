@@ -346,9 +346,11 @@ def status(
         key(commit) + "/",
     )
     try:
-        present = {item["Key"] for item in json.loads(listing.stdout)["Contents"]}
-    except (ValueError, KeyError, TypeError) as error:
+        listed = json.loads(listing.stdout)
+    except ValueError as error:
         raise ReleaseError("the store's listing is not JSON") from error
+    # Nothing there yet: version 1 of the CLI answers without "Contents".
+    present = {item["Key"] for item in listed.get("Contents", [])}
     report: dict[str, Any] = {
         "commit": commit,
         "bucket": bucket,
