@@ -39,6 +39,7 @@ def main(argv: list[str]) -> int:
         return None
 
     take("--output")
+    take("--region")
     while "--no-cli-pager" in args:
         args.remove("--no-cli-pager")
     content_type = take("--content-type")

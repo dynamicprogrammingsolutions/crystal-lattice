@@ -38,6 +38,11 @@ message.
 A preset never holds an address or an account. A product's build names its
 machines through its own environment variables or options.
 
+Which environments a product can build in is the product's to say. The
+command-line tool's command (`release_cli.py`) builds `local`, `github`, and
+`machine` targets; it refuses a `container` target by name until it builds in
+one.
+
 ## Products
 
 | Product                                   | Directory | Presets                                                                                                                                                |

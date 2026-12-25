@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import tomllib
@@ -42,7 +43,14 @@ REPOSITORY_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 if str(REPOSITORY_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_SCRIPTS))
 
-from release_base import (  # noqa: E402  # after the repository's scripts
+from build_machine import (  # noqa: E402  # after the repository's scripts
+    Machine,
+    MachineError,
+    machine_for_system,
+    powershell,
+    ssh_command,
+)
+from release_base import (  # noqa: E402
     ARCHIVE_PACKAGE,
     ARCHIVE_VARIABLE,
     ENVIRONMENTS,
@@ -134,7 +142,18 @@ def provision_runtime(request: str, cache: Path, progress: StepLogger) -> Path:
 
 
 def runtime_python(runtime: Path) -> Path:
-    return runtime / ("Scripts/python.exe" if os.name == "nt" else "bin/python3")
+    """The runtime's own interpreter: at its root on Windows (a standalone
+    runtime is not a venv), under ``bin`` elsewhere."""
+
+    for candidate in (
+        runtime / "python.exe",
+        runtime / "Scripts" / "python.exe",
+        runtime / "bin" / "python3",
+        runtime / "bin" / "python",
+    ):
+        if candidate.exists():
+            return candidate
+    raise ReleaseError(f"The runtime {runtime.name} has no interpreter")
 
 
 def describe_builder(runtime: Path, environment: str) -> dict[str, str | None]:
@@ -260,7 +279,7 @@ def make_record(
 def build(args: argparse.Namespace) -> dict[str, Any]:
     target = TARGETS[args.target]
     repo = Path(args.repo).resolve()
-    commit = resolve_commit(repo, args.sha)
+    commit = commit_of(repo, args.sha)
     output = (
         Path(args.output).resolve()
         if args.output
@@ -270,7 +289,9 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     # A record of an earlier build must not outlive the archive it described.
     (output / RECORD_NAME).unlink(missing_ok=True)
     progress = StepLogger(total_steps=4 + len(target.scenarios))
-    source = checkout(repo, commit)
+    # On a machine the commit's tree is already there; here it is checked
+    # out into a scratch worktree.
+    source = Path(args.source).resolve() if args.source else checkout(repo, commit)
     try:
         progress.step(f"Preparing the Python runtime of {target.name}")
         runtime = provision_runtime(
@@ -325,7 +346,7 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
         progress.detail(f"record: {record_path}")
         return {"archive": str(archive), "record": record}
     finally:
-        if not args.keep_source:
+        if not args.source and not args.keep_source:
             remove_checkout(repo, source)
 
 
@@ -384,6 +405,12 @@ def add_build_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF
     )
     build_parser.add_argument(
         "--keep-source", action="store_true", help="keep the scratch checkout"
+    )
+    build_parser.add_argument(
+        "--source",
+        type=Path,
+        default=None,
+        help="an existing checkout of the commit (a machine's copy of its tree)",
     )
     build_parser.set_defaults(handler=build)
 
@@ -523,7 +550,7 @@ TOOLING_REF = "main"
 TAG_PREFIX = "crystal-lattice-cli-v"
 # What this command can do itself; a preset may name more (the loader knows
 # the format), and the driver says so when it meets one it cannot do yet.
-AVAILABLE_ENVIRONMENTS = ("local", "github")
+AVAILABLE_ENVIRONMENTS = ("local", "github", "machine")
 RUN_DISCOVERY_ATTEMPTS = 30
 RUN_DISCOVERY_SECONDS = 10
 DOWNLOAD_VARIABLES = (
@@ -808,6 +835,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         )
     here = [name for name in todo if planned["targets"][name]["where"] == "local"]
     there = [name for name in todo if planned["targets"][name]["where"] == "github"]
+    elsewhere = [
+        name for name in todo if planned["targets"][name]["where"] == "machine"
+    ]
     for name in here:
         if args.dry_run:
             print(f"{name}: would build here from {commit[:12]}")
@@ -822,6 +852,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 skip_scenarios=False,
                 keep_source=False,
             )
+        )
+    machines: dict[str, Any] = {}
+    for name in elsewhere:
+        target = TARGETS[name]
+        machine = machine_for_target(target, args)
+        if machine is None:
+            raise ReleaseError(
+                f"{name} is built on a machine: give --machine user@host (or "
+                f"CRYSTAL_LATTICE_{target.platform.upper()}_BUILD_HOST and _USER)"
+            )
+        machines[name] = build_on_machine(
+            repo, commit, target, machine, dry_run=args.dry_run
         )
     workflow: dict[str, Any] | None = None
     if there:
@@ -845,10 +887,16 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             watch=not args.no_wait,
         )
     if args.dry_run:
-        return {"commit": commit, "planned": planned, "workflow": workflow}
+        return {
+            "commit": commit,
+            "planned": planned,
+            "machines": machines,
+            "workflow": workflow,
+        }
     return {
         "commit": commit,
         "built_here": here,
+        "built_on_machines": machines,
         "workflow": workflow,
         "store": store_report(commit, bucket) if not args.no_wait else None,
     }
@@ -1115,6 +1163,245 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+# Machines ----------------------------------------------------------------------
+
+#: The command's own files, laid over the commit's tree on a machine: the
+#: command is today's, whatever commit it builds.
+TOOLING = (
+    "application/python/scripts/release_cli.py",
+    "application/python/scripts/release_base.py",
+    "application/python/scripts/build_store.py",
+    "application/python/scripts/build_runtime_archive.py",
+    "application/python/scripts/progress.py",
+    "scripts/build_machine.py",
+    "scripts/release_presets.py",
+)
+
+
+def machine_for_target(target: Target, args: argparse.Namespace) -> Machine | None:
+    """The machine named for *target*'s system: by an option of this run,
+    else by the environment, as for the application's build
+    (`scripts/build_machine.py`)."""
+
+    def option(name: str) -> object:
+        return getattr(args, f"{target.platform}_{name}", None) or getattr(
+            args, name, None
+        )
+
+    try:
+        return machine_for_system(target.platform, option)
+    except MachineError as error:
+        raise ReleaseError(str(error)) from error
+
+
+def machine_workspace(machine: Machine, commit: str) -> str:
+    """Where the commit's tree goes on the machine: its own folder under the
+    workspace, apart from whatever else the machine builds there."""
+
+    return machine.path(f"cli-{commit[:12]}")
+
+
+def on_machine(ssh: list[str], command: str, *, stdin=None, capture=False):
+    return subprocess.run(
+        [*ssh, command],
+        stdin=stdin,
+        capture_output=capture,
+        text=capture,
+    )
+
+
+def send_tree(repo: Path, commit: str, ssh: list[str], workspace: str) -> None:
+    """The commit's tree as ``git archive`` writes it, then the command's own
+    files: two streams, each unpacked where the machine keeps the tree."""
+
+    unpack = f'tar -xf - -C "{workspace}"'
+    archiving = subprocess.Popen(
+        ["git", "-C", str(repo), "archive", "--format=tar", commit],
+        stdout=subprocess.PIPE,
+    )
+    assert archiving.stdout is not None
+    extracting = subprocess.Popen([*ssh, unpack], stdin=archiving.stdout)
+    archiving.stdout.close()
+    if extracting.wait() != 0 or archiving.wait() != 0:
+        raise ReleaseError("The commit's tree could not be sent to the machine")
+    with subprocess.Popen([*ssh, unpack], stdin=subprocess.PIPE) as sending:
+        stream = sending.stdin
+        assert stream is not None
+        with tarfile.open(fileobj=stream, mode="w|") as tar:
+            for member in TOOLING:
+                tar.add(ROOT / member, arcname=member, recursive=False)
+        stream.close()
+        if sending.wait() != 0:
+            raise ReleaseError("The command could not be sent to the machine")
+
+
+PATH_SNAPSHOT = "path-before.txt"
+
+# The scripts the machine runs, with @@name@@ where a value goes: a
+# PowerShell script is full of braces, so these are filled by replacement.
+MACHINE_BUILD = "\n".join(
+    [
+        "$ProgressPreference = 'SilentlyContinue'",
+        "Set-Location -LiteralPath '@@WORKSPACE@@'",
+        # The commit's own scenarios start the archive's launcher the way
+        # cmd.exe needs a space-free path for (GitHub's runners have one);
+        # a profile with a space in its name does not.
+        "$scratch = Join-Path (Split-Path -Parent '@@WORKSPACE@@') 'temp'",
+        "New-Item -ItemType Directory -Force -Path $scratch | Out-Null",
+        "$env:TEMP = $scratch; $env:TMP = $scratch",
+        "# uv fetches the Python runtime; it is run through Python, so it needs no PATH.",
+        "python -m pip install --quiet --disable-pip-version-check uv",
+        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+        "python application/python/scripts/release_cli.py build "
+        "--target @@TARGET@@ --sha @@COMMIT@@ --source . --environment machine",
+        "exit $LASTEXITCODE",
+    ]
+)
+
+# The PowerShell installer adds its command folder to the *user's* PATH, in
+# the registry, whatever scratch profile the scenario gives it. The value
+# from before the build is put back afterwards, so a build leaves no trace.
+PATH_RESTORE = "\n".join(
+    [
+        "$before = Get-Content -LiteralPath '@@SNAPSHOT@@' -Raw",
+        "$after = (Get-ItemProperty -Path 'HKCU:\\Environment' -Name Path "
+        "-ErrorAction SilentlyContinue).Path",
+        "if ($null -eq $after) { $after = '' }",
+        "if ($after -ne $before) {",
+        "  $added = @($after -split ';' | Where-Object { $_ -and -not ($before -split ';' -contains $_) })",
+        "  if ($before) { Set-ItemProperty -Path 'HKCU:\\Environment' -Name Path -Value $before }",
+        "  else { Remove-ItemProperty -Path 'HKCU:\\Environment' -Name Path -ErrorAction SilentlyContinue }",
+        "  Write-Output ('entries the installer scenario added to the user''s PATH, removed again: ' + $added.Count)",
+        "}",
+    ]
+)
+
+
+def filled(script: str, **values: str) -> str:
+    for name, value in values.items():
+        script = script.replace(f"@@{name}@@", value)
+    return script
+
+
+def build_on_machine(
+    repo: Path,
+    commit: str,
+    target: Target,
+    machine: Machine,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Build *target* of *commit* on *machine*, and bring the result back to
+    be verified here: the tree travels there as one stream, the machine runs
+    this same command natively, and the archive and its record travel back
+    as one stream."""
+
+    if machine.system != "windows":
+        raise ReleaseError(
+            f"this command builds on a Windows machine; {machine.name} is named "
+            "with a Linux workspace"
+        )
+    ssh = ssh_command(machine)
+    workspace = machine_workspace(machine, commit)
+    snapshot = machine.path(f"cli-{commit[:12]}", PATH_SNAPSHOT)
+    script = filled(
+        MACHINE_BUILD, WORKSPACE=workspace, TARGET=target.name, COMMIT=commit
+    )
+    restore = filled(PATH_RESTORE, SNAPSHOT=snapshot)
+    if dry_run:
+        print(f'ssh {machine.name}: if exist "{workspace}" rmdir /s /q …; mkdir')
+        print(
+            f'git archive {commit[:12]} | ssh {machine.name} tar -xf - -C "{workspace}"'
+        )
+        print(f'the command\'s files | ssh {machine.name} tar -xf - -C "{workspace}"')
+        print(f"ssh {machine.name} powershell: {script.splitlines()[-2].strip()}")
+        print(
+            f'ssh {machine.name}: tar -C "{workspace}\\build\\release" -cf - {commit[:12]}/{target.name}'
+        )
+        return {"machine": machine.name, "workspace": workspace}
+    say = print
+    say(f"== preparing {workspace} on {machine.name}")
+    # cmd.exe reads an `if` with the rest of its line as its body: one call each.
+    on_machine(ssh, f'if exist "{workspace}" rmdir /s /q "{workspace}"', capture=True)
+    on_machine(ssh, f'if not exist "{workspace}" mkdir "{workspace}"', capture=True)
+    say(f"== sending the tree of {commit[:12]} to {machine.name}")
+    send_tree(repo, commit, ssh, workspace)
+    taken = subprocess.run(
+        [
+            *ssh,
+            *powershell(
+                f"(Get-ItemProperty -Path 'HKCU:\\Environment' -Name Path "
+                f"-ErrorAction SilentlyContinue).Path | Set-Content -LiteralPath "
+                f"'{snapshot}' -NoNewline"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if taken.returncode != 0:
+        raise ReleaseError(
+            f"the user's PATH could not be read on {machine.name}: "
+            f"{taken.stderr.strip()[-300:]}"
+        )
+    say(
+        f"== building {target.name} of {commit[:12]} on {machine.name} (this takes a while)"
+    )
+    try:
+        built = subprocess.run([*ssh, *powershell(script)])
+    finally:
+        subprocess.run([*ssh, *powershell(restore)], capture_output=False)
+    if built.returncode != 0:
+        raise ReleaseError(
+            f"the build of {target.name} on {machine.name} ended with exit code "
+            f"{built.returncode}; nothing was fetched"
+        )
+    say("== fetching the archive and its record")
+    streamed = subprocess.Popen(
+        [
+            *ssh,
+            f'tar -C "{machine.path(workspace, "build", "release")}" '
+            f"-cf - {commit[:12]}/{target.name}",
+        ],
+        stdout=subprocess.PIPE,
+    )
+    assert streamed.stdout is not None
+    item = receive_result(repo, commit, target, streamed.stdout)
+    streamed.stdout.close()
+    if streamed.wait() != 0:
+        raise ReleaseError("The result could not be fetched from the machine")
+    return {"archive": str(item.archive), "record": item.record}
+
+
+def receive_result(repo: Path, commit: str, target: Target, stream: Any) -> Any:
+    """Unpack what the machine streams (its paths start with the commit's
+    id) where this machine keeps builds, and check what came against the
+    record that came with it."""
+
+    import build_store
+
+    # The stream names the result from the root of the results.
+    root = release_dir(repo, commit).parent
+    root.mkdir(parents=True, exist_ok=True)
+    try:
+        with tarfile.open(fileobj=stream, mode="r|") as tar:
+            # Only plain files and folders of the stream, below the root.
+            tar.extractall(root, filter="data")
+    except (tarfile.TarError, OSError) as error:
+        raise ReleaseError(f"The result could not be unpacked: {error}") from error
+    return build_store.built_in(
+        release_dir(repo, commit) / target.name, commit, target.name
+    )
+
+
+def add_machine_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--machine", default=None, help="user@host[:port] of the target's machine"
+    )
+    command.add_argument(
+        "--known-hosts", default=None, help="a file of the machine's host keys"
+    )
+
+
 def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001
     def common(command: argparse.ArgumentParser, *, sha: bool = True) -> None:
         command.add_argument("--repo", type=Path, default=ROOT)
@@ -1165,6 +1452,7 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
         "--preset", default=None, help="a preset (default: default)"
     )
     run_parser.add_argument("--targets", default=None, help="comma-separated targets")
+    add_machine_options(run_parser)
     run_parser.set_defaults(handler=run)
 
     release_parser = commands.add_parser(

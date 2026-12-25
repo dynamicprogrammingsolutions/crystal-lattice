@@ -33,6 +33,9 @@ class Store:
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.repo = tmp_path / "repo"
+        # The command's default repository is this one, never the checkout
+        # the tests run in: nothing a test does may touch its build directory.
+        monkeypatch.setattr(release_cli, "ROOT", self.repo)
         self.root = tmp_path / "s3"
         self.root.mkdir()
         self.log = tmp_path / "aws.log"
@@ -63,8 +66,8 @@ class Store:
         calls: list[list[str]] = []
         for line in self.log.read_text().splitlines():
             call = json.loads(line)
-            while call and call[0] in ("--no-cli-pager", "--output"):
-                del call[: 2 if call[0] == "--output" else 1]
+            while call and call[0] in ("--no-cli-pager", "--output", "--region"):
+                del call[: 2 if call[0] in ("--output", "--region") else 1]
             calls.append(call)
         return calls
 
@@ -340,7 +343,8 @@ def test_the_command_stores_fetches_and_reports(
     }
 
     assert (
-        release_cli.main(["store", "status", "--sha", COMMIT[:12], "--bucket", BUCKET])
+        # A full commit id is asked of the store without a repository.
+        release_cli.main(["store", "status", "--sha", COMMIT, "--bucket", BUCKET])
         == 0
     )
     report = json.loads(capsys.readouterr().out)
@@ -349,6 +353,9 @@ def test_the_command_stores_fetches_and_reports(
 
     assert release_cli.main(["store", "get", "--sha", COMMIT, "--bucket", BUCKET]) == 0
     fetched = json.loads(capsys.readouterr().out.splitlines()[-1])
+    # Without --repo the command works on the test's repository, never on the
+    # checkout the tests run in.
+    assert fetched["directory"] == str(release_base.release_dir(store.repo, COMMIT))
     assert fetched["missing"] == [
         "linux-amd64",
         "linux-arm64",

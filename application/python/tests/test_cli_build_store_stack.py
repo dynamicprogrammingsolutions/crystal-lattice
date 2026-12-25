@@ -61,11 +61,11 @@ def test_the_store_is_a_private_bucket_that_keeps_builds_thirty_days() -> None:
     assert bucket["BucketEncryption"]["ServerSideEncryptionConfiguration"] == [
         {"ServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}
     ]
+    # With no filter, the rule applies to every object.
     assert bucket["LifecycleConfiguration"]["Rules"] == [
         {
             "Id": "RemoveBuildsAfterThirtyDays",
             "Status": "Enabled",
-            "Filter": {},
             "ExpirationInDays": 30,
         }
     ]

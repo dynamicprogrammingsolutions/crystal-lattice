@@ -12,6 +12,11 @@ on:
       tag:
         description: "An existing version tag to release (crystal-lattice-cli-v...)"
         required: true
+      draft:
+        description: "Rehearse: create the draft release from the store, touch no domain"
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - "crystal-lattice-cli-v*"
@@ -80,11 +85,17 @@ jobs:
           : "${CLI_DOWNLOADS_BUCKET:?CLI_DOWNLOADS_BUCKET repository variable is required}"
           : "${CLI_DOWNLOADS_PREFIX:?CLI_DOWNLOADS_PREFIX repository variable is required}"
           : "${CLI_DOWNLOADS_BASE_URL:?CLI_DOWNLOADS_BASE_URL repository variable is required}"
+          draft=()
+          if [ "${{ inputs.draft }}" = "true" ]; then
+            draft=(--draft)
+          fi
           python application/python/scripts/release_cli.py publish \
             --tag "$RELEASE_TAG" \
-            --bucket "$CLI_BUILD_STORE_BUCKET"
+            --bucket "$CLI_BUILD_STORE_BUCKET" \
+            "${draft[@]}"
 
       - name: Verify published downloads
+        if: ${{ inputs.draft != true }}
         env:
           CLI_DOWNLOADS_BASE_URL: ${{ vars.CLI_DOWNLOADS_BASE_URL }}
         run: |

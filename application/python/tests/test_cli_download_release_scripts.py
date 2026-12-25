@@ -581,6 +581,11 @@ def test_the_build_command_runs_the_scenarios_and_the_model_access_one_is_on_dem
     assert "OPENROUTER_API_KEY is required for real agent access" in build_workflow
     assert "RUN_CRYSTAL_LATTICE_OPENROUTER_ACCESS_E2E" in build_workflow
     assert "OPENROUTER_API_KEY" not in release_workflow
+    # A manual run can rehearse: the draft release from the store, no domain.
+    assert "if: ${{ inputs.draft != true }}" in release_workflow
+    assert release_workflow.index("draft=(--draft)") < release_workflow.index(
+        "release_cli.py publish"
+    )
     assert (
         "startsWith(github.ref, 'refs/tags/crystal-lattice-cli-v') || inputs.run_agent_access"
         not in build_workflow

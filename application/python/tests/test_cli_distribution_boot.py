@@ -7,12 +7,12 @@ import sys
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS_DIR = ROOT / "application" / "python" / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import boot_smoke  # type: ignore[import-not-found]  # noqa: E402
 from boot_smoke import (  # type: ignore[import-not-found]  # noqa: E402
     assert_config_boot,
     build_isolated_cli_environment,
@@ -263,3 +263,35 @@ ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
         encoding="utf-8",
     )
     return script_path
+
+
+def test_a_batch_launcher_under_a_path_with_a_space_is_one_command_line() -> None:
+    """cmd.exe takes one command line. Given the launcher's command as a
+    list, Windows quoted its quotes a second time and cmd.exe could not
+    find a launcher under a profile whose name has a space in it."""
+
+    env = {"PATH": "", "COMSPEC": r"C:\Windows\system32\cmd.exe"}
+    command = [
+        r"C:\Users\Zoltan L Ferenci\AppData\Local\Temp\extract\Scripts\crystal-lattice.cmd",
+        "agent",
+        "--port",
+        "5000",
+    ]
+
+    line = boot_smoke.windows_command_line(command, env)
+
+    assert line == (
+        r'C:\Windows\system32\cmd.exe /d /s /c ""C:\Users\Zoltan L Ferenci\AppData'
+        r'\Local\Temp\extract\Scripts\crystal-lattice.cmd" agent --port 5000"'
+    )
+    # With no backslash-escaped quote for cmd.exe to stumble on.
+    assert '\\"' not in line
+    # Anything but a batch file is started as it is.
+    assert (
+        boot_smoke.windows_command_line([r"C:\tools\crystal-lattice.exe", "agent"], env)
+        is None
+    )
+    spaced = boot_smoke.windows_command_line(
+        command, {**env, "COMSPEC": r"C:\Program Files\cmd.exe"}
+    )
+    assert spaced.startswith('"C:\\Program Files\\cmd.exe" /d /s /c "')

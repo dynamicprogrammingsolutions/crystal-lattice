@@ -41,10 +41,16 @@ TESTS_NAME = "tests.json"
 BUCKET_VARIABLE = "CLI_BUILD_STORE_BUCKET"
 STACK_OF_PROFILE = "crystal-lattice-cli-downloads-{profile}"
 STACK_OUTPUT = "BuildStoreBucket"
+DEFAULT_REGION = "us-east-1"
 
 
 def aws(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    command = ["aws", "--output", "json", "--no-cli-pager", *args]
+    """The AWS CLI in the region of the download stacks: ``AWS_REGION`` (a
+    workflow sets it with its credentials), else the region the deploy
+    scripts use by default."""
+
+    region = os.environ.get("AWS_REGION", DEFAULT_REGION)
+    command = ["aws", "--region", region, "--output", "json", "--no-cli-pager", *args]
     try:
         return subprocess.run(command, check=check, capture_output=True, text=True)
     except FileNotFoundError:

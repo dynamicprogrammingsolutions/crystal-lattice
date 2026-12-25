@@ -78,16 +78,25 @@ The bundled-Python release matrix contains:
 | `windows-amd64` | `.zip` | PowerShell installer, Git Bash installer, and manual archive |
 | `windows-arm64` | `.zip` | PowerShell installer and manual archive; Git Bash only when a native compatible environment is verified |
 
-An archive counts as supported only after the native runner builds it, verifies
-that packaged Python reports the declared architecture, and passes the direct
-archive smoke. Cross-compilation or emulated execution alone does not establish
-native support.
+An archive counts as supported only after it is built in the environment its
+release preset names for its target, verifies that packaged Python reports the
+declared architecture, and passes the direct archive smoke there. The target
+table names each target's environment and, for GitHub, the native runner that
+builds it.
 
-The release workflow must use native GitHub-hosted runners for all six targets.
-If a required runner is unavailable or a dependency cannot install natively,
-the release fails and public documentation continues identifying that target
-as unavailable. The workflow must not silently replace a native job with an
-AMD64 archive running under emulation.
+Each target is built natively in one of these environments, as its release
+preset says (decided 2026-12-24): a GitHub-hosted runner; the machine a
+release is driven from (a Mac, for both Mac targets); or a build machine of
+the target's system over SSH. The Intel Mac target is built under Rosetta on
+an Apple Silicon Mac for now: the archive is built by the real x86_64
+interpreter and pip under translation, and its scenarios run under translation
+too. A native Intel environment (an EC2 Mac) is to be set up as the
+alternative; until then the record of that archive says it was built under
+Rosetta.
+
+If the environment of a target is unavailable or a dependency cannot install
+there, the commit is not complete and a release of it refuses. A target is
+never silently replaced by another architecture's archive.
 
 ## Common configuration and boot contract
 
@@ -487,22 +496,24 @@ orchestrate the real user workflow. Focused pytest coverage imports or invokes
 lower-level helpers and failure cases, but is not a second acceptance
 implementation.
 
-The release workflow builds one native archive for each of `darwin-amd64`,
-`darwin-arm64`, `linux-amd64`, `linux-arm64`, `windows-amd64`, and
-`windows-arm64`. Every target invokes:
+The release command (`application/python/scripts/release_cli.py build`) builds
+one archive for each of `darwin-amd64`, `darwin-arm64`, `linux-amd64`,
+`linux-arm64`, `windows-amd64`, and `windows-arm64`, in the environment the
+release preset names, and runs the target's scenarios there against that
+archive through the same scenario entry points the npm commands call:
 
 ```text
 npm run test:cli:archive
 npm run test:cli:default-install
 ```
 
-Windows targets also invoke:
+Windows targets also run:
 
 ```text
 npm run test:cli:powershell-install
 ```
 
-Archive-consuming commands receive that job's archive through
+Archive-consuming commands receive the built archive through
 `CRYSTAL_LATTICE_PYTHON_RUNTIME_ARCHIVE`. They execute in separate temporary
 state and separate process invocations. Each installer step still runs when
 another smoke fails, provided archive build and location succeeded, so every
@@ -544,6 +555,18 @@ consumers migrate. Compatibility aliases are retained only when a maintained
 external automation consumer is identified.
 
 ## Release publication and public verification
+
+A build is of a commit, never of a version label. What was built from a
+commit is kept in a private build store under the commit's id, each archive
+with the record its build wrote (digest, size, environment, scenarios), and
+with the result of the commit's test job; what is not released goes after
+thirty days. An archive enters the store only after its scenarios passed.
+
+A version tag releases, and builds nothing. It requires the tagged commit's
+six archives, their records and its test result in the store, verifies every
+digest, and verifies that the tag's version is the one the commit declares: a
+release tags the commit it was built from. The build workflow runs on a push to
+the main branch and by hand for any commit; the tag starts only the release.
 
 A release publishes:
 

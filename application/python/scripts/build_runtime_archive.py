@@ -81,11 +81,26 @@ def main() -> None:
         )
 
 
+def is_link(path: Path) -> bool:
+    """A symbolic link, or what Windows makes of one: a junction, a
+    directory link that ``is_symlink`` does not report. ``uv`` adds a link
+    named after the request beside the runtime it installed on Windows."""
+
+    if path.is_symlink():
+        return True
+    if sys.platform != "win32":
+        return False
+    import stat
+
+    attributes = getattr(os.stat(path, follow_symlinks=False), "st_file_attributes", 0)
+    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def find_managed_runtime(install_dir: Path) -> Path:
     candidates = sorted(
         path
         for path in install_dir.iterdir()
-        if path.is_dir() and not path.is_symlink() and not path.name.startswith(".")
+        if path.is_dir() and not is_link(path) and not path.name.startswith(".")
     )
     if len(candidates) != 1:
         found = ", ".join(path.name for path in candidates) or "<none>"

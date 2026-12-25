@@ -86,7 +86,6 @@ Resources:
         Rules:
           - Id: RemoveBuildsAfterThirtyDays
             Status: Enabled
-            Filter: {}
             ExpirationInDays: 30
       Tags:
         - Key: Project

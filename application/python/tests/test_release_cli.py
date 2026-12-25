@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import types
 from typing import Any
 
 import pytest
@@ -364,7 +365,10 @@ def test_the_builder_is_described_without_the_machine_name(
     monkeypatch.setattr(release_cli.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(release_cli.platform, "machine", lambda: "arm64")
 
-    described = release_cli.describe_builder(tmp_path / "cpython-3.11.17-test", "local")
+    runtime = tmp_path / "cpython-3.11.17-test"
+    (runtime / "bin").mkdir(parents=True)
+    (runtime / "bin" / "python3").write_text("")
+    described = release_cli.describe_builder(runtime, "local")
 
     assert described == {
         "environment": "local",
@@ -388,10 +392,11 @@ def test_a_runtime_that_cannot_run_here_is_refused(
     monkeypatch.setattr(release_cli.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(release_cli.platform, "machine", lambda: "arm64")
 
+    runtime = tmp_path / "cpython-3.11-windows-aarch64-none"
+    runtime.mkdir()
+    (runtime / "python.exe").write_text("")
     with pytest.raises(release_cli.ReleaseError) as refused:
-        release_cli.describe_builder(
-            tmp_path / "cpython-3.11-windows-aarch64-none", "local"
-        )
+        release_cli.describe_builder(runtime, "local")
 
     assert "cannot run on this machine" in str(refused.value)
 
@@ -419,3 +424,68 @@ def test_the_command_runs_as_a_script() -> None:
         check=True,
     )
     assert sorted(json.loads(result.stdout)) == sorted(NATIVE_TARGETS)
+
+
+def test_a_link_beside_the_runtime_is_not_a_second_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Windows uv adds a junction named after the request beside the
+    runtime it installed; a junction is not reported as a symlink there."""
+
+    import build_runtime_archive
+
+    install_dir = tmp_path / "uv-python"
+    (install_dir / "cpython-3.11.18-test-aarch64-none").mkdir(parents=True)
+    alias = install_dir / "cpython-3.11-test-aarch64"
+    alias.mkdir()
+    (install_dir / ".lock").write_text("")
+    real_stat = os.stat
+
+    def with_reparse_point(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        result = real_stat(path, *args, **kwargs)
+        if Path(path) == alias and not kwargs.get("follow_symlinks", True):
+            return fake_attributes(result)
+        return result
+
+    def fake_attributes(result: os.stat_result) -> Any:
+        # What a junction's own stat carries on Windows.
+        carried = {}
+        for name in dir(result):
+            if name.startswith("st_"):
+                try:
+                    carried[name] = getattr(result, name)
+                except AttributeError:
+                    pass
+        carried["st_file_attributes"] = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT
+        return types.SimpleNamespace(**carried)
+
+    # Scoped to these calls: pytest itself must not run with another stat.
+    with monkeypatch.context() as scoped:
+        scoped.setattr(build_runtime_archive.sys, "platform", "win32")
+        scoped.setattr(build_runtime_archive.os, "stat", with_reparse_point)
+        assert build_runtime_archive.is_link(alias)
+        assert not build_runtime_archive.is_link(
+            install_dir / "cpython-3.11.18-test-aarch64-none"
+        )
+        found = build_runtime_archive.find_managed_runtime(install_dir)
+
+    assert found.name == "cpython-3.11.18-test-aarch64-none"
+    (tmp_path / "elsewhere").mkdir()
+    with pytest.raises(RuntimeError, match="found: <none>"):
+        build_runtime_archive.find_managed_runtime(tmp_path / "elsewhere")
+
+
+def test_the_runtime_interpreter_is_found_where_each_kind_keeps_it(
+    tmp_path: Path,
+) -> None:
+    venv_like = tmp_path / "venv-like"
+    (venv_like / "bin").mkdir(parents=True)
+    (venv_like / "bin" / "python3").write_text("")
+    standalone = tmp_path / "standalone"
+    standalone.mkdir()
+    (standalone / "python.exe").write_text("")
+
+    assert release_cli.runtime_python(venv_like) == venv_like / "bin" / "python3"
+    assert release_cli.runtime_python(standalone) == standalone / "python.exe"
+    with pytest.raises(release_cli.ReleaseError, match="has no interpreter"):
+        release_cli.runtime_python(tmp_path / "nothing")

@@ -173,10 +173,58 @@ The first release through the new path is the tool's 0.2.5.
   fails the same way on the untouched base checkout (`0a1af5905`) today;
   neither file nor the terminal code differs on this branch. Both are
   reported to the user, not fixed here.
-- **Waiting for the user's go-ahead:** applying the store to AWS (testing,
-  then production); pushing the branch and merging it to `develop` and
-  `main` so the workflows exist on GitHub; the Windows machine started for
-  stage 8.
+- **2026-12-25, the go-aheads (the user):** the store on AWS (testing, then
+  production), committing and merging, and the Windows machine started.
+- **The store on AWS.** Testing and production download stacks updated
+  (`up.sh --skip-installer-upload`), both role stacks updated, the
+  production repository variables rewritten (only `CLI_BUILD_STORE_BUCKET`
+  was new; the others were compared first and equal). The first update was
+  refused by CloudFormation's property validation: a lifecycle rule with an
+  empty `Filter: {}` (found with `cfn-lint`, which now passes on both
+  templates); the rule has no filter instead. The store module needed the
+  region the deploy scripts use (`AWS_REGION`, else `us-east-1`).
+- **A mistake of mine, and its repair.** Two store tests called the command
+  without `--repo`, so it worked on the real checkout: their 7-byte fake
+  archives were fetched into the real `build/release/b289b181d233/`,
+  overwriting the ARM64 Mac archive built the night before, and a round
+  trip then uploaded that fake to the *testing* store. The production store
+  did not exist yet. Repaired: the fake files removed, the real archive
+  rebuilt (new digest `9d17d79e…`, both scenarios green), the testing
+  store's object replaced. The tests now take their own repository by
+  default (the fixtures set the command's root), and a test asserts it.
+- **Stage 8, Windows ARM64 on the UTM machine: built and verified.**
+  `scripts/build_machine.py` holds what reaches a machine (the application's
+  build imports it; its 22 tests pass unchanged); `run` builds machine
+  targets: the commit's tree as `git archive` writes it and the command's own
+  files over it, the machine's own Python with `uv` from pip, the result
+  streamed back and checked here against its record. `windows-arm64` of
+  `b289b181d`: 111,547,620 bytes, sha256 `163fee7c…`, scenarios passed on
+  the machine (archive 122.8 s, PowerShell installer 151.2 s), record says
+  `machine`. The machine was left as it was (the user's five PATH entries,
+  empty scratch, nothing under the profile).
+- **Found on the way (each fixed, each with a test).**
+  - On Windows `uv` adds a junction named after the request beside the
+    runtime; the helper that finds the runtime now skips links of every kind.
+  - A standalone runtime keeps `python.exe` at its root, a venv under
+    `Scripts/`: the command finds the interpreter in either.
+  - The scenario harness started a `.cmd` launcher through `cmd.exe` as a
+    list, so Windows quoted its quotes again and a launcher under a path with
+    a space was not found; no GitHub runner has a space in its path. It is
+    now one command line (`boot_smoke.windows_command_line`). The commit's
+    own harness runs on the machine, so the machine script gives its
+    scenarios a space-free scratch directory, as the runners have.
+  - The result of a machine build was unpacked one level too deep; it is
+    unpacked where builds are kept and checked against its record.
+- **One setting on the machine.** Windows' 260-character path limit was
+  switched off there (`LongPathsEnabled`, one registry value, done from the
+  elevated session): the archive's deepest paths cannot be packed with it
+  on, and GitHub's Windows runners have it off too. A 262-character path was
+  written and read there afterwards.
+- **The application suite on this branch (second run):** 1067 passed, 1
+  failed (the port-9000 test; Docker holds the port on this Mac).
+- **Next:** commit, merge to `develop` and `main`, the build workflow's run
+  on `main`, the build of the commit's GitHub targets, a draft rehearsal,
+  the release of 0.2.5.
 
 ## Decisions recorded
 
@@ -330,11 +378,10 @@ follows the release workflow, which no longer builds).
 - [x] 2. Local proof on this Mac (2026-12-25): `darwin-arm64` and
       `darwin-amd64` (under Rosetta) built for `b289b181d`, their scenarios
       green here, records written.
-- [~] 3. The store (2026-12-25): the stack's bucket, policy and lifecycle
-      written and parsed (`test_cli_build_store_stack.py`); the module with
-      ten tests against a fake AWS CLI; the scripts carry the bucket to the
-      role and to the workflow's variables. **Not applied:** testing and
-      production stacks wait for the user's approval.
+- [x] 3. The store (2026-12-25): the stack's bucket, policy and lifecycle
+      applied to the testing and the production profile; the role's access in
+      both; the repository variable; the module's tests; a real `put` and
+      `status` on both.
 - [x] 4. Presets (2026-12-25): the directory, `cli/default.json`
       (`mac-first`), `cli/github.json`, the loader and its refusal tests
       (17), the README.
@@ -346,11 +393,11 @@ follows the release workflow, which no longer builds).
       (2026-12-25). **Not run on GitHub.**
 - [x] 7. The driver (`plan`, `run`, `status`, `release`), tested with
       fakes (2026-12-25); `release.sh` kept as it was.
-- [ ] 8. Machines: the application's machine helpers in one shared module,
-      the application's build verified unchanged; the driver's `machine`
-      way with tests using a fake machine; the UTM machine's inventory and
-      setup (once the user has started it); a real `windows-arm64` archive
-      built there by the command, its scenario green there.
+- [x] 8. Machines (2026-12-25): the machine helpers in one shared module
+      (`scripts/build_machine.py`), the application's build verified by its
+      tests; the driver's `machine` way with tests using no machine; the UTM
+      machine inventoried and made ready; a real `windows-arm64` archive
+      built there by the command, its scenarios green there.
 - [ ] 9. The release of 0.2.5: the three GitHub targets built by the
       workflow (Q-70-2); the Mac and UTM targets stored; a rehearsal with
       `profile: test`, `draft: true`; the production store updated

@@ -8,6 +8,7 @@ the archives and the digests are real.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -32,6 +33,8 @@ import release_cli  # type: ignore[import-not-found]  # noqa: E402
 from test_build_store import BUCKET, Store, build_fake  # noqa: E402
 
 TAG = "crystal-lattice-cli-v0.2.5"
+COMMIT_FULL = "b289b181d23315dfcbf35e015aa44959e952d8d7"
+COMMIT12 = COMMIT_FULL[:12]
 EVERY_TARGET = tuple(release_base.TARGETS)
 SLUG = "example/crystal-lattice"
 
@@ -74,6 +77,9 @@ class Hub(Store):
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         super().__init__(tmp_path, monkeypatch)
+        # The command's default repository is this one, never the checkout
+        # the tests run in: nothing a test does may touch its build directory.
+        monkeypatch.setattr(release_cli, "ROOT", self.repo)
         self.state = tmp_path / "gh-state.json"
         self.gh_log = tmp_path / "gh.log"
         fake_executable(tmp_path / "bin", "gh", "fake_gh_release")
@@ -173,7 +179,7 @@ def test_the_plan_says_where_each_target_is_built_and_what_is_stored(
     assert plan["targets"]["linux-amd64"]["stored"] is True
     assert plan["targets"]["linux-amd64"]["built_here"] is True
     assert plan["targets"]["windows-arm64"]["where"] == "machine"
-    assert plan["targets"]["windows-arm64"]["available"] is False
+    assert plan["targets"]["windows-arm64"]["available"] is True
 
     code, out, err = command(hub, "plan", "--targets", "linux-amd64", "--without-store")
     assert code == 0, err
@@ -196,11 +202,42 @@ def test_the_status_names_what_is_stored_and_what_is_built_here(hub: Hub) -> Non
 def test_a_dry_run_prints_what_the_driver_would_do_and_does_nothing(
     hub: Hub,
 ) -> None:
+    # The default preset names a machine for Windows ARM64: without one
+    # named, the driver says which target waits for it.
     code, out, err = command(hub, "run", "--bucket", BUCKET, "--dry-run")
-
-    # The default preset names a machine, which the driver cannot do yet.
     assert code == 1
-    assert "cannot build yet: windows-arm64 (machine)" in err
+    assert "windows-arm64 is built on a machine: give --machine user@host" in err
+
+    code, out, err = command(
+        hub, "run", "--bucket", BUCKET, "--dry-run", "--machine", "builder@vm.example"
+    )
+    assert code == 0, err
+    assert "darwin-arm64: would build here" in out
+    assert "darwin-amd64: would build here" in out
+    workspace = "C:\\crystal-lattice-build\\cli-" + hub.commit[:12]
+    machine_lines = [
+        line
+        for line in out.splitlines()
+        if "vm.example" in line and not line.startswith("{")
+    ]
+    assert machine_lines == [
+        f'ssh builder@vm.example: if exist "{workspace}" rmdir /s /q …; mkdir',
+        f"git archive {hub.commit[:12]} | ssh builder@vm.example tar -xf - -C "
+        f'"{workspace}"',
+        f"the command's files | ssh builder@vm.example tar -xf - -C " f'"{workspace}"',
+        "ssh builder@vm.example powershell: python "
+        "application/python/scripts/release_cli.py build --target windows-arm64 "
+        f"--sha {hub.commit} --source . --environment machine",
+        f'ssh builder@vm.example: tar -C "{workspace}\\build\\release" -cf - '
+        f"{hub.commit[:12]}/windows-arm64",
+    ]
+    assert last_json(out)["machines"] == {
+        "windows-arm64": {
+            "machine": "builder@vm.example",
+            "workspace": workspace,
+        }
+    }
+    assert hub.gh_calls() == []
 
     hub.preset("here", local=("darwin-arm64", "darwin-amd64"))
     code, out, err = command(
@@ -513,3 +550,115 @@ def test_the_publisher_is_given_the_domains_variables_or_reads_the_profile(
         workflow[workflow.index("--base-url") + 1]
         == "https://downloads.example.invalid"
     )
+
+
+def test_a_machine_is_named_by_an_option_or_by_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in list(os.environ):
+        if name.startswith("CRYSTAL_LATTICE_"):
+            monkeypatch.delenv(name)
+    target = release_base.TARGETS["windows-arm64"]
+
+    by_option = release_cli.machine_for_target(
+        target, argparse.Namespace(machine="builder@vm.example:2222", known_hosts=None)
+    )
+    assert by_option is not None
+    assert (by_option.user, by_option.host, by_option.port) == (
+        "builder",
+        "vm.example",
+        2222,
+    )
+    assert by_option.system == "windows"
+    assert by_option.workspace == "C:\\crystal-lattice-build"
+    assert by_option.path("cli-abc123") == "C:\\crystal-lattice-build\\cli-abc123"
+    assert release_cli.machine_workspace(by_option, "abc123") == (
+        "C:\\crystal-lattice-build\\cli-abc123"
+    )
+
+    unnamed = argparse.Namespace(machine=None, known_hosts="keys")
+    assert release_cli.machine_for_target(target, unnamed) is None
+    monkeypatch.setenv("CRYSTAL_LATTICE_WINDOWS_BUILD_HOST", "vm.internal")
+    monkeypatch.setenv("CRYSTAL_LATTICE_WINDOWS_BUILD_USER", "builder")
+    monkeypatch.setenv("CRYSTAL_LATTICE_BUILD_MACHINE", "anyone@anywhere")
+    by_environment = release_cli.machine_for_target(target, unnamed)
+    assert by_environment is not None
+    # The system's own variables win over the one for any system.
+    assert (by_environment.user, by_environment.host) == ("builder", "vm.internal")
+    assert by_environment.known_hosts == "keys"
+    linux = release_cli.machine_for_target(release_base.TARGETS["linux-amd64"], unnamed)
+    assert linux is not None and (linux.user, linux.host) == ("anyone", "anywhere")
+    # Linux's workspace is an expression of its shell, as the application's.
+    assert linux.path("cli-abc123") == "$HOME/crystal-lattice-build/cli-abc123"
+
+    with pytest.raises(release_base.ReleaseError, match="user and a host"):
+        release_cli.machine_for_target(
+            target, argparse.Namespace(machine="no-at-sign", known_hosts=None)
+        )
+
+
+def test_what_a_machine_streams_lands_where_builds_are_kept_and_is_checked(
+    tmp_path: Path,
+) -> None:
+    """The machine's stream names the result from the root of the results
+    (`<commit>/<target>/…`); unpacking it into the commit's own folder put it
+    one level too deep on the first real build."""
+
+    import hashlib
+    import io
+    import tarfile
+
+    target = release_base.TARGETS["windows-arm64"]
+    content = b"the archive as the machine built it"
+    name = "crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip"
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for path, data in (
+            (f"{COMMIT12}/windows-arm64/{name}", content),
+            (
+                f"{COMMIT12}/windows-arm64/record.json",
+                json.dumps(
+                    {
+                        "schema": 1,
+                        "target": "windows-arm64",
+                        "commit": COMMIT_FULL,
+                        "version": "0.2.5",
+                        "archive": {
+                            "name": name,
+                            "sha256": hashlib.sha256(content).hexdigest(),
+                            "bytes": len(content),
+                        },
+                        "builder": {"environment": "machine"},
+                        "scenarios": [],
+                    }
+                ).encode(),
+            ),
+        ):
+            info = tarfile.TarInfo(path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+    item = release_cli.receive_result(
+        tmp_path, COMMIT_FULL, target, io.BytesIO(buffer.getvalue())
+    )
+
+    expected = release_base.release_dir(tmp_path, COMMIT_FULL) / "windows-arm64"
+    assert item.archive == expected / name
+    assert item.archive.read_bytes() == content
+    assert item.sha256 == hashlib.sha256(content).hexdigest()
+    assert not (expected / COMMIT12).exists()
+
+    # A record that does not describe the archive it came with is refused.
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for path, data in (
+            (f"{COMMIT12}/windows-arm64/{name}", b"something else"),
+            (f"{COMMIT12}/windows-arm64/record.json", b"{}"),
+        ):
+            info = tarfile.TarInfo(path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    with pytest.raises(release_base.ReleaseError, match="describes"):
+        release_cli.receive_result(
+            tmp_path / "elsewhere", COMMIT_FULL, target, io.BytesIO(buffer.getvalue())
+        )
