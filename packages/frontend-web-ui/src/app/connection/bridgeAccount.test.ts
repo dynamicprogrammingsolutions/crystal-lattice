@@ -131,6 +131,32 @@ describe('the account of a bridge', () => {
     expect(account.getState().error).toBeNull();
   });
 
+  it('names the provider, not the bridge, when the sign-in cannot start for a network reason', async () => {
+    const { account, login } = world({ status: 'signed_out' });
+    login.beginLogin.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await account.signIn()).toBe(false);
+    expect(account.getState()).toMatchObject({
+      error: 'The sign-in provider could not be reached.',
+    });
+
+    // And the bridge, when it is the bridge that is out of reach: a fresh
+    // account, which has not fetched the profile yet.
+    const other = world({ status: 'signed_out' });
+    other.login.bridgeProfile.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await other.account.signIn()).toBe(false);
+    expect(other.account.getState()).toMatchObject({ error: 'The bridge could not be reached.' });
+  });
+
+  it('names the provider when the return cannot be finished for a network reason', async () => {
+    const { account, login } = world({ status: 'signed_out', completeFails: 'TypeError' });
+    await account.check();
+    login.completeLogin.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await account.completeSignIn('https://app.test/sign-in?code=a')).toBe(false);
+    expect(account.getState()).toMatchObject({
+      error: 'The sign-in provider could not be reached.',
+    });
+  });
+
   it('says why a sign-in could not start', async () => {
     const { account, login } = world({ status: 'signed_out' });
     login.beginLogin.mockRejectedValueOnce(new Error('bridge_auth_discovery_failed'));

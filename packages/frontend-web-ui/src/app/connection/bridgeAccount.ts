@@ -92,8 +92,14 @@ export interface BridgeAccount {
   accessToken(): Promise<string | null>;
 }
 
-/** What a failed step is called for the person. */
-export function describeAccountError(error: unknown): string {
+/**
+ * What a failed step is called for the person. A request that never arrived
+ * is named for where it was going: the bridge, or the sign-in provider.
+ */
+export function describeAccountError(
+  error: unknown,
+  unreachable: 'bridge' | 'provider' = 'bridge',
+): string {
   const message = error instanceof Error ? error.message : String(error);
   const known: Record<string, string> = {
     bridge_auth_login_missing: 'There is no sign-in to finish. Start one again.',
@@ -121,7 +127,9 @@ export function describeAccountError(error: unknown): string {
   }
   // A request that never arrived: the browser's own error, or the runtime's.
   if (error instanceof TypeError || /fetch|network|Failed to fetch|Load failed/i.test(message)) {
-    return 'The bridge could not be reached.';
+    return unreachable === 'provider'
+      ? 'The sign-in provider could not be reached.'
+      : 'The bridge could not be reached.';
   }
   return message || 'The account could not be reached.';
 }
@@ -207,25 +215,39 @@ export function createBridgeAccount(options: BridgeAccountOptions): BridgeAccoun
 
   async function signIn(): Promise<boolean> {
     set({ busy: true, error: null });
+    let current: BridgeLoginProfile;
     try {
-      const current = await accountProfile();
+      current = await accountProfile();
+    } catch (error) {
+      set({ busy: false, error: describeAccountError(error) });
+      return false;
+    }
+    try {
       const request = await login.beginLogin(current, { redirectUri: returnAddress });
       await login.openAuthorization(request);
       // The sign-in page opens; the state is settled by the return.
       return true;
     } catch (error) {
-      set({ busy: false, error: describeAccountError(error) });
+      // The bridge answered; what follows is the provider's.
+      set({ busy: false, error: describeAccountError(error, 'provider') });
       return false;
     }
   }
 
   async function completeSignIn(returnedAddress: string): Promise<boolean> {
     set({ busy: true, error: null });
+    let current: BridgeLoginProfile;
     try {
-      const current = await accountProfile();
-      await login.completeLogin(current, returnedAddress);
+      current = await accountProfile();
     } catch (error) {
       set({ busy: false, error: describeAccountError(error) });
+      return false;
+    }
+    try {
+      await login.completeLogin(current, returnedAddress);
+    } catch (error) {
+      // The bridge answered; what follows is the provider's.
+      set({ busy: false, error: describeAccountError(error, 'provider') });
       return false;
     }
     set({ busy: false });
