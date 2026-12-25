@@ -619,6 +619,14 @@ def test_the_build_workflow_builds_the_preset_targets_on_their_runners() -> None
     # The commit's sources are checked out by the command, on a short path.
     assert "fetch-depth: 0" in build_job
     assert "CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}" in build_job
+    # The `runner` context exists for a step, not for a job: GitHub refuses
+    # a job-level `env` that reads it (run 51852462017).
+    assert build_job.index(
+        "CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}"
+    ) > build_job.index("name: Build the archive and run its scenarios")
+    for job in (build_job, build_workflow[: build_workflow.index("  plan:")]):
+        steps_at = job.index("    steps:")
+        assert "runner." not in job[:steps_at]
     assert build_job.index("release_cli.py build") < build_job.index(
         "release_cli.py store put"
     )

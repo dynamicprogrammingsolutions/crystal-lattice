@@ -111,6 +111,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Which targets GitHub builds
+        id: plan
         env:
           CLI_BUILD_STORE_BUCKET: ${{ vars.CLI_BUILD_STORE_BUCKET }}
           PRESET: ${{ inputs.preset || 'default' }}
@@ -131,9 +132,11 @@ jobs:
           commit="$(python -c 'import json; print(json.load(open("plan.json"))["commit"])')"
           matrix="$(python -c 'import json; print(json.dumps(json.load(open("plan.json"))["matrix"]))')"
           empty="$(python -c 'import json; print("false" if json.load(open("plan.json"))["matrix"]["include"] else "true")')"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "empty=$empty" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit=$commit"
+            echo "matrix=$matrix"
+            echo "empty=$empty"
+          } >> "$GITHUB_OUTPUT"
           echo "GitHub builds: $matrix"
 
   build:
@@ -149,8 +152,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    env:
-      CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}
     steps:
       - name: Enable Git long paths
         if: runner.os == 'Windows'
@@ -203,6 +204,10 @@ jobs:
           ) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Build the archive and run its scenarios
+        env:
+          # The commit's tree is checked out on a short path (the `runner`
+          # context exists for a step, not for a job).
+          CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}
         run: |
           python application/python/scripts/release_cli.py build \
             --target "${{ matrix.target }}" \
