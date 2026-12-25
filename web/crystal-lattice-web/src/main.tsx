@@ -24,6 +24,13 @@ const servedByOwnServer = isServedByOwnServer(window);
 const defaultAddress =
   import.meta.env.DEV || servedByOwnServer ? ownServerAddress(window.location) : undefined;
 
+// A development page reaches a server through the dev server's proxy, which
+// goes where CRYSTAL_LATTICE_DEV_API points. When it cannot connect, the page
+// says why and this says where to look.
+const connectionHint = import.meta.env.DEV
+  ? 'This development page reaches a server through the dev server’s proxy. Start it with CRYSTAL_LATTICE_DEV_API set to the address the server prints, or start the server with --cors-origins http://localhost:5173 and enter its address here.'
+  : undefined;
+
 // What this page connects through, and whether it came back from a sign-in.
 const build = shellBuildFrom(import.meta.env);
 const surface = { servedByOwnServer };
@@ -39,6 +46,7 @@ createRoot(rootElement).render(
       })}
       components={{ Markdown: WebMarkdown }}
       defaultAddress={defaultAddress}
+      connectionHint={connectionHint}
       autoConnectAddress={servedByOwnServer ? defaultAddress : undefined}
       bridgeReturn={bridgeReturn}
     />

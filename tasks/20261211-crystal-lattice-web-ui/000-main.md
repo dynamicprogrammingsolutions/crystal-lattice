@@ -24,7 +24,9 @@ this file states a different order, that statement is history and this section p
    it, on 2026-12-24. The automated suite of the whole path (L5, L6b) is
    built and green, on 2026-12-25, on the built page served statically; its
    first run found the built page blank on the return route, and the user
-   chose `/sign-in`, one level deep. Next: the Electron and VS Code stores, then the delivery on
+   chose `/sign-in`, one level deep. A direct connection that fails names its
+   cause and a way that works (`Q5`), built on 2026-12-25 from the user's
+   observation on the development page. Next: the Electron and VS Code stores, then the delivery on
    `app.crystallattice.dev`, with the hosted demo checked again when the
    sign-in branch has landed and the bridge cutover is done.
 3. **`050`, the complete release pipeline**, for all three artifacts and all

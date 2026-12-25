@@ -13,26 +13,27 @@ has no editor, so a file reference in a message is plain text.
 
 ## Run it against a server
 
-Start the server, for example on port 8080, then:
+Start the server and note the address it prints, `HTTP: http://127.0.0.1:<port>`:
+its port is its own unless you give `--port`. Then, with that address:
 
 ```bash
-npm run web:dev
+CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:<port> npm run web:dev
 ```
 
 Open the address the command prints and press Connect. The form starts at the
-page's own address, so in development it points at the server behind the
-proxy.
+page's own address: in development the dev server forwards the API to the
+server named by `CRYSTAL_LATTICE_DEV_API` (`http://127.0.0.1:8080` when it is
+not set), and says at its start where it forwards, and whether anything
+answers there.
 
-The server sends no CORS headers, so the dev server proxies the SDK's API path
-prefixes to the server. The proxy is for development. A built page, served from its own origin, calls
-the server directly, so start the server with the page's origin in
-`--cors-origins` (see "Cross-origin access" in the application's README).
+Without the variable the page does not reach a server on another port. It
+then says why, and names the two ways: the variable, or a server started with
+`--cors-origins http://localhost:5173` and its address entered in the form.
 
-Set `CRYSTAL_LATTICE_DEV_API` to use another server:
-
-```bash
-CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:9000 npm run web:dev
-```
+The server admits no page from another origin unless it is started with
+`--cors-origins` (see "Cross-origin access" in the application's README), so
+the dev server forwards the API for development. The proxy is for development.
+A built page, served from its own origin, calls the server directly.
 
 In VS Code, the tasks `Server: Start on port` and `Web: Start against the
 server` do this for a port you are asked for: the first starts a server with

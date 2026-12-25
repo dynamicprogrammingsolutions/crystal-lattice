@@ -43,10 +43,17 @@ Full detail: `035-markdown-rendering.md`
 
 The two looks go together: one server, and one reply with a list, a table, code, a formula, and a link shows most of both.
 
+**How to start the page for them** (your observation of 2026-12-25, answered):
+the server picks its own port unless it is given one, and the development
+page reaches a server through its proxy only. Start it with the address the
+server prints:
 
-### Observations
+```bash
+CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:<port> npm run web:dev
+```
 
-After command `.venv/bin/crystal-lattice --server --host 127.0.0.1 --config ~/.crystal/config.test-minimal.json` and `npm run web:dev` the web client (port 5173) cannot connect to the server. Electron works.
+Or let the server serve the page itself, `crystal-lattice --web`, which is
+checkpoint 4 below as well.
 
 ## 3. `036`, the VS Code development loop: your own run
 
@@ -109,3 +116,7 @@ the `--web` flag, paragraph "Not run".
   Electron receives the return on a loopback port
   (`040-web-connections-and-delivery.md`, 2026-12-25, late).
 - 2026-12-25, the sign-in tried by hand: checked by the user.
+- 2026-12-25, your observation under the two looks: the development page
+  could not reach the server, and said `Failed to fetch`. The page now names
+  the cause and a way that works, and the dev server says where it forwards
+  the API (`040-web-connections-and-delivery.md`, 2026-12-25, night).

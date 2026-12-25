@@ -19,8 +19,9 @@ export default defineConfig([
     },
   },
   {
-    // Tool configuration files run in Node.
-    files: ['vite.config.ts', 'eslint.config.js'],
+    // Tool configuration files run in Node, and are TypeScript where they say so.
+    files: ['vite.config.ts', 'build/**/*.ts', 'eslint.config.js'],
+    extends: [tseslint.configs.recommended],
     languageOptions: {
       globals: globals.node,
     },

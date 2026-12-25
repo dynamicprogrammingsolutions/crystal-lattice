@@ -14,7 +14,7 @@ the app from the local server, and delivery of the published static bundle.
 - [x] The bridge-login logic is a host-neutral shared core with host-injected
   credential storage, PKCE state storage, redirect handling, `fetch`, and
   clock, and the mobile application's behavior is unchanged.
-- [ ] The Web app connects directly to servers wherever browser security rules
+- [x] The Web app connects directly to servers wherever browser security rules
   allow it, the server accepts browser cross-origin requests under the
   approved CORS policy (Q4), and a combination the browser blocks is handled
   as approved (Q5). The server's part is delivered by
@@ -288,18 +288,18 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 
 ### Steps
 
-- [ ] Run the feasibility spike and record the direct-connection matrix,
+- [x] Run the feasibility spike and record the direct-connection matrix,
   including whether a browser can discover local servers, and how.
-- [ ] Resolve Q5 with the recorded results; `Q3`, `Q4`, and `Q9` are answered
+- [x] Resolve Q5 with the recorded results; `Q3`, `Q4`, and `Q9` are answered
   (2026-12-20).
 - [x] Implement the shared bridge-login core with unit tests.
 - [x] Implement the Web redirect flow, account UI, and bridge connection in
   the Web app.
-- [ ] Server cross-origin access: delivered by `037`; check the browser side
+- [x] Server cross-origin access: delivered by `037`; check the browser side
   against it.
 - [x] Implement the `--web` flag, bundle shipping, and the refresh and check
   script, with tests.
-- [ ] Present blocked direct connections as approved (Q5).
+- [x] Present blocked direct connections as approved (Q5).
 - [ ] Implement the Electron and VS Code credential stores and redirect
   handling.
 - [x] Make the connection types configurable per shell, as decided on
@@ -361,14 +361,14 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 ### Task checklist
 
 - [x] Local sign-in environment, the proof page, and its suite (amendment of 2026-12-23)
-- [ ] Spike recorded
-- [ ] Q5 resolved (`Q3`, `Q4`, `Q9` answered on 2026-12-20)
+- [x] Spike recorded
+- [x] Q5 resolved (`Q3`, `Q4`, `Q9` answered on 2026-12-20)
 - [x] Shared bridge-login core implemented and unit-tested
 - [x] Web sign-in and bridge connection implemented
-- [ ] Server cross-origin access delivered by `037`, and the browser side
+- [x] Server cross-origin access delivered by `037`, and the browser side
   checked against it
 - [x] `--web` flag, bundle shipping, and refresh script implemented and tested
-- [ ] Blocked direct-connection handling implemented
+- [x] Blocked direct-connection handling implemented
 - [ ] Bridge login in Electron and VS Code; discovery in the shared Web app;
   connection types configurable per shell
 - [ ] Delivery set up and redirect target registered
@@ -381,7 +381,7 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 | --- | --- |
 | Bridge login on the published Web app | The gated bridge-auth integration suites run with their gates enabled, exercising the shared core against a real bridge and identity provider; a real-browser run of the redirect flow against the test bridge completes sign-in, lists servers, and opens a session (human-verified where the provider's login page needs a person) |
 | Host-neutral core, mobile unchanged | Unit tests with injected fakes; mobile unit test suite and lint still pass without source changes |
-| Direct connections and server CORS | Spike record per browser; server tests against a real server process with real preflight and request responses for allowed and denied origins; real-browser checks for each allowed combination |
+| Direct connections and server CORS | Spike record per browser; server tests against a real server process with real preflight and request responses for allowed and denied origins; real-browser checks for each allowed combination; `Q5`, 2026-12-25: [the causes in words](../../packages/frontend-web-ui/src/app/connection/connectionFailure.test.ts), through the app, and in a browser on the development page, three addresses and two ways forward (`WUI-015`). Not exercised here: Firefox and Safari, and the permission prompt of a public page
 | Command-line flag and bundle shipping | Application test starts the real server with the flag and fetches the app's index and referenced assets over HTTP; an installed CLI archive built from the tree serves the app without Node (manual check) |
 | Delivery and redirect target | The published app loads from its origin, sign-in completes, and the redirect target is present in the identity configuration |
 | Electron and VS Code login (if Q9) | Their end-to-end or manual core-loop checks extended with bridge login |
@@ -673,6 +673,71 @@ fault; only a build served by hand did.
 say that the suite builds the page. A build served by hand must be built
 for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
 flow script now refuses one that was not.
+
+### 2026-12-25, night: the user's observation on the development page
+
+**The observation** (the user, in the checkpoints file, under the two looks):
+after `.venv/bin/crystal-lattice --server --host 127.0.0.1 --config
+~/.crystal/config.test-minimal.json` and `npm run web:dev`, the Web client on
+5173 cannot connect to the server; Electron works.
+
+**Reproduced** with a server of the task's own under the same conditions, in
+a browser on the development page. Two causes behind one sentence:
+
+1. The form starts at the page's own address. In development the dev server
+   forwards the API to `CRYSTAL_LATTICE_DEV_API`, which is
+   `http://127.0.0.1:8080` when it is not set; the server, started without
+   `--port`, had chosen another port. The page said `HTTP 502 GET /agents:`.
+2. The server's own address, entered in the form: the server admits no page
+   from another origin unless it is started with `--cors-origins` (the `037`
+   decision, off by default). The page said `Failed to fetch`.
+
+Neither sentence named the cause or a way that works. That was the open step
+"Present blocked direct connections as approved (Q5)".
+
+**Built.**
+
+- *The cause, in words, with a way that works*
+  (`connectionFailure.ts` of the shared UI, `describeDirectConnectionFailure`).
+  A browser gives a page one opaque failure for every request that never
+  arrived, so the cause is read from what else is true: a page on HTTPS
+  cannot reach plain HTTP off its own machine (said without asking);
+  otherwise one request that any server answers, whatever it thinks of the
+  page's origin (`mode: 'no-cors'`), tells whether something is there. Then
+  the message names `--cors-origins` with the page's origin, or the page the
+  server serves itself with `--web`.
+- *The development page names its proxy* under the reason (`connectionHint`
+  of `CrystalLatticeApp`).
+- *The dev server says at its start* where it forwards the API, and whether
+  anything answers there (`vite.config.ts`).
+- *The Web shell's lint parses its TypeScript configuration files as
+  TypeScript.* They were parsed as JavaScript and had held no TypeScript
+  syntax until now; `build/*.ts` are linted from now on.
+- The README of the Web shell said "for example on port 8080"; it now says
+  that the port is the server's own unless `--port` is given.
+
+**Evidence.**
+
+| Check | Result |
+| --- | --- |
+| The shared UI | 184 passed (9 of the classifier, 3 through the app); types, lint, format clean |
+| The Web shell | 18 passed; types, lint (now over its configuration files too), format clean |
+| In a browser, on the development page | The form's default: "Something answered at localhost:5173, but not as this app's server (HTTP 502)…". The server's address: "The server at 127.0.0.1:57743 answered, but not to this page: it admits no pages from http://localhost:5173. Start the server with `--cors-origins http://localhost:5173`, or open the page it serves itself with `--web`." A dead port: "No server answers at http://127.0.0.1:59999." Each with the page's hint under it |
+| Both ways forward | With the variable set: "API forwarded to http://127.0.0.1:57743", connected with the default address. With `--cors-origins http://localhost:5173` on the server: connected to its address from the plain development page |
+| The shipped page | bundle refreshed; 28 passed; `web:bundle:check` current |
+| Specification row | `WUI-015` |
+
+**The way for the look, told to the user.**
+`CRYSTAL_LATTICE_DEV_API=http://127.0.0.1:<port> npm run web:dev`, with the
+address the server prints; or `crystal-lattice --web`, which is checkpoint 4
+of the list as well.
+
+**Ticked.** The spike's rows, `Q5`'s, and the requirement on direct
+connections: where the browser allows, the page connects; the server admits
+pages under `Q4`; a combination the browser blocks is handled as approved.
+Two cells of the matrix stay recorded as not exercisable on this machine (a
+LAN page over HTTP; a public page reaching a local server, which waits on the
+browser's permission), and the look in Firefox and Safari was not made.
 
 ### 2026-12-25, late: the try by hand passed; decisions for the shells
 
