@@ -133,6 +133,16 @@ def ensure_env() -> dict[str, str]:
     return env
 
 
+# The environment is this machine alone: a page that talks anywhere else is
+# not the build for it, whatever it shows.
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
+
+
+def foreign_hosts(hosts: set[str]) -> list[str]:
+    """The addresses a page talked to that are not this machine, sorted."""
+    return sorted(host for host in hosts if host.rsplit(":", 1)[0] not in LOCAL_HOSTS)
+
+
 def say(message: str) -> None:
     print(message, flush=True)
 
@@ -454,7 +464,7 @@ def summary(env: dict[str, str]) -> dict[str, Any]:
         "test_user": env["SIGN_IN_TEST_USER"] if provider else None,
         "test_user_state": user_state(env) if provider else None,
         "web_app": env["SIGN_IN_WEB_APP_URL"],
-        "sign_in_redirect": env["SIGN_IN_WEB_APP_URL"] + "/sign-in/callback",
+        "sign_in_redirect": env["SIGN_IN_WEB_APP_URL"] + "/sign-in",
     }
 
 

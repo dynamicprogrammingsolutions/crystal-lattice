@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import authentik_browser  # the platform's helper for the real login page
 import local_sign_in_env as environment  # noqa: E402 - the settings of the environment
 
-CALLBACK_PATH = "/sign-in/callback"
+CALLBACK_PATH = "/sign-in"
 PROVIDER_LOGIN_TIMEOUT_MS = 60_000
 RESULT_TIMEOUT_MS = 60_000
 #: The provider shows the confirmation of a first sign-in within seconds, or never.

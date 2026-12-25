@@ -194,7 +194,7 @@ describe('the bridge platform of a browser', () => {
       returnAddress: 'https://app.test' + SIGN_IN_RETURN_PATH,
     });
     expect(platform.bridgeUrl).toBe('https://bridge.test/');
-    expect(platform.returnAddress).toBe('https://app.test/sign-in/callback');
+    expect(platform.returnAddress).toBe('https://app.test/sign-in');
     expect(platform.clientId).toMatch(/[0-9a-f-]{36}/);
     expect(platform.login.canAwaitReturn()).toBe(false);
     expect(typeof platform.createBackend).toBe('function');
@@ -206,6 +206,6 @@ describe('the bridge platform of a browser', () => {
       durable: createMemoryKeyValueStorage(),
       perTab: createMemoryKeyValueStorage(),
     });
-    expect(platform.returnAddress).toBe(window.location.origin + '/sign-in/callback');
+    expect(platform.returnAddress).toBe(window.location.origin + '/sign-in');
   });
 });

@@ -28,7 +28,12 @@ const HISTORY_PREFIX = 'crystal-lattice:bridge:history:';
 const ATTEMPT_PREFIX = 'crystal-lattice:bridge:attempt:';
 const CLIENT_ID_KEY = 'crystal-lattice:bridge:client-id';
 /** The route the provider returns to on a page. */
-export const SIGN_IN_RETURN_PATH = '/sign-in/callback';
+/**
+ * The route the provider returns to on a page. One level deep on purpose:
+ * the built page addresses its assets relatively, so that it can be served
+ * from any path, and two levels deep they would resolve under the route.
+ */
+export const SIGN_IN_RETURN_PATH = '/sign-in';
 
 /** The part of a Web storage this file uses. A storage may refuse. */
 export interface KeyValueStorage {
@@ -288,7 +293,7 @@ export function createWebBridgePlatform(
     redirect?: BridgeRedirectHandler;
     /** The PKCE pair, when the host makes it its own way. */
     pkce?: () => Promise<BridgePkce>;
-    /** Where the provider returns to; `/sign-in/callback` of this page's origin. */
+    /** Where the provider returns to; `/sign-in` of this page's origin. */
     returnAddress?: string;
   } = {},
 ): BridgePlatform {
