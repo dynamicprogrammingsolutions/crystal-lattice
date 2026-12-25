@@ -17,6 +17,11 @@ on:
         required: false
         type: boolean
         default: false
+      current:
+        description: "Make the released version the current one (the one-line installers install it)"
+        required: false
+        type: boolean
+        default: true
   push:
     tags:
       - "crystal-lattice-cli-v*"
@@ -87,7 +92,10 @@ jobs:
           : "${CLI_DOWNLOADS_BASE_URL:?CLI_DOWNLOADS_BASE_URL repository variable is required}"
           draft=()
           if [ "${{ inputs.draft }}" = "true" ]; then
-            draft=(--draft)
+            draft+=(--draft)
+          fi
+          if [ "${{ inputs.current }}" = "false" ]; then
+            draft+=(--no-current)
           fi
           python application/python/scripts/release_cli.py publish \
             --tag "$RELEASE_TAG" \
@@ -95,7 +103,7 @@ jobs:
             "${draft[@]}"
 
       - name: Verify published downloads
-        if: ${{ inputs.draft != true }}
+        if: ${{ inputs.draft != true && inputs.current != false }}
         env:
           CLI_DOWNLOADS_BASE_URL: ${{ vars.CLI_DOWNLOADS_BASE_URL }}
         run: |

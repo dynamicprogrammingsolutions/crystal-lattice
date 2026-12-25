@@ -582,8 +582,14 @@ def test_the_build_command_runs_the_scenarios_and_the_model_access_one_is_on_dem
     assert "RUN_CRYSTAL_LATTICE_OPENROUTER_ACCESS_E2E" in build_workflow
     assert "OPENROUTER_API_KEY" not in release_workflow
     # A manual run can rehearse: the draft release from the store, no domain.
-    assert "if: ${{ inputs.draft != true }}" in release_workflow
-    assert release_workflow.index("draft=(--draft)") < release_workflow.index(
+    assert (
+        "if: ${{ inputs.draft != true && inputs.current != false }}"
+        in release_workflow
+    )
+    # "Current" is its own switch: a manual run can publish without it.
+    assert 'if [ "${{ inputs.current }}" = "false" ]' in release_workflow
+    assert "draft+=(--no-current)" in release_workflow
+    assert release_workflow.index("draft+=(--draft)") < release_workflow.index(
         "release_cli.py publish"
     )
     assert (
@@ -806,6 +812,80 @@ def test_publish_assets_dry_run_requires_and_uploads_all_six_archives(
         assert name in result.stdout
     assert "install.sh" in result.stdout
     assert "install.ps1" in result.stdout
+
+
+def test_publishing_without_making_current_leaves_latest_alone(tmp_path: Path) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    for name in _archive_names("9.8.7"):
+        (assets / name).touch()
+
+    result = _publish_dry_run(assets, "9.8.7", "--keep-current")
+
+    assert result.returncode == 0, result.stderr
+    assert "without making it current" in result.stdout
+    uploads = [line for line in result.stdout.splitlines() if " s3 cp " in line]
+    assert not any("latest.txt" in line for line in uploads)
+    assert "--latest-version" not in result.stdout
+    # The archives and both installers still go out.
+    assert sum("crystal-lattice-python-runtime" in line for line in uploads) == 6
+    assert any("crystal-lattice-cli/install.sh " in line for line in uploads)
+    assert any("crystal-lattice-cli/install.ps1 " in line for line in uploads)
+    assert len(uploads) == 8
+
+
+def test_making_a_published_version_current_uploads_no_archive(tmp_path: Path) -> None:
+    result = _publish_dry_run(tmp_path / "no-such-directory", "9.8.7", "--current-only")
+
+    assert result.returncode == 0, result.stderr
+    assert "Made Crystal Lattice CLI 9.8.7 current" in result.stdout
+    # The six archives are checked for, not uploaded.
+    assert result.stdout.count("s3api head-object") == 6
+    uploads = [line for line in result.stdout.splitlines() if " s3 cp " in line]
+    assert not any("crystal-lattice-python-runtime" in line for line in uploads)
+    # Written by the installers' upload and by the publisher itself.
+    assert sum("latest.txt" in line for line in uploads) == 2
+
+
+def _archive_names(version: str) -> list[str]:
+    return [
+        f"crystal-lattice-python-runtime-v{version}-darwin-amd64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-darwin-arm64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-linux-amd64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-linux-arm64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-windows-amd64.zip",
+        f"crystal-lattice-python-runtime-v{version}-windows-arm64.zip",
+    ]
+
+
+def _publish_dry_run(
+    assets: Path, version: str, *options: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            "bash",
+            str(PUBLISH_ASSETS_SCRIPT),
+            "--assets-dir",
+            str(assets),
+            "--version",
+            version,
+            "--region",
+            "us-east-1",
+            "--bucket",
+            "example-bucket",
+            "--prefix",
+            "crystal-lattice-cli",
+            "--base-url",
+            "https://downloads.example.test/crystal-lattice-cli",
+            "--distribution-id",
+            "EXAMPLE",
+            "--dry-run",
+            *options,
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
 
 
 def test_release_script_install_line_avoids_plugin_packages(tmp_path: Path) -> None:
