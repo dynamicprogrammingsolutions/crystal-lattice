@@ -98,6 +98,10 @@ def main(argv: list[str]) -> int:
             and not any(part.startswith(".") for part in path.relative_to(folder).parts)
             and path.relative_to(folder).as_posix().startswith(prefix)
         )
+        if not keys:
+            # As version 1 of the CLI answers an empty prefix.
+            print(json.dumps({"RequestCharged": None, "Prefix": prefix}))
+            return 0
         print(json.dumps({"Contents": [{"Key": key} for key in keys]}))
         return 0
     if service == "s3" and command == "cp":

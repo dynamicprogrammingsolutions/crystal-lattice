@@ -392,3 +392,15 @@ def test_a_full_commit_id_the_repository_does_not_have_can_be_asked_of_the_store
     with pytest.raises(release_base.ReleaseError) as refused:
         release_base.commit_of(store.repo, "abcdef0")
     assert "has no commit 'abcdef0'" in str(refused.value)
+
+
+def test_a_commit_with_nothing_in_the_store_is_only_missing(store: Store) -> None:
+    """The first question about a new commit meets an empty store; version 1
+    of the AWS CLI answers an empty prefix without "Contents"."""
+
+    report = build_store.status(COMMIT, bucket=BUCKET)
+
+    assert report["complete"] is False
+    assert report["tests"] is None
+    assert all(state == {"state": "missing"} for state in report["targets"].values())
+    assert len(report["targets"]) == 6
