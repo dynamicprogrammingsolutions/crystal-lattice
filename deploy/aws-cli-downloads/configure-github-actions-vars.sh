@@ -63,6 +63,7 @@ read_output() {
 }
 
 downloads_bucket="$(read_output DOWNLOADS_BUCKET)"
+build_store_bucket="$(read_output BUILD_STORE_BUCKET)"
 downloads_prefix="$(read_output DOWNLOADS_PREFIX)"
 downloads_base_url="$(read_output DOWNLOADS_BASE_URL)"
 desktop_downloads_prefix="$(read_output DESKTOP_DOWNLOADS_PREFIX)"
@@ -79,6 +80,11 @@ if [ -z "$downloads_bucket" ] || [ -z "$downloads_prefix" ] ||
   [ "$desktop_downloads_prefix" = "None" ] ||
   [ "$desktop_downloads_base_url" = "None" ]; then
   echo "Could not read required outputs from download stack: $STACK_NAME" >&2
+  exit 1
+fi
+
+if [ -z "$build_store_bucket" ] || [ "$build_store_bucket" = "None" ]; then
+  echo "Download stack does not expose BuildStoreBucket. Update it before the variables." >&2
   exit 1
 fi
 
@@ -121,6 +127,7 @@ set_variable DESKTOP_DOWNLOADS_BASE_URL "$desktop_downloads_base_url"
 set_variable MANAGE_DOWNLOADS_PREFIX "$manage_downloads_prefix"
 set_variable MANAGE_DOWNLOADS_BASE_URL "$manage_downloads_base_url"
 set_variable CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID "$downloads_distribution_id"
+set_variable CLI_BUILD_STORE_BUCKET "$build_store_bucket"
 run_gh secret set CLI_DOWNLOADS_AWS_ROLE_TO_ASSUME --repo "$REPO" --body "$ROLE_ARN"
 
 environment_endpoint="repos/${REPO}/environments/${GITHUB_ENVIRONMENT}"

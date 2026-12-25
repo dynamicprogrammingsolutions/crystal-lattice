@@ -34,7 +34,10 @@ GitHub Release is prepared as well.
       release.
 - [ ] **PBL-104 — The command-line tool's next release first.** Version
       0.2.5 of `application/python`, tag `crystal-lattice-cli-v0.2.5`,
-      built and published by the existing CLI workflow; the domain's
+      built and published by commit through
+      `tasks/20261224-release-builds-by-commit.md` (amended 2026-12-24 at
+      the user's decision: the tag no longer builds, and the old workflow
+      could not get a macOS ARM64 runner); the domain's
       `install.sh` and `install.ps1` replaced by this branch's (the Windows
       unpack fix); the tool's Windows installers published beside the
       archives; the public one-line installers verified on the three
@@ -238,6 +241,15 @@ GitHub Release is prepared as well.
   publication, with the five builds kept (the run's artifacts last 90
   days). A different runner label for the target would be a change of the
   workflow and of its test (`macos-15` is pinned there): the user's call.
+- **2026-12-24, the release changes method (the user).** GitHub still had
+  no macOS ARM64 runner to give, and building macOS on GitHub is redundant
+  while the release is driven from a Mac. The user decided to switch now to
+  builds by commit with release presets: a preset says where each target is
+  built (this Mac for both Mac targets, Rosetta for the Intel one; GitHub
+  for the rest), builds are stored by commit, and the tag only releases.
+  The work, its plan and its questions (which commit becomes 0.2.5) are in
+  `tasks/20261224-release-builds-by-commit.md`. PBL-104 is amended
+  accordingly; run 51437551585 stays as it ended.
 - **Rule for every test run from now on:** `unset LOG_LEVEL LOG_FILE_LEVEL`
   (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
   does.
@@ -403,8 +415,12 @@ checks; publish.
       (the deepest opened through the tool's own Python).
 - [~] N. The tool's release: version 0.2.5; merged, pushed, tagged
       (the fifth time at 21:03 UTC on `b289b181d`: every job that ran
-      passed; `darwin-arm64` waits for a GitHub runner, see the notes). The user merges, pushes, and
-      tags; the workflow publishes; the public install scripts replaced;
+      passed; `darwin-arm64` waits for a GitHub runner, see the notes).
+      Since 2026-12-24 the release goes through
+      `tasks/20261224-release-builds-by-commit.md` (builds by commit; the
+      tag releases without building): its RBC-108 is the archives, the
+      GitHub Release and the publication. Remaining here after it: the
+      public install scripts replaced;
       the tool's Windows installers built here and published; the public
       one-line installers verified on the three systems.
 - [ ] O. The application's release: version 0.2.5; every form built on the

@@ -80,6 +80,10 @@ if [ -z "$manage_downloads_prefix" ] || [ "$manage_downloads_prefix" = "None" ];
   exit 1
 fi
 downloads_distribution_id="$(stack_output DownloadsCloudFrontDistributionId)"
+# A stack that was not updated yet has no store; the role then gets no
+# access to one, and the build workflow cannot store until it is updated.
+build_store_bucket="$(stack_output BuildStoreBucket)"
+[ "$build_store_bucket" != "None" ] || build_store_bucket=""
 
 oidc_provider_arn="$(
   aws --region "$REGION" iam list-open-id-connect-providers \
@@ -115,6 +119,7 @@ aws --region "$REGION" cloudformation deploy \
     DesktopDownloadsPrefix="$desktop_downloads_prefix" \
     ManageDownloadsPrefix="$manage_downloads_prefix" \
     DownloadsDistributionId="$downloads_distribution_id" \
+    BuildStoreBucket="$build_store_bucket" \
   --tags \
     Project=crystal-lattice \
     Component=cli-downloads-github-actions \

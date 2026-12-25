@@ -252,10 +252,13 @@ print_stack_outputs() {
   certificate="$(stack_output CertificateArn)"
   hosted_zone="$(stack_output HostedZoneId)"
   domain="$(stack_output DownloadDomainName)"
+  build_store_bucket="$(stack_output BuildStoreBucket)"
+  # A stack that was not updated yet does not have the store.
+  build_store_bucket="${build_store_bucket:-}"; [ "$build_store_bucket" != "None" ] || build_store_bucket=""
 
   if [ "$JSON_OUTPUT" -eq 1 ]; then
-    printf '{"AWS_REGION":"%s","DOWNLOADS_BUCKET":"%s","DOWNLOADS_PREFIX":"%s","DOWNLOADS_BASE_URL":"%s","DESKTOP_DOWNLOADS_PREFIX":"%s","DESKTOP_DOWNLOADS_BASE_URL":"%s","MANAGE_DOWNLOADS_PREFIX":"%s","MANAGE_DOWNLOADS_BASE_URL":"%s","DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID":"%s","DOWNLOADS_CLOUDFRONT_DOMAIN":"%s","DOWNLOAD_DOMAIN":"%s","CERTIFICATE_ARN":"%s","HOSTED_ZONE_ID":"%s"}\n' \
-      "$REGION" "$bucket" "$prefix" "$base_url" "$desktop_prefix" "$desktop_base_url" "$manage_prefix" "$manage_base_url" "$distribution" "$cloudfront" "$domain" "$certificate" "$hosted_zone"
+    printf '{"AWS_REGION":"%s","DOWNLOADS_BUCKET":"%s","DOWNLOADS_PREFIX":"%s","DOWNLOADS_BASE_URL":"%s","DESKTOP_DOWNLOADS_PREFIX":"%s","DESKTOP_DOWNLOADS_BASE_URL":"%s","MANAGE_DOWNLOADS_PREFIX":"%s","MANAGE_DOWNLOADS_BASE_URL":"%s","DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID":"%s","DOWNLOADS_CLOUDFRONT_DOMAIN":"%s","DOWNLOAD_DOMAIN":"%s","CERTIFICATE_ARN":"%s","HOSTED_ZONE_ID":"%s","BUILD_STORE_BUCKET":"%s"}\n' \
+      "$REGION" "$bucket" "$prefix" "$base_url" "$desktop_prefix" "$desktop_base_url" "$manage_prefix" "$manage_base_url" "$distribution" "$cloudfront" "$domain" "$certificate" "$hosted_zone" "$build_store_bucket"
   else
     echo "AWS_REGION=$REGION"
     echo "DOWNLOADS_BUCKET=$bucket"
@@ -270,5 +273,6 @@ print_stack_outputs() {
     echo "DOWNLOAD_DOMAIN=$domain"
     echo "CERTIFICATE_ARN=$certificate"
     echo "HOSTED_ZONE_ID=$hosted_zone"
+    echo "BUILD_STORE_BUCKET=$build_store_bucket"
   fi
 }

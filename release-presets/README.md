@@ -1,0 +1,53 @@
+# Release presets
+
+A release preset says where each target of a product's release is built. A
+build of a commit follows the preset; the release of that commit does not
+build, so it never needs one.
+
+A preset is a JSON file in this directory, under the product's name. The file's
+stem is the preset's name, and `default.json` is the one a build uses when no
+preset is named.
+
+```json
+{
+  "description": "One sentence, for whoever chooses a preset.",
+  "targets": {
+    "darwin-arm64": { "where": "local" },
+    "darwin-amd64": { "where": "local", "via": "rosetta" },
+    "windows-arm64": { "where": "machine" },
+    "linux-amd64": { "where": "github" }
+  }
+}
+```
+
+Every product reads the same format, with `scripts/release_presets.py`. A preset
+names each of the product's targets exactly once. One that leaves a target out,
+names one twice, names a target the product does not have, or names an
+environment that does not exist is refused, with the file and the target in the
+message.
+
+## Environments
+
+| `where`     | Meaning                                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `github`    | A GitHub runner, in the product's build workflow.                                                           |
+| `local`     | The machine the release is driven from. `via` may be `rosetta` for an Intel target on an Apple Silicon Mac. |
+| `container` | A Linux container on that machine.                                                                          |
+| `machine`   | Another computer over SSH.                                                                                  |
+
+A preset never holds an address or an account. A product's build names its
+machines through its own environment variables or options.
+
+## Products
+
+| Product                                   | Directory | Presets                                                                                                                                                |
+| ----------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The command-line tool (`crystal-lattice`) | `cli/`    | `default`: the Mac targets on the maintainer's Mac, Windows ARM64 on its machine, the other three on GitHub. `github`: everything on GitHub's runners. |
+
+## Checking a preset
+
+```
+python scripts/release_presets.py cli --targets darwin-arm64 darwin-amd64 linux-amd64 linux-arm64 windows-amd64 windows-arm64
+```
+
+It prints the default preset, or names what is wrong with it.

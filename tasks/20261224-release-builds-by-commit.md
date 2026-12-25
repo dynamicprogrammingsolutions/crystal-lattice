@@ -1,0 +1,451 @@
+# Release builds by commit, with release presets
+
+Related: `tasks/20261218-first-run-install-and-start/000-main.md`. This task
+completes its 060's PBL-104 (the tool's 0.2.5), COMPLETED VIA this task, and
+builds the preset mechanism that answers its 010's Q-22 (INS-110); the
+application's adoption of the presets stays in that task.
+
+## Description
+
+Today the command-line tool can be released in one way only: a version tag
+starts a workflow that tests, builds all six archives on GitHub's runners,
+creates the GitHub Release and publishes. That cannot finish at the moment:
+GitHub has no macOS ARM64 runner to give (dropped three times on
+2026-12-23), and building macOS on GitHub is redundant while the release is
+driven from a Mac.
+
+This task makes two separations, agreed with the user on 2026-12-24:
+
+- **Where an archive is built** is chosen per target by a release preset:
+  GitHub, this Mac (natively, or under Rosetta for the Intel target), the
+  Linux container, or a machine over SSH.
+- **Building is separated from releasing.** A build is of a commit, never
+  of a version label, and is stored under its commit. A version tag then
+  only releases: it takes the commit's six archives, verifies them, creates
+  the GitHub Release and publishes. Nothing is rebuilt. "Current" (the
+  domain's `latest.txt`) becomes a separate switch.
+
+The first release through the new path is the tool's 0.2.5.
+
+## Requirements checklist
+
+- [ ] **RBC-101 — Release presets.** A `release-presets/` directory at the
+      repository root, with one JSON file per style per product (`cli/`,
+      `manage/`) and a `default.json` in each. For the tool, every one of
+      the six targets names exactly one environment: `github`, `local`
+      (with `via: rosetta` allowed for the Intel target), `container`, or
+      `machine`. A file that leaves a target out, names an unknown
+      environment, or names two is refused with a message that says which
+      line. Both products read the same format.
+- [ ] **RBC-102 — One build command per target, usable anywhere.** It
+      builds one target's archive of one commit (the sources from that
+      commit, the target's Python pin from one file), prepares what the
+      target needs (the relocatable runtime everywhere), and runs that
+      target's smokes where it was built. GitHub,
+      this Mac (natively and under Rosetta), the container, and a machine
+      call the same command. It lives with the application's scripts
+      (CLIDIST-100).
+- [ ] **RBC-103 — Builds are stored by commit.** A private build store, one
+      per download profile (testing, production), holds for each commit
+      the archives built from it, each with a record: digest, size, which
+      environment built it, when, and which smokes passed; and the result
+      of the workflow's test job for that commit. What is not released is
+      removed after 30 days. Nothing in the store is public.
+- [ ] **RBC-104 — An archive counts only after its smokes passed.** An
+      archive is stored with its record only after the target's scenarios
+      passed against that archive where it was built (the extracted-archive
+      smoke everywhere; the Bash installer smoke where there is a Bash
+      installer; the PowerShell installer smoke on Windows).
+- [ ] **RBC-105 — A tag releases, without building.** Pushing
+      `crystal-lattice-cli-v<version>` starts a workflow that builds
+      nothing. It requires, for the tagged commit, six archives with their
+      records and the test result in the store, and refuses otherwise,
+      naming what is missing. It checks every digest, and that the tag's
+      version is the one the commit declares. It then gives the files their
+      public names, creates the GitHub Release with the six archives, and
+      publishes to the download domain through the existing publisher and
+      its smoke. The same can be started by hand for a tag that already
+      exists, and against the testing profile.
+- [ ] **RBC-106 — Builds start without a tag.** A push to the main branch
+      builds the preset's GitHub targets for that commit and stores them;
+      a manual run does the same for any commit and any subset of targets.
+      The local driver builds the preset's other targets for the same
+      commit and stores them. The workflow that built on a tag is replaced
+      by these two.
+- [ ] **RBC-107 — "Current" is a separate switch.** A release can be
+      published without moving the domain's `latest.txt`, and be made
+      current later with one command.
+- [ ] **RBC-108 — Proven by the tool's 0.2.5.** The release of 0.2.5 goes
+      through this path end to end: the Mac targets built on this Mac,
+      Windows ARM64 on the UTM machine, the other three on GitHub, stored,
+      then released by the tag. What 060's PBL-104
+      asks beyond the archives (the public installers replaced, the
+      tool's Windows installers, the one-line installers verified on the
+      three systems) is checked off in 060.
+- [ ] **RBC-109 — Documentation and specification.** The developer page
+      for the CLI's distribution describes the new procedure (presets,
+      building by commit, the store, releasing, "current"); the preset
+      format has its page for both products; the CLI distribution
+      specification states the new requirements and its release
+      requirements no longer say a tag builds.
+
+## Open requirement questions
+
+- **Q-70-1 — Which commit becomes 0.2.5?** *Answered 2026-12-24 (the
+  user): `b289b181d`*, the commit whose test job and five builds passed on
+  2026-12-23. `main` has moved since (the bridge sign-in merges of
+  2026-12-24, head `5d48925cc`) and was never built or tested as a release.
+  A release tags the commit it was built from, and the tag already points
+  there, so it does not move.
+- **Q-70-2 — The non-Mac, non-Windows-ARM64 archives of 0.2.5: rebuilt, or
+  taken from the old run?** *Answered 2026-12-24 (the user): rebuilt*
+  through the new build workflow, so every archive of the release has a
+  record from the new path and the first release exercises all of it. (Run
+  51437551585 built five targets from `b289b181d` with every smoke green;
+  its artifacts are not used.)
+- **Q-70-3 — The `container` environment in this task, or after it?**
+  The `machine` environment is in the release path since the user's
+  decision on Windows ARM64 (D-70-9), so it is in this task before the
+  release. What remains to decide is `container` (linux-arm64 built in the
+  Linux container on this Mac instead of on GitHub): *recommendation:* in
+  this task, as the stage after the release, since the application's
+  container build and the driver exist by then. *Answered 2026-12-24 (the
+  user): agreed.*
+
+## Implementation Notes
+
+- **2026-12-25, stages 1 to 7 written and verified offline.**
+  `application/python/scripts/release_cli.py` (with `release_base.py` and
+  `build_store.py`) has `build`, `store put|get|status|tests`, `status`,
+  `plan`, `run`, `release`, `publish`; `scripts/release_presets.py` reads
+  the presets; `release-presets/cli/default.json` (`mac-first`) and
+  `github.json` exist. Tests with fakes for GitHub and AWS:
+  `test_release_cli.py`, `test_build_store.py`, `test_release_presets.py`,
+  `test_release_driver.py`, `test_cli_build_store_stack.py`, and the
+  workflow tests of `test_cli_download_release_scripts.py` rewritten for
+  the two workflows. **99 tests** in those files and their neighbours
+  (`test_cli_distribution_runner.py`) pass.
+- **Stage 2, both Mac archives of `b289b181d` built on this Mac by the
+  command** (`build/release/b289b181d233/`), each with its two scenarios
+  passed here and its record: `darwin-arm64` 92,461,121 bytes, sha256
+  `f3256d6e…`, scenarios 34.0 s and 28.5 s; `darwin-amd64` under Rosetta
+  91,694,800 bytes, sha256 `b64ecef6…`, scenarios 54.7 s and 82.5 s (the
+  record says `via: rosetta`, interpreter `x86_64` 3.11.17).
+- **Found and fixed on the way.**
+  - *uv reads a request as a path.* A request that names an existing path
+    of `uv`'s working directory is taken as that path, and `uv` creates the
+    install directory (named after the request) before it reads the
+    request: `uv` now runs from an empty directory
+    (`test_the_runtime_is_installed_once_and_reused`).
+  - *The scenarios run on the target's own interpreter.* The archive
+    scenario checks the archive's name against the running platform, so
+    under Rosetta it must be started with the x86_64 runtime, as on an
+    Intel Mac; `build` starts every scenario with the runtime it built from.
+  - *A run started by hand carries the branch's head as its commit*, not
+    the commit being built, so such a run is found by what appeared since
+    the list before the dispatch, never by commit; a tag's push run is
+    found by commit.
+- **Design details settled while writing (within the plan's bounds).**
+  - The workflows check out *the command* from the branch they run on
+    (`main`), and the command checks out *the commit's sources* itself into
+    a scratch worktree (on a runner under `runner.temp`, a short path). So
+    0.2.5, whose tag is older than the command, can be built and released.
+  - The release workflow is thin: it runs `release_cli.py publish`, which
+    is also how the testing profile is rehearsed from this machine.
+  - The on-demand real-model scenario (CLIDIST-118) is the build
+    workflow's manual option `run_agent_access`: it rebuilds the preset's
+    GitHub targets, stored or not, and stores nothing.
+  - The Windows ARM64 OpenSSL step is kept in the build workflow for the
+    first run (nothing consumed it in job 159728588878); it goes after a
+    build without it has passed.
+  - `deploy/aws-cli-downloads/release.sh` is unchanged and still works
+    (its tag push now starts the thin release workflow). Reducing it to the
+    new command is a follow-up, not done here.
+- **RBC-101, one clarification.** Only `release-presets/cli/` exists; the
+  loader is product-agnostic (tested with a second product), and
+  `release-presets/manage/` comes with the application's adoption (the
+  follow-up task), since its preset is the application's open Q-22.
+- **The application suite on this branch (2026-12-25, fresh `HOME`,
+  `LOG_LEVEL` unset): 1061 passed, 2 failed, both outside this work.**
+  `test_service_reinstall.py::test_every_option_reaches_the_verb_through_the_real_command`
+  needs port 9000 free, and Docker's backend holds it on this Mac (pid
+  16143). `test_terminal_progress_pty.py::test_progress_toolbar_redraws_for_request_llm_and_tool_phases`
+  fails the same way on the untouched base checkout (`0a1af5905`) today;
+  neither file nor the terminal code differs on this branch. Both are
+  reported to the user, not fixed here.
+- **Waiting for the user's go-ahead:** applying the store to AWS (testing,
+  then production); pushing the branch and merging it to `develop` and
+  `main` so the workflows exist on GitHub; the Windows machine started for
+  stage 8.
+
+## Decisions recorded
+
+- **D-70-1 — Presets at the root** (`release-presets/cli/`,
+  `release-presets/manage/`), one mechanism for both products. *User,
+  2026-12-24.*
+- **D-70-2 — Rosetta for the Intel target, for now**, chosen in the preset
+  (`local`, `via: rosetta`). An EC2 Mac alternative is set up by a
+  follow-up task (the facts are below). *User, 2026-12-24.*
+- **D-70-3 — A local driver drives a mixed release**, with GitHub as one
+  environment among others; the driver's `release` pushes the tag. *User,
+  2026-12-24.*
+- **D-70-4 — Builds by commit; a tag only releases; "current" separate.**
+  *User, 2026-12-24.*
+- **D-70-5 — A release tags the commit it was built from.** The archive
+  carries the version its commit declares (`pyproject.toml`), and the tag's
+  version must equal it. Stamping a version at release time is not done:
+  the released archive would not be what was built and tested. The one
+  case that needs a rebuild is a version change without a code change.
+  *Agent's proposal; confirmed with the plan's approval, 2026-12-24.*
+- **D-70-6 — The store is a private S3 bucket per profile**, created by the
+  download domain's stack (one more resource and policy there, outputs
+  `BuildStoreBucket`), with a lifecycle rule of 30 days. Not GitHub
+  artifacts (they expire); not GitHub Releases per commit (a tag per
+  build); not the public bucket (anything in it is served). *Agent's
+  proposal.* Creating or changing it is an AWS change: it waits for the
+  user's approval at execution, testing profile first.
+- **D-70-7 — Tests are evidenced by the workflow.** The record of the test
+  job is written to the store by the build workflow only after the job
+  passed; the release requires it. The local driver does not run the unit
+  tests itself.
+- **D-70-8 — The first default preset is `mac-first`** (table below), with
+  `github.json` keeping today's behavior for anyone without a Mac.
+- **D-70-9 — Windows ARM64 is built on the UTM machine**, as the
+  application is: the `machine` environment, the machine named by the
+  environment variables of the application's build (never in the preset;
+  no address in the repository). *User, 2026-12-24.* It needs on the
+  machine Python, `uv` and Git for Windows, and no OpenSSL: on the runner
+  nothing of the build consumes what the vcpkg step installs (the fact is
+  below). The step stays in the GitHub path of the command until the first
+  build there shows whether it is needed; then it goes or stays for good.
+
+## Execution plan
+
+Status: Approved (the user, 2026-12-24)
+
+### Design
+
+**The command.** `application/python/scripts/release_cli.py` is the one
+entry point (CLIDIST-091, CLIDIST-100): the workflow and the driver call
+the same subcommands.
+
+| Subcommand | What it does |
+|---|---|
+| `build --target T [--sha S]` | checks out the commit's sources into a scratch worktree; prepares the target's runtime with `uv` (the pin per target in one table in this file); runs the existing packer with explicit platform and arch; runs the target's scenarios through the existing `run_distribution_smoke.py`; writes the archive and its record under `build/release/<sha>/<target>/` |
+| `store put --sha S` | uploads what was built to the store (archive and record per target) |
+| `status --sha S` | what the store holds for a commit, and what is missing |
+| `plan --preset P --sha S` | where each target is built and whether the store already has it; prints only |
+| `run --preset P --sha S` | the driver: builds the preset's `local` targets here, dispatches the build workflow for the `github` targets and waits, stores everything, prints `status` |
+| `release --sha S` | the gate of today's `release.sh` (the tag exists nowhere else, the tree is clean), pushes the tag, watches the release workflow |
+
+`--dry-run` prints the commands on every subcommand that changes something.
+
+**Rosetta.** The packer runs the target's own interpreter (it creates the
+environment with it and installs with its pip). For `darwin-amd64` on this
+Mac the command installs uv's x86_64 macOS runtime, which macOS runs under
+Rosetta; pip then fetches x86_64 wheels. Nothing third-party is compiled
+for that target (checked in the Intel runner's log: only the repository's
+own pure-Python wheels are built), so no x86_64 toolchain is needed.
+
+**The store.** Layout: `crystal-lattice-cli/<sha>/<target>/` with the
+archive and `record.json`; `crystal-lattice-cli/<sha>/tests.json` from the
+workflow. Helpers in `deploy/aws-cli-downloads/lib/common.sh` next to the
+existing ones (`store_put`, `store_get`, `store_missing`), so the workflow,
+the driver and the publisher share them. The role the workflow assumes
+already trusts the main branch and the release tags; it gets write and read
+on the store's prefix.
+
+**The two workflows.**
+
+- `build-crystal-lattice-cli.yml`: on push to `main`, and by hand (`sha`,
+  `preset`, `targets`). Jobs: Test (the three pytest commands of today);
+  Plan (reads the preset, emits the GitHub targets as the build matrix);
+  Build (one per target: the command, then `store put`); Record (writes
+  `tests.json` once every build of the run is stored). Nothing is
+  published.
+- `release-crystal-lattice-cli.yml`: on a version tag, and by hand (`tag`,
+  `profile`, `draft`). Jobs: Release (fetches the commit's archives from
+  the store, verifies as RBC-105 says, creates the GitHub Release as
+  today's job does); Publish downloads (today's `publish-assets.sh` and
+  `smoke.sh`, with the archives from the store in place of the GitHub
+  Release's assets). By hand with `profile: test` and `draft: true` it
+  rehearses against the testing domain without publishing a release.
+
+**The first default preset, `mac-first`:**
+
+| Target | Environment |
+|---|---|
+| darwin-arm64 | local |
+| darwin-amd64 | local, `via: rosetta` |
+| linux-amd64 | github |
+| linux-arm64 | github |
+| windows-amd64 | github |
+| windows-arm64 | machine (the UTM machine) |
+
+`machine` (a machine over SSH: the application's build's variables and
+helpers; for this preset the Windows ARM64 VM through UTM) is part of the
+release path and comes before it. `container` (linux-arm64 in the Linux
+container on this Mac) is the stage after the release if Q-70-3 says so;
+until it exists the loader refuses it by name.
+
+**Machines.** The application's build already reaches a machine over SSH
+(`build.py`: the `Machine` type, the sync of the workspace, the command run
+inside it). Those helpers move to one module that both the application's
+build and this driver call, so there is one way to reach a machine; the
+application's build is verified unchanged by its tests and one dry run.
+The UTM machine needs Python, `uv` and Git for Windows: an inventory when
+the user has started it, and whatever setup is missing, once.
+
+**What stays.** The packer, the scenario scripts, the publisher, its smoke,
+the domain and its stack, `release.sh`'s gate and tests (its `--watch`
+follows the release workflow, which no longer builds).
+
+### Implementation decisions and open questions
+
+- Q-70-1, Q-70-2 and Q-70-3 are answered; D-70-5 and D-70-6 are confirmed
+  (all 2026-12-24).
+- The release of 0.2.5 needs no tag change (Q-70-1): the tag exists, so
+  the release workflow is started by hand with the tag (production,
+  published), after one rehearsal with `profile: test`, `draft: true`.
+- The npm scripts `release:cli*` keep their names; `release:cli` calls the
+  driver's `release`. `test_root_package_json_exposes_cli_release_scripts`
+  holds.
+- The EC2 Mac lab, and the application on the presets, are follow-up tasks
+  (created when their turn comes; not planned here).
+
+### Documentation
+
+| What | Where | Reader |
+|---|---|---|
+| The preset format, the environments, and how a product reads a preset | `release-presets/README.md` | Maintainers releasing either product |
+| The procedure: build by commit, the store, release by tag, "current", the two workflows | `application/python/docs/development/cli-distribution.md` | Maintainers releasing the tool |
+| The store in the download domain's stack and its helpers | `deploy/aws-cli-downloads/README.md` | Whoever operates the domain |
+| New requirements; CLIDIST-114 and CLIDIST-116 say "where it was built" | `application/python/docs/development/specifications/cli-distribution/requirements.md` and `technical-spec.md` | Maintainers |
+
+### Task checklist
+
+- [x] 1. The command (2026-12-25): the target table (pins, scenarios,
+      runners), `build`, the scratch worktree of a commit, the record; unit
+      tests with fakes.
+- [x] 2. Local proof on this Mac (2026-12-25): `darwin-arm64` and
+      `darwin-amd64` (under Rosetta) built for `b289b181d`, their scenarios
+      green here, records written.
+- [~] 3. The store (2026-12-25): the stack's bucket, policy and lifecycle
+      written and parsed (`test_cli_build_store_stack.py`); the module with
+      ten tests against a fake AWS CLI; the scripts carry the bucket to the
+      role and to the workflow's variables. **Not applied:** testing and
+      production stacks wait for the user's approval.
+- [x] 4. Presets (2026-12-25): the directory, `cli/default.json`
+      (`mac-first`), `cli/github.json`, the loader and its refusal tests
+      (17), the README.
+- [~] 5. The build workflow written (`build-crystal-lattice-cli.yml`) and
+      the workflow tests rewritten for it (2026-12-25). **Not run on
+      GitHub:** it exists there once the branch is merged to `main`.
+- [~] 6. The release workflow rewritten (tag, and by hand for a tag that
+      exists; it runs `release_cli.py publish`); `publish` tested with fakes
+      (2026-12-25). **Not run on GitHub.**
+- [x] 7. The driver (`plan`, `run`, `status`, `release`), tested with
+      fakes (2026-12-25); `release.sh` kept as it was.
+- [ ] 8. Machines: the application's machine helpers in one shared module,
+      the application's build verified unchanged; the driver's `machine`
+      way with tests using a fake machine; the UTM machine's inventory and
+      setup (once the user has started it); a real `windows-arm64` archive
+      built there by the command, its scenario green there.
+- [ ] 9. The release of 0.2.5: the three GitHub targets built by the
+      workflow (Q-70-2); the Mac and UTM targets stored; a rehearsal with
+      `profile: test`, `draft: true`; the production store updated
+      (approval); the release by tag; the public `latest.txt` names 0.2.5.
+      Then 060's N.
+- [ ] 10. "Current" as a switch: the publisher's option and the one
+      command; tests; the page.
+- [ ] 11. The `container` environment (Q-70-3): the driver's way, tests
+      with fakes, one real `linux-arm64` build in the container.
+- [ ] 12. Documentation and specification (the table above).
+
+### Requirement verification
+
+| Requirement | Evidence |
+|---|---|
+| RBC-101 | The loader's unit tests: each preset file loads; a missing target, an unknown environment and a doubled one are refused naming the line; both product directories load with the same loader |
+| RBC-102 | The same command's invocation in the build workflow, in the driver's local plan and on the machine (asserted in the workflow tests and the driver's tests); a real `darwin-arm64` and a real `darwin-amd64` archive built on this Mac by it, with the Rosetta record saying so; a real `windows-arm64` archive built on the UTM machine by it |
+| RBC-103 | The stack's outputs and the bucket's lifecycle rule in the account (testing first); a `store put` followed by `store status` from a second shell; the store is not reachable through the distribution (`curl` of a stored key is refused) |
+| RBC-104 | The command's tests: a failing scenario leaves no record; the real builds of stages 2 and 8 with their scenario results in the records |
+| RBC-105 | A rehearsal by hand with `profile: test`, `draft: true`: the release workflow builds nothing (its jobs listed), refuses a commit with a missing target (a real run before the UTM target is stored), and completes on the commit of Q-70-1; then the real release of stage 9 |
+| RBC-106 | The workflow tests: the build workflow has no publication and no tag trigger; the release workflow has no build job; the dispatch inputs exist. A real push to `main` after the merge builds and stores without releasing |
+| RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain |
+| RBC-108 | The GitHub Release of `crystal-lattice-cli-v0.2.5` with six archives whose digests equal the store's records; `latest.txt` on the production domain names 0.2.5; the publication smoke |
+| RBC-109 | The pages and the specification rows in the review of this branch |
+
+### Additional implementation verification
+
+- The whole path once against the testing profile before production: a
+  build stored, a draft release created, the testing domain updated and its
+  smoke green.
+- The Rosetta archive is installed and started by the real one-line
+  installer on an Intel macOS system if one is at hand; otherwise its
+  record says it was built under Rosetta and 060's verification on the
+  three systems covers the rest.
+- After the merge: the push to `main` starts the build workflow for the new
+  head, and the release workflow is not started by it.
+
+## Supporting details
+
+- **Fact — today's workflow** (`.github/workflows/release-crystal-lattice-cli.yml`):
+  tag `crystal-lattice-cli-v*` and dispatch (`run_agent_access`); jobs Test
+  (three pytest commands), Build (matrix: linux-amd64 `ubuntu-latest`,
+  linux-arm64 `ubuntu-24.04-arm`, darwin-amd64 `macos-15-intel`, darwin-arm64
+  `macos-15`, windows-amd64 `windows-latest`, windows-arm64 `windows-11-arm`;
+  Python request `3.11`, for Windows ARM64 `cpython-3.11-windows-aarch64-none`;
+  OpenSSL for Windows ARM64 from the runner's vcpkg), publish (the GitHub
+  Release), publish-downloads (`publish-assets.sh`, `smoke.sh`). Its tests
+  are 27 in `application/python/tests/test_cli_download_release_scripts.py`.
+- **Fact — what exists and is reused.** `build_runtime_archive.py` builds
+  the current platform's archive with a supplied runtime or one it prepares
+  with `uv`; `run_distribution_smoke.py` runs the scenarios (`archive`,
+  `default-install`, `powershell-install`, `agent-access`,
+  `source-install`), reached by npm `test:cli:*`; `release.sh` is the local
+  gate with `--push-tag --watch` (12 tests); `publish-assets.sh
+  --assets-dir` validates and publishes all six archives with the installers
+  and `latest.txt`; `promote-github-release.sh` publishes a GitHub Release's
+  assets to a profile; the packer is
+  `scripts/build_crystal_lattice_python_runtime_package.py`
+  (`--platform`, `--arch`, `--python-runtime`, `--version`).
+- **Fact — the role's trust.** `github-oidc-role.yaml` trusts the
+  configured GitHub environment, the tags `crystal-lattice-cli-v*` and
+  `crystal-lattice-desktop-v*`, and `refs/heads/<GitHubBranch>`. A build
+  workflow on that branch can already assume the role; only its policy
+  needs the store.
+- **Fact — the Intel build compiles nothing of third parties.** Job
+  159728658974 (darwin-amd64, run 51437551585): the only "Building wheel"
+  lines are the repository's own projects.
+- **Fact — nothing in the Windows ARM64 build consumes OpenSSL.** Job
+  159728588878 (windows-arm64, the same run): after the vcpkg step, every
+  line that mentions OpenSSL belongs to that step's own output or to the
+  variables it exports; no third-party wheel is built; the packer and the
+  build entry point never read `OPENSSL_DIR` or `VCPKG_*`. The step was
+  added on 2026-09-13 ("Build Windows ARM OpenSSL"), when a dependency
+  evidently had to be compiled; none is today.
+- **Fact — the UTM machine on 2026-12-24.** Off (it did not answer a
+  ping); the user starts it. What it has for the tool's archive (Python,
+  `uv`, Git for Windows) is inventoried when it runs.
+- **Fact — this Mac.** Rosetta runs x86_64 code; `uv` 0.12.22; Docker
+  24.0.7. uv names runtimes `cpython-3.11.<n>-macos-<aarch64|x86_64>-none`.
+- **Fact — machines in the application's build.** `--machine
+  user@host[:port]`, or `CRYSTAL_LATTICE_<SYSTEM>_BUILD_{HOST,USER,PORT,KEY,
+  WORKSPACE}`, or `CRYSTAL_LATTICE_BUILD_MACHINE`; workspaces
+  `C:\crystal-lattice-build` and `$HOME/crystal-lattice-build`; the lab
+  `deploy/aws-build-lab` (`up.sh`, `run.sh`, `down.sh`; Linux and Windows).
+- **Fact — EC2 Mac (for the follow-up task).** A Mac instance runs on a
+  dedicated host with a 24-hour minimum allocation, so a day costs the same
+  however long it is used; by recollection roughly $16 for an M1 host-day
+  and $26 for an Intel host-day, to be read from the Price List API before
+  anything is created. The account's Mac host quota may be zero by default.
+  The M1 host gives native ARM64 (and Intel under Rosetta); only the Intel
+  host gives a native Intel archive.
+- **Fact — the scenarios per target in today's matrix.** The
+  extracted-archive smoke on all six; the Bash installer smoke on all but
+  `windows-arm64` (no Bash installer there); the PowerShell installer smoke
+  on Windows.
+- **Decision of the user, 2026-12-23, still in force.** No release run
+  requires a real model call (CLIDIST-118): the hosted smoke stays on
+  demand.

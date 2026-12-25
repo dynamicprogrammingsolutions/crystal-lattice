@@ -49,9 +49,18 @@ Parameters:
   DownloadsDistributionId:
     Type: String
     Description: CloudFront distribution ID for CLI downloads.
+  BuildStoreBucket:
+    Type: String
+    Default: ""
+    Description: Private S3 bucket where builds are kept by commit; empty for none.
+  BuildStorePrefix:
+    Type: String
+    Default: crystal-lattice-cli
+    Description: S3 prefix under which the tool's builds are kept.
 
 Conditions:
   ShouldCreateOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
+  HasBuildStoreBucket: !Not [!Equals [!Ref BuildStoreBucket, ""]]
 
 Resources:
   GitHubOidcProvider:
@@ -120,6 +129,28 @@ Resources:
                 Action:
                   - cloudfront:CreateInvalidation
                 Resource: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${DownloadsDistributionId}"
+              - !If
+                - HasBuildStoreBucket
+                - Sid: WriteBuildStoreObjects
+                  Effect: Allow
+                  Action:
+                    - s3:GetObject
+                    - s3:PutObject
+                  Resource: !Sub "arn:aws:s3:::${BuildStoreBucket}/${BuildStorePrefix}/*"
+                - !Ref "AWS::NoValue"
+              - !If
+                - HasBuildStoreBucket
+                - Sid: ListBuildStorePrefix
+                  Effect: Allow
+                  Action:
+                    - s3:ListBucket
+                  Resource: !Sub "arn:aws:s3:::${BuildStoreBucket}"
+                  Condition:
+                    StringLike:
+                      s3:prefix:
+                        - !Ref BuildStorePrefix
+                        - !Sub "${BuildStorePrefix}/*"
+                - !Ref "AWS::NoValue"
       Tags:
         - Key: Project
           Value: crystal-lattice

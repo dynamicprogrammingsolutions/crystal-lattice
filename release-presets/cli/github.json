@@ -1,0 +1,11 @@
+{
+  "description": "Every target on GitHub's runners: no machine of one's own is needed.",
+  "targets": {
+    "darwin-arm64": { "where": "github" },
+    "darwin-amd64": { "where": "github" },
+    "linux-amd64": { "where": "github" },
+    "linux-arm64": { "where": "github" },
+    "windows-amd64": { "where": "github" },
+    "windows-arm64": { "where": "github" }
+  }
+}

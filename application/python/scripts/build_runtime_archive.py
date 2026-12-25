@@ -10,9 +10,8 @@ import venv
 
 from progress import StepLogger
 
-
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGE_BUILDER = ROOT / "scripts" / "build_crystal_lattice_python_runtime_package.py"
+PACKAGER = Path("scripts") / "build_crystal_lattice_python_runtime_package.py"
 
 
 def main() -> None:
@@ -103,9 +102,17 @@ def build_with_runtime(
     *,
     temp_dir: Path,
     progress: StepLogger,
+    root: Path = ROOT,
+    pip_cache: Path | None = None,
 ) -> None:
+    """Build the archive of the sources under ``root`` with ``runtime``.
+
+    ``root`` is this checkout by default; the release command passes the
+    scratch checkout of the commit it builds.
+    """
+
     progress.step("Creating an isolated archive-build environment")
-    python, env = create_build_python(temp_dir)
+    python, env = create_build_python(temp_dir, pip_cache=pip_cache)
 
     progress.step("Installing archive-build dependencies")
     progress.run_visible(
@@ -116,19 +123,21 @@ def build_with_runtime(
             "install",
             "--disable-pip-version-check",
             "-e",
-            str(ROOT / "core" / "python"),
+            str(root / "core" / "python"),
             "-e",
-            str(ROOT / "application" / "python"),
+            str(root / "application" / "python"),
         ],
-        cwd=ROOT,
+        cwd=root,
         env=env,
     )
 
     progress.step("Building the bundled-Python runtime archive")
-    build_archive(runtime, args, python=python, env=env, progress=progress)
+    build_archive(runtime, args, python=python, env=env, progress=progress, root=root)
 
 
-def create_build_python(root: Path) -> tuple[Path, dict[str, str]]:
+def create_build_python(
+    root: Path, *, pip_cache: Path | None = None
+) -> tuple[Path, dict[str, str]]:
     environment_dir = root / "build-environment"
     home_dir = root / "build-home"
     home_dir.mkdir()
@@ -144,7 +153,8 @@ def create_build_python(root: Path) -> tuple[Path, dict[str, str]]:
     home = str(home_dir.resolve())
     env["HOME"] = home
     env["USERPROFILE"] = home
-    env["PIP_CACHE_DIR"] = str((home_dir / ".cache" / "pip").resolve())
+    cache = pip_cache if pip_cache is not None else home_dir / ".cache" / "pip"
+    env["PIP_CACHE_DIR"] = str(cache.resolve())
     return python, env
 
 
@@ -155,10 +165,11 @@ def build_archive(
     python: Path,
     env: dict[str, str],
     progress: StepLogger,
+    root: Path = ROOT,
 ) -> None:
     command = [
         str(python),
-        str(PACKAGE_BUILDER),
+        str(root / PACKAGER),
         "--python-runtime",
         str(runtime),
     ]
@@ -170,7 +181,7 @@ def build_archive(
         command.extend(["--arch", args.arch])
     if args.output:
         command.extend(["--output", str(args.output.expanduser().resolve())])
-    progress.run_visible(command, cwd=ROOT, env=env)
+    progress.run_visible(command, cwd=root, env=env)
 
 
 if __name__ == "__main__":
