@@ -409,20 +409,25 @@ checks; publish.
       release (010, F-34): the folder's shorter name, our shorter deepest
       paths, the installer's note, every file written on a machine with long
       paths off, the application's first-run fixes.
-- [ ] N0b. With the released 0.2.5: the application's real test passes on
-      the Windows ARM64 machine and on the x64 cloud machine; a real
-      installation under the 16-character account name reaches every file
-      (the deepest opened through the tool's own Python).
-- [~] N. The tool's release: version 0.2.5; merged, pushed, tagged
-      (the fifth time at 21:03 UTC on `b289b181d`: every job that ran
-      passed; `darwin-arm64` waits for a GitHub runner, see the notes).
-      Since 2026-12-24 the release goes through
-      `tasks/20261224-release-builds-by-commit.md` (builds by commit; the
-      tag releases without building): its RBC-108 is the archives, the
-      GitHub Release and the publication. Remaining here after it: the
-      public install scripts replaced;
-      the tool's Windows installers built here and published; the public
-      one-line installers verified on the three systems.
+- [~] N0b. With the released 0.2.5 (2026-12-26): a real installation by
+      the public one-liner under the 16-character account name reaches every
+      file, the deepest (251 characters) opened through the tool's own
+      Python, no note, the machine left as it was. Remaining: the
+      application's real test on the Windows ARM64 machine and on the x64
+      cloud machine.
+- [~] N. The tool's release: **0.2.5 is released (2026-12-26)** through
+      `tasks/20261224-release-builds-by-commit.md`: the tag
+      `crystal-lattice-cli-v0.2.5` on `b289b181d`, six archives built by
+      commit (GitHub, this Mac under Rosetta for the Intel one, the UTM
+      machine for Windows ARM64), the GitHub Release published, the public
+      `latest.txt` names 0.2.5, the six public digests equal the records,
+      the domain's `install.sh` and `install.ps1` are this branch's. The
+      public one-line installers verified on the three systems into folders
+      of their own (macOS here; Windows ARM64 under a 16-character account
+      name with the path limit on, no note, the deepest file of 251
+      characters opened through the tool's Python; Linux in a container).
+      Remaining here: the tool's Windows installers built and published;
+      N0b's application test with the released 0.2.5.
 - [ ] O. The application's release: version 0.2.5; every form built on the
       machines of Q-60-3 with `--cli-version 0.2.5`; `verify`; the package
       checks on each system; published (testing, then production, if
