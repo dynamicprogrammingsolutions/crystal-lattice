@@ -189,8 +189,8 @@ Approved by the user on 2026-12-21:
 - [ ] `tasks/20261218-first-run-install-and-start/027-connecting-from-other-devices.md`
 - [ ] `tasks/20261218-first-run-install-and-start/028-mobile-connection-docs.md`
 - [ ] `tasks/20261218-first-run-install-and-start/029-connect-follow-ups.md` (deferred until the web application and the new desktop installer exist)
-- [ ] `tasks/20261218-first-run-install-and-start/060-publish-and-release.md` (Draft: the tool's next release, then the application's first, on the download domain; proposed 2026-12-22)
-- Related, not a subtask: `tasks/20261224-release-builds-by-commit.md` (Draft 2026-12-24). 060's PBL-104, the tool's 0.2.5, is COMPLETED VIA it: builds by commit with release presets, the tag only releases. It also builds the preset mechanism of 010's INS-110 (Q-22).
+- [ ] `tasks/20261218-first-run-install-and-start/060-publish-and-release.md` (Draft again 2026-12-26: stage O rewritten for the new mechanism, D-60-7; the tool's 0.2.5 is released, the application's is pending)
+- Related, not a subtask: `tasks/20261224-release-builds-by-commit.md` (Draft 2026-12-24). 060's PBL-104, the tool's 0.2.5, is COMPLETED VIA it: builds by commit with release presets, the tag only releases. It also builds the preset mechanism of 010's INS-110 (Q-22). Since 2026-12-26 (D-70-10) 060's PBL-105, the application's 0.2.5, is COMPLETED VIA it as well: the application releases by commit (RBC-110; its plan Draft).
 
 | Requirement | Owning subtask |
 |---|---|

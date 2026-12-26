@@ -4,12 +4,13 @@ Parent Task: tasks/20261218-first-run-install-and-start/000-main.md
 
 ## Description
 
-Two releases on the download domain, in the manner of the CLI and the Mac
-desktop: the command-line tool's next release first (it carries the Windows
-unpack fix and what the application needs), then Crystal Lattice Manage's
-first release bundling it. The application is published by a local
-publisher (the user's choice for the first release); the path through a
-GitHub Release is prepared as well.
+Two releases on the download domain: the command-line tool's next release
+first (it carries the Windows unpack fix and what the application needs),
+then Crystal Lattice Manage's first release bundling it. Both go through
+the mechanism of `tasks/20261224-release-builds-by-commit.md`: built by
+commit and stored, released by the tag without rebuilding. The application
+does so by the user's decision of 2026-12-26 (D-60-7); until then it was
+to be published by a local publisher from this machine.
 
 ## Requirements checklist
 
@@ -26,12 +27,15 @@ GitHub Release is prepared as well.
       commit, the bundled tool's release, which machine built each file),
       updates `latest.txt` and `latest.json`, invalidates the cache, and a
       smoke script checks the public files.
-- [ ] **PBL-103 — The path through a GitHub Release, prepared.** A script
-      attaches a verified release directory to a GitHub Release from this
-      machine; `manage-release.yml` gains a publication that takes a GitHub
-      Release's assets to the domain, in the manner of the CLI's. Written
-      and exercised offline and in a dry run; not used for the first
-      release.
+- [ ] **PBL-103 — A release through GitHub, from the store.** *(Amended
+      2026-12-26, D-60-7; before: a script attaching a verified release
+      directory to a GitHub Release from this machine, and a publication
+      of `manage-release.yml`, prepared but not used for the first
+      release.)* The application's tag releases from the build store
+      through a release workflow, as the tool's tag does: the commit's
+      forms taken from the store and verified, the GitHub Release created,
+      the domain published, after a review. The attaching script and the
+      publication dispatch are superseded by it.
 - [x] **PBL-104 — The command-line tool's next release first.** (done 2026-12-26; N and N0b below) Version
       0.2.5 of `application/python`, tag `crystal-lattice-cli-v0.2.5`,
       built and published by commit through
@@ -42,12 +46,15 @@ GitHub Release is prepared as well.
       unpack fix); the tool's Windows installers published beside the
       archives; the public one-line installers verified on the three
       systems, into folders of their own.
-- [ ] **PBL-105 — The application's first release.** Version 0.2.5, the
-      tool's version; tag `crystal-lattice-manage-v0.2.5` naming the bundled
-      tool's release;
-      every form built where the release presets say, verified and checked
-      on its system; published with the local publisher, unsigned for this
-      release; the download links in the README and the installation pages.
+- [ ] **PBL-105 — The application's first release.** *(Amended 2026-12-26,
+      D-60-7: through the new mechanism; COMPLETED VIA
+      `tasks/20261224-release-builds-by-commit.md`, its RBC-110.)* Version
+      0.2.5, the tool's version; tag `crystal-lattice-manage-v0.2.5` naming
+      the bundled tool's release; every form built by commit where the
+      release preset says, counting once its checks passed, and checked on
+      its system; stored under the commit; released by the tag from the
+      store without rebuilding, unsigned for this release; the download
+      links in the README, on the website and in the installation pages.
 
 ## Open requirement questions
 
@@ -99,6 +106,27 @@ GitHub Release is prepared as well.
   2026-12-23:* the agent may, with the testing stack first as the rehearsal.
 - **Q-60-4 — Testing domain first?** *Answered 2026-12-23:* yes, as
   recommended.
+
+## Open questions of 2026-12-26
+
+With D-60-7 (the application through the new mechanism):
+
+- **Q-60-7 — Where the application's x64 forms are built under its
+  preset.** Q-60-3 said the two cloud machines, with the GitHub workflow
+  once as a cross-check. *Recommendation:* on GitHub from the start, for
+  Windows x64 and Linux x64, as the tool's x64 archives are; a cloud
+  machine stays what the preset names if GitHub's run cannot build a form
+  (the Linux AppImage refused an emulated container before). It saves two
+  cloud machines per release.
+- **Q-60-8 — Stages M and P.** *Recommendation:* M (the attaching script
+  and the publication dispatch, prepared) is superseded by the release
+  from the store; P (the workflow as a cross-check) is GitHub's own build
+  of the x64 forms if Q-60-7 says so, and stays otherwise.
+- **Q-60-9 — The website and the pages.** The user asked, before
+  proceeding, that the website offer the installers at the right place and
+  that the documentation linked from it be updated. The default download
+  on macOS and Linux is 050's Q-50-1; the findings and the suggestions
+  are in the note of 2026-12-26 below.
 
 ## Implementation notes
 
@@ -297,6 +325,41 @@ GitHub Release is prepared as well.
     0.2.4 archive from the old workspace (rejected by design: no `version`
     command); with the 0.2.5 archive named, it passed. Both machines were
     left with nothing of mine running or installed.
+- **2026-12-26 — The application goes through the new mechanism
+  (D-60-7).** Asked whether the application's first release should use the
+  path built for the tool or the local publisher as this plan said, the
+  user chose the new mechanism. Recorded: PBL-103 and PBL-105 amended,
+  stage O rewritten as Draft, M and P put to Q-60-8. The builds, the store
+  and the release are planned with RBC-110 of that task; this file keeps
+  what is the release's own.
+- **2026-12-26 — The website and the documentation, checked at the user's
+  request (Q-60-9).**
+  - *Fact.* The website offers the tool's two one-line installers in the
+    hero and in "Getting started" (both variants); they follow
+    `latest.txt`, so they deliver 0.2.5 already. A "Manual" tab goes to
+    GitHub's latest release. The tool's Windows installers and the
+    application are absent, and the website has release metadata for the
+    desktop application only (`landing_page/src/content/releases/`).
+  - *Fact.* GitHub's "latest release" becomes the application's once its
+    tag is pushed after the tool's; a link to "latest downloads" on GitHub
+    would then lead a user of the tool to the wrong release.
+  - *Fact.* The tool's installation pages do not offer the Windows
+    installer and send a manual installation to GitHub's latest release.
+    Two current pages still describe the tag building the release:
+    `docs/development/releases.md` and the release section of
+    `application/python/README.md`.
+  - *Fact.* The application's documentation is not registered in
+    `docs_site/packages.toml`, so it is not published; its install
+    section is marked "Not implemented". The website's content rule
+    forbids offering an installer before it passed its checks on its
+    system and is available from the public endpoint.
+  - *Suggestion.* Links name the product on the download domain, never
+    GitHub's latest. One release-metadata file per product in the website
+    (as `desktop.yaml`), written by the release and checked by the
+    content tests; the application as the primary download per platform;
+    the one-line installers kept for the terminal; a download list with
+    digests in place of the GitHub link; the application's pages
+    registered and linked; the two stale pages corrected now.
 
 ## Decisions recorded
 
@@ -319,6 +382,13 @@ GitHub Release is prepared as well.
   distribution developer page, and the two specifications (CLIDIST-118).
 - **D-60-5 (2026-12-22, the user)** The application's version follows the
   tool's: 0.2.5 for both.
+- **D-60-7 (2026-12-26, the user)** The application's first release goes
+  through the new mechanism, as the tool's 0.2.5 did: built by commit and
+  stored, released by the tag without rebuilding, "current" a switch of
+  its own. The local publisher's checks remain the publication's. The
+  adoption is planned with RBC-110 of
+  `tasks/20261224-release-builds-by-commit.md`; stage O below is rewritten
+  for it (Draft).
 
 ## Supporting details
 
@@ -363,8 +433,10 @@ GitHub Release is prepared as well.
 
 ## Execution plan
 
-Status: Approved on 2026-12-22 with the answers above (Q-60-1 to Q-60-3);
-Q-60-4 is decided before the publication.
+Status: Draft since 2026-12-26: stage O is rewritten for the new mechanism
+(D-60-7) and waits for the user's approval. Stages K, L and N were executed
+under the approval of 2026-12-22 (Q-60-1 to Q-60-3; Q-60-4 answered
+2026-12-23).
 
 ### Design
 
@@ -413,7 +485,8 @@ replaces the public install scripts; the tool's Windows installers are
 built here with `build.py --form cli --cli-version 0.2.5` and published.
 Then the application: bump to 0.2.5; build every form with
 `--cli-version 0.2.5` on the machines of Q-60-3; `verify`; the package
-checks; publish.
+checks; publish. *(The application's part of this paragraph is superseded
+on 2026-12-26 by D-60-7 and the rewritten stage O in the checklist.)*
 
 ### Implementation decisions and open questions
 
@@ -448,7 +521,9 @@ checks; publish.
       pending). The local publisher and its smoke, with `--dry-run` exercised on a
       release directory and the refusal cases tested.
 - [ ] M. The prepared GitHub path: `attach-release.sh` and the publication
-      dispatch, exercised offline and in a dry run.
+      dispatch, exercised offline and in a dry run. *(Superseded on
+      2026-12-26 by D-60-7, to be confirmed with Q-60-8: the release from
+      the store is the path through GitHub.)*
 - [x] N0a (2026-12-23). The tool on a default Windows machine, before the
       release (010, F-34): the folder's shorter name, our shorter deepest
       paths, the installer's note, every file written on a machine with long
@@ -477,13 +552,19 @@ checks; publish.
       removes it), published unsigned to the testing and the production
       domain with both smokes green (digests match). The package check of
       the installer beside `app-with-cli` comes with stage O.
-- [ ] O. The application's release: version 0.2.5; every form built on the
-      machines of Q-60-3 with `--cli-version 0.2.5`; `verify`; the package
-      checks on each system; published (testing, then production, if
-      Q-60-4 says so); smoke; the links in the README and the installation
-      pages; the tag by the user.
+- [ ] O. The application's release, through the new mechanism. *(Rewritten
+      2026-12-26, Draft until approved; the builds, the store and the
+      release are planned with RBC-110 of
+      `tasks/20261224-release-builds-by-commit.md`.)* Version 0.2.5
+      bundling the tool's 0.2.5; every form built by commit where the
+      preset of `release-presets/manage/` says, its checks green before it
+      counts, and the package checks on each system; stored under the
+      commit; released by the tag `crystal-lattice-manage-v0.2.5` from the
+      store (the testing domain first, then production, Q-60-4); smoke;
+      the website offering the installers, and the download links in the
+      README and the installation pages; the tag by the user.
 - [ ] P. The GitHub workflow run once as a cross-check (when the branch is
-      pushed), and what it shows fixed.
+      pushed), and what it shows fixed. *(Q-60-8.)*
 
 ### Requirement verification
 

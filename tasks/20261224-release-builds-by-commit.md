@@ -2,8 +2,9 @@
 
 Related: `tasks/20261218-first-run-install-and-start/000-main.md`. This task
 completes its 060's PBL-104 (the tool's 0.2.5), COMPLETED VIA this task, and
-builds the preset mechanism that answers its 010's Q-22 (INS-110); the
-application's adoption of the presets stays in that task.
+builds the preset mechanism that answers its 010's Q-22 (INS-110). Since
+2026-12-26 (D-70-10) the application's first release goes through this
+mechanism too: 060's PBL-105 is COMPLETED VIA this task (RBC-110 below).
 
 ## Description
 
@@ -88,6 +89,17 @@ The first release through the new path is the tool's 0.2.5.
       format has its page for both products; the CLI distribution
       specification states the new requirements and its release
       requirements no longer say a tag builds.
+- [ ] **RBC-110 — The application releases by commit, through presets.**
+      *(Added 2026-12-26, the user's decision, D-70-10; completes 060's
+      PBL-105.)* Crystal Lattice Manage's forms are built by commit with
+      the same command, where a preset of `release-presets/manage/` says;
+      a form counts once its checks passed; the forms are stored under the
+      commit, beside the tool's; the tag `crystal-lattice-manage-v*`
+      releases from the store without rebuilding, after a review, and
+      publishes to the domain, unsigned for this release; "current"
+      (`latest.json`) is a switch of its own; the release carries the
+      bundled tool's version. Proven by the application's 0.2.5 with the
+      tool's 0.2.5.
 
 ## Open requirement questions
 
@@ -110,7 +122,21 @@ The first release through the new path is the tool's 0.2.5.
   Linux container on this Mac instead of on GitHub): *recommendation:* in
   this task, as the stage after the release, since the application's
   container build and the driver exist by then. *Answered 2026-12-24 (the
-  user): agreed.*
+  the application's container build and the driver exist by then).
+  *Answered 2026-12-24 (the user): agreed.*
+- **Q-71-1 — Where the application's adoption is tracked.**
+  *Recommendation:* here, as the stage after the closing items (one home
+  for the mechanism; its design facts are below), with 060's stage O
+  keeping what is the release's own. The alternative is a task of its own.
+  To be settled with the plan.
+- **Q-71-2 — The website and the documentation.** Before proceeding, the
+  user asked that the website offer the installers at the right place and
+  that the documentation linked from it be updated. *Recommendation:* the
+  part that is the release's own (the released installers offered, the
+  pages that are linked) is planned with RBC-110 and lands with the
+  release; 050 keeps the rest (the first-use content, the corrections
+  across the documentation, the package managers). The findings and the
+  suggestions are in the note of 2026-12-26, and in 060's.
 
 ## Implementation Notes
 
@@ -323,6 +349,38 @@ The first release through the new path is the tool's 0.2.5.
   user's PATH has four entries, not five; the fifth was an installer's, from
   my December-22 checks, and is gone.
 
+- **2026-12-26 — D-70-10: the application through this mechanism; the
+  website and the documentation checked.** The user chose the new
+  mechanism for the application's first release (RBC-110) and asked to
+  discuss, before proceeding, the website and the documentation linked
+  from it.
+  - *Fact.* The website (`landing_page/`) offers the tool's two one-line
+    installers in the hero and in "Getting started", in both variants;
+    they follow `latest.txt`, so they deliver 0.2.5 already. A "Manual"
+    tab goes to GitHub's latest release. The tool's Windows installers and
+    the application are absent; `src/content/releases/` holds the desktop
+    application's metadata only.
+  - *Fact.* GitHub's "latest release" becomes the application's once its
+    tag is pushed after the tool's, so "latest downloads" on GitHub would
+    lead a user of the tool to the wrong release.
+  - *Fact.* The tool's installation pages do not offer the Windows
+    installer; the manual page goes to GitHub's latest release. Two
+    current pages still describe the tag building the release:
+    `docs/development/releases.md` (missed by this task's documentation
+    table) and the release section of `application/python/README.md`.
+  - *Fact.* The application's documentation is not registered in
+    `docs_site/packages.toml`, so it is not published; its install section
+    is marked "Not implemented". The website's content rule forbids
+    offering an installer before it passed its checks on its system and is
+    available from the public endpoint.
+  - *Suggestion.* Links name the product on the download domain; one
+    release-metadata file per product in the website, written by the
+    release and checked by the content tests; the application as the
+    primary download per platform; the one-line installers kept for the
+    terminal; a download list with digests in place of the GitHub link;
+    the application's pages registered and linked; the two stale pages
+    corrected now. Open: Q-71-1, Q-71-2, 050's Q-50-1, 060's Q-60-7 to
+    Q-60-9.
 
 ## Decisions recorded
 
@@ -364,6 +422,12 @@ The first release through the new path is the tool's 0.2.5.
   nothing of the build consumes what the vcpkg step installs (the fact is
   below). The step stays in the GitHub path of the command until the first
   build there shows whether it is needed; then it goes or stays for good.
+- **D-70-10 — The application's first release goes through this
+  mechanism** (RBC-110): built by commit, stored, released by the tag
+  without rebuilding; not by the local publisher from this machine, as
+  060's plan said until now. *User, 2026-12-26.* Its plan is Draft until
+  approved; the user asked to discuss the website and the documentation
+  first.
 
 ## Execution plan
 
@@ -513,6 +577,12 @@ follows the release workflow, which no longer builds).
       the technical specification, rows CLIDIST-120 to 125 and the reworded
       114, 116, 118. Their evidence cells for the release fill in when the
       release has run.
+- [ ] 13. The application on the mechanism (RBC-110). *Draft of
+      2026-12-26, to be planned after the discussion of the website and
+      the documentation:* its preset, its builds by commit on this Mac,
+      the UTM machine, GitHub and the container, the store beside the
+      tool's, its tag's release from the store, the website's and the
+      pages' part of the release; proven by the application's 0.2.5.
 
 ### Requirement verification
 
@@ -527,6 +597,7 @@ follows the release workflow, which no longer builds).
 | RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain |
 | RBC-108 | Done 2026-12-26: the GitHub Release of `crystal-lattice-cli-v0.2.5` with six assets; all six public archives downloaded, digests equal to the store's records; `latest.txt` names 0.2.5; the workflow's download smoke passed (run 51859754820) |
 | RBC-109 | The pages and the specification rows in the review of this branch |
+| RBC-110 | Planned with its Draft after the discussion of 2026-12-26; proven by the application's 0.2.5 |
 
 ### Additional implementation verification
 
