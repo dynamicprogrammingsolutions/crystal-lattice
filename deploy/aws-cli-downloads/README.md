@@ -311,6 +311,18 @@ drives a build and a release from a machine (`release_cli.py run`,
 `release_cli.py release`) are described in
 `application/python/docs/development/cli-distribution.md`.
 
+"Current" is its own switch. The domain's `latest.txt` is what the one-line
+installers install. A release normally makes its version current; the release
+workflow's manual run has `current` for that, `publish-assets.sh` has
+`--keep-current` (publish without becoming current), and a version that is
+already published is made current later with `publish-assets.sh
+--current-only --version V` or `release_cli.py current --version V`.
+
+The `cli-release` environment admits the version tags and the branch the
+release command lives on (`main`), and nothing else: a tag that already exists
+is released by hand from that branch. It also has a required reviewer, so a
+release waits for that review before its job starts.
+
 Dry-run a release:
 
 ```bash

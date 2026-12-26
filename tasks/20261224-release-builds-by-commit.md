@@ -222,9 +222,53 @@ The first release through the new path is the tool's 0.2.5.
   written and read there afterwards.
 - **The application suite on this branch (second run):** 1067 passed, 1
   failed (the port-9000 test; Docker holds the port on this Mac).
-- **Next:** commit, merge to `develop` and `main`, the build workflow's run
-  on `main`, the build of the commit's GitHub targets, a draft rehearsal,
-  the release of 0.2.5.
+- **2026-12-25, on GitHub.** Merged to `develop` and `main` (three merges;
+  `main`'s own checkout fast-forwarded each time). Four faults showed only
+  there, each fixed and tested:
+  - `runner.temp` in a job-level `env` (GitHub gives the `runner` context to
+    a step only) made the file invalid, and so failed every push that
+    carried it (run 51852462017). `actionlint`, which is installed here,
+    would have said so; it now passes on both files.
+  - The plan step lacked the `id` its outputs named (actionlint).
+  - The runner installs AWS CLI version 1 with pip, which knows no pager
+    option (run 51852880346); the store's calls work on both versions, and a
+    failed call names the CLI's message (run 51853584085 showed the next
+    one).
+  - Version 1 answers an empty prefix without `Contents`. The plan job also
+    checks out the history now, for a commit given by hand.
+- **The build workflow on GitHub (RBC-106).** Run 51854352542 on `main`'s
+  head: Test, Plan, `linux-amd64`, `linux-arm64`, `windows-amd64`, Record the
+  tests, all green; their archives and records are in the production store.
+- **The release commit on GitHub.** Run 51854768299 (`workflow_dispatch` for
+  `b289b181d`): its Test job failed once on
+  `test_terminal_progress_pty.py::test_progress_toolbar_redraws_for_request_llm_and_tool_phases`,
+  the test the user fixed on 2026-12-25 (`a69d2f4bb`), which the release
+  commit predates; the rerun passed (728 core, 1005 application). Then
+  Plan, the three builds (Linux under three minutes each, Windows x64 ten
+  and a half), Record. **The production store holds all six archives of
+  `b289b181d` with their records and its passed tests:** three built on
+  GitHub, `darwin-arm64` and `darwin-amd64` (under Rosetta) on this Mac,
+  `windows-arm64` on the UTM machine.
+- **The rehearsal (RBC-105).** Run 51858292163, the release workflow by hand
+  with `draft`: in 55 seconds it took the six archives from the store,
+  verified them, and created the draft GitHub Release `crystal-lattice-cli-v0.2.5`
+  with the six assets (sizes equal to the records). It touched no domain.
+  Before it could run, the release environment had to admit `main`:
+  `cli-release` admitted the version tags only, and a tag older than the
+  workflow cannot be started on itself. `configure-github-actions-vars.sh`
+  now keeps exactly two rules, the tag pattern and the command's branch.
+- **Stage 10 written:** `publish-assets.sh --keep-current` and
+  `--current-only`, `release_cli.py publish --no-current` and
+  `release_cli.py current`, the release workflow's `current` input; the
+  publisher's tests. A watched run now shows its progress and is named when
+  it fails. Committed on the task branch, **not merged** until the release
+  has run, so that it runs the code that was rehearsed.
+- **The release of 0.2.5 is waiting for the user.** Run 51859754820 (the
+  release workflow by hand for the existing tag) started at 22:48 UTC and
+  its deployment is `waiting`: `cli-release` has a required reviewer (the
+  rehearsal's deployment was approved by hand at 22:46 before it ran).
+  Public `latest.txt` still names 0.2.4.
+
 
 ## Decisions recorded
 
@@ -385,12 +429,12 @@ follows the release workflow, which no longer builds).
 - [x] 4. Presets (2026-12-25): the directory, `cli/default.json`
       (`mac-first`), `cli/github.json`, the loader and its refusal tests
       (17), the README.
-- [~] 5. The build workflow written (`build-crystal-lattice-cli.yml`) and
-      the workflow tests rewritten for it (2026-12-25). **Not run on
-      GitHub:** it exists there once the branch is merged to `main`.
-- [~] 6. The release workflow rewritten (tag, and by hand for a tag that
-      exists; it runs `release_cli.py publish`); `publish` tested with fakes
-      (2026-12-25). **Not run on GitHub.**
+- [x] 5. The build workflow (2026-12-25): runs 51854352542 (`main`) and
+      51854768299 (the release commit), every job green; archives and
+      records in the production store.
+- [~] 6. The release workflow (2026-12-25): the draft rehearsal run
+      51858292163 passed; the release run 51859754820 waits for the
+      environment's reviewer. **Not published yet.**
 - [x] 7. The driver (`plan`, `run`, `status`, `release`), tested with
       fakes (2026-12-25); `release.sh` kept as it was.
 - [x] 8. Machines (2026-12-25): the machine helpers in one shared module
@@ -398,16 +442,23 @@ follows the release workflow, which no longer builds).
       tests; the driver's `machine` way with tests using no machine; the UTM
       machine inventoried and made ready; a real `windows-arm64` archive
       built there by the command, its scenarios green there.
-- [ ] 9. The release of 0.2.5: the three GitHub targets built by the
-      workflow (Q-70-2); the Mac and UTM targets stored; a rehearsal with
-      `profile: test`, `draft: true`; the production store updated
-      (approval); the release by tag; the public `latest.txt` names 0.2.5.
-      Then 060's N.
-- [ ] 10. "Current" as a switch: the publisher's option and the one
-      command; tests; the page.
+- [~] 9. The release of 0.2.5 (2026-12-25): the GitHub targets built by the
+      workflow, the Mac and machine targets stored, the commit complete in
+      the production store, the draft rehearsal passed (draft release with
+      six assets); **the release run waits for the environment's required
+      reviewer**; the public `latest.txt` and the one-line installers on the
+      three systems follow it.
+- [~] 10. "Current" as a switch (2026-12-25, written and tested):
+      `--keep-current`, `--current-only`, `publish --no-current`,
+      `release_cli.py current`, the workflow's `current` input; the page.
+      Not merged yet, and not run against the testing domain.
 - [ ] 11. The `container` environment (Q-70-3): the driver's way, tests
       with fakes, one real `linux-arm64` build in the container.
-- [ ] 12. Documentation and specification (the table above).
+- [~] 12. Documentation and specification (2026-12-25): the developer
+      page, the domain's README, the presets' README, the scripts' README,
+      the technical specification, rows CLIDIST-120 to 125 and the reworded
+      114, 116, 118. Their evidence cells for the release fill in when the
+      release has run.
 
 ### Requirement verification
 

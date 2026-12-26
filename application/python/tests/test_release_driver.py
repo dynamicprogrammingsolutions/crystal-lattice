@@ -445,7 +445,8 @@ def test_a_publish_dry_run_takes_the_six_from_the_store_and_prints_the_rest(
     ]
     assert len(publisher) == 1
     assert "--assets-dir " + str(assets) in publisher[0]
-    assert publisher[0].endswith("--version 0.2.5 --profile prod")
+    assert publisher[0].split(" --assets-dir ")[0].endswith("--version 0.2.5")
+    assert publisher[0].endswith("--profile prod")
     # The commit's sources were checked out for the installers, and removed.
     assert not (hub.repo / "tmp" / f"release-src-{hub.commit[:12]}").exists()
     # Only the look-up of the release, which changes nothing.
@@ -662,3 +663,36 @@ def test_what_a_machine_streams_lands_where_builds_are_kept_and_is_checked(
         release_cli.receive_result(
             tmp_path / "elsewhere", COMMIT_FULL, target, io.BytesIO(buffer.getvalue())
         )
+
+
+def test_publishing_without_making_current_and_making_current_later(
+    hub: Hub,
+) -> None:
+    hub.store_everything()
+    git(hub.repo, "tag", TAG, hub.commit)
+
+    code, out, err = command(
+        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--dry-run", "--no-current"
+    )
+    assert code == 0, err
+    publisher = next(line for line in out.splitlines() if "publish-assets.sh" in line)
+    assert "--keep-current" in publisher.split()
+    assert last_json(out)["current"] is False
+
+    code, out, err = command(hub, "current", "--version", "0.2.5", "--dry-run")
+    assert code == 0, err
+    printed = [
+        line
+        for line in out.splitlines()
+        if "publish-assets.sh" in line and line.startswith("bash ")
+    ]
+    assert printed == [
+        "bash <the released commit's tree>/deploy/aws-cli-downloads/"
+        "publish-assets.sh --version 0.2.5 --current-only --profile prod"
+    ]
+    assert last_json(out)["made_current"] is False
+    assert not (hub.repo / "tmp" / f"release-src-{hub.commit[:12]}").exists()
+
+    code, out, err = command(hub, "current", "--version", "9.9.9", "--dry-run")
+    assert code == 1
+    assert "has no tag crystal-lattice-cli-v9.9.9" in err

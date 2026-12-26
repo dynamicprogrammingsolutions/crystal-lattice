@@ -220,7 +220,10 @@ call the same subcommands.
 | `plan --preset P --sha S` | Where each target is built, and whether it is already stored. |
 | `run --preset P --sha S` | The driver: builds the preset's local targets here, its machine targets on their machines, starts the build workflow for its GitHub targets, and reports the store. |
 | `release --sha S` | For a commit that is complete in the store: tags it, or uses its tag, and starts the release workflow. |
-| `publish --tag T` | What the release workflow runs: fetches the commit's archives from the store, verifies them, gives them the GitHub Release, and publishes to the download domain with `publish-assets.sh`. `--draft` stops before anything is published. |
+| `publish --tag T` | What the release workflow runs: fetches the commit's archives from the store, verifies them, gives them the GitHub Release, and publishes to the download domain with `publish-assets.sh`. `--draft` stops before anything is published, and
+`--no-current` publishes without making the version the current one. |
+| `current --version V` | Makes a published version the current one: the
+one-line installers install it from now on. Nothing is built or uploaded. |
 
 The scenarios a target runs where it was built are the same as before: the
 extracted-archive smoke everywhere; the Bash installer on macOS and Linux and
@@ -249,6 +252,11 @@ Two workflows replace the one that built on a tag:
 
 A release tags the commit it was built from: the archive carries the version
 its commit declares, so the tag's version must equal it.
+
+"Current" is its own switch. The domain's `latest.txt` is what the one-line
+installers install, and a release makes its version current unless told not
+to (`--no-current`, or the release workflow's manual run with `current`
+off); `current` makes an already published version current later.
 
 No release run makes a real model call: the gate depends on nothing outside
 GitHub and AWS (decided 2026-12-23). The real agent-access scenario runs when

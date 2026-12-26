@@ -765,8 +765,22 @@ def dispatch(
     gh(*command[1:])
     run_id = wait_for_run(workflow, slug, commit, before, event)
     if watch:
-        gh("run", "watch", run_id, "--repo", slug, "--exit-status")
+        watch_run(slug, workflow, run_id)
     return {"dispatched": True, "run_id": run_id}
+
+
+def watch_run(slug: str, workflow: str, run_id: str) -> None:
+    """Follow a run as it goes (its progress is the caller's to see), and
+    name it when it fails."""
+
+    watched = subprocess.run(
+        ["gh", "run", "watch", run_id, "--repo", slug, "--exit-status"]
+    )
+    if watched.returncode != 0:
+        raise ReleaseError(
+            f"the run of {workflow} ended with a failure: "
+            f"https://github.com/{slug}/actions/runs/{run_id}"
+        )
 
 
 def plan(args: argparse.Namespace) -> dict[str, Any]:
@@ -964,7 +978,7 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
         raise ReleaseError(f"the tag could not be pushed: {pushed.stderr.strip()}")
     run_id = wait_for_run(RELEASE_WORKFLOW, slug, commit, [], "push")
     if not args.no_wait:
-        gh("run", "watch", run_id, "--repo", slug, "--exit-status")
+        watch_run(slug, RELEASE_WORKFLOW, run_id)
     return {
         "commit": commit,
         "tag": tag,
@@ -1046,7 +1060,14 @@ def release_on_github(
 
 
 def downloads_command(
-    source: Path, assets: Path, version: str, *, profile: str, environ: dict[str, str]
+    source: Path,
+    assets: Path,
+    version: str,
+    *,
+    profile: str,
+    environ: dict[str, str],
+    keep_current: bool = False,
+    current_only: bool = False,
 ) -> list[str]:
     """The existing publisher, run from the commit's own sources. With the
     download domain's variables in the environment (a workflow) they are
@@ -1055,11 +1076,15 @@ def downloads_command(
     command = [
         "bash",
         str(source / "deploy" / "aws-cli-downloads" / "publish-assets.sh"),
-        "--assets-dir",
-        str(assets),
         "--version",
         version,
     ]
+    if not current_only:
+        command += ["--assets-dir", str(assets)]
+    if keep_current:
+        command.append("--keep-current")
+    if current_only:
+        command.append("--current-only")
     if all(environ.get(name) for name in DOWNLOAD_VARIABLES) and environ.get(
         "AWS_REGION"
     ):
@@ -1138,7 +1163,12 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
         source = checkout(repo, commit)
         try:
             downloads = downloads_command(
-                source, assets, version, profile=args.profile, environ=dict(os.environ)
+                source,
+                assets,
+                version,
+                profile=args.profile,
+                environ=dict(os.environ),
+                keep_current=args.no_current,
             )
             if args.dry_run:
                 print(" ".join(downloads))
@@ -1160,7 +1190,48 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
         "assets": str(assets),
         "github": on_github,
         "downloads": downloads,
+        # None when nothing was or would be published to the domain.
+        "current": (None if args.draft or args.skip_downloads else not args.no_current),
     }
+
+
+def current(args: argparse.Namespace) -> dict[str, Any]:
+    """Make a published version the current one: the one-line installers
+    install it from now on. Nothing is built, and no archive is uploaded;
+    the installers published with the marker are the released commit's own."""
+
+    version = args.version
+    tag = tag_of(version)
+    repo = Path(args.repo).resolve()
+    commit = commit_of_tag(repo, tag)
+    if commit is None:
+        raise ReleaseError(
+            f"{repo} has no tag {tag}: only a released version can be made current"
+        )
+    where = (
+        Path("<the released commit's tree>") if args.dry_run else checkout(repo, commit)
+    )
+    try:
+        command = downloads_command(
+            where,
+            where,
+            version,
+            profile=args.profile,
+            environ=dict(os.environ),
+            current_only=True,
+        )
+        if args.dry_run:
+            print(" ".join(command))
+            return {"version": version, "command": command, "made_current": False}
+        published = subprocess.run(command, env={**os.environ, "ALLOW_AWS_DEPLOY": "1"})
+        if published.returncode != 0:
+            raise ReleaseError(
+                f"the publisher failed with exit code {published.returncode}"
+            )
+        return {"version": version, "command": command, "made_current": True}
+    finally:
+        if not args.dry_run:
+            remove_checkout(repo, where)
 
 
 # Machines ----------------------------------------------------------------------
@@ -1472,9 +1543,21 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     )
     publish_parser.add_argument("--skip-downloads", action="store_true")
     publish_parser.add_argument(
+        "--no-current",
+        action="store_true",
+        help="publish without making the version the current one",
+    )
+    publish_parser.add_argument(
         "--github-repo", default=None, help="owner/name (default: origin's)"
     )
     publish_parser.set_defaults(handler=publish)
+
+    current_parser = commands.add_parser(
+        "current", help="make a published version the current one"
+    )
+    common(current_parser, sha=False)
+    current_parser.add_argument("--version", required=True, help="a released version")
+    current_parser.set_defaults(handler=current)
 
 
 def make_parser() -> argparse.ArgumentParser:

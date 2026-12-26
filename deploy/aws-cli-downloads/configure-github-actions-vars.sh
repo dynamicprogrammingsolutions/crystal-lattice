@@ -12,6 +12,9 @@ ROLE_ARN=""
 DRY_RUN=0
 GITHUB_ENVIRONMENT="cli-release"
 GITHUB_TAG_PATTERN="crystal-lattice-cli-v*"
+# The branch the release command lives on, from which a tag that already
+# exists is released by hand.
+GITHUB_BRANCH="main"
 
 usage() {
   cat <<'USAGE'
@@ -40,6 +43,7 @@ while [ "$#" -gt 0 ]; do
     --role-arn) ROLE_ARN="$2"; shift 2 ;;
     --github-environment) GITHUB_ENVIRONMENT="$2"; shift 2 ;;
     --github-tag-pattern) GITHUB_TAG_PATTERN="$2"; shift 2 ;;
+    --github-branch) GITHUB_BRANCH="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) args+=("$1"); shift ;;
@@ -131,31 +135,35 @@ set_variable CLI_BUILD_STORE_BUCKET "$build_store_bucket"
 run_gh secret set CLI_DOWNLOADS_AWS_ROLE_TO_ASSUME --repo "$REPO" --body "$ROLE_ARN"
 
 environment_endpoint="repos/${REPO}/environments/${GITHUB_ENVIRONMENT}"
+# A version tag releases. A tag that already exists is released by hand from
+# the branch the command lives on, so that branch is admitted as well; and
+# nothing else is.
+read_policies() {
+  gh api "$environment_endpoint/deployment-branch-policies" \
+    --jq '.branch_policies[] | "\(.type)|\(.name)"'
+}
+
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "DRY RUN: configure GitHub environment $GITHUB_ENVIRONMENT with custom tag policy $GITHUB_TAG_PATTERN"
+  echo "DRY RUN: configure GitHub environment $GITHUB_ENVIRONMENT to admit tags $GITHUB_TAG_PATTERN and the branch $GITHUB_BRANCH"
 else
   printf '%s\n' \
     '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
     gh api --method PUT "$environment_endpoint" --input - >/dev/null
 
-  policy_lines="$(
-    gh api "$environment_endpoint/deployment-branch-policies" \
-      --jq '.branch_policies[] | "\(.type)|\(.name)"'
-  )"
-  if ! printf '%s\n' "$policy_lines" |
-    grep -Fxq "tag|$GITHUB_TAG_PATTERN"; then
-    gh api \
-      --method POST \
-      "$environment_endpoint/deployment-branch-policies" \
-      -f name="$GITHUB_TAG_PATTERN" \
-      -f type=tag >/dev/null
-    policy_lines="$(
-      gh api "$environment_endpoint/deployment-branch-policies" \
-        --jq '.branch_policies[] | "\(.type)|\(.name)"'
-    )"
-  fi
+  policy_lines="$(read_policies)"
+  for policy in "tag|$GITHUB_TAG_PATTERN" "branch|$GITHUB_BRANCH"; do
+    if ! printf '%s\n' "$policy_lines" | grep -Fxq "$policy"; then
+      gh api \
+        --method POST \
+        "$environment_endpoint/deployment-branch-policies" \
+        -f name="${policy#*|}" \
+        -f type="${policy%%|*}" >/dev/null
+      policy_lines="$(read_policies)"
+    fi
+  done
 
-  if [ "$policy_lines" != "tag|$GITHUB_TAG_PATTERN" ]; then
+  expected="$(printf '%s\n' "tag|$GITHUB_TAG_PATTERN" "branch|$GITHUB_BRANCH" | sort)"
+  if [ "$(printf '%s\n' "$policy_lines" | sort)" != "$expected" ]; then
     echo "GitHub environment $GITHUB_ENVIRONMENT has unexpected deployment policies:" >&2
     printf '%s\n' "$policy_lines" >&2
     exit 1
@@ -166,4 +174,4 @@ echo "Configured CLI download GitHub Actions settings for $REPO ($PROFILE)."
 echo "Download stack: $STACK_NAME"
 echo "Role stack: $ROLE_STACK_NAME"
 echo "Base URL: $downloads_base_url"
-echo "Release environment: $GITHUB_ENVIRONMENT ($GITHUB_TAG_PATTERN)"
+echo "Release environment: $GITHUB_ENVIRONMENT ($GITHUB_TAG_PATTERN, $GITHUB_BRANCH)"

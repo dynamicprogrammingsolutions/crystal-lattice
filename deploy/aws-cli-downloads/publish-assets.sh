@@ -14,6 +14,8 @@ BASE_URL=""
 DISTRIBUTION_OVERRIDE=""
 DRY_RUN=0
 SKIP_INSTALLER=0
+KEEP_CURRENT=0
+CURRENT_ONLY=0
 
 usage() {
   cat <<'USAGE'
@@ -30,6 +32,10 @@ Options:
   --base-url URL               Download base URL for generated installer.
   --distribution-id ID         CloudFront distribution ID, bypassing stack output lookup.
   --skip-installer             Do not upload install.sh or install.ps1.
+  --keep-current               Publish, but leave the domain's current version
+                               (latest.txt) as it is.
+  --current-only               Only make VERSION, already published, current:
+                               no archive is uploaded.
   --dry-run                    Print AWS commands without mutating resources.
   --help, -h                   Show this help.
 USAGE
@@ -46,6 +52,8 @@ while [ "$#" -gt 0 ]; do
     --base-url) BASE_URL="$2"; shift 2 ;;
     --distribution-id) DISTRIBUTION_OVERRIDE="$2"; shift 2 ;;
     --skip-installer) SKIP_INSTALLER=1; shift ;;
+    --keep-current) KEEP_CURRENT=1; shift ;;
+    --current-only) CURRENT_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) args+=("$1"); shift ;;
@@ -80,16 +88,10 @@ else
 fi
 
 VERSION="${VERSION:-$(cd "$REPO_ROOT" && read_project_version)}"
-ASSETS_DIR="$(cd "$ASSETS_DIR" && pwd)"
-
-missing=0
-while IFS= read -r name; do
-  if [ ! -f "$ASSETS_DIR/$name" ]; then
-    echo "Missing release asset: $ASSETS_DIR/$name" >&2
-    missing=1
-  fi
-done < <(archive_names_for_version "$VERSION")
-[ "$missing" -eq 0 ] || exit 1
+# Only what is published is made current: no archive directory is read.
+if [ "$CURRENT_ONLY" -eq 0 ]; then
+  ASSETS_DIR="$(cd "$ASSETS_DIR" && pwd)"
+fi
 
 run_or_print() {
   if [ "$DRY_RUN" -eq 1 ]; then
@@ -102,8 +104,27 @@ run_or_print() {
 }
 
 paths=()
+if [ "$CURRENT_ONLY" -eq 1 ]; then
+  # Only what is published can be made current: the six archives are there.
+  while IFS= read -r name; do
+    run_or_print aws --region "$REGION" s3api head-object \
+      --bucket "$bucket" --key "${prefix}/${name}"
+  done < <(archive_names_for_version "$VERSION")
+else
+  missing=0
+  while IFS= read -r name; do
+    if [ ! -f "$ASSETS_DIR/$name" ]; then
+      echo "Missing release asset: $ASSETS_DIR/$name" >&2
+      missing=1
+    fi
+  done < <(archive_names_for_version "$VERSION")
+  [ "$missing" -eq 0 ] || exit 1
+fi
 if [ "$SKIP_INSTALLER" -eq 0 ]; then
-  installer_args=(--profile "$PROFILE" --stack-name "$STACK_NAME" --region "$REGION" --latest-version "$VERSION")
+  installer_args=(--profile "$PROFILE" --stack-name "$STACK_NAME" --region "$REGION")
+  if [ "$KEEP_CURRENT" -eq 0 ]; then
+    installer_args+=(--latest-version "$VERSION")
+  fi
   installer_args+=(--bucket "$bucket" --prefix "$prefix" --base-url "$BASE_URL")
   if [ -n "$distribution" ] && [ "$distribution" != "None" ]; then
     installer_args+=(--distribution-id "$distribution")
@@ -118,13 +139,20 @@ if [ "$SKIP_INSTALLER" -eq 0 ]; then
   fi
 fi
 
-while IFS= read -r name; do
-  source="$ASSETS_DIR/$name"
-  run_or_print aws --region "$REGION" s3 cp "$source" "s3://${bucket}/${prefix}/${name}" \
-    --content-type "$(content_type_for_path "$name")" \
-    --cache-control "$(cache_control_for_path "$name")"
-  paths+=("/${prefix}/${name}")
-done < <(archive_names_for_version "$VERSION")
+if [ "$CURRENT_ONLY" -eq 0 ]; then
+  while IFS= read -r name; do
+    source="$ASSETS_DIR/$name"
+    run_or_print aws --region "$REGION" s3 cp "$source" "s3://${bucket}/${prefix}/${name}" \
+      --content-type "$(content_type_for_path "$name")" \
+      --cache-control "$(cache_control_for_path "$name")"
+    paths+=("/${prefix}/${name}")
+  done < <(archive_names_for_version "$VERSION")
+fi
+
+if [ "$KEEP_CURRENT" -eq 1 ]; then
+  echo "Published Crystal Lattice CLI $VERSION to $BASE_URL without making it current (latest.txt untouched)"
+  exit 0
+fi
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
@@ -144,4 +172,8 @@ else
   invalidate_download_paths "$distribution" "${paths[@]}"
 fi
 
-echo "Published Crystal Lattice CLI $VERSION to $BASE_URL"
+if [ "$CURRENT_ONLY" -eq 1 ]; then
+  echo "Made Crystal Lattice CLI $VERSION current at $BASE_URL"
+else
+  echo "Published Crystal Lattice CLI $VERSION to $BASE_URL"
+fi
