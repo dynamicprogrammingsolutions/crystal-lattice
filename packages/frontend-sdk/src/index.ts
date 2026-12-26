@@ -197,6 +197,26 @@ export {
   loginProfileId,
   tokenMatchesBridgeProfile,
 } from "./bridgeAuth/bridgeLoginProfile";
+export {
+  createBridgeAccount,
+  describeAccountError,
+} from "./bridgeAuth/bridgeAccount";
+export type {
+  AccountStatus,
+  BridgeAccount,
+  BridgeAccountSnapshot,
+  BridgeAuthorization,
+  BridgeControlOptions,
+  BridgeControlPort,
+  BridgeLoginPort,
+} from "./bridgeAuth/bridgeAccount";
+export { createHostBridgeService } from "./bridgeAuth/hostBridgeAccount";
+export type {
+  HostBridgeService,
+  HostBridgeServiceOptions,
+  HostRedirectHandler,
+  PageBridgeRequests,
+} from "./bridgeAuth/hostBridgeAccount";
 export type {
   BridgeLoginProfile,
   BridgeTokenClaims,

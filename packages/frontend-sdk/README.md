@@ -77,6 +77,24 @@ supplies its own.
 Addresses of the provider must be `https`, except plain `http` on loopback for
 an environment on the same machine.
 
+`createBridgeAccount` is the account over the core: a state that views
+subscribe to (`signed_out`, `signed_in`, `unavailable`, or not yet known; the
+servers; whether it is busy; an error in words), with `check`, `signIn`,
+`signOut`, `authorize`, and `accessToken`. `describeAccountError` turns the
+core's codes into sentences.
+
+`createHostBridgeService` is for the side that performs the requests: an
+application process or an extension host that owns the sign-in, the
+credentials, and the bridge's transport, where the page holds none of them.
+The host supplies its credential store, and a redirect that opens the sign-in
+page and waits for the return (a loopback port, or the application's own
+scheme). The sign-in is then seen through in one call. `openPage()` gives each
+page the requests of the server the account last let it reach, for a
+`MessageRequestHandler` to perform under the bridge's address; a sign-out ends
+them. A page shows the account through a mirror of its state and asks the host
+for what it wants done (`createRemoteBridgeAccount` of the Web UI package);
+the tokens never reach it.
+
 ## Message transport
 
 `MessageTransport` serves a frontend that cannot reach the network itself,
@@ -93,7 +111,10 @@ performing side can stop it.
 The other side is `MessageRequestHandler`. It reads and checks each message
 that arrives, because the page is not trusted, and performs the request with
 `FetchTransport`. Every address passes through `parseHttpUrl`, which admits
-plain `http` and `https` addresses only.
+plain `http` and `https` addresses only. A transport may be named for one
+address (`transports: [{ baseUrl, transport }]`): requests to that address go
+through it, as a bridge's do through the transport that carries what they
+need; every other address goes over `fetch`.
 
 The Electron desktop shell uses both: `desktop/crystal-lattice-desktop-electron`.
 

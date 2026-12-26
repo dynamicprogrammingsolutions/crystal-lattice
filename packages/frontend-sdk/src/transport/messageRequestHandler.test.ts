@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseHttpUrl } from './httpUrl';
 import { MessageRequestHandler, REFUSED_MESSAGE_ERROR } from './messageRequestHandler';
@@ -182,5 +182,78 @@ describe('parseHttpUrl', () => {
     ]) {
       expect(parseHttpUrl(value)).toBeNull();
     }
+  });
+});
+
+describe('transports named by address', () => {
+  const bridgeRequest = vi.fn(async () => ({
+    status: 200,
+    data: { via: 'bridge' },
+  }));
+  const bridge = {
+    baseUrl: 'https://bridge.test/',
+    transport: { request: bridgeRequest },
+  };
+  beforeEach(() => {
+    bridgeRequest.mockClear();
+  });
+
+  it('goes to the transport named for an address, and over fetch to any other', async () => {
+    const fetchImpl = createJsonFetch(200, { via: 'fetch' });
+    const handler = new MessageRequestHandler({
+      fetchImpl,
+      transports: [bridge],
+    });
+    const throughBridge = await handler.handle({
+      ...LIST_AGENTS,
+      baseUrl: 'https://bridge.test',
+    });
+    expect(throughBridge).toEqual({
+      id: 1,
+      ok: true,
+      status: 200,
+      data: { via: 'bridge' },
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const overFetch = await handler.handle({ ...LIST_AGENTS, id: 2 });
+    expect(overFetch).toEqual({
+      id: 2,
+      ok: true,
+      status: 200,
+      data: { via: 'fetch' },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('names an address written with or without its trailing slash alike', async () => {
+    const handler = new MessageRequestHandler({
+      fetchImpl: createJsonFetch(500, {}),
+      transports: [
+        { baseUrl: 'http://localhost:4000', transport: bridge.transport },
+      ],
+    });
+    const reply = await handler.handle({
+      ...LIST_AGENTS,
+      baseUrl: 'http://localhost:4000',
+    });
+    expect(reply).toMatchObject({ ok: true, data: { via: 'bridge' } });
+  });
+
+  it('an entry whose address is not an http address names nothing, and breaks nothing', async () => {
+    const fetchImpl = createJsonFetch(200, { via: 'fetch' });
+    const handler = new MessageRequestHandler({
+      fetchImpl,
+      transports: [
+        { baseUrl: 'ftp://bridge.test', transport: bridge.transport },
+      ],
+    });
+    const refused = await handler.handle({
+      ...LIST_AGENTS,
+      baseUrl: 'ftp://bridge.test',
+    });
+    expect(refused).toEqual({ id: 1, ok: false, error: REFUSED_MESSAGE_ERROR });
+    expect(bridgeRequest).not.toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/agents' }),
+    );
   });
 });

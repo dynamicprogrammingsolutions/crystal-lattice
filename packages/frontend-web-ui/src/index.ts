@@ -25,6 +25,16 @@ export type {
 } from './app/connection/bridgeAccount';
 export { createBridgeAccount, describeAccountError } from './app/connection/bridgeAccount';
 export { BridgeAccountSection } from './app/connection/BridgeAccountSection';
+export {
+  createRemoteBridgeAccount,
+  readAccountSnapshot,
+  readAuthorization,
+  readBridgeServer,
+} from './app/connection/remoteBridgeAccount';
+export type {
+  BridgeHostCalls,
+  RemoteBridgeAccountOptions,
+} from './app/connection/remoteBridgeAccount';
 export { useBridgeAccountState } from './app/connection/useBridgeAccount';
 export { createFetchDirectBackend } from './platform/directBackend';
 export { createWebKeyValueStore } from './platform/webKeyValueStore';

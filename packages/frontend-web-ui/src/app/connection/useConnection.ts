@@ -177,7 +177,10 @@ export function useConnection(
   );
   const bridge = useMemo<BridgeAccount | null>(
     () =>
-      adapters.bridge
+      // A page that holds the sign-in builds the account over the core; a page
+      // whose host owns it reads the account the shell hands over.
+      adapters.bridge?.account ??
+      (adapters.bridge?.login
         ? createBridgeAccount({
             bridgeUrl: adapters.bridge.bridgeUrl,
             clientId: adapters.bridge.clientId,
@@ -185,7 +188,7 @@ export function useConnection(
             createControl: adapters.bridge.createControl,
             login: adapters.bridge.login,
           })
-        : null,
+        : null),
     [adapters.bridge],
   );
   const [connections, setConnections] = useState<ManualConnectionRecord[]>([]);

@@ -46,7 +46,7 @@ describe('how a page asks for a first sign-in', () => {
         perTab: createMemoryKeyValueStorage(),
         pkce: async () => ({ verifier: 'v'.repeat(43), challenge: 'c', state: 'state-1' }),
       });
-      const request = await platform.login.beginLogin(
+      const request = await platform.login!.beginLogin(
         { issuer: 'https://issuer.test/', clientId: 'client', scopes: ['openid'] },
         { redirectUri: platform.returnAddress },
       );
@@ -196,7 +196,7 @@ describe('the bridge platform of a browser', () => {
     expect(platform.bridgeUrl).toBe('https://bridge.test/');
     expect(platform.returnAddress).toBe('https://app.test/sign-in');
     expect(platform.clientId).toMatch(/[0-9a-f-]{36}/);
-    expect(platform.login.canAwaitReturn()).toBe(false);
+    expect(platform.login?.canAwaitReturn()).toBe(false);
     expect(typeof platform.createBackend).toBe('function');
     expect(platform.createControl).toBeUndefined();
   });

@@ -676,6 +676,77 @@ say that the suite builds the page. A build served by hand must be built
 for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
 flow script now refuses one that was not.
 
+### 2026-12-26: the Electron and VS Code sign-in: the design before the code
+
+**What the plan said, and what changed by the user's decisions.** The plan
+had Electron receive the return through the registered `crystal-lattice://`
+scheme and VS Code through a URI handler whose address depends on the
+publisher. On 2026-12-25 the user decided: Electron receives on a loopback
+port; the publisher is `dynamicprogrammingsolutions` and the extension's name
+`crystal-lattice`. Nothing else of the approved design changes.
+
+**The rule both shells keep.** Their page makes no request of its own:
+every request travels over a checked channel to a process that performs it,
+and the page is not trusted. The sign-in keeps that rule:
+
+```text
+page                                    host process (application / extension host)
+account mirror ──► host calls ───────► createHostBridgeAccount
+   (shown by the                        BridgeLoginManager + createBridgeAccount
+    shared UI)                          credentials in protected storage
+                                       receiver: loopback port / URI handler
+RestAgentBackend ─► MessageTransport ─► MessageRequestHandler ─► HttpBridgeTransport ─► bridge ─► server
+                     (the channel     routes, by address, to the
+                      that exists)    bridge's transport
+```
+
+- **The host owns the sign-in.** The shared core and the account run in the
+  host. The account's tokens never reach the page. The page holds a mirror
+  of the account's state (`createRemoteBridgeAccount`), asks for a sign-in,
+  a sign-out, or a server, and is told when the state changes.
+- **A sign-in waits in the host.** The core's `login()` opens the system
+  browser or the editor's external link, waits for the receiver, exchanges
+  the code, and keeps the credential. The account gets a sign-in that waits
+  (`loginAndWait` of its port), and then checks as after a return.
+- **The bridge's requests take the channel that exists.** `MessageRequestHandler`
+  learns named transports by address; the bridge's transport is one. The
+  page's backend is `RestAgentBackend` over `MessageTransport`, as for a
+  server. When the page asks for a server, the host authorizes it and opens
+  the page's request transport with that authorization.
+- **The account module moves to the SDK**, where the core is: it is plain
+  TypeScript and now serves a host process as well as the page. The Web UI
+  package re-exports it.
+- **The platform contract gets a second shape.** A shell hands the page
+  either the core (`login`, as the Web page does) or a ready account
+  (`account`, as these shells do).
+
+**Electron.** Credentials in a file of the user-data directory, encrypted
+with `safeStorage`; attempts in memory. The receiver listens on
+`127.0.0.1`, trying the two registered loopback ports in order (1455, 1457,
+`/auth/callback`), and answers the browser with a page that says the sign-in
+is done. The sign-in page opens in the system browser. The desktop offers
+the bridge when its build or its environment names one
+(`CRYSTAL_LATTICE_BRIDGE_URL`); otherwise it connects directly, as now.
+
+**VS Code.** Credentials in `SecretStorage`; the history and the
+installation's id in `globalState`. The receiver is the extension's URI
+handler: `vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`,
+registered with the provider. One service serves the side-bar view and the
+editor tab; each page has its own request transport. The package's publisher
+changes to the decided one, since the handler's address depends on it.
+
+**What the page still sees, as the Web page does.** The pairing credential
+of the server it connects to, which the page's backend does not use in these
+shells but which names the saved connection.
+
+**How each is proven.**
+
+| Shell | Automated | By hand (the user's) |
+| --- | --- | --- |
+| Shared | Unit tests of the waiting sign-in, the host service against a fake provider and bridge, and the routing of the handler | — |
+| Electron | Unit tests of the store and the receiver (a real request to the loopback port); an end-to-end run on the local sign-in environment, where the sign-in page is opened by a scripted browser in place of the system browser | A sign-in with the system browser |
+| VS Code | Unit tests of the host calls, the store, and the service with the handler invoked as VS Code would | A sign-in in the user's VS Code: the automated tests do not touch that installation |
+
 ### 2026-12-25, night: the user's observation on the development page
 
 **The observation** (the user, in the checkpoints file, under the two looks):

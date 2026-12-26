@@ -5,7 +5,11 @@ import type {
   KeyValueStore,
 } from '@crystal-lattice/frontend-sdk';
 
-import type { BridgeControlOptions, BridgeControlPort } from '../app/connection/bridgeAccount';
+import type {
+  BridgeAccount,
+  BridgeControlOptions,
+  BridgeControlPort,
+} from '../app/connection/bridgeAccount';
 
 /**
  * What the shared UI needs from its host to function: where it keeps what
@@ -50,8 +54,17 @@ export interface BridgePlatform {
    * a route of the app, a loopback port, or the app's own scheme.
    */
   readonly returnAddress: string;
-  /** The shared sign-in core, with the shell's own stores and redirect. */
-  readonly login: BridgeLoginManager;
+  /**
+   * The shared sign-in core, with the shell's own stores and redirect: for a
+   * page that signs in itself and comes back from the provider.
+   */
+  readonly login?: BridgeLoginManager;
+  /**
+   * The account, ready: for a page that holds none of the sign-in, because
+   * the host owns it, as a desktop shell and an editor's do. A shell supplies
+   * this or `login`, never both.
+   */
+  readonly account?: BridgeAccount;
   /** A backend that talks to one server of the account through the bridge. */
   createBackend: (options: BridgeBackendOptions) => AgentBackend;
   /**
@@ -86,5 +99,6 @@ export interface PlatformAdapters {
 /** The connection types a host offers in fact: none it did not supply. */
 export function offeredConnectionTypes(adapters: PlatformAdapters): readonly ConnectionType[] {
   const offered = adapters.connectionTypes ?? DIRECT_CONNECTION_ONLY;
-  return adapters.bridge ? offered : offered.filter((type) => type !== 'bridge');
+  const supplied = adapters.bridge && (adapters.bridge.login || adapters.bridge.account);
+  return supplied ? offered : offered.filter((type) => type !== 'bridge');
 }

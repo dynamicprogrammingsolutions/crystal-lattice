@@ -1,10 +1,17 @@
-import {
-  FetchTransport,
-  type HttpMethod,
-  type MessageTransportReplyMessage,
-} from '@crystal-lattice/frontend-sdk';
+import { FetchTransport } from './fetchTransport';
+import type { MessageTransportReplyMessage } from './messageTransport';
+import type { HttpMethod, Transport } from './transport';
 
 import { parseHttpUrl } from './httpUrl';
+
+/**
+ * A transport for the requests to one address, where `fetch` is not the way:
+ * a bridge's, which carries what a request needs of its own.
+ */
+export interface NamedTransport {
+  baseUrl: string;
+  transport: Transport;
+}
 
 /** The methods the shared SDK sends. A message with another method is not a request. */
 const METHODS: readonly string[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -144,11 +151,15 @@ function describeError(error: unknown): { message: string; name?: string } {
  */
 export class MessageRequestHandler {
   private readonly fetchImpl: typeof fetch | undefined;
+  private readonly named: readonly { baseUrl: string; transport: Transport }[];
   private readonly transports = new Map<string, FetchTransport>();
   private readonly controllers = new Map<number, AbortController>();
 
-  constructor(options: { fetchImpl?: typeof fetch } = {}) {
+  constructor(options: { fetchImpl?: typeof fetch; transports?: readonly NamedTransport[] } = {}) {
     this.fetchImpl = options.fetchImpl;
+    this.named = (options.transports ?? [])
+      .map((entry) => ({ baseUrl: parseHttpUrl(entry.baseUrl), transport: entry.transport }))
+      .filter((entry): entry is { baseUrl: string; transport: Transport } => entry.baseUrl !== null);
   }
 
   /** Handles one message from the renderer. Returns the reply to send back, or null when the message needs none. */
@@ -200,7 +211,12 @@ export class MessageRequestHandler {
     this.controllers.clear();
   }
 
-  private transportFor(baseUrl: string): FetchTransport {
+  /** The transport for an address: one named for it, else `fetch` to that server. */
+  private transportFor(baseUrl: string): Transport {
+    const named = this.named.find((entry) => entry.baseUrl === baseUrl);
+    if (named) {
+      return named.transport;
+    }
     let transport = this.transports.get(baseUrl);
     if (!transport) {
       transport = new FetchTransport({ baseUrl, fetchImpl: this.fetchImpl });
