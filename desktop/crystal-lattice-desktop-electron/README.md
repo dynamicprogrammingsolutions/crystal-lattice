@@ -52,8 +52,9 @@ From the repository root:
 | `npm run electron:tsc` | Type-check |
 | `npm run electron:lint` | ESLint, warnings fail |
 | `npm run electron:format` | Prettier check (`format:write` in this package fixes) |
-| `npm run electron:test` | Unit tests: the request handler and the platform adapters |
+| `npm run electron:test` | Unit tests: the platform adapters, the protected store of the account, and the loopback receiver |
 | `npm run electron:test:e2e` | Builds, then launches the real application against a real server |
+| `npm --workspace @crystal-lattice/frontend-sdk run integration:bridge:web-sign-in -- --shell electron` | On the local sign-in environment: the real application signs in to the account of a bridge and connects through it. The environment is started and stopped by the command; the sign-in page opens in a scripted browser, never in your own |
 
 To run the end-to-end test against the packaged application:
 
@@ -70,6 +71,9 @@ npm run test:e2e:packaged
 | `electron/main.ts` | The application process: window, menu, renderer loading, and the handlers behind the bridge |
 | `electron/preload.ts` | The bridge exposed to the renderer |
 | `electron/channels.ts` | The channel names of the bridge |
+| `electron/bridgeService.ts` | The account of the bridge in the application process, and the calls the page makes on it |
+| `electron/bridgeStore.ts` | The account's credentials, sealed by the system, in one file of the user-data directory |
+| `electron/loopbackReceiver.ts` | The loopback port that receives the sign-in's return |
 | `@crystal-lattice/frontend-sdk` | The shared pieces: `MessageTransport`, `MessageRequestHandler`, which reads, checks, and performs the renderer's requests, and `parseHttpUrl`, the one check every address passes through |
 | `src/bridge.ts` | The typed bridge on the renderer's side |
 | `src/adapters.ts` | The platform adapters for the shared UI |
@@ -91,10 +95,49 @@ reach the network itself. A request message carries an id, the server to call,
 and the request's fields; the reply carries the same id. `MessageRequestHandler`
 is its other side, also in the shared SDK; the VS Code shell uses the same two.
 
+## Sign in through the bridge
+
+The application offers the bridge when its build or its environment names one:
+
+```bash
+CRYSTAL_LATTICE_BRIDGE_URL=ws://localhost:4000/ws/websocket npm run electron:start
+```
+
+A build names it with `MAIN_VITE_BRIDGE_URL`. Without one, the application
+connects to servers directly, as it always did, and says nothing of a bridge.
+
+The account lives in the application process, and the page holds none of it:
+
+```text
+renderer                                               application process
+the account, as the page reads it ──► bridge calls ──► the sign-in core, the credentials,
+                                                      the bridge's own transport
+RestAgentBackend ─► MessageTransport ─► bridge ─► MessageRequestHandler ─► HttpBridgeTransport ─► bridge ─► server
+```
+
+- **Sign in** opens the provider's sign-in page in the system browser, and
+  receives the return on a loopback port (`localhost:1455`, or `1457` when the
+  first is taken; both are registered with the provider). The browser is then
+  told that the sign-in is done, and the application reads the account.
+- **The credentials** are kept in `bridge-account.json`, in the application's
+  user-data directory, sealed with the system's protected storage. Where that
+  is not available, the account lasts for the session and nothing is written.
+- **The page** asks for a sign-in, a sign-out, or a server, and is told when
+  the account changes. It carries no token: its requests to the bridge take
+  the channel every request takes, and the application process adds what they
+  need.
+- **A server of the account** is authorized by the application when the page
+  asks for it; the page's requests then reach that server through the bridge.
+
+For development and for the tests, `CRYSTAL_LATTICE_SIGN_IN_OPENER` names a
+command that opens the sign-in page in place of the system browser; it receives
+the address as its last argument. The tests use it so that they never open
+your own.
+
 ## What is not in this version
 
-Secondary windows, automatic updates, tray integration, and the provider
-browser-login callback receiver.
+Secondary windows, automatic updates, and tray integration. The bridge's
+address is not a setting yet: it comes from the build or the environment.
 
 Markdown comes from the shared UI's default renderer, with the same parts as in
 the other shells. A web link opens in the system browser; this shell has no

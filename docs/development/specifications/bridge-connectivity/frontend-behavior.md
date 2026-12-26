@@ -245,10 +245,18 @@ On a browser page:
   that serves it; the development page offers both; the published page offers
   the bridge alone.
 
-*Not implemented:* Electron and VS Code supply their own stores and receivers
-on the same core. Decided on 2026-12-25: Electron opens the system browser and
-receives the return on a loopback port; VS Code opens the editor's external
-link, receives the return through its URI handler,
+**On a host that performs the requests.** Where a page makes no request of
+its own, as in a desktop shell or an editor's extension, the sign-in, the
+credentials, and the bridge's transport live in that process
+(`createHostBridgeService`): the sign-in waits there for the return, and a
+page reads a mirror of the account's state and asks for what it wants done.
+Its requests to the bridge take the channel every request takes. The
+Electron shell does so since 2026-12-26 (`WUI-016` of the Web UI
+specification).
+
+*Not implemented:* the VS Code shell supplies its own store and receiver on
+the same core. Decided on 2026-12-25: it opens the editor's external link,
+receives the return through its URI handler,
 `vscode://dynamicprogrammingsolutions.crystal-lattice/…`, and keeps the
 credential in `SecretStorage`.
 

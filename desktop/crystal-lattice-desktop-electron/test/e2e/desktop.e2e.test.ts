@@ -156,7 +156,9 @@ describe('the desktop application', () => {
       const consoleMessages: string[] = [];
       page.on('console', (message) => consoleMessages.push(message.text()));
 
-      // The renderer: no Node, the three bridge operations, and no network.
+      // The renderer: no Node, the bridge's six operations, and no network.
+      // The three of the bridge's account ask the application process; the
+      // sign-in, the credentials, and the bridge's requests stay there.
       const renderer = await page.evaluate(async (url) => {
         const scope = window as unknown as Record<string, unknown>;
         let network: string;
@@ -174,7 +176,14 @@ describe('the desktop application', () => {
       }, `${server.baseUrl}/renderer-network-probe`);
       expect(renderer).toEqual({
         node: false,
-        bridge: ['onReply', 'openExternalUrl', 'send'],
+        bridge: [
+          'bridgeCall',
+          'bridgeConfiguration',
+          'onBridgeChanged',
+          'onReply',
+          'openExternalUrl',
+          'send',
+        ],
         network: 'blocked',
       });
 

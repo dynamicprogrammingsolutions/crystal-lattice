@@ -172,6 +172,26 @@ reads through the bridge, and a write: the bridge's preflight admits the
 `Idempotency-Key` header the SDK sends with its writes, which it has done
 since 2026-12-24 (`test/bridge/http_router_test.exs` keeps it so).
 
+When the desktop application is driven (`--shell electron`, or `--shell both`
+for the page and then the application), the same environment serves it, and
+the run ends with these steps:
+
+```text
+1. The application opened, and the account is signed out.
+2. The sign-in was seen through to the account “Local sign-in test user”.
+3. The account's servers are listed: 1.
+4. Connected through the bridge; the server answered with its sessions.
+5. Signed out: the servers went, and the connection ended.
+```
+
+The application opens the sign-in page in the system browser, which the
+tests must not open: `local_sign_in_opener.py` opens it instead, in a
+scripted browser, signs in there as the test user, and comes back to the
+application's loopback port, as the system browser would. Everything else is
+the application's own: the sign-in it builds, the port it listens on, the
+sealed store it keeps the account in, and the channel its page's requests
+take.
+
 The scripts need Docker with Compose v2, and Elixir and Erlang for the
 bridge. The server, the proof, and the Web application's run also need the packages
 of the platform's browser helper, `playwright` with its Chromium and `requests`; the server

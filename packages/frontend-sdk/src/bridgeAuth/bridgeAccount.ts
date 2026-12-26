@@ -37,9 +37,7 @@ export interface BridgeAuthorization {
 /** The part of the shared sign-in core the account works with. */
 export interface BridgeLoginPort {
   bridgeProfile(bridgeUrl: string): Promise<BridgeLoginProfile | null>;
-  profileAccountStatus(
-    profile: BridgeLoginProfile,
-  ): Promise<{
+  profileAccountStatus(profile: BridgeLoginProfile): Promise<{
     state: "signed_out" | "signed_in" | "unavailable";
     name?: string;
   }>;
@@ -158,10 +156,11 @@ export function describeAccountError(
   if (known[message]) {
     return known[message];
   }
-  // A request that never arrived: the browser's own error, or the runtime's.
+  // A request that never arrived, in the words of a browser, a runtime, or a
+  // desktop shell's own `fetch`.
   if (
     error instanceof TypeError ||
-    /fetch|network|Failed to fetch|Load failed/i.test(message)
+    /fetch|network|Failed to fetch|Load failed|net::ERR_/i.test(message)
   ) {
     return unreachable === "provider"
       ? "The sign-in provider could not be reached."

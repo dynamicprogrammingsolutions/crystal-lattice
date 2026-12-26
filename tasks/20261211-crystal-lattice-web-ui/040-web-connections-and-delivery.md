@@ -301,7 +301,8 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
   script, with tests.
 - [x] Present blocked direct connections as approved (Q5).
 - [ ] Implement the Electron and VS Code credential stores and redirect
-  handling.
+  handling. Electron is done (2026-12-26, proven in the application on the
+  local environment); VS Code is next.
 - [x] Make the connection types configurable per shell, as decided on
   2026-12-21; the shells' own modes belong to `038` and `039` once the user
   agrees to that structure.
@@ -675,6 +676,58 @@ fault; only a build served by hand did.
 say that the suite builds the page. A build served by hand must be built
 for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
 flow script now refuses one that was not.
+
+### 2026-12-26: the Electron sign-in, built and proven in the application
+
+**The shared part** (commits `26653a200` and what follows it). The account
+module moved into the SDK beside the core and gained a sign-in that waits;
+`createHostBridgeService` wires core, account, and the bridge's transport for
+the side that performs the requests; `MessageRequestHandler` routes by
+address to a named transport; the platform contract accepts a ready account;
+the Web UI package gained the page's mirror of it.
+
+**Electron.** `electron/bridgeStore.ts` (the sealed file of the user-data
+directory), `electron/loopbackReceiver.ts` (the two registered ports, tried
+in order, with the port told to the provider being the one listened on),
+`electron/bridgeService.ts` (the account and the page's calls, each read from
+a closed list), the two channels and the three operations of the preload, the
+request handler's named transport, and the renderer's platform.
+
+**Found on the way, and fixed.**
+
+- A store write was started and not awaited: a reader could arrive before the
+  file did. And a first launch never wrote the installation's id down. Both
+  found by the store's tests.
+- The desktop shell's policy admitted fonts from its own files only, and the
+  mathematics fonts arrive as data addresses: the browser refused them. The
+  policy admits `data:` for fonts now, as the Web page's does; no network is
+  opened. Found by the end-to-end run, which listens for policy violations.
+- Electron 45 deprecates the synchronous question whether protected storage
+  is available; the asynchronous one is asked once at start.
+- The application reports a dead bridge as `net::ERR_CONNECTION_REFUSED`; the
+  account names a request that never arrived in those words too.
+- My first end-to-end test launched Electron without naming the application,
+  so it opened Electron's own empty window. The test was wrong, not the
+  application.
+
+**Evidence.**
+
+| Check | Result |
+| --- | --- |
+| The SDK | 528 passed; `tsc` of the UI package, which checks the SDK's sources through its imports, clean. Two errors in `restBackend.idempotency.test.ts` are older than this work and untouched |
+| The shared UI | 176 passed; types, lint, format clean |
+| The Electron shell | 18 unit tests (the adapters, the sealed store, the receiver with a real request to the port); types, lint, format clean |
+| The Electron shell's own end-to-end test | 2 passed; its enumeration of the bridge's operations widened deliberately to six |
+| **The real application on the local sign-in environment**, `npm --workspace @crystal-lattice/frontend-sdk run integration:bridge:web-sign-in -- --shell electron` | **Passed from nothing**: opened and signed out; the sign-in seen through to "Local sign-in test user"; 1 server listed; connected through the bridge, its sessions read; signed out, the servers gone and the connection ended. The page holds no token (asserted); no policy violation on its console |
+| The documentation site | builds, the same fourteen warnings |
+
+The run took three tries: the first found my test's launch, the second the
+font policy, the third passed. Nothing of the runs remains: the ports are
+free, no container or volume of the environment is left, and the user's
+containers were not touched.
+
+**Not yet:** the VS Code shell, the other half of the step; and by the user's
+hand, a sign-in with the real system browser (the tests open a scripted one).
 
 ### 2026-12-26: the Electron and VS Code sign-in: the design before the code
 

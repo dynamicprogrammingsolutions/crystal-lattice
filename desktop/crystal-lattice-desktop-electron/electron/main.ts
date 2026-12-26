@@ -1,10 +1,34 @@
-import { BrowserWindow, Menu, app, ipcMain, net, protocol, session, shell } from 'electron';
+/// <reference types="electron-vite/node" />
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  ipcMain,
+  net,
+  protocol,
+  safeStorage,
+  session,
+  shell,
+} from 'electron';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { MessageRequestHandler, parseHttpUrl } from '@crystal-lattice/frontend-sdk';
+import {
+  MessageRequestHandler,
+  parseHttpUrl,
+  type PageBridgeRequests,
+} from '@crystal-lattice/frontend-sdk';
 
-import { OPEN_EXTERNAL_CHANNEL, REQUEST_CHANNEL, REPLY_CHANNEL } from './channels';
+import { createDesktopBridgeService, type DesktopBridgeService } from './bridgeService';
+import { safeStorageProtector } from './bridgeStore';
+import {
+  BRIDGE_CALL_CHANNEL,
+  BRIDGE_CHANGED_CHANNEL,
+  OPEN_EXTERNAL_CHANNEL,
+  REQUEST_CHANNEL,
+  REPLY_CHANNEL,
+} from './channels';
 
 const PRODUCT_NAME = 'Crystal Lattice';
 
@@ -19,6 +43,40 @@ const RENDERER_ORIGIN = `${RENDERER_SCHEME}://crystal-lattice`;
 /** Set by the development tooling: the address of the dev server that serves the renderer. */
 const rendererDevUrl = process.env.ELECTRON_RENDERER_URL;
 
+/**
+ * The bridge the application offers, when its build or its environment names
+ * one. Without it the application connects to servers directly, as it always
+ * did.
+ */
+const builtBridgeUrl = (import.meta.env as unknown as Record<string, string | boolean | undefined>)
+  .MAIN_VITE_BRIDGE_URL;
+const bridgeUrl =
+  process.env.CRYSTAL_LATTICE_BRIDGE_URL ||
+  (typeof builtBridgeUrl === 'string' ? builtBridgeUrl : undefined);
+
+/**
+ * How the sign-in page opens: in the system browser, unless the environment
+ * names a command that opens it instead. That is for development and for the
+ * tests, which must not open the user's own browser; the command receives
+ * the address as its last argument.
+ */
+function signInOpener(): (url: string) => Promise<void> {
+  const command = process.env.CRYSTAL_LATTICE_SIGN_IN_OPENER;
+  if (!command) {
+    return (url) => shell.openExternal(url);
+  }
+  const [program, ...args] = command.split(/\s+/).filter((part) => part !== '');
+  return (url) =>
+    new Promise<void>((resolve, reject) => {
+      const child = spawn(program!, [...args, url], { stdio: 'ignore', detached: true });
+      child.once('error', reject);
+      child.once('spawn', () => {
+        child.unref();
+        resolve();
+      });
+    });
+}
+
 /** What the packaged renderer may load: its own files, and nothing from the network. */
 const PACKAGED_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -26,7 +84,8 @@ const PACKAGED_CONTENT_SECURITY_POLICY = [
   // Inline `style` attributes, which React writes. No script is ever inline.
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  "font-src 'self'",
+  // The mathematics fonts arrive as data addresses in the page's own stylesheet.
+  "font-src 'self' data:",
   // The renderer makes no request of its own; requests travel over the bridge.
   "connect-src 'none'",
   "object-src 'none'",
@@ -45,7 +104,7 @@ const DEVELOPMENT_CONTENT_SECURITY_POLICY = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  "font-src 'self'",
+  "font-src 'self' data:",
   "connect-src 'self' ws://localhost:* ws://127.0.0.1:*",
   "object-src 'none'",
   "base-uri 'self'",
@@ -57,6 +116,10 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null;
 let requests: MessageRequestHandler | null = null;
+/** The bridge's account in this process, when the application offers a bridge. */
+let bridgeService: DesktopBridgeService | null = null;
+/** The requests of the window's page through the bridge, made for a window and disposed with it. */
+let bridgePage: PageBridgeRequests | null = null;
 
 /** True for a message that came from the page of the application's own window, and not from a frame inside it. */
 function isFromMainWindow(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
@@ -109,7 +172,18 @@ function applyDevelopmentContentSecurityPolicy(): void {
 
 /** Installs the handlers behind the bridge. Every message is checked for where it came from and what it asks for. */
 function installBridge(): MessageRequestHandler {
-  const handler = new MessageRequestHandler({ fetchImpl: net.fetch as unknown as typeof fetch });
+  const handler = new MessageRequestHandler({
+    fetchImpl: net.fetch as unknown as typeof fetch,
+    // The bridge's requests take the transport that carries what they need.
+    transports: bridgeService
+      ? [
+          {
+            baseUrl: bridgeService.httpBaseUrl,
+            transport: { request: (req) => bridgePageRequest(req) },
+          },
+        ]
+      : [],
+  });
 
   ipcMain.on(REQUEST_CHANNEL, (event, message: unknown) => {
     if (!isFromMainWindow(event)) {
@@ -121,6 +195,13 @@ function installBridge(): MessageRequestHandler {
         sender.send(REPLY_CHANNEL, reply);
       }
     });
+  });
+
+  ipcMain.handle(BRIDGE_CALL_CHANNEL, (event, value: unknown) => {
+    if (bridgeService === null || bridgePage === null || !isFromMainWindow(event)) {
+      return { ok: false, error: 'Unknown call.' };
+    }
+    return bridgeService.call(value, bridgePage);
   });
 
   ipcMain.handle(OPEN_EXTERNAL_CHANNEL, async (event, url: unknown) => {
@@ -137,6 +218,13 @@ function installBridge(): MessageRequestHandler {
 }
 
 /** The application's menu: the standard menus of a desktop application on its platform. */
+/** The window's page reaches a server through the bridge only while the window is there to use it. */
+function bridgePageRequest(req: Parameters<PageBridgeRequests['requests']['request']>[0]) {
+  return bridgePage === null
+    ? Promise.reject(new Error('This page reaches no server through the bridge.'))
+    : bridgePage.requests.request(req);
+}
+
 function setApplicationMenu(): void {
   const template: Electron.MenuItemConstructorOptions[] = [];
   if (process.platform === 'darwin') {
@@ -161,6 +249,10 @@ async function createWindow(): Promise<void> {
     title: PRODUCT_NAME,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
+      // The bridge the application offers, read by the preload script for the page.
+      additionalArguments: bridgeService
+        ? [`--crystal-lattice-bridge=${JSON.stringify(bridgeService.configuration)}`]
+        : [],
       // These are Electron's defaults. They are written out because the
       // security of the renderer rests on them.
       contextIsolation: true,
@@ -170,11 +262,15 @@ async function createWindow(): Promise<void> {
     },
   });
   mainWindow = window;
+  bridgePage?.dispose();
+  bridgePage = bridgeService?.openPage() ?? null;
 
   // The application has one window, and no page decides to open another.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.on('closed', () => {
     mainWindow = null;
+    bridgePage?.dispose();
+    bridgePage = null;
   });
   window.once('ready-to-show', () => window.show());
 
@@ -189,11 +285,29 @@ app.setName(PRODUCT_NAME);
 
 app
   .whenReady()
-  .then(() => {
+  .then(async () => {
     if (rendererDevUrl) {
       applyDevelopmentContentSecurityPolicy();
     }
     registerRendererProtocol();
+    if (bridgeUrl) {
+      bridgeService = await createDesktopBridgeService({
+        bridgeUrl,
+        userDataPath: app.getPath('userData'),
+        protector: safeStorageProtector(
+          safeStorage,
+          await safeStorage.isAsyncEncryptionAvailable(),
+        ),
+        open: signInOpener(),
+        fetchImpl: net.fetch as unknown as typeof fetch,
+        onChanged: (state) => {
+          // The page reads the account as it changes; a window that is gone reads nothing.
+          if (mainWindow !== null && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(BRIDGE_CHANGED_CHANNEL, state);
+          }
+        },
+      });
+    }
     requests = installBridge();
     setApplicationMenu();
     return createWindow();

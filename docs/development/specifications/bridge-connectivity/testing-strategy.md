@@ -18,6 +18,7 @@ packages.
 | Authentik compatibility | Real local Authentik login, refresh, issuer/JWKS, invitations/groups, Apple/Google fixture or real-provider checkpoints |
 | The sign-in flow as a user meets it, from a page | The local sign-in environment: the real provider, the bridge, a server of the account, and a browser on one machine, with no domain |
 | The sign-in as the Web application performs it, from its own page | The same environment, driving the application's built page served statically: the suite `npm run integration:bridge:web-sign-in` (`bridge-elixir/deploy/tests/local_sign_in_suite.py`), which starts and stops everything. By hand: `local_sign_in_web_app.py` |
+| The sign-in as the Electron desktop application performs it | The same environment, driving the real application: the same suite with `--shell electron` (`test/e2e/bridge.e2e.test.ts` of the desktop shell, opened by the suite). The application process owns the sign-in, its sealed store, and the loopback receiver; the sign-in page is opened by a scripted browser in place of the system one. Off the environment the test is gated: skipped, and reported as skipped |
 | Native UX | Production mobile/desktop components and native browser adapters; physical iOS/Android for hosted acceptance |
 | Edge/deployment | Actual HTTPS/WSS traffic, public descriptor, no-cache/header forwarding, restart, backup/restore, and log inspection |
 

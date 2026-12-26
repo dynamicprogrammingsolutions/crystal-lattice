@@ -145,8 +145,12 @@ transports can share one channel.
   page loads its own files and makes no network connection (`connect-src
   'none'`). No script is inline. Inline `style` attributes are allowed,
   because React writes them.
-- The bridge exposes three operations and nothing else: `send`, `onReply`, and
-  `openExternalUrl`.
+- The bridge exposes six operations and nothing else: `send`, `onReply`, and
+  `openExternalUrl`; and, for the bridge's account, `bridgeCall`, which asks
+  the application process for one thing by kind, from a closed list;
+  `onBridgeChanged`, which delivers the account's state when it changes there;
+  and `bridgeConfiguration`, read once at start, which names the bridge the
+  application offers.
 - The application process checks every message before it acts. A message
   counts only when it came from the page of the application's own window. A
   request counts only with an `http` or `https` server address without
@@ -165,6 +169,24 @@ scheme `app`, registered as standard and secure.
 **Storage.** The web storage adapter under the application's origin. Chromium
 keeps it in the user-data directory, so saved connections outlive the
 application.
+
+**Sign-in through the bridge.** The application offers the bridge when its
+build (`MAIN_VITE_BRIDGE_URL`) or its environment (`CRYSTAL_LATTICE_BRIDGE_URL`)
+names one; otherwise it connects directly and says nothing of a bridge. The
+account lives in the application process (`electron/bridgeService.ts`, over
+`createHostBridgeService` of the SDK): the page reads a mirror of its state
+and asks for a sign-in, a sign-out, or a server, and carries no token. A
+sign-in opens the provider's page in the system browser and receives the
+return on a loopback port, `localhost:1455` or, when that is taken, `1457`,
+both registered with the provider; the port told to the provider is the one
+listened on. The credentials are kept in `bridge-account.json` of the
+user-data directory, sealed with the system's protected storage; where that
+is not available, the account lasts for the session and nothing is written.
+The page's requests to the bridge take the channel every request takes: the
+request handler routes them, by the bridge's address, to the transport that
+carries what they need. For development and for the tests,
+`CRYSTAL_LATTICE_SIGN_IN_OPENER` names a command that opens the sign-in page
+in place of the system browser.
 
 **Packaging.** `electron-builder` produces one zip of a universal build, for
 Apple silicon and Intel. It is unsigned: `mac.identity` is `null`. The

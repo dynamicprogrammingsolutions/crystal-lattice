@@ -13,8 +13,15 @@ real browser, and stops everything it started, whatever happened:
    the servers, a connection through the bridge, its sessions read, a session
    created, and a sign-in kept over a reload.
 
+With ``--shell electron`` it drives the desktop application instead of the
+page, or with ``--shell both``, after the page: the real application, whose
+application process owns the sign-in, with the sign-in page opened by a
+scripted browser (``local_sign_in_opener.py``) in place of the system one,
+and the return received on the application's loopback port.
+
     npm run integration:bridge:web-sign-in        (in packages/frontend-sdk)
-    python bridge-elixir/deploy/tests/local_sign_in_suite.py [--headed] [--keep] [--no-build]
+    npm run integration:bridge:web-sign-in -- --shell electron
+    python bridge-elixir/deploy/tests/local_sign_in_suite.py [--headed] [--keep] [--no-build] [--shell web|electron|both]
 
 It needs Docker with Compose v2, Elixir and Erlang, Node, and, in the
 interpreter that runs it, Playwright with Chromium. It starts nothing where
@@ -42,6 +49,7 @@ import local_sign_in_web_app as web_app  # noqa: E402 - the flow, in a browser
 
 REPO = environment.REPO
 WEB_APP = REPO / "web" / "crystal-lattice-web"
+ELECTRON_APP = REPO / "desktop" / "crystal-lattice-desktop-electron"
 BUILD_TIMEOUT_SECONDS = 600.0
 
 
@@ -109,6 +117,42 @@ def listening(port: int) -> bool:
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
+def drive_electron(env: dict[str, str], *, build: bool) -> int:
+    """Drives the desktop application on this environment. Returns its exit code.
+
+    The application is given this environment's bridge, and a command that
+    opens the sign-in page in a scripted browser: the tests never open the
+    browser of the person running them. The rest is the application's own:
+    the sign-in page it opens, the loopback port it listens on, the store it
+    keeps the account in, and the channel its page's requests take.
+    """
+    if build:
+        say("Building the desktop application…")
+        subprocess.run(
+            ["npm", "run", "--silent", "build"], cwd=ELECTRON_APP, check=True
+        )
+    opener = Path(__file__).resolve().with_name("local_sign_in_opener.py")
+    process_env = {
+        **os.environ,
+        "CRYSTAL_LATTICE_SIGN_IN_BRIDGE_URL": f"ws://localhost:{env['SIGN_IN_BRIDGE_PORT']}/ws/websocket",
+        # The interpreter that runs this suite has the browser helper.
+        "CRYSTAL_LATTICE_SIGN_IN_OPENER": f"{sys.executable} {opener}",
+    }
+    result = subprocess.run(
+        [
+            "npx",
+            "vitest",
+            "run",
+            "--config",
+            "vitest.e2e.config.ts",
+            "test/e2e/bridge.e2e.test.ts",
+        ],
+        cwd=ELECTRON_APP,
+        env=process_env,
+    )
+    return result.returncode
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
@@ -125,15 +169,23 @@ def main() -> int:
         action="store_true",
         help="serve the build as it is, and build nothing",
     )
+    parser.add_argument(
+        "--shell",
+        choices=("web", "electron", "both"),
+        default="web",
+        help="what to drive: the Web app's page (the default), the desktop application, or both",
+    )
     args = parser.parse_args()
+    drives_page = args.shell in ("web", "both")
 
     env = environment.ensure_env()
     ports = {
         "the provider": int(env["COMPOSE_PORT_HTTP"].rsplit(":", 1)[-1]),
         "the bridge": int(env["SIGN_IN_BRIDGE_PORT"]),
         "the server of the account": server.SERVER_PORT,
-        "the page": int(urlsplit(env["SIGN_IN_WEB_APP_URL"]).port or 80),
     }
+    if drives_page:
+        ports["the page"] = int(urlsplit(env["SIGN_IN_WEB_APP_URL"]).port or 80)
     busy = [f"{what} ({port})" for what, port in ports.items() if listening(port)]
     if busy:
         print(
@@ -146,22 +198,49 @@ def main() -> int:
 
     page = None
     code = 1
+    steps = 6 if args.shell == "both" else 4
+    number = 3
     try:
-        say("1/4  The environment: the provider, the test user, the bridge.")
+        say(f"1/{steps}  The environment: the provider, the test user, the bridge.")
         environment.start_provider(env)
         environment.ensure_test_user(env)
         environment.start_bridge(env)
 
-        say("2/4  A server of the test account.")
+        say(f"2/{steps}  A server of the test account.")
         server.start(env)
 
-        say("3/4  The Web app: built for this environment's bridge, served statically.")
-        build = WEB_APP / "dist" if args.no_build else build_web_app(env)
-        page = serve(build, ports["the page"])
-        say(f"      The page is at {env['SIGN_IN_WEB_APP_URL']}")
+        if drives_page:
+            say(
+                f"{number}/{steps}  The Web app: built for this environment's bridge, served statically."
+            )
+            build = WEB_APP / "dist" if args.no_build else build_web_app(env)
+            page = serve(build, ports["the page"])
+            say(f"      The page is at {env['SIGN_IN_WEB_APP_URL']}")
 
-        say("4/4  The page, in a browser.")
-        code = web_app.drive(env["SIGN_IN_WEB_APP_URL"].rstrip("/"), headed=args.headed)
+            number += 1
+            say(f"{number}/{steps}  The page, in a browser.")
+            code = web_app.drive(
+                env["SIGN_IN_WEB_APP_URL"].rstrip("/"), headed=args.headed
+            )
+            number += 1
+
+        # After a failed page, the application is not driven: the environment
+        # is not proven. Alone, it is.
+        if args.shell == "electron" or (args.shell == "both" and code == 0):
+            if page is not None:
+                page.shutdown()
+                page.server_close()
+                page = None
+            say(
+                f"{number}/{steps}  The desktop application: built once, given this environment's bridge at start."
+            )
+            number += 1
+            say(
+                f"{number}/{steps}  The application, with the sign-in page in a scripted browser."
+            )
+            code = drive_electron(env, build=not args.no_build)
+        elif args.shell == "both":
+            say("The desktop application is not driven: the page's flow did not pass.")
     except Exception as error:  # noqa: BLE001 - reported, then everything is stopped
         print(f"Stopped: {type(error).__name__}: {error}", file=sys.stderr)
         code = 1

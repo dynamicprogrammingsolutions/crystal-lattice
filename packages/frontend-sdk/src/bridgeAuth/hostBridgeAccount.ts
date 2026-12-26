@@ -36,6 +36,11 @@ export interface HostBridgeServiceOptions {
   fetchImpl?: typeof fetch;
   /** How long a sign-in waits for the return; the core's own limit when absent. */
   loginTimeoutMs?: number;
+  /**
+   * The address the provider returns to, chosen when a sign-in starts: for a
+   * host whose receiver takes what is free then. `returnAddress` when absent.
+   */
+  reserveReturnAddress?: () => Promise<string>;
 }
 
 /**
@@ -103,8 +108,13 @@ export function createHostBridgeService(
     logoutProfile: (profile) => core.logoutProfile(profile),
     getAccessToken: (url) => core.getAccessToken(url),
     loginAndWait: async (profile, begin) => {
+      // The provider is told the address the receiver will in fact listen on.
+      const redirectUri = options.reserveReturnAddress
+        ? await options.reserveReturnAddress()
+        : begin.redirectUri;
       await core.login(profile, {
         ...begin,
+        redirectUri,
         timeoutMs: options.loginTimeoutMs,
       });
     },
