@@ -267,7 +267,61 @@ The first release through the new path is the tool's 0.2.5.
   release workflow by hand for the existing tag) started at 22:48 UTC and
   its deployment is `waiting`: `cli-release` has a required reviewer (the
   rehearsal's deployment was approved by hand at 22:46 before it ran).
-  Public `latest.txt` still names 0.2.4.
+- **2026-12-26, the user approved the deployment; 0.2.5 is released.** Run
+  51859754820: released from the store in 57 seconds, then the workflow's
+  own check of the public downloads (the cache on its first attempt, the
+  download smoke twice, the second with the installation path on the
+  runner). Verified from here, independently of the workflow:
+  - `latest.txt` names `crystal-lattice-cli-v0.2.5`; the GitHub Release
+    `crystal-lattice-cli-v0.2.5` is published and the latest, with six
+    assets (https://github.com/dynamicprogrammingsolutions/crystal-lattice/releases/tag/crystal-lattice-cli-v0.2.5).
+  - All six public archives were downloaded and their sha256 digests equal
+    the store's records; each is served with `immutable` caching and its
+    type (`application/gzip`, `application/zip`).
+  - The public `install.sh` and `install.ps1` are byte-identical to this
+    branch's (the Windows unpack fix), served with the short cache.
+- **The public one-line installers on the three systems, each in a place of
+  its own (2026-12-26).**
+  - macOS (this Mac, `darwin-arm64`): in a fresh home with a path of its
+    own, the tool installs into `v0.2.5-darwin-arm64`, the command is
+    `~/.local/bin/crystal-lattice`, and `version` answers 0.2.5.
+  - Windows ARM64 (the UTM machine): the PowerShell one-liner under a
+    profile folder with a 16-character account name and with Windows' path
+    limit switched back on for the check; `v0.2.5-windows-arm64`, the
+    command under `AppData\Local\Programs\Crystal Lattice\bin`, `version`
+    answers 0.2.5 (`win32-ARM64`); 28,827 files, the deepest path 251
+    characters and opened through the tool's own Python; **no note on the
+    limit**. The machine was left as it was (the limit back off for
+    building, the user's five PATH entries, no scratch).
+  - Linux (`linux-arm64` container on this Mac, a user of its own):
+    `v0.2.5-linux-arm64`, `~/.local/bin/crystal-lattice`, 0.2.5. The
+    workflow's check ran the Linux x64 installation path on its runner.
+- **A slip of mine on the first macOS attempt, repaired.** I gave the
+  installer a fresh home but my shell's path: it installed the bundle under
+  the scratch home as it should, and put the command into the first writable
+  directory of my path, `/Library/Frameworks/Python.framework/Versions/3.12/bin`
+  (a file created at 07:32:04; nothing of the user's was replaced: their
+  command is `~/.local/bin/crystal-lattice`, untouched since May). I removed
+  that file before the second attempt, which isolated the path too. To know:
+  with neither `~/.local/bin` nor `~/bin` on the path, the installer takes
+  the first suitable writable directory on the path; a verification of it
+  must isolate the path as well as the home.
+- **The held-back commits merged** to `develop` and `main` after the release
+  (the "current" switch, the environment script, the notes); `main`'s own
+  checkout is level and clean.
+- **Still open here:** stage 11 (the `container` environment); the "current"
+  switch run once against the testing domain; the evidence cells in the
+  specification.
+- **2026-12-26, for 060 (recorded there in full).** The tool's Windows
+  installers of 0.2.5 built (ARM64 on the UTM machine, x64 on a cloud
+  machine), run silently for real on both, published unsigned to both
+  domains with green smokes; the application's real test with the released
+  archive passes on both Windows machines. Two corrections to the
+  application's own check and test came out of it (`package-checks/windows.ps1`
+  names the bundle's folder as the installer does; `real_cli.rs` compares
+  paths as paths). One setting on the UTM machine is worth knowing: its
+  user's PATH has four entries, not five; the fifth was an installer's, from
+  my December-22 checks, and is gone.
 
 
 ## Decisions recorded
@@ -432,9 +486,9 @@ follows the release workflow, which no longer builds).
 - [x] 5. The build workflow (2026-12-25): runs 51854352542 (`main`) and
       51854768299 (the release commit), every job green; archives and
       records in the production store.
-- [~] 6. The release workflow (2026-12-25): the draft rehearsal run
-      51858292163 passed; the release run 51859754820 waits for the
-      environment's reviewer. **Not published yet.**
+- [x] 6. The release workflow (2026-12-26): the draft rehearsal run
+      51858292163 and the release run 51859754820 both green; 0.2.5 is
+      published and verified from here.
 - [x] 7. The driver (`plan`, `run`, `status`, `release`), tested with
       fakes (2026-12-25); `release.sh` kept as it was.
 - [x] 8. Machines (2026-12-25): the machine helpers in one shared module
@@ -442,16 +496,16 @@ follows the release workflow, which no longer builds).
       tests; the driver's `machine` way with tests using no machine; the UTM
       machine inventoried and made ready; a real `windows-arm64` archive
       built there by the command, its scenarios green there.
-- [~] 9. The release of 0.2.5 (2026-12-25): the GitHub targets built by the
-      workflow, the Mac and machine targets stored, the commit complete in
-      the production store, the draft rehearsal passed (draft release with
-      six assets); **the release run waits for the environment's required
-      reviewer**; the public `latest.txt` and the one-line installers on the
-      three systems follow it.
-- [~] 10. "Current" as a switch (2026-12-25, written and tested):
-      `--keep-current`, `--current-only`, `publish --no-current`,
-      `release_cli.py current`, the workflow's `current` input; the page.
-      Not merged yet, and not run against the testing domain.
+- [x] 9. The release of 0.2.5 (2026-12-26): the commit complete in the
+      production store (three archives built on GitHub, two on this Mac, one
+      on the Windows machine), the rehearsal, the release by the existing
+      tag after the environment's review; `latest.txt` names 0.2.5, the six
+      public digests equal the store's records, the public installers are
+      this branch's.
+- [~] 10. "Current" as a switch (2026-12-26): written, tested, merged;
+      `publish-assets.sh --keep-current` and `--current-only`,
+      `publish --no-current`, `release_cli.py current`, the workflow's
+      `current` input. Not yet run against the testing domain.
 - [ ] 11. The `container` environment (Q-70-3): the driver's way, tests
       with fakes, one real `linux-arm64` build in the container.
 - [~] 12. Documentation and specification (2026-12-25): the developer
@@ -466,12 +520,12 @@ follows the release workflow, which no longer builds).
 |---|---|
 | RBC-101 | The loader's unit tests: each preset file loads; a missing target, an unknown environment and a doubled one are refused naming the line; both product directories load with the same loader |
 | RBC-102 | The same command's invocation in the build workflow, in the driver's local plan and on the machine (asserted in the workflow tests and the driver's tests); a real `darwin-arm64` and a real `darwin-amd64` archive built on this Mac by it, with the Rosetta record saying so; a real `windows-arm64` archive built on the UTM machine by it |
-| RBC-103 | The stack's outputs and the bucket's lifecycle rule in the account (testing first); a `store put` followed by `store status` from a second shell; the store is not reachable through the distribution (`curl` of a stored key is refused) |
+| RBC-103 | Done 2026-12-25: both stacks expose `BuildStoreBucket` (testing first); `store put` and `store status` for real on both; no distribution has the store as an origin (the stack's test). Its not being served was not probed with a URL |
 | RBC-104 | The command's tests: a failing scenario leaves no record; the real builds of stages 2 and 8 with their scenario results in the records |
-| RBC-105 | A rehearsal by hand with `profile: test`, `draft: true`: the release workflow builds nothing (its jobs listed), refuses a commit with a missing target (a real run before the UTM target is stored), and completes on the commit of Q-70-1; then the real release of stage 9 |
-| RBC-106 | The workflow tests: the build workflow has no publication and no tag trigger; the release workflow has no build job; the dispatch inputs exist. A real push to `main` after the merge builds and stores without releasing |
+| RBC-105 | Done 2026-12-26: the rehearsal by hand with `draft` (run 51858292163: one job, no build, the draft release with six assets in 55 seconds); the refusal of an incomplete commit is tested with fakes (`test_release_refuses…`, `test_publish_refuses…`), not on GitHub, since the first complete commit was the release's; the real release run 51859754820, by hand for the existing tag |
+| RBC-106 | Done 2026-12-25: the workflow tests; the push to `main` (run 51854352542) built and stored its three GitHub targets with the test record and released nothing; a dispatch for the release commit (run 51854768299) did the same |
 | RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain |
-| RBC-108 | The GitHub Release of `crystal-lattice-cli-v0.2.5` with six archives whose digests equal the store's records; `latest.txt` on the production domain names 0.2.5; the publication smoke |
+| RBC-108 | Done 2026-12-26: the GitHub Release of `crystal-lattice-cli-v0.2.5` with six assets; all six public archives downloaded, digests equal to the store's records; `latest.txt` names 0.2.5; the workflow's download smoke passed (run 51859754820) |
 | RBC-109 | The pages and the specification rows in the review of this branch |
 
 ### Additional implementation verification
