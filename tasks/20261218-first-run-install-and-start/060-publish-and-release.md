@@ -32,7 +32,7 @@ GitHub Release is prepared as well.
       Release's assets to the domain, in the manner of the CLI's. Written
       and exercised offline and in a dry run; not used for the first
       release.
-- [ ] **PBL-104 — The command-line tool's next release first.** Version
+- [x] **PBL-104 — The command-line tool's next release first.** (done 2026-12-26; N and N0b below) Version
       0.2.5 of `application/python`, tag `crystal-lattice-cli-v0.2.5`,
       built and published by commit through
       `tasks/20261224-release-builds-by-commit.md` (amended 2026-12-24 at
@@ -254,6 +254,50 @@ GitHub Release is prepared as well.
   (and give `HOME` a fresh directory for the suites), as `tmp/suites-clean.sh`
   does.
 
+- **2026-12-26, after the release: the rest of N and N0b.**
+  - **The tool's Windows installers.** `build.py build --target <windows
+    target> --form cli --cli-version 0.2.5`: ARM64 on the UTM machine, x64 on
+    a cloud machine from the lab (created from the baked image, used for
+    the installer, the installer's check and the application's real test,
+    deleted; about an hour and a half at 0.224 USD an hour). `build.py
+    verify` clean for both (not signed). Each was run silently for real on
+    its system: ARM64 in 161 s, x64 in 234 s; the bundle in its own short
+    folder, the command under `AppData\Local\Programs\Crystal Lattice\bin`
+    answers 0.2.5, the deepest file (251 and 244 characters) opens through
+    the tool's Python, and the tool's own uninstaller removes bundle and
+    command. Published with `deploy/aws-manage-downloads/publish-assets.sh
+    --kind cli --allow-unsigned`: the testing domain first, its smoke green
+    (sizes and digests), then production, its smoke green:
+    `crystal-lattice-cli-v0.2.5-windows-x64-setup.exe` (93,922,952 bytes) and
+    `…-windows-arm64-setup.exe` (91,280,917 bytes), with `.sha256` files and
+    `crystal-lattice-cli-v0.2.5-windows-installers.json`.
+  - **The package check had not followed the installer's fix:** it looked
+    for the bundle under the archive's long name; it now strips the package's
+    prefix, as the installer does (`package-checks/windows.ps1`). The
+    installer's check beside an `app-with-cli` package is stage O's.
+  - **A misuse of mine, and what it touched.** I gave the package check the
+    `cli` directory as `--directory`, which is for a package of the
+    application; it ran the tool's installer as if it were the application's
+    and then the application's remnant uninstaller on the UTM machine.
+    Nothing of the user's was affected: the remnant was my own of December
+    22 (empty afterwards, as it was), the user's PATH was unchanged by it.
+    Going through what that showed, I found my leftovers of December 22 in
+    the machine's profile and removed them: a staging folder, two logs, an
+    orphaned uninstaller under `.local\opt\crystal-lattice-cli`, and one of
+    the "five PATH entries" I had been calling the user's, which the
+    installer of December 22 had added. The user's PATH there is four
+    entries (Python's three and WindowsApps).
+  - **N0b.** The application's real test with the released archive passed on
+    the x64 cloud machine after two things that were not the product's: the
+    machine needed a signed-in desktop for Task Scheduler (`console.sh`, as
+    the lab's README says), and the test compared paths as text while the
+    install root is written with a forward slash in its constant and the
+    tool records Windows' separators; it compares them as paths now
+    (`real_cli.rs`). On the ARM64 machine the first run took December's
+    0.2.4 archive from the old workspace (rejected by design: no `version`
+    command); with the 0.2.5 archive named, it passed. Both machines were
+    left with nothing of mine running or installed.
+
 ## Decisions recorded
 
 - **D-60-1 (2026-12-22, the user)** The first release is published by the
@@ -409,13 +453,13 @@ checks; publish.
       release (010, F-34): the folder's shorter name, our shorter deepest
       paths, the installer's note, every file written on a machine with long
       paths off, the application's first-run fixes.
-- [~] N0b. With the released 0.2.5 (2026-12-26): a real installation by
-      the public one-liner under the 16-character account name reaches every
-      file, the deepest (251 characters) opened through the tool's own
-      Python, no note, the machine left as it was. Remaining: the
-      application's real test on the Windows ARM64 machine and on the x64
-      cloud machine.
-- [~] N. The tool's release: **0.2.5 is released (2026-12-26)** through
+- [x] N0b. With the released 0.2.5 (2026-12-26): the application's real
+      test `a_released_archive_is_installed_behind_the_current_link` passes
+      on the Windows ARM64 machine (53 s; the library's 56 tests too) and
+      on the x64 cloud machine (82 s; 56 too). A real installation by the
+      public one-liner under the 16-character account name reaches every
+      file, the deepest opened through the tool's own Python, no note.
+- [x] N. The tool's release: **0.2.5 is released (2026-12-26)** through
       `tasks/20261224-release-builds-by-commit.md`: the tag
       `crystal-lattice-cli-v0.2.5` on `b289b181d`, six archives built by
       commit (GitHub, this Mac under Rosetta for the Intel one, the UTM
@@ -426,8 +470,13 @@ checks; publish.
       of their own (macOS here; Windows ARM64 under a 16-character account
       name with the path limit on, no note, the deepest file of 251
       characters opened through the tool's Python; Linux in a container).
-      Remaining here: the tool's Windows installers built and published;
-      N0b's application test with the released 0.2.5.
+      The tool's Windows installers (the `cli` form): built for 0.2.5 on the
+      UTM machine (ARM64, 91,280,917 bytes) and on the x64 cloud machine
+      (93,922,952 bytes), `verify` clean, each run silently for real on its
+      system (installs into its folder, `version` answers, its uninstaller
+      removes it), published unsigned to the testing and the production
+      domain with both smokes green (digests match). The package check of
+      the installer beside `app-with-cli` comes with stage O.
 - [ ] O. The application's release: version 0.2.5; every form built on the
       machines of Q-60-3 with `--cli-version 0.2.5`; `verify`; the package
       checks on each system; published (testing, then production, if

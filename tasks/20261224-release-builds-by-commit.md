@@ -311,9 +311,17 @@ The first release through the new path is the tool's 0.2.5.
   checkout is level and clean.
 - **Still open here:** stage 11 (the `container` environment); the "current"
   switch run once against the testing domain; the evidence cells in the
-  specification. For 060: the tool's Windows installers, and the
-  application's real test with the released 0.2.5 on the two Windows
-  machines.
+  specification.
+- **2026-12-26, for 060 (recorded there in full).** The tool's Windows
+  installers of 0.2.5 built (ARM64 on the UTM machine, x64 on a cloud
+  machine), run silently for real on both, published unsigned to both
+  domains with green smokes; the application's real test with the released
+  archive passes on both Windows machines. Two corrections to the
+  application's own check and test came out of it (`package-checks/windows.ps1`
+  names the bundle's folder as the installer does; `real_cli.rs` compares
+  paths as paths). One setting on the UTM machine is worth knowing: its
+  user's PATH has four entries, not five; the fifth was an installer's, from
+  my December-22 checks, and is gone.
 
 
 ## Decisions recorded

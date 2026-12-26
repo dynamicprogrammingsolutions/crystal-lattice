@@ -959,6 +959,13 @@ def test_release_oidc_configuration_restricts_environment_to_release_tags() -> N
     assert 'GITHUB_ENVIRONMENT="cli-release"' in configure_script
     assert 'GITHUB_TAG_PATTERN="crystal-lattice-cli-v*"' in configure_script
     assert '"tag|$GITHUB_TAG_PATTERN"' in configure_script
+    # A tag that already exists is released by hand from the command's
+    # branch, which the release environment admits too, and nothing else.
+    assert 'GITHUB_BRANCH="main"' in configure_script
+    assert '"branch|$GITHUB_BRANCH"' in configure_script
+    assert 'for policy in "tag|$GITHUB_TAG_PATTERN" "branch|$GITHUB_BRANCH"' in (
+        configure_script
+    )
 
 
 def _write_bump_repo(tmp_path: Path, version: str = "9.8.7") -> Path:

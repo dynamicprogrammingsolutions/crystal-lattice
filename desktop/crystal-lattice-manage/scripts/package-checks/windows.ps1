@@ -141,7 +141,10 @@ try {
         # way); `--version` comes with the release that has it.
         $layout = Invoke-TheTool @("--runtime-layout-json")
         Check ($layout -match '"python-runtime"') "the command answers --runtime-layout-json" "it said: $($layout.Trim())"
-        $stem = $cliManifest.cliArchives[0].file -replace '\.zip$', ''
+        # The installer gives the bundle a folder of its own, named after the
+        # archive without the package's prefix (the shorter name keeps every
+        # file within Windows' path limit for longer account names).
+        $stem = ($cliManifest.cliArchives[0].file -replace '\.zip$', '') -replace '^crystal-lattice-python-runtime-', ''
         Check (Test-Path -LiteralPath (Join-Path $env:USERPROFILE ".local\opt\crystal-lattice-cli\$stem\Scripts\crystal-lattice.cmd")) "the bundle of release $($cliManifest.version) is in place"
         # A workspace service needs the tool's `service` command, which a
         # release before it has not; those steps are then said to be skipped.
@@ -181,7 +184,6 @@ try {
         $cliUninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Crystal Lattice CLI"
         Check (Test-Path -LiteralPath $cliUninstaller) "the tool's uninstaller is beside the versions"
         Check (Test-Path -LiteralPath $cliUninstallKey) "the system lists the tool among its programs"
-        $stem = $cliManifest.cliArchives[0].file -replace '\.zip$', ''
         $process = Start-Process -FilePath $cliUninstaller -ArgumentList "/S", "_?=$cliRoot" -Wait -PassThru
         if ($script:hasService) {
             Check ($process.ExitCode -eq 0) "the tool's uninstaller ran while a service used the tool" "exit code $($process.ExitCode)"

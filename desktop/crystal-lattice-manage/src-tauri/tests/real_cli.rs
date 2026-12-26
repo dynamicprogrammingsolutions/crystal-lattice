@@ -734,9 +734,13 @@ fn a_released_archive_is_installed_behind_the_current_link() {
     )
     .unwrap();
     let interpreter = definition["launch_command"][0].as_str().unwrap();
+    // Compared as paths, not as text: the install root is written with a
+    // forward slash in its constant, and the tool records Windows' own
+    // separators; both name the same place.
     assert!(
-        interpreter.starts_with(location.current().to_string_lossy().as_ref()),
-        "the service runs {interpreter}"
+        Path::new(interpreter).starts_with(&location.current()),
+        "the service runs {interpreter:?}; the link is {:?}",
+        location.current()
     );
 
     // An upgrade: a new version directory and a moved link. The running
@@ -795,10 +799,8 @@ fn a_released_archive_is_installed_behind_the_current_link() {
             &std::fs::read_to_string(services_dir.join(&name).join("definition.json")).unwrap(),
         )
         .unwrap();
-        assert!(definition["launch_command"][0]
-            .as_str()
-            .unwrap()
-            .starts_with(location.current().to_string_lossy().as_ref()));
+        assert!(Path::new(definition["launch_command"][0].as_str().unwrap())
+            .starts_with(&location.current()));
     }
 
     guard.armed = false;
