@@ -254,11 +254,13 @@ Its requests to the bridge take the channel every request takes. The
 Electron shell does so since 2026-12-26 (`WUI-016` of the Web UI
 specification).
 
-*Not implemented:* the VS Code shell supplies its own store and receiver on
-the same core. Decided on 2026-12-25: it opens the editor's external link,
-receives the return through its URI handler,
-`vscode://dynamicprogrammingsolutions.crystal-lattice/…`, and keeps the
-credential in `SecretStorage`.
+The VS Code shell does so too, since 2026-12-26 (`WUI-047`): it opens the
+editor's external link, receives the return through its URI handler,
+`vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`, and keeps the
+credential in the extension's `SecretStorage`. The extension offers the
+bridge when its setting `crystalLattice.bridgeUrl` names one. The return's
+dispatch from the operating system to the running editor is shown by a
+sign-in by hand; the rest is tested.
 
 ## Rollout rule
 

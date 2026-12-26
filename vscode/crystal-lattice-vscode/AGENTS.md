@@ -11,6 +11,10 @@ package.
 - `src/workspaceServer.ts`: the server that runs for the workspace (its
   configured port, confirmed by a probe), which the page connects to by
   itself.
+- `src/bridgeAccount.ts`: the account of a bridge in the extension host.
+  It takes VS Code's secret storage, durable state, link opener and URI
+  scheme as plain interfaces, so it is tested without the editor
+  (`test/unit/bridgeAccount.test.ts`).
 - `src/hostBridge.ts` and `src/hostStore.ts`: what the page may ask for,
   and where its saved connections live.
 - `src/webview/`: the page's side. `adapters.ts` satisfies the shared UI's
@@ -61,6 +65,9 @@ The page is not trusted. Keep these when changing the package:
   malformed, so the page stops waiting.
 - Only `http` and `https` addresses leave the extension host: to call a
   server, or to open a link.
+- The tokens of a bridge's account never reach the page. They stay in the
+  extension host, in the extension's secret storage (`src/bridgeAccount.ts`);
+  the page reads the account's state and asks for what it wants done.
 - `localResourceRoots` names the page's build directory and nothing else.
 
 ## Build rules

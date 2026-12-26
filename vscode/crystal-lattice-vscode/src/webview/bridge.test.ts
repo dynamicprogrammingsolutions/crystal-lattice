@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createHostBridge, HOST_CALL_TIMEOUT_MS, type HostBridgeOptions } from './bridge';
+import {
+  createHostBridge,
+  HOST_CALL_TIMEOUT_MS,
+  readBridgeConfiguration,
+  type HostBridgeOptions,
+} from './bridge';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -127,5 +132,32 @@ describe('the page side of the bridge', () => {
   it('fails clearly outside a webview', async () => {
     const { createWebviewHostBridge } = await import('./bridge');
     expect(() => createWebviewHostBridge()).toThrow('The VS Code bridge is missing');
+  });
+});
+
+describe('the account of a bridge, as the page reads it', () => {
+  it('is a notice of its own kind, told to the page and kept from every waiter', () => {
+    const channel = createChannel();
+    const notices: unknown[] = [];
+    const bridge = createHostBridge(channel.options);
+    bridge.onNotice((notice) => notices.push(notice));
+    const account = {
+      kind: 'bridge.changed',
+      state: { status: 'signed_in', servers: [], busy: false },
+    };
+    channel.answer(account);
+    expect(notices).toEqual([account]);
+  });
+
+  it('reads what was written about the bridge, and refuses what is not a configuration', () => {
+    const configuration = {
+      bridgeUrl: 'wss://bridge.test/ws/websocket',
+      clientId: 'installation-1',
+      returnAddress: 'vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in',
+    };
+    expect(readBridgeConfiguration(configuration)).toEqual(configuration);
+    expect(readBridgeConfiguration({ ...configuration, clientId: '' })).toBeNull();
+    expect(readBridgeConfiguration('wss://bridge.test')).toBeNull();
+    expect(readBridgeConfiguration(undefined)).toBeNull();
   });
 });

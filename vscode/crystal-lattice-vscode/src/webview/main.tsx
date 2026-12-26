@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { CrystalLatticeApp, NarrowLayout } from '@crystal-lattice/frontend-web-ui';
 
 import { createVsCodePlatformAdapters } from './adapters';
-import { createWebviewHostBridge } from './bridge';
+import { createWebviewHostBridge, readBridgeConfiguration } from './bridge';
 import { createHostActions } from './hostActions';
 import { followHostSettings, requestHostSettings } from './hostSettings';
 import { createVsCodeMarkdown } from './markdown';
@@ -16,6 +16,8 @@ import './styles.css';
 declare global {
   interface Window {
     __CRYSTAL_LATTICE_WORKSPACE_SERVER__?: { host: string; port: number };
+    /** Written by the extension host into the page when the extension offers a bridge. */
+    __CRYSTAL_LATTICE_BRIDGE__?: unknown;
   }
 }
 
@@ -45,13 +47,17 @@ const found = window.__CRYSTAL_LATTICE_WORKSPACE_SERVER__;
 const workspaceAddress =
   found === undefined ? undefined : { host: found.host, port: String(found.port) };
 
+// The bridge the extension offers, when it offers one: the account lives in
+// the extension host, and the page reads it.
+const bridgeConfiguration = readBridgeConfiguration(window.__CRYSTAL_LATTICE_BRIDGE__);
+
 // The shared UI, with what it needs from VS Code, and the components this
 // shell replaces: the layout made for a narrow view, and the Markdown of a
 // message composed with what VS Code can do with a link.
 createRoot(rootElement).render(
   <StrictMode>
     <CrystalLatticeApp
-      adapters={createVsCodePlatformAdapters({ bridge })}
+      adapters={createVsCodePlatformAdapters({ bridge, bridgeConfiguration })}
       defaultAddress={workspaceAddress}
       autoConnectAddress={workspaceAddress}
       components={{

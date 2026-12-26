@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { homedir } from 'node:os';
 import { MessageRequestHandler } from '@crystal-lattice/frontend-sdk';
 
+import type { ExtensionBridgeService } from './bridgeAccount';
 import { openReference, type ReferenceHost } from './fileReference';
 import { handleWebviewMessage } from './hostBridge';
 import { changesFontSettings, readHostSettings } from './hostSettings';
@@ -15,6 +16,8 @@ export interface WebviewHostOptions {
   extensionUri: vscode.Uri;
   /** The extension's durable state, where saved connections live. */
   state: vscode.Memento;
+  /** The account of a bridge in the extension host, when the extension offers a bridge. */
+  bridge?: ExtensionBridgeService;
 }
 
 /** A page attached to the extension host. Call `dispose` when the webview goes away. */
@@ -78,12 +81,14 @@ const configurationReader = <T>(section: string, key: string, fallback: T): T =>
  * as it does when it starts, and sent again when one of them changes.
  */
 export function attachWebviewHost(options: WebviewHostOptions): WebviewHost {
-  const { webview, extensionUri, state } = options;
+  const { webview, extensionUri, state, bridge } = options;
   const webviewDirectory = vscode.Uri.joinPath(extensionUri, 'dist', 'webview');
   webview.options = {
     enableScripts: true,
     localResourceRoots: [webviewDirectory],
   };
+  // This page's requests through the bridge, for as long as the page is here.
+  const bridgePage = bridge?.openPage() ?? null;
 
   // Development only: the address of the server that serves the page in place
   // of the build, when one is set. The packaged page never has it.
@@ -97,6 +102,7 @@ export function attachWebviewHost(options: WebviewHostOptions): WebviewHost {
     });
     webview.html = renderWebviewPage({
       workspaceServer: workspaceServer === null ? undefined : workspaceServer,
+      bridge: bridge?.configuration,
       scriptUri:
         assets === null
           ? ''
@@ -113,12 +119,21 @@ export function attachWebviewHost(options: WebviewHostOptions): WebviewHost {
     });
   }
 
-  const requests = new MessageRequestHandler();
+  const requests = new MessageRequestHandler({
+    // The bridge's requests take the transport that carries what they need.
+    transports:
+      bridge && bridgePage ? [{ baseUrl: bridge.httpBaseUrl, transport: bridgePage.requests }] : [],
+  });
+  const stopAccount = bridge?.onChanged((accountState) => {
+    void webview.postMessage({ kind: 'bridge.changed', state: accountState });
+  });
   const disposables = [
     webview.onDidReceiveMessage((message: unknown) => {
       void handleWebviewMessage(message, {
         requests,
         store: createHostStore(state),
+        bridge,
+        bridgePage: bridgePage ?? undefined,
         openExternal: async (url) => {
           await vscode.env.openExternal(vscode.Uri.parse(url));
         },
@@ -162,6 +177,9 @@ export function attachWebviewHost(options: WebviewHostOptions): WebviewHost {
     postSettings,
     dispose: () => {
       requests.dispose();
+      // The page is gone: its requests through the bridge end with it.
+      bridgePage?.dispose();
+      stopAccount?.();
       for (const disposable of disposables) {
         disposable.dispose();
       }

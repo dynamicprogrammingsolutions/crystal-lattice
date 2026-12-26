@@ -1,4 +1,9 @@
-import { MessageRequestHandler, parseHttpUrl } from '@crystal-lattice/frontend-sdk';
+import {
+  MessageRequestHandler,
+  parseHttpUrl,
+  type BridgeReply,
+  type PageBridgeRequests,
+} from '@crystal-lattice/frontend-sdk';
 import type { KeyValueStore } from '@crystal-lattice/frontend-sdk';
 
 import type { FileReference, FileReferenceOutcome } from './fileReference';
@@ -18,6 +23,10 @@ const HOST_CALL_KINDS = new Set([
   'reference.open',
   'clipboard.write',
   'openInEditor',
+  'bridge.state',
+  'bridge.signIn',
+  'bridge.signOut',
+  'bridge.authorize',
 ]);
 
 export interface HostCall {
@@ -29,9 +38,18 @@ export interface HostCall {
     | 'settings.get'
     | 'reference.open'
     | 'clipboard.write'
-    | 'openInEditor';
+    | 'openInEditor'
+    | 'bridge.state'
+    | 'bridge.signIn'
+    | 'bridge.signOut'
+    | 'bridge.authorize';
   id: string;
   [field: string]: unknown;
+}
+
+/** The account of a bridge in the extension host, as one page's calls reach it. */
+export interface BridgeCallTarget {
+  call(value: unknown, page: PageBridgeRequests): Promise<BridgeReply>;
 }
 
 export interface HostBridgeDependencies {
@@ -52,6 +70,9 @@ export interface HostBridgeDependencies {
   copyText?: (text: string) => Promise<void>;
   /** Shows a web page inside VS Code. Without it, nothing opens. */
   openInEditor?: (url: string) => Promise<void>;
+  /** The account of a bridge in the extension host, and this page's requests through the bridge. */
+  bridge?: BridgeCallTarget;
+  bridgePage?: PageBridgeRequests;
 }
 
 function isHostCall(message: unknown): message is HostCall {
@@ -143,6 +164,27 @@ async function handleHostCall(
       throw new Error('A storage call names its key.');
     }
     return { value: await dependencies.store.get(call.key) };
+  }
+  if (call.kind.startsWith('bridge.')) {
+    // The account lives in the extension host. The call is read again there,
+    // from the closed list, and answered for this page alone.
+    if (!dependencies.bridge || !dependencies.bridgePage) {
+      throw new Error('This extension offers no bridge.');
+    }
+    const reply = await dependencies.bridge.call(
+      {
+        kind: call.kind,
+        payload: call.kind === 'bridge.authorize' ? { serverId: call.serverId } : {},
+      },
+      dependencies.bridgePage,
+    );
+    if (!reply.ok) {
+      throw new Error(reply.error);
+    }
+    // The page gets the answer's fields; that it was an answer stays here.
+    const result: Record<string, unknown> = { ...reply };
+    delete result.ok;
+    return result;
   }
   if (call.kind === 'storage.set') {
     if (typeof call.key !== 'string' || typeof call.value !== 'string') {

@@ -2,7 +2,7 @@
   "name": "crystal-lattice",
   "displayName": "Crystal Lattice",
   "description": "Crystal Lattice sessions and conversations inside VS Code.",
-  "publisher": "crystal-lattice",
+  "publisher": "dynamicprogrammingsolutions",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "engines": {
@@ -14,6 +14,16 @@
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "configuration": {
+      "title": "Crystal Lattice",
+      "properties": {
+        "crystalLattice.bridgeUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The bridge this extension connects through, as `wss://bridge.example/ws/websocket` or `https://bridge.example`. With its account signed in, the servers of the account are listed and reached through it. Empty: servers are connected to directly."
+        }
+      }
+    },
     "commands": [
       {
         "command": "crystalLattice.open",

@@ -5,6 +5,29 @@ import type {
 
 import { SETTINGS_NOTICE_KIND, type HostSettingsNotice } from '../hostSettings';
 
+/** The bridge the extension offers, as it was written into the page before the page's script. */
+export interface BridgeConfiguration {
+  bridgeUrl: string;
+  clientId: string;
+  returnAddress: string;
+}
+
+/** Reads what was written about the bridge; null where it is not a configuration. */
+export function readBridgeConfiguration(value: unknown): BridgeConfiguration | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const { bridgeUrl, clientId, returnAddress } = value as Record<string, unknown>;
+  return typeof bridgeUrl === 'string' &&
+    bridgeUrl !== '' &&
+    typeof clientId === 'string' &&
+    clientId !== '' &&
+    typeof returnAddress === 'string' &&
+    returnAddress !== ''
+    ? { bridgeUrl, clientId, returnAddress }
+    : null;
+}
+
 /** What the page asks of the extension host that is not a request to a server. */
 export type HostCallKind =
   | 'storage.get'
@@ -14,16 +37,30 @@ export type HostCallKind =
   | 'settings.get'
   | 'reference.open'
   | 'clipboard.write'
-  | 'openInEditor';
+  | 'openInEditor'
+  | 'bridge.state'
+  | 'bridge.signIn'
+  | 'bridge.signOut'
+  | 'bridge.authorize';
+
+/** The account of a bridge changed in the extension host. Carries its state. */
+export const BRIDGE_CHANGED_NOTICE_KIND = 'bridge.changed';
+
+export interface BridgeAccountNotice {
+  kind: typeof BRIDGE_CHANGED_NOTICE_KIND;
+  state: unknown;
+}
 
 /** A message the extension host sends without being asked, which needs no answer. */
-export type HostNotice = HostSettingsNotice;
+export type HostNotice = HostSettingsNotice | BridgeAccountNotice;
+
+const NOTICE_KINDS: readonly string[] = [SETTINGS_NOTICE_KIND, BRIDGE_CHANGED_NOTICE_KIND];
 
 function isHostNotice(message: unknown): message is HostNotice {
   return (
     typeof message === 'object' &&
     message !== null &&
-    (message as { kind?: unknown }).kind === SETTINGS_NOTICE_KIND &&
+    NOTICE_KINDS.includes(String((message as { kind?: unknown }).kind)) &&
     typeof (message as { id?: unknown }).id !== 'string'
   );
 }

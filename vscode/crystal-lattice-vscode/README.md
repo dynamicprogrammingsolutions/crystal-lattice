@@ -50,8 +50,9 @@ Then run **Crystal Lattice: Open** from the Command Palette. The view opens in
 the Activity Bar, under a Crystal Lattice icon. It can be dragged into the
 Secondary Side Bar, or anywhere else a view can go.
 
-The build is not signed, and its publisher is provisional until the release
-lifecycle task sets it.
+The build is not signed. Its publisher is `dynamicprogrammingsolutions`, the
+identity the sign-in's return address is made of; publication to the
+marketplace is not part of this version.
 
 ## Use
 
@@ -104,8 +105,9 @@ same without the prefix.
 | `src/extension.ts` | Activation, the open command, and the view that holds the page |
 | `src/webviewHtml.ts` | The page the view loads: one script with a nonce, one stylesheet, and the policy |
 | `src/workspaceServer.ts` | The server that runs for the workspace: the configured port, and whether a server answers there |
-| `src/hostBridge.ts` | What the page may ask of the extension host: requests, storage, and web links |
+| `src/hostBridge.ts` | What the page may ask of the extension host: requests, storage, web links, and the account of a bridge |
 | `src/hostStore.ts` | The shared UI's storage, kept by VS Code |
+| `src/bridgeAccount.ts` | The account of a bridge in the extension host: the credentials in the secret storage, and the receiver of the sign-in's return |
 | `src/webview/adapters.ts` | The platform adapters for the shared UI |
 | `src/webview/bridge.ts` | The page's side of the bridge |
 | `src/webview/theme.css` | The shared UI's colors, mapped to the VS Code theme |
@@ -130,9 +132,36 @@ same arrangement as the desktop application, with the same two shared
 classes.
 
 Two kinds of message share the channel. A **host call** carries a `kind`
-(`storage.get`, `storage.set`, `storage.delete`, `openExternal`) and a
+(`storage.get`, `storage.set`, `storage.delete`, `openExternal`,
+`bridge.state`, `bridge.signIn`, `bridge.signOut`, `bridge.authorize`) and a
 string id. A **transport message** carries neither, and its ids are numbers.
 Each side routes by that rule.
+
+## Sign in through the bridge
+
+With the setting `crystalLattice.bridgeUrl` set to a bridge's address, as
+`wss://bridge.example/ws/websocket` or `https://bridge.example`, the view
+offers two kinds of connection: directly to a server's address, and through
+the bridge to the servers of the signed-in account. Without the setting, only
+the direct kind.
+
+1. Press **Sign in** in the Connection tab. VS Code opens the sign-in page in
+   your browser.
+2. Sign in there and approve the access. The provider returns to
+   `vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`, and VS
+   Code hands that return to the extension, which completes the sign-in.
+3. The account's servers are listed. Press one to connect; its requests
+   travel through the bridge, performed by the extension host.
+
+The access and refresh tokens stay in the extension host, in VS Code's secret
+storage for the extension. The page holds none and reaches the bridge only by
+messages. **Sign out** removes them and ends the connections made through the
+bridge. The side-bar view and the editor tab share the account; each page has
+its own requests.
+
+The return address must be registered with the provider as an exact match. It
+is made of the extension's identity, so it changes with the publisher or the
+name of the package.
 
 ## Theme
 
@@ -215,8 +244,7 @@ the one connection that carries its updates.
 
 ## What is not in this version
 
-A status-bar item, keybindings and settings of its own, the bridge
-connection kind and its login, a signed build, and publication to the
-marketplace. The web UI specification records this
+A status-bar item, keybindings, further settings of its own, a signed build,
+and publication to the marketplace. The web UI specification records this
 in its VS Code platform section:
 `packages/frontend-web-ui/docs/development/specifications/frontend-ui/requirements.md`.

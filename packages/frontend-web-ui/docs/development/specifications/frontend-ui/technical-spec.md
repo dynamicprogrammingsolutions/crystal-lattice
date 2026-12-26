@@ -241,7 +241,8 @@ exchange transport messages and host calls on the same channel.
 | Kind | Carries | Answered with |
 | --- | --- | --- |
 | Transport message | An id that is a number, and no `kind` | The same id, and the response or the error |
-| Host call | A `kind` (`storage.get`, `storage.set`, `storage.delete`, `openExternal`) and an id that is a string | The same `kind` and id, `ok`, and the result or the error |
+| Host call | A `kind` (`storage.get`, `storage.set`, `storage.delete`, `openExternal`, `settings.get`, `reference.open`, `clipboard.write`, `openInEditor`, `bridge.state`, `bridge.signIn`, `bridge.signOut`, `bridge.authorize`) and an id that is a string | The same `kind` and id, `ok`, and the result or the error |
+| Notice | A `kind` (`settings`, `bridge.changed`) and no id: the host tells the page something it did not ask for | Nothing |
 
 Each side routes by that rule, so a reply cannot reach the wrong waiter. A
 page waits ten seconds for the answer to a host call, and then gives up.
@@ -267,6 +268,27 @@ page waits ten seconds for the answer to a host call, and then gives up.
 **Storage.** Saved connections live in the extension's `globalState`, under
 a prefix of the store's own, and outlive VS Code.
 
+**Bridge account.** The extension offers the bridge when its setting
+`crystalLattice.bridgeUrl` names one (for development and tests, its
+environment `CRYSTAL_LATTICE_BRIDGE_URL` does as well), and the direct
+connection beside it; without it, the direct connection alone. The account
+lives in the extension host, in `src/bridgeAccount.ts`, on the shared host
+service: the access and refresh tokens in the extension's `SecretStorage`,
+one entry per profile; the installation's id in its `globalState`. The page
+reads a mirror of the state and asks for a sign-in, a sign-out, or a server
+over the four `bridge.*` host calls, which the handler passes to the service
+in the shape the shared contract reads (`bridgeCalls` of the SDK); the host
+tells every page when the account changed (`bridge.changed`). A sign-in opens
+the provider's page with `vscode.env.openExternal` and waits: the provider
+returns to `vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`,
+the editor hands that address to the extension's URI handler, and the
+handler releases the waiting sign-in. The address is made of the extension's
+identity, so the package's publisher is `dynamicprogrammingsolutions`, and
+the blueprint registers the address. One service serves the side-bar view
+and the editor tab; each page has its own requests
+(`MessageRequestHandler` with the bridge's address naming the page's
+transport). Built 2026-12-26; `WUI-047`.
+
 **Theme.** The page finds VS Code's theme colors, about 930 CSS custom
 properties named `--vscode-*`, and marks its root element. One stylesheet,
 `src/webview/theme.css`, maps the shared color roles to them under that
@@ -283,13 +305,11 @@ theme's kind through `color-scheme`.
 outside. Vite builds the page into `dist/webview/`, with a manifest.
 `@vscode/vsce` packages `dist/`, the icon, and the documents into
 `release/crystal-lattice-0.0.0.vsix`: 11 files, 141 KB. The build is not
-signed, and the package still names the provisional publisher
-`crystal-lattice`. Decided on 2026-12-25: the publisher is
-`dynamicprogrammingsolutions` and the extension's name stays `crystal-lattice`,
-so its identity is `dynamicprogrammingsolutions.crystal-lattice` and a sign-in
-returns to `vscode://dynamicprogrammingsolutions.crystal-lattice/…`. The
-package changes with the shell's sign-in, and the identity is registered with
-the provider then. *Not implemented.*
+signed. The package names the publisher `dynamicprogrammingsolutions`
+(decided 2026-12-25) and the name `crystal-lattice`, so its identity is
+`dynamicprogrammingsolutions.crystal-lattice` and a sign-in returns to
+`vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`; the blueprint
+registers that address as an exact match.
 
 ## Connection handling
 
@@ -753,11 +773,14 @@ with one of its own notifications.
   identity yet. Signing, notarization, and publication are the release work's.
 - **One window, default icon.** The Electron application opens one window,
   keeps Electron's icon, and has no tray integration.
-- **Unsigned VSIX, provisional publisher in the package.** The VS Code
-  extension is packaged without a signature, and its package still names the
-  provisional publisher `crystal-lattice`. The publisher is decided
-  (`dynamicprogrammingsolutions`, 2026-12-25) and changes with the shell's
-  sign-in; its publication is the release work's.
+- **Unsigned VSIX.** The VS Code extension is packaged without a signature.
+  Its package names the decided publisher, `dynamicprogrammingsolutions`
+  (2026-12-25), since its sign-in's return address is made of it; the
+  extension's publication is the release work's.
+- **The VS Code return depends on the editor's scheme.** The registered
+  address is under `vscode://`. An editor with another scheme (VS Code
+  Insiders) is told that address too, and the provider refuses it until it
+  is registered there.
 - **One view, in the side bar.** The VS Code shell has one view and no
   panel in the editor area yet, no status-bar item, and no keybindings or
   settings of its own. The editor tab is decided and planned.

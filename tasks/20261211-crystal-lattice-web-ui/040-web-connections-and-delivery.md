@@ -26,7 +26,11 @@ the app from the local server, and delivery of the published static bundle.
   so the flag works from an installed CLI that has no Node toolchain.
 - [ ] The published Web app is delivered through the approved delivery option
   (Q3), and its origin is a registered login redirect target.
-- [ ] Each shell offers the connection types that suit it, and says which.
+- [x] Each shell offers the connection types that suit it, and says which.
+  Web: by its build (2026-12-25); Electron: when its build or environment
+  names a bridge (`WUI-016`); VS Code: when its setting
+  `crystalLattice.bridgeUrl` names one (`WUI-047`, 2026-12-26). Each says
+  which in its Connection tab.
   The Web app on its subdomain connects through the bridge first, and offers
   another type only where it is both feasible and convenient, otherwise none.
   A page served by the server itself (`--web`) connects to that server by
@@ -300,9 +304,11 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
 - [x] Implement the `--web` flag, bundle shipping, and the refresh and check
   script, with tests.
 - [x] Present blocked direct connections as approved (Q5).
-- [ ] Implement the Electron and VS Code credential stores and redirect
-  handling. Electron is done (2026-12-26, proven in the application on the
-  local environment); VS Code is next.
+- [x] Implement the Electron and VS Code credential stores and redirect
+  handling. Electron: done 2026-12-26, proven in the application on the
+  local environment. VS Code: done 2026-12-26, proven in unit tests with
+  the return given as the editor gives it; the operating system's dispatch
+  of the return waits on a sign-in by hand.
 - [x] Make the connection types configurable per shell, as decided on
   2026-12-21; the shells' own modes belong to `038` and `039` once the user
   agrees to that structure.
@@ -372,8 +378,10 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
   checked against it
 - [x] `--web` flag, bundle shipping, and refresh script implemented and tested
 - [x] Blocked direct-connection handling implemented
-- [ ] Bridge login in Electron and VS Code; discovery in the shared Web app;
-  connection types configurable per shell
+- [x] Bridge login in Electron and VS Code; discovery in the shared Web app
+  (not feasible in a plain page: by the user's decision of 2026-12-25,
+  "others only where feasible", nothing is built for it); connection types
+  configurable per shell
 - [ ] Delivery set up and redirect target registered
 - [ ] Gated bridge-auth suites run with gates enabled
 - [x] Portable and web UI specifications and documentation updated
@@ -676,6 +684,80 @@ fault; only a build served by hand did.
 say that the suite builds the page. A build served by hand must be built
 for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
 flow script now refuses one that was not.
+
+### 2026-12-26: the VS Code sign-in, built
+
+**What was built.** The second half of the step, on the design recorded
+below, with the editor's own parts in place of the desktop's:
+
+- `src/bridgeAccount.ts` (new): the account of a bridge in the extension
+  host, on the shared `createHostBridgeService`. The access and refresh
+  tokens in the extension's `SecretStorage`, one entry per profile
+  (`bridgeAccount.credential.<profile>`); the installation's id in
+  `globalState` (`bridgeAccount.clientId`), made once. The return's receiver
+  is the extension's URI handler: the provider returns to
+  `vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`, the editor
+  hands the address to `handleUri`, and the waiting sign-in is released.
+  A late return, after the sign-in was given up, is not taken. The module
+  takes VS Code's storage, link opener and scheme as plain interfaces, so it
+  is tested without the editor.
+- `src/extension.ts`: the service is made when the extension offers a
+  bridge, the setting `crystalLattice.bridgeUrl` (its environment
+  `CRYSTAL_LATTICE_BRIDGE_URL` does as well, for development and tests), and
+  the URI handler is registered. One service serves the side-bar view and
+  the editor tab. `activate` returns the receiver for the tests.
+- `src/hostBridge.ts`: four host calls, `bridge.state`, `bridge.signIn`,
+  `bridge.signOut`, `bridge.authorize`, passed to the service in the shape
+  the shared contract reads; answered with an error where the extension
+  offers no bridge.
+- `src/webviewHost.ts`: a page's requests (`openPage`), the handler's named
+  transport under the bridge's address, the account's changes posted to the
+  page as `bridge.changed`, all released with the page.
+- `src/webviewHtml.ts`: the bridge's configuration written into the page
+  before its script, as the workspace server is; `<` escaped.
+- `src/webview/adapters.tsx`: the bridge platform over the shared mirror and
+  `MessageTransport` under the bridge's address; `['direct', 'bridge']`.
+- `package.json`: the publisher is `dynamicprogrammingsolutions`, as decided
+  on 2026-12-25, since the return address is made of the identity; the
+  setting is contributed.
+- `packages/frontend-sdk/src/bridgeAuth/bridgeCalls.ts` (new): the page's
+  calls on a host's account, their reading, and their answer, shared by the
+  Electron and VS Code services now (the Electron service reads them from
+  here).
+- `bridge-elixir/deploy/authentik/blueprints/crystal-bridge.yaml`: the VS
+  Code return address registered as an exact match; the deployment document
+  lists it.
+
+**One decision made in the implementation, for the user to see.** The VS
+Code shell learns its bridge from a setting, `crystalLattice.bridgeUrl`
+(empty: the direct connection alone), where the desktop application reads
+its build or its environment. A setting is how an editor's user names such a
+thing; it is the one new user-visible configuration surface of this half.
+
+**Found on the way, and fixed.** The page's policy refused the same
+data-addressed fonts as the desktop shell's did (`font-src` without
+`data:`); the desktop's fix is applied here too, with no network opened.
+And my own receiver cleared a waiter by the wrong identity after an abort,
+so a late return would have been taken: the test caught it, and it is fixed.
+
+**Evidence.** VS Code package: 106 unit tests (8 of the service, the store,
+  and the receiver, with a fake bridge and provider; 4 of the handler; 3 of
+  the page's platform; 3 of the written configuration and the notice),
+  `tsc`, `eslint`, `prettier` clean. The end-to-end suite in the VS Code
+  instance of the package (`.vscode-test`, a temporary profile): 5 of 5
+  (the core loop in the view, a server on the local network, the
+  development server, the editor tab, the workspace's server), with the new
+  publisher in the package. The first run failed one of them, the
+  development server's, on opening the view: the page's server transformed
+  its modules cold and the view's wait ran out; its rerun, and the full
+  second run, passed. Electron: 18 unit tests after the move of the
+  contract, `tsc` and lint clean. SDK: 528 tests.
+
+**Not exercised by a machine, and why.** The operating system's dispatch of
+  `vscode://…` to the running editor. A scripted browser that reached that
+  address would wake the editor the person uses, which the tests must not;
+  the host side is proven with the return given as the editor gives it. A
+  sign-in by hand in VS Code remains the user's checkpoint.
 
 ### 2026-12-26: the Electron sign-in, built and proven in the application
 

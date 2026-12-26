@@ -142,7 +142,11 @@ function createProfile(label: string, settings: Record<string, unknown> = {}): P
 /** Installs the packaged extension into a profile, with the command-line tool of the downloaded build. */
 /** Where VS Code puts the extension once it is installed. */
 function installedExtensionDirectory(profile: Profile): string {
-  return path.join(profile.directory, 'extensions', 'crystal-lattice.crystal-lattice-0.0.0');
+  return path.join(
+    profile.directory,
+    'extensions',
+    'dynamicprogrammingsolutions.crystal-lattice-0.0.0',
+  );
 }
 
 function installPackagedExtension(profile: Profile): void {

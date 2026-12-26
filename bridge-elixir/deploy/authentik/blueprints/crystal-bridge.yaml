@@ -148,6 +148,11 @@ entries:
         - matching_mode: strict
           url: http://localhost:5173/sign-in
           redirect_uri_type: authorization
+        # The VS Code extension's own address: the editor hands the return to
+        # the extension's URI handler.
+        - matching_mode: strict
+          url: vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in
+          redirect_uri_type: authorization
       grant_types:
         - authorization_code
         - refresh_token

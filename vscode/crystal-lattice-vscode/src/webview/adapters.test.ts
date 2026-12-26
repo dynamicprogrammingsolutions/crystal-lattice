@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createHostBridge } from './bridge';
 import { createVsCodePlatformAdapters } from './adapters';
@@ -64,5 +64,91 @@ describe('VS Code platform adapters', () => {
     const removed = host.posted.find((candidate) => candidate.kind === 'storage.delete');
     host.answer({ kind: 'storage.delete', id: removed!.id, ok: true });
     await removing;
+  });
+});
+
+describe('VS Code platform adapters with a bridge', () => {
+  const CONFIGURATION = {
+    bridgeUrl: 'wss://bridge.test/ws/websocket',
+    clientId: 'installation-1',
+    returnAddress: 'vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in',
+  };
+  const SIGNED_OUT = { status: 'signed_out', servers: [], busy: false, error: null };
+
+  it('offers the direct connection alone where the extension wrote no bridge', () => {
+    const host = createHostSide();
+    const adapters = createVsCodePlatformAdapters({
+      bridge: host.bridge,
+      bridgeConfiguration: null,
+    });
+    expect(adapters.bridge).toBeUndefined();
+  });
+
+  it('reads the account from the extension host, and is told when it changes', async () => {
+    const host = createHostSide();
+    const adapters = createVsCodePlatformAdapters({
+      bridge: host.bridge,
+      bridgeConfiguration: CONFIGURATION,
+    });
+    expect(adapters.connectionTypes).toEqual(['direct', 'bridge']);
+    const account = adapters.bridge!.account!;
+    const checking = account.check();
+    const read = host.posted.find((candidate) => candidate.kind === 'bridge.state');
+    expect(read).toMatchObject({ kind: 'bridge.state' });
+    host.answer({ kind: 'bridge.state', id: read!.id, ok: true, state: SIGNED_OUT });
+    await checking;
+    expect(account.getState()).toEqual(SIGNED_OUT);
+
+    const signingIn = account.signIn();
+    const signIn = host.posted.find((candidate) => candidate.kind === 'bridge.signIn');
+    host.answer({ kind: 'bridge.signIn', id: signIn!.id, ok: true, started: true });
+    expect(await signingIn).toBe(true);
+
+    const signedIn = {
+      status: 'signed_in',
+      name: 'Local User',
+      servers: [],
+      busy: false,
+      error: null,
+    };
+    host.answer({ kind: 'bridge.changed', state: signedIn });
+    expect(account.getState()).toEqual(signedIn);
+
+    const authorizing = account.authorize('server-1');
+    const authorize = host.posted.find((candidate) => candidate.kind === 'bridge.authorize');
+    expect(authorize).toMatchObject({ serverId: 'server-1' });
+    host.answer({
+      kind: 'bridge.authorize',
+      id: authorize!.id,
+      ok: true,
+      authorization: null,
+      error: 'HTTP 403',
+    });
+    expect(await authorizing).toBeNull();
+    expect(account.getState().error).toBe('HTTP 403');
+  });
+
+  it("sends a bridge backend's requests under the bridge's address, for the extension host to perform", async () => {
+    const host = createHostSide();
+    const adapters = createVsCodePlatformAdapters({
+      bridge: host.bridge,
+      bridgeConfiguration: CONFIGURATION,
+    });
+    const backend = adapters.bridge!.createBackend({
+      bridgeUrl: CONFIGURATION.bridgeUrl,
+      serverId: 'server-1',
+      pairingToken: 'pairing-1',
+      clientId: CONFIGURATION.clientId,
+      accessTokenProvider: vi.fn(async () => null),
+    });
+    const agents = backend.listAgents();
+    const message = host.posted.find((candidate) => typeof candidate.id === 'number');
+    expect(message).toMatchObject({
+      baseUrl: 'https://bridge.test',
+      method: 'GET',
+      path: '/agents',
+    });
+    host.answer({ id: message!.id, ok: true, status: 200, data: { agents: ['default'] } });
+    expect(await agents).toEqual(['default']);
   });
 });

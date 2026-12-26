@@ -3,57 +3,22 @@ import path from 'node:path';
 
 import {
   LOGIN_TIMEOUT_MS,
+  answerBridgeCall,
   createHostBridgeService,
+  readBridgeCall,
   type BridgeAccountSnapshot,
-  type BridgeAuthorization,
+  type BridgeReply,
   type PageBridgeRequests,
 } from '@crystal-lattice/frontend-sdk';
 
 import { createBridgeStore, type Protector } from './bridgeStore';
+
+export { readBridgeCall };
 import {
   SIGN_IN_LOOPBACK_PORTS,
   loopbackReturnAddress,
   waitForLoopbackReturn,
 } from './loopbackReceiver';
-
-/** What a page asks of the account. Each kind is one need; anything else is not a call. */
-export type BridgeCall =
-  | { kind: 'bridge.state' }
-  | { kind: 'bridge.signIn' }
-  | { kind: 'bridge.signOut' }
-  | { kind: 'bridge.authorize'; serverId: string };
-
-/** What the application answers a call with. */
-export type BridgeReply =
-  | {
-      ok: true;
-      state?: BridgeAccountSnapshot;
-      started?: boolean;
-      authorization?: BridgeAuthorization | null;
-      error?: string | null;
-    }
-  | { ok: false; error: string };
-
-const KINDS = new Set(['bridge.state', 'bridge.signIn', 'bridge.signOut', 'bridge.authorize']);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Reads a call that arrived from the page. Null when it is not one of the known calls. */
-export function readBridgeCall(value: unknown): BridgeCall | null {
-  if (!isRecord(value) || typeof value.kind !== 'string' || !KINDS.has(value.kind)) {
-    return null;
-  }
-  if (value.kind === 'bridge.authorize') {
-    return isRecord(value.payload) &&
-      typeof value.payload.serverId === 'string' &&
-      value.payload.serverId !== ''
-      ? { kind: value.kind, serverId: value.payload.serverId }
-      : null;
-  }
-  return { kind: value.kind } as BridgeCall;
-}
 
 /** What the page is told at start, to name the bridge it may connect through. */
 export interface BridgeConfiguration {
@@ -146,35 +111,9 @@ export async function createDesktopBridgeService(
     openPage: () => service.openPage(),
     async call(value, page) {
       const call = readBridgeCall(value);
-      if (call === null) {
-        return { ok: false, error: 'Unknown call.' };
-      }
-      const { account } = service;
-      try {
-        if (call.kind === 'bridge.state') {
-          return { ok: true, state: account.getState() };
-        }
-        if (call.kind === 'bridge.signIn') {
-          // Started, and not awaited: the page is told when the state changes.
-          void account.signIn();
-          return { ok: true, started: true };
-        }
-        if (call.kind === 'bridge.signOut') {
-          await account.signOut();
-          return { ok: true, state: account.getState() };
-        }
-        const authorization = await account.authorize(call.serverId);
-        if (authorization) {
-          page.accept(authorization);
-        }
-        return {
-          ok: true,
-          authorization,
-          error: authorization ? null : account.getState().error,
-        };
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
-      }
+      return call === null
+        ? { ok: false, error: 'Unknown call.' }
+        : answerBridgeCall(call, service.account, page);
     },
   };
 }

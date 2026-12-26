@@ -54,6 +54,12 @@ export interface WebviewPageOptions {
    * The page connects to it by itself. Nothing is written when it is absent.
    */
   workspaceServer?: { host: string; port: number };
+  /**
+   * The bridge the extension offers, when it offers one: its address, this
+   * installation as the bridge knows it, and where the sign-in returns to.
+   * The page then offers the bridge's account. Nothing is written when absent.
+   */
+  bridge?: { bridgeUrl: string; clientId: string; returnAddress: string };
 }
 
 /** A development server of the page: loopback only, so that the policy can name it. */
@@ -72,8 +78,11 @@ const DEV_SERVER = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
  * client and the preamble of React's refresh are written here.
  */
 export function renderWebviewPage(options: WebviewPageOptions): string {
-  // The page reads the server of the workspace before it starts.
-  const state = workspaceServerScript(options.workspaceServer, options.nonce);
+  // The page reads the server of the workspace, and the bridge the extension
+  // offers, before it starts.
+  const state =
+    workspaceServerScript(options.workspaceServer, options.nonce) +
+    bridgeScript(options.bridge, options.nonce);
   if (options.devServer === undefined) {
     const stylesheet =
       options.styleUri === null ? '' : `<link rel="stylesheet" href="${options.styleUri}">`;
@@ -82,7 +91,8 @@ export function renderWebviewPage(options: WebviewPageOptions): string {
         "default-src 'none'",
         `style-src ${options.cspSource} 'unsafe-inline'`,
         `img-src ${options.cspSource} data:`,
-        `font-src ${options.cspSource}`,
+        // The mathematics fonts arrive as data addresses in the page's own stylesheet.
+        `font-src ${options.cspSource} data:`,
         `script-src 'nonce-${options.nonce}'`,
       ],
       stylesheet,
@@ -100,7 +110,7 @@ export function renderWebviewPage(options: WebviewPageOptions): string {
       "default-src 'none'",
       `style-src ${server} ${options.cspSource} 'unsafe-inline'`,
       `img-src ${server} ${options.cspSource} data:`,
-      `font-src ${server} ${options.cspSource}`,
+      `font-src ${server} ${options.cspSource} data:`,
       `script-src 'nonce-${options.nonce}' ${server}`,
       `connect-src ${server.replace(/^http/, 'ws')}`,
     ],
@@ -134,6 +144,26 @@ export function workspaceServerScript(
   }
   const address = JSON.stringify({ host: server.host, port: server.port }).replace(/</g, '\\u003c');
   return `<script nonce="${nonce}">window.__CRYSTAL_LATTICE_WORKSPACE_SERVER__ = ${address};</script>`;
+}
+
+/**
+ * The bridge the extension offers, written before the page's own script, and
+ * only when the extension offers one. Its three fields are the host's, read
+ * from its own configuration; `<` is escaped anyway.
+ */
+export function bridgeScript(
+  bridge: { bridgeUrl: string; clientId: string; returnAddress: string } | undefined,
+  nonce: string,
+): string {
+  if (bridge === undefined) {
+    return '';
+  }
+  const configuration = JSON.stringify({
+    bridgeUrl: bridge.bridgeUrl,
+    clientId: bridge.clientId,
+    returnAddress: bridge.returnAddress,
+  }).replace(/</g, '\\u003c');
+  return `<script nonce="${nonce}">window.__CRYSTAL_LATTICE_BRIDGE__ = ${configuration};</script>`;
 }
 
 /** One page: the policy, what goes in the head besides it, and the scripts. */

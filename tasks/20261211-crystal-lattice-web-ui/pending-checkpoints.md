@@ -74,6 +74,33 @@ The tests never open a browser on the machine that runs them. One start of
 Full detail: `040-web-connections-and-delivery.md`, the notes of 2026-12-23 on
 the `--web` flag, paragraph "Not run".
 
+## 5. `040`, the sign-in by hand: the desktop application, and VS Code
+
+The tests open a scripted browser in place of the system's, so two things
+are yours to see: the sign-in page opening in your own browser from the
+desktop application, and, in VS Code, the operating system handing the
+return to the running editor. In VS Code this is the one step no test
+exercises.
+
+**How to start them for you.** Bring the local sign-in environment up and
+leave it: `python bridge-elixir/deploy/tests/local_sign_in_env.py up` (prints
+the bridge's address; `down` removes it).
+
+- Desktop: `CRYSTAL_LATTICE_BRIDGE_URL=<the bridge's address> npm run
+  electron:dev`, then **Sign in** in the Connection tab.
+- VS Code: `npm run vscode:install` packages the extension and installs it
+  into your VS Code (the publisher is now `dynamicprogrammingsolutions`);
+  reload the window, set `crystalLattice.bridgeUrl` to the bridge's address,
+  open the view, and press **Sign in**. The return address is registered by
+  the environment's provider blueprint.
+
+The test user's name and password are in `.crystal/local-sign-in/env`, the
+ignored file the environment writes when it comes up; they are in no tracked
+file.
+
+Full detail: `040-web-connections-and-delivery.md`, the notes of 2026-12-26
+on the Electron and the VS Code sign-in.
+
 ## Decisions
 
 | Decision | The question | Full detail |

@@ -192,6 +192,13 @@ the application's own: the sign-in it builds, the port it listens on, the
 sealed store it keeps the account in, and the channel its page's requests
 take.
 
+The VS Code extension is not driven by this environment: its sign-in returns
+to `vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`, which the
+operating system hands to the running editor. Its host side is tested with
+the return given as the editor would give it
+(`vscode/crystal-lattice-vscode/test/unit/bridgeAccount.test.ts`), and the
+dispatch itself is shown by a sign-in by hand.
+
 The scripts need Docker with Compose v2, and Elixir and Erlang for the
 bridge. The server, the proof, and the Web application's run also need the packages
 of the platform's browser helper, `playwright` with its Chromium and `requests`; the server

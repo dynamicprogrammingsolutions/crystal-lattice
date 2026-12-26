@@ -211,6 +211,8 @@ export type {
   BridgeLoginPort,
 } from "./bridgeAuth/bridgeAccount";
 export { createHostBridgeService } from "./bridgeAuth/hostBridgeAccount";
+export { answerBridgeCall, readBridgeCall } from "./bridgeAuth/bridgeCalls";
+export type { BridgeCall, BridgeReply } from "./bridgeAuth/bridgeCalls";
 export type {
   HostBridgeService,
   HostBridgeServiceOptions,

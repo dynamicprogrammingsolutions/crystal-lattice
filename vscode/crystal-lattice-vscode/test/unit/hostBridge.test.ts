@@ -1,4 +1,4 @@
-import { MessageRequestHandler } from '@crystal-lattice/frontend-sdk';
+import { MessageRequestHandler, type BridgeReply } from '@crystal-lattice/frontend-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { handleWebviewMessage, type HostBridgeDependencies } from '../../src/hostBridge';
@@ -267,4 +267,75 @@ it('shows a web page inside VS Code only for a web address, and only where VS Co
     ok: false,
   });
   expect(shown).toEqual(['https://example.com']);
+});
+
+describe('the account of a bridge behind the webview', () => {
+  it('asks the account for this page, from the closed list, and gives the page the answer', async () => {
+    const { dependencies } = createDependencies();
+    const calls: unknown[] = [];
+    const page = {
+      accept: vi.fn(),
+      release: vi.fn(),
+      dispose: vi.fn(),
+      requests: { request: vi.fn() },
+    };
+    dependencies.bridge = {
+      call: vi.fn(async (value: unknown, forPage: unknown): Promise<BridgeReply> => {
+        calls.push({ value, page: forPage });
+        return {
+          ok: true,
+          authorization: {
+            server: { server_id: 'server-1', display_name: 'Office Mac', computer_name: 'office' },
+            serverId: 'server-1',
+            pairingToken: 'pairing-1',
+          },
+        };
+      }),
+    };
+    dependencies.bridgePage = page as never;
+
+    const reply = await handleWebviewMessage(
+      { kind: 'bridge.authorize', id: 'call-1', serverId: 'server-1' },
+      dependencies,
+    );
+    expect(reply).toMatchObject({
+      kind: 'bridge.authorize',
+      id: 'call-1',
+      ok: true,
+      authorization: { serverId: 'server-1' },
+    });
+    // The page's call is read again in the service, in the shape it reads.
+    expect(calls).toEqual([
+      {
+        value: { kind: 'bridge.authorize', payload: { serverId: 'server-1' } },
+        page,
+      },
+    ]);
+  });
+
+  it('answers a call of the account with an error where the extension offers no bridge', async () => {
+    const { dependencies } = createDependencies();
+    expect(
+      await handleWebviewMessage({ kind: 'bridge.state', id: 'call-2' }, dependencies),
+    ).toEqual({
+      kind: 'bridge.state',
+      id: 'call-2',
+      ok: false,
+      error: 'This extension offers no bridge.',
+    });
+  });
+
+  it("gives the page the service's refusal as the call's error", async () => {
+    const { dependencies } = createDependencies();
+    dependencies.bridge = { call: async () => ({ ok: false, error: 'Unknown call.' }) };
+    dependencies.bridgePage = {} as never;
+    expect(
+      await handleWebviewMessage({ kind: 'bridge.signIn', id: 'call-3' }, dependencies),
+    ).toEqual({
+      kind: 'bridge.signIn',
+      id: 'call-3',
+      ok: false,
+      error: 'Unknown call.',
+    });
+  });
 });

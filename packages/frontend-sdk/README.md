@@ -95,6 +95,12 @@ them. A page shows the account through a mirror of its state and asks the host
 for what it wants done (`createRemoteBridgeAccount` of the Web UI package);
 the tokens never reach it.
 
+Those asks are one contract, shared by the desktop application and the VS Code
+extension (`bridgeAuth/bridgeCalls.ts`): four kinds, `bridge.state`,
+`bridge.signIn`, `bridge.signOut`, and `bridge.authorize` with a server's id.
+`readBridgeCall` reads one from a message and refuses anything else;
+`answerBridgeCall` answers it for one page over the host service.
+
 ## Message transport
 
 `MessageTransport` serves a frontend that cannot reach the network itself,

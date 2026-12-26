@@ -103,8 +103,10 @@ describe('the page of the webview, served by a development server', () => {
     expect(directive('style-src')).toBe(
       `style-src ${server} https://file+.vscode-resource.vscode-cdn.net 'unsafe-inline'`,
     );
+    // Fonts also arrive as data addresses, in the page's own stylesheet: the
+    // mathematics fonts. No network is opened by it.
     expect(directive('font-src')).toBe(
-      `font-src ${server} https://file+.vscode-resource.vscode-cdn.net`,
+      `font-src ${server} https://file+.vscode-resource.vscode-cdn.net data:`,
     );
     // The page's only connection is the server's socket: it still reaches its
     // agent server through the extension host, by messages.
@@ -184,5 +186,41 @@ describe('the server of the workspace in the page', () => {
   it('is not written when no server was found', () => {
     const html = renderWebviewPage(base);
     expect(html).not.toContain('__CRYSTAL_LATTICE_WORKSPACE_SERVER__');
+  });
+});
+
+describe('the bridge the extension offers, written into the page', () => {
+  const base = {
+    scriptUri: 'https://file+.vscode-resource.vscode-cdn.net/dist/webview/assets/index.js',
+    styleUri: null,
+    cspSource: 'https://file+.vscode-resource.vscode-cdn.net',
+    nonce: 'n0nce',
+  };
+  const bridge = {
+    bridgeUrl: 'wss://bridge.test/ws/websocket',
+    clientId: 'installation-1',
+    returnAddress: 'vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in',
+  };
+
+  it("is written by its nonce, before the page's script, with its three fields", () => {
+    const html = renderWebviewPage({ ...base, bridge });
+    const script =
+      '<script nonce="n0nce">window.__CRYSTAL_LATTICE_BRIDGE__ = {"bridgeUrl":"wss://bridge.test/ws/websocket","clientId":"installation-1","returnAddress":"vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in"};</script>';
+    const at = html.indexOf(script);
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(html.indexOf(`<script type="module" src="${base.scriptUri}"`));
+  });
+
+  it('is not written when the extension offers no bridge', () => {
+    expect(renderWebviewPage(base)).not.toContain('__CRYSTAL_LATTICE_BRIDGE__');
+  });
+
+  it('escapes what could end the script early', () => {
+    const html = renderWebviewPage({
+      ...base,
+      bridge: { ...bridge, clientId: '</script><script>x' },
+    });
+    expect(html).not.toContain('</script><script>x');
+    expect(html).toContain('\\u003c/script>');
   });
 });

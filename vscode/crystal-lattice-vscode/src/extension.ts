@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { createExtensionBridgeService, type ExtensionBridgeService } from './bridgeAccount';
 import { oneAtATime } from './oneAtATime';
 import { attachWebviewHost } from './webviewHost';
 
@@ -16,6 +17,7 @@ class CrystalLatticeViewProvider implements vscode.WebviewViewProvider {
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly state: vscode.Memento,
+    private readonly bridge: ExtensionBridgeService | undefined,
   ) {}
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -23,6 +25,7 @@ class CrystalLatticeViewProvider implements vscode.WebviewViewProvider {
       webview: view.webview,
       extensionUri: this.extensionUri,
       state: this.state,
+      bridge: this.bridge,
     });
     view.onDidDispose(() => host.dispose());
   }
@@ -35,6 +38,7 @@ class CrystalLatticeViewProvider implements vscode.WebviewViewProvider {
  */
 function openInEditorTab(
   context: Pick<vscode.ExtensionContext, 'extensionUri' | 'globalState'>,
+  bridge: ExtensionBridgeService | undefined,
 ): vscode.WebviewPanel {
   const webviewDirectory = vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview');
   const panel = vscode.window.createWebviewPanel(
@@ -53,14 +57,68 @@ function openInEditorTab(
     webview: panel.webview,
     extensionUri: context.extensionUri,
     state: context.globalState,
+    bridge,
   });
   panel.onDidDispose(() => host.dispose());
   return panel;
 }
 
-export function activate(context: vscode.ExtensionContext): void {
-  const provider = new CrystalLatticeViewProvider(context.extensionUri, context.globalState);
-  const editorTab = oneAtATime(() => openInEditorTab(context));
+/** The setting that names the bridge the extension offers. Empty: it offers none. */
+export const BRIDGE_URL_SETTING = 'crystalLattice.bridgeUrl';
+
+/** The bridge the extension offers: its setting, or its environment, for development and tests. */
+function offeredBridgeUrl(): string | undefined {
+  const setting = vscode.workspace.getConfiguration().get<string | undefined>(BRIDGE_URL_SETTING);
+  const url = process.env.CRYSTAL_LATTICE_BRIDGE_URL || setting;
+  return typeof url === 'string' && url.trim() !== '' ? url.trim() : undefined;
+}
+
+/** What the extension gives its tests: the receiver of the sign-in's return, as the editor reaches it. */
+export interface CrystalLatticeExtensionApi {
+  bridge?: {
+    /** The address the provider returns to. */
+    readonly returnAddress: string;
+    /** One return, as the editor's URI handler was given it. */
+    handleUri(address: string): boolean;
+  };
+}
+
+export async function activate(
+  context: vscode.ExtensionContext,
+): Promise<CrystalLatticeExtensionApi> {
+  let bridge: ExtensionBridgeService | undefined;
+  const bridgeUrl = offeredBridgeUrl();
+  if (bridgeUrl !== undefined) {
+    // The account of the bridge lives here: the sign-in core, the credentials
+    // in the extension's secret storage, and the bridge's transport.
+    bridge = await createExtensionBridgeService({
+      bridgeUrl,
+      secrets: context.secrets,
+      state: context.globalState,
+      openExternal: async (url) => {
+        await vscode.env.openExternal(vscode.Uri.parse(url));
+      },
+      uriScheme: vscode.env.uriScheme,
+      extensionId: context.extension.id,
+    });
+    // The provider returns to the extension's own address, and the editor
+    // hands that address to this handler.
+    const account = bridge;
+    context.subscriptions.push(
+      vscode.window.registerUriHandler({
+        handleUri: (uri) => {
+          account.handleUri(uri.toString(true));
+        },
+      }),
+    );
+  }
+
+  const provider = new CrystalLatticeViewProvider(
+    context.extensionUri,
+    context.globalState,
+    bridge,
+  );
+  const editorTab = oneAtATime(() => openInEditorTab(context, bridge));
   context.subscriptions.push(
     vscode.commands.registerCommand(OPEN_IN_EDITOR_COMMAND_ID, () => {
       // Where it is, in front; a column given here would move the tab.
@@ -75,6 +133,14 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.commands.executeCommand(`${VIEW_ID}.focus`),
     ),
   );
+  return bridge === undefined
+    ? {}
+    : {
+        bridge: {
+          returnAddress: bridge.configuration.returnAddress,
+          handleUri: (address) => bridge?.handleUri(address),
+        },
+      };
 }
 
 export function deactivate(): void {
