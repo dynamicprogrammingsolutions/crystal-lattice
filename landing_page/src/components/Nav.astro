@@ -6,11 +6,13 @@ import { isStagingSite } from "../../site-variant.mjs";
 const desktopRelease = loadDesktopRelease();
 const homeLinks = isStagingSite
   ? [
+      { href: "/download", section: "download", label: "Download" },
       { href: "/#getting-started", section: "getting-started", label: "Get started" },
       { href: "/#model-native-harnesses", section: "model-native-harnesses", label: "Harnesses" },
       { href: "/#feature-plugins", section: "feature-plugins", label: "Plugins" },
     ]
   : [
+      { href: "/download", section: "download", label: "Download" },
       { href: "/#computer-to-phone", section: "computer-to-phone", label: "Connect" },
       { href: "/#model-native-harnesses", section: "model-native-harnesses", label: "Harnesses" },
       { href: "/#everything-replaceable", section: "everything-replaceable", label: "Plugins" },

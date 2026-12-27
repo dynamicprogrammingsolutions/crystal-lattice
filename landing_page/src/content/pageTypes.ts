@@ -374,10 +374,39 @@ export type LegalContentSection = SectionBase<"legalContent"> & {
   sections?: Array<{
     title: string;
     blocks?: Array<
-      | { type: "paragraph"; html: string }
-      | { type: "list"; items?: string[] }
+      { type: "paragraph"; html: string } | { type: "list"; items?: string[] }
     >;
   }>;
+};
+
+export type DownloadFileRef = {
+  target: string;
+  form: string;
+  /** Which of a form's files, where it has more than one (a Linux form has a package and an AppImage). */
+  kind?: string;
+  label: string;
+};
+
+export type DownloadsSystem = {
+  id: string;
+  title: string;
+  platforms: string;
+  note?: string;
+  files: DownloadFileRef[];
+  alternative?: { target: string; form: string; label: string };
+  documentation: InstallationLink;
+};
+
+export type DownloadsSection = SectionBase<"downloads"> & {
+  /** The application, one primary install path per system. */
+  systems: DownloadsSystem[];
+  unsignedNote?: string;
+  cliTitle?: string;
+  cliIntro?: string;
+  /** The command-line tool alone: its installers, through the same chooser. */
+  cli: InstallationChooserContent;
+  cliFilesTitle?: string;
+  cliDocumentation: InstallationLink;
 };
 
 export type PageSection =
@@ -396,6 +425,7 @@ export type PageSection =
   | ScreenshotGallerySection
   | PromptBlockSection
   | CodeExampleSection
+  | DownloadsSection
   | MobileHeroSection
   | MobileFeaturesSection
   | MobileConnectSection

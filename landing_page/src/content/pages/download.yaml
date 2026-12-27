@@ -1,0 +1,100 @@
+seo:
+  title: "Download Crystal Lattice — Crystal Lattice"
+  description: "Download Crystal Lattice Manage for macOS, Windows, and Linux, with the command-line tool included, or install the command-line tool alone."
+
+sections:
+  - type: downloads
+    id: download
+    eyebrow: "Download"
+    title: "Crystal Lattice Manage"
+    body: >-
+      Crystal Lattice Manage keeps a server running for each of your workspaces and takes you through the first use. Every installer below includes the command-line tool, so nothing else is downloaded. The application alone is the smaller alternative.
+    systems:
+      - id: macos
+        title: "macOS"
+        platforms: "Apple silicon and Intel"
+        files:
+          - { target: macos, form: app-with-cli, label: "Download for macOS" }
+        alternative: { target: macos, form: app, label: "Application only, without the tool (smaller)" }
+        documentation: { label: "Installation guide", href: "$docsUrl/packages/crystal-lattice-manage/#install" }
+      - id: windows-x64
+        title: "Windows x64"
+        platforms: "64-bit Intel and AMD processors · No administrator rights needed"
+        files:
+          - { target: windows-amd64, form: app-with-cli, label: "Download for Windows x64" }
+        alternative: { target: windows-amd64, form: app, label: "Application only, without the tool (smaller)" }
+        documentation: { label: "Installation guide", href: "$docsUrl/packages/crystal-lattice-manage/#install" }
+      - id: windows-arm64
+        title: "Windows ARM64"
+        platforms: "Windows on ARM · No administrator rights needed"
+        files:
+          - { target: windows-arm64, form: app-with-cli, label: "Download for Windows ARM64" }
+        alternative: { target: windows-arm64, form: app, label: "Application only, without the tool (smaller)" }
+        documentation: { label: "Installation guide", href: "$docsUrl/packages/crystal-lattice-manage/#install" }
+      - id: linux-x64
+        title: "Linux x64"
+        platforms: "Debian and Ubuntu (.deb), or any x64 Linux (AppImage)"
+        files:
+          - { target: linux-amd64, form: app-with-cli, label: "Download for Linux x64 (.deb)" }
+          - { target: linux-amd64, form: app-with-cli, kind: appimage, label: "Download for Linux x64 (AppImage)" }
+        alternative: { target: linux-amd64, form: app, label: "Application only, without the tool (smaller)" }
+        documentation: { label: "Installation guide", href: "$docsUrl/packages/crystal-lattice-manage/#install" }
+      - id: linux-arm64
+        title: "Linux ARM64"
+        platforms: "Debian and Ubuntu (.deb), or any ARM64 Linux (AppImage)"
+        files:
+          - { target: linux-arm64, form: app-with-cli, label: "Download for Linux ARM64 (.deb)" }
+          - { target: linux-arm64, form: app-with-cli, kind: appimage, label: "Download for Linux ARM64 (AppImage)" }
+        alternative: { target: linux-arm64, form: app, label: "Application only, without the tool (smaller)" }
+        documentation: { label: "Installation guide", href: "$docsUrl/packages/crystal-lattice-manage/#install" }
+    unsignedNote: "These installers are not signed in this release. Windows shows a SmartScreen warning: choose “More info” and then “Run anyway”. On macOS, open the application from the context menu once."
+    cliTitle: "The command-line tool alone"
+    cliIntro: >-
+      Crystal Lattice Manage needs the command-line tool and brings it. If you work in a terminal only, install the tool by itself: it includes its own Python, so no system Python, administrator rights, Git Bash, or WSL is needed.
+    cli:
+      ariaLabel: "Install the command-line tool"
+      defaultMethod: "macos-linux"
+      methods:
+        - id: "macos-linux"
+          tabLabel: "macOS/Linux"
+          panelLabel: "Terminal"
+          kind: "command"
+          prompt: "$"
+          command: "curl -fsSL https://download.crystallattice.dev/crystal-lattice-cli/install.sh | bash"
+          support: "macOS Intel or Apple silicon · Linux x64 or ARM64"
+          documentation:
+            label: "Installation guide"
+            href: "$docsUrl/packages/application-python/installation/"
+        - id: "windows"
+          tabLabel: "Windows"
+          panelLabel: "Windows PowerShell"
+          kind: "command"
+          prompt: "PS>"
+          command: "irm https://download.crystallattice.dev/crystal-lattice-cli/install.ps1 | iex"
+          support: "Windows x64 or ARM64 · No admin rights, Python, Git Bash, or WSL needed"
+          documentation:
+            label: "Installation guide"
+            href: "$docsUrl/packages/application-python/installation/"
+        - id: "manual"
+          tabLabel: "Manual"
+          panelLabel: "Manual download"
+          kind: "manual"
+          description: >-
+            Download an archive or a Windows installer to inspect it, place it yourself, or install the command without a shell. Every file is listed below with its digest.
+          platforms:
+            - "macOS Intel"
+            - "macOS Apple silicon"
+            - "Linux x64"
+            - "Linux ARM64"
+            - "Windows x64"
+            - "Windows ARM64"
+          download:
+            label: "See the archives and installers"
+            href: "#cli-files"
+          documentation:
+            label: "Manual installation guide"
+            href: "$docsUrl/packages/application-python/installation/"
+    cliFilesTitle: "Archives and Windows installers"
+    cliDocumentation:
+      label: "Manual installation guide"
+      href: "$docsUrl/packages/application-python/installation/"

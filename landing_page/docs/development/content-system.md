@@ -30,15 +30,22 @@ independently.
 
 `sites/production/content/home-adjustments.yaml` records the one approved
 historical deviation: remove the now-redundant hero installation chooser and
-retarget the hero primary action to `#getting-started`. The historical
+retarget the hero primary action to `/download`, the Download page. The historical
 **Computer to phone** section and all other baseline content remain unchanged.
 
-Accepted public release metadata used by shared website controls is authored
+Accepted public release metadata used by shared website controls lives
 under:
 
 ```text
 src/content/releases/
 ```
+
+`desktop.yaml` is authored. `manage.yaml` and `cli.yaml` are written by the
+release (`release.py site`) from what the download domain serves, and carry
+every released file with its address and digest; they are not edited by
+hand. A page names a released file as
+`$release:<product>:<target>:<form>[:<kind>]`, and its address is resolved
+when the page is prepared.
 
 The desktop release document owns the exact versioned DMG URL, version/build,
 minimum macOS version, universal architectures, and SHA-256 checksum used by
@@ -82,12 +89,20 @@ pre-rendered HTML
 components. Section definitions may prepare source content before rendering,
 including loading and transforming referenced Markdown.
 
-The product-page hero may optionally render installation content, but the
-current homepage owns its canonical installation choices in Getting Started
-step 1. That `install` object defines the default method, tab labels, exact
-commands, platform support text, manual-download action, and documentation
-routes. `InstallationChooser.astro` renders the accessible selector; installer
-commands are not duplicated elsewhere on the page.
+The product-page hero may optionally render installation content; the
+production homepage's hero does not. The homepage owns the application's
+installation choices in Getting Started step 1: one `manual` method per
+system (macOS, Windows x64, Windows ARM64, Linux x64, Linux ARM64), each a
+download of the released installer that includes the command-line tool, with
+a link to the application's installation guide. `InstallationChooser.astro`
+renders the accessible selector.
+
+The command-line tool alone is on the Download page (`/download`, a
+`downloads` section rendered by `Downloads.astro`): the application's
+primary install path per system first, with the application alone as the
+alternative; then the tool in a three-method chooser (the two installer
+commands and a manual method); then every released archive and Windows
+installer with its digest.
 
 The `gettingStarted` section is a semantic ordered workflow with bounded step
 kinds for the current onboarding path: installation chooser, command,
