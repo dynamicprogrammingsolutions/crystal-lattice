@@ -45,12 +45,16 @@ if [[ -f $stage/portal/social/user_settings.py ]]; then
   cp "$stage/social.yml" "$stage/enable_social.py" "$stage/portal/social/"
   cp "$stage/blueprints/social-sources.yaml.example" "$stage/portal/social/sources.yaml"
 fi
+if [[ -f $stage/user_settings.py ]]; then
+  mv "$stage/user_settings.py" "$stage/portal/social/crystal_logging.py"
+fi
 chmod -R a+rX "$stage/portal"
 if [[ ! -d $store/$release ]]; then mv "$stage/portal" "$store/$release"; fi
 # Compose resolves bind paths relative to its first file. Use the private
 # release directory directly, keeping the bridge sync tree unchanged.
 export PORTAL_RELEASE="$store/$release"
-sed 's|\./portal/|${PORTAL_RELEASE}/|g' "$PORTAL_RELEASE/compose.yml" >"$stage/compose.yml"
+sed -e 's|\./user_settings.py:|./portal/social/crystal_logging.py:|g' \
+    -e 's|\./portal/|${PORTAL_RELEASE}/|g' "$PORTAL_RELEASE/compose.yml" >"$stage/compose.yml"
 compose=(docker compose -p "$project" --env-file "$private" -f "$base/compose.yml")
 if [[ -n $override ]]; then
   [[ -s $override && $(realpath "$override") != "$source_dir/"* ]]
@@ -115,7 +119,13 @@ REMOTE
 # Include the destination before expanding the array. Bash 3.2 with nounset
 # rejects an empty options array when the operator uses the SSH defaults.
 args+=("$BRIDGE_REMOTE" "$settings$remote")
-git -C "$root" archive "$revision:bridge-elixir/deploy/authentik" -- portal social.yml enable_social.py blueprints/social-sources.yaml.example | ssh "${args[@]}"
+profile="$revision:bridge-elixir/deploy/authentik"
+files=(portal social.yml enable_social.py blueprints/social-sources.yaml.example)
+# Earlier releases predate the separate credential filter.
+if git -C "$root" cat-file -e "$profile/user_settings.py" 2>/dev/null; then
+  files+=(user_settings.py)
+fi
+git -C "$root" archive "$profile" -- "${files[@]}" | ssh "${args[@]}"
 curl -fsS --max-time 30 "${BRIDGE_PUBLIC_URL%/}/health" >/dev/null
 if [[ $mode == up ]]; then
   curl -fsS --max-time 30 "${BRIDGE_ADMIN_URL%/}/api/public" | python3 -c 'import json,sys; assert json.load(sys.stdin)["bridge"] == sys.argv[1]' "${BRIDGE_PUBLIC_URL%/}"

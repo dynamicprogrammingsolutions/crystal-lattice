@@ -1346,7 +1346,8 @@ def run(root: Path):
         shutil.copytree(
             PROFILE / name, root / name, ignore=shutil.ignore_patterns("__pycache__")
         )
-    shutil.copyfile(PROFILE / "compose.yml", root / "compose.yml")
+    for name in ("compose.yml", "user_settings.py"):
+        shutil.copyfile(PROFILE / name, root / name)
     for folder in ("authentik-data", "custom-templates", "certs"):
         (root / folder).mkdir(mode=0o777)
         (root / folder).chmod(0o777)
@@ -1476,13 +1477,15 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
             cwd=root,
             check=True,
             timeout=420,
-            stdout=subprocess.PIPE if args[0] == "port" or script else None,
+            stdout=subprocess.PIPE if args[0] in ("port", "logs") or script else None,
             stderr=subprocess.PIPE if script else None,
             text=script is None,
             input=script,
         )
         if script:
             assert b"CRYSTAL_SOCIAL_SOURCES_READY" in result.stdout.splitlines()
+        if args[0] == "logs":
+            return result.stdout
         if args[0] == "port":
             bound = result.stdout.strip()
             if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", bound):
@@ -1677,6 +1680,18 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
                 )
                 is None
             )
+        logs = compose(
+            "logs",
+            "--no-color",
+            "authentik-server",
+            "authentik-worker",
+            "bridge",
+            "bridge-admin",
+        )
+        for issued in (previous["other"], active_owner):
+            for field in ("refresh_token", "access_token"):
+                if issued[field] in logs:
+                    raise AssertionError(f"Portal deployment logs exposed {field}")
         if os.environ.get("PORTAL_WAIT_FOR_EXPIRY") == "1":
             wait_for_expiry(
                 env["BRIDGE_PUBLIC_URL"], ca, previous["other"]["access_token"]

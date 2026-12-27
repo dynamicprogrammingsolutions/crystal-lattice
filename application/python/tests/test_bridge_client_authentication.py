@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+from dataclasses import replace
 
 import pytest
+import websockets
 
 from agent_terminal_app import bridge_client as bridge_mod
 
@@ -42,6 +45,48 @@ def _config(**overrides) -> bridge_mod.BridgeConfig:
         local_http_base="http://127.0.0.1:9000",
         **overrides,
     )
+
+
+def test_debug_logging_does_not_dump_websocket_join_credentials(caplog) -> None:
+    caplog.set_level(logging.WARNING, logger="websockets.server")
+    caplog.set_level(logging.DEBUG)
+    token = "private-value-Q7R2"
+
+    async def scenario() -> None:
+        received = asyncio.get_running_loop().create_future()
+
+        async def handler(ws):
+            received.set_result(json.loads(await ws.recv()))
+            await ws.wait_closed()
+
+        async with websockets.serve(handler, "127.0.0.1", 0) as listener:
+            port = next(iter(listener.sockets)).getsockname()[1]
+            config = replace(
+                _config(server_token=token, local_guard=False),
+                bridge_url=f"ws://127.0.0.1:{port}/ws/websocket",
+            )
+            client = bridge_mod.BridgeClient(config, test_mode=True)
+            task = asyncio.create_task(client.run())
+            try:
+                request = await asyncio.wait_for(received, timeout=5)
+                assert request["payload"] == {"server_token": token}
+            finally:
+                await client.stop()
+                await asyncio.wait_for(task, timeout=5)
+
+    asyncio.run(scenario())
+    # The frame logger may truncate the middle while exposing the token suffix.
+    assert token[-4:] not in caplog.text
+
+
+def test_pairing_code_is_displayed_without_logging_credentials(caplog, capsys) -> None:
+    caplog.set_level("INFO", logger=bridge_mod.__name__)
+    client = bridge_mod.BridgeClient(_config(), test_mode=False)
+    client._handle_pairing_requested({"code": "987654"})
+    client._handle_paired({"session_id": "private-session"})
+    assert "PAIRING CODE: 987654" in capsys.readouterr().out
+    assert "987654" not in caplog.text
+    assert "private-session" not in caplog.text
 
 
 def test_join_uses_async_account_access_token_provider() -> None:

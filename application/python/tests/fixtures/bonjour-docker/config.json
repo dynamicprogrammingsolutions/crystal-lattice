@@ -1,0 +1,4 @@
+{
+  "agents": {"default": {"provider": "deterministic_stream", "model": "fixture"}},
+  "plugins": ["plugins.deterministic_stream_provider.DeterministicStreamProvider"]
+}

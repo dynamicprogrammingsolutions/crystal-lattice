@@ -12,6 +12,11 @@ if [[ ! -d $release ]]; then
   stage=$(mktemp -d .portal-releases/stage.XXXXXXXX)
   aws s3 cp "$PROFILE" - --region "$REGION" | tar -xzf - -C "$stage"
   [[ -s $stage/portal/compose.yml && -s $stage/portal/blueprints/portal.yaml ]]
+  # Keep the filter with the portal release even on older base installations.
+  if [[ -f $stage/user_settings.py ]]; then
+    mv "$stage/user_settings.py" "$stage/portal/social/crystal_logging.py"
+    sed -i 's|\./user_settings.py:|./portal/social/crystal_logging.py:|g' "$stage/portal/compose.yml"
+  fi
   chmod -R a+rX "$stage/portal"
   mv "$stage" "$release"
 fi

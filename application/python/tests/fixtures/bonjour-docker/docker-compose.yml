@@ -1,41 +1,27 @@
-version: '3.8'
-
 services:
   server:
     image: python:3.11-slim
-    working_dir: /app
+    working_dir: /workspace
     volumes:
-      - ../../../../:/app
-    command: >
-      bash -c "
-        pip install --quiet fastapi uvicorn zeroconf python-dotenv websockets httpx structlog &&
-        PYTHONPATH=/app/core/python:/app/application/python
-        PYTHONUNBUFFERED=1
-        python -m agent_terminal_app --server --enable-bonjour --host 0.0.0.0 --no-tty
-      "
-    environment:
-      - OPENROUTER_API_KEY=test-key
-      - OPENAI_API_KEY=test-key
-      - GEMINI_API_KEY=test-key
-      - PYTHONUNBUFFERED=1
-    networks:
-      - bonjour-test
+      - ../../../../../core/python:/src/core:ro
+      - ../../..:/src/application:ro
+    command:
+      - sh
+      - -ec
+      - |
+        cp -R /src/core /src/application /tmp/
+        pip install --quiet /tmp/core /tmp/application
+        cp /tmp/application/tests/fixtures/bonjour-docker/config.json .
+        exec crystal-lattice --server --enable-bonjour --no-tty \
+          --bonjour-service-name crystal-test --config config.json
 
   discoverer:
     image: python:3.11-slim
-    working_dir: /app
     volumes:
-      - ../../../../:/app
-    command: >
-      bash -c "
-        pip install --quiet zeroconf &&
-        python /app/application/python/tests/fixtures/bonjour-docker/discover.py
-      "
-    networks:
-      - bonjour-test
-    depends_on:
-      - server
-
-networks:
-  bonjour-test:
-    driver: bridge
+      - ./discover.py:/discover.py:ro
+    command:
+      - sh
+      - -ec
+      - |
+        pip install --quiet zeroconf
+        exec python /discover.py

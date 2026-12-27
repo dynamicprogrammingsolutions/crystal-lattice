@@ -138,6 +138,12 @@ For random database and signing secrets, `openssl rand -hex 32` produces a
 64-character value. Choose a private initial administrator password;
 the bootstrap API token is optional for manual administration.
 
+The bundled issuer mounts `user_settings.py` read-only under `/data` to
+redact token fields from Authentik warnings. Keep this file with `compose.yml`.
+If you already maintain custom Authentik settings, review them before mounting
+the managed profile. The portal overlay supplies its own settings and loads
+the same filter. An external issuer needs its own log protection.
+
 Validate without starting services:
 
 ```bash
@@ -365,9 +371,35 @@ Back up:
 
 Rollback preserves the database and data volumes and starts the previously
 verified Authentik/bridge image versions. Rotating the bridge signing secret
-invalidates pairing credentials. Rotating Authentik signing keys requires an
-overlap window so the bridge JWKS cache can accept new tokens before old keys
-are removed.
+invalidates pairing credentials. To rehearse recovery, restore the database
+archive into a separate database on an isolated host. Compare user IDs,
+group membership and provider settings with the backup source. Keep outbound
+mail disabled or route it to a test inbox. Retain the original database until
+you have verified the restored accounts and issuer.
+
+### Rotate the issuer signing key
+
+The bundled Authentik 2026.8.5 provider publishes one signing key at a time.
+Plan a maintenance window. A key change can make clients sign in again.
+
+1. Back up the current key and issuer configuration. Create the replacement
+   certificate and key pair in Authentik. Keep the original available for rollback.
+2. Set the **Crystal Bridge** OAuth2 provider's signing key to the replacement.
+   Update the `signing_key` reference in the managed `crystal-bridge.yaml`
+   blueprint too, so the worker retains the change. Keep the portal provider's
+   separate configuration in mind before retiring a shared certificate.
+3. Sign in with a regular account. Confirm that the server registers, appears
+   on the phone and opens a session. The bridge refreshes its cached public
+   keys when it encounters a new key ID. Once refreshed, it rejects tokens
+   signed by the removed key. Other nodes may cache the old set for up to
+   five minutes. Existing channels close at their token expiry.
+4. If the new grant fails, restore the original provider and blueprint key
+   reference and sign in again. Keep the old certificate until you have checked
+   all providers that use it.
+
+For an external issuer supporting simultaneous signing keys, publish both
+before switching issuance. Leave the old key published until the last token
+issued with it has expired, including the configured clock skew.
 
 ## External Authentik
 

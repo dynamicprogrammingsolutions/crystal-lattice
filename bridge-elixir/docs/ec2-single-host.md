@@ -281,12 +281,11 @@ Authentik profile/image upgrades are not implemented by this helper.
 
 ## Remove a deployment
 
-Before retiring the installation, log out on the clients and terminal and
-stop the local server:
-
-```bash
-crystal-lattice auth logout bridge
-```
+Sign out on each client. If Desktop is connected directly to the server,
+choose **Log out of bridge** in the server actions before stopping it.
+Other workspaces using the same server configuration share that sign-in.
+Stop the local server. To prevent future renewal, [withdraw access and
+revoke refresh grants](authentik-users.md#enable-suspend-or-remove-access).
 
 Load the same settings file. If you installed the portal, remove its two
 stacks **only when retiring the installation**. This removes its public

@@ -43,7 +43,7 @@ case "$action" in
     git -C "$auth_root" archive --format=tar.gz \
       "HEAD:${auth_prefix_path%/}" -- \
       Dockerfile docker-entrypoint.sh mix.exs mix.lock config lib \
-      deploy/authentik/compose.yml deploy/authentik/.env.example \
+      deploy/authentik/compose.yml deploy/authentik/user_settings.py deploy/authentik/.env.example \
       deploy/authentik/blueprints deploy/authentik/branding > "$auth_bundle"
     aws_out s3 cp "$auth_bundle" "s3://${SOURCE_BUCKET}/${auth_source_key}" >/dev/null
     deploy_stack "$auth_stack" "$auth_deploy_dir/host.yaml" \

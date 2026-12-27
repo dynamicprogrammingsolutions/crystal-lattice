@@ -15,8 +15,8 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-import time
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -24,7 +24,6 @@ import pytest
 pytestmark = [pytest.mark.integration, pytest.mark.docker]
 
 
-ROOT = Path(__file__).resolve().parents[3]
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "bonjour-docker"
 
 
@@ -51,94 +50,26 @@ def test_bonjour_discoverable_from_another_container() -> None:
     """CLI with --enable-bonjour is discoverable via mDNS from another container."""
     _ensure_docker()
 
-    compose = _docker_compose_cmd()
-    compose_file = str(FIXTURES_DIR / "docker-compose.yml")
-
+    compose = [*_docker_compose_cmd(), "-p", f"bonjour-test-{uuid4().hex[:10]}"]
     try:
-        # Start the server container.
         subprocess.run(
-            [*compose, "-f", compose_file, "up", "-d", "--build", "server"],
-            cwd=str(FIXTURES_DIR),
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=300,
+            [*compose, "up", "-d", "server"], cwd=FIXTURES_DIR, check=True, timeout=180
         )
-
-        # Wait for the server to be ready (poll via docker exec).
-        deadline = time.monotonic() + 120
-        ready = False
-        while time.monotonic() < deadline:
-            result = subprocess.run(
-                [
-                    "docker",
-                    "exec",
-                    "bonjour-docker-server-1",
-                    "python",
-                    "-c",
-                    "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/hello', timeout=2)",
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=10,
-            )
-            if result.returncode == 0:
-                ready = True
-                break
-            time.sleep(2)
-
-        if not ready:
-            # Dump server logs for debugging.
-            logs = subprocess.run(
-                [*compose, "-f", compose_file, "logs", "server"],
-                cwd=str(FIXTURES_DIR),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                timeout=30,
-            )
-            pytest.fail(f"Server did not become ready.\nLogs:\n{logs.stdout[:2000]}")
-
-        # Run the discoverer container.
         result = subprocess.run(
-            [*compose, "-f", compose_file, "run", "--rm", "discoverer"],
-            cwd=str(FIXTURES_DIR),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            [*compose, "run", "--rm", "discoverer"],
+            cwd=FIXTURES_DIR,
+            capture_output=True,
             text=True,
-            timeout=120,
+            timeout=240,
         )
-
-        if result.returncode != 0:
-            pytest.fail(f"Discovery script failed:\n{result.stdout[:2000]}")
-
-        # Parse the JSON output from the discoverer.
-        # The output may contain pip install lines before the JSON.
-        output = result.stdout.strip()
-        # Find the JSON array in the output.
-        json_start = output.find("[")
-        json_end = output.rfind("]")
-        if json_start == -1 or json_end == -1:
-            pytest.fail(f"No JSON found in discovery output:\n{output[:2000]}")
-
-        services = json.loads(output[json_start : json_end + 1])
-        assert len(services) > 0, f"No services discovered. Output:\n{output[:2000]}"
-
-        # Verify the service has the expected type and a valid port.
-        service = services[0]
-        assert "_http._tcp" in service["type"]
-        assert service["port"] > 0
-        assert service["host"], "Service host is empty"
-
+        if result.returncode:
+            subprocess.run([*compose, "logs", "server"], cwd=FIXTURES_DIR, timeout=20)
+            pytest.fail(f"Discovery failed: {result.stderr}")
+        assert json.loads(result.stdout)["message"] == "Hello from Bonjour Server!"
     finally:
-        # Tear down.
         subprocess.run(
-            [*compose, "-f", compose_file, "down", "--remove-orphans", "-v"],
-            cwd=str(FIXTURES_DIR),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
+            [*compose, "down", "--remove-orphans", "-v"],
+            cwd=FIXTURES_DIR,
+            check=True,
             timeout=60,
         )

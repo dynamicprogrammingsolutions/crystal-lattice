@@ -31,13 +31,8 @@ end
 defmodule Bridge.OIDCDiscoveryIntegrationTest do
   use ExUnit.Case, async: false
 
-  test "verifier fetches real discovery and JWKS documents" do
+  setup do
     previous_policy = Bridge.AccessPolicy.current()
-    private_key = JOSE.JWK.generate_key({:rsa, 2048})
-    {_, public_map} = private_key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
-    public_map = Map.put(public_map, "kid", "fixture-key")
-    :persistent_term.put({Bridge.OIDCDiscoveryFixture, :jwks}, %{"keys" => [public_map]})
-
     ref = {:bridge_oidc_fixture, make_ref()}
     {:ok, _pid} = Plug.Cowboy.http(Bridge.OIDCDiscoveryFixture, [], port: 0, ref: ref)
     port = :ranch.get_port(ref)
@@ -65,12 +60,51 @@ defmodule Bridge.OIDCDiscoveryIntegrationTest do
       Bridge.OIDCVerifier.reset_cache_for_test()
     end)
 
+    {:ok, issuer: issuer}
+  end
+
+  test "verifier fetches real discovery and JWKS documents", %{issuer: issuer} do
+    {key, token} = signing_identity(issuer, "fixture-key")
+    publish([key])
+    assert {:ok, identity} = authenticate(token)
+    assert identity.subject == "account-1"
+    assert identity.issuer == issuer
+  end
+
+  test "new key IDs refresh the cache during overlap and after retirement", %{issuer: issuer} do
+    {old, original} = signing_identity(issuer, "original")
+    {new, replacement} = signing_identity(issuer, "replacement")
+    {_, unknown} = signing_identity(issuer, "unpublished")
+    publish([old])
+    assert {:ok, _} = authenticate(original)
+
+    publish([old, new])
+    assert {:ok, _} = authenticate(replacement)
+    assert {:ok, _} = authenticate(original)
+
+    # An unknown ID forces fresh discovery without resetting the verifier.
+    publish([new])
+    assert {:error, :invalid_token} = authenticate(unknown)
+    assert {:error, :invalid_token} = authenticate(original)
+    assert {:ok, _} = authenticate(replacement)
+  end
+
+  defp publish(keys) do
+    :persistent_term.put({Bridge.OIDCDiscoveryFixture, :jwks}, %{"keys" => keys})
+  end
+
+  defp authenticate(token),
+    do: Bridge.Identity.authenticate(%{"access_token" => token}, :frontend)
+
+  defp signing_identity(issuer, kid) do
+    private_key = JOSE.JWK.generate_key({:rsa, 2048})
+    {_, public_map} = private_key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
     now = DateTime.utc_now() |> DateTime.to_unix()
 
     token =
       private_key
       |> JOSE.JWT.sign(
-        %{"alg" => "RS256", "kid" => "fixture-key"},
+        %{"alg" => "RS256", "kid" => kid},
         %{
           "iss" => issuer,
           "aud" => "bridge-api",
@@ -82,10 +116,6 @@ defmodule Bridge.OIDCDiscoveryIntegrationTest do
       |> JOSE.JWS.compact()
       |> elem(1)
 
-    assert {:ok, identity} =
-             Bridge.Identity.authenticate(%{"access_token" => token}, :frontend)
-
-    assert identity.subject == "account-1"
-    assert identity.issuer == issuer
+    {Map.put(public_map, "kid", kid), token}
   end
 end

@@ -13,7 +13,7 @@ assert_supported_profile
 ensure_artifacts_available
 root=$(git -C "$BRIDGE_DIR" rev-parse --show-toplevel)
 revision=$(git -C "$root" rev-parse --verify "${BRIDGE_ADMIN_REVISION:-HEAD}^{commit}")
-if ! git -C "$root" diff --quiet HEAD -- bridge-admin/backend bridge-admin/frontend bridge-admin/Dockerfile bridge-elixir/deploy/authentik/portal; then
+if ! git -C "$root" diff --quiet HEAD -- bridge-admin/backend bridge-admin/frontend bridge-admin/Dockerfile bridge-elixir/deploy/authentik/portal bridge-elixir/deploy/authentik/user_settings.py; then
   echo 'Commit portal application and profile changes before deployment.' >&2
   exit 2
 fi
@@ -24,7 +24,12 @@ git -C "$root" archive --format=tar.gz "$revision:bridge-admin" -- Dockerfile .d
   backend/config backend/lib backend/mix.exs backend/mix.lock frontend/index.html frontend/src \
   frontend/package.json frontend/package-lock.json frontend/tsconfig.json frontend/vite.config.ts > "$bundle"
 aws_out s3 cp "$bundle" "s3://$SOURCE_BUCKET/$key/image.tar.gz" >/dev/null
-git -C "$root" archive --format=tar.gz "$revision:bridge-elixir/deploy/authentik" -- portal > "$bundle"
+profile="$revision:bridge-elixir/deploy/authentik"
+files=(portal)
+if git -C "$root" cat-file -e "$profile/user_settings.py" 2>/dev/null; then
+  files+=(user_settings.py)
+fi
+git -C "$root" archive --format=tar.gz "$profile" -- "${files[@]}" > "$bundle"
 aws_out s3 cp "$bundle" "s3://$SOURCE_BUCKET/$key/profile.tar.gz" >/dev/null
 builder="$STACK_NAME-portal-builder"
 deploy_stack "$builder" "$dir/../aws-ec2/builder.yaml" StackName="$STACK_NAME-portal" \
