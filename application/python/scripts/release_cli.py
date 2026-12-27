@@ -417,6 +417,19 @@ def add_build_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF
     build_parser.set_defaults(handler=build)
 
 
+def build_arguments(**given: Any) -> argparse.Namespace:
+    """The ``build`` command's options, with their defaults, for a call from
+    the driver. Taken from the command's own parser, so that an option the
+    build reads is never missing (a hand-made namespace lacked ``source``)."""
+
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command")
+    add_build_parser(commands)
+    arguments = vars(commands.choices["build"].parse_args(["--target", "darwin-arm64"]))
+    arguments.update(given)
+    return argparse.Namespace(**arguments)
+
+
 def chosen_targets(given: str | None) -> list[str] | None:
     if not given:
         return None
@@ -1057,17 +1070,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if args.dry_run:
             print(f"{name}: would build here from {commit[:12]}")
             continue
-        build(
-            argparse.Namespace(
-                target=name,
-                sha=commit,
-                repo=repo,
-                output=None,
-                environment="local",
-                skip_scenarios=False,
-                keep_source=False,
-            )
-        )
+        build(build_arguments(target=name, sha=commit, repo=repo, environment="local"))
     machines: dict[str, Any] = {}
     for name in elsewhere:
         target = TARGETS[name]

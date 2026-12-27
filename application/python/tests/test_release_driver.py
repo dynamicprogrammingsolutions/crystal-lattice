@@ -312,6 +312,13 @@ def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
         built.append(args.target)
         assert args.environment == "local"
         assert args.sha == hub.commit
+        # Every option of the build command is there: the driver once passed a
+        # hand-made namespace that lacked one the build reads.
+        parser = argparse.ArgumentParser()
+        commands = parser.add_subparsers(dest="command")
+        release_cli.add_build_parser(commands)
+        options = vars(commands.choices["build"].parse_args(["--target", args.target]))
+        assert options.keys() <= vars(args).keys()
         return {}
 
     monkeypatch.setattr(release_cli, "build", recording)
