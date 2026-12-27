@@ -178,9 +178,12 @@ Global mobile login uses the `crystal-lattice://bridge-auth/callback` URI on
 iOS and Android. The blueprint also registers loopback callbacks
 (`localhost:1455` and `localhost:1457`, path `/auth/callback`) for clients that
 use a local browser callback, the VS Code extension's own address
-(`vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`), and the
-development page (`http://localhost:5173/sign-in`). Register each URI as an
-exact match.
+(`vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in`), the
+development page (`http://localhost:5173/sign-in`), and the published Web
+application (`https://app.crystallattice.dev/sign-in`). Register each URI as
+an exact match. The blueprint carries them all; on a deployment whose
+provider takes the managed blueprints, `npm run deploy:authentik` updates
+them.
 Terminal and desktop-delegated server login can use the device grant.
 
 ## Configure the application and users

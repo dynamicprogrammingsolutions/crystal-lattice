@@ -153,6 +153,10 @@ entries:
         - matching_mode: strict
           url: vscode://dynamicprogrammingsolutions.crystal-lattice/sign-in
           redirect_uri_type: authorization
+        # The published Web application, served from its own subdomain.
+        - matching_mode: strict
+          url: https://app.crystallattice.dev/sign-in
+          redirect_uri_type: authorization
       grant_types:
         - authorization_code
         - refresh_token
