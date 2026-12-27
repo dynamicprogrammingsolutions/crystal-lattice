@@ -472,7 +472,7 @@ def username_invitation_check(browser, admin, issuer, inbox, password):
     )
     page = browser.new_page(locale="en-US")
     page.goto(confirmation)
-    finish_credentials(page, address, "Display Name", password, admin + "/welcome")
+    finish_credentials(page, address, "Display Name", password, admin + "/welcome", alias=alias)
     page.context.close()
     current = issuer.one("core/users/", "email", address)
     assert current["username"] == alias and current["pk"] == pending["pk"]
@@ -505,12 +505,21 @@ def confirm_mailbox(page, address):
         page.locator("button[type=submit]:visible").click()
 
 
-def finish_credentials(page, address, username, password, destination):
+def check_password_account(page, identifier):
+    form = page.locator("ak-stage-prompt form").filter(has=page.locator("input[name=password]"))
+    account = form.get_by_label("Sign in as", exact=True)
+    account.wait_for(state="visible")
+    assert account.input_value() == identifier
+    assert account.get_attribute("autocomplete") == "username"
+    assert account.get_attribute("readonly") is not None and account.is_enabled()
+    assert form.locator('input[autocomplete="new-password"]').count() == 2
+
+
+def finish_credentials(page, address, display_name, password, destination, *, alias=None):
     confirm_mailbox(page, address)
-    page.locator("input[name=name]:visible").wait_for()
-    assert not page.locator("input[name=username]").count()
+    check_password_account(page, alias or address)
     for field, value in [
-        ("name", username),
+        ("name", display_name),
         ("password", password),
         ("password_repeat", password),
     ]:
@@ -556,8 +565,7 @@ def interrupted_check(browser, admin, issuer, inbox, password):
     page = browser.new_page(locale="en-US")
     page.goto(confirmations[0])
     confirm_mailbox(page, address)
-    page.locator("input[name=name]:visible").wait_for()
-    assert not page.locator("input[name=username]").count()
+    check_password_account(page, address)
     for field, value in [
         ("name", username),
         ("password", password),

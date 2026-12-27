@@ -74,12 +74,35 @@ entries:
     attrs:
       execution_logging: false
       expression: !File /blueprints/bridge-admin/complete.expr
+  # Authentik's text_read_only prompt omits autocomplete. Render the account
+  # hint inside the same form as the new-password inputs. This value is for
+  # password managers only. Enrollment uses the verified reservation.
+  - model: authentik_stages_prompt.prompt
+    id: password-account
+    identifiers: {name: crystal-admin-password-account}
+    attrs:
+      field_key: crystal_password_account_hint
+      label: Sign in as
+      type: static
+      required: false
+      order: -1
+      initial_value_expression: true
+      initial_value: |
+        from django.utils.html import format_html
+        identifier = user.attributes.get("crystal_invited_username") or user.email
+        return format_html(
+            '<label for="crystal-password-account">Sign in as</label>'
+            '<input id="crystal-password-account" class="pf-c-form-control" '
+            'type="text" name="username" autocomplete="username" readonly value="{}">',
+            identifier,
+        )
   - model: authentik_stages_prompt.promptstage
     id: credentials
     identifiers: {name: crystal-admin-verified-credentials}
     attrs:
       validation_policies: [!KeyOf complete]
       fields:
+        - !KeyOf password-account
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-name]]
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password]]
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password-repeat]]

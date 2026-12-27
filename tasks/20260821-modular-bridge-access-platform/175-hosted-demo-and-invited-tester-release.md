@@ -72,7 +72,7 @@ allowances, quotas, billing, and push delivery are outside this task.
 - [x] **P1** — When pairing is disabled, selecting an owned server
   automatically issues the account-bound connection credential needed by the
   existing proxy path and never prompts for a six-digit code.
-- [ ] **P1** — When pairing is required, the existing six-digit
+- [x] **P1** — When pairing is required, the existing six-digit
   request/confirm flow remains available and issues an account-bound pairing
   credential after successful confirmation.
 - [x] **P1** — Pairing/connection resume and proxy access require current
@@ -158,7 +158,7 @@ allowances, quotas, billing, and push delivery are outside this task.
 - [x] **P1** — Local-open development and login-disabled static-server-token
   profiles remain explicit and operational without Authentik. Unsafe
   open-plus-no-pairing configuration fails validation.
-- [ ] **P1** — Access and refresh credentials are excluded from ordinary
+- [x] **P1** — Access and refresh credentials are excluded from ordinary
   connection records, logs, diagnostics, URLs, public deployment output, and
   requests forwarded to the local backend.
 - [x] **P1** — Mobile refresh credentials use platform secure storage; server
@@ -1150,6 +1150,23 @@ under [Stage C](#stage-c--deployment-acceptance).
        deployment results before owner release approval. Task 177 owns hosted
        administration, invitation UX and mail. Push remains in task 176.
 
+       Finish Safari password saving on the final password-enrollment page.
+       Show the verified email for email invitations and open registration, or
+       the assigned username for username invitations, as the read-only sign-in
+       identifier with `autocomplete="username"`. Keep the display name distinct
+       and the two password fields marked `new-password`. Derive the enrolled
+       identity from the verified server-side reservation. Cover the three paths
+       in the browser integration suite and verify that the generated password
+       is offered with the correct identifier on a later sign-in in Safari.
+
+       Integrate the task changes with current `develop`, verify them, then
+       promote through `develop` to `main` and verify the pushed revisions and
+       CI. Compare each hosted component with the tested release and deploy
+       outstanding changes. Check issuer discovery, portal access and the
+       deployed credentials form. Existing personal workspace restarts are
+       outside the owner’s requested rollout. Record the results against the
+       credential requirement and final release checklist.
+
 Stage C remediation and the isolated rerun proceed alongside Stage E. See
 [December 14 run handoff](#stage-c-rerun--december-14-2026). Production changes
 remain separately gated.
@@ -1367,34 +1384,46 @@ reach your inbox and each has a different address in Authentik.
 
 **Physical iPhone**
 
-Use a trusted Wi-Fi network. From the worktree root on the Mac, activate
-its CLI and move into a fresh test directory. Keep this terminal open.
+Use the existing signed app and the same trusted Wi-Fi as the Mac. The
+operator prepared a temporary pairing-required bridge and a disposable
+account. Keep Docker running. From the sign-in worktree root on the Mac,
+open the prepared test folder in a terminal and reveal its public certificate.
 
 ```bash
-source .venv/bin/activate
-cd "$(mktemp -d)"
-crystal-lattice --config-local --server --enable-bonjour --bonjour-service-name BridgeTest
+cd .crystal/release-175/iphone
+open -R BridgeTest.cer
 ```
 
-On the phone, allow local network access and select **New connection →
-Automatic Discovery → BridgeTest**. Open the session list. Stop the server
-with **Ctrl+C**. For the next check use the separate, trusted HTTPS/WSS
-bridge supplied by the operator with account login and pairing required.
-Keep the hosted demo code-free. Replace `PAIRING_HOST` below with the test
-hostname. Use the same terminal and directory.
+AirDrop only `BridgeTest.cer` to the phone. Install the downloaded profile in
+Settings, then open **General → About → Certificate Trust Settings** and enable
+trust for **Crystal Lattice iPhone test Dec 27**. This certificate expires
+December 30, 2026 at 14:55 UTC. Prepare a fresh fixture if the certificate
+has expired or the Mac has changed addresses. Do not ignore TLS warnings.
+
+In the same terminal, copy the temporary password and start the test server.
 
 ```bash
-crystal-lattice config set application.bridge_url wss://PAIRING_HOST/ws/websocket
-crystal-lattice auth login bridge
-crystal-lattice --server --enable-bridge --bridge-display-name BridgeTest
+pbcopy < password
+./server
 ```
 
-Approve the terminal login. On the iPhone add that test bridge, sign in with
-its same test account and select **BridgeTest**. Enter the six digits printed
-on the Mac. Open a session, disconnect and reopen the saved connection. It
-should reconnect without another code. Stop the test server with **Ctrl+C**.
-Report the four outcomes (email, username, discovery and pairing/reconnect).
-Do not share invitation links, codes, credentials or raw logs.
+1. Wait for **Registered server with bridge**. On the iPhone, allow local
+   network access and select **New connection → Automatic Discovery →
+   BridgeTest**. Open the session list and return to Home.
+2. Select **New connection → Bridge Service → Add New Bridge**. Enter the
+   temporary HTTPS bridge address supplied by the operator. Choose **Log in**
+   for that bridge and enter `pair-test` with the copied password. Leave the
+   global account settings alone. Select **Connect to Bridge** if needed.
+3. Select **BridgeTest**. Enter the six digits printed on the Mac and open a
+   session. Disconnect, then reopen the saved **bridge** connection. Expect
+   no second code. The connection from Automatic Discovery is separate.
+4. Stop the test server with **Ctrl+C**. Remove the temporary certificate
+   profile under **Settings → General → VPN & Device Management** and clear
+   the clipboard with `pbcopy </dev/null`. The operator can remove the
+   isolated project after acceptance.
+
+Report email invitation, username invitation, Bonjour and bridge pairing with
+saved reconnect. Keep links, passwords, codes and raw logs private.
 
 ### Testing strategy
 
@@ -1898,14 +1927,16 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **12.7 · Credential and compatibility review.** Check storage, logs,
   forwarding, saved connections, pairing and direct connection evidence.
 - [x] **12.7 · Documentation.** Review public support and recovery guidance.
-- [ ] **12.7 · Hosted update.** Apply the reviewed bridge and issuer fixes
-  with owner approval. Check service health, sign-in and redaction. Restart
-  affected local servers on the updated CLI. Keep prior logs restricted.
-- [ ] **12.7 · Human test · invitations.** Follow the [acceptance instructions](#step-127-human-acceptance). Create an email invitation, copy the
+- [x] **12.7 · Hosted update.** Owner activated the bridge. Applied the issuer
+  update and [verified the deployment](#step-127--hosted-deployment-and-phone-preparation).
+- [x] **12.7 · Safari password saving.** Implement the credential-form correction and verify all three enrollment paths.
+- [ ] **12.7 · Release branches and deployment.** Merge and push `develop` and `main`, verify CI and deploy outstanding hosted changes.
+- [ ] **12.7 · Human test · Safari Passwords.** Generate and save a password on the deployed form. Verify the saved identifier and use AutoFill on the next sign-in.
+- [x] **12.7 · Human test · invitations.** Follow the [acceptance instructions](#step-127-human-acceptance). Create an email invitation, copy the
   link before sending and confirm the message uses that link. Create a username
   invitation, copy the link and verify the recipient can enroll with a verified
   email address. Use separate fresh identities.
-- [ ] **12.7 · Human test · physical iOS.** Follow the [iPhone steps](#step-127-human-acceptance). Select the advertised server via
+- [x] **12.7 · Human test · physical iOS.** Follow the [iPhone steps](#step-127-human-acceptance). Select the advertised server via
   Bonjour. On an isolated pairing-required bridge, sign in, enter the terminal
   code and reconnect using the saved connection. Keep the demo code-free.
 - [ ] **Owner approval · step 12.7, invited release:** Review isolation, automated
@@ -4970,3 +5001,53 @@ logs for review. Review the running version and log retention privately before
 inviting testers. Reuse the installed iPhone app. The earlier LAN issuer's
 certificate and CA expired in December. Prepare a separate trusted endpoint
 for authenticated code pairing so the demo pairing policy stays unchanged.
+
+### Step 12.7 · Hosted deployment and phone preparation
+
+On December 27, 2026 the owner activated the tested AMD64 bridge image from
+`38df2fe1a` and removed old test accounts. Verified the image and the existing
+rollback backup. Took and checked a fresh PostgreSQL backup after user removal.
+Deployed the matching `portal.sh identity` release. The portal application,
+PostgreSQL and running relay were unchanged during issuer activation. Kept
+registration open and hosted pairing disabled. The prior 90 deployment tests
+included unrelated edits. The isolated committed revision passed 83 deployment
+tests and the recorded AWS checks.
+
+Both issuer services loaded the expected files. All five services were healthy.
+Public and private endpoints passed. A fresh browser reached the password form
+and Apple and Google buttons. Both issuer processes reached the providers and
+negotiated Oregon SES STARTTLS. No test email was sent. The initial HTTP 500
+and 503 responses were confined to startup. The follow-up sample included a
+successful token exchange, six redacted bridge joins and no matching unmasked
+token fields or HTTP 5xx responses. No live grant was revoked for testing.
+
+Prepared the [physical iPhone test](#step-127-human-acceptance) separately.
+The Mac completed disposable CLI device login, browser PKCE login, Bonjour
+lookup, direct HTTP, OIDC six-digit pairing, saved resume and a proxied request.
+The isolated bridge and issuer remain available. The server was stopped so
+the tester can see the code in their terminal. Actual phone interactions and
+live invitation delivery remain for the owner. No personal server was stopped.
+
+### Step 12.7 · Owner acceptance on December 27, 2026
+
+The owner confirmed that the hosted email and assigned-username invitations,
+physical iPhone Bonjour discovery, authenticated six-digit pairing and saved
+reconnection worked. The isolated test server was stopped. Its five Compose
+containers, database volume and network were removed and their absence verified.
+
+**Safari password saving.** During acceptance, Safari saved the display name
+as the login identifier. The owner included this correction in step 12.7 and
+removed personal workspace restarts from the rollout.
+
+### Step 12.7 · Password saving and release promotion
+
+The password prompt now renders the verified email or assigned username beside
+the two password fields. The label is **Sign in as** and the input is read-only
+with `autocomplete="username"`. The disposable social-enabled suite passed
+all three enrollment paths through Authentik, including validation of the
+rendered form, actual account creation and subsequent password sign-in. Portal
+deployment tests passed with the Docker Compose gate enabled (13 tests).
+The owner's Safari Passwords check remains open until the hosted update.
+
+Closed the credential-handling requirement against the December 26 regression
+evidence and December 27 hosted deployment and log sampling recorded above.
