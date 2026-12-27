@@ -133,20 +133,33 @@ Resources:
       DomainName: !Ref LandingDomainName
       SubjectAlternativeNames:
         - !Ref DocsDomainName
-        - !Ref AppDomainName
       ValidationMethod: DNS
       DomainValidationOptions:
         - DomainName: !Ref LandingDomainName
           HostedZoneId: !Ref HostedZoneId
         - DomainName: !Ref DocsDomainName
           HostedZoneId: !Ref HostedZoneId
+      Tags:
+        - Key: Project
+          Value: crystal-lattice
+        - Key: Component
+          Value: static-sites
+
+  # The application's certificate is its own. A name added to a certificate
+  # replaces the certificate, and the two other sites keep theirs untouched.
+  AppCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref AppDomainName
+      ValidationMethod: DNS
+      DomainValidationOptions:
         - DomainName: !Ref AppDomainName
           HostedZoneId: !Ref HostedZoneId
       Tags:
         - Key: Project
           Value: crystal-lattice
         - Key: Component
-          Value: static-sites
+          Value: web-app
 
   HtmlCachePolicy:
     Type: AWS::CloudFront::CachePolicy
@@ -425,7 +438,7 @@ Resources:
             TargetOriginId: app-s3-origin
             ViewerProtocolPolicy: redirect-to-https
         ViewerCertificate:
-          AcmCertificateArn: !Ref StaticSitesCertificate
+          AcmCertificateArn: !Ref AppCertificate
           MinimumProtocolVersion: TLSv1.2_2021
           SslSupportMethod: sni-only
 
@@ -584,8 +597,11 @@ Outputs:
     Description: Public web application URL.
     Value: !Sub "https://${AppDomainName}"
   CertificateArn:
-    Description: ACM certificate ARN used by the three CloudFront distributions.
+    Description: ACM certificate ARN used by both website CloudFront distributions.
     Value: !Ref StaticSitesCertificate
+  AppCertificateArn:
+    Description: ACM certificate ARN used by the web application's CloudFront distribution.
+    Value: !Ref AppCertificate
   HostedZoneId:
     Description: Route 53 hosted zone ID used for validation and aliases.
     Value: !Ref HostedZoneId

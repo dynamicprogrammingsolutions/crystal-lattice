@@ -21,8 +21,10 @@ Later launch domains:
 - One private S3 bucket for `docs_site/dist`.
 - S3 public access blocks and bucket-owner-enforced object ownership.
 - CloudFront Origin Access Control for both S3 origins.
-- One ACM certificate in `us-east-1` covering both testing domains.
-- DNS validation records for the ACM certificate.
+- One ACM certificate in `us-east-1` for the website and the documentation
+  site, and one for the web application. They are separate on purpose: a name
+  added to a certificate replaces it, and the two other sites keep theirs.
+- DNS validation records for both certificates.
 - One CloudFront distribution per site.
 - Route 53 `A` and `AAAA` alias records for both testing domains.
 - Short cache policy for HTML/directory-index content.
