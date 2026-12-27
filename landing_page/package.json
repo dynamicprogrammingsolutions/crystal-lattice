@@ -14,6 +14,8 @@
     "preview:production": "node scripts/run-site-variant.mjs production astro preview",
     "preview:staging": "node scripts/run-site-variant.mjs staging astro preview",
     "test:analytics": "node --test tests/analytics.test.mjs",
+    "test:waitlist": "node --test tests/waitlist-client.test.mjs",
+    "test:waitlist:browser": "playwright test --config=playwright.waitlist.config.mjs",
     "test:content": "node --test tests/home-content.test.mjs tests/desktop-release-link.test.mjs tests/site-variants.test.mjs",
     "visual-assets": "node scripts/visual-assets/cli.mjs",
     "visual-assets:list": "node scripts/visual-assets/cli.mjs list",

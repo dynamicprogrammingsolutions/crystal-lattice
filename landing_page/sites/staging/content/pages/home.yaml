@@ -286,10 +286,7 @@ sections:
         kind: "mobile-download"
         title: "Get the mobile app"
         description: >-
-          Public App Store and Google Play distribution are planned. The
-          working waitlist form will be added only after its AWS service is
-          deployed and reviewed.
-        reviewStatus: "Structure approved · form deferred"
+          Public releases for iOS and Android are coming to the App Store and Google Play.
         platforms:
           - id: "ios"
             label: "App Store"
@@ -301,8 +298,7 @@ sections:
             detail: "Public Android distribution is not available yet."
         waitlist:
           label: "Join the mobile release waitlist"
-          status: "disabled-prototype"
-          note: "No email is collected in this structural prototype."
+          status: "configured"
       - id: "connect-mobile"
         kind: "mobile-connect"
         title: "Connect from mobile"
