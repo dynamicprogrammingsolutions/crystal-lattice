@@ -27,15 +27,18 @@ to be published by a local publisher from this machine.
       commit, the bundled tool's release, which machine built each file),
       updates `latest.txt` and `latest.json`, invalidates the cache, and a
       smoke script checks the public files.
-- [ ] **PBL-103 — A release through GitHub, from the store.** *(Amended
+- [x] **PBL-103 — A release through GitHub, from the store.** *(Amended
       2026-12-26, D-60-7; before: a script attaching a verified release
       directory to a GitHub Release from this machine, and a publication
       of `manage-release.yml`, prepared but not used for the first
-      release.)* The application's tag releases from the build store
+      release. Amended 2026-12-27, the mechanism task's D-71-13: without
+      a review.)* The application's tag releases from the build store
       through a release workflow, as the tool's tag does: the commit's
       forms taken from the store and verified, the GitHub Release created,
-      the domain published, after a review. The attaching script and the
-      publication dispatch are superseded by it.
+      the domain published, without a pause. The attaching script and the
+      publication dispatch are superseded by it. *(Done 2026-12-27:
+      `release-crystal-lattice-manage.yml`, run 52124394049, for the tag
+      `crystal-lattice-manage-v0.2.5`.)*
 - [x] **PBL-104 — The command-line tool's next release first.** (done 2026-12-26; N and N0b below) Version
       0.2.5 of `application/python`, tag `crystal-lattice-cli-v0.2.5`,
       built and published by commit through
@@ -55,6 +58,15 @@ to be published by a local publisher from this machine.
       its system; stored under the commit; released by the tag from the
       store without rebuilding, unsigned for this release; the download
       links in the README, on the website and in the installation pages.
+      *(2026-12-27: released by run 52124394049; the GitHub Release has
+      29 assets; the production domain's `latest.json` names 0.2.5, the
+      commit `cd814ed6e` and the tool 0.2.5. The links are in the README
+      and the installation pages on `main`, and on the website's Download
+      page; the production site's deployment waits for the review of
+      `production-sites`. Left for the user's verification: the published
+      installers on their own systems. The package checks ran on files of
+      equal digest, before they were stored; they were not run again on
+      the downloaded files.)*
 
 ## Open requirement questions
 
@@ -580,9 +592,9 @@ on 2026-12-26 by D-60-7 and the rewritten stage O in the checklist.)*
 |---|---|
 | PBL-101 | The updated stack in the account; `aws cloudfront list-distributions` and a `curl -I` of a published file showing the cache rule and the type |
 | PBL-102 | A dry run on the release directory (printed commands); the refusal of an unsigned file, of a changed digest, and of a version that exists; the real publication on the testing domain and its smoke |
-| PBL-103 | The offline test of `attach-release.sh` and of the dispatch; a dry run of the dispatch's publisher step |
+| PBL-103 | 2026-12-27: the release workflow's run 52124394049 — "Release from the build store" and "Verify published downloads" both passed for the tag `crystal-lattice-manage-v0.2.5`; the forms came from the store (the run builds nothing). The superseded `attach-release.sh` checks are history |
 | PBL-104 | The GitHub Release of `crystal-lattice-cli-v0.2.5` with six archives; `latest.txt` on the domain; the one-line installers succeeding on macOS, Windows, and Linux into folders of their own |
-| PBL-105 | `latest.json` on the production domain; each listed file downloaded and its digest equal; on each system, the published installer installed through `package-check.py` from the downloaded files |
+| PBL-105 | 2026-12-27: `latest.json` on the production domain (version 0.2.5, `source_commit` `cd814ed6e`, `cli_version` 0.2.5, fourteen files); the workflow's smoke downloaded every file and found its digest equal, and one was downloaded again independently; the package check of each system passed on files of the same digests when they were built. **Not done:** installing the published installers from the downloaded files on each system through `package-check.py`; the user checks the downloads |
 
 ### Additional implementation verification
 

@@ -514,6 +514,13 @@ The first release through the new path is the tool's 0.2.5.
   2026-12-27, after approving three runs of the application's 0.2.5.* The
   pages that promised the review say so now. RBC-105's and this plan's
   "waits for the review" are superseded by this decision.
+- **D-71-14 — The release role lists the application's download prefix.**
+  Without the list permission S3 answers a HeadObject for a key that is not
+  there with "Forbidden", and the publisher asking whether a version is
+  published yet stopped on it (the fifth run). The tool's prefix was
+  listed; the application's was not. The template grants it, applied to
+  both profiles. *Found by the release; an infrastructure change within
+  the task's approved scope.*
 
 ## Execution plan
 
@@ -685,7 +692,7 @@ follows the release workflow, which no longer builds).
 | RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain, 2026-12-27: 0.2.5 published with `--keep-current` (`latest.txt` stayed at 0.1.1), then `release_cli.py current --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke green). The run found that a tag older than the option was switched by that tag's own publisher; today's publishers are laid over the commit's checkout (4f638b03b) |
 | RBC-108 | Done 2026-12-26: the GitHub Release of `crystal-lattice-cli-v0.2.5` with six assets; all six public archives downloaded, digests equal to the store's records; `latest.txt` names 0.2.5; the workflow's download smoke passed (run 51859754820) |
 | RBC-109 | Written and current as of 2026-12-27: the CLI distribution developer page (the by-commit procedure, presets, the store, the switch); the tool's README (`Making A CLI Release`, `GitHub Release Workflow`) and the release quick reference, which still described a tag that builds until today; the presets README; both publishers' READMEs; the OIDC role's scripts; the distribution specification's rows |
-| RBC-110 | Planned with its Draft after the discussion of 2026-12-26; proven by the application's 0.2.5 |
+| RBC-110 | Proven 2026-12-27 by the application's 0.2.5: built by commit in four environments through `release-presets/manage/default.json`, stored complete, tagged, released from the store by run 52124394049 (GitHub Release with 29 assets; the production domain's `latest.json` names version 0.2.5 and `cd814ed6e`); the website's Download page and the first step of Getting started offer it from metadata the release wrote. Items 13.1 to 13.10 above |
 
 ### Additional implementation verification
 
@@ -846,36 +853,51 @@ that still describe the tag building are corrected.
       them); the environment `manage-release` with the tag pattern, `main`
       and the required review; `manage-release.yml` removed and the tests
       that read it pointed at the build workflow.
-- [~] 13.6 (2026-12-27) `main` at the candidate `cd814ed6e`; built and
-      stored: the Mac's two forms (checked here), the container's two
-      (checked in it), GitHub's `windows-amd64` two (checked on the runner
-      with `windows.ps1`); `linux-amd64` and the machine's two were still
-      building when this was written.
-- [x] 13.7 (2026-12-27) `release`, `publish`, `current`, `site`; 20 tests
+- [x] 13.6 (2026-12-27) `main` at the release commit `cd814ed6e`; the ten
+      forms built and stored: the Mac's two (checked here), the container's
+      two (checked in it), the machine's two (checked there, with the
+      corrected check), GitHub's `windows-amd64` and `linux-amd64` two
+      (checked on the runners); the store reported complete with the tests
+      record passed (build run 52096119675).
+- [x] 13.7 (2026-12-27) `release`, `publish`, `current`, `site`; 21 tests
       with the tool's fakes.
-- [~] 13.8 (2026-12-27) The release: the tag `crystal-lattice-manage-v0.2.5`
-      on the origin names `cd814ed6e`; its run (52116241625, started by the
-      tag's push) waits for the review of `manage-release`. Rehearsed on the
-      testing domain with the release directory the command laid out: the
-      publisher's four steps passed with the fourteen real files (not made
-      current), and its smoke found every file at the recorded size and
-      digest. The first run (52099949005) failed before anything was public
-      (the tag was not on the origin).
-- [~] 13.9 (2026-12-27) The website, on the task branch and `develop`:
-      `/download` (a `downloads` section and `Downloads.astro`), the hero's
-      primary action to it, the first step of "Getting started" on both
-      variants installing the application (five `manual` methods), the token
+- [x] 13.8 (2026-12-27) The release. The tag
+      `crystal-lattice-manage-v0.2.5` names `cd814ed6e` on the origin; the
+      release run 52124394049 passed both its jobs ("Release from the build
+      store", "Verify published downloads"). The GitHub Release is public
+      with 29 assets (the fourteen files, their digests, the metadata). The
+      production domain: `latest.txt` names the tag; `latest.json` says
+      version 0.2.5, `source_commit` `cd814ed6e`, `cli_version` 0.2.5,
+      fourteen files of both forms and five systems, and what is unsigned;
+      one file downloaded independently of the workflow matched its digest.
+      Before it passed, four runs failed (each on a step only the real
+      workflow reaches: the tag not on the origin; `codesign` on Linux; the
+      bundle counted missing in a release directory; the publisher not told
+      the release was allowed to be unsigned), and a fifth on the role's
+      missing list permission (D-71-14). Rehearsed on the testing domain
+      with the fourteen real files: the publisher's four steps, and its
+      smoke with every size and digest.
+- [x] 13.9 (2026-12-27) The website, on `main` (48ed8717b): `/download` (a
+      `downloads` section and `Downloads.astro`), the hero's primary action
+      to it, the first step of "Getting started" on both variants installing
+      the application (five `manual` methods), the token
       `$release:<product>:<target>:<form>[:<kind>]`, `release.py site`, 17
-      content tests, both variants build. The metadata files are written by
-      the release after the publication; the branch goes to `main` then.
-- [~] 13.10 (2026-12-27) Written: the application's install section and its
-      by-commit procedure, its README's status, the publisher's README (36
-      checks, the two switches, the workflow), the presets README, the
-      specification's "Where the truth is built", the documentation site's
-      registry and navigation (built, its 20 tests pass), the landing page's
-      content specification and content system, the tool's README and the
-      release quick reference.
-- [ ] 13.11 The evidence in this file, in 060 and in 050.
+      content tests, both variants build. The metadata files were written
+      by `release.py site` from what the two domains serve. The staging
+      site deployed; the production site and the documentation wait for the
+      review of `production-sites` (run 52124958059), a rule of the site's
+      deployment that was not changed.
+- [x] 13.10 (2026-12-27) The documentation: the application's install
+      section and its by-commit procedure, its README's status, the
+      publisher's README (36 checks, the two switches, the workflow), the
+      presets README, the specification's "Where the truth is built", the
+      documentation site's registry and navigation (built; its 20 tests
+      pass), the landing page's content specification and content system,
+      the tool's README and the release quick reference (both corrected to
+      the release by commit), and the pages that promised a review (they
+      say a release does not pause, D-71-13).
+- [~] 13.11 The evidence in this file (done), in 060 and in 050 (below,
+      once the production site is live).
 
 ### Requirement verification
 
