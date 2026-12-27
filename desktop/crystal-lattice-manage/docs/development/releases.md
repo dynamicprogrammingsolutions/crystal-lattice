@@ -1,7 +1,10 @@
 # Building and checking the packages
 
 `scripts/build.py` builds every package of Crystal Lattice Manage with one
-command, on a developer's machine and in `.github/workflows/manage-release.yml`.
+command, on a developer's machine, on the machines of the release preset,
+and on GitHub's runners. `scripts/release.py` builds by commit wherever the
+preset says, stores the forms under the commit, and releases them: see
+[Releasing by commit](#releasing-by-commit).
 
 ```bash
 python desktop/crystal-lattice-manage/scripts/build.py build --target macos --form app-with-cli
@@ -128,6 +131,50 @@ machine's packages are checked. The Windows check installs silently, starts the 
 installs the tool, runs a workspace service from it, and removes the
 application: the service must still run. `--upgrade-directory` and
 `--cli-upgrade-directory` add the upgrade steps.
+
+## Releasing by commit
+
+A release is of a commit, never of a version label. The forms of the commit
+are built once, wherever `release-presets/manage/default.json` says, and
+stored under the commit; the version tag then releases them without
+building. `scripts/release.py` drives it; the forms of a target are built by
+that commit's own `build.py`.
+
+| Where | Targets |
+| --- | --- |
+| The maintainer's Mac | `macos` |
+| The Windows ARM64 machine (`--machine <user>@<host>`) | `windows-arm64` |
+| The Linux container on the Mac (`--environment container`) | `linux-arm64` |
+| GitHub's runners, on a push to `main` (`.github/workflows/build-crystal-lattice-manage.yml`) | `windows-amd64`, `linux-amd64` |
+
+From the repository root, with `main` at the commit:
+
+```bash
+python desktop/crystal-lattice-manage/scripts/release.py run      # the preset's local, machine and container targets; starts the workflow for GitHub's
+python desktop/crystal-lattice-manage/scripts/release.py status   # the ten forms and the tests record
+python desktop/crystal-lattice-manage/scripts/release.py release  # tags the commit; the release workflow waits for the review
+python desktop/crystal-lattice-manage/scripts/release.py site     # the website's release metadata, after the publication
+```
+
+A form counts when `build.py verify` passed and the package check of its
+system passed: here for the Mac bundle, in the container for Linux ARM64,
+on the machine for Windows ARM64, and on the runner with
+`package-checks/windows.ps1` or `package-checks/linux.sh` for the two x64
+targets. The record of a form (`record.json`) carries the commit, the
+environment, the builder, every file's size and digest, and, for the form
+that includes the tool, the tool's version and archives.
+
+`release` tags `crystal-lattice-manage-v<version>`, where the version is the
+commit's `package.json`. The tag starts
+`.github/workflows/release-crystal-lattice-manage.yml`: it takes the ten
+forms from the store, verifies each against its record, lays them out under
+their published names, and publishes the GitHub Release and the download
+domain, in the `manage-release` environment, whose required review is the
+release's approval.
+
+"Current" (`latest.json`) is a switch of its own: `release.py publish
+--no-current` leaves it, and `release.py current --version <version>` sets
+it for a published version. `--profile test` addresses the testing domain.
 
 ## Signing
 

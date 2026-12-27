@@ -12,7 +12,8 @@ operation goes through `crystal-lattice service`.
 
 ## Status
 
-In development; not released. The application starts, lists the installed
+Released for macOS, Windows, and Linux, without signing. The application
+starts, lists the installed
 services as workspaces with their state, and starts, stops, restarts, and
 removes them through the service command. While a server prepares its
 plugins, the workspace shows which plugin and where it stands. Each
@@ -26,9 +27,10 @@ by address, by automatic discovery (experimental), and from anywhere through
 a bridge; a way that is off says why and is turned on with one button, which
 restarts the server after a question. The bridge of the computer is set up,
 changed, and signed in to from a line on the main window; its address lives
-in the user's configuration. There is no installer yet, and nothing has been
-run on Windows or Linux yet. A real download is not exercised, because the
-current release has no `service` command.
+in the user's configuration. The installers are on the
+[Download page](https://crystallattice.dev/download), each with the
+command-line tool included; the package check of each system installs the
+released tool from the shipped archive and runs a workspace service from it.
 
 ## Who should use it
 

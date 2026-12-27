@@ -47,6 +47,7 @@ one.
 
 | Product                                   | Directory | Presets                                                                                                                                                |
 | ----------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Crystal Lattice Manage | `manage/` | `default`: the Mac bundle on the maintainer's Mac, Windows ARM64 on its machine, Linux ARM64 in the Linux container there, the two x64 targets on GitHub. |
 | The command-line tool (`crystal-lattice`) | `cli/`    | `default`: the Mac targets on the maintainer's Mac, Windows ARM64 on its machine, the other three on GitHub. `github`: everything on GitHub's runners. |
 
 ## Checking a preset

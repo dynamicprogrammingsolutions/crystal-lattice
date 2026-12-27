@@ -67,6 +67,17 @@ include_docs = false
 publish_development = false
 
 [[package]]
+id = "crystal-lattice-manage"
+title = "Crystal Lattice Manage"
+group = "Applications"
+summary = "The desktop application that keeps the server of each workspace running and takes a new user from installation to a running workspace."
+source = "desktop/crystal-lattice-manage"
+destination = "packages/crystal-lattice-manage"
+include_readme = true
+include_docs = true
+publish_development = true
+
+[[package]]
 id = "crystal-lattice-control-mobile"
 title = "Crystal Lattice Control Mobile"
 group = "Applications"

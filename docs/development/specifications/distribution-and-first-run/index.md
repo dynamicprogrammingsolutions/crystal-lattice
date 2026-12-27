@@ -43,6 +43,9 @@ the wording of the web site's installation section, which this refines
 ## Where the truth is built
 
 `desktop/crystal-lattice-manage/scripts/build.py` builds every target and
-form with one command, on a developer's machine and in
-`manage-release.yml`; `build.py verify` reads the artifacts; and
-`scripts/package-checks/` runs the real installers on each system.
+form with one command, on a developer's machine, on the machines of the
+release preset, and on GitHub's runners (`build-crystal-lattice-manage.yml`);
+`scripts/release.py` builds by commit, stores the forms under the commit, and
+releases them (`release-crystal-lattice-manage.yml`); `build.py verify` reads
+the artifacts; and `scripts/package-checks/` runs the real installers on each
+system.
