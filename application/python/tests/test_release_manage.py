@@ -267,6 +267,92 @@ def test_only_a_runners_checkout_is_built_in_place(
     assert manage.source_of(app.repo, app.commit) != app.repo
 
 
+def test_the_site_metadata_comes_from_what_the_domain_serves(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    import yaml
+
+    base = "https://download.example/crystal-lattice-manage"
+    tool_base = "https://download.example/crystal-lattice-cli"
+    index = {
+        "version": "0.2.5",
+        "tag": "crystal-lattice-manage-v0.2.5",
+        "cli_version": "0.2.5",
+        "source_commit": app.commit,
+        "unsigned": ["windows-x64: not signed"],
+        "files": [
+            {
+                "target": "linux-amd64",
+                "form": "app-with-cli",
+                "name": "crystal-lattice-manage-v0.2.5-linux-x64-with-cli.deb",
+                "url": f"{base}/crystal-lattice-manage-v0.2.5-linux-x64-with-cli.deb",
+                "bytes": 4_000_000,
+                "sha256": "a" * 64,
+            }
+        ],
+    }
+    documents = {
+        f"{base}/latest.json": index,
+        f"{tool_base}/crystal-lattice-cli-v0.2.5-windows-installers.json": {
+            "files": [
+                {
+                    "target": target,
+                    "name": f"crystal-lattice-cli-v0.2.5-{target}-setup.exe",
+                    "url": f"{tool_base}/crystal-lattice-cli-v0.2.5-{target}-setup.exe",
+                    "bytes": 8_000_000,
+                    "sha256": "b" * 64,
+                }
+                for target in ("windows-amd64", "windows-arm64")
+            ]
+        },
+    }
+    monkeypatch.setattr(manage, "fetch_json", lambda url: documents[url])
+    monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
+    monkeypatch.setattr(manage, "base_url", lambda profile, environ: base)
+    monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
+    monkeypatch.setattr(
+        manage.driver,
+        "store_report",
+        lambda commit, bucket: {
+            "targets": {
+                target: {
+                    "archive": {
+                        "name": f"runtime-{target}.tar.gz",
+                        "sha256": "c" * 64,
+                        "bytes": 1,
+                    }
+                }
+                for target in manage.ARCHIVE_TARGETS
+            }
+        },
+    )
+    monkeypatch.setenv("CLI_DOWNLOADS_BASE_URL", tool_base)
+    output = app.repo / "site"
+    code, out, err = command(app, "site", "--profile", "prod", "--output", str(output))
+    assert code == 0, err
+    result = json.loads(out.strip().splitlines()[-1])
+    written = result["written"]
+    assert written["manage"] == {
+        "path": str(output / "manage.yaml"),
+        "version": "0.2.5",
+        "files": 1,
+    }
+    assert written["cli"]["files"] == 8
+    manage_document = yaml.safe_load((output / "manage.yaml").read_text())
+    assert manage_document["product"] == "Crystal Lattice Manage"
+    assert manage_document["cliVersion"] == "0.2.5"
+    assert manage_document["unsigned"] == ["windows-x64: not signed"]
+    assert manage_document["files"][0]["kind"] == "package"
+    tool_document = yaml.safe_load((output / "cli.yaml").read_text())
+    assert tool_document["tag"] == "crystal-lattice-cli-v0.2.5"
+    assert [file["form"] for file in tool_document["files"]] == ["archive"] * 6 + [
+        "installer"
+    ] * 2
+    assert tool_document["files"][6]["url"].startswith(tool_base)
+
+
 def test_the_second_form_of_a_commit_builds_in_the_same_checkout(
     app: ManageHub,
 ) -> None:

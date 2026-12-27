@@ -48,7 +48,7 @@ for folder in (TOOLING, ROOT_SCRIPTS):
 import build_store  # noqa: E402  # after the tool's scripts
 import release_cli as driver  # noqa: E402
 import release_presets  # noqa: E402
-from release_base import (
+from release_base import (  # noqa: E402
     ReleaseError,
     git,
     read_json,
@@ -1291,6 +1291,245 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# The website's release metadata
+# ---------------------------------------------------------------------------
+
+#: The website reads `src/content/releases/<product>.yaml`; the release writes
+#: them, so that no page carries a second copy of an address or a digest.
+SITE_RELEASES = Path("landing_page/src/content/releases")
+SUFFIX_OF_KIND = {
+    "disk-image": ".dmg",
+    "installer": "-setup.exe",
+    "package": ".deb",
+    "appimage": ".AppImage",
+}
+ARCHIVE_TARGETS = (
+    "darwin-arm64",
+    "darwin-amd64",
+    "linux-amd64",
+    "linux-arm64",
+    "windows-amd64",
+    "windows-arm64",
+)
+
+
+def fetch_json(url: str) -> Any:
+    import urllib.request
+
+    with urllib.request.urlopen(url, timeout=120) as response:
+        return json.load(response)
+
+
+def fetch_text(url: str) -> str:
+    import urllib.request
+
+    with urllib.request.urlopen(url, timeout=120) as response:
+        return response.read().decode("utf-8")
+
+
+def quoted(value: Any) -> str:
+    return json.dumps(str(value))
+
+
+def release_yaml(document: dict[str, Any]) -> str:
+    """The metadata as YAML a person can read and diff."""
+
+    lines: list[str] = []
+    for name in ("product", "version", "tag", "cliVersion", "sourceCommit"):
+        if document.get(name) is not None:
+            lines.append(f"{name}: {quoted(document[name])}")
+    unsigned = document.get("unsigned") or []
+    lines.append("unsigned:" + ("" if unsigned else " []"))
+    for item in unsigned:
+        lines.append(f"  - {quoted(item)}")
+    lines.append("files:")
+    for file in document["files"]:
+        lines += [
+            f"  - target: {quoted(file['target'])}",
+            f"    form: {quoted(file['form'])}",
+            f"    kind: {quoted(file['kind'])}",
+            f"    name: {quoted(file['name'])}",
+            f"    url: {quoted(file['url'])}",
+            f"    bytes: {int(file['bytes'])}",
+            f"    sha256: {quoted(file['sha256'])}",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def published_name(version: str, target: str, form: str, kind: str) -> str:
+    variant = "-with-cli" if form == "app-with-cli" else ""
+    return (
+        f"{PRODUCT}-v{version}-{SYSTEM_IN_NAME[target]}{variant}{SUFFIX_OF_KIND[kind]}"
+    )
+
+
+def application_document(index: dict[str, Any]) -> dict[str, Any]:
+    """The website's document for the application, from the domain's index."""
+
+    kinds = {".dmg": "disk-image", ".deb": "package", ".AppImage": "appimage"}
+    files = []
+    for file in index["files"]:
+        name = str(file["name"])
+        kind = next(
+            (kind for ending, kind in kinds.items() if name.endswith(ending)),
+            "installer",
+        )
+        files.append(
+            {
+                "target": file["target"],
+                "form": file["form"],
+                "kind": kind,
+                "name": name,
+                "url": file["url"],
+                "bytes": file["bytes"],
+                "sha256": file["sha256"],
+            }
+        )
+    return {
+        "product": "Crystal Lattice Manage",
+        "version": index["version"],
+        "tag": index["tag"],
+        "cliVersion": index.get("cli_version"),
+        "sourceCommit": index.get("source_commit"),
+        "unsigned": index.get("unsigned") or [],
+        "files": files,
+    }
+
+
+def application_document_from_records(commit: str, url: str) -> dict[str, Any]:
+    """The same from what was built for the commit here, by the publisher's
+    naming: to build the page while the publication is pending."""
+
+    root = by_commit(commit)
+    files = []
+    version: str | None = None
+    unsigned = []
+    for target in TARGETS:
+        for form in FORMS:
+            folder = root / target / form
+            if not (folder / RECORD).is_file():
+                raise ReleaseError(
+                    f"nothing is built here for {target}/{form} of {commit[:12]}"
+                )
+            record = read_json(folder / RECORD)
+            version = str(record["version"])
+            for item in record["files"]:
+                files.append(
+                    {
+                        "target": target,
+                        "form": form,
+                        "kind": item["kind"],
+                        "name": published_name(version, target, form, item["kind"]),
+                        "url": f"{url}/{published_name(version, target, form, item['kind'])}",
+                        "bytes": item["bytes"],
+                        "sha256": item["sha256"],
+                    }
+                )
+            if target != "linux-arm64" and target != "linux-amd64":
+                unsigned.append(f"{SYSTEM_IN_NAME[target]}: not signed")
+    return {
+        "product": "Crystal Lattice Manage",
+        "version": version,
+        "tag": tag_of(version or ""),
+        "cliVersion": read_json(root / "macos" / "app-with-cli" / RECORD)["cli"][
+            "version"
+        ],
+        "sourceCommit": commit,
+        "unsigned": sorted(set(unsigned)),
+        "files": files,
+    }
+
+
+def tool_document(version: str, url: str, records: dict[str, Any]) -> dict[str, Any]:
+    """The website's document for the tool: the current version's archives
+    (their digests from the store's records of the released commit) and its
+    Windows installers (the domain's index of them)."""
+
+    files = []
+    for target in ARCHIVE_TARGETS:
+        archive = records["targets"][target]["archive"]
+        files.append(
+            {
+                "target": target,
+                "form": "archive",
+                "kind": "archive",
+                "name": archive["name"],
+                "url": f"{url}/{archive['name']}",
+                "bytes": archive.get("bytes") or 0,
+                "sha256": archive["sha256"],
+            }
+        )
+    installers = fetch_json(
+        f"{url}/crystal-lattice-cli-v{version}-windows-installers.json"
+    )
+    for file in installers["files"]:
+        files.append(
+            {
+                "target": file["target"],
+                "form": "installer",
+                "kind": "installer",
+                "name": file["name"],
+                "url": file["url"],
+                "bytes": file["bytes"],
+                "sha256": file["sha256"],
+            }
+        )
+    return {
+        "product": "Crystal Lattice CLI",
+        "version": version,
+        "tag": f"crystal-lattice-cli-v{version}",
+        "unsigned": [],
+        "files": files,
+    }
+
+
+def site(args: argparse.Namespace) -> dict[str, Any]:
+    """Write the website's two release documents."""
+
+    environ = dict(os.environ)
+    repo = Path(args.repo).resolve()
+    manage_url = base_url(args.profile, environ).rstrip("/")
+    if args.from_records:
+        commit = resolve_commit(repo, args.from_records)
+        application = application_document_from_records(commit, manage_url)
+    else:
+        application = application_document(fetch_json(f"{manage_url}/latest.json"))
+    tool_url = environ.get("CLI_DOWNLOADS_BASE_URL") or stack_output(
+        args.profile, "DownloadsBaseUrl"
+    )
+    if not tool_url:
+        raise ReleaseError("the tool's download address is not known")
+    tool_url = tool_url.rstrip("/")
+    version = (
+        fetch_text(f"{tool_url}/latest.txt")
+        .strip()
+        .removeprefix("crystal-lattice-cli-v")
+    )
+    tag_commit = driver.commit_of_tag(repo, f"crystal-lattice-cli-v{version}")
+    if tag_commit is None:
+        raise ReleaseError(f"{repo} has no tag crystal-lattice-cli-v{version}")
+    # Both products are stored in the profile's one bucket, under their own
+    # prefixes.
+    records = driver.store_report(tag_commit, bucket_for(args))
+    documents = {
+        "manage": application,
+        "cli": tool_document(version, tool_url, records),
+    }
+    written = {}
+    for product, document in documents.items():
+        path = args.output / f"{product}.yaml"
+        if not args.dry_run:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(release_yaml(document), encoding="utf-8")
+        written[product] = {
+            "path": str(path),
+            "version": document["version"],
+            "files": len(document["files"]),
+        }
+    return {"profile": args.profile, "dry_run": args.dry_run, "written": written}
+
+
+# ---------------------------------------------------------------------------
 # The command line
 # ---------------------------------------------------------------------------
 
@@ -1478,6 +1717,23 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     publish_parser.add_argument("--dry-run", action="store_true")
     common(publish_parser)
     publish_parser.set_defaults(function=publish)
+
+    site_parser = commands.add_parser(
+        "site", help="write the website's release metadata"
+    )
+    site_parser.add_argument(
+        "--output",
+        type=Path,
+        default=REPOSITORY / "landing_page" / "src" / "content" / "releases",
+    )
+    site_parser.add_argument(
+        "--from-records",
+        default=None,
+        help="the application's part from what was built for a commit here",
+    )
+    site_parser.add_argument("--dry-run", action="store_true")
+    common(site_parser)
+    site_parser.set_defaults(function=site)
 
     current_parser = commands.add_parser(
         "current", help="make a published version the current one"
