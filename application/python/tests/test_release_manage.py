@@ -523,6 +523,24 @@ def test_publish_refuses_what_the_store_does_not_hold(app: ManageHub) -> None:
     assert app.gh_calls() == []
 
 
+def test_the_workflows_build_on_main_and_release_from_the_store() -> None:
+    workflows = ROOT / ".github" / "workflows"
+    build = (workflows / manage.BUILD_WORKFLOW).read_text()
+    release = (workflows / manage.RELEASE_WORKFLOW).read_text()
+
+    # A push to main builds and stores; a tag releases and builds nothing.
+    assert "branches:\n      - main" in build and "tags:" not in build
+    assert '- "crystal-lattice-manage-v*"' in release
+    assert "environment: manage-release" in release
+    assert 'scripts/release.py" build' in build and "--environment github" in build
+    assert "store put" in build and "store tests" in build
+    assert "release.py publish" in release and "--allow-unsigned" in release
+    assert "build.py" not in release and "tauri" not in release
+    assert "aws-manage-downloads/smoke.sh" in release
+    # The workflow that built on a tag is gone.
+    assert not (workflows / "manage-release.yml").exists()
+
+
 def test_forms_without_a_file_are_named() -> None:
     names = [PUBLISHED["macos/app"], PUBLISHED["windows-arm64/app-with-cli"]]
     missing = manage.forms_without_a_file(names, "0.2.5")

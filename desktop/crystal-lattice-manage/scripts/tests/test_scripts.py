@@ -81,7 +81,7 @@ def test_the_toolchain_is_read_from_the_same_files_by_every_environment() -> Non
     ):
         assert node not in text(name), name
         assert rust not in text(name), name
-    workflow = (REPOSITORY / ".github/workflows/manage-release.yml").read_text()
+    workflow = (REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml").read_text()
     assert node not in workflow and rust not in workflow
     # The tools only a Windows machine needs are pinned the same way.
     tools = text("scripts/windows-tools.txt")
@@ -129,7 +129,7 @@ def test_the_linux_packages_are_one_list() -> None:
     assert len(packages) == len(set(packages)), "a package is listed twice"
     assert "linux-packages.txt" in text("scripts/linux.Dockerfile")
     assert "linux-packages.txt" in text("scripts/setup-linux-build-machine.sh")
-    workflow = (REPOSITORY / ".github/workflows/manage-release.yml").read_text()
+    workflow = (REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml").read_text()
     assert "linux-packages.txt" in workflow
     assert (
         "libwebkit2gtk-4.1-dev" not in workflow
