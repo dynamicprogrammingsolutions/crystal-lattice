@@ -742,6 +742,36 @@ def test_publish_takes_the_forms_from_the_store_and_makes_the_release(
     assert "--profile prod --dry-run" in printed[0]
 
 
+def test_the_publisher_is_told_what_the_release_was_allowed(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first real release reached the publisher without the allowance for
+    # an unsigned release, and the publisher refused it.
+    app.build_everything()
+    manage.put_tests(app.commit, {"result": "passed"}, bucket=BUCKET)
+    git(app.repo, "tag", TAG, app.commit)
+    git(app.repo, "push", "-q", "origin", TAG)
+    for name, value in {
+        "CLI_DOWNLOADS_BUCKET": "bucket",
+        "MANAGE_DOWNLOADS_PREFIX": "crystal-lattice-manage",
+        "MANAGE_DOWNLOADS_BASE_URL": "https://download.example/crystal-lattice-manage",
+        "CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID": "distribution",
+        "AWS_REGION": "us-east-1",
+    }.items():
+        monkeypatch.setenv(name, value)
+
+    code, out, err = command(
+        app, "publish", "--tag", TAG, "--allow-unsigned", "--dry-run"
+    )
+
+    assert code == 0, err
+    publisher = [line for line in out.splitlines() if "publish-assets.sh" in line]
+    assert len(publisher) == 1
+    assert "--allow-unsigned" in publisher[0]
+    assert f"--source-commit {app.commit}" in publisher[0]
+    assert "--keep-current" not in publisher[0]
+
+
 def test_publish_refuses_what_the_store_does_not_hold(app: ManageHub) -> None:
     git(app.repo, "tag", TAG, app.commit)
     code, out, err = command(app, "publish", "--tag", TAG)

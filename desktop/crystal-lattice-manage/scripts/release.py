@@ -996,6 +996,8 @@ def downloads_command(
     environ: dict[str, str],
     keep_current: bool = False,
     current_only: bool = False,
+    allow_unsigned: bool = False,
+    source_commit: str | None = None,
     dry_run: bool = False,
 ) -> list[str]:
     """The application's publisher, run from the commit's own sources. With
@@ -1016,6 +1018,14 @@ def downloads_command(
         command += ["--release-dir", str(release_dir)]
     if keep_current:
         command.append("--keep-current")
+    # The publisher decides what is signed as the planner does: it is told
+    # what the release was allowed.
+    if allow_unsigned:
+        command.append("--allow-unsigned")
+    # The publisher's planner writes the document the website reads: it
+    # says which commit the release was built from.
+    if source_commit:
+        command += ["--source-commit", source_commit]
     if all(environ.get(name) for name in DOWNLOAD_VARIABLES) and environ.get(
         "AWS_REGION"
     ):
@@ -1293,6 +1303,8 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
             profile=args.profile,
             environ=dict(os.environ),
             keep_current=args.no_current,
+            allow_unsigned=args.allow_unsigned,
+            source_commit=commit,
             dry_run=args.dry_run,
         )
         if args.dry_run:
