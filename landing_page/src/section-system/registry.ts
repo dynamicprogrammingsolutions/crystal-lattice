@@ -19,6 +19,7 @@ import { mobileFeaturesSection } from "../sections/mobileFeatures";
 import { mobileConnectSection } from "../sections/mobileConnect";
 import { mobileDownloadSection } from "../sections/mobileDownload";
 import { legalContentSection } from "../sections/legalContent";
+import { downloadsSection } from "../sections/downloads";
 
 export const sectionDefinitions: SectionDefinition[] = [
   heroSection,
@@ -41,6 +42,7 @@ export const sectionDefinitions: SectionDefinition[] = [
   mobileConnectSection,
   mobileDownloadSection,
   legalContentSection,
+  downloadsSection,
 ];
 
 export const sectionDefinitionByType = new Map(

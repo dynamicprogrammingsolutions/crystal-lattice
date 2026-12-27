@@ -14,10 +14,12 @@
     },
     {
       "label": "Server: Start on port",
-      "type": "shell",
-      "command": "\"${command:python.interpreterPath}\" -m agent_terminal_app --server --port ${input:crystalLatticeServerPort} --console --enable-bonjour --enable-bridge",
+      "type": "npm",
+      "script": "server:port",
       "options": {
-        "cwd": "${workspaceFolder}"
+        "env": {
+          "CRYSTAL_LATTICE_TASK_SERVER_PORT": "${input:crystalLatticeServerPort}"
+        }
       },
       "isBackground": true,
       "problemMatcher": [],
@@ -194,7 +196,7 @@
     {
       "label": "Release: CLI: Bump Patch Version",
       "type": "npm",
-      "script": "release:cli:version:bump-patch",
+      "script": "cli:release:version",
       "presentation": {
         "reveal": "always",
         "panel": "shared"
@@ -203,25 +205,25 @@
     {
       "label": "Release: CLI: Plan",
       "type": "npm",
-      "script": "release:cli:plan",
+      "script": "cli:release:plan",
       "presentation": {
         "reveal": "always",
         "panel": "shared"
       }
     },
     {
-      "label": "Release: CLI: Gate",
+      "label": "Release: CLI: Build",
       "type": "npm",
-      "script": "release:cli:gate",
+      "script": "cli:release:build",
       "presentation": {
         "reveal": "always",
-        "panel": "shared"
+        "panel": "dedicated"
       }
     },
     {
       "label": "Release: CLI: Publish",
       "type": "npm",
-      "script": "release:cli",
+      "script": "cli:release:publish",
       "presentation": {
         "reveal": "always",
         "panel": "dedicated"
@@ -230,7 +232,61 @@
     {
       "label": "Release: CLI: Smoke Test",
       "type": "npm",
-      "script": "release:cli:smoke",
+      "script": "cli:release:verify",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Release: CLI: Make Current",
+      "type": "npm",
+      "script": "cli:release:current",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Release: Manage: Plan",
+      "type": "npm",
+      "script": "manage:release:plan",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Release: Manage: Build",
+      "type": "npm",
+      "script": "manage:release:build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Release: Manage: Publish",
+      "type": "npm",
+      "script": "manage:release:publish",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Release: Manage: Make Current",
+      "type": "npm",
+      "script": "manage:release:current",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Release: Manage: Smoke Test",
+      "type": "npm",
+      "script": "manage:release:verify",
       "presentation": {
         "reveal": "always",
         "panel": "shared"
@@ -383,10 +439,11 @@
     {
       "label": "VS Code: Build",
       "type": "npm",
-      "script": "build",
-      "path": "vscode/crystal-lattice-vscode",
+      "script": "vscode:build",
       "group": "build",
-      "problemMatcher": ["$tsc"],
+      "problemMatcher": [
+        "$tsc"
+      ],
       "presentation": {
         "reveal": "silent",
         "panel": "shared"
@@ -395,8 +452,7 @@
     {
       "label": "VS Code: Page server",
       "type": "npm",
-      "script": "dev:webview",
-      "path": "vscode/crystal-lattice-vscode",
+      "script": "vscode:page",
       "isBackground": true,
       "problemMatcher": {
         "owner": "vite",
@@ -420,8 +476,7 @@
     {
       "label": "VS Code: Watch extension",
       "type": "npm",
-      "script": "watch:extension",
-      "path": "vscode/crystal-lattice-vscode",
+      "script": "vscode:watch",
       "problemMatcher": [],
       "group": "build",
       "presentation": {
@@ -430,16 +485,9 @@
       }
     },
     {
-      "label": "VS Code: Build and serve the page",
-      "dependsOrder": "parallel",
-      "dependsOn": ["VS Code: Build", "VS Code: Page server"],
-      "problemMatcher": []
-    },
-    {
       "label": "VS Code: Testing window",
       "type": "npm",
-      "script": "test-window",
-      "path": "vscode/crystal-lattice-vscode",
+      "script": "vscode:test-window",
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -449,31 +497,15 @@
     {
       "label": "VS Code: Testing window, page live",
       "type": "npm",
-      "script": "test-window",
-      "path": "vscode/crystal-lattice-vscode",
+      "script": "vscode:test-window",
       "options": {
         "env": {
           "CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER": "http://127.0.0.1:5174"
         }
       },
-      "dependsOn": ["VS Code: Page server"],
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      }
-    },
-    {
-      "label": "VS Code: Testing window, page live",
-      "type": "npm",
-      "script": "test-window",
-      "path": "vscode/crystal-lattice-vscode",
-      "options": {
-        "env": {
-          "CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER": "http://127.0.0.1:5174"
-        }
-      },
-      "dependsOn": ["VS Code: Page server"],
+      "dependsOn": [
+        "VS Code: Page server"
+      ],
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -483,8 +515,7 @@
     {
       "label": "VS Code: Install the extension",
       "type": "npm",
-      "script": "install:extension",
-      "path": "vscode/crystal-lattice-vscode",
+      "script": "vscode:install",
       "group": "build",
       "presentation": {
         "reveal": "always",

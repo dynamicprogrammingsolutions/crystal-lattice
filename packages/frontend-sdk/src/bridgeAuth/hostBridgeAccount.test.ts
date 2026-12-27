@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { createMemoryCredentialStore } from "./bridgeLogin";
 import {
-  createMemoryCredentialStore,
-  type BridgeRedirectHandler,
-} from "./bridgeLogin";
-import { createHostBridgeService } from "./hostBridgeAccount";
+  createHostBridgeService,
+  type HostRedirectHandler,
+} from "./hostBridgeAccount";
 
 const ISSUER = "https://issuer.test/application/o/crystal-bridge/";
 const ORIGIN = "https://issuer.test";
@@ -119,7 +119,7 @@ function host(options: { loginTimeoutMs?: number } = {}) {
   const credentials = createMemoryCredentialStore();
   const opened: string[] = [];
   let receiver: { resolve(address: string): void } | null = null;
-  const redirect: BridgeRedirectHandler = {
+  const redirect: HostRedirectHandler = {
     async open(url) {
       opened.push(url);
     },

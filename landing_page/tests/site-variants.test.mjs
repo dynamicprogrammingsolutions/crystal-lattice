@@ -40,11 +40,7 @@ test("production homepage source exactly matches the approved historical baselin
     );
     assert.equal(actual, expected);
   } catch (error) {
-    if (
-      !error ||
-      typeof error !== "object" ||
-      error.status !== 128
-    ) {
+    if (!error || typeof error !== "object" || error.status !== 128) {
       throw error;
     }
   }
@@ -56,7 +52,7 @@ test("production Getting Started has six steps and no review or visual placehold
   assert.deepEqual(
     section.steps.map(({ id, kind }) => ({ id, kind })),
     [
-      { id: "install-cli", kind: "install" },
+      { id: "install", kind: "install" },
       { id: "start-workspace", kind: "command" },
       { id: "download-desktop", kind: "desktop-download" },
       { id: "connect-desktop", kind: "desktop-connect" },
@@ -65,13 +61,23 @@ test("production Getting Started has six steps and no review or visual placehold
     ],
   );
   const serialized = JSON.stringify(section);
-  assert.doesNotMatch(serialized, /reviewStatus|placeholder-needed|Planned visual/);
+  assert.doesNotMatch(
+    serialized,
+    /reviewStatus|placeholder-needed|Planned visual/,
+  );
+  // The first step installs the application; the tool's own installers are
+  // on the download page.
+  assert.match(
+    section.steps[0].install.methods[0].download.href,
+    /^\$release:manage:/,
+  );
+  assert.doesNotMatch(serialized, /crystal-lattice-cli\/install\.(?:sh|ps1)/);
   for (const step of section.steps) {
     assert.equal(step.media, undefined);
   }
 });
 
-test("production records the approved hero-only duplicate cleanup", async () => {
+test("production sends the hero's primary action to the download page and drops its install chooser", async () => {
   const adjustments = load(
     await readFile(
       new URL(
@@ -85,8 +91,8 @@ test("production records the approved hero-only duplicate cleanup", async () => 
     hero: {
       removeInstall: true,
       primaryAction: {
-        label: "Get started",
-        href: "#getting-started",
+        label: "Download",
+        href: "/download",
       },
     },
   });

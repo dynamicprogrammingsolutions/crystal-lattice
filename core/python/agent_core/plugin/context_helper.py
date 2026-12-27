@@ -9,6 +9,27 @@ def _context_logger():
     return get_logger("context_helper")
 
 
+# The clashes reported already, as (event, builder, key). A clash is a
+# plugin's authoring mistake: it is reported once at WARNING, with what the
+# author needs, and afterwards at DEBUG, so that a clash on every request
+# does not fill the log.
+_reported_clashes: set[tuple[str, str, str]] = set()
+
+
+def reset_reported_clashes() -> None:
+    """Forget the clashes reported so far."""
+    _reported_clashes.clear()
+
+
+def _report_clash(event: str, *, builder: str, call_path: str, **fields: Any) -> None:
+    marker = (event, builder, str(fields.get("key")))
+    first = marker not in _reported_clashes
+    _reported_clashes.add(marker)
+    logger = _context_logger()
+    report = logger.warning if first else logger.debug
+    report(event, builder=builder, call_path=call_path, **fields)
+
+
 def _context_values_equal(owned: Any, candidate: Any) -> bool:
     """Return whether two context values match without risking merge failure."""
 
@@ -50,7 +71,7 @@ def merge_context_layers(
         if not isinstance(key, str):
             continue
         if key in reserved_keys:
-            _context_logger().warning(
+            _report_clash(
                 "context_reserved_key_clash_internal",
                 builder=builder,
                 call_path=call_path,
@@ -68,7 +89,7 @@ def merge_context_layers(
             if key in reserved_keys:
                 if _context_values_equal(result[key], value):
                     continue
-                _context_logger().warning(
+                _report_clash(
                     "context_reserved_key_clash_external",
                     builder=builder,
                     call_path=call_path,

@@ -267,6 +267,19 @@ def test_bridge_sync_preserves_watched_blueprints(prepared):
     assert (live / "social-sources.yaml").read_text() == "operator-managed"
 
 
+def test_bridge_sync_preserves_existing_portal_policy_bundle(prepared):
+    run, _, _, live = prepared
+    portal = live.parent / "portal"
+    (portal / "blueprints").mkdir(parents=True)
+    policy = portal / "blueprints/operations.expr"
+    policy.write_text("installed expression")
+    (portal / "compose.yml").write_text("installed settings")
+    result = run(npm=True)
+    assert result.returncode == 0, result.stderr
+    assert policy.read_text() == "installed expression"
+    assert (portal / "compose.yml").read_text() == "installed settings"
+
+
 def test_authentik_update_backs_up_only_managed_files_and_checks_application(prepared):
     run, env, remote, live = prepared
     (remote / "source/unrelated").write_text("stay")

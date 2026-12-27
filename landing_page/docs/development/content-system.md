@@ -30,15 +30,22 @@ independently.
 
 `sites/production/content/home-adjustments.yaml` records the one approved
 historical deviation: remove the now-redundant hero installation chooser and
-retarget the hero primary action to `#getting-started`. The historical
+retarget the hero primary action to `/download`, the Download page. The historical
 **Computer to phone** section and all other baseline content remain unchanged.
 
-Accepted public release metadata used by shared website controls is authored
+Accepted public release metadata used by shared website controls lives
 under:
 
 ```text
 src/content/releases/
 ```
+
+`desktop.yaml` is authored. `manage.yaml` and `cli.yaml` are written by the
+release (`release.py site`) from what the download domain serves, and carry
+every released file with its address and digest; they are not edited by
+hand. A page names a released file as
+`$release:<product>:<target>:<form>[:<kind>]`, and its address is resolved
+when the page is prepared.
 
 The desktop release document owns the exact versioned DMG URL, version/build,
 minimum macOS version, universal architectures, and SHA-256 checksum used by
@@ -82,18 +89,63 @@ pre-rendered HTML
 components. Section definitions may prepare source content before rendering,
 including loading and transforming referenced Markdown.
 
-The product-page hero may optionally render installation content, but the
-current homepage owns its canonical installation choices in Getting Started
-step 1. That `install` object defines the default method, tab labels, exact
-commands, platform support text, manual-download action, and documentation
-routes. `InstallationChooser.astro` renders the accessible selector; installer
-commands are not duplicated elsewhere on the page.
+The product-page hero may optionally render installation content; the
+production homepage's hero does not. The homepage owns the application's
+installation choices in Getting Started step 1: one `manual` method per
+system (macOS, Windows x64, Windows ARM64, Linux x64, Linux ARM64), each a
+download of the released installer that includes the command-line tool, with
+a link to the application's installation guide. `InstallationChooser.astro`
+renders the accessible selector.
+
+The command-line tool alone is on the Download page (`/download`, a
+`downloads` section rendered by `Downloads.astro`): the application's
+primary install path per system first, with the application alone as the
+alternative; then the tool in a three-method chooser (the two installer
+commands and a manual method); then every released archive and Windows
+installer with its digest.
 
 The `gettingStarted` section is a semantic ordered workflow with bounded step
 kinds for the current onboarding path: installation chooser, command,
 release-backed Desktop download, Desktop connection, mobile availability, and
 mobile connection. The Desktop download reads maintained release metadata
 rather than embedding a second artifact URL.
+
+The mobile waitlist slot renders `WaitlistForm.astro`. Its labels, consent
+version and accessible status text come from `src/content/waitlist.yaml`.
+The default build remains disabled without a verified
+`PUBLIC_CRYSTAL_LATTICE_WAITLIST_API_URL`; invalid configured origins fail
+the build. The endpoint is public configuration, never an AWS credential.
+The staging and production GitHub environments own this variable separately,
+so a deployed endpoint can be enabled for staging review without activating
+production.
+
+The production browser adapter posts only the agreed email/consent/honeypot
+fields, omits cookies/referrer, bounds errors, prevents duplicate submission,
+and clears accepted input without browser storage or analytics. The standalone
+withdrawal route has no analytics/client router, strips its fragment before
+explicit action, and keeps the token only in memory. Form controls start
+disabled until the JavaScript submit handler is attached. Without JavaScript
+the form explains how to enable it and cannot put an email into a page URL.
+
+Withdrawal records a separate suppression entry and preserves the original
+signup/email/consent data. Active-list eligibility ends immediately; permanent
+removal is an explicit authenticated operator action. The same endpoint
+setting that enables signup includes `src/content/markdown/waitlist-privacy.md`
+on the privacy page and applies the supplement's date. The disabled build
+keeps the existing privacy policy and date.
+
+The shared `StagingBanner.astro` is rendered by both the normal layout and
+the standalone withdrawal page. Staging withdrawal also supplies full
+no-index/no-follow robots/Googlebot metadata without adding analytics or the
+client router. It remains no-index on production for recipient privacy.
+The browser suite explicitly selects both variants and checks the actual
+receipt link's configured host; hosted acceptance opens the exact received
+URL rather than reconstructing a convenient host from its token.
+
+Local browser integration starts isolated HTTP and Astro servers using the
+production handlers/adapters with simulated AWS and an external private
+fixture inbox. Hosted acceptance uses the real API, controlled receipt and
+private state inspection; local checks do not substitute for it.
 
 Feature-showcase sections may opt into card or editorial presentation and
 attach review status to the section or individual items. The homepage

@@ -398,11 +398,42 @@ Connection attempt functions return typed outcomes. The screen does not
 navigate merely because an asynchronous function returned after handling its
 own failure.
 
+## Bridge setup and transport settings
+
+The Home connection modal shows the configured default bridge and saved bridge
+endpoints first and offers Add New Bridge. Selecting an endpoint reads its
+public descriptor. If login is required and no current account session exists,
+the wizard offers login for that profile before protected discovery. Successful
+descriptor discovery saves the endpoint before login or pairing, even when no
+servers are online. Failed discovery leaves saved endpoints unchanged. Normal
+setup contains no transport selector.
+
+The address placeholder uses the bare-domain form. Explicit HTTP(S)/WS(S)
+addresses remain supported; legacy diagnostics derive the corresponding
+WebSocket endpoint when needed. Existing configured WebSocket endpoints
+remain intact. Setup uses a keyboard-adjusted viewport on both mobile
+platforms so the input and actions remain reachable.
+
+Keep the server list current while the directory is open. Removing a saved
+endpoint preserves its paired connections. Home → Development Settings offers
+HTTP and explicit legacy diagnostics. See [mobile persistence](../../../../mobile/crystal-lattice-control-rn/docs/development/specifications/connection-lifecycle/technical-spec.md#bridge-endpoint-and-mode-persistence)
+for hydration, migration and the scope of the override. Account actions use
+the [selected bridge profile](../bridge-account-authentication/product-spec.md#mobile-accounts).
+
 ## Bridge reconnect and repair
 
 Bridge transport mode, pairing, resume, and error meanings follow the
 [Bridge connectivity specification](../bridge-connectivity/index.md). This
 page owns the mobile presentation and lifecycle coordination.
+
+When reopening a record, construct the selected transport and resolve the
+current profile. Validate or resume with the saved server ID and credential.
+A profile or account change forbids silent reuse. An invalid credential,
+absent server or mismatched server identity requires repair. Only the current
+repair operation may clear an invalid or mismatched credential before it
+reauthorizes or pairs. When pairing is disabled, selecting an owned server
+requests automatic authorization without presenting a code. Otherwise show
+the six-digit pairing flow.
 
 When saved authorization cannot resume, the existing connection row becomes
 Repair required:

@@ -5,12 +5,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[3]
 RELEASE_SCRIPT = ROOT / "deploy" / "aws-cli-downloads" / "release.sh"
 PROMOTE_SCRIPT = ROOT / "deploy" / "aws-cli-downloads" / "promote-github-release.sh"
 PUBLISH_ASSETS_SCRIPT = ROOT / "deploy" / "aws-cli-downloads" / "publish-assets.sh"
+TASKS_JSON = ROOT / ".vscode" / "tasks.json"
 RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release-crystal-lattice-cli.yml"
+BUILD_WORKFLOW = ROOT / ".github" / "workflows" / "build-crystal-lattice-cli.yml"
 PUBLIC_CI_WORKFLOW = ROOT / ".github" / "workflows" / "public-ci.yml"
 OIDC_TEMPLATE = ROOT / "deploy" / "aws-cli-downloads" / "github-oidc-role.yaml"
 CONFIGURE_GITHUB_SCRIPT = (
@@ -454,7 +455,8 @@ def test_release_script_without_push_tag_validates_and_skips_tag(
 ) -> None:
     """Gate mode: full validation without creating or pushing the tag.
 
-    This is the mode behind ``npm run release:cli:gate``. ``--skip-tests``
+    This is the older script's gate mode (it has no npm script any more).
+    ``--skip-tests``
     keeps the test fast; the local gate's real execution path is the same
     ``run_or_print`` branch the push-tag tests exercise.
     """
@@ -524,48 +526,133 @@ def test_promote_script_dry_run_does_not_require_downloaded_assets(
     assert not list(assets_dir.iterdir())
 
 
-def test_release_workflow_uses_single_writer_artifact_handoff() -> None:
-    workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+def test_the_builds_reach_the_release_through_the_store_not_artifacts() -> None:
+    release_workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    build_workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
 
-    assert "prepare-release:" not in workflow
+    # The build workflow stores each archive with its record; the release
+    # workflow takes the commit's archives from the store.
+    assert "release_cli.py store put" in build_workflow
+    assert "release_cli.py store tests" in build_workflow
+    assert "release_cli.py publish-from-store" in release_workflow
+    assert "CLI_BUILD_STORE_BUCKET" in build_workflow
+    assert "CLI_BUILD_STORE_BUCKET" in release_workflow
+    for workflow in (build_workflow, release_workflow):
+        assert "actions/upload-artifact@" not in workflow
+        assert "actions/download-artifact@" not in workflow
+        assert "retention-days" not in workflow
+    # A build is started by hand only, never by a push or a tag; a release
+    # by a tag or by hand, for a tag that exists.
+    assert "push:" not in build_workflow and "branches:" not in build_workflow
+    assert "workflow_dispatch:" in build_workflow
+    assert "tags:" not in build_workflow
+    # The release ends with the website's release metadata.
+    assert "release.py site" in release_workflow
+    assert "deploy-static-sites.yml" in release_workflow
+    assert "crystal-lattice-cli-v*" not in build_workflow
+    assert 'tags:\n      - "crystal-lattice-cli-v*"' in release_workflow
+    assert "workflow_dispatch" in release_workflow
+    assert "environment: cli-release" in release_workflow
+    assert release_workflow.count("environment: cli-release") == 1
+    assert release_workflow.count("contents: write") == 1
+    assert "contents: write" not in build_workflow
+    assert "id-token: write" in build_workflow
+
+
+def test_the_build_command_runs_the_scenarios_and_the_model_access_one_is_on_demand() -> (
+    None
+):
+    release_workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    build_workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
+
+    # The release command builds one target and runs that target's
+    # scenarios where it was built; the workflows call it.
+    assert "release_cli.py build" in build_workflow
+    assert "run_distribution_smoke.py" not in build_workflow
+    assert "run_distribution_smoke.py" not in release_workflow
+    assert "npm run test:cli:archive" not in build_workflow
+    assert "npm run test:cli:default-install" not in build_workflow
+    assert "npm run test:cli:powershell-install" not in build_workflow
+    for workflow in (release_workflow, build_workflow):
+        assert "scripts/build_crystal_lattice_python_runtime_package.py" not in workflow
+        assert "id: locate_archive" not in workflow
+
+    # A release makes no real model call: the scenario is a manual run's
+    # alone (decided 2026-12-23), and such a run stores nothing.
+    assert build_workflow.count("npm run test:cli:agent-access") == 1
+    assert "if: ${{ inputs.run_agent_access == true }}" in build_workflow
+    assert build_workflow.index("npm run install:venv") < build_workflow.index(
+        "npm run test:cli:agent-access"
+    )
+    assert "if: ${{ inputs.run_agent_access != true }}" in build_workflow
+    assert "OPENROUTER_API_KEY is required for real agent access" in build_workflow
+    assert "RUN_CRYSTAL_LATTICE_OPENROUTER_ACCESS_E2E" in build_workflow
+    assert "OPENROUTER_API_KEY" not in release_workflow
+    # A manual run can rehearse: the draft release from the store, no domain.
     assert (
-        "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" in workflow
+        "if: ${{ inputs.draft != true && inputs.current != false }}" in release_workflow
+    )
+    # "Current" is its own switch: a manual run can publish without it.
+    assert 'if [ "${{ inputs.current }}" = "false" ]' in release_workflow
+    assert "draft+=(--no-current)" in release_workflow
+    assert release_workflow.index("draft+=(--draft)") < release_workflow.index(
+        "release_cli.py publish-from-store"
     )
     assert (
-        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093" in workflow
-    )
-    assert "retention-days: 1" in workflow
-    assert "compression-level: 0" in workflow
-    assert workflow.count("contents: write") == 1
-    assert "gh release create" in workflow
-    assert "gh release upload" in workflow
-    assert "gh release edit" in workflow
-    assert "gh release download" in workflow
-    assert workflow.count("environment: cli-release") == 2
-    assert workflow.index("actions/download-artifact") < workflow.index(
-        "gh release upload"
+        "startsWith(github.ref, 'refs/tags/crystal-lattice-cli-v') || inputs.run_agent_access"
+        not in build_workflow
     )
 
 
-def test_release_workflow_runs_distribution_smokes_through_npm() -> None:
-    workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+def test_the_build_workflow_builds_the_preset_targets_on_their_runners() -> None:
+    build_workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
 
-    assert "id: locate_archive" in workflow
-    assert workflow.count("npm run test:cli:archive") == 1
-    assert workflow.count("npm run test:cli:agent-access") == 1
-    assert workflow.count("npm run test:cli:default-install") == 1
-    assert workflow.count("npm run test:cli:powershell-install") == 1
-    assert "always() && steps.locate_archive.outcome == 'success'" in workflow
-    assert "smoke_runtime_archive.py" not in workflow
-    assert "matrix.platform == 'windows'" in workflow
-    assert "matrix.bash-installer" in workflow
-    assert "RUN_CRYSTAL_LATTICE_OPENROUTER_ACCESS_E2E" in workflow
-    assert "inputs.run_agent_access == true" in workflow
-    assert "OPENROUTER_API_KEY is required for real agent access" in workflow
+    # The matrix comes from the plan: the preset's GitHub targets that are
+    # not stored yet, each with the runner the target table names.
+    assert "matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}" in build_workflow
+    assert "runs-on: ${{ matrix.runner }}" in build_workflow
+    assert "release_cli.py plan" in build_workflow
+    # The commit may be an older one given by hand: the plan reads its tree.
+    plan_job = build_workflow[
+        build_workflow.index("  plan:") : build_workflow.index("  build:")
+    ]
+    assert "fetch-depth: 0" in plan_job
+    assert "if: needs.plan.outputs.empty != 'true'" in build_workflow
+    assert "release-presets" in build_workflow
+    assert "fail-fast: false" in build_workflow
+    # Kept from the workflow that built on a tag, for the target it was for.
+    assert "name: Prepare Windows ARM64 OpenSSL" in build_workflow
+    assert "if: matrix.target == 'windows-arm64'" in build_workflow
+    assert "openssl:$triplet" in build_workflow
+    assert '"OPENSSL_STATIC=1"' in build_workflow
+    build_job = build_workflow[
+        build_workflow.index("  build:") : build_workflow.index("  record:")
+    ]
+    assert build_job.count("name: Enable Git long paths") == 1
+    assert "if: runner.os == 'Windows'" in build_job
+    assert "git config --global core.longpaths true" in build_job
+    assert build_job.index("name: Enable Git long paths") < build_job.index(
+        "name: Check out the command"
+    )
+    # The commit's sources are checked out by the command, on a short path.
+    assert "fetch-depth: 0" in build_job
+    assert "CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}" in build_job
+    # The `runner` context exists for a step, not for a job: GitHub refuses
+    # a job-level `env` that reads it (run 51852462017).
+    assert build_job.index(
+        "CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}"
+    ) > build_job.index("name: Build the archive and run its scenarios")
+    for job in (build_job, build_workflow[: build_workflow.index("  plan:")]):
+        steps_at = job.index("    steps:")
+        assert "runner." not in job[:steps_at]
+    assert build_job.index("release_cli.py build") < build_job.index(
+        "release_cli.py store put"
+    )
 
 
-def test_release_workflow_builds_all_native_targets() -> None:
-    workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+def test_every_native_target_names_the_runner_that_builds_it_natively() -> None:
+    sys.path.insert(0, str(ROOT / "application" / "python" / "scripts"))
+    import release_base
 
     for target, runner in (
         ("linux-amd64", "ubuntu-latest"),
@@ -575,26 +662,7 @@ def test_release_workflow_builds_all_native_targets() -> None:
         ("windows-amd64", "windows-latest"),
         ("windows-arm64", "windows-11-arm"),
     ):
-        assert f"- target: {target}" in workflow
-        assert f"runner: {runner}" in workflow
-    windows_arm = workflow[workflow.index("- target: windows-arm64") :]
-    assert "bash-installer: false" in windows_arm.split("- name: Check out", 1)[0]
-    assert 'python-request: "cpython-3.11-windows-aarch64-none"' in (
-        windows_arm.split("- name: Check out", 1)[0]
-    )
-    assert '"${{ matrix.python-request }}"' in workflow
-    assert "name: Prepare Windows ARM64 OpenSSL" in workflow
-    assert "matrix.target == 'windows-arm64'" in workflow
-    assert "openssl:$triplet" in workflow
-    assert '"VCPKG_ROOT=$($env:VCPKG_INSTALLATION_ROOT)"' in workflow
-    assert '"OPENSSL_STATIC=1"' in workflow
-    build_job = workflow[workflow.index("  build:") : workflow.index("  publish:")]
-    assert build_job.count("name: Enable Git long paths") == 1
-    assert "if: runner.os == 'Windows'" in build_job
-    assert "git config --global core.longpaths true" in build_job
-    assert build_job.index("name: Enable Git long paths") < build_job.index(
-        "name: Check out repository"
-    )
+        assert release_base.TARGETS[target].runner == runner
 
 
 def test_release_workflow_verifies_public_downloads_after_publication() -> None:
@@ -604,7 +672,7 @@ def test_release_workflow_verifies_public_downloads_after_publication() -> None:
     assert "Checking CDN publication (attempt ${attempt}/20)" in workflow
     assert workflow.count("deploy/aws-cli-downloads/smoke.sh") == 2
     assert "--skip-install" in workflow
-    assert workflow.index("name: Publish downloads") < workflow.index(
+    assert workflow.index("name: Release from the build store") < workflow.index(
         "name: Verify published downloads"
     )
 
@@ -754,6 +822,80 @@ def test_publish_assets_dry_run_requires_and_uploads_all_six_archives(
     assert "install.ps1" in result.stdout
 
 
+def test_publishing_without_making_current_leaves_latest_alone(tmp_path: Path) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    for name in _archive_names("9.8.7"):
+        (assets / name).touch()
+
+    result = _publish_dry_run(assets, "9.8.7", "--keep-current")
+
+    assert result.returncode == 0, result.stderr
+    assert "without making it current" in result.stdout
+    uploads = [line for line in result.stdout.splitlines() if " s3 cp " in line]
+    assert not any("latest.txt" in line for line in uploads)
+    assert "--latest-version" not in result.stdout
+    # The archives and both installers still go out.
+    assert sum("crystal-lattice-python-runtime" in line for line in uploads) == 6
+    assert any("crystal-lattice-cli/install.sh " in line for line in uploads)
+    assert any("crystal-lattice-cli/install.ps1 " in line for line in uploads)
+    assert len(uploads) == 8
+
+
+def test_making_a_published_version_current_uploads_no_archive(tmp_path: Path) -> None:
+    result = _publish_dry_run(tmp_path / "no-such-directory", "9.8.7", "--current-only")
+
+    assert result.returncode == 0, result.stderr
+    assert "Made Crystal Lattice CLI 9.8.7 current" in result.stdout
+    # The six archives are checked for, not uploaded.
+    assert result.stdout.count("s3api head-object") == 6
+    uploads = [line for line in result.stdout.splitlines() if " s3 cp " in line]
+    assert not any("crystal-lattice-python-runtime" in line for line in uploads)
+    # Written by the installers' upload and by the publisher itself.
+    assert sum("latest.txt" in line for line in uploads) == 2
+
+
+def _archive_names(version: str) -> list[str]:
+    return [
+        f"crystal-lattice-python-runtime-v{version}-darwin-amd64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-darwin-arm64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-linux-amd64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-linux-arm64.tar.gz",
+        f"crystal-lattice-python-runtime-v{version}-windows-amd64.zip",
+        f"crystal-lattice-python-runtime-v{version}-windows-arm64.zip",
+    ]
+
+
+def _publish_dry_run(
+    assets: Path, version: str, *options: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            "bash",
+            str(PUBLISH_ASSETS_SCRIPT),
+            "--assets-dir",
+            str(assets),
+            "--version",
+            version,
+            "--region",
+            "us-east-1",
+            "--bucket",
+            "example-bucket",
+            "--prefix",
+            "crystal-lattice-cli",
+            "--base-url",
+            "https://downloads.example.test/crystal-lattice-cli",
+            "--distribution-id",
+            "EXAMPLE",
+            "--dry-run",
+            *options,
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
 def test_release_script_install_line_avoids_plugin_packages(tmp_path: Path) -> None:
     env = _release_env(tmp_path)
 
@@ -789,25 +931,26 @@ def test_release_script_install_line_avoids_plugin_packages(tmp_path: Path) -> N
 
 def test_release_workflows_install_only_core_and_application() -> None:
     release_workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    build_workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
     public_ci_workflow = PUBLIC_CI_WORKFLOW.read_text(encoding="utf-8")
 
-    for workflow in (release_workflow, public_ci_workflow):
+    for workflow in (release_workflow, build_workflow, public_ci_workflow):
         assert '-e "plugins/openai_responses[dev]"' not in workflow
         assert "plugins/tool-compat-shared" not in workflow
         assert "plugins/mcp-shared" not in workflow
         assert "plugins/web-fetch-shared" not in workflow
-        assert '-e "application/python[dev]"' in workflow
         assert (
             "pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py "
-            "-q -m integration" in workflow
+            "-q -m integration" in build_workflow
         )
 
     # Test setup installs no plugin package or SDK. Local auth integration
     # resolves the real plugin and its dependencies through the normal loader.
     assert "openai" not in release_workflow
+    assert "openai" not in build_workflow
     assert (
         'python -m pip install -e "core/python[dev]" -e "application/python[dev]"\n'
-        in release_workflow
+        in build_workflow
     )
     assert (
         "python -m pip install \\\n"
@@ -824,6 +967,13 @@ def test_release_oidc_configuration_restricts_environment_to_release_tags() -> N
     assert 'GITHUB_ENVIRONMENT="cli-release"' in configure_script
     assert 'GITHUB_TAG_PATTERN="crystal-lattice-cli-v*"' in configure_script
     assert '"tag|$GITHUB_TAG_PATTERN"' in configure_script
+    # A tag that already exists is released by hand from the command's
+    # branch, which the release environment admits too, and nothing else.
+    assert 'GITHUB_BRANCH="main"' in configure_script
+    assert '"branch|$GITHUB_BRANCH"' in configure_script
+    assert 'for policy in "tag|$GITHUB_TAG_PATTERN" "branch|$GITHUB_BRANCH"' in (
+        configure_script
+    )
 
 
 def _write_bump_repo(tmp_path: Path, version: str = "9.8.7") -> Path:
@@ -957,31 +1107,178 @@ def test_bump_script_rejects_missing_version_line(tmp_path: Path) -> None:
     assert "found 0" in result.stderr
 
 
-def test_root_package_json_exposes_cli_release_scripts() -> None:
-    package = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))
-    scripts = package["scripts"]
-
+def test_root_package_json_exposes_the_release_commands_of_both_products() -> None:
+    """One family per product at the root: three steps and a switch, each one
+    command of the product's release command, and a task for each step. The
+    scripts of the superseded path are gone."""
+    scripts = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))["scripts"]
+    commands = {
+        "cli": "application/python/scripts/release_cli.py",
+        "manage": "desktop/crystal-lattice-manage/scripts/release.py",
+    }
+    steps = {"plan": "plan", "build": "run", "publish": "release", "current": "current"}
+    for product, command in commands.items():
+        for step, verb in steps.items():
+            name = f"{product}:release:{step}"
+            assert scripts[name] == (
+                f"python scripts/repo_run.py python {command} {verb}"
+            ), name
     assert (
-        scripts["release:cli"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh"
-        " --profile prod --push-tag --watch"
-    )
-    assert (
-        scripts["release:cli:plan"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh"
-        " --profile prod --dry-run"
-    )
-    assert (
-        scripts["release:cli:gate"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh"
-        " --profile prod"
-    )
-    assert (
-        scripts["release:cli:smoke"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/smoke.sh"
-        " --profile prod"
-    )
-    assert (
-        scripts["release:cli:version:bump-patch"]
+        scripts["cli:release:version"]
         == "python application/python/scripts/bump_version.py"
     )
+    for gone in (
+        "release:cli",
+        "release:cli:plan",
+        "release:cli:gate",
+        "release:cli:publish",
+        "release:cli:smoke",
+        "release:cli:version:bump-patch",
+    ):
+        assert gone not in scripts, gone
+
+    tasks = {
+        task["label"]: task
+        for task in json.loads(TASKS_JSON.read_text(encoding="utf-8"))["tasks"]
+    }
+    for product, title in (("cli", "CLI"), ("manage", "Manage")):
+        for step, name in (
+            ("plan", "Plan"),
+            ("build", "Build"),
+            ("publish", "Publish"),
+        ):
+            task = tasks[f"Release: {title}: {name}"]
+            assert (
+                task["type"] == "npm" and task["script"] == f"{product}:release:{step}"
+            )
+
+
+#: A made-up AWS CLI for the publisher: objects exist when a file says so and
+#: hold the bytes a test stored, and every send is logged.
+FAKE_AWS = """#!/usr/bin/env bash
+set -uo pipefail
+args=("$@")
+command=""
+for arg in "${args[@]}"; do
+  case "$arg" in head-object|cp|create-invalidation) command="$arg" ;;
+  esac
+done
+case "$command" in
+  head-object)
+    object=""
+    for ((i = 0; i < ${#args[@]}; i++)); do
+      [ "${args[$i]}" = "--key" ] && object="${args[$((i + 1))]}"
+    done
+    if grep -qxF "$object" "$FAKE_EXISTING" 2>/dev/null; then
+      case " ${args[*]} " in
+        *" --query ContentLength "*)
+          [ -f "$FAKE_STORE/$object" ] && printf '%s\\n' "$(wc -c <"$FAKE_STORE/$object" | tr -d '[:space:]')"
+          ;;
+      esac
+      exit 0
+    fi
+    echo "An error occurred (404) when calling the HeadObject operation: Not Found" >&2
+    exit 254
+    ;;
+  cp)
+    destination=""
+    for arg in "${args[@]}"; do case "$arg" in s3://*) destination="$arg" ;; esac; done
+    if [ "${args[$((${#args[@]} - 1))]}" = "-" ]; then
+      echo "fetch ${destination#s3://example-bucket/}" >>"$FAKE_LOG"
+      cat "$FAKE_STORE/${destination#s3://example-bucket/}" 2>/dev/null
+      exit 0
+    fi
+    echo "cp ${destination#s3://example-bucket/}" >>"$FAKE_LOG"
+    exit 0
+    ;;
+  create-invalidation)
+    echo "invalidation $*" >>"$FAKE_LOG"
+    ;;
+  *)
+    echo "the made-up aws does not know: $*" >&2
+    exit 1
+    ;;
+esac
+"""
+
+
+def test_the_publisher_repeats_a_publication_and_refuses_other_bytes(
+    tmp_path: Path,
+) -> None:
+    """A version is immutable: an archive that is published with the same
+    bytes is left as it is, so a publication that stopped can be repeated;
+    one published with other bytes stops the publication."""
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    aws = fake_bin / "aws"
+    aws.write_text(FAKE_AWS, encoding="utf-8")
+    aws.chmod(0o755)
+    log = tmp_path / "aws.log"
+    existing = tmp_path / "existing"
+    store = tmp_path / "store"
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    names = _archive_names("9.8.7")
+    for index, name in enumerate(names):
+        (assets / name).write_bytes(f"archive {index}\n".encode())
+    first = f"crystal-lattice-cli/{names[0]}"
+    stored = store / first
+    stored.parent.mkdir(parents=True)
+    stored.write_bytes((assets / names[0]).read_bytes())
+    existing.write_text(first + "\n", encoding="utf-8")
+    env = {
+        **os.environ,
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+        "USERPROFILE": str(tmp_path / "home"),
+        "AWS_REGION": "us-east-1",
+        "AWS_PAGER": "",
+        "ALLOW_AWS_DEPLOY": "1",
+        "FAKE_LOG": str(log),
+        "FAKE_EXISTING": str(existing),
+        "FAKE_STORE": str(store),
+    }
+
+    def publish() -> subprocess.CompletedProcess[str]:
+        log.write_text("", encoding="utf-8")
+        return subprocess.run(
+            [
+                "bash",
+                str(PUBLISH_ASSETS_SCRIPT),
+                "--assets-dir",
+                str(assets),
+                "--version",
+                "9.8.7",
+                "--region",
+                "us-east-1",
+                "--bucket",
+                "example-bucket",
+                "--prefix",
+                "crystal-lattice-cli",
+                "--base-url",
+                "https://downloads.example.test/crystal-lattice-cli",
+                "--distribution-id",
+                "EXAMPLE",
+                "--skip-installer",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+            env=env,
+        )
+
+    repeated = publish()
+    assert repeated.returncode == 0, repeated.stderr + repeated.stdout
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert f"fetch {first}" in lines, lines
+    assert f"cp {first}" not in lines, lines
+    assert f"cp crystal-lattice-cli/{names[1]}" in lines, lines
+    assert "cp crystal-lattice-cli/latest.txt" in lines, lines
+
+    stored.write_bytes(b"other bytes than the release holds\n")
+    refused = publish()
+    assert refused.returncode == 1
+    assert "Refusing to overwrite a published object" in refused.stderr
+    assert "published with other bytes" in refused.stderr
+    assert "cp " not in log.read_text(encoding="utf-8")

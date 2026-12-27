@@ -24,15 +24,10 @@ publishes a versioned, unauthenticated descriptor containing its effective
 authentication and pairing policy plus public OIDC client information when
 applicable.
 
-Mobile has one configured default bridge and may save additional bridges. Its
-bridge-account login is global to the application and may complete before any
-server is selected. Login state is associated with the normalized public
-authentication profile, so bridges sharing the same issuer and public client
-may reuse one session while different profiles remain isolated.
-
-The first authenticated deployment uses Authentik OIDC. The hosted login page
-offers Apple and Google. The bridge and clients consume standard public OIDC
-metadata and verified subjects rather than Authentik administration APIs.
+A protected connection obtains a valid token from the
+[account session](../bridge-account-authentication/index.md). The bridge
+verifies it independently and applies the advertised pairing policy. Neither
+the frontend transport nor the relay needs an identity administration API.
 
 ## Server availability
 
@@ -99,10 +94,9 @@ explicitly select the retained legacy modes:
 | `http` | HTTP v1 | HTTP v1 proxy | HTTP v1 proxy |
 | `hybrid` | HTTP v1 | Legacy WebSocket | HTTP v1 proxy |
 
-An omitted SDK mode selects HTTP. Mobile applies the HTTP default to new and
-historical saved records while preserving their server identity and pairing
-credentials. Home → Development Settings provides a separately persisted,
-app-wide legacy override for later connection construction.
+An omitted SDK mode selects HTTP. Mobile retains the same server identity and
+pairing credentials for historical records. The [mobile lifecycle](../frontend-connection-lifecycle/mobile-ux.md#bridge-setup-and-transport-settings)
+defines how users open saved endpoints and choose development overrides.
 
 Hybrid routing is exact. Only a `GET` whose path is `/events` or starts with
 `/events?` uses the legacy path. Every control operation and every other
@@ -157,10 +151,9 @@ forwarded to the local application, or persisted in ordinary connection
 metadata.
 
 OIDC access tokens are verified for allowed algorithm, signature, issuer,
-audience, subject, and time bounds. The initial deployment uses a configurable
-ten-minute access-token lifetime. Long-lived sockets reauthenticate or close
-at expiry; user disablement therefore converges no later than the accepted
-token-expiry bound.
+audience, subject, and time bounds. Long-lived sockets reauthenticate or close at
+expiry. When the issuer denies renewal, the current token bounds the remaining
+access window.
 
 Hop-by-hop headers, bridge credentials, host, stale content length, and stale
 content encoding are not forwarded across inappropriate boundaries.
@@ -171,8 +164,8 @@ Internet-facing deployments terminate TLS before the bridge origin.
 The legacy `BridgeTransport` and its wire messages remain supported and are not
 internally rewritten to use the HTTP path. WebSocket and hybrid are explicit
 development choices. Existing unauthenticated development and static-token
-profiles remain explicit compatibility modes. Authenticated behavior is a
-target until BRG-018 through BRG-025 receive implementation evidence.
+profiles remain explicit compatibility modes. See [verification status](requirements.md) for the
+supported combinations and outstanding evidence.
 
 ## Non-goals
 

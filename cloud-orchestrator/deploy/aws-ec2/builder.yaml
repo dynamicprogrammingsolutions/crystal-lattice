@@ -77,6 +77,9 @@ Resources:
         BuildSpec: !Sub |
           version: 0.2
           phases:
+            install:
+              runtime-versions:
+                python: 3.11
             pre_build:
               commands:
                 - set -eux
@@ -86,7 +89,9 @@ Resources:
                 - aws ecr get-login-password --region ${AWS::Region} | docker login --username AWS --password-stdin ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com
             build:
               commands:
-                - cd /workspace && python3 scripts/prepare_cloud_runtime_build_context.py --output build/cloud-runtime --config application/python/agent_terminal_app/default_config/config.json
+                - cd /workspace && python3 -m venv .build-venv
+                - cd /workspace && .build-venv/bin/python -m pip install ./core/python
+                - cd /workspace && .build-venv/bin/python scripts/prepare_cloud_runtime_build_context.py --output build/cloud-runtime --config application/python/agent_terminal_app/default_config/config.json
                 - docker build --platform ${DockerPlatform} -t ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${RuntimeRepository}:${ImageTag} /workspace/build/cloud-runtime
                 - docker build --platform ${DockerPlatform} -t ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${TransferSshRepository}:${ImageTag} /workspace/cloud-orchestrator/transfer/managed-ssh
                 - docker build --platform ${DockerPlatform} -t ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${OrchestratorRepository}:${ImageTag} /workspace/cloud-orchestrator

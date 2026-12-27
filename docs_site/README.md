@@ -139,6 +139,9 @@ duplicate page.
 Package docs preserve their relative directory structure and non-Markdown
 assets. Markdown links to another published source become site-relative links;
 links to repository files that are not published point to their GitHub source.
+Shared guides in `docs/` and `plugins/docs/` can also link to package sources
+by relative path. Preparation translates references that leave the guide tree
+and resolve to repository files, preserving fragments and generated site routes.
 Files named `AGENTS.md` are excluded recursively. `docs/development/` is
 excluded when `publish_development` is false.
 

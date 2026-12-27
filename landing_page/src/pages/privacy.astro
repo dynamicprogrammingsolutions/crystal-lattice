@@ -6,8 +6,15 @@ import AnalyticsOptOut from '../components/AnalyticsOptOut.astro';
 import SectionRenderer from '../section-system/SectionRenderer.astro';
 import { loadPage } from '../content/loadPage';
 import { preparePage } from '../section-system/preparePage';
+import { configuredWaitlistApiUrl } from '../config/waitlist.mjs';
 
-const page = preparePage(loadPage('privacy'));
+const policy = loadPage('privacy');
+const page = preparePage(configuredWaitlistApiUrl() ? {
+  ...policy,
+  sections: policy.sections.map(section => section.type === 'legalContent'
+    ? { ...section, supplement: '../markdown/waitlist-privacy.md' }
+    : section),
+} : policy);
 ---
 
 <Layout title={page.seo?.title} description={page.seo?.description}>

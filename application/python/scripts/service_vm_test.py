@@ -22,6 +22,13 @@ so the native test runs without leaving macOS/Linux:
 One-time VM setup (manual, see
 ``application/python/docs/development/service-verification.md``): a Windows
 11 ARM VM with OpenSSH Server enabled and key-based login for the user.
+Any Windows machine reached over SSH serves too; the build lab
+(``deploy/aws-build-lab``) names a cloud machine through
+``CRYSTAL_LATTICE_WINDOWS_BUILD_HOST``, ``_USER``, ``_PORT``, ``_KEY``, and
+``CRYSTAL_LATTICE_BUILD_KNOWN_HOSTS``, so that its ``run.sh`` needs no options:
+
+    deploy/aws-build-lab/run.sh --system windows -- \
+        python application/python/scripts/service_vm_test.py run
 
 UTM control (``vm-up``/``vm-down``/``vm-ip``) uses ``utmctl`` from UTM's
 macOS app bundle; set ``UTMCTL`` when it is not found automatically.
@@ -92,6 +99,8 @@ def _utmctl() -> str:
 
 def _ssh_base(args: argparse.Namespace) -> list[str]:
     command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
+    if args.known_hosts:
+        command.extend(["-o", f"UserKnownHostsFile={args.known_hosts}"])
     if args.key:
         command.extend(["-i", os.path.expanduser(args.key)])
     if args.port:
@@ -173,7 +182,7 @@ def install_cli(args: argparse.Namespace) -> None:
     remote_python = f'"{venv}\\Scripts\\python.exe"'
     _remote(
         args,
-        f'if not exist "{venv}" {python} -m venv "{venv}"',
+        f'if not exist "{venv}" "{python}" -m venv "{venv}"',
         timeout=600,
     )
     _remote(
@@ -220,6 +229,12 @@ def utm(args: argparse.Namespace, *utm_args: str) -> subprocess.CompletedProcess
 # ---------------------------------------------------------------------------
 
 
+def _port_from(name: str) -> int | None:
+    """The port named by an environment variable, as a number; none when unset."""
+    value = os.environ.get(name)
+    return int(value) if value else None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run the Windows service lifecycle tests in a Windows VM over SSH."
@@ -230,10 +245,31 @@ def build_parser() -> argparse.ArgumentParser:
     run = sub.add_parser(
         "run", help="sync, install, and run the Windows lifecycle test"
     )
-    run.add_argument("--host", required=True, help="Windows host name or IP")
-    run.add_argument("--user", required=True, help="Windows user with SSH key login")
-    run.add_argument("--port", type=int, default=None)
-    run.add_argument("--key", default=None, help="SSH private key")
+    # The build lab (deploy/aws-build-lab) names its cloud machine through
+    # these; an option wins.
+    run.add_argument(
+        "--host",
+        default=os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_HOST"),
+        help="Windows host name or IP",
+    )
+    run.add_argument(
+        "--user",
+        default=os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_USER"),
+        help="Windows user with SSH key login",
+    )
+    run.add_argument(
+        "--port", type=int, default=_port_from("CRYSTAL_LATTICE_WINDOWS_BUILD_PORT")
+    )
+    run.add_argument(
+        "--key",
+        default=os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_KEY"),
+        help="SSH private key",
+    )
+    run.add_argument(
+        "--known-hosts",
+        default=os.environ.get("CRYSTAL_LATTICE_BUILD_KNOWN_HOSTS"),
+        help="the machine's host keys",
+    )
     run.add_argument("--workspace", default=DEFAULT_REMOTE_WORKSPACE)
     run.add_argument("--venv", default=DEFAULT_REMOTE_VENV)
     run.add_argument(
@@ -281,6 +317,10 @@ def main(argv: list[str] | None = None) -> int:
         print(ip[-1] if ip else "")
         return 0 if ip else 1
 
+    if not (args.host and args.user):
+        raise SystemExit(
+            "Give --host and --user (or run under deploy/aws-build-lab/run.sh, which sets them)"
+        )
     wait_for_ssh(args)
     workspace = _remote(args, f"echo {args.workspace}", timeout=30).stdout.strip()
     print(f"[vm-test] syncing {ROOT} -> {args.user}@{args.host}:{workspace}")

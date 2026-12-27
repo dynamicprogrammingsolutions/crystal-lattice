@@ -210,7 +210,8 @@ Resources:
   PrivateDnsNamespace:
     Type: AWS::ServiceDiscovery::PrivateDnsNamespace
     Properties:
-      Name: !Sub '${StackName}.local'
+      # A restarted origin has a new VPC, even when the edge name is unchanged.
+      Name: !Sub '${Vpc}.local'
       Vpc: !Ref Vpc
 
   DiscoveryService:
@@ -302,7 +303,7 @@ Resources:
             - Name: BRIDGE_CLUSTER_STRATEGY
               Value: dns_poll
             - Name: BRIDGE_CLUSTER_DNS_NAME
-              Value: !Sub 'bridge.${StackName}.local'
+              Value: !Sub 'bridge.${Vpc}.local'
             - Name: BRIDGE_CLUSTER_NODE_BASENAME
               Value: bridge
             - Name: BRIDGE_NODE_NAME_MODE

@@ -27,10 +27,16 @@ export const legalContentSection = {
     }
 
     const markdown = context.loadMarkdown(section.source);
+    const supplement = typeof section.supplement === "string"
+      ? context.loadMarkdown(section.supplement)
+      : undefined;
+    const nodes = supplement
+      ? [...supplement.ast.children, ...markdown.ast.children]
+      : markdown.ast.children;
     const legalSections: LegalSection[] = [];
     let current: LegalSection | undefined;
 
-    for (const node of markdown.ast.children) {
+    for (const node of nodes) {
       if (isHeading(node, 2)) {
         current = { title: headingText(node), blocks: [] };
         legalSections.push(current);
@@ -61,7 +67,7 @@ export const legalContentSection = {
       ...section,
       label: textValue(markdown.frontmatter.label, section.label),
       title: textValue(markdown.frontmatter.title, section.title),
-      meta: textValue(markdown.frontmatter.meta, section.meta),
+      meta: textValue(supplement?.frontmatter.meta ?? markdown.frontmatter.meta, section.meta),
       sections: legalSections,
     };
   },

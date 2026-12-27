@@ -52,6 +52,7 @@ from .bridge_auth_registry import (
     RevisionProvider,
     retry_delay,
 )
+from .log_repeats import RepeatingLog
 from .server_integration_settings import (
     DEFAULT_BRIDGE_DEBUG,
     DEFAULT_BRIDGE_HTTP_CHUNK_SIZE_BYTES,
@@ -63,6 +64,15 @@ from .server_integration_settings import (
 
 
 log = logging.getLogger(__name__)
+# websockets logs frame payloads at DEBUG, including registration credentials.
+# Limit only this transport, even when the application enables debug logging.
+_transport_log = log.getChild("transport")
+_transport_log.setLevel(logging.INFO)
+
+# A failed request repeats while the bridge is unreachable. The first failure
+# keeps its traceback; the repeats are counted.
+_repeats = RepeatingLog(log)
+_FAILED_REQUEST_KEYS = ("http_task_failed", "http_v2_task_failed", "http_v2_request_failed")
 
 BridgeAccessTokenProvider = Callable[[], str | None | Awaitable[str | None]]
 
@@ -128,6 +138,9 @@ class BridgeClient:
         self.test_mode = test_mode
 
         self.on_login_state: Callable[[str], None] | None = None
+        # Told how the connection is: connected, sign_in_required, error, or
+        # disconnected. The server's connection record listens here.
+        self.on_state: Callable[[str], None] | None = None
 
         self.instance_id = str(uuid.uuid4())
 
@@ -231,7 +244,7 @@ class BridgeClient:
                 if record and not record.token:
                     raise BridgeConnectionError(record.state)
                 self._ws = await websockets.connect(
-                    ws_url, max_size=self.config.ws_max_size_bytes
+                    ws_url, max_size=self.config.ws_max_size_bytes, logger=_transport_log
                 )
                 if self._stopped:
                     break
@@ -242,9 +255,13 @@ class BridgeClient:
                     break
                 if self._failure:
                     self._notice("Bridge reconnected", logging.INFO)
+                _repeats.recovered_all(
+                    _FAILED_REQUEST_KEYS, "Bridge requests are being served again"
+                )
                 if self.on_login_state:
                     self.on_login_state("authenticated")
                 self._failure = None
+                self._report_state("connected")
                 self._ever_registered = True
                 failures = 0
                 forced_renewal = False
@@ -361,15 +378,24 @@ class BridgeClient:
         if not self.test_mode:
             print(f"[bridge] {message}")
 
+    def _report_state(self, state: str) -> None:
+        """Tell the observer, if any, how the connection is."""
+        if self.on_state is not None:
+            self.on_state(state)
+
     def _report_failure(self, reason: str, delay: float) -> None:
         if reason == self._failure:
             return
         self._failure = reason
         if reason in {"sign_in_required", "authentication_required"}:
+            self._report_state("sign_in_required")
             if self.on_login_state:
                 self.on_login_state("sign_in_required")
             message = "Bridge sign-in required. Run crystal-lattice auth login bridge in this server's project directory."
         else:
+            self._report_state(
+                "disconnected" if reason == "bridge_unavailable" else "error"
+            )
             messages = {
                 "identity_provider_unavailable": "Identity provider temporarily unavailable. Saved login retained.",
                 "invalid_token": "Bridge rejected the renewed login. Check the bridge issuer, client ID and audience.",
@@ -406,6 +432,7 @@ class BridgeClient:
         self._stop_event.set()
         await self._close_ws()
         await self._release_local_lock()
+        self._report_state("disconnected")
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -458,7 +485,8 @@ class BridgeClient:
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # pragma: no cover - defensive logging
-                log.error(
+                _repeats.error(
+                    "http_task_failed",
                     "Bridge HTTP task failed event=%s request_id=%s: %s",
                     event,
                     request_id,
@@ -490,7 +518,8 @@ class BridgeClient:
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # pragma: no cover - defensive logging
-                log.error(
+                _repeats.error(
+                    "http_v2_task_failed",
                     "Bridge HTTP v2 task failed request_id=%s: %s",
                     request_id,
                     exc,
@@ -647,11 +676,10 @@ class BridgeClient:
         code = payload.get("code")
         self.pairing_code = code
 
+        log.info("Bridge pairing requested")
         if self.test_mode:
-            log.info("Bridge pairing requested with code %s", code)
             return
 
-        log.info("Bridge pairing requested; code=%s", code)
         # User-facing banner so the 6-digit code is always visible even
         # when logging is not configured for this module.
         print("\n" + "=" * 70)
@@ -668,15 +696,13 @@ class BridgeClient:
         session_id = payload.get("session_id")
         self.session_id = session_id
 
+        log.info("Client paired successfully")
         if self.test_mode:
-            log.info("Bridge pairing completed; session_id=%s", session_id)
             return
 
-        log.info("Client paired successfully; session_id=%s", session_id)
         print("\n" + "=" * 70)
         print("✅ Client paired successfully")
         print("=" * 70)
-        print(f"Session ID: {session_id}")
         print("\nThe client can now make HTTP requests through the bridge.")
         print("Use the mobile app to issue requests to this server.")
         print("=" * 70 + "\n")
@@ -804,7 +830,8 @@ class BridgeClient:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            log.exception(
+            _repeats.error(
+                "http_v2_request_failed",
                 "Bridge HTTP v2 request failed request_id=%s method=%s path=%s",
                 request_id,
                 method,

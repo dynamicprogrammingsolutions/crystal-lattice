@@ -52,10 +52,7 @@ export function AccountMenu({
           <TouchableOpacity
             testID={signedIn ? "global-account-switch" : "global-account-login"}
             accessibilityRole="button" disabled={!account.loaded || account.busy}
-            onPress={() => action(() => {
-              if (signedIn) void account.logout().then(onLogin);
-              else onLogin();
-            })}
+            onPress={() => action(onLogin)}
           >
             <Text style={{ color: theme.primary }}>{signedIn ? "Switch account" : "Log in"}</Text>
           </TouchableOpacity>

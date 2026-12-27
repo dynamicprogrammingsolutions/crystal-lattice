@@ -397,6 +397,7 @@ class AgentApplication:
         application_control: ApplicationControl | None = None,
         notification_owner_epoch: str | None = None,
         plugin_sources: Optional[List[PluginSource]] = None,
+        plugin_progress: Optional[Callable[[str, Mapping[str, Any]], None]] = None,
     ) -> None:
         logger = get_logger("AgentApplication")
         self._logger = logger
@@ -506,6 +507,7 @@ class AgentApplication:
             cache_dir=cache_path,
             policy=plugin_policy,
             sources=plugin_sources,
+            progress=plugin_progress,
         )
         self._plugin_manager = mgr
 
@@ -564,17 +566,23 @@ class AgentApplication:
             "extensions": [],
         }
 
-        for spec in self._iter_unique_specs(
-            plugin_specs,
-            provider_plugin_specs.values(),
-            agent_plugin_specs.values(),
-        ):
+        # Every plugin is resolved here, in order, so each one knows its place
+        # among all of them for the progress events.
+        all_specs = list(
+            self._iter_unique_specs(
+                plugin_specs,
+                provider_plugin_specs.values(),
+                agent_plugin_specs.values(),
+            )
+        )
+        for index, spec in enumerate(all_specs, start=1):
             resolved_classes = self._resolve_plugin_spec_cached(
                 mgr,
                 spec,
                 spec_resolution_cache,
                 self._config_errors,
                 logger,
+                position=(index, len(all_specs)),
             )
             for cls in resolved_classes:
                 kind = self._classify_plugin_class(cls)
@@ -967,13 +975,16 @@ class AgentApplication:
         cache: Dict[str, List[type[Any]]],
         errors: List[Dict[str, Any]],
         logger: Any,
+        position: Optional[Tuple[int, int]] = None,
     ) -> List[type[Any]]:
         cache_key = self._spec_cache_key(spec)
         cached = cache.get(cache_key)
         if cached is not None:
             return cached
 
-        resolution = mgr.resolve_all(spec)
+        resolution = (
+            mgr.resolve_all(spec) if position is None else mgr.resolve_all(spec, position=position)
+        )
         if resolution.errors:
             logger.error("plugin_manager_resolve_errors", errors=resolution.errors)
         errors.extend(resolution.errors)

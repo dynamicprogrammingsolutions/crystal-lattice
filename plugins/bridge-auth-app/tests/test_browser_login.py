@@ -188,13 +188,15 @@ def test_provider_authorized_identity_change_has_no_second_app_prompt(
     )
     monkeypatch.setattr(
         "bridge_auth_app._request_json",
-        lambda method, url, **kw: {"sub": "bob", "preferred_username": "Bob"}
-        if url.endswith("/userinfo")
-        else {
-            "access_token": "bob-token",
-            "refresh_token": "bob-refresh",
-            "expires_in": 600,
-        },
+        lambda method, url, **kw: (
+            {"sub": "bob", "preferred_username": "Bob"}
+            if url.endswith("/userinfo")
+            else {
+                "access_token": "bob-token",
+                "refresh_token": "bob-refresh",
+                "expires_in": 600,
+            }
+        ),
     )
     login_id, query, callback = start(action)
     assert query["prompt"] == ["consent"]
@@ -226,3 +228,86 @@ def test_grant_rejection_keeps_profile_history_and_logout_clears_it(login, monke
     assert store.history(issuer, "another-client") is None
     action("logout")
     assert store.history(issuer, "public-client") is None
+
+
+@pytest.mark.parametrize("reason", ["access_denied", "server_error"])
+def test_denial_consumes_only_matching_attempt(login, monkeypatch, reason):
+    action, state, _ = login
+    login_id, _, callback = start(action)
+    monkeypatch.setattr(
+        "bridge_auth_app._request_json",
+        lambda *a, **k: pytest.fail("unexpected exchange"),
+    )
+    url = callback.replace(
+        "code=approved", f"error={reason}&error_description=private-value"
+    )
+    for malformed in [
+        url + "&code=c",
+        url + "&error=again",
+        url + "&iss=wrong",
+        url.replace("state=", "state=other"),
+    ]:
+        with pytest.raises(ValueError):
+            action("browser_login_callback", login_id=login_id, redirect_url=malformed)
+    result = action("browser_login_callback", login_id=login_id, redirect_url=url)
+    assert result["auth_status"]["state"] == "failed"
+    assert "private-value" not in str(result)
+    assert not state["_store"].pending_login.exists()
+    assert action("check_status", login_id=login_id)["auth_status"]["state"] == "failed"
+    with pytest.raises(ValueError, match="inactive_attempt"):
+        action("browser_login_callback", login_id=login_id, redirect_url=callback)
+
+
+def test_terminal_device_denial_is_actionable(login, monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    action, state, plugin = login
+    monkeypatch.setattr(
+        plugin,
+        "_discovery",
+        lambda _: (
+            "https://auth.example/",
+            "public",
+            "openid",
+            {
+                "device_authorization_endpoint": "https://auth.example/device",
+                "authorization_endpoint": "https://auth.example/authorize",
+                "token_endpoint": "https://auth.example/token",
+            },
+        ),
+    )
+    monkeypatch.setattr(
+        "bridge_auth_app._request_json",
+        lambda *a, **k: {
+            "device_code": "private-device",
+            "user_code": "1234",
+            "verification_uri": "https://auth.example/activate",
+            "expires_in": 60,
+            "interval": 1,
+        },
+    )
+    monkeypatch.setattr(
+        "bridge_auth_app.requests.post",
+        lambda *a, **k: SimpleNamespace(
+            status_code=400,
+            content=b"response",
+            json=lambda: {
+                "error": "access_denied",
+                "error_description": "private-detail",
+            },
+        ),
+    )
+    result = action("login_start")
+    login_id = result["auth_status"]["login_id"]
+    deadline = time.monotonic() + 8
+    while result["auth_status"]["state"] == "pending" and time.monotonic() < deadline:
+        time.sleep(0.1)
+        result = action("check_status", login_id=login_id)
+    assert result["auth_status"]["state"] == "failed"
+    assert (
+        "denied" in result["display"]["body"]
+        and "Try again" in result["display"]["body"]
+    )
+    assert "private-detail" not in str(result) and "private-device" not in str(result)
+    assert not state["_store"].read()

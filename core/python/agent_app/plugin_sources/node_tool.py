@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import hashlib
 import json
@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from agent_core.tool_hosts.node_tool_plugin import NodeToolPlugin
 from agent_core.utils import get_logger
 
+from .install import failure_reason, run_step
 from .types import PluginContext, PluginResolution
 
 
@@ -168,7 +169,9 @@ class NodeToolSource:
             project_dir=project_dir,
             policy=ctx.policy,
         )
-        self._maybe_install_and_build(install_dir, ctx.policy)
+        self._maybe_install_and_build(
+            install_dir, ctx.policy, report=ctx.progress, plugin=install_dir.name
+        )
         if ctx.claim is not None:
             ctx.claim(install_dir)
         return self._classes_from_install(install_dir, node_spec, ctx.policy)
@@ -200,17 +203,27 @@ class NodeToolSource:
 
         try:
             try:
-                subprocess.check_call(["git", "clone", url, str(tmp_clone)])
+                run_step(
+                    ["git", "clone", url, str(tmp_clone)],
+                    ctx.progress,
+                    plugin=url,
+                    tool="git",
+                )
             except Exception as exc:
                 return PluginResolution(classes=[], errors=[{
                     "type": "plugin_install_error",
-                    "detail": f"git clone failed: {exc}",
+                    "detail": f"git clone failed: {failure_reason(exc)}",
                     "path": url,
                 }])
 
             if ref_value:
                 try:
-                    subprocess.check_call(["git", "-C", str(tmp_clone), "checkout", ref_value])
+                    run_step(
+                        ["git", "-C", str(tmp_clone), "checkout", ref_value],
+                        ctx.progress,
+                        plugin=url,
+                        tool="git",
+                    )
                 except Exception as exc:
                     return PluginResolution(classes=[], errors=[{
                         "type": "plugin_install_error",
@@ -248,7 +261,9 @@ class NodeToolSource:
                 project_dir=project_dir,
                 policy=ctx.policy,
             )
-            self._maybe_install_and_build(install_dir, ctx.policy)
+            self._maybe_install_and_build(
+                install_dir, ctx.policy, report=ctx.progress, plugin=install_dir.name
+            )
             if ctx.claim is not None:
                 ctx.claim(install_dir)
             return self._classes_from_install(install_dir, node_spec, ctx.policy)
@@ -335,7 +350,9 @@ class NodeToolSource:
                 )
 
             spec_overrides.setdefault("entry", "dist/index.js")
-            self._maybe_install_and_build(install_dir, ctx.policy)
+            self._maybe_install_and_build(
+                install_dir, ctx.policy, report=ctx.progress, plugin=install_dir.name
+            )
             if ctx.claim is not None:
                 ctx.claim(install_dir)
             return self._classes_from_install(install_dir, spec_overrides, ctx.policy)
@@ -537,7 +554,14 @@ class NodeToolSource:
         logger.info("node_tool_cached", source=str(project_dir), install_dir=str(target))
         return target
 
-    def _maybe_install_and_build(self, install_dir: Path, policy: Mapping[str, Any]) -> None:
+    def _maybe_install_and_build(
+        self,
+        install_dir: Path,
+        policy: Mapping[str, Any],
+        *,
+        report: Callable[[str, Mapping[str, Any]], None] | None = None,
+        plugin: str = "",
+    ) -> None:
         protected = policy.get("_cache_in_use")
         if callable(protected) and protected(install_dir):
             return
@@ -576,7 +600,9 @@ class NodeToolSource:
                 cmd.append("--ignore-scripts")
                 env.setdefault("npm_config_ignore_scripts", "true")
             try:
-                subprocess.check_call(cmd, cwd=str(install_dir), env=env)
+                run_step(
+                    cmd, report, plugin=plugin, tool="npm", cwd=str(install_dir), env=env
+                )
             except Exception as exc:
                 logger.error("node_tool_install_failed", err=str(exc), cwd=str(install_dir))
 
@@ -591,7 +617,9 @@ class NodeToolSource:
 
             if cmd is not None:
                 try:
-                    subprocess.check_call(cmd, cwd=str(install_dir), env=env)
+                    run_step(
+                        cmd, report, plugin=plugin, tool="npm", cwd=str(install_dir), env=env
+                    )
                 except Exception as exc:
                     logger.error("node_tool_build_failed", err=str(exc), cwd=str(install_dir))
 

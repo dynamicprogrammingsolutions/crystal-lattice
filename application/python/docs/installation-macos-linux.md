@@ -33,6 +33,10 @@ The versioned runtime is installed under:
 ~/.local/opt/crystal-lattice-cli/
 ```
 
+Each version has a directory of its own there, named `v<version>-<target>`
+(for example `v0.2.5-linux-amd64`): the archive's name without the package's
+prefix.
+
 The installer writes a small `crystal-lattice` forwarding command. Without an
 override, it selects the first suitable writable location from:
 
@@ -60,7 +64,7 @@ bash install.sh
 
 ```bash
 curl -fsSL https://download.crystallattice.dev/crystal-lattice-cli/install.sh \
-  | VERSION=0.2.4 bash
+  | VERSION=0.2.5 bash
 ```
 
 ## Choose the command directory

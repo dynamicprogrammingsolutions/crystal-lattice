@@ -20,14 +20,28 @@ For a bridge with account login:
    the project profile takes precedence.
 2. Log in using `crystal-lattice auth login bridge`.
 3. Run `crystal-lattice --server --console --enable-bridge` and keep it open.
-4. On mobile, add the same bridge and use the global Bridge Login action.
-   Login is available before connecting to a server. Desktop can also start
-   login through a directly connected local server.
+4. On mobile, add the same bridge and choose **Log in** on its entry. You
+   can also use the Home account menu before selecting a server if the bridge
+   shares your [main sign-in settings](../../mobile/crystal-lattice-control-rn/docs/bridge-account-login.md).
+   Desktop can initiate sign-in for a directly connected local server.
 5. Select your registered server. If the bridge requires code pairing, enter
    the code printed by the server; otherwise it connects without a code.
 
 Use the same account on the server and app. Only that account's connected
-servers appear.
+servers appear. If the list is empty, check `crystal-lattice auth status bridge`
+in the server's project directory and look for **Registered server with bridge**
+in its terminal. A phone login alone does not register a server.
+
+The phone stores its account grant in platform secure storage. The server
+stores its own grant under the active configuration directory in
+`auth/bridge-oauth.json` by default. Workspaces using the same configuration
+share that grant. Desktop sends the browser result to the connected server,
+which performs the token exchange. Keep the grant file and terminal output
+private. The terminal displays pairing codes when required.
+
+Use a trusted operator. HTTPS and WSS encrypt each network connection to the
+bridge. The relay can read request and response data, including application
+credentials. There is no end-to-end encryption between the app and server.
 
 If the server prints **Bridge sign-in required**, leave it running. In another
 terminal, open the same project directory and run `crystal-lattice auth login

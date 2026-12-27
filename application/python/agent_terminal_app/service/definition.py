@@ -13,6 +13,7 @@ and remote verification harnesses isolate service state.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -29,6 +30,19 @@ MAX_NAME_LENGTH = 64
 _DEFINITION_FILE = "definition.json"
 _RUN_STATE_FILE = "run.json"
 _LOG_FILE = "service.log"
+_STARTUP_RECORD_FILE = "startup.json"
+# Written by the server next to the startup record: how it can be reached.
+_CONNECTION_RECORD_FILE = "connection.json"
+
+# The log level a service passes to its server as ``LOG_LEVEL``.
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+# The environment variable through which the supervisor tells the server
+# where to write what it is doing before it answers.
+STARTUP_RECORD_ENV = "CRYSTAL_SERVICE_STARTUP_RECORD"
+# The environment variable through which the supervisor names itself to the
+# server: the server exits when that process is gone, and names it in the
+# records it writes.
+SUPERVISOR_PID_ENV = "CRYSTAL_SERVICE_SUPERVISOR_PID"
 
 # Letters, digits, dots and hyphens; must start and end with a letter or digit.
 _NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")
@@ -119,12 +133,34 @@ def definition_path(name: str) -> Path:
     return service_dir(name) / "definition.json"
 
 
+def connection_record_path(name: str) -> Path:
+    return service_dir(name) / _CONNECTION_RECORD_FILE
+
+
 def run_state_path(name: str) -> Path:
     return service_dir(name) / _RUN_STATE_FILE
 
 
 def log_path(name: str) -> Path:
     return service_dir(name) / _LOG_FILE
+
+
+def startup_record_path(name: str) -> Path:
+    return service_dir(name) / _STARTUP_RECORD_FILE
+
+
+def validate_log_level(value: Any) -> str | None:
+    """Return *value* as a log level, or ``None`` for none.
+
+    Raises :class:`ServiceDefinitionError` for anything else.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str) and value.strip().upper() in LOG_LEVELS:
+        return value.strip().upper()
+    raise ServiceDefinitionError(
+        f"invalid log level {value!r}; choose one of {', '.join(LOG_LEVELS)} or none"
+    )
 
 
 @dataclass(frozen=True)
@@ -139,10 +175,17 @@ class ServiceDefinition:
     backend: str
     created_at: float
     environment: Mapping[str, str] = field(default_factory=dict)
+    # The level the server logs at: ``LOG_LEVEL`` in its environment. None
+    # leaves the server's default.
+    log_level: str | None = None
 
     @property
     def log_file(self) -> Path:
         return log_path(self.name)
+
+    @property
+    def startup_record_file(self) -> Path:
+        return startup_record_path(self.name)
 
     @property
     def run_state_file(self) -> Path:
@@ -159,6 +202,7 @@ class ServiceDefinition:
             "backend": self.backend,
             "created_at": self.created_at,
             "environment": dict(self.environment),
+            "log_level": validate_log_level(self.log_level),
         }
 
     @classmethod
@@ -182,6 +226,7 @@ class ServiceDefinition:
         port = data.get("port")
         backend = data.get("backend")
         environment = data.get("environment", {})
+        log_level = validate_log_level(data.get("log_level"))
         if not isinstance(stored_name, str) or not stored_name:
             raise ServiceDefinitionError("Service definition is missing a name")
         if not isinstance(project_dir, str) or not project_dir:
@@ -226,6 +271,7 @@ class ServiceDefinition:
             backend=backend,
             created_at=float(data.get("created_at", 0.0) or 0.0),
             environment=dict(environment),
+            log_level=log_level,
         )
 
 
@@ -257,6 +303,17 @@ def save_definition(definition: ServiceDefinition) -> Path:
     text = json.dumps(definition.to_dict(), indent=2, sort_keys=True) + "\n"
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def set_log_level(name: str, level: str | None) -> ServiceDefinition:
+    """Store the log level of the service *name* and return the definition.
+
+    The level reaches the server at its next start.
+    """
+    definition = load_definition(name)
+    updated = dataclasses.replace(definition, log_level=validate_log_level(level))
+    save_definition(updated)
+    return updated
 
 
 def list_definitions() -> list[ServiceDefinition]:

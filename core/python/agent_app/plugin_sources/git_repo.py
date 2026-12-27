@@ -13,7 +13,14 @@ from agent_core.utils import get_logger
 
 from .descriptor import read_descriptor
 from .importing import import_dotted_class
-from .install import InstallRequest, InstallStrategy, PipTargetInstallStrategy, PluginInstallError
+from .install import (
+    InstallRequest,
+    InstallStrategy,
+    PipTargetInstallStrategy,
+    PluginInstallError,
+    failure_reason,
+    run_step,
+)
 from .types import PluginContext, PluginResolution
 
 
@@ -96,20 +103,30 @@ class GitRepoSource:
         tmp_clone = Path(tempfile.mkdtemp(prefix="plugin_clone_", dir=str(src_root)))
         try:
             try:
-                subprocess.check_call(["git", "clone", url, str(tmp_clone)])
+                run_step(
+                    ["git", "clone", url, str(tmp_clone)],
+                    ctx.progress,
+                    plugin=url,
+                    tool="git",
+                )
             except Exception as exc:
                 return PluginResolution(classes=[], errors=[{
                     "type": "plugin_install_error",
-                    "detail": f"git clone failed: {exc}",
+                    "detail": f"git clone failed: {failure_reason(exc)}",
                     "path": url,
                 }])
             if ref:
                 try:
-                    subprocess.check_call(["git", "-C", str(tmp_clone), "checkout", ref])
+                    run_step(
+                    ["git", "-C", str(tmp_clone), "checkout", ref],
+                    ctx.progress,
+                    plugin=url,
+                    tool="git",
+                )
                 except Exception as exc:
                     return PluginResolution(classes=[], errors=[{
                         "type": "plugin_install_error",
-                        "detail": f"git checkout {ref} failed: {exc}",
+                        "detail": f"git checkout {ref} failed: {failure_reason(exc)}",
                         "path": url,
                     }])
 
@@ -167,6 +184,7 @@ class GitRepoSource:
                         project_dir=project_dir,
                         policy=ctx.policy,
                         metadata=metadata,
+                        report=ctx.progress,
                     )
                 )
                 if ctx.claim is not None:

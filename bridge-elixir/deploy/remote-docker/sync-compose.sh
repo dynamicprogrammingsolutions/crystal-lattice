@@ -84,6 +84,7 @@ fi
 [[ \"\$(cat \"\$source_dir/.bridge-sync-source\")\" == $(quote "$BRIDGE_COMPOSE_PROJECT") ]] ||
   { echo 'Source directory belongs to another Compose project.' >&2; exit 1; }
 if [[ -d \"\$source_dir/$blueprints\" ]]; then echo preserve-blueprints; fi
+if [[ -d \"\$source_dir/deploy/authentik/portal\" ]]; then echo preserve-portal; fi
 "
 # Values in the assembled remote command are quoted above.
 # shellcheck disable=SC2029
@@ -179,6 +180,11 @@ else
   # operator-managed files which rsync --delete must never replace or remove.
   if [[ "$layout" == *preserve-blueprints* ]]; then
     rsync_args+=("--exclude=/$blueprints/")
+  fi
+  # Portal policies and their Compose overlay must roll forward together
+  # with the matching Phoenix image, independently of relay-only updates.
+  if [[ "$layout" == *preserve-portal* ]]; then
+    rsync_args+=("--exclude=/deploy/authentik/portal/")
   fi
   if [[ -n "${SSH_OPTS:-}" ]]; then
     rsync_args+=(-e "ssh ${SSH_OPTS}")

@@ -13,6 +13,7 @@ GITHUB_OWNER="dynamicprogrammingsolutions"
 GITHUB_REPO="crystal-lattice"
 GITHUB_BRANCH="main"
 GITHUB_ENVIRONMENT="cli-release"
+MANAGE_GITHUB_ENVIRONMENT="manage-release"
 
 usage() {
   cat <<'USAGE'
@@ -28,6 +29,9 @@ Options:
   --github-repo REPO           GitHub repo name. Default: crystal-lattice.
   --github-branch BRANCH       Branch trusted for workflow testing. Release tags are always trusted.
   --github-environment NAME    Environment trusted for release publishing. Default: cli-release.
+  --manage-github-environment NAME
+                                Environment trusted for the application's release. Default:
+                                manage-release; empty for none.
   --help, -h                   Show this help.
 USAGE
   usage_common
@@ -42,6 +46,7 @@ while [ "$#" -gt 0 ]; do
     --github-repo) GITHUB_REPO="$2"; shift 2 ;;
     --github-branch) GITHUB_BRANCH="$2"; shift 2 ;;
     --github-environment) GITHUB_ENVIRONMENT="$2"; shift 2 ;;
+    --manage-github-environment) MANAGE_GITHUB_ENVIRONMENT="$2"; shift 2 ;;
     --help|-h) usage; exit 0 ;;
     *) args+=("$1"); shift ;;
   esac
@@ -74,7 +79,16 @@ if [ -z "$desktop_downloads_prefix" ] ||
   echo "Download stack does not expose DesktopDownloadsPrefix. Update it before the OIDC role." >&2
   exit 1
 fi
+manage_downloads_prefix="$(stack_output ManageDownloadsPrefix)"
+if [ -z "$manage_downloads_prefix" ] || [ "$manage_downloads_prefix" = "None" ]; then
+  echo "Download stack does not expose ManageDownloadsPrefix. Update it before the OIDC role." >&2
+  exit 1
+fi
 downloads_distribution_id="$(stack_output DownloadsCloudFrontDistributionId)"
+# A stack that was not updated yet has no store; the role then gets no
+# access to one, and the build workflow cannot store until it is updated.
+build_store_bucket="$(stack_output BuildStoreBucket)"
+[ "$build_store_bucket" != "None" ] || build_store_bucket=""
 
 oidc_provider_arn="$(
   aws --region "$REGION" iam list-open-id-connect-providers \
@@ -102,13 +116,16 @@ aws --region "$REGION" cloudformation deploy \
     GitHubRepo="$GITHUB_REPO" \
     GitHubBranch="$GITHUB_BRANCH" \
     GitHubEnvironment="$GITHUB_ENVIRONMENT" \
+    ManageGitHubEnvironment="$MANAGE_GITHUB_ENVIRONMENT" \
     RoleName="$ROLE_NAME" \
     CreateOidcProvider="$create_oidc_provider" \
     ExistingOidcProviderArn="$oidc_provider_arn" \
     DownloadsBucket="$downloads_bucket" \
     DownloadsPrefix="$downloads_prefix" \
     DesktopDownloadsPrefix="$desktop_downloads_prefix" \
+    ManageDownloadsPrefix="$manage_downloads_prefix" \
     DownloadsDistributionId="$downloads_distribution_id" \
+    BuildStoreBucket="$build_store_bucket" \
   --tags \
     Project=crystal-lattice \
     Component=cli-downloads-github-actions \
@@ -128,4 +145,5 @@ echo "OIDC_PROVIDER_ARN=$oidc_provider_arn"
 echo "GITHUB_REPOSITORY=${GITHUB_OWNER}/${GITHUB_REPO}"
 echo "GITHUB_BRANCH=$GITHUB_BRANCH"
 echo "GITHUB_ENVIRONMENT=$GITHUB_ENVIRONMENT"
+echo "MANAGE_GITHUB_ENVIRONMENT=$MANAGE_GITHUB_ENVIRONMENT"
 echo "GITHUB_TAG_PATTERN=refs/tags/crystal-lattice-cli-v*"

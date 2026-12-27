@@ -3,6 +3,7 @@ import * as Keychain from "react-native-keychain";
 import {
   discoverBridgeAuthentication,
   type BridgeAuthenticationDescriptor,
+  type BridgeConnectionRecord,
 } from "@crystal-lattice/frontend-sdk";
 import { bridgeTokenClaims, loginProfileId, tokenMatchesBridgeProfile, type BridgeLoginProfile } from "./accountProfileSettings";
 
@@ -130,6 +131,7 @@ export class MobileBridgeAuthManager {
   private readonly browser: typeof bridgeBrowser;
   private readonly pkce: typeof createBridgePkce;
   private loginActive = false;
+  private readonly mismatches = new Map<string, { profile: string; subject?: string }>();
   private readonly histories = new Map<string, LoginHistory | null>();
   private readonly store: BridgeSecureCredentialStore;
   private readonly descriptors = new Map<
@@ -218,6 +220,44 @@ export class MobileBridgeAuthManager {
     return this.getProfileAccessToken(descriptorProfile(descriptor));
   }
 
+  // The issuer and subject are routing hints only. The bridge verifies
+  // the grant and pairing before we save ownership on a legacy record.
+  async connectionAccess(url: string, record?: BridgeConnectionRecord) {
+    const profile = await this.bridgeProfile(url);
+    if (!profile) {
+      if (record?.authenticationSubject) throw new Error("account_mismatch");
+      return { token: null, owner: undefined };
+    }
+    const key = loginProfileId(profile);
+    const token = await this.getProfileAccessToken(profile);
+    if (!token) throw new Error("bridge_auth_login_required");
+    const claims = bridgeTokenClaims(token);
+    const saved = claims?.sub ? null : await this.store.read(key);
+    const subject = claims?.iss === profile.issuer && typeof claims.sub === "string"
+      ? claims.sub : saved?.accessToken === token ? saved.subject : undefined;
+    const owner = { authenticationProfileId: key, authenticationSubject: subject };
+    if (record) {
+      const denied = this.mismatches.get(record.id);
+      if ((record.authenticationSubject && (record.authenticationProfileId !== key || record.authenticationSubject !== subject)) ||
+          (denied && denied.profile === key && denied.subject === subject)) {
+        throw new Error("account_mismatch");
+      }
+    }
+    return { token, owner };
+  }
+
+  rememberMismatch(id: string, owner?: Pick<BridgeConnectionRecord, "authenticationProfileId" | "authenticationSubject">) {
+    if (owner?.authenticationProfileId) {
+      this.mismatches.set(id, {profile: owner.authenticationProfileId, subject: owner.authenticationSubject});
+    }
+  }
+
+  async switchAccount(url: string) {
+    const profile = await this.bridgeProfile(url);
+    if (!profile) throw new Error("bridge_auth_oidc_not_enabled");
+    return this.loginProfile(profile, true);
+  }
+
   async getProfileAccessToken(settings: BridgeLoginProfile): Promise<string | null> {
     const profile = loginProfileId(settings);
     const readGeneration = this.generations.get(profile) ?? 0;
@@ -252,17 +292,17 @@ export class MobileBridgeAuthManager {
     return this.loginProfile(profile);
   }
 
-  async loginProfile(settings: BridgeLoginProfile): Promise<string> {
+  async loginProfile(settings: BridgeLoginProfile, switchAccount = false): Promise<string> {
     if (this.loginActive) throw new Error("bridge_auth_login_in_progress");
     this.loginActive = true;
     try {
-      return await this.browserLogin(settings);
+      return await this.browserLogin(settings, switchAccount);
     } finally {
       this.loginActive = false;
     }
   }
 
-  private async browserLogin(settings: BridgeLoginProfile): Promise<string> {
+  private async browserLogin(settings: BridgeLoginProfile, switchAccount: boolean): Promise<string> {
     const authentication = {
       issuer: settings.issuer, client_id: settings.clientId, scopes: settings.scopes,
     };
@@ -270,7 +310,7 @@ export class MobileBridgeAuthManager {
     const generation = (this.generations.get(profile) ?? 0) + 1;
     this.generations.set(profile, generation);
     await this.mutations.get(profile);
-    const previous = await this.history(profile);
+    const previous = switchAccount ? null : await this.history(profile);
     if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
     const httpsEndpoint = (value: unknown) => {
       if (typeof value !== "string")
@@ -313,18 +353,21 @@ export class MobileBridgeAuthManager {
     const params = url.searchParams;
     if (
       callback.split("?")[0] !== redirect ||
-      url.hash ||
+      callback.includes("#") ||
       params.getAll("state").length !== 1 ||
       params.get("state") !== state ||
-      params.has("error") ||
-      params.getAll("code").length !== 1 ||
-      !params.get("code") ||
       (params.has("iss") &&
         (params.getAll("iss").length !== 1 ||
           params.get("iss") !== authentication.issuer))
     )
       throw new Error("bridge_auth_invalid_callback");
     if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
+    if (params.getAll("error").length === 1 && params.get("error") && !params.has("code")) {
+      throw new Error(params.get("error") === "access_denied" ? "bridge_auth_access_denied" : "bridge_auth_login_failed");
+    }
+    if (params.has("error") || params.getAll("code").length !== 1 || !params.get("code")) {
+      throw new Error("bridge_auth_invalid_callback");
+    }
     const response = await this.fetchImpl(tokenEndpoint, {
       method: "POST",
       headers: {
@@ -373,6 +416,9 @@ export class MobileBridgeAuthManager {
       }
     });
     if (this.generations.get(profile) !== generation) throw new Error("bridge_auth_login_canceled");
+    for (const [id, rejected] of this.mismatches) {
+      if (rejected.profile === profile && !rejected.subject) this.mismatches.delete(id);
+    }
     this.changed();
     return credential.accessToken;
   }

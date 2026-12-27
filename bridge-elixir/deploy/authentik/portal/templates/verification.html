@@ -1,0 +1,17 @@
+{% extends 'login/base_full.html' %}
+{% block title %}Verify your email · Crystal Lattice{% endblock %}
+{% block card_title %}This verification link has expired or was already used{% endblock %}
+{% block card %}
+<div class="pf-c-form">
+    {% if resume %}
+    <p>Open your latest email or return to verification and select <strong>Resend Email</strong>.</p>
+    <a class="pf-c-button pf-m-primary pf-m-block" href="{{ resume }}">Return to verification</a>
+    {% endif %}
+    {% if restart %}
+    <p>To start again, enter your email address and follow the new verification link.</p>
+    <a class="pf-c-button pf-m-block {% if resume %}pf-m-secondary{% else %}pf-m-primary{% endif %}" href="{{ restart }}">Restart registration</a>
+    {% elif not resume %}
+    <p>Return to the browser where you started and select <strong>Resend Email</strong>. If you no longer have that page, ask your administrator for a new invitation.</p>
+    {% endif %}
+</div>
+{% endblock %}

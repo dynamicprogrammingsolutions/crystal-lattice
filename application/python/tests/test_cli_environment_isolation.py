@@ -542,9 +542,112 @@ def test_enable_bridge_no_url_warns_and_skips(capsys) -> None:
         effective_host="0.0.0.0",
         effective_port=8090,
     )
-    assert config is None
     captured = capsys.readouterr()
     assert "no bridge URL found" in captured.out
+    # Nothing is advertised, but how the server can be reached is still
+    # recorded for ``service status``.
+    assert config is not None
+    assert config.bonjour is None
+    assert config.bridge is None
+    assert config.connection is not None
+    assert config.connection.network is True
+    assert config.connection.bridge_enabled is False
+
+
+def test_a_name_flag_names_only_its_own_service(monkeypatch) -> None:
+    # The resolver folds a --bridge-url into the profile; the builder reads it there.
+    profile = ProjectProfile(
+        name="iocharts",
+        port=8000,
+        bridge_server_id="server-1",
+        bridge_url="wss://bridge.example/ws/websocket",
+    )
+    config = _build_server_integration_config(
+        _args(
+            enable_bonjour=True,
+            enable_bridge=True,
+            bridge_display_name="Charts at the bridge",
+        ),
+        server_mod=server_mod,
+        profile=profile,
+    )
+    # The bridge flag does not name the Bonjour service; the profile does.
+    assert config.bonjour.service_name == "iocharts"
+    assert config.bridge.display_name == "Charts at the bridge"
+
+    config = _build_server_integration_config(
+        _args(
+            enable_bonjour=True,
+            enable_bridge=True,
+            bonjour_service_name="Charts on the network",
+        ),
+        server_mod=server_mod,
+        profile=profile,
+    )
+    assert config.bonjour.service_name == "Charts on the network"
+    assert config.bridge.display_name == "iocharts"
+
+    config = _build_server_integration_config(
+        _args(
+            enable_bonjour=True,
+            enable_bridge=True,
+        ),
+        server_mod=server_mod,
+        profile=profile,
+    )
+    assert config.bonjour.service_name == "iocharts"
+    assert config.bridge.display_name == "iocharts"
+
+
+def test_the_connection_facts_follow_the_host_port_and_names(monkeypatch) -> None:
+    config = _build_server_integration_config(
+        _args(
+            enable_bonjour=True,
+            bonjour_service_name="Charts on the network",
+            enable_bridge=True,
+        ),
+        server_mod=server_mod,
+        profile=ProjectProfile(
+            name="iocharts",
+            port=8123,
+            bridge_server_id="server-1",
+            bridge_url="wss://bridge.example/ws/websocket",
+        ),
+        effective_host="0.0.0.0",
+        effective_port=8123,
+    )
+    connection = config.connection
+    assert connection is not None
+    assert (connection.host, connection.port, connection.network) == ("0.0.0.0", 8123, True)
+    assert (connection.discovery_enabled, connection.discovery_name) == (
+        True,
+        "Charts on the network",
+    )
+    assert (connection.bridge_enabled, connection.bridge_url) == (
+        True,
+        "wss://bridge.example/ws/websocket",
+    )
+    assert (connection.bridge_name, connection.bridge_server_id) == ("iocharts", "server-1")
+    assert server_mod.connection_facts(connection) == {
+        "host": "0.0.0.0",
+        "port": 8123,
+        "network": True,
+        "discovery": {"enabled": True, "name": "Charts on the network"},
+        "bridge": {
+            "enabled": True,
+            "url": "wss://bridge.example/ws/websocket",
+            "name": "iocharts",
+            "server_id": "server-1",
+        },
+    }
+
+    config = _build_server_integration_config(
+        _args(), server_mod=server_mod, effective_host="127.0.0.1", effective_port=8000
+    )
+    assert config.connection is not None
+    assert config.connection.network is False
+    assert config.connection.discovery_enabled is False
+    assert config.connection.bridge_enabled is False
 
 
 def test_bridge_url_cli_wins_over_profile_and_config() -> None:

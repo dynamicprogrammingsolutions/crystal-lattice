@@ -4,7 +4,11 @@ This deployment hosts Crystal Lattice CLI release downloads on AWS using a
 private S3 bucket, CloudFront Origin Access Control, ACM, and Route 53. The
 same bucket, distribution, certificate, and domain also serve Crystal Lattice
 Desktop from the separate `crystal-lattice-desktop` prefix; desktop-specific
-publishing lives under `deploy/aws-desktop-downloads/`.
+publishing lives under `deploy/aws-desktop-downloads/`. Crystal Lattice
+Manage, the management application, and the Windows installers of the CLI
+from `crystal-lattice-manage/` and the CLI's own prefix; their publishing
+lives under `deploy/aws-manage-downloads/` (2026-12-23: the stack needs one
+update for the new prefix and its outputs).
 
 It is intentionally separate from the binary build itself. Official release
 archives are built by the GitHub Actions matrix in
@@ -33,6 +37,8 @@ testing domain to production does not require rewriting release scripts.
 ## What The Stack Creates
 
 - One private S3 bucket for CLI release assets.
+- One private S3 bucket for the build store, which no distribution serves
+  (see "Build Store").
 - S3 public access blocks and bucket-owner-enforced object ownership.
 - CloudFront Origin Access Control for the S3 origin.
 - One ACM certificate in `us-east-1`.
@@ -58,6 +64,16 @@ The public URL layout is:
 <base-url>/crystal-lattice-python-runtime-v<version>-windows-amd64.zip
 <base-url>/crystal-lattice-python-runtime-v<version>-windows-arm64.zip
 ```
+
+Crystal Lattice Manage uses:
+
+```text
+https://download.crystallattice.dev/crystal-lattice-manage/
+```
+
+with `latest.json` as its index, cached for a minute like `latest.txt`; its
+versioned `.dmg`, `.exe`, `.deb`, `.AppImage`, `.sha256` and `.json` files are
+cached for a year. See `deploy/aws-manage-downloads/README.md`.
 
 Desktop uses:
 
@@ -130,7 +146,7 @@ Optionally bootstrap `latest.txt` while testing:
 ```bash
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/upload-installer.sh \
   --profile test \
-  --latest-version 0.2.4
+  --latest-version 0.2.5
 ```
 
 Inspect the generated installers without uploading:
@@ -238,20 +254,81 @@ Publish already-built local release assets to the testing domain:
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/publish-assets.sh \
   --profile test \
   --assets-dir dist/crystal-lattice-python-runtime \
-  --version 0.2.4
+  --version 0.2.5
 ```
 
 This validates all six expected archives, uploads both generated installers,
 writes `latest.txt`, uploads the archives, and invalidates CloudFront.
 
+## Build Store
+
+The stack also creates a second private bucket, the build store, that no
+distribution serves. What was built from a commit is kept there, by commit,
+until it is released or for thirty days (a lifecycle rule removes it):
+
+```text
+s3://<build-store-bucket>/crystal-lattice-cli/<commit>/<target>/<archive>
+s3://<build-store-bucket>/crystal-lattice-cli/<commit>/<target>/record.json
+s3://<build-store-bucket>/crystal-lattice-cli/<commit>/tests.json
+```
+
+- `record.json` is written by the release command after the target's
+  scenarios passed where the archive was built: digest, size, environment,
+  time, and the scenarios.
+- `tests.json` is written by the build workflow once the commit's tests
+  passed.
+
+The role GitHub Actions assumes may get and put objects under that prefix
+and list it; it never deletes from the store (the lifecycle rule does). The
+bucket's name is the stack's `BuildStoreBucket` output, and
+`configure-github-actions-vars.sh` gives it to the workflows as the
+`CLI_BUILD_STORE_BUCKET` repository variable. After updating a download stack
+that had no store, run `create-github-oidc-role.sh` and
+`configure-github-actions-vars.sh` for that profile too, or the workflows
+cannot store.
+
+The release command reads and writes the store with the same credentials
+(`application/python/scripts/release_cli.py store`). Where the repository
+variable is not set, it reads the bucket's name from the profile's stack.
+
 ## Release Orchestration
+
+A build is of a commit, and a release builds nothing.
+
+- `build-crystal-lattice-cli.yml` starts on demand only: `npm run cli:release:build`
+  starts it for the commit, or it is started by hand. Nothing builds on a
+  push. It tests the commit, builds the targets that the release preset
+  gives to GitHub and that are not in the build store yet, and stores each
+  archive with its record.
+- `release-crystal-lattice-cli.yml` runs on a version tag, and by hand for a
+  tag that already exists. It requires the tagged commit's six archives and
+  test record in the store, checks every digest and that the tag's version is
+  the one the commit declares, creates the GitHub Release with the six
+  archives, publishes the archives and both installers to the download domain
+  through `publish-assets.sh`, and verifies the public downloads.
+
+The procedure, the release presets (`release-presets/`), and the command that
+drives a build and a release from a machine (`release_cli.py run`,
+`release_cli.py release`) are described in
+`application/python/docs/development/cli-distribution.md`.
+
+"Current" is its own switch. The domain's `latest.txt` is what the one-line
+installers install. A release normally makes its version current; the release
+workflow's manual run has `current` for that, `publish-assets.sh` has
+`--keep-current` (publish without becoming current), and a version that is
+already published is made current later with `publish-assets.sh
+--current-only --version V` or `release_cli.py current --version V`.
+
+The `cli-release` environment admits the version tags and the branch the
+release command lives on (`main`), and nothing else: a tag that already exists
+is released by hand from that branch. It had a required reviewer until 2026-12-27; it has none now, so a release does not pause: pushing the tag is the deliberate act.
 
 Dry-run a release:
 
 ```bash
 deploy/aws-cli-downloads/release.sh \
   --profile test \
-  --version 0.2.4 \
+  --version 0.2.5 \
   --dry-run
 ```
 
@@ -260,30 +337,27 @@ Create and push the release tag, then watch GitHub Actions:
 ```bash
 deploy/aws-cli-downloads/release.sh \
   --profile test \
-  --version 0.2.4 \
+  --version 0.2.5 \
   --push-tag \
   --watch
 ```
 
-The root `package.json` wraps these commands for the production profile:
-`npm run release:cli:version:bump-patch` (version bump plus documentation
-sync), `npm run release:cli:plan` (dry run), `npm run release:cli`
-(`--push-tag --watch`), and `npm run release:cli:smoke`. The release guide
-lives in `application/python/README.md`.
+This older script has no npm script any more: a release is made by commit
+through the root scripts `npm run cli:release:plan`, `cli:release:build`,
+`cli:release:publish` and `cli:release:verify`. The procedure lives in
+`application/python/docs/development/releases.md`.
 
-The script validates the local version and tag, then lets GitHub Actions run
-the official matrix build. It does not build all release archives locally.
+The script validates the local version and tag, pushes the tag, and watches
+the release workflow that the tag starts. That workflow builds nothing: the
+commit must be complete in the build store first.
 Each phase is printed as a numbered step (`[n/total]`) with indented detail
 lines, including the executed commands and per-variable configuration checks;
 run-discovery heartbeats go to stderr.
 
-On a release tag, each read-only matrix job uploads its smoke-tested archive as
-a one-day GitHub Actions artifact. One protected `cli-release` publish job
-downloads and verifies all six archives, creates or updates the GitHub Release,
-uploads the archives, publishes both installers to the download domain, and
-makes the release public. This keeps GitHub Release write authority out of the
-matrix jobs. `workflow_dispatch` runs build and smoke-test jobs without storing
-archives or publishing a release.
+One protected `cli-release` job creates or updates the GitHub Release and
+publishes, so GitHub Release write authority stays out of the build jobs. The
+build workflow's manual run with `run_agent_access` builds and tests without
+storing or releasing anything.
 
 The selected `--profile` must match the repository variables configured with
 `configure-github-actions-vars.sh`. The release script refuses to create a tag
@@ -306,7 +380,7 @@ Promote an existing GitHub Release to the testing domain:
 ```bash
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/promote-github-release.sh \
   --profile test \
-  --version 0.2.4 \
+  --version 0.2.5 \
   --repo dynamicprogrammingsolutions/crystal-lattice
 ```
 
@@ -315,7 +389,7 @@ Promote the same GitHub Release to production:
 ```bash
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/promote-github-release.sh \
   --profile prod \
-  --version 0.2.4 \
+  --version 0.2.5 \
   --repo dynamicprogrammingsolutions/crystal-lattice
 ```
 
@@ -339,7 +413,7 @@ Preview promotion without downloading assets or mutating AWS:
 ```bash
 deploy/aws-cli-downloads/promote-github-release.sh \
   --profile test \
-  --version 0.2.4 \
+  --version 0.2.5 \
   --repo dynamicprogrammingsolutions/crystal-lattice \
   --dry-run
 ```
@@ -361,7 +435,7 @@ Smoke-test a specific URL/version:
 ```bash
 deploy/aws-cli-downloads/smoke.sh \
   --base-url https://download.crystallattice.dev.dynamicprogrammingsolutions.com/crystal-lattice-cli \
-  --version 0.2.4
+  --version 0.2.5
 ```
 
 On macOS and Linux, the smoke script also runs the installer into temporary
@@ -424,7 +498,7 @@ Pinned install examples should set `VERSION` for the `bash` process:
 
 ```bash
 curl -fsSL https://download.crystallattice.dev/crystal-lattice-cli/install.sh | \
-  VERSION=0.2.4 \
+  VERSION=0.2.5 \
   bash
 ```
 
@@ -440,7 +514,7 @@ PowerShell accepts the same release and download-base overrides through the
 process environment:
 
 ```powershell
-$env:VERSION = "0.2.4"
+$env:VERSION = "0.2.5"
 $env:CRYSTAL_LATTICE_DOWNLOAD_BASE_URL = "https://download.crystallattice.dev/crystal-lattice-cli"
 try {
   irm "$env:CRYSTAL_LATTICE_DOWNLOAD_BASE_URL/install.ps1" | iex

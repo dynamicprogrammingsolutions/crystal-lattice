@@ -244,3 +244,15 @@ def test_boot_start(tmp_path: Path) -> None:
     assert active.stdout.strip() == "active", active.stdout + active.stderr
     uninstalled = run(["uninstall", "--name", BOOT_NAME])
     assert uninstalled.code == 0, uninstalled
+
+
+def test_systemd_slow_start(workspace: dict[str, Path | str]) -> None:
+    """A first start that installs a slow plugin stays `starting`, however long it takes, and `install` waits."""
+    harness.run_slow_start(
+        lambda args: _run_cli(workspace, *args),
+        name=str(workspace["name"]),
+        project_dir=workspace["project"],  # type: ignore[arg-type]
+        port=harness.reserve_port(),
+        services_dir=workspace["services"],  # type: ignore[arg-type]
+        home_dir=workspace["home"],  # type: ignore[arg-type]
+    )

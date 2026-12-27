@@ -1,20 +1,34 @@
 # Manage bridge users
 
-Use the Authentik Admin interface on your authentication hostname. The
+If you installed the [administration portal](../../bridge-admin/docs/index.md#invite-someone),
+open **Administration → Invitations → Invite user** to create a link. You can
+copy either kind of link. Only an email invitation offers **Send email**.
+
+For direct administration, open `/if/admin/` on the authentication hostname. The
 [Authentik deployment profile](authentik-deployment.md) installs the
 `Crystal Bridge` application, the `bridge-users` group, and an invitation
 enrollment flow.
 
 An active Authentik account and membership of `bridge-users` are both required
 for bridge access. Creating an account does not grant administrator privileges.
-The initial setup uses local usernames and passwords. Apple and Google can
+The base installation uses local usernames and passwords. The managed
+[administration portal](../../bridge-admin/docs/index.md) accepts an email or
+username with the password. `akadmin` can sign in without email. Other users
+without an address add one and verify it on first sign-in. New registrations
+always verify email. Assign a username when creating an invitation or leave
+it to the system. Resolve conflicts between usernames and email addresses
+before upgrading.
+A superuser without a usable email can open `/if/flow/crystal-operator-recovery/?next=/if/admin/`
+on the issuer and use the existing username, password and configured MFA.
+This recovery entry is available with the managed portal profile.
+Apple and Google can
 be configured separately.
 
 ## Sign in as the first administrator
 
 On the first start with an empty database, the deployment's
 `AUTHENTIK_BOOTSTRAP_PASSWORD` initializes the `akadmin` password.
-`AUTHENTIK_BOOTSTRAP_EMAIL` sets that account's email. Open your Authentik
+`AUTHENTIK_BOOTSTRAP_EMAIL` is optional. Open `/if/admin/` on your Authentik
 hostname and sign in as `akadmin`. The user dashboard can say **No Applications
 available** because the bridge policy grants access to members of `bridge-users`.
 Select **Admin interface**, or open `/if/admin/` on the same hostname. Under
@@ -138,7 +152,11 @@ registration objects separate from the file-managed invitation blueprint.
 
 - **Enable a registered account:** ensure it is active and add it to
   `bridge-users`.
-- **Suspend bridge access:** remove `bridge-users` membership.
+- To suspend bridge access, remove `bridge-users` membership and revoke the
+  user's outstanding refresh grants for the Crystal Bridge application.
+  On Authentik 2026.8.5 a group change alone allowed the existing client to
+  renew. If your deployment includes the [administration portal](../../bridge-admin/docs/index.md),
+  **Users → Disable bridge access** performs both steps for eligible accounts.
 - **Suspend the whole account:** deactivate it under **Directory > Users**.
   Reactivation restores its existing group memberships; review those before
   enabling it.
@@ -146,9 +164,9 @@ registration objects separate from the file-managed invitation blueprint.
   revoke an account that has already enrolled.
 
 An already issued access token may remain valid until it expires. The
-committed provider uses ten-minute access tokens. Test removal with an
-existing connection as well as a fresh login; do not assume immediate
-disconnection.
+bundled provider uses ten-minute access tokens. Open channels close at
+expiry. HTTP verification allows an additional 30 seconds of clock skew by
+default. A saved connection credential cannot renew a login.
 
 ## Check account access
 

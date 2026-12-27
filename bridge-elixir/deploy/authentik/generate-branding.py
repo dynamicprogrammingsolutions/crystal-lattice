@@ -1,6 +1,7 @@
 """Regenerate the sign-in wordmarks from Crystal Lattice's maintained brand icons."""
 
 from pathlib import Path
+import subprocess
 import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[3]
@@ -21,4 +22,20 @@ for theme, filename in (("light", "icon.svg"), ("dark", "icon_dark.svg")):
     (destination / f"wordmark-{theme}.svg").write_text(content)
 (destination / "icon.svg").write_text(
     (root / "docs_site/source/assets/brand/icon.svg").read_text()
+)
+
+# The mail worker embeds a PNG. Keep the product name as live email text.
+subprocess.run(
+    [
+        "rsvg-convert",
+        "--width",
+        "96",
+        "--height",
+        "96",
+        "--keep-aspect-ratio",
+        "--output",
+        str(destination.parent / "portal/email-logo.png"),
+        str(destination / "icon.svg"),
+    ],
+    check=True,
 )

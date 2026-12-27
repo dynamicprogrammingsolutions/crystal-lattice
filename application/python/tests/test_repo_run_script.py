@@ -39,6 +39,16 @@ WRAPPED_SCRIPTS = {
     "test:plugins:openai-responses",
     "test:plugins:openai-responses:integration",
     "test:plugins:reference",
+    "cli:release:plan",
+    "cli:release:build",
+    "cli:release:publish",
+    "cli:release:current",
+    "cli:release:verify",
+    "manage:release:plan",
+    "manage:release:build",
+    "manage:release:publish",
+    "manage:release:current",
+    "manage:release:verify",
     "test:plugins:kimi",
     "test:plugins:claude",
     "test:plugins:web-fetch-shared",
@@ -62,10 +72,6 @@ WRAPPED_SCRIPTS = {
     "install:cli:archive",
     "build:cli:archive",
     "build:cli:optimized",
-    "release:cli",
-    "release:cli:plan",
-    "release:cli:gate",
-    "release:cli:smoke",
     "roadmap:release:status",
     "roadmap:release:push",
     "roadmap:release:push:write",
@@ -286,29 +292,27 @@ def test_cli_build_and_install_scripts_are_scoped_and_do_not_use_nox():
     assert all("nox" not in command for command in scripts.values())
 
 
-def test_release_scripts_run_local_gate_through_repo_run():
+def test_the_release_commands_of_both_products_run_through_repo_run():
     scripts = _load_scripts()
 
-    assert (
-        scripts["release:cli"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh"
-        " --profile prod --push-tag --watch"
-    )
-    assert (
-        scripts["release:cli:plan"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh"
-        " --profile prod --dry-run"
-    )
-    assert (
-        scripts["release:cli:gate"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh"
-        " --profile prod"
-    )
-    assert (
-        scripts["release:cli:smoke"]
-        == "python scripts/repo_run.py bash deploy/aws-cli-downloads/smoke.sh"
-        " --profile prod"
-    )
+    for product, command in (
+        ("cli", "application/python/scripts/release_cli.py"),
+        ("manage", "desktop/crystal-lattice-manage/scripts/release.py"),
+    ):
+        for step, verb in (("plan", "plan"), ("build", "run"), ("publish", "release")):
+            assert (
+                scripts[f"{product}:release:{step}"]
+                == f"python scripts/repo_run.py python {command} {verb}"
+            )
+    smoke = {
+        "cli": "deploy/aws-cli-downloads/smoke.sh --profile prod",
+        "manage": "deploy/aws-manage-downloads/smoke.sh --profile prod --kind manage",
+    }
+    for product, tail in smoke.items():
+        assert (
+            scripts[f"{product}:release:verify"]
+            == f"python scripts/repo_run.py bash {tail}"
+        )
 
 
 def test_plugin_suite_scripts_run_through_repo_run():
@@ -351,7 +355,7 @@ def test_environment_independent_scripts_stay_unwrapped():
     assert scripts["install:venv"] == "python -m venv .venv"
     assert scripts["docs:examples"] == "python scripts/generate_examples_md.py"
     assert (
-        scripts["release:cli:version:bump-patch"]
+        scripts["cli:release:version"]
         == "python application/python/scripts/bump_version.py"
     )
     assert scripts["roadmap:release:generate"] == "python roadmaps/generate.py release"
@@ -386,11 +390,17 @@ def test_vscode_tasks_cover_release_entry_points():
     task_scripts = {task["script"] for task in tasks}
 
     expected_release_scripts = {
-        "release:cli:version:bump-patch",
-        "release:cli:plan",
-        "release:cli:gate",
-        "release:cli",
-        "release:cli:smoke",
+        "cli:release:version",
+        "cli:release:plan",
+        "cli:release:build",
+        "cli:release:publish",
+        "cli:release:current",
+        "cli:release:verify",
+        "manage:release:plan",
+        "manage:release:build",
+        "manage:release:publish",
+        "manage:release:current",
+        "manage:release:verify",
         "desktop:macos:release:verify",
         "desktop:macos:release:build",
         "desktop:macos:build",

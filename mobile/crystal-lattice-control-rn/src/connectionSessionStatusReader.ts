@@ -1,3 +1,4 @@
+import type { MobileBridgeAuthManager } from './bridgeAuth/mobileBridgeAuth';
 import {
   FetchTransport,
   HttpBridgeTransport,
@@ -24,7 +25,7 @@ function classifyReadError(error: unknown): ConnectionSessionStatusResult {
   ) {
     return { status: 'repair_required' };
   }
-  if (message.includes('HTTP 401') || message.includes('HTTP 403')) {
+  if (message.includes('account_mismatch') || message.includes('bridge_auth_login_required') || message.includes('HTTP 401') || message.includes('HTTP 403')) {
     return { status: 'unauthorized' };
   }
   return { status: 'unavailable', ...(message ? { message } : {}) };
@@ -34,6 +35,7 @@ async function readWithBackend(
   backend: AgentBackend,
   sessionIds: readonly string[],
   signal?: AbortSignal,
+  onMismatch?: () => void,
 ): Promise<ConnectionSessionStatusResult> {
   if (!backend.getSessionRequestStatuses) return { status: 'unsupported' };
   try {
@@ -43,6 +45,7 @@ async function readWithBackend(
     if (signal?.aborted) return { status: 'unavailable' };
     return { status: 'ok', snapshot };
   } catch (error) {
+    if (String(error).includes('account_mismatch')) onMismatch?.();
     return classifyReadError(error);
   }
 }
@@ -53,6 +56,7 @@ export class MobileConnectionSessionStatusReader
   constructor(
     private readonly activeConnectionId: string | null,
     private readonly activeBackend: AgentBackend | null,
+    private readonly auth?: MobileBridgeAuthManager,
   ) {}
 
   async getSessionRequestStatuses(
@@ -87,15 +91,24 @@ export class MobileConnectionSessionStatusReader
 
     if (record.kind === 'bridge') {
       if (!record.pairingToken) return { status: 'repair_required' };
+      let access;
+      try {
+        access = await this.auth?.connectionAccess(record.bridgeUrl, record);
+      } catch (error) {
+        return classifyReadError(error);
+      }
       const backend = new RestAgentBackend({
         transport: new HttpBridgeTransport({
+          accessTokenProvider: () => access?.token ?? null,
           bridgeUrl: record.bridgeUrl,
           serverId: record.serverId,
           pairingToken: record.pairingToken,
           defaultRequestTimeoutMs: STATUS_TIMEOUT_MS,
         }),
       });
-      return readWithBackend(backend, sessionIds, options.signal);
+      return readWithBackend(backend, sessionIds, options.signal, () => {
+        this.auth?.rememberMismatch(record.id, access?.owner);
+      });
     }
 
     return { status: 'unsupported' };

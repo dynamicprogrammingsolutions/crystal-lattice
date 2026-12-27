@@ -43,12 +43,33 @@ Parameters:
   DesktopDownloadsPrefix:
     Type: String
     Description: S3 prefix for Crystal Lattice Desktop download artifacts.
+  ManageDownloadsPrefix:
+    Type: String
+    Description: S3 prefix for Crystal Lattice Manage download artifacts.
   DownloadsDistributionId:
     Type: String
     Description: CloudFront distribution ID for CLI downloads.
+  BuildStoreBucket:
+    Type: String
+    Default: ""
+    Description: Private S3 bucket where builds are kept by commit; empty for none.
+  BuildStorePrefix:
+    Type: String
+    Default: crystal-lattice-cli
+    Description: S3 prefix under which the tool's builds are kept.
+  ManageBuildStorePrefix:
+    Type: String
+    Default: crystal-lattice-manage
+    Description: S3 prefix under which the management application's builds are kept.
+  ManageGitHubEnvironment:
+    Type: String
+    Default: manage-release
+    Description: The GitHub environment whose deployments may publish the management application; empty for none.
 
 Conditions:
   ShouldCreateOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
+  HasBuildStoreBucket: !Not [!Equals [!Ref BuildStoreBucket, ""]]
+  HasManageEnvironment: !Not [!Equals [!Ref ManageGitHubEnvironment, ""]]
 
 Resources:
   GitHubOidcProvider:
@@ -84,6 +105,11 @@ Resources:
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${GitHubEnvironment}"
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/tags/crystal-lattice-cli-v*"
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/tags/crystal-lattice-desktop-v*"
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/tags/crystal-lattice-manage-v*"
+                  - !If
+                    - HasManageEnvironment
+                    - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${ManageGitHubEnvironment}"
+                    - !Ref "AWS::NoValue"
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}"
       Policies:
         - PolicyName: CrystalLatticeCliDownloadsPublish
@@ -95,6 +121,10 @@ Resources:
                 Action:
                   - s3:ListBucket
                 Resource: !Sub "arn:aws:s3:::${DownloadsBucket}"
+                # A prefix is listed so that a missing object answers "not
+                # found" to a HeadObject: without the list, S3 says "forbidden"
+                # for a key that is not there, and a publisher asking whether
+                # a version is published yet stops on it.
                 Condition:
                   StringLike:
                     s3:prefix:
@@ -102,6 +132,8 @@ Resources:
                       - !Sub "${DownloadsPrefix}/*"
                       - !Sub "${DesktopDownloadsPrefix}"
                       - !Sub "${DesktopDownloadsPrefix}/*"
+                      - !Sub "${ManageDownloadsPrefix}"
+                      - !Sub "${ManageDownloadsPrefix}/*"
               - Sid: WriteDownloadsObjects
                 Effect: Allow
                 Action:
@@ -111,11 +143,38 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:s3:::${DownloadsBucket}/${DownloadsPrefix}/*"
                   - !Sub "arn:aws:s3:::${DownloadsBucket}/${DesktopDownloadsPrefix}/*"
+                  - !Sub "arn:aws:s3:::${DownloadsBucket}/${ManageDownloadsPrefix}/*"
               - Sid: InvalidateDownloadsDistribution
                 Effect: Allow
                 Action:
                   - cloudfront:CreateInvalidation
                 Resource: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${DownloadsDistributionId}"
+              - !If
+                - HasBuildStoreBucket
+                - Sid: WriteBuildStoreObjects
+                  Effect: Allow
+                  Action:
+                    - s3:GetObject
+                    - s3:PutObject
+                  Resource:
+                    - !Sub "arn:aws:s3:::${BuildStoreBucket}/${BuildStorePrefix}/*"
+                    - !Sub "arn:aws:s3:::${BuildStoreBucket}/${ManageBuildStorePrefix}/*"
+                - !Ref "AWS::NoValue"
+              - !If
+                - HasBuildStoreBucket
+                - Sid: ListBuildStorePrefix
+                  Effect: Allow
+                  Action:
+                    - s3:ListBucket
+                  Resource: !Sub "arn:aws:s3:::${BuildStoreBucket}"
+                  Condition:
+                    StringLike:
+                      s3:prefix:
+                        - !Ref BuildStorePrefix
+                        - !Sub "${BuildStorePrefix}/*"
+                        - !Ref ManageBuildStorePrefix
+                        - !Sub "${ManageBuildStorePrefix}/*"
+                - !Ref "AWS::NoValue"
       Tags:
         - Key: Project
           Value: crystal-lattice

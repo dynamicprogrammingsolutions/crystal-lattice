@@ -258,14 +258,14 @@ function App(): React.JSX.Element {
     catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!/cancel/i.test(message)) {
-        setAccountNotice({ key, retry: () => attempt(login, key) });
+        setAccountNotice({ key, denied: message === 'bridge_auth_access_denied', retry: () => attempt(login, key) });
       }
     }
   }, []);
   const globalAccountNoticeKey = `global:${loginProfileId(account.profile)}`;
   const visibleAccountNotice = accountNotice?.key.startsWith('global:') &&
     (accountNotice.key !== globalAccountNoticeKey || !account.statusReady ||
-      account.status.state === 'signed_in') ? null : accountNotice;
+      (accountNotice.required && account.status.state === 'signed_in')) ? null : accountNotice;
   const accountNotification = (
     <AccountNotification notice={visibleAccountNotice} onDismiss={() => setAccountNotice(null)} />
   );
@@ -423,7 +423,7 @@ function App(): React.JSX.Element {
         retry: () => runAccountLogin(account.login, globalAccountNoticeKey),
       });
     } else if (account.status.state === 'signed_in') {
-      setAccountNotice(current => current?.key === globalAccountNoticeKey ? null : current);
+      setAccountNotice(current => current?.required && current.key === globalAccountNoticeKey ? null : current);
     }
   }, [account.statusReady, account.status.state, account.profile, account.login,
     activeConnection, globalAccountNoticeKey, runAccountLogin]);
@@ -692,6 +692,55 @@ function App(): React.JSX.Element {
     },
   });
 
+  const activeBridge = useRef<BridgeConnectionRecord | null>(null);
+  activeBridge.current = activeConnection?.kind === 'bridge' ? activeConnection : null;
+  const activeToken = useCallback(async (url: string) => {
+    const record = activeBridge.current;
+    if (record?.bridgeUrl === url) {
+      return (await bridgeAuthManager.connectionAccess(url, record)).token;
+    }
+    return bridgeAuthManager.getAccessToken(url);
+  }, [bridgeAuthManager]);
+
+  const reconnect = useRef<(record: ConnectionRecord) => Promise<boolean>>(async () => false);
+  const suspended = useRef<string | null>(null);
+  const offerSwitch = useCallback((record: BridgeConnectionRecord) => {
+    const key = `switch:${record.id}`;
+    setAccountNotice(current => current?.key === key ? current : {
+      key, mismatch: true,
+      retry: () => runAccountLogin(async () => {
+        const restoring = suspended.current === record.id;
+        await bridgeAuthManager.switchAccount(record.bridgeUrl);
+        if (!restoring) await reconnect.current(record);
+      }, key),
+    });
+  }, [bridgeAuthManager, runAccountLogin]);
+
+  // Close the socket as well as preventing HTTP retries. A live socket can
+  // still belong to the previous account after a local credential change.
+  useEffect(() => {
+    if (activeConnection?.kind !== 'bridge') return;
+    let revision = 0;
+    const unsubscribe = bridgeAuthManager.subscribe(() => {
+      const current = ++revision;
+      void bridgeAuthManager.connectionAccess(activeConnection.bridgeUrl, activeConnection).then(() => {
+        if (current !== revision || suspended.current !== activeConnection.id) return;
+        suspended.current = null;
+        setAccountNotice(notice => notice?.key === `switch:${activeConnection.id}` ? null : notice);
+        void reconnect.current(activeConnection);
+      }).catch(error => {
+        if (current !== revision || !/account_mismatch|bridge_auth_login_required/.test(String(error))) return;
+        if (!transport && suspended.current !== activeConnection.id) return;
+        suspended.current = activeConnection.id;
+        disconnectIfPossible(transport);
+        setTransport(null);
+        setBackend(null);
+        if (String(error).includes('account_mismatch')) offerSwitch(activeConnection);
+      });
+    });
+    return () => { revision++; unsubscribe(); };
+  }, [activeConnection, bridgeAuthManager, offerSwitch, transport]);
+
   const openBridgeRepairFlow = useCallback(
     async (
       bridgeRecord: BridgeConnectionRecord,
@@ -711,12 +760,12 @@ function App(): React.JSX.Element {
       });
 
       await ensureBridgeLogin(bridgeRecord.bridgeUrl);
+      const { owner } = await bridgeAuthManager.connectionAccess(bridgeRecord.bridgeUrl, bridgeRecord);
       if (!connectionSetup.isCurrent(ticket)) return;
       const bridge = createBridgeTransport({
         bridgeUrl: bridgeRecord.bridgeUrl,
         mode: resolveBridgeTransportMode(bridgeRecord, developmentSettings.mode),
-        accessTokenProvider: () =>
-          bridgeAuthManager.getAccessToken(bridgeRecord.bridgeUrl),
+        accessTokenProvider: async () => (await bridgeAuthManager.connectionAccess(bridgeRecord.bridgeUrl, bridgeRecord)).token,
         debug: true,
       });
       if (!connectionSetup.track(ticket, bridge)) return;
@@ -744,6 +793,7 @@ function App(): React.JSX.Element {
           if (!connectionSetup.isCurrent(ticket)) return;
           const repairedRecord: BridgeConnectionRecord = {
             ...bridgeRecord,
+            authenticationSubject: owner?.authenticationSubject,
             name: preferredServer.display_name,
             serverName: preferredServer.display_name,
             pairingToken: bridge.getPairingToken(),
@@ -803,6 +853,12 @@ function App(): React.JSX.Element {
         return;
       }
 
+      try {
+        await bridgeAuthManager.connectionAccess(activeConnection.bridgeUrl, activeConnection);
+      } catch (error) {
+        if (String(error).includes('account_mismatch')) offerSwitch(activeConnection);
+        return;
+      }
       transport.prepareForResume();
 
       appendDebugNote({
@@ -837,6 +893,15 @@ function App(): React.JSX.Element {
           });
         }
       } catch (error) {
+        if (String(error).includes('account_mismatch')) {
+          bridgeAuthManager.rememberMismatch(activeConnection.id, activeConnection);
+          suspended.current = activeConnection.id;
+          transport.disconnect();
+          setTransport(null);
+          setBackend(null);
+          offerSwitch(activeConnection);
+          return;
+        }
         const reasonCode = getBridgeReconnectErrorCode(error);
         appendDebugNote({
           scope: 'app',
@@ -862,7 +927,7 @@ function App(): React.JSX.Element {
     } finally {
       foregroundRecoveryInFlightRef.current = false;
     }
-  }, [activeConnection, appendDebugNote, openBridgeRepairFlow, transport, upsertConnection]);
+  }, [activeConnection, appendDebugNote, bridgeAuthManager, offerSwitch, openBridgeRepairFlow, transport, upsertConnection]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -1198,10 +1263,11 @@ function App(): React.JSX.Element {
         detail: url,
       });
       
-      const bridge = createBridgeTransport({
+      const bridge: BridgeConnectionTransport = createBridgeTransport({
         bridgeUrl: url,
         mode: developmentSettings.mode,
-        accessTokenProvider: () => bridgeAuthManager.getAccessToken(url),
+        accessTokenProvider: () => bridge.getPairingToken() && activeBridge.current?.pairingToken === bridge.getPairingToken()
+          ? activeToken(url) : bridgeAuthManager.getAccessToken(url),
         debug: true,
       });
       if (!connectionSetup.track(ticket, bridge)) return;
@@ -1261,6 +1327,7 @@ function App(): React.JSX.Element {
       serverId: server.server_id,
       serverName: server.display_name,
       pairingToken: connectingBridgeTransport.getPairingToken(),
+      authenticationSubject: (await bridgeAuthManager.connectionAccess(bridgeUrl)).owner?.authenticationSubject,
       authenticationProfileId: connectingBridgeTransport.getAuthenticationDescriptor()
         ? bridgeAuthenticationProfileId(
             connectingBridgeTransport.getAuthenticationDescriptor()!,
@@ -1376,6 +1443,7 @@ function App(): React.JSX.Element {
   };
 
   const handleDisconnect = () => {
+    suspended.current = null;
     appendDebugNote({
       scope: 'app',
       title: 'Disconnected active connection',
@@ -1564,16 +1632,21 @@ function App(): React.JSX.Element {
         }
 
         await ensureBridgeLogin(record.bridgeUrl);
+        const { owner } = await bridgeAuthManager.connectionAccess(record.bridgeUrl, record);
+        const bound = { ...record, ...owner };
         const bridge = createBridgeTransport({
           ...getSavedBridgeTransportOptions(record, developmentSettings.mode),
-          accessTokenProvider: () =>
-            bridgeAuthManager.getAccessToken(record.bridgeUrl),
+          accessTokenProvider: async () =>
+            (await bridgeAuthManager.connectionAccess(bound.bridgeUrl, bound)).token,
           debug: true,
         });
         try {
           await bridge.connect();
         } catch (error) {
           bridge.disconnect();
+          if (String(error).includes('account_mismatch')) {
+            bridgeAuthManager.rememberMismatch(record.id, owner);
+          }
           const reasonCode = getBridgeReconnectErrorCode(error);
           if (reasonCode) {
             if (reasonCode === 'invalid_pairing_token' || reasonCode === 'server_mismatch') {
@@ -1588,6 +1661,7 @@ function App(): React.JSX.Element {
           }
           throw error;
         }
+        record = bound;
         nextTransport = bridge;
         await savedBridgeUrls.remember(record.bridgeUrl);
       } else if (record.kind === 'cloud') {
@@ -1597,6 +1671,8 @@ function App(): React.JSX.Element {
       }
 
       if (nextTransport) {
+        suspended.current = null;
+        setAccountNotice(notice => notice?.mismatch ? null : notice);
         setTransport(nextTransport);
         setBackend(nextBackend ?? new RestAgentBackend({ transport: nextTransport }));
         setSelectedConnectionId(record.id);
@@ -1616,6 +1692,10 @@ function App(): React.JSX.Element {
     } catch (error: any) {
       if (nextTransport !== transport) disconnectIfPossible(nextTransport);
       if (error?.message === 'bridge_auth_login_required') return false;
+      if (record.kind === 'bridge' && String(error).includes('account_mismatch')) {
+        offerSwitch(record);
+        return false;
+      }
       console.log('Failed to reconnect to saved connection', error);
       Alert.alert('Connection Error', record.kind === 'bridge'
         ? bridgeConnectionErrorMessage(error)
@@ -1625,6 +1705,8 @@ function App(): React.JSX.Element {
       setIsLoading(false);
     }
   };
+
+  reconnect.current = handleSelectSavedConnection;
 
   const splashBg = colorScheme === 'dark' ? '#000000' : '#F2F2F7';
 

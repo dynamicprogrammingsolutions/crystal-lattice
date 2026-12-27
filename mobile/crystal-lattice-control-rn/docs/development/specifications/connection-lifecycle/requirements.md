@@ -22,6 +22,16 @@ product requirements.
 | MCL-014 | Mobile lifecycle changes preserve the HTTP product default, historical saved server identity/credentials, app-wide legacy development overrides for later construction, foreground adapter behavior, and no cross-family fallback/replay. | In progress | Unverified | Pending | HTTP-default follow-up under `BRG-013`–`BRG-014` is approved; broader lifecycle migration evidence remains pending. |
 | MCL-015 | Mobile Home derives a composite local Watchlist, session-ID notes, strict recent sessions, and connection-scoped status batches; polling does not open or focus runtimes and current user intent owns cross-connection session navigation. | Implemented | Automated | Documented | `HomeWorkspaceProvider`, `HomeScreen`, stateless status reader/poller, Jest coverage, and `e2e/home.e2e.test.ts`. |
 
+## Bridge setup and diagnostics
+
+These IDs track the mobile behaviors that accompany the [transport contract](../../../../../../docs/development/specifications/bridge-connectivity/frontend-behavior.md).
+They remain distinct from the broader multi-runtime migration in MCL-014.
+
+| ID | Requirement | Implementation | Verification | Documentation | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| BRG-016 | Home's connection modal shows saved bridge URLs first; selecting one discovers servers immediately, Add New Bridge enables manual input, successful discovery saves before pairing, and removal preserves paired server credentials. Endpoints persist independently with optional labels and last-use timestamps. | Implemented | Automated | Documented | Public store and hook tests, cluster App integration, and iOS/Android native discovery-before-pairing, saved endpoint reuse, independent deletion, message send/response, and paired reopen. |
+| BRG-017 | Home exposes a general Development Settings window with bridge transport as its first section. App-wide legacy overrides persist separately, reset to HTTP, preserve independent settings, hydrate before bridge opens, and give an explicit diagnostic path for older bridges lacking HTTP v1. | Implemented | Automated | Documented | Preference preservation/hydration, capability/no-fallback tests, and iOS/Android Home-menu settings selection, relaunch persistence, reset, and HTTP-only normal wizard. |
+
 ## Root requirement mapping
 
 - Controller, attempts, adapters, and recovery: `FCL-001`–`FCL-008`

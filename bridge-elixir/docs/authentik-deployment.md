@@ -138,6 +138,12 @@ For random database and signing secrets, `openssl rand -hex 32` produces a
 64-character value. Choose a private initial administrator password;
 the bootstrap API token is optional for manual administration.
 
+The bundled issuer mounts `user_settings.py` read-only under `/data` to
+redact token fields from Authentik warnings. Keep this file with `compose.yml`.
+If you already maintain custom Authentik settings, review them before mounting
+the managed profile. The portal overlay supplies its own settings and loads
+the same filter. An external issuer needs its own log protection.
+
 Validate without starting services:
 
 ```bash
@@ -200,15 +206,130 @@ existing administrator credentials.
 
 ## Social login
 
-The initial setup uses local usernames and passwords. Apple and Google
-require separate provider registrations, credentials and callback configuration;
-they are not enabled by the default Compose profile.
+The initial setup uses local usernames and passwords. Authentik handles the
+web callbacks for all clients. Use your public Authentik hostname in place of
+`auth.example.com` below and keep the trailing slashes. Store provider keys
+and secrets privately outside the checkout.
 
-The optional `deploy/authentik/blueprints/social-sources.yaml.example`
-describes the source configuration. Enable a `.yaml` copy only after its
-required credentials are available in both Authentik services' environments.
-The default Compose file does not forward those social-provider variables.
-Keep credentials outside source control.
+### Register Apple sign-in
+
+1. In [Apple Developer](https://developer.apple.com/account/) select the team
+   that owns your iOS app. Open **Certificates, Identifiers & Profiles →
+   Identifiers → App IDs**, select the app, enable **Sign in with Apple** and
+   click **Configure** or **Edit**. For a new primary app select **Enable as a
+   primary App ID**, save the dialog and save the App ID. The server notification
+   endpoint handles account changes. Leave the login callback out of that field.
+2. In **Identifiers** use the top-right **Services IDs** filter to find your
+   website. If it is missing, click **+ → Services IDs → Continue**. Enter a
+   description and a unique reverse-domain identifier such as `com.example.auth`,
+   then **Continue → Register**. Reopen the entry under **Services IDs**.
+3. Enable **Sign in with Apple → Configure**. Select the same **Primary App ID**.
+   In **Domains and Subdomains** enter `auth.example.com`. In **Return URLs**
+   enter `https://auth.example.com/source/oauth/callback/crystal-bridge-apple/`.
+   Click **Done → Continue → Save**. Copy the Services ID's **Identifier** to
+   `BRIDGE_APPLE_SERVICES_ID`.
+4. Open **Keys** and reuse a **Sign in with Apple** key associated with that
+   primary app if you have the downloaded file. Otherwise choose **Keys → +**,
+   enter a name, select **Sign in with Apple → Configure**, choose the primary
+   app, save, continue and confirm registration. Click **Download** and keep
+   the `.p8` file safe. Apple allows only one download.
+5. Click the key name to find `BRIDGE_APPLE_KEY_ID`. Under **Account →
+   Membership details**, copy the team ID to `BRIDGE_APPLE_TEAM_ID`. Supply the
+   full `.p8` contents including line breaks as `BRIDGE_APPLE_PRIVATE_KEY`.
+   Authentik signs the Apple client secret.
+
+See Apple's [web registration](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/)
+and [key setup](https://developer.apple.com/help/account/capabilities/create-a-sign-in-with-apple-private-key/).
+
+### Register Google sign-in
+
+Use the [Google Cloud console](https://console.cloud.google.com/) or a
+configured Google Cloud CLI for the project steps. Replace `PROJECT_ID` with
+your chosen project ID in the commands.
+
+| Step | Console | Terminal |
+|---|---|---|
+| Find the right account and project | Click your avatar and the project selector. | `gcloud auth list --filter=status:ACTIVE` and `gcloud projects list --format='table(projectId,name)'` |
+| Create a project if needed | Project selector → **New project**. Enter a name, choose the organization or folder if required, and click **Create**. | `gcloud projects create PROJECT_ID --name="Crystal Lattice"` with `--organization=ID` or `--folder=ID` if required |
+| Confirm the project | Select the project and check its ID. | `gcloud projects describe PROJECT_ID --format='table(projectId,name,projectNumber)'` |
+
+Google requires the console for [standard OAuth client registration](https://developers.google.com/identity/protocols/oauth2/resources/best-practices).
+Use the same project in the browser. The CLI's `iam oauth-clients` commands
+are for workforce federation and the IAP OAuth administration API is retired.
+
+1. Go to **Google Auth Platform → Branding → Get started**. Enter the app
+   name and support email, then click **Next**. Choose **External** for users
+   outside your organization, click **Next**, enter the developer contact
+   email and click **Next**. Review the policy, accept if appropriate and click
+   **Continue → Create**. For a configured project, review the existing settings.
+2. Under **Branding → Authorized domains → Add domain** enter the parent
+   domain, for example `example.com`, and save. Under **Audience** use
+   **Testing** for a new test project. **Test users → Add users** lets you
+   add testers, but [basic identity scopes are exempt](https://support.google.com/cloud/answer/15549945?hl=en)
+   from this restriction. Keep the bridge access policy in Authentik.
+3. Under **Data Access** use only basic identity scopes. In **Clients →
+   Create client**, choose **Web application**, name the client and leave
+   **Authorized JavaScript origins** empty. Under **Authorized redirect URIs**
+   click **Add URI** and enter `https://auth.example.com/source/oauth/callback/crystal-bridge-google/`.
+   Click **Create**. For a dedicated existing web client, add the URI and save.
+4. Download the web-client JSON immediately. Save `web.client_id` as
+   `BRIDGE_GOOGLE_CLIENT_ID` and `web.client_secret` as
+   `BRIDGE_GOOGLE_CLIENT_SECRET`. Google displays the full secret only on
+   creation. If lost, open **Clients → your client → Add secret** and save the
+   replacement. Keep any existing secret in use until the replacement works.
+
+If you previously stored the JSON in Secret Manager, retrieve it through
+**Secret Manager → your secret → Versions → Actions → View secret value** or
+with `gcloud secrets versions access VERSION --project=PROJECT_ID --secret=SECRET_NAME --out-file=PRIVATE_FILE`.
+Choose a new file in a private directory. This reads a saved copy only.
+
+### Enable both sources in Authentik
+
+For a host running the administration portal, follow the
+[managed portal update](remote-docker-deployment.md#enable-apple-and-google-for-the-portal)
+to preserve its email, account and invitation policies. The following example
+applies to a standalone issuer without the administration portal.
+
+On a Compose host, start from the existing managed identity installation.
+Keep its project name, env file and private overrides. Export the two Google
+values `BRIDGE_GOOGLE_CLIENT_ID` and `BRIDGE_GOOGLE_CLIENT_SECRET`, the three
+Apple identifiers `BRIDGE_APPLE_SERVICES_ID`, `BRIDGE_APPLE_TEAM_ID` and
+`BRIDGE_APPLE_KEY_ID`, and the protected path `BRIDGE_APPLE_PRIVATE_KEY_FILE`.
+The following example assumes the base project uses `compose.yml` and `.env`
+in `bridge-elixir/deploy/authentik`. Run it there after configuring both
+provider callbacks. It recreates the two identity services if their settings
+change, which can briefly interrupt sign-in. Existing servers with a custom
+project or override must retain their original Compose arguments.
+
+```bash
+(
+  set -eu
+  BRIDGE_APPLE_PRIVATE_KEY="$(cat "$BRIDGE_APPLE_PRIVATE_KEY_FILE")"
+  export BRIDGE_APPLE_PRIVATE_KEY
+  docker compose -f compose.yml -f social.yml up -d --wait authentik-server authentik-worker
+  docker compose -f compose.yml -f social.yml exec -T authentik-server ak shell < enable_social.py
+)
+```
+
+The `social.yml` overlay mounts the source blueprint in the server and worker.
+Keep using the overlay and these protected settings for subsequent identity
+updates. Never print the rendered Compose configuration or enable shell
+tracing with credentials loaded. `deploy:authentik` only updates the two base
+sign-in blueprints.
+
+Look for `CRYSTAL_SOCIAL_SOURCES_READY`. The selector adds Apple and Google
+without removing other sources or the password option. If the marker is
+missing, check the blueprint status before retrying. To select the buttons
+manually after a successful import, open **Flows and Stages → Stages** and
+edit `default-authentication-identification`. Add **Apple** and **Google**
+to the existing **Sources** and enable **Show source labels**. Both supplied
+sign-in flows share this stage. Authentik adds the localized “Continue with”
+prefix to each name.
+
+Use the source-specific identifier for account matching. A new social
+identity can be distinct from an existing local account, even with a matching
+email address. Verify which account you are granting access to before adding
+it to `bridge-users`.
 
 Before offering Google to iOS users, also configure Apple and verify that
 both appear and complete login in the hosted chooser. Social login must
@@ -253,9 +374,35 @@ Back up:
 
 Rollback preserves the database and data volumes and starts the previously
 verified Authentik/bridge image versions. Rotating the bridge signing secret
-invalidates pairing credentials. Rotating Authentik signing keys requires an
-overlap window so the bridge JWKS cache can accept new tokens before old keys
-are removed.
+invalidates pairing credentials. To rehearse recovery, restore the database
+archive into a separate database on an isolated host. Compare user IDs,
+group membership and provider settings with the backup source. Keep outbound
+mail disabled or route it to a test inbox. Retain the original database until
+you have verified the restored accounts and issuer.
+
+### Rotate the issuer signing key
+
+The bundled Authentik 2026.8.5 provider publishes one signing key at a time.
+Plan a maintenance window. A key change can make clients sign in again.
+
+1. Back up the current key and issuer configuration. Create the replacement
+   certificate and key pair in Authentik. Keep the original available for rollback.
+2. Set the **Crystal Bridge** OAuth2 provider's signing key to the replacement.
+   Update the `signing_key` reference in the managed `crystal-bridge.yaml`
+   blueprint too, so the worker retains the change. Keep the portal provider's
+   separate configuration in mind before retiring a shared certificate.
+3. Sign in with a regular account. Confirm that the server registers, appears
+   on the phone and opens a session. The bridge refreshes its cached public
+   keys when it encounters a new key ID. Once refreshed, it rejects tokens
+   signed by the removed key. Other nodes may cache the old set for up to
+   five minutes. Existing channels close at their token expiry.
+4. If the new grant fails, restore the original provider and blueprint key
+   reference and sign in again. Keep the old certificate until you have checked
+   all providers that use it.
+
+For an external issuer supporting simultaneous signing keys, publish both
+before switching issuance. Leave the old key published until the last token
+issued with it has expired, including the configured clock skew.
 
 ## External Authentik
 

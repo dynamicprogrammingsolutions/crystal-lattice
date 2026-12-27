@@ -924,8 +924,9 @@ sessions; text-only claims fail.
 The OpenRouter credential is resolved into the constructed outer provider and
 removed from the process environment before model-controlled tools execute.
 Child configs and environments must not contain it. The real scenario is
-mandatory for release tags, opt-in for workflow dispatch, and absent from
-public pull-request/fork execution.
+opt-in for workflow dispatch (`run_agent_access`, for example on the tag
+right after a release), required by no release run (decided 2026-12-23), and
+absent from public pull-request/fork execution.
 
 Run the current-platform archive scenario explicitly with:
 

@@ -1,0 +1,138 @@
+# Run only on submission of the credentials prompt following email verification.
+import hashlib
+import hmac
+import os
+import secrets
+from time import time
+from authentik.sources.oauth.models import OAuthSource, UserOAuthSourceConnection
+from authentik.core.models import UserSourceConnection
+from data.crystal_policy import mailbox_stamp, valid_alias
+from django.db import transaction
+from django.utils.timezone import now
+from authentik.core.models import Group, User
+from authentik.flows.models import Flow
+
+plan = http_request.session.get("authentik/flows/plan")
+if not plan or http_request.method != "POST":
+    return False
+restored = plan.context.get("is_restored")
+pending = plan.context.get("pending_user")
+fields = context["prompt_data"]
+if not restored or not pending or restored.user_id != pending.pk or restored.expires <= now():
+    return False
+slug = Flow.objects.get(pk=plan.flow_pk).slug
+if (
+    http_request.path != f"/api/v3/flows/executor/{slug}/"
+    or restored.flow_id.hex != plan.flow_pk
+):
+    return False
+invited = slug == "crystal-bridge-join"
+alias = None
+if invited:
+    invitation = plan.context.get("invitation")
+    if not invitation or invitation.expires <= now() or invitation.name != plan.context.get("crystal_reservation"):
+        return False
+    if set(invitation.fixed_data) == {"username"}:
+        alias = invitation.fixed_data["username"]
+        if not valid_alias(alias):
+            return False
+    elif invitation.fixed_data != {"email": pending.email}:
+        return False
+elif (
+    slug != "crystal-bridge-request"
+    or os.environ.get("BRIDGE_ADMIN_OPEN_REGISTRATION") != "true"
+):
+    return False
+
+with transaction.atomic():
+    Group.objects.select_for_update().get(name="bridge-administrators")
+    group = Group.objects.get(name="bridge-users" if invited else "bridge-pending")
+    user = User.objects.select_for_update().get(pk=pending.pk)
+    if (
+        not plan.context.get("crystal_reservation")
+        or user.attributes.get("crystal_reservation") != plan.context["crystal_reservation"]
+        or group.is_superuser
+        or group.parents.exists()
+        or group.roles.exists()
+        or user.is_active
+        or user.type != "external"
+        or user.path != "users/bridge-unverified"
+        or user.email != pending.email
+        or not user.email
+        or user.attributes.get("crystal_invited_username") != alias
+        or (alias and User.objects.filter(username__iexact=alias).exists())
+        or User.objects.filter(username__iexact=user.email).exists()
+        or user.groups.exists()
+        or user.roles.exists()
+        or user.username
+        != "pending-" + hashlib.sha256(user.email.casefold().encode()).hexdigest()
+        or User.objects.filter(email__iexact=user.email).exclude(pk=user.pk).exists()
+    ):
+        return False
+    identity = plan.context.get("crystal_identity")
+    provider = plan.context.get("crystal_provider")
+    if identity or provider:
+        if (
+            not identity or provider not in ("apple", "google")
+            or provider != identity.provider or time() > plan.context.get("crystal_deadline", 0)
+            or not fields.get("consent") or plan.context.get("crystal_signup_user") != user.pk
+        ):
+            return False
+        source = OAuthSource.objects.select_for_update().get(
+            pk=plan.context["crystal_signup_source"], slug="crystal-bridge-" + provider, enabled=True, provider_type=provider, user_matching_mode="identifier"
+        )
+        if (UserSourceConnection.objects.filter(source=source,identifier=identity.identifier).exists()
+            or UserSourceConnection.objects.filter(user=user).exists()
+            or (identity.email and User.objects.filter(email__iexact=identity.email).exclude(pk=user.pk).exists())):
+            ak_message("This sign-in method is already associated with another account.")
+            return False
+        UserOAuthSourceConnection.objects.create(source=source, user=user, identifier=identity.identifier)
+        user.set_unusable_password()
+    else:
+        if not fields.get("password") or fields["password"] != fields.get("password_repeat"):
+            return False
+        user.set_password(fields["password"], request=http_request)
+    user.attributes.pop("crystal_reservation", None)
+    user.attributes.pop("crystal_invited_username", None)
+    user.username = alias or "bridge-" + secrets.token_hex(16)
+    user.attributes["crystal_verified_email"] = mailbox_stamp(
+        os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode(), user.uuid, user.email
+    )
+    user.name = fields["name"]
+    user.is_active = True
+    user.path = "users/bridge"
+    if not invited:
+        ref = secrets.token_hex(16)
+        mailbox = hmac.digest(
+            os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode(),
+            ("mailbox:" + user.email.casefold()).encode(),
+            "sha256",
+        ).hex()
+        user.attributes["crystal_review"] = dict(
+            id=ref, requested=now().isoformat(), decision="pending", mailbox=mailbox
+        )
+    user.save()
+    user.groups.add(group)
+    if identity:
+        from data.crystal_identity import notice
+        notice(user.email, "linked", identity.provider)
+
+if not invited:
+    url = os.environ["BRIDGE_ADMIN_URL"].rstrip("/") + "/admin/requests?review=" + ref
+    for reviewer in User.objects.filter(
+        is_active=True, groups__name="bridge-administrators", type__in=["internal", "external"]
+    ):
+        if reviewer.email and not reviewer.is_superuser:
+            try:
+                ak_send_email(
+                    address=reviewer.email,
+                    subject="New Crystal Lattice access request",
+                    template="crystal-lattice/message.html",
+                    context={"kind": "review", "url": url},
+                )
+            except Exception:
+                ak_logger.warning("Review notification failed", reviewer=reviewer.pk)
+# No password needs to survive in the flow history after the atomic user write.
+fields.pop("password", None)
+fields.pop("password_repeat", None)
+return True

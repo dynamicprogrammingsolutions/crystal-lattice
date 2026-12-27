@@ -7,14 +7,52 @@ plugin classes (installation/cloning, descriptor parsing, importing, etc.).
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+
 from agent_app.plugin_cache import PluginCache
+from agent_core.utils import get_logger
 from agent_app.plugin_sources.types import (
     PluginContext,
     PluginResolution,
     PluginSource,
 )
+
+
+# Receives progress events of plugin preparation and installation: the
+# event's name and its fields.
+ProgressCallback = Callable[[str, Mapping[str, Any]], None]
+
+# The level each event is logged at in the application log. The output of an
+# installation's child process is detail: it is in the log at debug level and
+# never on the console. Every event but a failure is for the log only
+# (``log_only``): the console shows it only at debug level.
+_EVENT_LEVELS = {
+    "plugin_resolve_started": "info",
+    "plugin_resolve_finished": "info",
+    "plugin_resolve_failed": "error",
+    "plugin_install_started": "info",
+    "plugin_install_finished": "info",
+    "plugin_install_failed": "error",
+    "plugin_install_output": "debug",
+}
+
+# How long a plugin's name is in an event.
+PLUGIN_NAME_LIMIT = 120
+
+
+def display_spec(spec: Any) -> str:
+    """What a plugin is called in progress events: its path, url, or name."""
+    name = str(spec)
+    if isinstance(spec, Mapping):
+        for key in ("path", "url", "file", "name", "id"):
+            value = spec.get(key)
+            if isinstance(value, str) and value.strip():
+                name = value
+                break
+    name = name.strip()
+    return name if len(name) <= PLUGIN_NAME_LIMIT else name[: PLUGIN_NAME_LIMIT - 1] + "…"
 
 
 class PluginManager:
@@ -24,8 +62,10 @@ class PluginManager:
         cache_dir: Path,
         policy: Optional[Mapping[str, Any]] = None,
         sources: Optional[List[PluginSource]] = None,
+        progress: Optional[ProgressCallback] = None,
     ) -> None:
         self.cache_dir = cache_dir
+        self._progress = progress
         self._cache = PluginCache(cache_dir)
         policy_dict: Dict[str, Any] = dict(policy or {})
         pip_args = policy_dict.get("pip_args") or []
@@ -67,16 +107,27 @@ class PluginManager:
             return cache_dir.parent / "pip"
         return cache_dir / "pip"
 
-    def resolve_all(self, specs: Any) -> PluginResolution:
+    def resolve_all(
+        self,
+        specs: Any,
+        *,
+        position: Optional[Tuple[int, int]] = None,
+    ) -> PluginResolution:
         """Resolve plugin specs into classes.
 
         Args:
             specs: A list of specs, or a single spec. Specs are strings or dicts.
+            position: The index and the total of this spec among all the
+                plugins of the application, when the caller knows them. They
+                are reported with every event.
 
         Returns:
             PluginResolution with accumulated classes and errors.
-        """
 
+        Every plugin is reported when its resolution starts and when it ends;
+        the sources report what they install. The events go to the application
+        log, and to ``progress`` when one was given.
+        """
         items: List[Any]
         if specs is None:
             items = []
@@ -85,25 +136,61 @@ class PluginManager:
         else:
             items = [specs]
 
-        ctx = PluginContext(cache_dir=self.cache_dir, policy=self.policy, claim=self._cache.claim)
+        logger = get_logger("PluginManager")
+        # Where the plugin being resolved stands among all of them; the
+        # sources report an installation without knowing that.
+        place: Dict[str, Any] = {}
+
+        def report(event: str, fields: Mapping[str, Any]) -> None:
+            merged = dict(fields)
+            for key in ("index", "total"):
+                if merged.get(key) is None and place.get(key) is not None:
+                    merged[key] = place[key]
+            level = _EVENT_LEVELS.get(event, "debug")
+            # Started and finished are for the log: the console shows one
+            # line per plugin through the application, and a program that
+            # resolves plugins keeps its standard output for its own output.
+            # A failure is what a person needs to see, on the console too.
+            getattr(logger, level)(event, **merged, log_only=level != "error")
+            if self._progress is not None:
+                self._progress(event, merged)
+
+        ctx = PluginContext(
+            cache_dir=self.cache_dir,
+            policy=self.policy,
+            claim=self._cache.claim,
+            progress=report,
+        )
         classes: List[type] = []
         errors: List[Dict[str, Any]] = []
+        total = len(items) if position is None else position[1]
+        first_index = 1 if position is None else position[0]
 
         with self._cache.locked():
-            for spec in items:
+            for offset, spec in enumerate(items):
+                index = first_index + offset
+                fields = {"plugin": display_spec(spec), "index": index, "total": total}
+                place = fields
+                started = time.monotonic()
+                report("plugin_resolve_started", fields)
                 src = self._find_source(spec)
                 if src is None:
-                    errors.append(
-                        {
-                            "type": "plugin_path_invalid",
-                            "detail": "No plugin source supports the given spec",
-                            "path": spec,
-                        }
-                    )
+                    error = {
+                        "type": "plugin_path_invalid",
+                        "detail": "No plugin source supports the given spec",
+                        "path": spec,
+                    }
+                    errors.append(error)
+                    report("plugin_resolve_failed", {**fields, "errors": [error]})
                     continue
                 res = src.resolve(spec, ctx)
                 classes.extend(res.classes)
                 errors.extend(res.errors)
+                done = {**fields, "duration_s": round(time.monotonic() - started, 3)}
+                if res.errors:
+                    report("plugin_resolve_failed", {**done, "errors": res.errors})
+                else:
+                    report("plugin_resolve_finished", done)
 
         return PluginResolution(classes=classes, errors=errors)
 

@@ -1,0 +1,188 @@
+.member-page {
+  max-width: 760px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.member-page h2 {
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.3px;
+}
+.member-page p {
+  color: var(--secondary);
+  margin-top: 4px;
+}
+.member-page > p {
+  margin-bottom: 26px;
+}
+.member-panel,
+.setup-link {
+  padding: 22px 24px;
+  margin: 16px 0;
+}
+.access-heading,
+.copy-field > div,
+.setup-link,
+.methods li,
+.resource-links,
+.member-page .guide-link,
+.resource-links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.access-heading,
+.copy-field > div,
+.resource-links {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.access-heading span {
+  background: #eff3f8;
+  color: #40566c;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 20px;
+  padding: 4px 12px;
+}
+.access-heading span[data-access='active'] {
+  background: #ddf6ee;
+  color: #00634c;
+}
+.access-heading span[data-access='pending'] {
+  background: #fff1cb;
+  color: #814800;
+}
+.copy-field > div {
+  background: #f4f7fb;
+  padding: 12px 14px;
+  border-radius: 9px;
+}
+.copy-field code {
+  white-space: pre;
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 3px;
+  user-select: all;
+  min-width: 0;
+  font-size: 13px;
+}
+.copy-field p:not(:empty) {
+  margin-top: 7px;
+  color: #34516d;
+  font-size: 14px;
+}
+.member-page .copy-field {
+  margin-top: 16px;
+}
+.member-page .copy-field button {
+  font-size: 13px;
+  padding: 8px 11px;
+}
+.member-page .setup-link {
+  gap: 18px;
+}
+.setup-link svg,
+.methods svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.setup-link svg:last-child,
+.admin-switch svg:last-child {
+  margin-left: auto;
+}
+.member-page .setup-link:hover {
+  border-color: #86afe3;
+}
+.admin .sidebar .admin-switch {
+  margin-top: 22px;
+  border-top: 1px solid #294156;
+  border-radius: 0;
+  padding-top: 20px;
+}
+.account-details {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+.account-details dt {
+  color: var(--secondary);
+}
+.methods {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+}
+.setup-steps {
+  counter-reset: step;
+}
+.setup-steps li {
+  position: relative;
+  padding: 22px 22px 22px 66px;
+}
+.setup-steps li + li {
+  border-top: 1px solid var(--line);
+}
+.setup-steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  left: 22px;
+  top: 21px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #e5efff;
+  color: var(--primary);
+  font-weight: 650;
+}
+.setup-steps a {
+  color: var(--primary);
+  font-weight: 550;
+}
+.setup-steps a:hover {
+  text-decoration: underline;
+}
+.resource-links,
+.member-page .guide-link {
+  justify-content: flex-start;
+  gap: 12px 20px;
+  margin-top: 16px;
+}
+.resource-links a,
+.member-page .guide-link {
+  gap: 6px;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .member-panel,
+  .member-page .setup-link,
+  .setup-steps li {
+    padding: 17px;
+  }
+  .setup-steps li::before {
+    left: 16px;
+    top: 17px;
+  }
+  .setup-steps h2 {
+    padding-left: 38px;
+    min-height: 32px;
+  }
+  .account-details {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .account-details dd + dt {
+    margin-top: 9px;
+  }
+  .member-page .setup-link {
+    gap: 10px;
+  }
+  .member-page .copy-field button {
+    min-height: 44px;
+  }
+}

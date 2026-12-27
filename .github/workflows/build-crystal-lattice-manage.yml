@@ -1,0 +1,283 @@
+name: Build crystal-lattice-manage
+
+# A build is of a commit. This workflow tests the commit and builds the
+# targets its release preset gives to GitHub (release-presets/manage/), form
+# by form; each form goes to the build store under the commit's id, with the
+# record the release command wrote after the form was verified and checked on
+# its system. Nothing is released here: a version tag starts "Release
+# crystal-lattice-manage", which takes the commit's forms from the store.
+#
+# The command that builds and stores is this branch's, whatever commit is
+# built: the commit is given to it, and it uses the commit's own sources.
+#
+# The toolchain and the Linux packages come from the files of the package, as
+# in every other environment: `src-tauri/rust-toolchain.toml`,
+# `.node-version`, and `scripts/linux-packages.txt`.
+#
+# No package is signed in this release (the task's D-60-2).
+#
+# It starts on demand only: `npm run manage:release:build` starts it for the
+# commit, or it is started by hand. Nothing is built on a push.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "The commit to build (default: the head of this branch)"
+        required: false
+      preset:
+        description: "The release preset that says which targets GitHub builds"
+        default: default
+        required: false
+      targets:
+        description: "Comma-separated targets to build (default: the preset's GitHub targets that are not stored yet)"
+        required: false
+      cli_version:
+        description: "The released command-line version the forms with the tool carry (default: the current release)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.sha || github.sha }}
+  cancel-in-progress: false
+
+env:
+  CRYSTAL_COMMIT: ${{ inputs.sha || github.sha }}
+  PACKAGE: desktop/crystal-lattice-manage
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.CRYSTAL_COMMIT }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ${{ env.PACKAGE }}/.node-version
+
+      - name: Install Rust
+        # The channel is the one every environment builds with.
+        run: |
+          toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' "${PACKAGE}/src-tauri/rust-toolchain.toml")"
+          rustup toolchain install "${toolchain}" --profile minimal
+          rustup default "${toolchain}"
+
+      - name: Install the Linux build packages
+        run: |
+          mapfile -t packages < <(grep -v '^#' "${PACKAGE}/scripts/linux-packages.txt")
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
+
+      - name: The application's own tests
+        run: |
+          npm ci --workspace "${PACKAGE}"
+          npm --workspace "${PACKAGE}" run build
+          cargo test --lib --manifest-path "${PACKAGE}/src-tauri/Cargo.toml"
+
+      - name: The tests of the release mechanism
+        run: |
+          python -m pip install -e "core/python[dev]" -e "application/python[dev]"
+          pytest application/python/tests/test_release_manage.py application/python/tests/test_release_presets.py -q -p no:cacheprovider
+          pytest desktop/crystal-lattice-manage/scripts/tests -q -p no:cacheprovider
+          bash deploy/aws-manage-downloads/tests/offline.sh
+
+  plan:
+    name: Plan
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads the build store, to build nothing that is already there.
+      id-token: write
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      empty: ${{ steps.plan.outputs.empty }}
+    steps:
+      - name: Check out the command
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The commit built may be an older one, given by hand; its version
+          # is read from its own tree.
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install AWS CLI
+        run: python -m pip install awscli
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.CLI_DOWNLOADS_AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Which targets GitHub builds
+        id: plan
+        env:
+          MANAGE_BUILD_STORE_BUCKET: ${{ vars.MANAGE_BUILD_STORE_BUCKET }}
+          PRESET: ${{ inputs.preset || 'default' }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          : "${MANAGE_BUILD_STORE_BUCKET:?MANAGE_BUILD_STORE_BUCKET repository variable is required}"
+          python desktop/crystal-lattice-manage/scripts/release.py plan \
+            --sha "$CRYSTAL_COMMIT" \
+            --bucket "$MANAGE_BUILD_STORE_BUCKET" \
+            --preset "$PRESET" \
+            --targets "$TARGETS" \
+            > plan.json
+          commit="$(python -c 'import json; print(json.load(open("plan.json"))["commit"])')"
+          matrix="$(python -c 'import json; print(json.dumps(json.load(open("plan.json"))["matrix"]))')"
+          empty="$(python -c 'import json; print("false" if json.load(open("plan.json"))["matrix"]["include"] else "true")')"
+          {
+            echo "commit=$commit"
+            echo "matrix=$matrix"
+            echo "empty=$empty"
+          } >> "$GITHUB_OUTPUT"
+          echo "GitHub builds: $matrix"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.empty != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      # Writes the forms and their records to the build store.
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Enable Git long paths
+        if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+
+      - name: Check out the command
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ${{ env.PACKAGE }}/.node-version
+
+      - name: Install Rust
+        run: |
+          toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' "${PACKAGE}/src-tauri/rust-toolchain.toml")"
+          rustup toolchain install "${toolchain}" --profile minimal
+          rustup default "${toolchain}"
+          case "${{ matrix.target }}" in
+            windows-*) rustup target add x86_64-pc-windows-msvc ;;
+          esac
+
+      - name: Install the Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          mapfile -t packages < <(grep -v '^#' "${PACKAGE}/scripts/linux-packages.txt")
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
+
+      - name: Install the AWS CLI
+        run: python -m pip install awscli
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.CLI_DOWNLOADS_AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Build, verify, check and store each form
+        env:
+          MANAGE_BUILD_STORE_BUCKET: ${{ vars.MANAGE_BUILD_STORE_BUCKET }}
+          CLI_VERSION: ${{ inputs.cli_version }}
+        run: |
+          : "${MANAGE_BUILD_STORE_BUCKET:?MANAGE_BUILD_STORE_BUCKET repository variable is required}"
+          # The checkout is the commit, so the command builds in it.
+          npm ci --workspace "${PACKAGE}"
+          for form in app app-with-cli; do
+            version=()
+            if [ -n "$CLI_VERSION" ]; then
+              version=(--cli-version "$CLI_VERSION")
+            fi
+            python "${PACKAGE}/scripts/release.py" build \
+              --target "${{ matrix.target }}" \
+              --form "$form" \
+              --sha "${{ needs.plan.outputs.commit }}" \
+              --environment github \
+              "${version[@]}"
+          done
+          python "${PACKAGE}/scripts/release.py" store put \
+            --sha "${{ needs.plan.outputs.commit }}" \
+            --bucket "$MANAGE_BUILD_STORE_BUCKET" \
+            --targets "${{ matrix.target }}"
+
+  record:
+    name: Record the tests
+    needs: [test, plan, build]
+    if: always() && needs.test.result == 'success' && needs.plan.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the command
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install AWS CLI
+        run: python -m pip install awscli
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.CLI_DOWNLOADS_AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Record that the commit's tests passed
+        env:
+          MANAGE_BUILD_STORE_BUCKET: ${{ vars.MANAGE_BUILD_STORE_BUCKET }}
+        run: |
+          python desktop/crystal-lattice-manage/scripts/release.py store tests \
+            --sha "${{ needs.plan.outputs.commit }}" \
+            --bucket "$MANAGE_BUILD_STORE_BUCKET" \
+            --result passed \
+            --url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

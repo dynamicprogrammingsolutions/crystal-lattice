@@ -1,0 +1,7 @@
+/backend/_build/
+/backend/deps/
+/backend/priv/static/
+/backend/erl_crash.dump
+/frontend/node_modules/
+/frontend/dist/
+.env

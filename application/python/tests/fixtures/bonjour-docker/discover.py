@@ -1,61 +1,34 @@
-"""Discover _http._tcp services via zeroconf and print as JSON.
-
-Used by the Docker Bonjour integration test.  The discoverer container
-runs this script on the same Docker network as the CLI server container.
-mDNS multicast works across Docker bridge networks, so the discoverer
-can find the service advertised by the server.
-
-Output: a JSON array of ``{name, type, host, port}`` objects, one per
-discovered service.  The script listens for 15 seconds then exits.
-"""
-
-from __future__ import annotations
+"""Find the CLI by its Bonjour name and call the advertised HTTP endpoint."""
 
 import json
-import socket
-import sys
-import time
-from typing import Any
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import urlopen
 
-from zeroconf import ServiceBrowser, ServiceInfo, Zeroconf
-
-
-class _Listener:
-    def __init__(self) -> None:
-        self.services: list[dict[str, Any]] = []
-
-    def add_service(self, zc: Zeroconf, service_type: str, name: str) -> None:
-        info: ServiceInfo | None = zc.get_service_info(service_type, name)
-        if info is None:
-            return
-        host = socket.inet_ntoa(info.address) if info.address else ""
-        self.services.append(
-            {
-                "name": name,
-                "type": service_type,
-                "host": host,
-                "port": info.port,
-            }
-        )
-
-    def remove_service(self, zc: Zeroconf, service_type: str, name: str) -> None:
-        pass
-
-    def update_service(self, zc: Zeroconf, service_type: str, name: str) -> None:
-        pass
+from zeroconf import Zeroconf
 
 
-def main() -> None:
-    zc = Zeroconf()
-    listener = _Listener()
-    ServiceBrowser(zc, "_http._tcp.local.", listener)
-
-    time.sleep(15)
-    zc.close()
-
-    json.dump(listener.services, sys.stdout)
-    sys.stdout.write("\n")
-
-
-if __name__ == "__main__":
-    main()
+with Zeroconf() as discovery:
+    service = discovery.get_service_info(
+        "_http._tcp.local.", "crystal-test._http._tcp.local.", timeout=150_000
+    )
+    if service is None:
+        raise RuntimeError("The CLI did not advertise its HTTP service")
+    host = service.parsed_addresses()[0]
+    # Registration happens during FastAPI startup, before Uvicorn listens.
+    # Wait only for that listener, always using the advertised address.
+    deadline = monotonic() + 10
+    while True:
+        try:
+            with urlopen(
+                f"http://{host}:{service.port}/api/hello", timeout=5
+            ) as response:
+                print(json.dumps(json.load(response)))
+            break
+        except URLError as exc:
+            if (
+                not isinstance(exc.reason, ConnectionRefusedError)
+                or monotonic() >= deadline
+            ):
+                raise
+            sleep(0.2)

@@ -29,6 +29,7 @@ case "$action" in
     exec "$single_deploy_dir/../aws-ec2/build.sh" --stack-name "$STACK_NAME" "$@" ;;
   up)
     require_aws_deploy_enabled
+    host_zone=$(identity_host_zone "$single_stack" "$INSTANCE_TYPE")
     ensure_artifacts_available
     single_source_key="${STACK_NAME}/authentik-source.tar.gz"
     single_bundle=$(mktemp -t single-host-source.XXXXXX.tar.gz)
@@ -37,7 +38,7 @@ case "$action" in
     single_prefix=$(git -C "$BRIDGE_DIR" rev-parse --show-prefix)
     git -C "$single_root" archive --format=tar.gz "HEAD:${single_prefix%/}" -- \
       Dockerfile docker-entrypoint.sh mix.exs mix.lock config lib \
-      deploy/authentik/compose.yml deploy/authentik/.env.example \
+      deploy/authentik/compose.yml deploy/authentik/user_settings.py deploy/authentik/.env.example \
       deploy/authentik/blueprints deploy/authentik/branding > "$single_bundle"
     aws_out s3 cp "$single_bundle" "s3://${SOURCE_BUCKET}/${single_source_key}" >/dev/null
     # Pin a freshly built tag to its actual digest so an update changes the SSM association.
@@ -47,6 +48,7 @@ case "$action" in
     [[ $single_digest == sha256:* ]] || { echo 'Missing image digest' >&2; exit 1; }
     single_image="${BRIDGE_IMAGE_URI%:*}@${single_digest}"
     deploy_stack "$single_stack" "$single_deploy_dir/host.yaml" \
+      HostAvailabilityZone="$host_zone" \
       SourceBucket="$SOURCE_BUCKET" SourceKey="$single_source_key" \
       OriginPrefixListId="$(bridge_origin_prefix)" InstanceType="$INSTANCE_TYPE" \
       BridgeImageUri="$single_image" BridgeRepository="$BRIDGE_ECR_REPOSITORY" \

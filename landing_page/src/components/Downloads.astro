@@ -1,0 +1,167 @@
+---
+import InstallationChooser from "./InstallationChooser.astro";
+import SectionShell from "./SectionShell.astro";
+import { loadRelease, releaseFile, type ReleasedFile } from "../content/loadRelease";
+import type { DownloadsSection } from "../content/pageTypes";
+
+interface Props {
+  section: DownloadsSection;
+}
+
+const { section } = Astro.props;
+const application = loadRelease("manage");
+const tool = loadRelease("cli");
+
+const icon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`;
+
+function sizeOf(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function describe(file: ReleasedFile): string {
+  return `${file.name} · ${sizeOf(file.bytes)} · sha256 ${file.sha256}`;
+}
+---
+
+<SectionShell id={section.id} tone="alt" border={false}>
+  {section.eyebrow && (
+    <p class="mb-3 font-mono text-xs font-bold tracking-[0.1em] text-accent">
+      {section.eyebrow}
+    </p>
+  )}
+  {section.title && (
+    <h2 class="mb-5 text-[clamp(2rem,4vw,3rem)] font-bold leading-none tracking-[-0.04em] text-fg">
+      {section.title}
+    </h2>
+  )}
+  {section.body && (
+    <p class="max-w-[720px] text-[1rem] leading-[1.7] text-fg-3">
+      {section.body}
+    </p>
+  )}
+
+  <div
+    class="mt-9 grid grid-cols-1 gap-6 md:grid-cols-2"
+    data-download-systems
+  >
+    {section.systems.map((system) => (
+      <article
+        class="flex min-w-0 flex-col gap-4 rounded-2xl bg-canvas p-6"
+        data-download-system={system.id}
+        aria-labelledby={`download-${system.id}`}
+      >
+        <div>
+          <h3
+            id={`download-${system.id}`}
+            class="text-[1.15rem] font-semibold text-fg"
+          >
+            {system.title}
+          </h3>
+          <p class="mt-1 text-sm text-fg-4">{system.platforms}</p>
+          {system.note && <p class="mt-1 text-xs text-fg-5">{system.note}</p>}
+        </div>
+        <div class="flex flex-col gap-3">
+          {system.files.map((ref) => {
+            const file = releaseFile("manage", ref.target, ref.form, ref.kind);
+            return (
+              <div class="flex flex-col gap-1.5">
+                <a
+                  href={file.url}
+                  class="inline-flex min-h-11 w-fit items-center gap-2.5 rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  data-download-link={`${ref.target}:${ref.form}`}
+                  title={describe(file)}
+                >
+                  <span class="shrink-0" set:html={icon}></span>
+                  <span>{ref.label}</span>
+                  <span class="text-xs font-normal text-white/80">
+                    {sizeOf(file.bytes)}
+                  </span>
+                </a>
+                <p class="font-mono text-[0.6875rem] leading-relaxed text-fg-5">
+                  sha256 {file.sha256}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+        <div class="mt-auto flex flex-col gap-2 text-sm">
+          {system.alternative && (
+            <a
+              href={releaseFile("manage", system.alternative.target, system.alternative.form).url}
+              class="w-fit text-fg-3 underline decoration-line underline-offset-4 hover:text-fg"
+              data-download-alternative={system.id}
+            >
+              {system.alternative.label}
+            </a>
+          )}
+          <a
+            href={system.documentation.href}
+            class="w-fit text-fg-3 underline decoration-line underline-offset-4 hover:text-fg"
+          >
+            {system.documentation.label}
+          </a>
+        </div>
+      </article>
+    ))}
+  </div>
+
+  {application.unsigned && application.unsigned.length > 0 && section.unsignedNote && (
+    <p
+      class="mt-6 max-w-[760px] rounded-xl border border-line p-4 text-sm leading-relaxed text-fg-4"
+      data-download-unsigned
+    >
+      {section.unsignedNote}
+    </p>
+  )}
+
+  <div class="mt-16 border-t border-line pt-12" data-download-cli>
+    {section.cliTitle && (
+      <h3 class="text-[clamp(1.45rem,2.4vw,2rem)] font-bold leading-[1.12] tracking-[-0.025em] text-fg">
+        {section.cliTitle}
+      </h3>
+    )}
+    {section.cliIntro && (
+      <p class="mt-3 max-w-[720px] text-[1rem] leading-[1.7] text-fg-3">
+        {section.cliIntro}
+      </p>
+    )}
+    <div class="mt-7">
+      <InstallationChooser install={section.cli} />
+    </div>
+
+    {section.cliFilesTitle && (
+      <h4 class="mb-4 mt-10 text-xs font-semibold uppercase tracking-[0.08em] text-fg-5">
+        {section.cliFilesTitle}
+      </h4>
+    )}
+    <ul
+      id="cli-files"
+      class="max-w-[760px] scroll-mt-24 divide-y divide-line"
+      data-download-cli-files
+    >
+      {tool.files.map((file) => (
+        <li class="flex flex-col gap-1 py-3">
+          <a
+            href={file.url}
+            class="w-fit font-mono text-sm text-fg-2 underline decoration-line underline-offset-4 hover:text-fg"
+            data-download-cli-file={file.form}
+          >
+            {file.name}
+          </a>
+          <p class="font-mono text-[0.6875rem] leading-relaxed text-fg-5">
+            {sizeOf(file.bytes)} · sha256 {file.sha256}
+          </p>
+        </li>
+      ))}
+    </ul>
+    <a
+      href={section.cliDocumentation.href}
+      class="mt-4 inline-flex w-fit text-sm text-fg-3 underline decoration-line underline-offset-4 hover:text-fg"
+    >
+      {section.cliDocumentation.label}
+    </a>
+  </div>
+</SectionShell>

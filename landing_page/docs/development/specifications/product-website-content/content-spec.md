@@ -158,9 +158,19 @@ Audience paths should make the next action clear for visitors who want to:
 
 ## Installation Choices
 
-The primary installation presentation must let a visitor choose a method
-without first understanding shell compatibility or release-archive naming.
-When the corresponding release paths are available and verified, it presents:
+The application, Crystal Lattice Manage, is the primary download: one
+primary install path for each operating system, offered on the Download page
+and in Getting Started step 1. Each of its installers includes the
+command-line tool, so nothing else is downloaded; the application alone is
+offered as the smaller alternative. The path of each system:
+
+- macOS: the universal disk image, for Apple silicon and Intel;
+- Windows x64 and Windows ARM64: the per-user installer, which needs no
+  administrator rights;
+- Linux x64 and Linux ARM64: the Debian package, with an AppImage beside it.
+
+The command-line tool alone is installed from the Download page. When the
+corresponding release paths are available and verified, that page presents:
 
 - macOS and Linux installation through the public Bash installer;
 - native Windows installation through the public PowerShell installer;
@@ -177,7 +187,13 @@ The chooser keeps one method visibly selected, exposes the full command or
 manual action, supports copying when a command is present, and links to
 package-owned installation documentation. It works at desktop and mobile
 widths and uses semantic, keyboard-operable controls with visible focus and
-selected state.
+selected state. The homepage does not carry the tool's installer commands;
+they live on the Download page only.
+
+The address and the digest of a released file are never authored. A link
+names a released file (`$release:<product>:<target>:<form>[:<kind>]`), and
+the release writes the metadata the site resolves it from
+(`src/content/releases/<product>.yaml`) from what the download domain serves.
 
 The website does not advertise package-manager installation channels merely
 because comparable products provide them. Homebrew, Winget, Chocolatey,

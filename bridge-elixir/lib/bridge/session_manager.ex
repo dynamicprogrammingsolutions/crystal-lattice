@@ -100,9 +100,7 @@ defmodule Bridge.SessionManager do
 
         case safe_send(server_info.channel_pid, {:paired, client_id, session_id}) do
           :ok ->
-            Logger.info(
-              "🔗 Session created: #{session_id} (server: #{server_id}, client: #{client_id})"
-            )
+            Logger.info("🔗 Session created (server: #{server_id}, client: #{client_id})")
 
             {:reply, {:ok, session_id}, state}
 
@@ -119,7 +117,7 @@ defmodule Bridge.SessionManager do
   @impl true
   def handle_call({:delete_session, session_id}, _from, state) do
     :ets.delete(@table_name, session_id)
-    Logger.info("🔌 Session deleted: #{session_id}")
+    Logger.info("🔌 Session deleted")
     {:reply, :ok, state}
   end
 
@@ -149,7 +147,7 @@ defmodule Bridge.SessionManager do
 
       if age > timeout do
         :ets.delete(@table_name, session_id)
-        Logger.debug("🧹 Expired session removed: #{session_id}")
+        Logger.debug("🧹 Expired session removed")
       end
     end)
 

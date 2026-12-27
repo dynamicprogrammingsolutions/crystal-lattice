@@ -26,6 +26,19 @@ The versioned runtime is installed under:
 %USERPROFILE%\.local\opt\crystal-lattice-cli
 ```
 
+Each version has a directory of its own there, named `v<version>-<target>`
+(for example `v0.2.5-windows-arm64`): the archive's name without the
+package's prefix.
+
+Windows limits a path to 260 characters unless long paths are switched on
+for the machine, which is not the default. The tool's files lie up to 169
+characters deep inside its directory, so an account name longer than about
+24 characters leaves a few of them out of reach, and the installer says so
+with a note. To use all of the tool there, have an administrator switch
+long paths on: the registry value `LongPathsEnabled = 1` under
+`HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`, then start the tool
+again.
+
 For the `crystal-lattice.cmd` forwarding command, the installer first reuses
 the suitable writable command directory of a previous bundled-Python
 installation.
@@ -68,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 ## Install a specific version
 
 ```powershell
-$env:VERSION = "0.2.4"
+$env:VERSION = "0.2.5"
 try {
   irm https://download.crystallattice.dev/crystal-lattice-cli/install.ps1 | iex
 } finally {

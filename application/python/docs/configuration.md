@@ -180,7 +180,13 @@ the complete lookup order and precedence.
 
 Bridge registration is explicitly enabled with `--enable-bridge` or
 `--bridge-url`. `application.bridge_url` supplies a reusable URL but does not
-enable registration by itself. URL precedence is:
+enable registration by itself. One address in the user's configuration
+serves every workspace on it; Crystal Lattice Manage reads it, sets it, and
+changes it with the commands below. `crystal-lattice bridge check --url
+<address>` says whether a bridge answers at an address and how it signs
+people in, and accepts a bare host (`--default` names the project's
+demonstration bridge); `crystal-lattice auth login bridge` signs this
+computer in. URL precedence is:
 
 1. `--bridge-url`;
 2. `.crystal/profile.json`;
@@ -228,6 +234,37 @@ The ordinary [placeholder system](configuration-placeholders.md) remains
 available when a configuration author deliberately places a placeholder in
 one of these fields; that is explicit configuration, not an automatic bridge
 environment contract.
+
+## Change one value from the command line
+
+`config` reads and changes one value of a configuration file and leaves the
+rest of the file's text as it is, so a hand-maintained file keeps its shape:
+
+```console
+$ crystal-lattice config get application.bridge_url
+$ crystal-lattice config set application.bridge_url bridgedemo.crystallattice.dev
+$ crystal-lattice config set application.tool_output_char_limit 60000 --type number
+$ crystal-lattice config unset application.bridge_url
+```
+
+The file is the one the server would load: `./.crystal/config.json` first,
+then `~/.crystal/config.json`; `--config FILE` names another. A path is a
+dotted sequence of keys. `set` creates a missing key, and the missing
+objects above it; only a file named with `--config` is created.
+
+`--type` says how to read the value: `string` (the default for a new key),
+`number`, `boolean`, `object`, or `array`; the last two read it as JSON.
+Without `--type`, an existing value that is not a string is refused, with
+the reason and what to pass:
+
+```text
+error: application.tool_output_char_limit is a number in /Users/me/.crystal/config.json,
+and --type was not given. Pass --type number to change it, or another --type
+for another kind.
+```
+
+When an explicit `--type` changes the kind of an existing value, the output
+says so. Every verb takes `--json`.
 
 ## Session-list loading
 

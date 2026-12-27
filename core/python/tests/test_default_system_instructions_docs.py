@@ -13,7 +13,7 @@ REFERENCE_SYSTEM_INSTRUCTIONS_ROOT = (
     / "default_config"
     / "system_messages"
     / "reference"
-    / "default-system-instructions"
+    / "instructions"
 )
 RUNTIME_SYSTEM_MESSAGES_ROOT = (
     REPO_ROOT / "application" / "python" / "agent_terminal_app" / "system_messages"

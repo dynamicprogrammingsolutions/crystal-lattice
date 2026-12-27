@@ -153,14 +153,19 @@ def test_production_registry_contains_approved_package_metadata() -> None:
         "frontend-rn-components",
         "frontend-web-ui",
         "react-native-mac-text-view",
+        "crystal-lattice-manage",
         "crystal-lattice-control-mobile",
         "crystal-lattice-control-desktop",
         "crystal-lattice-desktop-electron",
         "crystal-lattice-vscode",
         "tool-host-node",
         "bridge-elixir",
+        "bridge-admin",
         "cloud-orchestrator",
     ]
+    admin = next(entry for entry in entries if entry.id == "bridge-admin")
+    assert admin.include_docs and admin.publish_development
+    assert not admin.include_readme
     assert all(entry.title for entry in entries)
     assert all(entry.group and entry.summary for entry in entries)
     assert all(
@@ -174,6 +179,15 @@ def test_production_reference_sources_are_owned_by_documented_scopes() -> None:
     root = prepare.REPO_ROOT
     plan = prepare.create_preparation_plan(prepare.SitePaths.from_repo_root(root))
     expected = {
+        root / "docs/development/specifications/bridge-account-authentication/index.md": (
+            "development/specifications/bridge-account-authentication/index.md"
+        ),
+        root / "bridge-elixir/docs/development/specifications/bridge-deployment/index.md": (
+            "packages/bridge-elixir/development/specifications/bridge-deployment/index.md"
+        ),
+        root / "bridge-admin/docs/development/specifications/administration/index.md": (
+            "packages/bridge-admin/development/specifications/administration/index.md"
+        ),
         root / "docs/reference/tool-host-protocol.md": (
             "reference/tool-host-protocol.md"
         ),
@@ -201,6 +215,35 @@ def test_production_reference_sources_are_owned_by_documented_scopes() -> None:
     assert not list((root / "docs/reference/agent_core").rglob("*.md"))
     assert not list((root / "docs/reference/providers").rglob("*.md"))
     assert not (root / "docs/reference/default-config.md").exists()
+
+
+def test_shared_guides_resolve_repository_links_and_keep_site_routes(tmp_path: Path) -> None:
+    root = create_repository(tmp_path)
+    write(
+        root / "docs/development/index.md",
+        '[Package](../../packages/alpha/docs/guide.md#part "Example")\n'
+        "[Site catalog](../packages/index.md)\n"
+        "[Site route](../packages/alpha/guide.md)\n"
+        "[Fixture](../../packages/alpha/src/code.py)\n",
+    )
+    write(
+        root / "plugins/docs/index.md",
+        "[Example](../example-plugin/README.md#quickstart--development-workflow)\n",
+    )
+
+    prepare.prepare_docs_site(root)
+
+    output = root / "docs_site/prepared"
+    guide = (output / "development/index.md").read_text(encoding="utf-8")
+    assert '[Package](../packages/alpha/guide.md#part "Example")' in guide
+    assert "[Site catalog](../packages/index.md)" in guide
+    assert "[Site route](../packages/alpha/guide.md)" in guide
+    assert f"[Fixture]({prepare.GITHUB_BLOB_ROOT}/packages/alpha/src/code.py)" in guide
+    plugins = (output / "plugin-development/index.md").read_text(encoding="utf-8")
+    assert (
+        "[Example](../built-in-plugins/example-plugin/index.md"
+        "#quickstart-development-workflow)" in plugins
+    )
 
 
 def test_package_assembly_and_existing_generators(tmp_path: Path) -> None:

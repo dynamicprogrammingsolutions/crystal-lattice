@@ -1,8 +1,6 @@
-# Provider-owner checkpoint template.
-#
-# Supply every environment variable below to the Authentik server and worker,
-# review the callback URLs shown by Authentik, then rename this file to end in
-# `.yaml` so the blueprint watcher applies it.
+# Mount with social.yml on both identity services after provider registration.
+# Run enable_social.py to add the two buttons to the shared identification stage.
+# Authentik adds the localized "Continue with" prefix to promoted buttons.
 version: 1
 metadata:
   name: Crystal Bridge Apple and Google login sources
@@ -11,7 +9,7 @@ entries:
     identifiers:
       slug: crystal-bridge-google
     attrs:
-      name: Continue with Google
+      name: Google
       provider_type: google
       consumer_key: !Env [BRIDGE_GOOGLE_CLIENT_ID, null]
       consumer_secret: !Env [BRIDGE_GOOGLE_CLIENT_SECRET, null]
@@ -24,7 +22,7 @@ entries:
     identifiers:
       slug: crystal-bridge-apple
     attrs:
-      name: Continue with Apple
+      name: Apple
       provider_type: apple
       consumer_key: !Format
         - "%s;%s;%s"

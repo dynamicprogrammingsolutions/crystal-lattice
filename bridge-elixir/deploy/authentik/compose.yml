@@ -42,6 +42,7 @@ services:
     shm_size: 512mb
     volumes:
       - ./authentik-data:/data
+      - ./user_settings.py:/data/user_settings.py:ro
       - ./blueprints:/blueprints/custom:ro
       - ./branding:/data/media/public/branding/crystal-lattice:ro
       - ./custom-templates:/templates
@@ -68,6 +69,7 @@ services:
     shm_size: 512mb
     volumes:
       - ./authentik-data:/data
+      - ./user_settings.py:/data/user_settings.py:ro
       - ./blueprints:/blueprints/custom:ro
       - ./branding:/data/media/public/branding/crystal-lattice:ro
       - ./certs:/certs
@@ -82,6 +84,7 @@ services:
     environment:
       MIX_ENV: prod
       PORT: "4000"
+      BRIDGE_SHARED_ORIGIN: ${BRIDGE_SHARED_ORIGIN:-false}
       BRIDGE_CLUSTER_STRATEGY: ${BRIDGE_CLUSTER_STRATEGY:-none}
       BRIDGE_TOKEN_SECRET: ${BRIDGE_TOKEN_SECRET:?bridge signing secret required}
       BRIDGE_TOKEN_SALT: ${BRIDGE_TOKEN_SALT:-pairing-token-v1}

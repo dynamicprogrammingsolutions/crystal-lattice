@@ -14,8 +14,12 @@ Choose the supported method for your platform:
 Then verify:
 
 ```console
+crystal-lattice --version
 crystal-lattice --help
 ```
+
+`--version` prints the installed release; `crystal-lattice version --json`
+also its runtime layout and Python version.
 
 For source development, run from the repository root:
 

@@ -134,3 +134,15 @@ def test_task_scheduler_service_lifecycle(workspace: dict[str, Path | str]) -> N
         check=False,
     )
     assert gone.returncode != 0
+
+
+def test_task_scheduler_slow_start(workspace: dict[str, Path | str]) -> None:
+    """A first start that installs a slow plugin stays `starting`, however long it takes, and `install` waits."""
+    harness.run_slow_start(
+        lambda args: _run_cli(workspace, *args),
+        name=str(workspace["name"]),
+        project_dir=workspace["project"],  # type: ignore[arg-type]
+        port=harness.reserve_port(),
+        services_dir=workspace["services"],  # type: ignore[arg-type]
+        home_dir=workspace["home"],  # type: ignore[arg-type]
+    )

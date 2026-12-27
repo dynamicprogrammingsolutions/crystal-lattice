@@ -1,0 +1,360 @@
+version: 1
+metadata:
+  name: Crystal Lattice bridge administrator sign-in
+entries:
+  - model: authentik_core.group
+    identifiers: {name: bridge-administrators}
+    attrs: {is_superuser: false}
+  - model: authentik_core.group
+    identifiers: {name: bridge-pending}
+    attrs: {is_superuser: false}
+  - model: authentik_policies_expression.expressionpolicy
+    id: operators
+    identifiers: {name: Crystal Lattice bridge operators}
+    attrs:
+      expression: |
+        from data.crystal_policy import portal_role
+        return portal_role(request.user) is not None
+  - model: authentik_providers_oauth2.scopemapping
+    id: portal-subject
+    identifiers: {name: Crystal Lattice portal lookup}
+    attrs:
+      scope_name: crystal_portal
+      expression: |
+        return {"portal_user_id": request.user.pk}
+  # Share the managed user-switch flow, fresh-login marker and consent stage.
+  # The portal has a different client and scopes. Keep the public client's
+  # policy untouched, including when upgrading an existing deployment.
+  - model: authentik_flows.flow
+    id: portal-authorization
+    identifiers: {slug: crystal-portal-authorization}
+    attrs:
+      name: Confirm Crystal Lattice portal sign-in
+      title: Sign in to Crystal Lattice
+      designation: authorization
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    id: portal-confirmation
+    identifiers:
+      target: !KeyOf portal-authorization
+      stage: !Find [authentik_stages_consent.consentstage, [name, crystal-bridge-browser-consent]]
+      order: 10
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies_expression.expressionpolicy
+    id: portal-freshness
+    identifiers: {name: Crystal Lattice portal sign-in confirmation}
+    attrs:
+      expression: !File /blueprints/bridge-admin/confirmation.expr
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf portal-confirmation
+      policy: !KeyOf portal-freshness
+      order: 10
+    attrs: {failure_result: true}
+  - model: authentik_providers_oauth2.oauth2provider
+    id: portal-client
+    identifiers: {name: Crystal Lattice Bridge Administration}
+    attrs:
+      authorization_flow: !KeyOf portal-authorization
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      client_type: confidential
+      client_id: crystal-bridge-admin
+      client_secret: !Env [BRIDGE_ADMIN_CLIENT_SECRET, null]
+      grant_types: [authorization_code]
+      sub_mode: hashed_user_id
+      include_claims_in_id_token: true
+      redirect_uris:
+        - matching_mode: strict
+          url: !Format ["%s/auth/callback", !Env [BRIDGE_ADMIN_URL, null]]
+          redirect_uri_type: authorization
+      property_mappings:
+        - !KeyOf portal-subject
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+  - model: authentik_core.application
+    id: portal-application
+    identifiers: {slug: crystal-bridge-admin}
+    attrs:
+      name: Crystal Lattice Bridge Administration
+      provider: !KeyOf portal-client
+      policy_engine_mode: all
+      meta_launch_url: !Env [BRIDGE_ADMIN_URL, null]
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf portal-application
+      policy: !KeyOf operators
+      order: 0
+    attrs: {failure_result: false}
+
+  # Do not compete with Authentik's default blueprint for the shared field.
+  # Retain both base bindings for upgrades but select the managed stage first.
+  - model: authentik_stages_identification.identificationstage
+    id: email-id
+    identifiers: {name: crystal-email-identification}
+    attrs:
+      user_fields: [email, username]
+      case_insensitive_matching: true
+      show_matched_user: false
+      # Both flows already skip the later password binding once this stage
+      # authenticates the user. Keep MFA and recovery bindings intact.
+      password_stage: !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf email-id
+      order: 9
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf email-id
+      order: 9
+  - model: authentik_policies_expression.expressionpolicy
+    id: fallback
+    identifiers: {name: Crystal Lattice already identified by email}
+    attrs:
+      expression: |
+        return "pending_user" not in context["flow_plan"].context
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_policies.policybindingmodel, [flowstagebinding__target__slug, default-authentication-flow], [flowstagebinding__stage__name, default-authentication-identification]]
+      policy: !KeyOf fallback
+      order: 5
+    attrs: {failure_result: false}
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_policies.policybindingmodel, [flowstagebinding__target__slug, crystal-bridge-authentication], [flowstagebinding__stage__name, default-authentication-identification]]
+      policy: !KeyOf fallback
+      order: 5
+    attrs: {failure_result: false}
+  - model: authentik_stages_deny.denystage
+    id: invalid-email
+    identifiers: {name: crystal-invalid-sign-in}
+    attrs: {deny_message: Unable to sign in with these details.}
+  - model: authentik_policies_expression.expressionpolicy
+    id: ambiguous
+    identifiers: {name: Crystal Lattice reject ambiguous sign-in}
+    attrs:
+      expression: |
+        from authentik.core.models import User
+        from data.crystal_policy import generated_username
+        from django.db.models import Q
+        plan = context["flow_plan"].context
+        user = plan.get("pending_user")
+        value = plan.get("pending_user_identifier")
+        # Authentik selects the first match. Require exactly one identity across
+        # both fields, even when an older username looks like an email address.
+        if not value or not user or not user.pk or not user.is_active or generated_username(value):
+            return True
+        matches = User.objects.filter(Q(email__iexact=value) | Q(username__iexact=value))
+        return list(matches.values_list("pk", flat=True)[:2]) != [user.pk]
+  - model: authentik_flows.flowstagebinding
+    id: check-default
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf invalid-email
+      order: 25
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_flows.flowstagebinding
+    id: check-fresh
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf invalid-email
+      order: 25
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf check-default, policy: !KeyOf ambiguous, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf check-fresh, policy: !KeyOf ambiguous, order: 0}
+    attrs: {failure_result: true}
+
+  - model: authentik_stages_deny.denystage
+    id: missing-deny
+    identifiers: {name: crystal-unverified-mailbox}
+    attrs: {deny_message: Verify your email before signing in.}
+  # Collect a mailbox only after successful local authentication and MFA.
+  - model: authentik_policies_expression.expressionpolicy
+    id: missing-mailbox
+    identifiers: {name: Crystal Lattice missing email}
+    attrs:
+      expression: |
+        user = context["flow_plan"].context.get("pending_user")
+        return bool(user and not user.email and not (user.username == "akadmin" and user.is_superuser))
+  - model: authentik_policies_expression.expressionpolicy
+    id: mailbox-proof
+    identifiers: {name: Crystal Lattice verify missing email}
+    attrs:
+      execution_logging: false
+      expression: !File /blueprints/bridge-admin/mailbox.expr
+  - model: authentik_stages_prompt.prompt
+    id: mailbox-address
+    identifiers: {name: crystal-login-email}
+    attrs: {field_key: account_email, type: email, label: Add an email address to your account, required: true}
+  - model: authentik_stages_prompt.prompt
+    id: mailbox-code
+    identifiers: {name: crystal-login-email-code}
+    attrs: {field_key: mailbox_code, type: text, label: Enter the code sent to your email address, required: true}
+  - model: authentik_stages_prompt.promptstage
+    id: collect-email
+    identifiers: {name: crystal-login-collect-email}
+    attrs: {fields: [!KeyOf mailbox-address], validation_policies: [!KeyOf mailbox-proof]}
+  - model: authentik_stages_prompt.promptstage
+    id: verify-email
+    identifiers: {name: crystal-login-verify-email}
+    attrs: {fields: [!KeyOf mailbox-code], validation_policies: [!KeyOf mailbox-proof]}
+  - model: authentik_flows.flowstagebinding
+    id: collect-email-default
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf collect-email
+      order: 40
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf collect-email-default, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: verify-email-default
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf verify-email
+      order: 41
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf verify-email-default, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: invalid-email-default
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf missing-deny
+      order: 42
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf invalid-email-default, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: collect-email-fresh
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf collect-email
+      order: 40
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf collect-email-fresh, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: verify-email-fresh
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf verify-email
+      order: 41
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf verify-email-fresh, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    id: invalid-email-fresh
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, crystal-bridge-authentication]]
+      stage: !KeyOf missing-deny
+      order: 42
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf invalid-email-fresh, policy: !KeyOf missing-mailbox, order: 0}
+    attrs: {failure_result: true}
+
+  # The bootstrap administrator can lack a mailbox. Restrict its independent
+  # recovery entry to superusers and retain the standard password and MFA stages.
+  - model: authentik_flows.flow
+    id: recovery
+    identifiers: {slug: crystal-operator-recovery}
+    attrs:
+      name: Crystal Lattice issuer administration
+      title: Sign in to administer Authentik
+      designation: authentication
+      authentication: require_unauthenticated
+  - model: authentik_stages_identification.identificationstage
+    id: recovery-id
+    identifiers: {name: crystal-operator-recovery}
+    attrs: {user_fields: [username], show_matched_user: false}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf recovery, stage: !KeyOf recovery-id, order: 10}
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+      order: 20
+  - model: authentik_flows.flowstagebinding
+    id: restrict-recovery
+    identifiers: {target: !KeyOf recovery, stage: !KeyOf invalid-email, order: 25}
+    attrs: {evaluate_on_plan: false, re_evaluate_policies: true}
+  - model: authentik_policies_expression.expressionpolicy
+    id: not-superuser
+    identifiers: {name: Crystal Lattice restrict issuer administration}
+    attrs:
+      expression: |
+        user = context["flow_plan"].context.get("pending_user")
+        return not (user and user.pk and user.is_active and user.is_superuser)
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf restrict-recovery, policy: !KeyOf not-superuser, order: 0}
+    attrs: {failure_result: true}
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+      order: 30
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery
+      stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
+      order: 100
+
+  # Only the managed OAuth callback can construct a social sign-in plan.
+  - model: authentik_flows.flow
+    identifiers: {slug: crystal-social-sign-in}
+    attrs:
+      name: Crystal Lattice social sign-in
+      title: Sign in to Crystal Lattice
+      designation: stage_configuration
+      authentication: require_redirect
+  - model: authentik_stages_prompt.prompt
+    id: account-info
+    identifiers: {name: crystal-link-account}
+    attrs:
+      field_key: link_account
+      type: text_read_only
+      label: Sign-in method and account
+      required: false
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: code
+    identifiers: {name: crystal-link-verification-code}
+    attrs:
+      field_key: verification_code
+      type: text
+      label: Enter the code sent to your account email
+      required: true
+  - model: authentik_stages_prompt.promptstage
+    identifiers: {name: crystal-confirm-mailbox}
+    attrs: {fields: [!KeyOf code]}
+  - model: authentik_stages_prompt.prompt
+    id: existing-email
+    identifiers: {name: crystal-relay-address}
+    attrs:
+      field_key: account_address
+      type: email
+      label: Email address of your existing Crystal Lattice account
+      required: true
+  - model: authentik_stages_prompt.prompt
+    id: relay-consent
+    identifiers: {name: crystal-relay-consent}
+    attrs:
+      field_key: relay_consent
+      type: checkbox
+      label: I agree to connect my private Apple relay address to this account
+      required: true
+      order: 1
+  - model: authentik_stages_prompt.promptstage
+    identifiers: {name: crystal-relay-account}
+    attrs: {fields: [!KeyOf existing-email, !KeyOf relay-consent]}

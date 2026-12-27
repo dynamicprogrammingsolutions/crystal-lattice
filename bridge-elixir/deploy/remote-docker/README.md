@@ -19,3 +19,7 @@ for the managed login blueprints. Both use the same `deploy.sh` entry point.
 identity data must be outside its dedicated source directory. Local script
 coverage and real remote deployment/browser/CLI/SDK acceptance verify this
 mode. Host DNS/TLS/swap setup remains a one-time operator task.
+
+Use [the portal helper](../../docs/remote-docker-deployment.md#add-the-administration-portal)
+for the separately versioned administration service and managed enrollment
+flows. It uses the existing prepared Compose project and a preloaded image.

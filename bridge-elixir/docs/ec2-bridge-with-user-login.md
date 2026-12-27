@@ -25,6 +25,10 @@ and one for the bridge. Each has a generated CloudFront HTTPS endpoint.
 No custom domain or local Docker installation is needed for that option.
 You can instead use an existing Authentik issuer and deploy only the bridge.
 
+For a new Authentik host, allow `ec2:DescribeInstanceTypeOfferings` so the
+installer can choose an availability zone offering the selected instance type.
+Updates keep the existing placement.
+
 Your AWS identity needs permissions for CloudFormation, EC2/VPC networking,
 IAM roles, Systems Manager, CloudFront, S3, ECR, CodeBuild and Secrets Manager.
 Budget for the instances, disks, public IPv4 addresses, traffic, builds,
@@ -177,8 +181,8 @@ crystal-lattice --server --enable-bridge
 ```
 
 Keep this server running while you connect from Crystal Lattice Control.
-On mobile, add this bridge and use its global login action before selecting
-a server. Use the same account, then select your registered server to connect
+On mobile, add this bridge and choose **Log in** on its entry. Use the
+same account, then select your registered server to connect
 without a six-digit pairing code.
 
 Only currently connected servers belonging to that account appear. Desktop
@@ -203,12 +207,11 @@ implemented.
 
 ## Remove a deployment
 
-Before retiring the bridge, log out on the clients and terminal and stop its
-local server:
-
-```bash
-crystal-lattice auth logout bridge
-```
+Sign out on each client. If Desktop is connected directly to the server,
+choose **Log out of bridge** in the server actions before stopping it.
+Other workspaces using the same server configuration share that sign-in.
+Stop the local server. To prevent future renewal, [withdraw access and
+revoke refresh grants](authentik-users.md#enable-suspend-or-remove-access).
 
 Restore any previous local bridge URL if you changed an existing configuration.
 
