@@ -1241,15 +1241,22 @@ def release_on_github(
             "--draft",
             "--generate-notes",
         )
-    call(
-        "release",
-        "upload",
-        tag,
-        *[str(assets / name) for name in names],
-        "--repo",
-        slug,
-        "--clobber",
+    # A repeated release leaves the assets it uploaded before as they are.
+    to_send = (
+        names
+        if not exists
+        else driver.assets_to_send(tag, assets, names, slug, dry_run=dry_run)
     )
+    if to_send:
+        call(
+            "release",
+            "upload",
+            tag,
+            *[str(assets / name) for name in to_send],
+            "--repo",
+            slug,
+            "--clobber",
+        )
     if not dry_run:
         published = sorted(
             line

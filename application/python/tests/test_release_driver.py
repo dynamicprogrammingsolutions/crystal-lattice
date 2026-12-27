@@ -601,6 +601,38 @@ def test_publish_refuses_a_tag_whose_version_the_commit_does_not_declare(
     assert hub.gh_calls() == []
 
 
+def test_a_repeated_release_leaves_the_assets_it_uploaded_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub names the assets it holds with their sizes; those that are
+    there with the same size are not sent again."""
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    names = ["a.tar.gz", "b.tar.gz", "c.tar.gz"]
+    for index, name in enumerate(names):
+        (assets / name).write_bytes(b"x" * (index + 1))
+
+    def answering(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        assert args[:5] == ("release", "view", "v1", "--repo", "o/r") or args[:2] == (
+            "release",
+            "view",
+        ), args
+        held = [
+            {"name": "a.tar.gz", "size": 1},
+            {"name": "b.tar.gz", "size": 9},  # another size than the file's
+        ]
+        return subprocess.CompletedProcess(args, 0, json.dumps({"assets": held}), "")
+
+    monkeypatch.setattr(release_cli, "gh", answering)
+
+    assert release_cli.assets_to_send("v1", assets, names, "o/r", dry_run=False) == [
+        "b.tar.gz",
+        "c.tar.gz",
+    ]
+    assert release_cli.assets_to_send("v1", assets, names, "o/r", dry_run=True) == names
+
+
 def test_the_github_release_is_created_filled_checked_and_published(
     hub: Hub, tmp_path: Path
 ) -> None:

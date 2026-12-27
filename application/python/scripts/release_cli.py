@@ -1212,6 +1212,28 @@ def expected_archives(version: str) -> list[str]:
     )
 
 
+def assets_to_send(
+    tag: str, assets: Path, names: list[str], slug: str, *, dry_run: bool
+) -> list[str]:
+    """The files the GitHub Release does not hold with the same size yet. A
+    repeated release leaves the assets it uploaded before as they are. What
+    cannot be read is sent."""
+
+    if dry_run:
+        return list(names)
+    shown = gh("release", "view", tag, "--repo", slug, "--json", "assets", check=False)
+    if shown.returncode != 0:
+        return list(names)
+    try:
+        held = {
+            str(item["name"]): item.get("size")
+            for item in json.loads(shown.stdout).get("assets", [])
+        }
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return list(names)
+    return [name for name in names if held.get(name) != (assets / name).stat().st_size]
+
+
 def release_on_github(
     tag: str, assets: Path, slug: str, *, draft: bool, dry_run: bool
 ) -> dict[str, Any]:
@@ -1243,15 +1265,21 @@ def release_on_github(
             "--draft",
             "--generate-notes",
         )
-    call(
-        "release",
-        "upload",
-        tag,
-        *[str(assets / name) for name in expected],
-        "--repo",
-        slug,
-        "--clobber",
+    to_send = (
+        expected
+        if not exists
+        else assets_to_send(tag, assets, expected, slug, dry_run=dry_run)
     )
+    if to_send:
+        call(
+            "release",
+            "upload",
+            tag,
+            *[str(assets / name) for name in to_send],
+            "--repo",
+            slug,
+            "--clobber",
+        )
     if not dry_run:
         published = sorted(
             line
