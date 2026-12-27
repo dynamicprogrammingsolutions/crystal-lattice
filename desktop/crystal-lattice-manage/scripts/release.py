@@ -48,7 +48,13 @@ for folder in (TOOLING, ROOT_SCRIPTS):
 import build_store  # noqa: E402  # after the tool's scripts
 import release_cli as driver  # noqa: E402
 import release_presets  # noqa: E402
-from release_base import ReleaseError, git, read_json, resolve_commit, sha256_of  # noqa: E402
+from release_base import (
+    ReleaseError,
+    git,
+    read_json,
+    resolve_commit,
+    sha256_of,
+)  # noqa: E402
 
 PRODUCT = "crystal-lattice-manage"
 PACKAGE_NAME = "desktop/crystal-lattice-manage"
@@ -94,7 +100,9 @@ NPM = "npm.cmd" if sys.platform == "win32" else "npm"
 # ---------------------------------------------------------------------------
 
 
-def execute(command: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
+def execute(
+    command: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None
+) -> None:
     """Run a step where the user sees its output; name it when it fails."""
 
     shown = " ".join(command)
@@ -110,11 +118,13 @@ def execute(command: list[str], *, cwd: Path | None = None, env: dict[str, str] 
 
 
 def source_of(repo: Path, commit: str, *, fresh: bool = False) -> Path:
-    """The commit's sources: this working tree when it is that commit and
-    clean; otherwise a scratch worktree, kept from one form to the next so
-    that the second builds on the first's compiled dependencies."""
+    """The commit's sources. A runner's own checkout when it is that commit
+    and clean (nothing changes it while the job runs); otherwise a scratch
+    worktree, kept from one form to the next so that the second builds on the
+    first's compiled dependencies. A working tree that can change under a
+    build is never built in."""
 
-    if not fresh:
+    if not fresh and os.environ.get("GITHUB_ACTIONS") == "true":
         head = git(repo, "rev-parse", "HEAD").strip()
         if head == commit and not git(repo, "status", "--porcelain").strip():
             return REPOSITORY
@@ -172,9 +182,15 @@ def key(commit: str, *parts: str) -> str:
     return "/".join((STORE_PREFIX, commit, *parts))
 
 
-def stored_record(bucket: str, commit: str, target: str, form: str) -> dict[str, Any] | None:
+def stored_record(
+    bucket: str, commit: str, target: str, form: str
+) -> dict[str, Any] | None:
     shown = build_store.aws(
-        "s3", "cp", f"s3://{bucket}/{key(commit, target, form, RECORD)}", "-", check=False
+        "s3",
+        "cp",
+        f"s3://{bucket}/{key(commit, target, form, RECORD)}",
+        "-",
+        check=False,
     )
     if shown.returncode != 0:
         return None
@@ -218,7 +234,12 @@ def put_tests(commit: str, outcome: dict[str, Any], *, bucket: str) -> dict[str,
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     build_store.aws(
-        "s3", "cp", str(path), f"s3://{bucket}/{key(commit, TESTS)}", "--content-type", "application/json"
+        "s3",
+        "cp",
+        str(path),
+        f"s3://{bucket}/{key(commit, TESTS)}",
+        "--content-type",
+        "application/json",
     )
     return document
 
@@ -250,7 +271,9 @@ def store_status(commit: str, *, bucket: str) -> dict[str, Any]:
             files = {item["name"]: item["sha256"] for item in record["files"]}
             wanted = [key(commit, target, form, name_) for name_ in files]
             wanted.append(key(commit, target, form, "manifest.json"))
-            state = "stored" if all(name_ in present for name_ in wanted) else "record only"
+            state = (
+                "stored" if all(name_ in present for name_ in wanted) else "record only"
+            )
             report["forms"][name] = {
                 "state": state,
                 "files": files,
@@ -280,7 +303,11 @@ def record_of(folder: Path, commit: str, target: str, form: str) -> dict[str, An
             f"{path} is missing (a check failed, or was not run)"
         )
     record = read_json(path)
-    if record.get("commit") != commit or record.get("target") != target or record.get("form") != form:
+    if (
+        record.get("commit") != commit
+        or record.get("target") != target
+        or record.get("form") != form
+    ):
         raise ReleaseError(
             f"{path} describes {record.get('target')}/{record.get('form')} of "
             f"{str(record.get('commit'))[:12]}, not {target}/{form} of {commit[:12]}"
@@ -421,7 +448,12 @@ def machine_options(args: argparse.Namespace) -> list[str]:
 
 
 def check_command(
-    environment: str, system: str, form: str, scripts: Path, directory: Path, args: argparse.Namespace
+    environment: str,
+    system: str,
+    form: str,
+    scripts: Path,
+    directory: Path,
+    args: argparse.Namespace,
 ) -> list[str]:
     """The package check of the form's system, run where the form was built:
     the wrapper on this Mac (which reaches a Windows machine itself), the
@@ -445,17 +477,35 @@ def check_command(
                 if port:
                     options += ["--port", port]
             return [
-                sys.executable, str(wrapper), "windows", "--form", form,
-                "--directory", str(directory), *options,
+                sys.executable,
+                str(wrapper),
+                "windows",
+                "--form",
+                form,
+                "--directory",
+                str(directory),
+                *options,
             ]
         return [
-            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-            "-File", str(scripts / "package-checks" / "windows.ps1"),
-            "-Directory", str(directory), "-Form", form,
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(scripts / "package-checks" / "windows.ps1"),
+            "-Directory",
+            str(directory),
+            "-Form",
+            form,
         ]
     if environment != "github":
         return [
-            sys.executable, str(wrapper), "linux", "--directory", str(directory), "--in-container",
+            sys.executable,
+            str(wrapper),
+            "linux",
+            "--directory",
+            str(directory),
+            "--in-container",
         ]
     return ["sudo", "sh", str(scripts / "package-checks" / "linux.sh"), str(directory)]
 
@@ -478,15 +528,20 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
         f"== Crystal Lattice Manage {version}: {target}, {form}, from {commit[:12]}, {environment}",
         flush=True,
     )
-    if environment == "local" and source != REPOSITORY and not (package / "node_modules").is_dir():
+    if environment == "local" and not (package / "node_modules").is_dir():
         execute([NPM, "ci", "--workspace", PACKAGE_NAME], cwd=source)
     step_env = dict(os.environ)
     if environment == "local":
         # One compiled-dependency cache for every checkout of the release.
         step_env["CARGO_TARGET_DIR"] = str(PACKAGE / "build" / "cargo-target")
     command = [
-        sys.executable, str(scripts / "build.py"), "build",
-        "--target", target, "--form", form,
+        sys.executable,
+        str(scripts / "build.py"),
+        "build",
+        "--target",
+        target,
+        "--form",
+        form,
     ]
     if form == "app-with-cli" and args.cli_version:
         command += ["--cli-version", args.cli_version]
@@ -500,8 +555,21 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     built = package / "build" / "release" / version / target / form
     if not (built / "manifest.json").is_file():
         raise ReleaseError(f"the build left no manifest: {built}")
-    execute([sys.executable, str(scripts / "build.py"), "verify", "--directory", str(built)], cwd=package)
-    execute(check_command(environment, system, form, scripts, built, args), cwd=package, env=step_env)
+    execute(
+        [
+            sys.executable,
+            str(scripts / "build.py"),
+            "verify",
+            "--directory",
+            str(built),
+        ],
+        cwd=package,
+    )
+    execute(
+        check_command(environment, system, form, scripts, built, args),
+        cwd=package,
+        env=step_env,
+    )
 
     manifest = read_json(built / "manifest.json")
     files = []
@@ -537,21 +605,25 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
         "builder": {
             "platform": platform.platform(),
             "machine": (
-                getattr(args, "machine", None)
-                or os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_HOST")
-            )
-            if environment == "machine"
-            else None,
+                (
+                    getattr(args, "machine", None)
+                    or os.environ.get("CRYSTAL_LATTICE_WINDOWS_BUILD_HOST")
+                )
+                if environment == "machine"
+                else None
+            ),
             "runner": os.environ.get("RUNNER_NAME"),
         },
         "builtOn": manifest.get("builtOn"),
         "files": files,
-        "cli": {
-            "version": manifest["cliArchives"][0]["version"],
-            "archives": manifest["cliArchives"],
-        }
-        if manifest.get("cliArchives")
-        else None,
+        "cli": (
+            {
+                "version": manifest["cliArchives"][0]["version"],
+                "archives": manifest["cliArchives"],
+            }
+            if manifest.get("cliArchives")
+            else None
+        ),
         "checks": [
             {"name": "verify", "result": "passed"},
             {"name": f"package check ({system})", "result": "passed"},
@@ -561,7 +633,13 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     print(f"== recorded: {out}")
     for item in files:
         print(f"    {item['name']}  ({item['bytes']:,} bytes, {item['sha256'][:12]})")
-    return {"commit": commit, "target": target, "form": form, "version": version, "record": record}
+    return {
+        "commit": commit,
+        "target": target,
+        "form": form,
+        "version": version,
+        "record": record,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -597,9 +675,11 @@ def plan_of(
         if targets is not None and name not in targets:
             continue
         states = [
-            report["forms"].get(f"{name}/{form}", {}).get("state") == "stored"
-            if report is not None
-            else False
+            (
+                report["forms"].get(f"{name}/{form}", {}).get("state") == "stored"
+                if report is not None
+                else False
+            )
             for form in FORMS
         ]
         planned[name] = {
@@ -607,7 +687,9 @@ def plan_of(
             "forms": dict(zip(FORMS, states)),
             "stored": all(states),
             "built_here": [
-                form for form in FORMS if (by_commit(commit) / name / form / RECORD).is_file()
+                form
+                for form in FORMS
+                if (by_commit(commit) / name / form / RECORD).is_file()
             ],
         }
     matrix = [
@@ -659,7 +741,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
     bucket = bucket_for(args)
-    planned = plan_of(repo, commit, preset=args.preset, bucket=bucket, targets=chosen_targets(args.targets))
+    planned = plan_of(
+        repo,
+        commit,
+        preset=args.preset,
+        bucket=bucket,
+        targets=chosen_targets(args.targets),
+    )
     todo = {
         name: [form for form, stored in state["forms"].items() if not stored]
         for name, state in planned["targets"].items()
@@ -671,7 +759,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if where == "github":
             continue
         if args.dry_run:
-            print(f"{name}: would build {', '.join(forms)} here from {commit[:12]} ({where})")
+            print(
+                f"{name}: would build {', '.join(forms)} here from {commit[:12]} ({where})"
+            )
             continue
         for form in forms:
             built.append(
@@ -690,9 +780,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 )
             )
     if built and not args.dry_run:
-        store_put(commit, bucket=bucket, targets=sorted({item["target"] for item in built}), log=print)
+        store_put(
+            commit,
+            bucket=bucket,
+            targets=sorted({item["target"] for item in built}),
+            log=print,
+        )
     workflow: dict[str, Any] | None = None
-    there = [name for name, forms in todo.items() if planned["targets"][name]["where"] == "github"]
+    there = [
+        name
+        for name, forms in todo.items()
+        if planned["targets"][name]["where"] == "github"
+    ]
     if there:
         slug = driver.github_repo(repo)
         workflow = driver.dispatch(
@@ -707,7 +806,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             },
             event="workflow_dispatch",
             before=(
-                [] if args.dry_run else driver.run_ids(BUILD_WORKFLOW, slug, commit, "workflow_dispatch")
+                []
+                if args.dry_run
+                else driver.run_ids(BUILD_WORKFLOW, slug, commit, "workflow_dispatch")
             ),
             dry_run=args.dry_run,
             watch=not args.no_wait,
@@ -738,7 +839,8 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
         if report["tests"] is None:
             missing.append("the workflow's tests")
         raise ReleaseError(
-            f"the store does not hold a complete build of {commit[:12]}: " + ", ".join(missing)
+            f"the store does not hold a complete build of {commit[:12]}: "
+            + ", ".join(missing)
         )
     declared = declared_version(repo, commit)
     if report["version"] != declared:
@@ -750,7 +852,9 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
     slug = driver.github_repo(repo)
     existing = driver.commit_of_tag(repo, tag)
     if existing is not None and existing != commit:
-        raise ReleaseError(f"the tag {tag} already names another commit ({existing[:12]})")
+        raise ReleaseError(
+            f"the tag {tag} already names another commit ({existing[:12]})"
+        )
     if existing is not None:
         workflow = driver.dispatch(
             RELEASE_WORKFLOW,
@@ -805,11 +909,17 @@ def stack_output(profile: str, name: str) -> str | None:
     try:
         stacks = json.loads(shown.stdout)["Stacks"]
         return next(
-            (item["OutputValue"] for item in stacks[0]["Outputs"] if item["OutputKey"] == name),
+            (
+                item["OutputValue"]
+                for item in stacks[0]["Outputs"]
+                if item["OutputKey"] == name
+            ),
             None,
         )
     except (KeyError, IndexError, TypeError, ValueError) as error:
-        raise ReleaseError(f"the stack of the {profile} profile names no {name} ({error})") from error
+        raise ReleaseError(
+            f"the stack of the {profile} profile names no {name} ({error})"
+        ) from error
 
 
 def downloads_command(
@@ -841,7 +951,9 @@ def downloads_command(
         command += ["--release-dir", str(release_dir)]
     if keep_current:
         command.append("--keep-current")
-    if all(environ.get(name) for name in DOWNLOAD_VARIABLES) and environ.get("AWS_REGION"):
+    if all(environ.get(name) for name in DOWNLOAD_VARIABLES) and environ.get(
+        "AWS_REGION"
+    ):
         command += [
             "--region",
             environ["AWS_REGION"],
@@ -869,7 +981,9 @@ def base_url(profile: str, environ: dict[str, str]) -> str:
         return environ["MANAGE_DOWNLOADS_BASE_URL"]
     value = stack_output(profile, "ManageDownloadsBaseUrl")
     if not value:
-        raise ReleaseError(f"the stack of the {profile} profile names no ManageDownloadsBaseUrl")
+        raise ReleaseError(
+            f"the stack of the {profile} profile names no ManageDownloadsBaseUrl"
+        )
     return value
 
 
@@ -894,7 +1008,9 @@ def forms_without_a_file(names: list[str], version: str) -> list[str]:
             stem = f"{PRODUCT}-v{version}-{SYSTEM_IN_NAME[target]}{variant}"
             if not any(
                 name.startswith(stem)
-                and name[len(stem) :].startswith((".dmg", ".deb", ".AppImage", "-setup.exe"))
+                and name[len(stem) :].startswith(
+                    (".dmg", ".deb", ".AppImage", "-setup.exe")
+                )
                 for name in names
             ):
                 uncovered.append(f"{target}/{form}")
@@ -924,15 +1040,42 @@ def release_on_github(
         commands.append(list(args))
         return "" if dry_run else driver.gh(*args).stdout
 
-    exists = driver.gh("release", "view", tag, "--repo", slug, check=False).returncode == 0
+    exists = (
+        driver.gh("release", "view", tag, "--repo", slug, check=False).returncode == 0
+    )
     if not exists:
-        call("release", "create", tag, "--repo", slug, "--verify-tag", "--draft", "--generate-notes")
-    call("release", "upload", tag, *[str(assets / name) for name in names], "--repo", slug, "--clobber")
+        call(
+            "release",
+            "create",
+            tag,
+            "--repo",
+            slug,
+            "--verify-tag",
+            "--draft",
+            "--generate-notes",
+        )
+    call(
+        "release",
+        "upload",
+        tag,
+        *[str(assets / name) for name in names],
+        "--repo",
+        slug,
+        "--clobber",
+    )
     if not dry_run:
         published = sorted(
             line
             for line in driver.gh(
-                "release", "view", tag, "--repo", slug, "--json", "assets", "--jq", ".assets[].name"
+                "release",
+                "view",
+                tag,
+                "--repo",
+                slug,
+                "--json",
+                "assets",
+                "--jq",
+                ".assets[].name",
             ).stdout.splitlines()
             if line
         )
@@ -976,7 +1119,9 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
         raise ReleaseError(f"{repo} has no tag {args.tag}")
     declared = declared_version(repo, commit)
     if version != declared:
-        raise ReleaseError(f"the tag names version {version}, the commit declares {declared}")
+        raise ReleaseError(
+            f"the tag names version {version}, the commit declares {declared}"
+        )
     bucket = bucket_for(args)
     report = store_status(commit, bucket=bucket)
     if not report["complete"]:
@@ -1031,13 +1176,20 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
     planner = [
         sys.executable,
         str(REPOSITORY / "deploy" / "aws-manage-downloads" / "plan_release.py"),
-        "--release-dir", str(release_dir),
-        "--version", version,
-        "--kind", "manage",
-        "--staging", str(staging),
-        "--base-url", url,
-        "--require-targets", ",".join(TARGETS),
-        "--source-commit", commit,
+        "--release-dir",
+        str(release_dir),
+        "--version",
+        version,
+        "--kind",
+        "manage",
+        "--staging",
+        str(staging),
+        "--base-url",
+        url,
+        "--require-targets",
+        ",".join(TARGETS),
+        "--source-commit",
+        commit,
     ]
     if args.allow_unsigned:
         planner.append("--allow-unsigned")
@@ -1079,9 +1231,13 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
             print(" ".join(downloads))
             downloads = None
         else:
-            done = subprocess.run(downloads, env={**os.environ, "ALLOW_AWS_DEPLOY": "1"})
+            done = subprocess.run(
+                downloads, env={**os.environ, "ALLOW_AWS_DEPLOY": "1"}
+            )
             if done.returncode != 0:
-                raise ReleaseError(f"the publisher failed with exit code {done.returncode}")
+                raise ReleaseError(
+                    f"the publisher failed with exit code {done.returncode}"
+                )
     return {
         "commit": commit,
         "tag": args.tag,
@@ -1106,7 +1262,9 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
         )
     commit = driver.commit_of_tag(repo, tag_of(version))
     source = (
-        REPOSITORY if args.dry_run else driver.with_todays_publishers(source_of(repo, commit or ""))
+        REPOSITORY
+        if args.dry_run
+        else driver.with_todays_publishers(source_of(repo, commit or ""))
     )
     command = downloads_command(
         source,
@@ -1214,37 +1372,59 @@ def add_build_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF
         help="where this runs (default: local)",
     )
     build_parser.add_argument(
-        "--cli-version", default=None, help="the tool's released version that app-with-cli carries"
+        "--cli-version",
+        default=None,
+        help="the tool's released version that app-with-cli carries",
     )
-    build_parser.add_argument("--machine", help="user@host[:port] of the target's system")
+    build_parser.add_argument(
+        "--machine", help="user@host[:port] of the target's system"
+    )
     build_parser.add_argument("--key", help="the SSH private key")
-    build_parser.add_argument("--known-hosts", help="a file with the machine's host keys")
-    build_parser.add_argument("--workspace", help="where the tree is placed on the machine")
+    build_parser.add_argument(
+        "--known-hosts", help="a file with the machine's host keys"
+    )
+    build_parser.add_argument(
+        "--workspace", help="where the tree is placed on the machine"
+    )
     build_parser.add_argument("--rebuild-image", action="store_true")
-    build_parser.add_argument("--fresh", action="store_true", help="a new scratch checkout")
+    build_parser.add_argument(
+        "--fresh", action="store_true", help="a new scratch checkout"
+    )
     common(build_parser, profile=False)
     build_parser.set_defaults(function=build)
 
 
 def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001
-    targets_parser = commands.add_parser("targets", help="the targets, their forms and runners")
+    targets_parser = commands.add_parser(
+        "targets", help="the targets, their forms and runners"
+    )
     targets_parser.set_defaults(function=print_targets)
 
-    status_parser = commands.add_parser("status", help="what is built and stored for a commit")
+    status_parser = commands.add_parser(
+        "status", help="what is built and stored for a commit"
+    )
     status_parser.add_argument("--sha", default=None, help="the commit (default: HEAD)")
     common(status_parser)
     status_parser.set_defaults(function=status)
 
     plan_parser = commands.add_parser("plan", help="where a commit's targets are built")
     plan_parser.add_argument("--sha", default=None, help="the commit (default: HEAD)")
-    plan_parser.add_argument("--preset", default=None, help="a preset by name (default: the product's)")
+    plan_parser.add_argument(
+        "--preset", default=None, help="a preset by name (default: the product's)"
+    )
     plan_parser.add_argument("--targets", default=None, help="comma-separated targets")
-    plan_parser.add_argument("--force", action="store_true", help="plan GitHub's targets even when stored")
-    plan_parser.add_argument("--without-store", action="store_true", help="do not ask the store")
+    plan_parser.add_argument(
+        "--force", action="store_true", help="plan GitHub's targets even when stored"
+    )
+    plan_parser.add_argument(
+        "--without-store", action="store_true", help="do not ask the store"
+    )
     common(plan_parser)
     plan_parser.set_defaults(function=plan)
 
-    run_parser = commands.add_parser("run", help="build what the preset says, here and on GitHub")
+    run_parser = commands.add_parser(
+        "run", help="build what the preset says, here and on GitHub"
+    )
     run_parser.add_argument("--sha", default=None, help="the commit (default: HEAD)")
     run_parser.add_argument("--preset", default=None)
     run_parser.add_argument("--targets", default=None, help="comma-separated targets")
@@ -1255,29 +1435,47 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     run_parser.add_argument("--workspace")
     run_parser.add_argument("--rebuild-image", action="store_true")
     run_parser.add_argument("--dry-run", action="store_true")
-    run_parser.add_argument("--no-wait", action="store_true", help="do not follow GitHub's run")
+    run_parser.add_argument(
+        "--no-wait", action="store_true", help="do not follow GitHub's run"
+    )
     common(run_parser)
     run_parser.set_defaults(function=run)
 
-    release_parser = commands.add_parser("release", help="tag a complete commit; the tag releases")
-    release_parser.add_argument("--sha", default=None, help="the commit (default: HEAD)")
+    release_parser = commands.add_parser(
+        "release", help="tag a complete commit; the tag releases"
+    )
+    release_parser.add_argument(
+        "--sha", default=None, help="the commit (default: HEAD)"
+    )
     release_parser.add_argument("--dry-run", action="store_true")
     release_parser.add_argument("--no-wait", action="store_true")
     common(release_parser)
     release_parser.set_defaults(function=release)
 
-    publish_parser = commands.add_parser("publish", help="(the workflow) release from the store")
+    publish_parser = commands.add_parser(
+        "publish", help="(the workflow) release from the store"
+    )
     publish_parser.add_argument("--tag", required=True, help="the version tag")
-    publish_parser.add_argument("--draft", action="store_true", help="stop before anything is public")
-    publish_parser.add_argument("--no-current", action="store_true", help="leave latest.json as it is")
+    publish_parser.add_argument(
+        "--draft", action="store_true", help="stop before anything is public"
+    )
+    publish_parser.add_argument(
+        "--no-current", action="store_true", help="leave latest.json as it is"
+    )
     publish_parser.add_argument("--skip-downloads", action="store_true")
-    publish_parser.add_argument("--allow-unsigned", action="store_true", help="this release is not signed")
-    publish_parser.add_argument("--github-repo", default=None, help="owner/name (default: origin)")
+    publish_parser.add_argument(
+        "--allow-unsigned", action="store_true", help="this release is not signed"
+    )
+    publish_parser.add_argument(
+        "--github-repo", default=None, help="owner/name (default: origin)"
+    )
     publish_parser.add_argument("--dry-run", action="store_true")
     common(publish_parser)
     publish_parser.set_defaults(function=publish)
 
-    current_parser = commands.add_parser("current", help="make a published version the current one")
+    current_parser = commands.add_parser(
+        "current", help="make a published version the current one"
+    )
     current_parser.add_argument("--version", required=True, help="a released version")
     current_parser.add_argument("--dry-run", action="store_true")
     common(current_parser)
@@ -1311,7 +1509,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as error:
-        print(f"error: a command failed with exit code {error.returncode}", file=sys.stderr)
+        print(
+            f"error: a command failed with exit code {error.returncode}",
+            file=sys.stderr,
+        )
         return 1
     # The result is one line of JSON at the end, for whatever called this.
     if isinstance(result, dict):

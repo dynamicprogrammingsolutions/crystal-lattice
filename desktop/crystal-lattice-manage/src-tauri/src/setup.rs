@@ -899,6 +899,17 @@ mod tests {
 
     const STEM: &str = "crystal-lattice-python-runtime-v9.9.9-darwin-arm64";
 
+    /// The name of a released archive for the system the tests run on: the
+    /// installation refuses an archive that was not built for it.
+    fn stem_of_this_system() -> &'static str {
+        match (cfg!(target_os = "macos"), cfg!(target_arch = "aarch64")) {
+            (true, true) => STEM,
+            (true, false) => "crystal-lattice-python-runtime-v9.9.9-darwin-amd64",
+            (false, true) => "crystal-lattice-python-runtime-v9.9.9-linux-arm64",
+            (false, false) => "crystal-lattice-python-runtime-v9.9.9-linux-amd64",
+        }
+    }
+
     #[test]
     fn the_installed_folder_has_its_own_short_name() {
         assert_eq!(folder_of(STEM), "v9.9.9-darwin-arm64");
@@ -1015,7 +1026,8 @@ mod tests {
     #[test]
     fn an_archive_is_installed_behind_the_current_link() {
         let dir = scratch("installed");
-        let (result, progress) = install_fake(&dir, STEM, "9.9.9", true, true);
+        let stem = stem_of_this_system();
+        let (result, progress) = install_fake(&dir, stem, "9.9.9", true, true);
         let installed = result.unwrap();
         let location = Location::under(&dir.join("home"));
         assert_eq!(installed.version, "9.9.9");
@@ -1023,7 +1035,7 @@ mod tests {
         // The link is relative, so the root can be moved as a whole.
         assert_eq!(
             fs::read_link(location.current()).unwrap(),
-            PathBuf::from(folder_of(STEM))
+            PathBuf::from(folder_of(stem))
         );
         assert_eq!(check(&location.launcher(), READ_TIMEOUT).unwrap(), "9.9.9");
         let command = installed.command.unwrap();
@@ -1033,7 +1045,7 @@ mod tests {
             command_shim(&location.launcher())
         );
         // Nothing is left over from unpacking.
-        assert!(!location.staging_dir(&folder_of(STEM)).exists());
+        assert!(!location.staging_dir(&folder_of(stem)).exists());
         let steps: Vec<&str> = progress
             .iter()
             .map(|step| match step {
@@ -1051,7 +1063,8 @@ mod tests {
     #[test]
     fn an_archive_that_does_not_answer_changes_nothing() {
         let dir = scratch("silent");
-        let (result, _) = install_fake(&dir, STEM, "9.9.9", true, false);
+        let stem = stem_of_this_system();
+        let (result, _) = install_fake(&dir, stem, "9.9.9", true, false);
         let error = result.unwrap_err();
         assert!(error.contains("did not answer"), "{error}");
         assert!(
@@ -1059,7 +1072,7 @@ mod tests {
             "{error}"
         );
         let location = Location::under(&dir.join("home"));
-        assert!(!location.version_dir(&folder_of(STEM)).exists());
+        assert!(!location.version_dir(&folder_of(stem)).exists());
         assert!(!location.current().exists());
         assert!(!dir.join("commands").exists(), "no command was written");
         let _ = fs::remove_dir_all(dir);
@@ -1069,12 +1082,13 @@ mod tests {
     #[test]
     fn a_release_without_the_service_command_is_reported_and_not_used() {
         let dir = scratch("no-service");
-        let (result, _) = install_fake(&dir, STEM, "0.2.4", false, true);
+        let stem = stem_of_this_system();
+        let (result, _) = install_fake(&dir, stem, "0.2.4", false, true);
         let error = result.unwrap_err();
         assert!(error.contains("Version 0.2.4"), "{error}");
         assert!(error.contains("`service` command"), "{error}");
         let location = Location::under(&dir.join("home"));
-        assert!(!location.version_dir(&folder_of(STEM)).exists());
+        assert!(!location.version_dir(&folder_of(stem)).exists());
         assert!(!location.current().exists());
         let _ = fs::remove_dir_all(dir);
     }
@@ -1100,22 +1114,23 @@ mod tests {
     #[test]
     fn a_version_that_is_there_and_answers_is_kept_and_a_broken_one_is_replaced() {
         let dir = scratch("same-version");
-        install_fake(&dir, STEM, "9.9.9", true, true).0.unwrap();
+        let stem = stem_of_this_system();
+        install_fake(&dir, stem, "9.9.9", true, true).0.unwrap();
         let location = Location::under(&dir.join("home"));
         // A service may be running from the directory: it is not touched.
-        let marker = location.version_dir(&folder_of(STEM)).join("in-use");
+        let marker = location.version_dir(&folder_of(stem)).join("in-use");
         fs::write(&marker, "started by a service").unwrap();
-        let (again, progress) = install_fake(&dir, STEM, "9.9.9", true, false);
+        let (again, progress) = install_fake(&dir, stem, "9.9.9", true, false);
         assert_eq!(again.unwrap().version, "9.9.9");
         assert!(marker.exists());
         assert_eq!(
             fs::read_link(location.current()).unwrap(),
-            PathBuf::from(folder_of(STEM))
+            PathBuf::from(folder_of(stem))
         );
         assert!(progress.is_empty(), "nothing was unpacked");
         // A directory whose tool does not answer is a remnant; it is replaced.
         fs::write(location.launcher(), "#!/bin/sh\nexit 1\n").unwrap();
-        let (replaced, _) = install_fake(&dir, STEM, "9.9.9", true, true);
+        let (replaced, _) = install_fake(&dir, stem, "9.9.9", true, true);
         assert_eq!(replaced.unwrap().version, "9.9.9");
         assert!(!marker.exists());
         assert_eq!(check(&location.launcher(), READ_TIMEOUT).unwrap(), "9.9.9");

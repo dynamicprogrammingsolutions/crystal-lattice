@@ -62,7 +62,9 @@ class ManageHub(Hub):
         super().__init__(tmp_path, monkeypatch)
         package = self.repo / manage.PACKAGE_NAME
         package.mkdir(parents=True)
-        (package / "package.json").write_text('{"name": "crystal-lattice-manage", "version": "0.2.5"}\n')
+        (package / "package.json").write_text(
+            '{"name": "crystal-lattice-manage", "version": "0.2.5"}\n'
+        )
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "The application")
         self.commit = git(self.repo, "rev-parse", "HEAD")
@@ -80,14 +82,26 @@ class ManageHub(Hub):
     # The recorder ---------------------------------------------------------
 
     def execute(
-        self, command: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None
+        self,
+        command: list[str],
+        *,
+        cwd: Path | None = None,
+        env: dict[str, str] | None = None,
     ) -> None:
         self.steps.append((command, cwd, env))
         if self.fails_at and any(self.fails_at in part for part in command):
-            raise manage.ReleaseError(f"the step failed with exit code 1: {self.fails_at}")
+            raise manage.ReleaseError(
+                f"the step failed with exit code 1: {self.fails_at}"
+            )
         if command[:2] == ["npm", "ci"]:
-            (Path(cwd or self.repo) / manage.PACKAGE_NAME / "node_modules").mkdir(parents=True, exist_ok=True)
-        if len(command) > 2 and command[1].endswith("build.py") and command[2] == "build":
+            (Path(cwd or self.repo) / manage.PACKAGE_NAME / "node_modules").mkdir(
+                parents=True, exist_ok=True
+            )
+        if (
+            len(command) > 2
+            and command[1].endswith("build.py")
+            and command[2] == "build"
+        ):
             target = command[command.index("--target") + 1]
             form = command[command.index("--form") + 1]
             out = Path(cwd or self.repo) / "build" / "release" / "0.2.5" / target / form
@@ -111,7 +125,12 @@ class ManageHub(Hub):
                                 "bytes": len(content),
                                 "sha256": hashlib.sha256(content).hexdigest(),
                             },
-                            {"file": "Some.app", "kind": "application", "bytes": None, "sha256": None},
+                            {
+                                "file": "Some.app",
+                                "kind": "application",
+                                "bytes": None,
+                                "sha256": None,
+                            },
                         ],
                         "cliArchives": (
                             [{"file": "a.zip", "version": "0.2.5", "sha256": "0" * 64}]
@@ -146,7 +165,10 @@ class ManageHub(Hub):
             "files": files
             + [{"name": f"{name}.sha256", "source": ""} for name in PUBLISHED.values()]
             + [{"name": METADATA, "source": ""}],
-            "indexes": [{"name": "latest.json", "source": ""}, {"name": "latest.txt", "source": ""}],
+            "indexes": [
+                {"name": "latest.json", "source": ""},
+                {"name": "latest.txt", "source": ""},
+            ],
             "unsigned": ["macos-universal: unsigned"],
         }
 
@@ -156,7 +178,9 @@ class ManageHub(Hub):
     # What is built --------------------------------------------------------
 
     def build(self, target: str, form: str, *extra: str) -> dict[str, Any]:
-        code, out, err = command(self, "build", "--target", target, "--form", form, *extra)
+        code, out, err = command(
+            self, "build", "--target", target, "--form", form, *extra
+        )
         assert code == 0, err
         return last_json(out)
 
@@ -202,7 +226,9 @@ def test_a_build_runs_the_three_steps_and_records_what_passed(app: ManageHub) ->
     assert check[1].endswith("package-check.py") and check[2:3] == ["macos"]
     # The build ran in a scratch checkout of the commit, with one compiled
     # cache for every checkout.
-    worktree = Path(os.environ["CRYSTAL_RELEASE_WORKTREES"]) / f"release-src-{app.commit[:12]}"
+    worktree = (
+        Path(os.environ["CRYSTAL_RELEASE_WORKTREES"]) / f"release-src-{app.commit[:12]}"
+    )
     package = worktree / "desktop" / "crystal-lattice-manage"
     assert Path(build[1]) == package / "scripts" / "build.py"
     assert app.steps[1][1] == package
@@ -226,7 +252,21 @@ def test_a_build_runs_the_three_steps_and_records_what_passed(app: ManageHub) ->
     ]
 
 
-def test_the_second_form_of_a_commit_builds_in_the_same_checkout(app: ManageHub) -> None:
+def test_only_a_runners_checkout_is_built_in_place(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A clean working tree at the commit is still not built in: it can change
+    # under the build. A runner's checkout cannot.
+    assert manage.source_of(app.repo, app.commit) != app.repo
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert manage.source_of(app.repo, app.commit) == app.repo
+    (app.repo / "uncommitted.txt").write_text("a change\n")
+    assert manage.source_of(app.repo, app.commit) != app.repo
+
+
+def test_the_second_form_of_a_commit_builds_in_the_same_checkout(
+    app: ManageHub,
+) -> None:
     app.build("macos", "app", "--fresh")
     app.build("macos", "app-with-cli", "--cli-version", "0.2.5")
 
@@ -236,11 +276,15 @@ def test_the_second_form_of_a_commit_builds_in_the_same_checkout(app: ManageHub)
     assert second[second.index("--cli-version") + 1] == "0.2.5"
     # No second `npm ci`: the checkout was kept.
     assert sum(1 for command_ in app.step_commands() if "ci" in command_) == 1
-    record = manage.read_json(manage.by_commit(app.commit) / "macos" / "app-with-cli" / manage.RECORD)
+    record = manage.read_json(
+        manage.by_commit(app.commit) / "macos" / "app-with-cli" / manage.RECORD
+    )
     assert record["cli"]["version"] == "0.2.5"
 
 
-def test_a_build_on_a_machine_names_it_and_checks_through_the_wrapper(app: ManageHub) -> None:
+def test_a_build_on_a_machine_names_it_and_checks_through_the_wrapper(
+    app: ManageHub,
+) -> None:
     app.build(
         "windows-arm64",
         "app",
@@ -260,7 +304,9 @@ def test_a_build_on_a_machine_names_it_and_checks_through_the_wrapper(app: Manag
     assert check[check.index("--user") + 1] == "someone"
     assert check[check.index("--port") + 1] == "2222"
     assert check[check.index("--form") + 1] == "app"
-    assert all(env is None or "CARGO_TARGET_DIR" not in env for _c, _w, env in app.steps)
+    assert all(
+        env is None or "CARGO_TARGET_DIR" not in env for _c, _w, env in app.steps
+    )
     record = manage.read_json(
         manage.by_commit(app.commit) / "windows-arm64" / "app" / manage.RECORD
     )
@@ -317,14 +363,19 @@ def test_the_store_holds_the_forms_and_says_what_is_there(app: ManageHub) -> Non
     uploads = [call[3] for call in app.uploads()]
     assert uploads[-1].endswith("/macos/app-with-cli/record.json")
     assert sum(1 for key in uploads if key.endswith("record.json")) == 2
-    assert all(key.startswith(f"s3://{BUCKET}/crystal-lattice-manage/{app.commit}/") for key in uploads)
+    assert all(
+        key.startswith(f"s3://{BUCKET}/crystal-lattice-manage/{app.commit}/")
+        for key in uploads
+    )
 
     code, out, err = command(app, "store", "status")
     assert code == 0, err
     report = last_json(out)
     assert report["prefix"] == "crystal-lattice-manage"
     assert report["forms"]["macos/app"]["state"] == "stored"
-    assert report["forms"]["macos/app"]["files"] == {"built-macos-app.bin": put["stored"]["macos/app"]["built-macos-app.bin"]}
+    assert report["forms"]["macos/app"]["files"] == {
+        "built-macos-app.bin": put["stored"]["macos/app"]["built-macos-app.bin"]
+    }
     assert report["forms"]["windows-arm64/app"]["state"] == "missing"
     assert report["complete"] is False and report["tests"] is None
 
@@ -342,20 +393,40 @@ def test_the_store_holds_the_forms_and_says_what_is_there(app: ManageHub) -> Non
     record.write_text(json.dumps(document))
 
 
-def test_recorded_tests_make_the_status_say_what_a_release_needs(app: ManageHub) -> None:
+def test_recorded_tests_make_the_status_say_what_a_release_needs(
+    app: ManageHub,
+) -> None:
     app.build_everything()
-    code, out, err = command(app, "store", "tests", "--sha", app.commit, "--result", "passed", "--url", "https://example/run")
+    code, out, err = command(
+        app,
+        "store",
+        "tests",
+        "--sha",
+        app.commit,
+        "--result",
+        "passed",
+        "--url",
+        "https://example/run",
+    )
     assert code == 0, err
     assert last_json(out)["recorded"] is True
 
     report = manage.store_status(app.commit, bucket=BUCKET)
     assert report["complete"] is True
     assert report["version"] == "0.2.5"
-    assert report["tests"] == {"schema": 1, "commit": app.commit, "result": "passed", "url": "https://example/run", "workflow": manage.BUILD_WORKFLOW}
+    assert report["tests"] == {
+        "schema": 1,
+        "commit": app.commit,
+        "result": "passed",
+        "url": "https://example/run",
+        "workflow": manage.BUILD_WORKFLOW,
+    }
 
     missing = manage.store_get(app.commit, app.repo / "fetched", bucket=BUCKET)
     assert missing == []
-    assert (app.repo / "fetched" / "linux-amd64" / "app-with-cli" / manage.RECORD).is_file()
+    assert (
+        app.repo / "fetched" / "linux-amd64" / "app-with-cli" / manage.RECORD
+    ).is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -363,7 +434,9 @@ def test_recorded_tests_make_the_status_say_what_a_release_needs(app: ManageHub)
 # ---------------------------------------------------------------------------
 
 
-def test_the_plan_says_where_each_target_is_built_and_what_github_builds(app: ManageHub) -> None:
+def test_the_plan_says_where_each_target_is_built_and_what_github_builds(
+    app: ManageHub,
+) -> None:
     code, out, err = command(app, "plan")
     assert code == 0, err
     plan = last_json(out)
@@ -389,8 +462,14 @@ def test_the_plan_says_where_each_target_is_built_and_what_github_builds(app: Ma
     plan = last_json(command(app, "plan")[1])
     # One form is not the target.
     assert plan["targets"]["windows-amd64"]["stored"] is False
-    assert plan["targets"]["windows-amd64"]["forms"] == {"app": True, "app-with-cli": False}
-    assert [item["target"] for item in plan["matrix"]["include"]] == ["windows-amd64", "linux-amd64"]
+    assert plan["targets"]["windows-amd64"]["forms"] == {
+        "app": True,
+        "app-with-cli": False,
+    }
+    assert [item["target"] for item in plan["matrix"]["include"]] == [
+        "windows-amd64",
+        "linux-amd64",
+    ]
     assert last_json(command(app, "plan", "--without-store")[1])["tests"] is None
 
 
@@ -408,7 +487,8 @@ def test_run_builds_here_and_on_the_preset_s_places_then_lets_github_build(
     assert code == 0, err
     result = last_json(out)
     built = {
-        (item["target"], item["form"], item["record"]["environment"]) for item in result["built"]
+        (item["target"], item["form"], item["record"]["environment"])
+        for item in result["built"]
     }
     assert built == {
         ("macos", "app", "local"),
@@ -442,7 +522,15 @@ def test_release_tags_only_a_complete_commit(app: ManageHub) -> None:
     assert f"git push origin {TAG}" in out
     assert git(app.repo, "tag", "-l") == ""
 
-    seed_run(app, {"databaseId": "7", "workflow": manage.RELEASE_WORKFLOW, "event": "push", "commit": app.commit})
+    seed_run(
+        app,
+        {
+            "databaseId": "7",
+            "workflow": manage.RELEASE_WORKFLOW,
+            "event": "push",
+            "commit": app.commit,
+        },
+    )
     code, out, err = command(app, "release")
     assert code == 0, err
     result = last_json(out)
@@ -483,13 +571,17 @@ def seed_run(app: ManageHub, run: dict[str, Any]) -> None:
 def test_publish_takes_the_forms_from_the_store_and_makes_the_release(
     app: ManageHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("MANAGE_DOWNLOADS_BASE_URL", "https://download.example/crystal-lattice-manage")
+    monkeypatch.setenv(
+        "MANAGE_DOWNLOADS_BASE_URL", "https://download.example/crystal-lattice-manage"
+    )
     app.build_everything()
     manage.put_tests(app.commit, {"result": "passed"}, bucket=BUCKET)
     git(app.repo, "tag", TAG, app.commit)
     git(app.repo, "push", "-q", "origin", TAG)
 
-    code, out, err = command(app, "publish", "--tag", TAG, "--skip-downloads", "--allow-unsigned")
+    code, out, err = command(
+        app, "publish", "--tag", TAG, "--skip-downloads", "--allow-unsigned"
+    )
     assert code == 0, err
     result = last_json(out)
     assert result["files"] == sorted(PUBLISHED.values())
@@ -501,14 +593,24 @@ def test_publish_takes_the_forms_from_the_store_and_makes_the_release(
     assert (release_dir / "linux-amd64" / "app-with-cli" / "manifest.json").is_file()
     assert (release_dir / "macos" / "app" / "built-macos-app.bin").is_file()
     calls = app.gh_calls()
-    assert any(call.startswith(f"release create {TAG} --repo example/crystal-lattice --verify-tag --draft") for call in calls)
+    assert any(
+        call.startswith(
+            f"release create {TAG} --repo example/crystal-lattice --verify-tag --draft"
+        )
+        for call in calls
+    )
     upload = next(call for call in calls if call.startswith("release upload"))
     assert all(name in upload for name in (*PUBLISHED.values(), METADATA))
     assert "latest.json" not in upload and "latest.txt" not in upload
-    assert calls[-1] == f"release edit {TAG} --repo example/crystal-lattice --draft=false --latest"
+    assert (
+        calls[-1]
+        == f"release edit {TAG} --repo example/crystal-lattice --draft=false --latest"
+    )
 
     # Without the domain's variables the publisher reads the profile's stack.
-    code, out, err = command(app, "publish", "--tag", TAG, "--dry-run", "--allow-unsigned")
+    code, out, err = command(
+        app, "publish", "--tag", TAG, "--dry-run", "--allow-unsigned"
+    )
     assert code == 0, err
     printed = [line for line in out.splitlines() if line.startswith("bash ")]
     assert printed and "--kind manage --version 0.2.5" in printed[0]
@@ -552,14 +654,26 @@ def test_forms_without_a_file_are_named() -> None:
 
 
 def test_current_is_the_publishers_own_switch(app: ManageHub) -> None:
-    with pytest.raises(manage.ReleaseError, match="only a released version can be made current"):
-        manage.current(argparse_namespace(app, "current", "--version", "0.2.5", "--dry-run"))
+    with pytest.raises(
+        manage.ReleaseError, match="only a released version can be made current"
+    ):
+        manage.current(
+            argparse_namespace(app, "current", "--version", "0.2.5", "--dry-run")
+        )
     git(app.repo, "tag", TAG, app.commit)
 
-    result = manage.current(argparse_namespace(app, "current", "--version", "0.2.5", "--dry-run"))
+    result = manage.current(
+        argparse_namespace(app, "current", "--version", "0.2.5", "--dry-run")
+    )
     assert result["made_current"] is False
     command_ = result["command"]
     assert command_[1].endswith("aws-manage-downloads/publish-assets.sh")
-    assert command_[2:8] == ["--kind", "manage", "--version", "0.2.5", "--current-only", "--profile"]
+    assert command_[2:8] == [
+        "--kind",
+        "manage",
+        "--version",
+        "0.2.5",
+        "--current-only",
+        "--profile",
+    ]
     assert app.uploads() == []
-
