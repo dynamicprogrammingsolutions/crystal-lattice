@@ -101,44 +101,44 @@ The first release through the new path is the tool's 0.2.5.
       (`latest.json`) is a switch of its own; the release carries the
       bundled tool's version. Proven by the application's 0.2.5 with the
       tool's 0.2.5.
-- [ ] **RBC-111 — One release pattern, specified once.** *(Added
+- [x] **RBC-111 — One release pattern, specified once.** *(Added
       2026-12-27, D-72-3.)* A generic specification,
       `docs/development/specifications/release/`, states what releasing any
       Crystal Lattice product means, as portable requirements without a
       completion state (the form of the frontend UI specification). It says
       where a product's release scripts are added and where its release is
       documented.
-- [ ] **RBC-112 — The tool and the application apply it.** Each has its own
+- [x] **RBC-112 — The tool and the application apply it.** Each has its own
       specification, in its package, that applies every generic requirement
       or says why it does not apply, with its state.
-- [ ] **RBC-113 — Builds start on demand only.** No workflow builds on a
+- [x] **RBC-113 — Builds start on demand only.** No workflow builds on a
       push. A build starts through the product's `build` command (which
       starts GitHub's part) or by a manual run. A push to `main` runs the
       tests only.
-- [ ] **RBC-114 — Three commands per product.** At the repository root:
+- [x] **RBC-114 — Three commands per product.** At the repository root:
       `npm run cli:release:plan|build|publish` and
       `npm run manage:release:plan|build|publish`, with `:current` as the
       switch; VS Code tasks `Release: CLI: …` and `Release: Manage: …` wrap
       them; each command ends with one line of JSON. The npm scripts and
       the tasks of the superseded path are removed from the root.
-- [ ] **RBC-115 — `plan` checks what the release will require.** Before
+- [x] **RBC-115 — `plan` checks what the release will require.** Before
       anything is tagged, the plan names what is missing: forms in the
       store, the tests record, the tag (free, naming this commit, or naming
       another), a version already published on the domain, a machine that
       does not answer, a tool this machine lacks. `publish` refuses on the
       same conditions.
-- [ ] **RBC-116 — Publishing may be repeated.** A file already published
+- [x] **RBC-116 — Publishing may be repeated.** A file already published
       under its name with the same bytes is skipped; one with other bytes is
       refused. A repeated publish of a released version succeeds and changes
       nothing.
-- [ ] **RBC-117 — A release updates the website's release metadata by
+- [x] **RBC-117 — A release updates the website's release metadata by
       itself.** The release workflow writes the metadata files and commits
       them to `main`; nobody runs a step by hand.
-- [ ] **RBC-118 — Documented at the agreed places.** A Release section in
+- [x] **RBC-118 — Documented at the agreed places.** A Release section in
       each product's README; one release page in each product's development
       docs; one cross-product page in the repository's development docs with
       a row per product; a Releases paragraph in the root README.
-- [ ] **RBC-119 — Proven for real.** A `plan` for each product on a commit
+- [x] **RBC-119 — Proven for real.** A `plan` for each product on a commit
       that is not built and on the released one; a build started on demand
       for a new commit of each product through the npm command; the repeated
       publish of the application's 0.2.5 on the testing domain.
@@ -514,6 +514,73 @@ The first release through the new path is the tool's 0.2.5.
   - *The candidate release commit is `main`'s head.* Everything the release
     needs is on `main`; the Mac, container and machine forms are built for
     that commit, GitHub builds its two for it, and the tag names it.
+
+- **2026-12-27, the stage of one release pattern (RBC-111 to RBC-119).**
+  Written: the generic release specification (requirements without a
+  state, as the frontend UI specification is), the tool's and the
+  application's applications of it, the cross-product release page, the
+  tool's release page, both products' READMEs, the root README. Changed:
+  both build workflows start by hand only; `release_checks` in
+  `release_base.py` and `plan`'s `release` report, which `release` refuses
+  on; `<product>:release:plan|build|publish|current|verify` at the root and
+  the tasks; the workflows' inner step renamed `publish-from-store`; both
+  release workflows end with the website's metadata (committed to `main`
+  when it changed, the site's deployment started by hand there: a push
+  made with the workflow's token starts no workflow); the publishers skip
+  a file published with the same bytes and refuse others.
+  **Application suite 1165 passed**, docs site 20.
+- **Found by the real runs, and fixed.**
+  - *A build workflow started from a task branch cannot read the store*:
+    the role trusts `main` and the version tags only (runs 52155575474
+    and 52155581254 stopped at Plan). By design; a platform fact of the
+    generic specification now, and the on-demand proof was made from
+    `main`.
+  - *A copy from the store fails now and then* (two forms in about thirty
+    copies named "not in the store" although they were there). The fetch
+    is tried three times, and a form that keeps failing is named with the
+    reason (`fetch_folder` in `build_store.py`).
+  - *A repeated publication always stopped at the metadata*: it carried
+    `published_at`, the time of the run. The publisher now reads the time
+    of the version's first publication from the published metadata and
+    keeps it; shown on the testing domain (29 files recognized, none sent
+    again, the time kept).
+  - *The tool's driver could not build a local target*: it handed `build`
+    a hand-made namespace without `--source`. It takes the options from
+    the command's parser now.
+  - *The tool's driver built here and on machines and stored nothing*:
+    only GitHub's targets reached the store (the application's driver
+    stored). It stores now; `9354c35a4`'s two Mac targets were built and
+    stored through `cli:release:build`.
+  - *A repeated release sent every asset to the GitHub Release again*:
+    assets that are there with the same size are left.
+  - *The application's plan asked the domain for `…-macos.dmg`*: the
+    published name is `…-macos-universal.dmg`; it asks the publisher's
+    name now.
+- **The evidence of the stage.**
+  - A push to `main` builds nothing: `60ff8e2ac` and `96520011a` started
+    Public CI only (https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52170336423 is green on all four jobs — the
+    first green CI on `main` since the by-commit workflows landed — and
+    the sites' deployment, https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52170336437, for the pages).
+  - `manage:release:build -- --targets windows-amd64` of `60ff8e2ac`:
+    https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52170516769, Test, Plan, Build, Record all green; the plan
+    afterwards names what is left and that the version is taken.
+  - `cli:release:build` of `9354c35a4`: both Mac targets built here and
+    stored by the driver; GitHub's three by https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52173919132, with the
+    tests record.
+  - `manage:release:publish -- --sha cd814ed6e` repeated the
+    application's release: https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52177153111 — 29 files left on the
+    domain, no asset sent, the website already naming the version.
+  - `cli:release:publish -- --sha b289b181d` repeated the tool's:
+    https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52177493415 — six archives left, no asset sent, the website step
+    the same.
+  - `plan` on real commits: `b289b181d` (the tool) and `cd814ed6e` (the
+    application) ready, their tags naming them; `9354c35a4` not ready —
+    the store incomplete and "the version 0.2.5 is taken; bump it before
+    building".
+- **Not shown by a run:** the website step's commit (no release had
+  anything to commit); covered by the workflow's test. The sites'
+  production deployment of this stage's pages waits for the approval of
+  `production-sites`.
 
 ## Decisions recorded
 
@@ -1250,19 +1317,21 @@ approval.
 
 ### Task checklist
 
-- [ ] 20.1 The generic specification (RBC-111).
-- [ ] 20.2 The tool's and the application's applications of it (RBC-112).
-- [ ] 20.3 Both build workflows without the `push` trigger (RBC-113).
-- [ ] 20.4 `release_checks`, `plan`'s report, `release` refusing; the rename
+- [x] 20.1 The generic specification (RBC-111).
+- [x] 20.2 The tool's and the application's applications of it (RBC-112).
+- [x] 20.3 Both build workflows without the `push` trigger (RBC-113).
+- [x] 20.4 `release_checks`, `plan`'s report, `release` refusing; the rename
       of the workflow's step; `site` shared (RBC-115, RBC-117).
-- [ ] 20.5 The release workflows update the website's metadata (RBC-117).
-- [ ] 20.6 The publishers skip the same bytes and refuse others (RBC-116).
-- [ ] 20.7 The npm scripts and the VS Code tasks; the superseded ones
+- [x] 20.5 The release workflows update the website's metadata (RBC-117).
+- [x] 20.6 The publishers skip the same bytes and refuse others (RBC-116).
+- [x] 20.7 The npm scripts and the VS Code tasks; the superseded ones
       removed (RBC-114).
-- [ ] 20.8 The documentation at the agreed places (RBC-118).
-- [ ] 20.9 Tests for all of the above.
-- [ ] 20.10 Proven for real (RBC-119).
-- [ ] 20.11 Merged to `develop` and `main`; the docs site deployed.
+- [x] 20.8 The documentation at the agreed places (RBC-118).
+- [x] 20.9 Tests for all of the above.
+- [x] 20.10 Proven for real (RBC-119).
+- [ ] 20.11 Merged to `develop` and `main`; the docs site deployed. Merged
+      (`96520011a`); staging deployed; production waits for the approval of
+      `production-sites` (run 52170336437).
 
 ### Requirement verification
 
@@ -1282,3 +1351,45 @@ approval.
 - `scripts/check_github_actions_security.py` and `actionlint` on the four
   workflows.
 - The application's test suite and the tool's release tests in full.
+
+## Completion notes: one release pattern for every product (RBC-111 to RBC-119)
+
+**Outcome.** Every product's release has one shape now, specified once:
+`docs/development/specifications/release/` states 36 portable
+requirements without a completion state, in the form of the frontend UI
+specification; the tool's and the application's specifications apply them,
+each `REL-###` by name, with their state and evidence. Both products
+release through `npm run <product>:release:plan`, `:build` and `:publish`
+from any checkout. Nothing builds on a push. `plan` checks everything a
+release will require and `publish` refuses on what blocks. A publication
+may be repeated: the same bytes are left, the time of the version's first
+publication stays, and a repeated release sends no asset again. Each
+release workflow updates the website's release metadata itself.
+
+**Requirement evidence.** In the implementation notes of 2026-12-27 above,
+run by run; the rows of both product specifications name the test or the
+run of each requirement.
+
+**Verification performed.** The application suite (1165 passed), the
+desktop scripts' tests, the docs site's tests and its build, `actionlint`
+and the repository's workflow validator; the real runs listed in the
+notes, among them a push to `main` that built nothing, two on-demand
+builds through the commands, and both releases repeated on production
+through the commands.
+
+**Deviations from the plan.** `site` was to move to the shared base; it
+stays in the application's command (its documents are mostly the
+application's) and both release workflows call it. The publisher's
+metadata time, the store's fetch and the driver's two defects were found
+by the real runs and fixed within the stage. The Windows ARM64 target of
+the tool's on-demand build was not asked for: its machine was not named in
+the shell that ran it.
+
+**Unresolved or deferred.** Q-72-1 (what the automatically deployed docs
+follow), Q-72-2 (the website's production from a commit not on `main`;
+its approval), Q-72-3 (one source for the version and the build number of
+the Apple products); Desktop, Mobile and the Website on the pattern (their
+facts are in the supporting details above); the tool's `container`
+environment (Q-70-3, stage 11 of the first plan); the `production-sites`
+approval of this stage's pages; the user's review of the specifications,
+which they said may bring changes.

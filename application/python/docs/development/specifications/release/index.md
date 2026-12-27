@@ -1,9 +1,11 @@
 # CLI release
 
 Status: The command-line tool releases by commit through the three steps.
-Every requirement of this specification is `Implemented` and verified by
-its tests; the releases of 0.2.5 showed the whole path. The tool's
-`container` environment is the one part not built yet.
+Every requirement is `Implemented` and verified by its tests, and the
+releases of 0.2.5 — the first, and its repetition on 2026-12-27 — showed
+the whole path. The tool's `container` environment is the one part not
+built yet; the store channels and the documentation site's rule are not
+the tool's.
 
 This specification records how the portable release requirements apply to
 the command-line tool (`crystal-lattice-cli`). The portable requirements are

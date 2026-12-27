@@ -219,6 +219,7 @@ run it, nobody needs to by hand).
 | `the machine does not answer (…)` or `no machine is named for windows-arm64` | The Windows machine is off or not named | Start it and set its variables, or pass `--machine user@host` |
 | `docker is installed here but not running` | The container form needs the Docker daemon | Start Docker; `plan` again |
 | `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |
+| `… (could not be fetched: …)` | The store holds the form but its copy failed three times; the reason is the CLI's | Run the command again; if it stays, the reason says what to fix |
 | `Published already with the same bytes: …` | Not a failure: a repeated publication leaves what it published before | Nothing |
 | `Not signed, and publishing it was not allowed` | The publisher was not told that this release is unsigned | The workflow passes `--allow-unsigned`; by hand, pass it to the publisher |
 | Two builds of one commit started together | They share one checkout, made whole under a lock; the second waits for it | Nothing; the second finds the checkout whole |
