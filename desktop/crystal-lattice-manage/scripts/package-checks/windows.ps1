@@ -94,9 +94,18 @@ function Service-State() {
 try {
     New-Item -ItemType Directory -Path $workspace | Out-Null
     $manifest = Get-Content -LiteralPath (Join-Path $Directory "manifest.json") -Raw | ConvertFrom-Json
-    $installer = Get-ChildItem -LiteralPath $Directory -Filter "$product*-setup.exe" | Select-Object -First 1
-    Check ($null -ne $installer) "the application's installer is here"
+    # The installer is the one this manifest describes, at the size it
+    # records: never an older file of the same product that happens to be in
+    # the directory.
+    $named = $manifest.artifacts | Where-Object { $_.kind -eq "installer" } | Select-Object -First 1
+    Check ($null -ne $named) "the manifest names the application's installer"
+    $installer = $null
+    if ($null -ne $named) {
+        $installer = Get-Item -LiteralPath (Join-Path $Directory $named.file) -ErrorAction SilentlyContinue
+    }
+    Check ($null -ne $installer) "the application's installer is here" $(if ($null -ne $named) { $named.file })
     if ($null -eq $installer) { throw "no installer" }
+    Check ($installer.Length -eq $named.bytes) "the installer is the one the manifest describes" "found $($installer.Length) bytes, the manifest says $($named.bytes)"
 
     # 1. Installed per user, and listed.
     $code = Run-Installer $installer.FullName

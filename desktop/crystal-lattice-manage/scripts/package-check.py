@@ -95,11 +95,22 @@ def powershell(script: str) -> list[str]:
 def send(
     ssh: list[str], directories: list[tuple[Path, str]], target: build.Machine
 ) -> None:
-    """Stream directories to the machine under its workspace."""
+    """Stream directories to the machine under its workspace. Each
+    destination is cleared first: a file left by an earlier check must never
+    be the one checked."""
     if target.workspace.startswith("$"):
-        make_directory = f'mkdir -p "{target.workspace}"'
+        cleared = "; ".join(
+            f'rm -rf "{target.workspace}/{name}"' for _, name in directories
+        )
+        make_directory = f'{cleared}; mkdir -p "{target.workspace}"'
     else:
-        make_directory = f'if not exist "{target.workspace}" mkdir "{target.workspace}"'
+        cleared = " & ".join(
+            f'if exist "{target.workspace}\\{name}" rmdir /s /q "{target.workspace}\\{name}"'
+            for _, name in directories
+        )
+        make_directory = (
+            f'{cleared} & if not exist "{target.workspace}" mkdir "{target.workspace}"'
+        )
     subprocess.run([*ssh, make_directory], capture_output=True)
     with subprocess.Popen(
         [*ssh, f'tar -xf - -C "{target.workspace}"'], stdin=subprocess.PIPE

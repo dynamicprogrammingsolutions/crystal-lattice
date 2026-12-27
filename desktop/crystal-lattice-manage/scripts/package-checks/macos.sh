@@ -28,7 +28,13 @@ mount="$(mktemp -d)"
 home="$(mktemp -d)"
 application="$home/Applications/$product.app"
 
-dmg="$(ls "$directory"/*.dmg 2>/dev/null | head -n 1)"
+# The disk image is the one the manifest names, never an older file of the
+# same product that happens to be in the directory.
+named="$(python3 -c 'import json, sys
+names = [a["file"] for a in json.load(open(sys.argv[1]))["artifacts"] if a["file"].endswith(".dmg")]
+print(names[0] if names else "")' "$directory/manifest.json")"
+dmg=""
+[ -n "$named" ] && dmg="$directory/$named"
 if [ -n "$dmg" ]; then
     if hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount" >/dev/null 2>&1; then
         ok "the disk image mounts"
