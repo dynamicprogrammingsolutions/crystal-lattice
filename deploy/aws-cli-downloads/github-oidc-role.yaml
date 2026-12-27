@@ -121,6 +121,10 @@ Resources:
                 Action:
                   - s3:ListBucket
                 Resource: !Sub "arn:aws:s3:::${DownloadsBucket}"
+                # A prefix is listed so that a missing object answers "not
+                # found" to a HeadObject: without the list, S3 says "forbidden"
+                # for a key that is not there, and a publisher asking whether
+                # a version is published yet stops on it.
                 Condition:
                   StringLike:
                     s3:prefix:
@@ -128,6 +132,8 @@ Resources:
                       - !Sub "${DownloadsPrefix}/*"
                       - !Sub "${DesktopDownloadsPrefix}"
                       - !Sub "${DesktopDownloadsPrefix}/*"
+                      - !Sub "${ManageDownloadsPrefix}"
+                      - !Sub "${ManageDownloadsPrefix}/*"
               - Sid: WriteDownloadsObjects
                 Effect: Allow
                 Action:

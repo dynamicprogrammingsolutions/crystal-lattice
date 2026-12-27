@@ -112,6 +112,13 @@ def test_the_role_reaches_the_store_only_when_one_is_named() -> None:
         "!Ref ManageBuildStorePrefix",
         "!Sub ${ManageBuildStorePrefix}/*",
     ]
+    # A prefix of the download bucket is listed too: without the list, S3
+    # answers "forbidden" to a HeadObject for a key that is not there, and
+    # the publisher asking whether a version is published yet stops on it.
+    downloads_listing = statement(policy, "ListDownloadsBucketPrefix")
+    prefixes = downloads_listing["Condition"]["StringLike"]["s3:prefix"]
+    assert "!Sub ${ManageDownloadsPrefix}/*" in prefixes
+    assert "!Sub ${ManageDownloadsPrefix}" in prefixes
     # Both statements are conditional on a bucket being named, and vanish
     # (AWS::NoValue) when none is.
     statements = policy["Statement"]
