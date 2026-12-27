@@ -117,19 +117,20 @@ def execute(
 # ---------------------------------------------------------------------------
 
 
-def source_of(repo: Path, commit: str, *, fresh: bool = False) -> Path:
+def source_of(repo: Path, commit: str, *, fresh: bool = False, place: str = "") -> Path:
     """The commit's sources. A runner's own checkout when it is that commit
     and clean (nothing changes it while the job runs); otherwise a scratch
     worktree, kept from one form to the next so that the second builds on the
     first's compiled dependencies. A working tree that can change under a
-    build is never built in."""
+    build is never built in. ``place`` tells checkouts apart when one must
+    not share another's folders (a container mounts volumes over them)."""
 
     if not fresh and os.environ.get("GITHUB_ACTIONS") == "true":
         head = git(repo, "rev-parse", "HEAD").strip()
         if head == commit and not git(repo, "status", "--porcelain").strip():
             return REPOSITORY
     parent = Path(os.environ.get("CRYSTAL_RELEASE_WORKTREES") or (repo / "tmp"))
-    where = parent / f"release-src-{commit[:12]}"
+    where = parent / f"release-src-{commit[:12]}{place}"
     if fresh or not where.is_dir():
         driver.remove_checkout(repo, where)
         parent.mkdir(parents=True, exist_ok=True)
@@ -521,7 +522,12 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     environment = args.environment or "local"
     version = declared_version(repo, commit)
     system = SYSTEM_OF[target]
-    source = source_of(repo, commit, fresh=args.fresh)
+    source = source_of(
+        repo,
+        commit,
+        fresh=args.fresh,
+        place="-container" if environment == "container" else "",
+    )
     package = package_of(source)
     scripts = package / "scripts"
     print(

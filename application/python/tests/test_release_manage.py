@@ -328,6 +328,10 @@ def test_the_container_and_the_runners_run_the_check_of_their_system(
     app.build(target, "app", "--environment", environment)
 
     build, _verify, check = app.step_commands()
+    # A container mounts volumes over a checkout's folders: it never shares
+    # one with a build on the host.
+    checkout = Path(build[1]).parents[3]
+    assert checkout.name.endswith("-container") == (environment == "container")
     assert ("--in-container" in build) == (environment == "container")
     joined = " ".join(check)
     for part in expected:
