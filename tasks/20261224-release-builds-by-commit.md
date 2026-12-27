@@ -428,6 +428,17 @@ The first release through the new path is the tool's 0.2.5.
       describes, at the size it records (cd814ed6e on `main`).
     - 2026-12-27. The tests of the command depended on where they run (a
       runner sets `GITHUB_ACTIONS`); they set what they need now.
+    - 2026-12-27. Public CI's "Repository checks" was red on every push
+      since the by-commit workflows landed, and "Run application unit
+      tests" since the release quick reference was rewritten in the
+      morning: the repository's security validator
+      (`scripts/check_github_actions_security.py`) still named the old
+      release jobs, so the new ones looked unauthorized; the quick
+      reference had lost the VS Code task column a test requires; and a
+      task file ended in a blank line. None was seen because only the
+      release workflows and the application build's own test job were
+      watched. All three fixed; the validator now knows the by-commit
+      jobs and both release environments.
     - 2026-12-27. The release's runs failed three times before publishing,
       each on a step only the real workflow reaches: (1) the tag was not on
       the origin (below); (2) the verification called `codesign` on a Linux

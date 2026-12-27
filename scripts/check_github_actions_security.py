@@ -35,16 +35,28 @@ ALLOWED_WRITE_PERMISSIONS = {
     ("deploy-static-sites.yml", "deploy-production", "id-token"),
     ("deploy-static-sites.yml", "deploy-staging", "id-token"),
     ("desktop-release.yml", "publish", "id-token"),
-    ("release-crystal-lattice-cli.yml", "publish", "contents"),
-    ("release-crystal-lattice-cli.yml", "publish-downloads", "id-token"),
+    # Builds by commit store under the release role's credentials; they
+    # publish nothing.
+    ("build-crystal-lattice-cli.yml", "plan", "id-token"),
+    ("build-crystal-lattice-cli.yml", "build", "id-token"),
+    ("build-crystal-lattice-cli.yml", "record", "id-token"),
+    ("build-crystal-lattice-manage.yml", "plan", "id-token"),
+    ("build-crystal-lattice-manage.yml", "build", "id-token"),
+    ("build-crystal-lattice-manage.yml", "record", "id-token"),
+    # The release from the store: the GitHub Release and the domain, in the
+    # product's environment.
+    ("release-crystal-lattice-cli.yml", "release", "contents"),
+    ("release-crystal-lattice-cli.yml", "release", "id-token"),
+    ("release-crystal-lattice-manage.yml", "release", "contents"),
+    ("release-crystal-lattice-manage.yml", "release", "id-token"),
 }
 
 ALLOWED_ENVIRONMENTS = {
     ("deploy-static-sites.yml", "deploy-production", "production-sites"),
     ("deploy-static-sites.yml", "deploy-staging", "staging-sites"),
     ("ios-testflight.yml", "release", "testflight"),
-    ("release-crystal-lattice-cli.yml", "publish", "cli-release"),
-    ("release-crystal-lattice-cli.yml", "publish-downloads", "cli-release"),
+    ("release-crystal-lattice-cli.yml", "release", "cli-release"),
+    ("release-crystal-lattice-manage.yml", "release", "manage-release"),
 }
 REQUIRED_ENVIRONMENTS = ALLOWED_ENVIRONMENTS
 
