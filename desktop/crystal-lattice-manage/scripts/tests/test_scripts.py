@@ -742,3 +742,46 @@ def test_the_verification_names_the_checks_a_system_cannot_make(
         {"file": "Manage.dmg", "kind": "disk-image"}, tmp_path, "linux-x64"
     )
     assert notes == ["signature and stapling not checked here: they need a Mac"]
+
+
+def test_the_verification_of_a_release_directory_expects_only_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+    import json
+
+    # A manifest names the bundle itself beside its files; a release keeps
+    # the files only, and the bundle was read by its system's check.
+    image = tmp_path / "Manage_0.2.5.dmg"
+    image.write_bytes(b"a disk image")
+    (tmp_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "product": "Crystal Lattice Manage",
+                "version": "0.2.5",
+                "target": "macos",
+                "form": "app",
+                "artifacts": [
+                    {"file": "Crystal Lattice Manage.app", "kind": "application"},
+                    {
+                        "file": image.name,
+                        "kind": "disk-image",
+                        "bytes": image.stat().st_size,
+                        "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+                    },
+                ],
+            }
+        )
+    )
+    monkeypatch.setattr(build, "describe", lambda *arguments: [])
+
+    of_a_build = build.make_parser().parse_args(
+        ["verify", "--directory", str(tmp_path)]
+    )
+    of_a_release = build.make_parser().parse_args(
+        ["verify", "--directory", str(tmp_path), "--files-only"]
+    )
+    assert build.verify(of_a_build) == 1
+    assert build.verify(of_a_release) == 0
+    (tmp_path / image.name).write_bytes(b"changed")
+    assert build.verify(of_a_release) == 1

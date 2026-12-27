@@ -1230,6 +1230,7 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
                 sys.executable,
                 str(PACKAGE / "scripts" / "build.py"),
                 "verify",
+                "--files-only",
                 "--directory",
                 str(release_dir),
             ],
