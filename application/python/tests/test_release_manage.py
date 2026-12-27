@@ -71,6 +71,9 @@ class ManageHub(Hub):
         monkeypatch.setattr(manage, "PACKAGE", package)
         monkeypatch.setattr(manage, "REPOSITORY", self.repo)
         monkeypatch.setenv("CRYSTAL_RELEASE_WORKTREES", str(tmp_path / "worktrees"))
+        # Where the tests run must not say how the command chooses its
+        # checkout; one test sets it on purpose.
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
         monkeypatch.delenv("MANAGE_BUILD_STORE_BUCKET", raising=False)
         for name in manage.DOWNLOAD_VARIABLES:
             monkeypatch.delenv(name, raising=False)
