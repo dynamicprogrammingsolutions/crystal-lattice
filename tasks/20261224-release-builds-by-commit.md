@@ -128,7 +128,8 @@ The first release through the new path is the tool's 0.2.5.
   *Recommendation:* here, as the stage after the closing items (one home
   for the mechanism; its design facts are below), with 060's stage O
   keeping what is the release's own. The alternative is a task of its own.
-  To be settled with the plan.
+  *Answered 2026-12-26 by the user's "record and proceed with all": the
+  recommendation stands (the plan of RBC-110 below).*
 - **Q-71-2 — The website and the documentation.** Before proceeding, the
   user asked that the website offer the installers at the right place and
   that the documentation linked from it be updated. *Recommendation:* the
@@ -136,7 +137,9 @@ The first release through the new path is the tool's 0.2.5.
   pages that are linked) is planned with RBC-110 and lands with the
   release; 050 keeps the rest (the first-use content, the corrections
   across the documentation, the package managers). The findings and the
-  suggestions are in the note of 2026-12-26, and in 060's.
+  suggestions are in the note of 2026-12-26, and in 060's. *Answered
+  2026-12-26 by the user's "record and proceed with all": the
+  recommendation stands; the site's shape is D-70-11.*
 
 ## Implementation Notes
 
@@ -426,8 +429,18 @@ The first release through the new path is the tool's 0.2.5.
   mechanism** (RBC-110): built by commit, stored, released by the tag
   without rebuilding; not by the local publisher from this machine, as
   060's plan said until now. *User, 2026-12-26.* Its plan is Draft until
-  approved; the user asked to discuss the website and the documentation
+  first; the user asked to discuss the website and the documentation
   first.
+- **D-70-11 — The application's download is the primary**, with one
+  primary install path for each OS; the tool alone is on the download
+  page. *User, 2026-12-26.* It answers 050's Q-50-1 for every system.
+- **D-70-12 — "Record and proceed with all."** The plan of RBC-110 is
+  approved on D-70-11 and on the recommendations for Q-60-7, Q-60-8,
+  Q-71-1 and Q-71-2 (GitHub builds the x64 forms; 060's M is superseded
+  and P dropped; the adoption is tracked here; the release's own part of
+  the website and the documentation lands with the release). *User,
+  2026-12-26.* The user checks the site and the downloads when they are
+  up.
 
 ## Execution plan
 
@@ -610,6 +623,163 @@ follows the release workflow, which no longer builds).
   three systems covers the rest.
 - After the merge: the push to `main` starts the build workflow for the new
   head, and the release workflow is not started by it.
+
+## Execution plan: the application on the mechanism (RBC-110)
+
+Status: Approved on 2026-12-26 by the user's "record and proceed with all",
+given after the discussion: on D-70-11 for the website, and on the
+recommendations for what was left open (Q-60-7, Q-60-8, Q-71-1, Q-71-2).
+The user checks the site and the downloads when they are up and may ask
+for changes.
+
+### Design
+
+**The tool's three steps, with the application's own build.** A form (a
+target in one of its two forms) is built from a commit's sources by
+`desktop/crystal-lattice-manage/scripts/build.py`, checked on its system,
+and stored under the commit. The tag then releases the commit's ten forms
+from the store without building. "Current" (`latest.json`) is a switch of
+its own.
+
+**One command**, `desktop/crystal-lattice-manage/scripts/release.py`. What
+is not the product's comes from the tool's mechanism: the scratch checkout
+and the GitHub and workflow helpers of `release_cli.py`, the store's calls
+of `build_store.py` (given a prefix), the preset loader. What is the
+product's lives here: the targets and forms, the build, the checks, the
+record, and the release directory the publisher takes.
+
+| Subcommand | What it does |
+|---|---|
+| `build --target T --form F [--sha SHA]` | Checks the commit out. For `app-with-cli` on Windows it builds the tool's installer first (the form `cli`, from the tool's released version). Runs `build.py build`, then `build.py verify`, then the package check of that system. Writes the record: the manifest, the commit, the environment, the checks. Nothing is written when a check fails. |
+| `store put`, `get`, `status` | The form's files and record under `crystal-lattice-manage/<commit>/<target>/<form>/` of the store's bucket; the workflow's `tests.json`. |
+| `plan`, `run`, `status` | The targets GitHub builds and that are not stored; the dispatch of the build workflow; what the store holds. |
+| `release` | The tag of a commit whose ten forms are stored. It starts the release workflow and builds nothing. |
+| `publish` | In the workflow: fetches the ten forms, verifies each against its record and with `build.py verify`, lays out the release directory, makes the GitHub Release, and calls the local publisher (`publish-assets.sh --kind manage --allow-unsigned`). |
+| `current` | Sets, keeps or clears `latest.json`, through the publisher. |
+| `site` | Writes the website's release metadata from what the domain serves. |
+
+**Where each form is built** (`release-presets/manage/default.json`):
+`macos` on this Mac; `windows-arm64` on the UTM machine (`build.py`'s own
+machine build, the machine named by the system's environment variables);
+`linux-arm64` in the Linux container on this Mac (`build.py`'s own);
+`windows-amd64` and `linux-amd64` on GitHub, in the build workflow.
+
+**A form counts when** `build.py verify` passes and the package check of
+its system passes where the form was built: on the Mac, `package-check.py
+macos`; on the Windows machine, `package-check.py windows` from this Mac;
+in the container, `package-check.py linux`; on a runner,
+`package-checks/windows.ps1` or `linux.sh`.
+
+**The workflows.** `build-crystal-lattice-manage.yml`: a push to `main`, or
+a dispatch with `sha`, `preset`, `targets` and `cli_version`; Test, Plan,
+one Build job per GitHub target (its forms in sequence, each through
+`release.py build`), Record. `release-crystal-lattice-manage.yml`: a tag
+`crystal-lattice-manage-v*`, or a dispatch with `tag`, `draft` and
+`current`; `Release from the build store` in the environment
+`manage-release` (that tag pattern and `main`; one required reviewer),
+then `Verify published downloads` with `smoke.sh`. `manage-release.yml` is
+replaced by the two.
+
+**The store.** The tool's bucket, under the prefix
+`crystal-lattice-manage/`. The GitHub role gets that prefix: a second
+parameter of the role template, applied to the testing profile first and
+then to production.
+
+**The bundled tool.** `app-with-cli` carries the tool's released version,
+0.2.5. `build.py` pins the released archives from the public domain and
+records their digests; on Windows the installer of the tool alone is built
+from the released archive first and is not published again.
+
+**The version.** The application's package says 0.2.5 in the commit that is
+built.
+
+**The release's order.** Everything the release needs is on `main` first,
+so that GitHub and this Mac build the same commit: `main` is fast-forwarded
+to it. GitHub builds its two targets on the push. The Mac, the UTM machine
+and the container build theirs for that commit. Then the tag; the workflow
+waits for the user's review; it publishes to production and checks the
+public files. The website and the pages follow in the next change, which
+deploys them.
+
+**The website** (D-70-11). The application's download is the primary, with
+one primary install path for each OS: the installer with the tool, in a
+Download page reached by the hero's primary button, with every system
+listed and the one the browser names offered first. The tool alone is on
+that page: the two one-line installers, the Windows installer, and the
+archives with their digests. "Getting started" installs through the
+Download page. Links name files on the download domain; none goes to
+GitHub's latest release. One release-metadata file per product in the
+site, in the style of the desktop application's, written by `release.py
+site` after a publication and checked by the site's content tests. The
+application's installers appear when they are on the public domain, as the
+site's content rule says.
+
+**The documentation.** The application's pages lose "Not implemented"
+where the release delivers it, say that the packages are not signed, and
+are registered on the documentation site. The tool's installation pages
+offer the Windows installer and link the domain's files. The two pages
+that still describe the tag building are corrected.
+
+### Implementation decisions and open questions
+
+- The website's metadata is a file in the repository, written after the
+  publication: the site stays a static build that reads nothing at build
+  time, and the file is reviewed like any other change.
+- The Download page shows every system; it does not hide the others when
+  one is recognized.
+- The application's release keeps the checks a publication from this
+  machine had: the publisher's (every file against its manifest, both
+  forms of every target, no overwrite) and the smoke.
+- No signing in this release (D-60-2 of 060); the pages say so for this
+  release.
+- Open: nothing that blocks execution. The user's check may change the
+  site's wording and layout; that is a later change, not a reopen.
+
+### Documentation
+
+| What | Where | For |
+|---|---|---|
+| The application's release by commit, command by command | `desktop/crystal-lattice-manage/docs/development/releases.md` | Whoever releases |
+| The application's preset | `release-presets/README.md` | Maintainers |
+| The store's second prefix, the two workflows, the environment | `deploy/aws-manage-downloads/README.md`, `deploy/aws-cli-downloads/README.md` | Whoever publishes |
+| The by-commit path in the quick reference and the tool's README | `docs/development/releases.md`, `application/python/README.md` | Maintainers |
+| Installing the application; the unsigned note | `desktop/crystal-lattice-manage/docs/index.md` and its pages | Users |
+| Installing the tool with its Windows installer; the domain's files | `application/python/docs/installation*.md`, `README.md` | Users |
+| The Download page and the metadata | `landing_page/` (content, tests, content specification) | Users |
+| The requirements | the CLI distribution and the first-run specifications | Maintainers |
+
+### Task checklist
+
+- [ ] 13.1 The version 0.2.5 in the application's package.
+- [ ] 13.2 The preset `release-presets/manage/default.json`.
+- [ ] 13.3 The store's prefix: generic file calls in `build_store.py`; the
+      role's second prefix, testing then production.
+- [ ] 13.4 `release.py`: `build` in the four environments, `store`, `plan`,
+      `run`, `status`; tests with fakes and without a machine.
+- [ ] 13.5 The two workflows; the environment `manage-release`;
+      `manage-release.yml` removed; tests.
+- [ ] 13.6 `main` at the release commit; the ten forms built and stored.
+- [ ] 13.7 `release`, `publish`, `current`; tests with fakes.
+- [ ] 13.8 The release: the tag, the review, the publication, the smoke.
+- [ ] 13.9 The website: the Download page, the hero, "Getting started", the
+      metadata files, `release.py site`, the content tests.
+- [ ] 13.10 The documentation of the table above; the pages registered.
+- [ ] 13.11 The evidence in this file, in 060 and in 050.
+
+### Requirement verification
+
+| Requirement | Evidence |
+|---|---|
+| RBC-110 | The command's tests with fakes; the ten records of the release commit in the store, each with its checks; the GitHub build runs of that commit; the release run |
+| PBL-105 (060) | The GitHub Release with its files; every public file equal to its record; `latest.json`; the smoke; the tag on the commit built |
+| WEB-101 and WEB-103 (050, the release's part) | The Download page built for both variants with the metadata; the content tests; the application's pages on the documentation site |
+
+### Additional implementation verification
+
+- The whole path once against the testing profile: the forms stored, a
+  publication with `--no-current`, then `current`.
+- Each application installer installed and started once more from the
+  public domain, on the Mac, the UTM machine and a container.
 
 ## Supporting details
 

@@ -13,6 +13,7 @@ GITHUB_OWNER="dynamicprogrammingsolutions"
 GITHUB_REPO="crystal-lattice"
 GITHUB_BRANCH="main"
 GITHUB_ENVIRONMENT="cli-release"
+MANAGE_GITHUB_ENVIRONMENT="manage-release"
 
 usage() {
   cat <<'USAGE'
@@ -28,6 +29,9 @@ Options:
   --github-repo REPO           GitHub repo name. Default: crystal-lattice.
   --github-branch BRANCH       Branch trusted for workflow testing. Release tags are always trusted.
   --github-environment NAME    Environment trusted for release publishing. Default: cli-release.
+  --manage-github-environment NAME
+                                Environment trusted for the application's release. Default:
+                                manage-release; empty for none.
   --help, -h                   Show this help.
 USAGE
   usage_common
@@ -42,6 +46,7 @@ while [ "$#" -gt 0 ]; do
     --github-repo) GITHUB_REPO="$2"; shift 2 ;;
     --github-branch) GITHUB_BRANCH="$2"; shift 2 ;;
     --github-environment) GITHUB_ENVIRONMENT="$2"; shift 2 ;;
+    --manage-github-environment) MANAGE_GITHUB_ENVIRONMENT="$2"; shift 2 ;;
     --help|-h) usage; exit 0 ;;
     *) args+=("$1"); shift ;;
   esac
@@ -111,6 +116,7 @@ aws --region "$REGION" cloudformation deploy \
     GitHubRepo="$GITHUB_REPO" \
     GitHubBranch="$GITHUB_BRANCH" \
     GitHubEnvironment="$GITHUB_ENVIRONMENT" \
+    ManageGitHubEnvironment="$MANAGE_GITHUB_ENVIRONMENT" \
     RoleName="$ROLE_NAME" \
     CreateOidcProvider="$create_oidc_provider" \
     ExistingOidcProviderArn="$oidc_provider_arn" \
@@ -139,4 +145,5 @@ echo "OIDC_PROVIDER_ARN=$oidc_provider_arn"
 echo "GITHUB_REPOSITORY=${GITHUB_OWNER}/${GITHUB_REPO}"
 echo "GITHUB_BRANCH=$GITHUB_BRANCH"
 echo "GITHUB_ENVIRONMENT=$GITHUB_ENVIRONMENT"
+echo "MANAGE_GITHUB_ENVIRONMENT=$MANAGE_GITHUB_ENVIRONMENT"
 echo "GITHUB_TAG_PATTERN=refs/tags/crystal-lattice-cli-v*"

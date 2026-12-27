@@ -438,7 +438,14 @@ def build_here(
 
 
 def bundle_directory(target: Target) -> Path:
-    return PACKAGE / "src-tauri" / "target" / target.rust / "release" / "bundle"
+    # Cargo's target directory: `CARGO_TARGET_DIR` where it is set (a build by
+    # commit keeps one for all of its checkouts), as cargo itself reads it.
+    root = (
+        Path(os.environ["CARGO_TARGET_DIR"])
+        if os.environ.get("CARGO_TARGET_DIR")
+        else PACKAGE / "src-tauri" / "target"
+    )
+    return root / target.rust / "release" / "bundle"
 
 
 def collect(

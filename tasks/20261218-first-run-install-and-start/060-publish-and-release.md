@@ -117,16 +117,23 @@ With D-60-7 (the application through the new mechanism):
   Windows x64 and Linux x64, as the tool's x64 archives are; a cloud
   machine stays what the preset names if GitHub's run cannot build a form
   (the Linux AppImage refused an emulated container before). It saves two
-  cloud machines per release.
+  cloud machines per release. *Answered 2026-12-26 by the user's "record
+  and proceed with all": the recommendation stands.*
 - **Q-60-8 — Stages M and P.** *Recommendation:* M (the attaching script
   and the publication dispatch, prepared) is superseded by the release
   from the store; P (the workflow as a cross-check) is GitHub's own build
-  of the x64 forms if Q-60-7 says so, and stays otherwise.
+  of the x64 forms if Q-60-7 says so, and stays otherwise. *Answered
+  2026-12-26 by the user's "record and proceed with all": M is superseded
+  and not executed; P is dropped, since GitHub's build is the path itself
+  (the build workflow of RBC-110).*
 - **Q-60-9 — The website and the pages.** The user asked, before
   proceeding, that the website offer the installers at the right place and
   that the documentation linked from it be updated. The default download
   on macOS and Linux is 050's Q-50-1; the findings and the suggestions
-  are in the note of 2026-12-26 below.
+  are in the note of 2026-12-26 below. *Answered 2026-12-26 (the user,
+  D-70-11 of the release-by-commit task): the application's download is
+  the primary on every system, one primary install path per OS, the tool
+  alone on the download page.*
 
 ## Implementation notes
 
@@ -522,8 +529,8 @@ on 2026-12-26 by D-60-7 and the rewritten stage O in the checklist.)*
       release directory and the refusal cases tested.
 - [ ] M. The prepared GitHub path: `attach-release.sh` and the publication
       dispatch, exercised offline and in a dry run. *(Superseded on
-      2026-12-26 by D-60-7, to be confirmed with Q-60-8: the release from
-      the store is the path through GitHub.)*
+      2026-12-26 by D-60-7; Q-60-8: not executed. The release from the
+      store is the path through GitHub.)*
 - [x] N0a (2026-12-23). The tool on a default Windows machine, before the
       release (010, F-34): the folder's shorter name, our shorter deepest
       paths, the installer's note, every file written on a machine with long
@@ -564,7 +571,8 @@ on 2026-12-26 by D-60-7 and the rewritten stage O in the checklist.)*
       the website offering the installers, and the download links in the
       README and the installation pages; the tag by the user.
 - [ ] P. The GitHub workflow run once as a cross-check (when the branch is
-      pushed), and what it shows fixed. *(Q-60-8.)*
+      pushed), and what it shows fixed. *(Dropped 2026-12-26, Q-60-8:
+      GitHub builds the x64 forms in the build workflow of RBC-110.)*
 
 ### Requirement verification
 

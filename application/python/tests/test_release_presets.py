@@ -61,6 +61,19 @@ def test_the_default_preset_of_the_tool_is_mac_first() -> None:
     assert preset.description
 
 
+def test_the_default_preset_of_the_application_names_its_five_targets() -> None:
+    targets = ("macos", "windows-arm64", "windows-amd64", "linux-arm64", "linux-amd64")
+
+    preset = release_presets.load("manage", targets)
+
+    assert preset.path == ROOT / "release-presets" / "manage" / "default.json"
+    assert preset.where("local") == ("macos",)
+    assert preset.where("machine") == ("windows-arm64",)
+    assert preset.where("container") == ("linux-arm64",)
+    assert preset.where("github") == ("windows-amd64", "linux-amd64")
+    assert sorted(preset.targets) == sorted(targets)
+
+
 def test_every_preset_of_the_tool_names_every_target_exactly_once() -> None:
     assert release_presets.names("cli") == ["default", "github"]
     for name in release_presets.names("cli"):

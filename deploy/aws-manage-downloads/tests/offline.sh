@@ -59,6 +59,13 @@ case "$command" in
     destination="${args[*]}"
     for arg in "${args[@]}"; do case "$arg" in s3://*) destination="$arg" ;; esac; done
     echo "cp ${destination#s3://fake-bucket/}" >>"$FAKE_LOG"
+    # A copy inside the bucket says where it comes from.
+    source=""
+    for arg in "${args[@]}"; do case "$arg" in s3://*) [ "$arg" != "$destination" ] && source="$arg" ;; esac; done
+    if [ -n "$source" ]; then
+      echo "copy ${source#s3://fake-bucket/} -> ${destination#s3://fake-bucket/}" >>"$FAKE_LOG"
+    fi
+    exit 0
     ;;
   create-invalidation)
     echo "invalidation $*" >>"$FAKE_LOG"
@@ -251,6 +258,33 @@ grep -q "^crystal-lattice-cli-downloads-prod$" "$FAKE_LOG" && passed=$((passed +
 printf 'crystal-lattice-manage/crystal-lattice-manage-v0.2.5-linux-x64.deb\n' >"$FAKE_EXISTING"
 expect "a published version is never overwritten" 1 "Refusing to overwrite a published object" \
   env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+# "Current" is a switch of its own.
+printf 'crystal-lattice-manage/latest.json\ncrystal-lattice-manage/latest.txt\n' >"$FAKE_EXISTING"; : >"$FAKE_LOG"
+expect "the indexes of an earlier release do not block the next one" 0 "Published manage 0.2.5" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+grep -q "^cp crystal-lattice-manage/latest.json$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes were not published"; }
+: >"$FAKE_EXISTING"; : >"$FAKE_LOG"
+expect "a publication can leave the current release alone" 0 "was not moved" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod --keep-current
+grep -q "latest" "$FAKE_LOG" && { failed=$((failed + 1)); echo "FAIL: --keep-current touched an index"; } || passed=$((passed + 1))
+[ "$(grep -c "^cp crystal-lattice-manage/crystal-lattice-manage-v0.2.5-windows-x64-setup.exe$" "$FAKE_LOG")" -eq 1 ] \
+  && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: --keep-current left out a file"; }
+printf 'crystal-lattice-manage/crystal-lattice-manage-v0.2.5-metadata.json\n' >"$FAKE_EXISTING"; : >"$FAKE_LOG"
+expect "a published version is made current without a release directory" 0 "names 0.2.5" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --kind manage --current-only --version 0.2.5 --profile prod
+grep -q "^copy crystal-lattice-manage/crystal-lattice-manage-v0.2.5-metadata.json -> crystal-lattice-manage/latest.json$" "$FAKE_LOG" \
+  && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: latest.json is not the version's metadata"; }
+grep -q "^cp crystal-lattice-manage/latest.txt$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: latest.txt was not written"; }
+[ "$(grep -c "^cp " "$FAKE_LOG")" -eq 2 ] && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: --current-only sent a file (the two indexes are the only uploads)"; }
+grep -q "invalidation .*crystal-lattice-manage/latest.json" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes were not invalidated"; }
+printf 'crystal-lattice-manage/latest.json\n' >"$FAKE_EXISTING"
+expect "nothing published cannot be made current" 1 "Nothing is published for 0.2.5" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --kind manage --current-only --version 0.2.5 --profile prod
+expect "--current-only is the application's" 2 "for --kind manage" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --kind cli --current-only --version 0.2.5 --profile prod
+expect "the two switches are opposites" 2 "opposites" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --keep-current --current-only --profile prod
+
 : >"$FAKE_EXISTING"; : >"$FAKE_LOG"
 expect "the tool's installers go to the tool's prefix" 0 "crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe" \
   env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind cli --profile test --source-commit abc123

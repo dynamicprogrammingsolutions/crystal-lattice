@@ -132,6 +132,7 @@ set_variable MANAGE_DOWNLOADS_PREFIX "$manage_downloads_prefix"
 set_variable MANAGE_DOWNLOADS_BASE_URL "$manage_downloads_base_url"
 set_variable CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID "$downloads_distribution_id"
 set_variable CLI_BUILD_STORE_BUCKET "$build_store_bucket"
+set_variable MANAGE_BUILD_STORE_BUCKET "$build_store_bucket"
 run_gh secret set CLI_DOWNLOADS_AWS_ROLE_TO_ASSUME --repo "$REPO" --body "$ROLE_ARN"
 
 environment_endpoint="repos/${REPO}/environments/${GITHUB_ENVIRONMENT}"

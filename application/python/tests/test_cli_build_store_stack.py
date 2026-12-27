@@ -86,6 +86,8 @@ def test_the_role_reaches_the_store_only_when_one_is_named() -> None:
     parameters = role["Parameters"]
     assert parameters["BuildStoreBucket"]["Default"] == ""
     assert parameters["BuildStorePrefix"]["Default"] == "crystal-lattice-cli"
+    assert parameters["ManageBuildStorePrefix"]["Default"] == "crystal-lattice-manage"
+    assert parameters["ManageGitHubEnvironment"]["Default"] == "manage-release"
     assert role["Conditions"]["HasBuildStoreBucket"] == [
         "!Not",
         ["!Equals", "!Ref BuildStoreBucket", ""],
@@ -96,15 +98,19 @@ def test_the_role_reaches_the_store_only_when_one_is_named() -> None:
     ]
     write = statement(policy, "WriteBuildStoreObjects")
     assert write["Action"] == ["s3:GetObject", "s3:PutObject"]
-    assert write["Resource"] == (
-        "!Sub arn:aws:s3:::${BuildStoreBucket}/${BuildStorePrefix}/*"
-    )
+    # One bucket, a prefix per product: the tool's and the application's.
+    assert write["Resource"] == [
+        "!Sub arn:aws:s3:::${BuildStoreBucket}/${BuildStorePrefix}/*",
+        "!Sub arn:aws:s3:::${BuildStoreBucket}/${ManageBuildStorePrefix}/*",
+    ]
     listing = statement(policy, "ListBuildStorePrefix")
     assert listing["Action"] == ["s3:ListBucket"]
     assert listing["Resource"] == "!Sub arn:aws:s3:::${BuildStoreBucket}"
     assert listing["Condition"]["StringLike"]["s3:prefix"] == [
         "!Ref BuildStorePrefix",
         "!Sub ${BuildStorePrefix}/*",
+        "!Ref ManageBuildStorePrefix",
+        "!Sub ${ManageBuildStorePrefix}/*",
     ]
     # Both statements are conditional on a bucket being named, and vanish
     # (AWS::NoValue) when none is.

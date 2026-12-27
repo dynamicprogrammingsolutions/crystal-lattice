@@ -57,10 +57,19 @@ Parameters:
     Type: String
     Default: crystal-lattice-cli
     Description: S3 prefix under which the tool's builds are kept.
+  ManageBuildStorePrefix:
+    Type: String
+    Default: crystal-lattice-manage
+    Description: S3 prefix under which the management application's builds are kept.
+  ManageGitHubEnvironment:
+    Type: String
+    Default: manage-release
+    Description: The GitHub environment whose deployments may publish the management application; empty for none.
 
 Conditions:
   ShouldCreateOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
   HasBuildStoreBucket: !Not [!Equals [!Ref BuildStoreBucket, ""]]
+  HasManageEnvironment: !Not [!Equals [!Ref ManageGitHubEnvironment, ""]]
 
 Resources:
   GitHubOidcProvider:
@@ -96,6 +105,11 @@ Resources:
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${GitHubEnvironment}"
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/tags/crystal-lattice-cli-v*"
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/tags/crystal-lattice-desktop-v*"
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/tags/crystal-lattice-manage-v*"
+                  - !If
+                    - HasManageEnvironment
+                    - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${ManageGitHubEnvironment}"
+                    - !Ref "AWS::NoValue"
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}"
       Policies:
         - PolicyName: CrystalLatticeCliDownloadsPublish
@@ -136,7 +150,9 @@ Resources:
                   Action:
                     - s3:GetObject
                     - s3:PutObject
-                  Resource: !Sub "arn:aws:s3:::${BuildStoreBucket}/${BuildStorePrefix}/*"
+                  Resource:
+                    - !Sub "arn:aws:s3:::${BuildStoreBucket}/${BuildStorePrefix}/*"
+                    - !Sub "arn:aws:s3:::${BuildStoreBucket}/${ManageBuildStorePrefix}/*"
                 - !Ref "AWS::NoValue"
               - !If
                 - HasBuildStoreBucket
@@ -150,6 +166,8 @@ Resources:
                       s3:prefix:
                         - !Ref BuildStorePrefix
                         - !Sub "${BuildStorePrefix}/*"
+                        - !Ref ManageBuildStorePrefix
+                        - !Sub "${ManageBuildStorePrefix}/*"
                 - !Ref "AWS::NoValue"
       Tags:
         - Key: Project
