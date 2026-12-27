@@ -31,21 +31,25 @@ version tag then releases them without building. The procedure command by
 command is in the CLI distribution developer page,
 [Building and releasing by commit](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/application/python/docs/development/cli-distribution.md#building-and-releasing-by-commit).
 
-| Sequence | Command |
-| --- | --- |
-| 1. Merge to `main`. The build workflow tests the commit and stores the targets the preset gives to GitHub | `git push origin main` |
-| 2. Build the preset's other targets, here and on their machines | `python application/python/scripts/release_cli.py run` |
-| 3. See what the store holds for the commit | `python application/python/scripts/release_cli.py status` |
-| 4. Tag the complete commit. The tag starts the release workflow, which publishes from the store without a pause | `python application/python/scripts/release_cli.py release` |
-| 5. Verify the public installers and downloads | `npm run release:cli:smoke` |
+| Sequence | Command | VS Code task |
+| --- | --- | --- |
+| 1. Set the version, merge to `main` and push. The push starts the build workflow, which tests the commit and stores the targets the preset gives to GitHub | `npm run release:cli:version:bump-patch` | `Release: CLI: Bump Patch Version` |
+| 2. Build the preset's other targets, here and on their machines | `python application/python/scripts/release_cli.py run` | — |
+| 3. See what the store holds for the commit | `python application/python/scripts/release_cli.py status` | — |
+| 4. Tag the complete commit. The tag starts the release workflow, which publishes from the store without a pause | `python application/python/scripts/release_cli.py release` | — |
+| 5. Verify the public installers and downloads | `npm run release:cli:smoke` | `Release: CLI: Smoke Test` |
 
 Where each target is built is `release-presets/cli/default.json`. A release
 may leave the current version alone (the workflow's `current` input, or
 `release_cli.py publish --no-current`) and be made current later with
-`release_cli.py current --version <version>`. The `release:cli` npm tasks
-other than the smoke test still wrap `deploy/aws-cli-downloads/release.sh`,
-which pushes a tag and expects the workflow to build; they are not the
-release path.
+`release_cli.py current --version <version>`.
+
+The tasks of the older script remain and are not the release path:
+`Release: CLI: Plan` (`npm run release:cli:plan`) is its dry run,
+`Release: CLI: Gate` (`npm run release:cli:gate`) its local gate (a pip
+install and both pytest suites, useful before merging), and
+`Release: CLI: Publish` (`npm run release:cli`) pushes a tag and expects
+the workflow to build on it.
 
 ## Crystal Lattice Manage
 

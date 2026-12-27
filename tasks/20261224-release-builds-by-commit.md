@@ -1021,4 +1021,3 @@ checks passed on files of equal digests when they were built). The main
 plan's stage 11 (the tool's `container` build environment) is not done. The
 rule that requires a review of the production site's deployment
 (`production-sites`) was left as it was.
-
