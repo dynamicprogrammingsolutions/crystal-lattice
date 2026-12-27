@@ -81,7 +81,9 @@ def test_the_toolchain_is_read_from_the_same_files_by_every_environment() -> Non
     ):
         assert node not in text(name), name
         assert rust not in text(name), name
-    workflow = (REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml").read_text()
+    workflow = (
+        REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml"
+    ).read_text()
     assert node not in workflow and rust not in workflow
     # The tools only a Windows machine needs are pinned the same way.
     tools = text("scripts/windows-tools.txt")
@@ -129,7 +131,9 @@ def test_the_linux_packages_are_one_list() -> None:
     assert len(packages) == len(set(packages)), "a package is listed twice"
     assert "linux-packages.txt" in text("scripts/linux.Dockerfile")
     assert "linux-packages.txt" in text("scripts/setup-linux-build-machine.sh")
-    workflow = (REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml").read_text()
+    workflow = (
+        REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml"
+    ).read_text()
     assert "linux-packages.txt" in workflow
     assert (
         "libwebkit2gtk-4.1-dev" not in workflow
@@ -669,3 +673,53 @@ def test_only_the_version_s_bundles_are_collected(tmp_path: Path) -> None:
     app = build.bundles_of(bundles, ".app", "0.2.5")
     assert macos == [image]
     assert [path.name for path in app] == ["Crystal Lattice Manage.app"]
+
+
+def test_the_check_sends_into_cleared_directories(tmp_path: Path) -> None:
+    # A file left on the machine by an earlier check (an older installer of
+    # the same product) was the one checked. Every destination goes first.
+    log = tmp_path / "remote.log"
+    stand_in = [
+        sys.executable,
+        "-c",
+        "import sys; open(sys.argv[1], 'a').write(sys.argv[2] + chr(10))",
+        str(log),
+    ]
+    machine = package_check.machine(
+        check_options(
+            "windows",
+            "--host",
+            "10.0.0.5",
+            "--user",
+            "builder",
+            "--workspace",
+            "C:\\ws",
+        )
+    )
+    first_directory, second_directory = tmp_path / "a", tmp_path / "b"
+    first_directory.mkdir()
+    second_directory.mkdir()
+    package_check.send(
+        stand_in, [(first_directory, "check"), (second_directory, "app")], machine
+    )
+    first = log.read_text().splitlines()[0]
+    assert 'rmdir /s /q "C:\\ws\\check"' in first
+    assert 'rmdir /s /q "C:\\ws\\app"' in first
+    assert first.index("rmdir") < first.index("mkdir")
+
+
+def test_the_checks_run_the_files_the_manifest_names() -> None:
+    # Neither the first installer nor the first package found in a directory:
+    # the one the manifest describes.
+    windows = (SCRIPTS / "package-checks" / "windows.ps1").read_text()
+    assert '$manifest.artifacts | Where-Object { $_.kind -eq "installer" }' in windows
+    assert "$installer.Length -eq $named.bytes" in windows
+    assert '-Filter "$product*-setup.exe"' not in windows
+    linux = (SCRIPTS / "package-checks" / "linux.sh").read_text()
+    assert 'named="$(artifact_of .deb)"' in linux
+    assert 'named="$(artifact_of .AppImage)"' in linux
+    assert 'ls "$directory"/*.deb' not in linux
+    assert 'ls "$directory"/*.AppImage' not in linux
+    macos = (SCRIPTS / "package-checks" / "macos.sh").read_text()
+    assert 'a["file"].endswith(".dmg")' in macos
+    assert 'ls "$directory"/*.dmg' not in macos
