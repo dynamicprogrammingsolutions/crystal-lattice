@@ -15,8 +15,9 @@ developer documentation remains with its package.
 
 ## Repository operations
 
-- [Release quick reference](releases.md): CLI, desktop, and mobile release
-  commands, publication sequences, and matching VS Code tasks.
+- [Releases](releases.md): how every product releases — plan, build,
+  publish — each product's commands, what starts what, and where a release
+  is documented.
 
 ## Cross-package specifications
 
@@ -29,6 +30,7 @@ developer documentation remains with its package.
 - [Bridge account authentication](specifications/bridge-account-authentication/index.md) covers login, credential ownership and recovery.
 - [Frontend connection lifecycle and offline continuity](specifications/frontend-connection-lifecycle/index.md)
 - [Portable provider implementation](specifications/portable-provider-implementation/index.md)
+- [Release](specifications/release/index.md): what releasing any product must hold to; each product applies it in its own specification.
 
 These specifications define cross-package targets. Their requirements track
 implementation and verification, while package developer pages describe the

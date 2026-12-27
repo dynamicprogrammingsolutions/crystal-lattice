@@ -1,0 +1,120 @@
+# Releasing the tool
+
+Three commands release the command-line tool, from any checkout of the
+repository:
+
+```bash
+npm run cli:release:plan      # looks, and says whether the commit can be released
+npm run cli:release:build     # builds and stores what the store lacks
+npm run cli:release:publish   # the deliberate act: the tag, then the release
+```
+
+Each ends with one line of JSON. `-- --sha <commit>` names the commit
+(default: the checkout's head); `-- --profile test` addresses the testing
+domain for a rehearsal. What a release must hold to is the
+[release specification](specifications/release/index.md); how the mechanism
+is built — the subcommands, the store, the workflows — is
+[Building and releasing by commit](cli-distribution.md#building-and-releasing-by-commit).
+
+## Before you start
+
+| For | You need |
+| --- | --- |
+| `plan` and `publish` | `gh` signed in to the repository; an AWS profile or variable that can read the store bucket (`aws configure` for the profile the download stack uses; `CLI_BUILD_STORE_BUCKET` in a workflow) |
+| The Mac targets (built here) | `uv` (`python -m pip install uv`); `npm ci` at the root once |
+| Windows ARM64 (built on its machine) | The machine running, reachable over SSH, with Python, `uv` and Git for Windows; it is named by `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or by `--machine user@host` |
+| The GitHub targets | Nothing here: `build` starts the build workflow and waits for it |
+
+The version is the commit's `application/python/pyproject.toml`. Set it
+before the commit is merged: `npm run cli:release:version` bumps the patch
+part and the documentation's references to it; edit it yourself for a minor
+or a major bump. A release tags the commit it was built from, so a version
+that is already released cannot be released again from another commit:
+`plan` says so.
+
+## The steps
+
+**1. `npm run cli:release:plan`** — for the commit: its version, each of the
+six targets and where the preset builds it, whether the store holds it, and
+`release`: `ready`, what blocks, and whether this machine could build what
+is missing. On a commit that was never built (abridged):
+
+```json
+"release": {
+  "ready": false,
+  "blocking": ["missing: linux-amd64 (missing), …, the workflow's tests"],
+  "buildable_now": false,
+  "checks": [{"name": "the store holds every form of the commit", "ok": false, "blocking": true, "detail": "missing: …"}, …]
+}
+```
+
+A machine that does not answer is said under `checks` and stops nothing; a
+tag that names another commit, an incomplete store or a missing tests record
+is under `blocking`.
+
+**2. `npm run cli:release:build`** — builds the targets the store lacks: the
+two Mac targets here, Windows ARM64 on its machine, and the three GitHub
+targets through `build-crystal-lattice-cli.yml`, which tests the commit,
+builds, and records that the tests passed. The result names what was built
+where (`built_here`, `built_on_machines`, `workflow`, `store`). Add
+`-- --targets linux-amd64,linux-arm64` to build a subset. `-- --dry-run`
+prints what would happen.
+
+**3. `npm run cli:release:plan`** again: `ready` is `true` when the store is
+complete and the tag is free or names this commit.
+
+**4. `npm run cli:release:publish`** — pushes `crystal-lattice-cli-v<version>`
+and follows the release workflow: the six archives are taken from the store
+and verified, the GitHub Release is created with them, the archives, the two
+one-line installers and `latest.txt` are published, the public downloads are
+checked from outside, and the website's release metadata is updated. The
+result names the tag and the run. Add `-- --no-wait` to return as soon as
+the run started.
+
+**5. `npm run cli:release:verify`** — the public smoke against the download
+domain, any time.
+
+## "Current"
+
+The domain's `latest.txt` is what the one-line installers install. A release
+moves it; to publish without moving it, dispatch the release workflow with
+`current` off (or run `release_cli.py publish-from-store --no-current`), and
+move it later:
+
+```bash
+npm run cli:release:current -- --version <version>
+```
+
+Nothing is built or uploaded; only the marker moves. Moving it back to an
+earlier version is the one withdrawal a published version allows.
+
+## A rehearsal
+
+`-- --profile test` on `plan` and `publish` addresses the testing domain
+(`download.crystallattice.dev.dynamicprogrammingsolutions.com`): the same
+store, the same checks, nothing users see. A release workflow started by
+hand with `draft` on stops after the draft GitHub Release and touches no
+domain.
+
+## Failures met, and what they mean
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `the tag … names another commit … bump it before building` | The commit declares a version that another commit already released | `npm run cli:release:version`, commit, build again |
+| `the origin of … could not be asked for the tag` | `git ls-remote` failed: no network, or no right to read the origin | Fix the connection or the credential; `plan` again |
+| `no machine is named for windows-arm64` | The environment names no build machine | Start the machine and set `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or pass `--machine user@host` |
+| `the machine does not answer (…)` | The machine is off, or SSH cannot reach it | Start it; `plan` again |
+| `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |
+| `Published already with the same bytes: …` | Not a failure: a repeated publication leaves what it published before | Nothing |
+| `the AWS CLI failed (HeadObject … Forbidden)` | The role may not list the prefix, so a missing key answers "forbidden" (D-71-14) | Update the role from `deploy/aws-cli-downloads/github-oidc-role.yaml` |
+| A release run failed after the tag was pushed | The tag is there; the release may be repeated | Fix the cause; `npm run cli:release:publish` starts the workflow for the existing tag |
+
+## Where things are
+
+| What | Where |
+| --- | --- |
+| The command | `application/python/scripts/release_cli.py` |
+| The preset | `release-presets/cli/default.json` (`github.json` builds everything on GitHub) |
+| The workflows | `.github/workflows/build-crystal-lattice-cli.yml`, `release-crystal-lattice-cli.yml` |
+| The publisher | `deploy/aws-cli-downloads/publish-assets.sh`; [its page](../../../../deploy/aws-cli-downloads/README.md) for the domain's stack and its recovery |
+| The release's evidence | The workflow run and the GitHub Release the result names |

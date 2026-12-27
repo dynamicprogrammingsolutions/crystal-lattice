@@ -147,12 +147,29 @@ their systems, see
 python desktop/crystal-lattice-manage/scripts/build.py build --target macos --form app-with-cli
 ```
 
+## Release
+
+A release is of a commit: its forms are built once, wherever
+`release-presets/manage/default.json` says, and stored; the version tag then
+releases them without building. Three commands, from any checkout:
+
+```bash
+npm run manage:release:plan      # looks: what the store holds, whether the commit can be released, what would stop it
+npm run manage:release:build     # builds and stores what the store lacks, where the preset says
+npm run manage:release:publish   # pushes the version tag; the release workflow publishes from the store
+```
+
+The procedure is [Releasing by commit](docs/development/releases.md#releasing-by-commit);
+what a release must hold to is the [release specification](docs/development/specifications/release/index.md).
+
 ## Where to go next
 
 - [Product specification](docs/development/specifications/management-application/product-spec.md):
   what the application does for the user.
 - [Requirements](docs/development/specifications/management-application/requirements.md):
   which outcomes exist, are verified, and are documented.
+- [Release](docs/development/specifications/release/index.md): how the
+  application applies the release requirements, with its state.
 - [User documentation](docs/index.md): sections that describe what is
   coming are marked `Not implemented`.
 - [Development](docs/development/index.md): where the specification and the

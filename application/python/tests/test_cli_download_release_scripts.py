@@ -455,7 +455,8 @@ def test_release_script_without_push_tag_validates_and_skips_tag(
 ) -> None:
     """Gate mode: full validation without creating or pushing the tag.
 
-    This is the mode behind ``npm run release:cli:gate``. ``--skip-tests``
+    This is the older script's gate mode (it has no npm script any more).
+    ``--skip-tests``
     keeps the test fast; the local gate's real execution path is the same
     ``run_or_print`` branch the push-tag tests exercise.
     """

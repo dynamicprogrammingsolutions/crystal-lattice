@@ -295,8 +295,9 @@ variable is not set, it reads the bucket's name from the profile's stack.
 
 A build is of a commit, and a release builds nothing.
 
-- `build-crystal-lattice-cli.yml` runs on a push to `main`, and by hand for
-  any commit. It tests the commit, builds the targets that the release preset
+- `build-crystal-lattice-cli.yml` starts on demand only: `npm run cli:release:build`
+  starts it for the commit, or it is started by hand. Nothing builds on a
+  push. It tests the commit, builds the targets that the release preset
   gives to GitHub and that are not in the build store yet, and stores each
   archive with its record.
 - `release-crystal-lattice-cli.yml` runs on a version tag, and by hand for a
@@ -341,11 +342,10 @@ deploy/aws-cli-downloads/release.sh \
   --watch
 ```
 
-The root `package.json` wraps these commands for the production profile:
-`npm run release:cli:version:bump-patch` (version bump plus documentation
-sync), `npm run release:cli:plan` (dry run), `npm run release:cli`
-(`--push-tag --watch`), and `npm run release:cli:smoke`. The release guide
-lives in `application/python/README.md`.
+This older script has no npm script any more: a release is made by commit
+through the root scripts `npm run cli:release:plan`, `cli:release:build`,
+`cli:release:publish` and `cli:release:verify`. The procedure lives in
+`application/python/docs/development/releases.md`.
 
 The script validates the local version and tag, pushes the tag, and watches
 the release workflow that the tag starts. That workflow builds nothing: the

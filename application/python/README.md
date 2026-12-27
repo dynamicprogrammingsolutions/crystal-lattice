@@ -912,52 +912,28 @@ crystal-lattice --help
 A release is of a commit, never of a version label. The commit's archives
 are built once, wherever the release preset says (`release-presets/cli/`),
 and stored under the commit; the version tag then releases them without
-building. The procedure command by command, the preset format, the store
-and "current" as a switch are in
-[Building and releasing by commit](docs/development/cli-distribution.md#building-and-releasing-by-commit).
+building. Three commands, from any checkout of the repository:
 
-1. Set the version and merge to `main`:
+```bash
+npm run cli:release:plan      # looks: what the store holds, whether the commit can be released, what would stop it
+npm run cli:release:build     # builds and stores what the store lacks, where the preset says
+npm run cli:release:publish   # pushes the version tag; the release workflow publishes from the store
+```
 
-   ```bash
-   npm run release:cli:version:bump-patch
-   ```
+Set the version first and merge to `main`: `npm run cli:release:version`
+bumps the patch part and the documentation's references to it (edit
+`application/python/pyproject.toml` for a minor or a major bump). The tag is
+`crystal-lattice-cli-v<version>`, the version the commit declares.
+`npm run cli:release:verify` runs the public smoke, and
+`npm run cli:release:current -- --version <version>` makes a published
+version the current one later.
 
-   This updates `application/python/pyproject.toml` and the documentation
-   version references. Review the diff, commit, merge to `main` and push.
-   For minor or major bumps, edit the version manually. The release tag is
-   `crystal-lattice-cli-v<version>`, where the version is the commit's
-   `project.version`. The push starts the build workflow, which tests the
-   commit and stores the targets the preset gives to GitHub.
-
-2. Build the preset's other targets, here and on their machines, and see
-   what the store holds:
-
-   ```bash
-   python scripts/release_cli.py run
-   python scripts/release_cli.py status
-   ```
-
-3. Tag the complete commit:
-
-   ```bash
-   python scripts/release_cli.py release
-   ```
-
-   This pushes `crystal-lattice-cli-v<version>`. The tag starts the release workflow, which publishes from the store without a pause.
-
-4. Verify the public installers and downloads:
-
-   ```bash
-   npm run release:cli:smoke
-   ```
-
-   This runs `deploy/aws-cli-downloads/smoke.sh --profile prod` through the
-   repository `.venv` via `scripts/repo_run.py`. The other `release:cli`
-   tasks wrap `deploy/aws-cli-downloads/release.sh`, which pushes a tag and
-   expects the workflow to build on it; they are not the release path. For
-   the testing domain, making a version current later
-   (`release_cli.py current`), and release recovery, see
-   `deploy/aws-cli-downloads/README.md`.
+The procedure, what each command prints, the rehearsal on the testing domain
+and the failures met are in [Releasing the tool](docs/development/releases.md);
+the mechanism is in
+[Building and releasing by commit](docs/development/cli-distribution.md#building-and-releasing-by-commit);
+what a release must hold to is the
+[release specification](docs/development/specifications/release/index.md).
 
 ### Release Versioning
 
@@ -1223,7 +1199,7 @@ CloudFront-backed download domain.
 Two workflows, both driven by one command (`scripts/release_cli.py`):
 
 ```text
-.github/workflows/build-crystal-lattice-cli.yml     a push to main: test, build the preset's GitHub targets, store
+.github/workflows/build-crystal-lattice-cli.yml     started on demand: test, build the preset's GitHub targets, store
 .github/workflows/release-crystal-lattice-cli.yml   a version tag: release from the build store
 ```
 
@@ -1231,8 +1207,9 @@ A build is of a commit. The build workflow stores each target's archive
 under the commit, with the record written after its scenarios passed. The
 release workflow builds nothing: it takes the tagged commit's six archives
 from the store, verifies them against their records, uploads them to the
-GitHub Release, publishes the installers and the archives to the domain, and
-verifies the public files. It runs in the `cli-release` environment, whose branch policies admit only `main` and the version tags; nothing pauses for a review, so pushing the tag is the release's deliberate act. A tag that already exists is released by hand
+GitHub Release, publishes the installers and the archives to the domain,
+verifies the public files, and updates the website's release metadata. It
+runs in the `cli-release` environment, whose branch policies admit only `main` and the version tags; nothing pauses for a review, so pushing the tag is the release's deliberate act. A tag that already exists is released by hand
 from `main`:
 
 ```bash

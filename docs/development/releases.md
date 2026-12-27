@@ -1,69 +1,113 @@
-# Release quick reference
+# Releases
 
-This page collects the short release sequences for the distributable Crystal
-Lattice packages. Run commands from the repository root unless a section says
-otherwise.
+Every Crystal Lattice product releases the same way: a plan that looks and
+checks, a build that is stored, and one deliberate act that publishes. This
+page is the map: the pattern, one row per product, what starts what, what
+the products share, and where everything is documented. Each product's own
+page has the procedure, and the [release specification](specifications/release/index.md)
+states what a release must hold to.
 
-Use this page as an operational checklist. The package-owned documentation
-linked under [Detailed release documentation](#detailed-release-documentation)
-remains authoritative for credentials, signing, failure recovery, versioning,
-and infrastructure setup.
+Run every command from the repository root.
 
-In VS Code, open **Tasks: Run Task** from the Command Palette and filter for
-`Release:`. Tasks that publish, upload, create tags, or make downloads public
-are deliberately separate from verification and candidate-build tasks.
+## The three steps
 
-## Current release paths
-
-| Package | Official release path | Published result |
+| Step | What it does | What can go wrong |
 | --- | --- | --- |
-| Crystal Lattice CLI | Builds by commit, stored under the commit; a version tag releases from the store | GitHub Release and public CLI download CDN |
-| Crystal Lattice Manage | The same, with the application's command (unsigned for this release) | GitHub Release and public download CDN |
-| Desktop for macOS | GitHub candidate build followed by a separate candidate-publication dispatch | Signed and notarized universal DMG on the public download CDN |
-| Mobile for iOS | Local Fastlane or manually dispatched GitHub Actions workflow | Internal TestFlight build |
-| Mobile for Android | No production release path is currently implemented | No Google Play release |
+| `plan` | Looks, and changes nothing. For a commit: the version it declares, every form its release needs and where each is built, what the store holds, and whether the commit can be released now. It names what is missing and what would stop the release: a form or the tests not in the store, a tag that names another commit, a version already published, a machine that does not answer. | Nothing: it is safe to run at any time. |
+| `build` | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for). Each form is checked on the system it was built for and stored with its record. | A machine that is off, a tool this machine lacks. `plan` says so before. |
+| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's release metadata is updated. Nothing is built. | A failed run can be repeated: a file already published with the same bytes is left as it is. |
 
-## Crystal Lattice CLI
+`current` is a switch of its own: a release normally makes its version the
+current one; it can leave the current version alone, and a published
+version can be made current later with one command.
 
-A release is of a commit, never of a version label. Its archives are built
-once, wherever the release preset says, and stored under the commit; the
-version tag then releases them without building. The procedure command by
-command is in the CLI distribution developer page,
-[Building and releasing by commit](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/application/python/docs/development/cli-distribution.md#building-and-releasing-by-commit).
+## The products
 
-| Sequence | Command | VS Code task |
-| --- | --- | --- |
-| 1. Set the version, merge to `main` and push. The push starts the build workflow, which tests the commit and stores the targets the preset gives to GitHub | `npm run release:cli:version:bump-patch` | `Release: CLI: Bump Patch Version` |
-| 2. Build the preset's other targets, here and on their machines | `python application/python/scripts/release_cli.py run` | — |
-| 3. See what the store holds for the commit | `python application/python/scripts/release_cli.py status` | — |
-| 4. Tag the complete commit. The tag starts the release workflow, which publishes from the store without a pause | `python application/python/scripts/release_cli.py release` | — |
-| 5. Verify the public installers and downloads | `npm run release:cli:smoke` | `Release: CLI: Smoke Test` |
+| Product | Commands | Releases to | Its page | Its application of the specification |
+| --- | --- | --- | --- | --- |
+| The command-line tool (`cli`) | `npm run cli:release:plan`, `cli:release:build`, `cli:release:publish`, `cli:release:current` | GitHub Release and the download domain; `latest.txt` is current | [Releasing the tool](../../application/python/docs/development/releases.md) | [CLI release](../../application/python/docs/development/specifications/release/index.md) |
+| Crystal Lattice Manage (`manage`) | `npm run manage:release:plan`, `manage:release:build`, `manage:release:publish`, `manage:release:current` | GitHub Release and the download domain; `latest.json` is current | [Releasing by commit](../../desktop/crystal-lattice-manage/docs/development/releases.md#releasing-by-commit) | [Manage release](../../desktop/crystal-lattice-manage/docs/development/specifications/release/index.md) |
+| Desktop for macOS | Its candidate path of today, [below](#desktop-for-macos-today) | GitHub Release and the download domain | [The desktop's page](../../desktop/crystal-lattice-control-desktop-rn/README.md) | Not on the pattern yet |
+| Mobile for iOS | Its TestFlight path of today, [below](#mobile-for-ios-today) | TestFlight | [The mobile app's page](../../mobile/crystal-lattice-control-rn/README.md) | Not on the pattern yet |
+| The website | Deployed on a push that touches it, [below](#what-starts-what) | Staging, then production | [The website's content system](../../landing_page/docs/development/content-system.md) | Not on the pattern yet |
 
-Where each target is built is `release-presets/cli/default.json`. A release
-may leave the current version alone (the workflow's `current` input, or
-`release_cli.py publish --no-current`) and be made current later with
-`release_cli.py current --version <version>`.
+Each product's command takes the commit as `--sha` (default: the
+checkout's head), so a release can be made from any checkout of the
+repository:
 
-The tasks of the older script remain and are not the release path:
-`Release: CLI: Plan` (`npm run release:cli:plan`) is its dry run,
-`Release: CLI: Gate` (`npm run release:cli:gate`) its local gate (a pip
-install and both pytest suites, useful before merging), and
-`Release: CLI: Publish` (`npm run release:cli`) pushes a tag and expects
-the workflow to build on it.
+```bash
+npm run cli:release:plan -- --sha <commit>
+npm run manage:release:plan -- --sha <commit>
+```
 
-## Crystal Lattice Manage
+Every command ends with one line of JSON that says what it did, so an agent
+can read the result and a person can see it. `cli:release:verify` and
+`manage:release:verify -- --version <version>` run the public smoke of each
+product; `cli:release:version` bumps the tool's patch version and the
+documentation's references to it.
 
-The same three steps, with the application's command
-(`desktop/crystal-lattice-manage/docs/development/releases.md`): a push to
-`main` builds the targets the preset gives to GitHub;
-`python desktop/crystal-lattice-manage/scripts/release.py run` builds the
-others where the preset says; `release.py release` tags a complete commit,
-and the release workflow publishes from the store without a pause. "Current" (the website's `latest.json`) is
-`release.py current --version <version>`.
+## What starts what
 
-## Desktop for macOS
+- **A push to `main` runs the tests.** Nothing is built on a push.
+- **A build starts through `build`**, which starts the build workflow for
+  the commit's GitHub targets and waits for it, or when a person starts the
+  workflow for a named commit.
+- **A release starts by its tag only**: pushing
+  `crystal-lattice-cli-v<version>` or `crystal-lattice-manage-v<version>`,
+  or `publish` starting the release workflow for a tag that exists. No
+  release waits for an approval.
+- **The website and the docs deploy on a push** that touches them
+  (`.github/workflows/deploy-static-sites.yml`): staging at once, production
+  after its review. What the automatically deployed docs follow is a
+  decision of its own, not made yet.
+- **A release updates the website by itself**: its workflow writes the
+  website's release metadata from what the domains serve and, when it
+  changed, commits it and starts the website's deployment.
 
-### Local candidate preparation
+## What the products share
+
+| What | Where |
+| --- | --- |
+| The release presets, one directory per product | `release-presets/<product>/` — [their format](../../release-presets/README.md) |
+| The checks before a release, the targets, the errors | `application/python/scripts/release_base.py` |
+| The store (what a commit's forms are kept in) | `application/python/scripts/build_store.py`; the download stack's bucket |
+| The publishers' shared rules | `deploy/aws-cli-downloads/lib/common.sh` |
+| The download domain's stacks and publishers | `deploy/aws-cli-downloads/`, `deploy/aws-manage-downloads/` |
+| The tool's command | `application/python/scripts/release_cli.py` |
+| The application's command | `desktop/crystal-lattice-manage/scripts/release.py` |
+
+**The verbs people use, and the plumbing.** People use `plan`, `build`,
+`publish` and `current`. In each product's command they are `plan`, `run`,
+`release` and `current`. The rest is what the workflows and the machines
+run, and is not part of the procedure: `build` (one form), `store …`,
+`targets`, `status`, and `publish-from-store` (what the release workflow
+runs for a tag).
+
+## VS Code tasks
+
+Open **Tasks: Run Task** and filter for `Release:`.
+
+| Task | Command |
+| --- | --- |
+| `Release: CLI: Bump Patch Version` | `npm run cli:release:version` |
+| `Release: CLI: Plan` | `npm run cli:release:plan` |
+| `Release: CLI: Build` | `npm run cli:release:build` |
+| `Release: CLI: Publish` | `npm run cli:release:publish` |
+| `Release: CLI: Make Current` | `npm run cli:release:current` |
+| `Release: CLI: Smoke Test` | `npm run cli:release:verify` |
+| `Release: Manage: Plan` | `npm run manage:release:plan` |
+| `Release: Manage: Build` | `npm run manage:release:build` |
+| `Release: Manage: Publish` | `npm run manage:release:publish` |
+| `Release: Manage: Make Current` | `npm run manage:release:current` |
+| `Release: Manage: Smoke Test` | `npm run manage:release:verify` |
+
+## Desktop for macOS today
+
+The desktop application is not on the pattern yet: its workflow starts by
+hand on `main`, a first run builds, signs and notarizes a candidate, and a
+second run publishes that candidate by its run id. Its build number is not
+declared by the commit. What the pattern lacks for it is recorded in
+`tasks/20261224-release-builds-by-commit.md`.
 
 These commands do not publish a download:
 
@@ -73,15 +117,7 @@ These commands do not publish a download:
 | Build an unsigned universal archive | `npm run desktop:macos:release:build` | `Release: Desktop: Build Unsigned Universal Archive` |
 | Build a signed, notarized, and stapled DMG | `MACOS_BUILD_NUMBER=<number> npm run desktop:macos:build` | `Release: Desktop: Build Signed and Notarized DMG Locally` |
 
-The signed local build uses the current worktree and remains under the ignored
-desktop `build/macos-release/` directory. Inspect and launch-test the actual DMG
-before treating it as a viable candidate.
-
-### Official GitHub candidate and publication
-
-The official path is intentionally two-stage. The first workflow run builds and
-stores a candidate without publishing it. The second workflow run publishes
-that exact candidate by its successful workflow run ID.
+The official path is two-stage: a candidate build, then its publication.
 
 | Sequence | Command | VS Code task |
 | --- | --- | --- |
@@ -91,29 +127,22 @@ that exact candidate by its successful workflow run ID.
 | 4. Publish the reviewed candidate | `DESKTOP_CANDIDATE_RUN_ID=<run-id> npm run desktop:macos:release:publish:start` | `Release: Desktop: Publish GitHub Candidate` |
 | 5. Watch publication and CDN verification | `npm run desktop:macos:release:watch` | `Release: Desktop: Watch Latest GitHub Run` |
 
-The VS Code candidate tasks prompt for the optional build number and the
-required publication candidate run ID.
+## Mobile for iOS today
 
-## Mobile for iOS
+The mobile application is not on the pattern yet: its workflow starts by
+hand on `main`, and a run builds the signed IPA and uploads it to TestFlight
+in the same step. Its build number is chosen while building. What the
+pattern lacks for it is recorded in the same task.
 
-### Local TestFlight path
-
-Local builds require the pinned Ruby/Bundler dependencies and an ignored
-`mobile/crystal-lattice-control-rn/fastlane/.env` containing the documented
-App Store Connect and read-only `match` credentials.
+Local builds need the pinned Ruby/Bundler dependencies and an ignored
+`mobile/crystal-lattice-control-rn/fastlane/.env` with the App Store Connect
+and read-only `match` credentials.
 
 | Purpose | Command | VS Code task |
 | --- | --- | --- |
 | Run release verification | `npm run mobile:ios:release:verify` | `Release: Mobile iOS: Verify Locally` |
 | Build a signed IPA without uploading it | `npm run mobile:ios:release:build` | `Release: Mobile iOS: Build Signed IPA Locally` |
 | Verify, build, and upload to internal TestFlight | `TESTFLIGHT_CHANGELOG="<text>" npm run mobile:ios:release:testflight` | `Release: Mobile iOS: Upload to TestFlight Locally` |
-
-The changelog is optional. The VS Code upload task prompts for it and passes it
-as TestFlight's **What to Test** text.
-
-### GitHub Actions TestFlight path
-
-The GitHub workflow is manual-only and always dispatches from `main`.
 
 | Sequence | Command | VS Code task |
 | --- | --- | --- |
@@ -122,23 +151,25 @@ The GitHub workflow is manual-only and always dispatches from `main`.
 | 3. Start the internal TestFlight upload | `TESTFLIGHT_CHANGELOG="<text>" npm run mobile:ios:testflight:start` | `Release: Mobile iOS: Start GitHub TestFlight Upload` |
 | 4. Watch the upload run | `npm run mobile:ios:testflight:watch` | `Release: Mobile iOS: Watch Latest GitHub Run` |
 
-Use the build-only mode after rotating signing or App Store Connect
-credentials. It proves verification, signing, archive, and export without
-uploading or retaining the IPA.
+Android has development builds and no production release path.
 
-## Mobile for Android
+## Where a release is documented
 
-Android development builds exist, but production upload signing, Android
-Fastlane release lanes, and a Google Play deployment workflow are not
-implemented. Do not treat `npm run mobile:android` or a debug-signed Gradle
-release build as a Google Play release sequence.
+| Place | What it holds |
+| --- | --- |
+| The repository's README | A paragraph that leads here |
+| This page | The pattern, the products, what starts what, what is shared |
+| A product's README | Its commands and a link to its release page |
+| A product's release page | What a person needs: prerequisites and credentials, the forms and where each is built, what each step prints, the rehearsal, the verification, the failures met |
+| A product's application of the specification | How each requirement applies to it, and its state with evidence |
+| The publishers' and the presets' pages | The domain's stack and its recovery; the preset format |
 
-## Detailed release documentation
+## Documentation
 
-- [CLI release and distribution](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/application/python/README.md#making-a-cli-release)
-- [Desktop macOS direct-download release](../packages/crystal-lattice-control-desktop/development/macos-release.md)
-- [Mobile iOS TestFlight with Fastlane](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/mobile/crystal-lattice-control-rn/README.md#testflight-with-fastlane)
-- [CLI download infrastructure and release recovery](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/deploy/aws-cli-downloads/README.md#release-orchestration)
-- [Crystal Lattice Manage: building, checking and releasing the packages](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/desktop/crystal-lattice-manage/docs/development/releases.md)
-- [VS Code task definitions](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/.vscode/tasks.json)
-- [Root command definitions](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/package.json)
+- [Release specification](specifications/release/index.md): the portable requirements and their model
+- [Releasing the tool](../../application/python/docs/development/releases.md)
+- [Releasing the application](../../desktop/crystal-lattice-manage/docs/development/releases.md#releasing-by-commit)
+- [The tool's download infrastructure and release recovery](../../deploy/aws-cli-downloads/README.md)
+- [The application's publisher](../../deploy/aws-manage-downloads/README.md)
+- [Release presets](../../release-presets/README.md)
+- [VS Code task definitions](../../.vscode/tasks.json) and [root command definitions](../../package.json)
