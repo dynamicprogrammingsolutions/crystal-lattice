@@ -448,6 +448,19 @@ def bundle_directory(target: Target) -> Path:
     return root / target.rust / "release" / "bundle"
 
 
+def bundles_of(folder: Path, suffix: str, version: str) -> list[Path]:
+    """What a build of ``version`` left in ``folder``: its files carry the
+    version in their names; the application bundle (a directory) does not.
+    A target directory that is kept from one build to the next may hold the
+    files of another version, which are not this build's."""
+
+    return sorted(
+        path
+        for path in folder.glob(f"*{suffix}")
+        if path.is_dir() or (path.is_file() and f"_{version}_" in path.name)
+    )
+
+
 def collect(
     target: Target, form: str, version: str, pinned: list[dict[str, str]]
 ) -> Path:
@@ -470,11 +483,7 @@ def collect(
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     for folder, suffix, kind, required in wanted:
-        matches = sorted(
-            path
-            for path in (source / folder).glob(f"*{suffix}")
-            if path.is_dir() or path.is_file()
-        )
+        matches = bundles_of(source / folder, suffix, version)
         if not matches and required:
             raise BuildError(
                 f"The build made nothing like *{suffix} in {source / folder}"
@@ -689,6 +698,7 @@ def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
 OUTSIDE_PACKAGE = (
     Path("package.json"),
     Path("package-lock.json"),
+    Path("scripts/build_machine.py"),
     Path("application/python/scripts/install.ps1"),
 )
 

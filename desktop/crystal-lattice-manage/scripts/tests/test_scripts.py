@@ -641,3 +641,31 @@ def test_a_linux_package_is_checked_on_a_named_machine_or_in_the_container(
     )
     assert package_check.check_linux(forced) == 0
     assert seen == ["container", "machine", "container"]
+
+
+def test_the_tree_sent_to_a_machine_carries_the_shared_machine_helpers() -> None:
+    # Since the helpers moved to the repository's scripts, a machine's build
+    # imports them from there: they travel with the tree.
+    assert Path("scripts/build_machine.py") in build.OUTSIDE_PACKAGE
+    assert (REPOSITORY / "scripts/build_machine.py").is_file()
+
+
+def test_only_the_version_s_bundles_are_collected(tmp_path: Path) -> None:
+    bundles = tmp_path / "deb"
+    bundles.mkdir()
+    kept = bundles / "Crystal Lattice Manage_0.2.5_arm64.deb"
+    kept.write_bytes(b"new")
+    (bundles / "Crystal Lattice Manage_0.0.0_arm64.deb").write_bytes(b"old")
+    (bundles / "crystal-lattice-manage_0.2.5_arm64.deb.sha256").write_bytes(b"digest")
+
+    assert build.bundles_of(bundles, ".deb", "0.2.5") == [kept]
+
+    # The application bundle is a directory without a version in its name.
+    (bundles / "Crystal Lattice Manage.app").mkdir()
+    (bundles / "rw.crystal-lattice-manage.dmg").write_bytes(b"leftover")
+    image = bundles / "Crystal Lattice Manage_0.2.5_universal.dmg"
+    image.write_bytes(b"image")
+    macos = build.bundles_of(bundles, ".dmg", "0.2.5")
+    app = build.bundles_of(bundles, ".app", "0.2.5")
+    assert macos == [image]
+    assert [path.name for path in app] == ["Crystal Lattice Manage.app"]
