@@ -428,6 +428,11 @@ The first release through the new path is the tool's 0.2.5.
       describes, at the size it records (cd814ed6e on `main`).
     - 2026-12-27. The tests of the command depended on where they run (a
       runner sets `GITHUB_ACTIONS`); they set what they need now.
+    - 2026-12-27. The first real release failed after the review: a tag made
+      locally for the publication's dry run was taken as an existing tag, and
+      the command dispatched a run for it without pushing it, so the
+      workflow's checkout found no tag (run 52099949005). Both commands ask
+      the origin now and push a local tag that names the commit (4a2c9bfda).
   - *Outside the repository.* The GitHub environment `manage-release`
     (policies `main` and `crystal-lattice-manage-v*`, one required reviewer);
     both roles updated; the repository variable set.
@@ -829,7 +834,14 @@ that still describe the tag building are corrected.
       building when this was written.
 - [x] 13.7 (2026-12-27) `release`, `publish`, `current`, `site`; 20 tests
       with the tool's fakes.
-- [ ] 13.8 The release: the tag, the review, the publication, the smoke.
+- [~] 13.8 (2026-12-27) The release: the tag `crystal-lattice-manage-v0.2.5`
+      on the origin names `cd814ed6e`; its run (52116241625, started by the
+      tag's push) waits for the review of `manage-release`. Rehearsed on the
+      testing domain with the release directory the command laid out: the
+      publisher's four steps passed with the fourteen real files (not made
+      current), and its smoke found every file at the recorded size and
+      digest. The first run (52099949005) failed before anything was public
+      (the tag was not on the origin).
 - [~] 13.9 (2026-12-27) The website, on the task branch and `develop`:
       `/download` (a `downloads` section and `Downloads.astro`), the hero's
       primary action to it, the first step of "Getting started" on both
