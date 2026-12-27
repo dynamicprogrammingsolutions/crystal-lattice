@@ -903,7 +903,9 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
         )
     tag = tag_of(declared)
     slug = driver.github_repo(repo)
-    existing = driver.commit_of_tag(repo, tag)
+    # The origin decides whether the tag exists (the tool's rule): one that is
+    # only local releases nothing.
+    existing = driver.remote_tag(repo, tag)
     if existing is not None and existing != commit:
         raise ReleaseError(
             f"the tag {tag} already names another commit ({existing[:12]})"
@@ -926,11 +928,21 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
         return {"commit": commit, "tag": tag, "existed": True, "workflow": workflow}
     if args.dry_run:
         print(f"git tag {tag} {commit}")
-        print(f"git push origin {tag}")
+        print(f"git push origin refs/tags/{tag}")
         return {"commit": commit, "tag": tag, "existed": False, "workflow": None}
-    git(repo, "tag", tag, commit)
+    # A tag of this name may already be here, made for a rehearsal: it is
+    # pushed when it names this commit, and refused when it names another.
+    local = driver.commit_of_tag(repo, tag)
+    if local is None:
+        git(repo, "tag", tag, commit)
+    elif local != commit:
+        raise ReleaseError(
+            f"the local tag {tag} names another commit ({local[:12]}); remove it first"
+        )
     pushed = subprocess.run(
-        ["git", "-C", str(repo), "push", "origin", tag], capture_output=True, text=True
+        ["git", "-C", str(repo), "push", "origin", f"refs/tags/{tag}"],
+        capture_output=True,
+        text=True,
     )
     if pushed.returncode != 0:
         raise ReleaseError(f"the tag could not be pushed: {pushed.stderr.strip()}")

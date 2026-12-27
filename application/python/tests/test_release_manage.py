@@ -644,7 +644,7 @@ def test_release_tags_only_a_complete_commit(app: ManageHub) -> None:
     code, out, err = command(app, "release", "--dry-run")
     assert code == 0, err
     assert f"git tag {TAG} {app.commit}" in out
-    assert f"git push origin {TAG}" in out
+    assert f"git push origin refs/tags/{TAG}" in out
     assert git(app.repo, "tag", "-l") == ""
 
     seed_run(

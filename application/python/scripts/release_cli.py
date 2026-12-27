@@ -603,7 +603,9 @@ def with_todays_publishers(source: Path) -> Path:
     """Today's publishers over ``source`` (a commit's checkout)."""
 
     for name in PUBLISHERS:
-        if (ROOT / name).is_dir() and (ROOT / name).resolve() != (source / name).resolve():
+        if (ROOT / name).is_dir() and (ROOT / name).resolve() != (
+            source / name
+        ).resolve():
             shutil.copytree(ROOT / name, source / name, dirs_exist_ok=True)
     return source
 
@@ -628,6 +630,33 @@ def declared_version(repo: Path, commit: str) -> str:
 
 def tag_of(version: str) -> str:
     return f"{TAG_PREFIX}{version}"
+
+
+def remote_tag(repo: Path, tag: str) -> str | None:
+    """The commit the origin's tag names, or nothing when the origin has no
+    such tag. The origin decides whether a tag exists for a release: one that
+    is only local releases nothing, and the workflow's checkout would not
+    find it."""
+
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "ls-remote", "--tags", "origin", f"refs/tags/{tag}"],
+        capture_output=True,
+        text=True,
+    )
+    if shown.returncode != 0:
+        raise ReleaseError(
+            f"the origin of {repo} could not be asked for the tag {tag}: "
+            f"{shown.stderr.strip()}"
+        )
+    named = None
+    for line in shown.stdout.splitlines():
+        commit, _, name = line.partition("\t")
+        name = name.strip()
+        if name == f"refs/tags/{tag}^{{}}":  # an annotated tag: the commit it points to
+            return commit
+        if name == f"refs/tags/{tag}":
+            named = commit
+    return named
 
 
 def commit_of_tag(repo: Path, tag: str) -> str | None:
@@ -961,7 +990,7 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
         )
     tag = tag_of(version)
     slug = github_repo(repo)
-    existing = commit_of_tag(repo, tag)
+    existing = remote_tag(repo, tag)
     if existing is not None and existing != commit:
         raise ReleaseError(
             f"the tag {tag} already names another commit ({existing[:12]})"
@@ -984,11 +1013,21 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
         return {"commit": commit, "tag": tag, "existed": True, "workflow": workflow}
     if args.dry_run:
         print(f"git tag {tag} {commit}")
-        print(f"git push origin {tag}")
+        print(f"git push origin refs/tags/{tag}")
         return {"commit": commit, "tag": tag, "existed": False, "workflow": None}
-    git(repo, "tag", tag, commit)
+    # A tag of this name may already be here, made for a rehearsal: it is
+    # pushed when it names this commit, and refused when it names another.
+    local = commit_of_tag(repo, tag)
+    if local is None:
+        git(repo, "tag", tag, commit)
+    elif local != commit:
+        raise ReleaseError(
+            f"the local tag {tag} names another commit ({local[:12]}); remove it first"
+        )
     pushed = subprocess.run(
-        ["git", "-C", str(repo), "push", "origin", tag], capture_output=True, text=True
+        ["git", "-C", str(repo), "push", "origin", f"refs/tags/{tag}"],
+        capture_output=True,
+        text=True,
     )
     if pushed.returncode != 0:
         raise ReleaseError(f"the tag could not be pushed: {pushed.stderr.strip()}")
@@ -1225,7 +1264,11 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
         raise ReleaseError(
             f"{repo} has no tag {tag}: only a released version can be made current"
         )
-    where = Path("<the released commit's tree>") if args.dry_run else with_todays_publishers(checkout(repo, commit))
+    where = (
+        Path("<the released commit's tree>")
+        if args.dry_run
+        else with_todays_publishers(checkout(repo, commit))
+    )
     try:
         command = downloads_command(
             where,

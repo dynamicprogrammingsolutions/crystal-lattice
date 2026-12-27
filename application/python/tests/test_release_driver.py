@@ -318,6 +318,9 @@ def test_release_refuses_a_commit_that_is_not_completely_in_the_store(
 def test_release_of_a_tag_that_exists_starts_the_release_workflow(hub: Hub) -> None:
     hub.store_everything()
     git(hub.repo, "tag", TAG, hub.commit)
+    # Existing means on the origin: that is where the workflow's checkout
+    # looks for it.
+    git(hub.repo, "push", "origin", f"refs/tags/{TAG}")
 
     code, out, err = command(hub, "release", "--bucket", BUCKET)
 
@@ -335,6 +338,50 @@ def test_release_of_a_tag_that_exists_starts_the_release_workflow(hub: Hub) -> N
     )
     assert f"run watch 1 --repo {SLUG} --exit-status" in calls
     assert len(calls) == 4
+
+
+def test_release_of_a_tag_that_is_only_local_pushes_it(hub: Hub) -> None:
+    # A tag made for a rehearsal is not on the origin; the first real release
+    # dispatched a run for it, and the workflow's checkout found no tag.
+    hub.store_everything()
+    git(hub.repo, "tag", TAG, hub.commit)
+    assert release_cli.remote_tag(hub.repo, TAG) is None
+    # The run the tag's push starts on GitHub, as it will appear.
+    hub.state.write_text(
+        json.dumps(
+            {
+                "releases": {},
+                "runs": [
+                    {
+                        "databaseId": "7",
+                        "workflow": release_cli.RELEASE_WORKFLOW,
+                        "event": "push",
+                        "commit": hub.commit,
+                        "inputs": {},
+                    }
+                ],
+            }
+        )
+    )
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET)
+
+    assert code == 0, err
+    assert release_cli.remote_tag(hub.repo, TAG) == hub.commit
+    assert last_json(out)["existed"] is False
+    assert not any(call.startswith("workflow run") for call in hub.gh_calls())
+
+
+def test_release_refuses_a_local_tag_that_names_another_commit(hub: Hub) -> None:
+    hub.store_everything()
+    git(hub.repo, "commit", "--allow-empty", "-m", "another commit")
+    git(hub.repo, "tag", TAG, "HEAD")
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET, "--sha", hub.commit)
+
+    assert code == 1
+    assert "names another commit" in err
+    assert release_cli.remote_tag(hub.repo, TAG) is None
 
 
 def test_release_of_a_commit_without_a_tag_tags_and_pushes_it(hub: Hub) -> None:
