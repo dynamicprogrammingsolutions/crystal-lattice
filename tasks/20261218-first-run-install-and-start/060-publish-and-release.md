@@ -60,10 +60,11 @@ to be published by a local publisher from this machine.
       links in the README, on the website and in the installation pages.
       *(2026-12-27: released by run 52124394049; the GitHub Release has
       29 assets; the production domain's `latest.json` names 0.2.5, the
-      commit `cd814ed6e` and the tool 0.2.5. The links are in the README
-      and the installation pages on `main`, and on the website's Download
-      page; the production site's deployment waits for the review of
-      `production-sites`. Left for the user's verification: the published
+      commit `cd814ed6e` and the tool 0.2.5. The links are live: in the
+      README and the installation pages of the documentation site, on the
+      website's Download page and in the first step of its Getting started
+      (the production deployment of 2026-12-27). Left for the user's
+      verification: the published
       installers on their own systems. The package checks ran on files of
       equal digest, before they were stored; they were not run again on
       the downloaded files.)*

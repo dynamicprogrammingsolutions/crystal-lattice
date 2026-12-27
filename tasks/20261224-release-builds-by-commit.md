@@ -89,7 +89,7 @@ The first release through the new path is the tool's 0.2.5.
       format has its page for both products; the CLI distribution
       specification states the new requirements and its release
       requirements no longer say a tag builds.
-- [ ] **RBC-110 — The application releases by commit, through presets.**
+- [x] **RBC-110 — The application releases by commit, through presets.**
       *(Added 2026-12-26, the user's decision, D-70-10; completes 060's
       PBL-105.)* Crystal Lattice Manage's forms are built by commit with
       the same command, where a preset of `release-presets/manage/` says;
@@ -896,8 +896,9 @@ that still describe the tag building are corrected.
       the tool's README and the release quick reference (both corrected to
       the release by commit), and the pages that promised a review (they
       say a release does not pause, D-71-13).
-- [~] 13.11 The evidence in this file (done), in 060 and in 050 (below,
-      once the production site is live).
+- [x] 13.11 (2026-12-27) The evidence in this file, in 060 (PBL-103 done;
+      PBL-105 released, left for the user's verification of the downloads)
+      and in 050 (WEB-101 and WEB-103 done).
 
 ### Requirement verification
 
@@ -975,3 +976,49 @@ that still describe the tag building are corrected.
 - **Decision of the user, 2026-12-23, still in force.** No release run
   requires a real model call (CLIDIST-118): the hosted smoke stays on
   demand.
+
+## Completion notes: the application on the mechanism (RBC-110)
+
+**Outcome.** Crystal Lattice Manage 0.2.5 is released by commit: built
+where `release-presets/manage/default.json` says (the Mac here, Windows
+ARM64 on the UTM machine, Linux ARM64 in the container, the two x64 targets
+on GitHub), each form verified and checked on its system, recorded and
+stored under `cd814ed6e`; tagged `crystal-lattice-manage-v0.2.5`; released
+from the store by run 52124394049 (GitHub Release with 29 assets; the
+production download domain, with the workflow's smoke passed); the website's
+Download page, the first step of Getting started and the documentation offer
+it from metadata the release wrote. Both release environments publish
+without a review (D-71-13).
+
+**Requirement evidence.** RBC-101 to RBC-109 were closed earlier (the
+tool's 0.2.5, 2026-12-26, and the switch on the testing domain, 2026-12-27);
+RBC-110 by the application's 0.2.5 above (items 13.1 to 13.11 and the
+verification table).
+
+**Verification performed.** 82 tests of the mechanism, 48 of the
+application's scripts and 21 of its command, the documentation site's 20,
+the website's 17 content tests, both site variants built; the real runs:
+the ten forms built and checked in four environments, the store complete,
+the publication rehearsed on the testing domain with the real files, the
+draft publication from this machine, the release run, and the production
+pages read from their public addresses.
+
+**Plan deviations and findings.** The release took six runs; each failure
+was in a step only the real workflow reaches, each is fixed with a
+regression test, and the built forms and the tag were never changed (the
+command is today's tooling): the tag decided by the origin; the
+verification portable (no Mac-only tools elsewhere) and in a mode for a
+release directory; the publisher told what the release was allowed and
+which commit it is of; the role listing the application's prefix
+(D-71-14). The candidate commit moved four times before it was built for
+the last time (the unit tests on Linux; tests independent of the runner;
+the check that ran a stale installer; the half-made checkout of two builds
+starting together).
+
+**Unresolved or deferred.** PBL-105 of the first-run task waits for the
+user's check of the published installers on their own systems (the package
+checks passed on files of equal digests when they were built). The main
+plan's stage 11 (the tool's `container` build environment) is not done. The
+rule that requires a review of the production site's deployment
+(`production-sites`) was left as it was.
+

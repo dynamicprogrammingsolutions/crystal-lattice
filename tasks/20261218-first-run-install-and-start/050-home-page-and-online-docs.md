@@ -14,7 +14,15 @@ describe what exists and is verified.
 
 ## Requirements checklist
 
-- [ ] **WEB-101 — Home page installation routes.** *(Its part for the
+- [x] **WEB-101 — Home page installation routes.** *(Done 2026-12-27 with
+      the application's release, the mechanism task's RBC-110: on
+      https://crystallattice.dev the first step of Getting started offers
+      the released installer with the tool for macOS, Windows x64, Windows
+      ARM64, Linux x64 and Linux ARM64, each with its platform labels and a
+      link to the application's installation guide; the Download page has
+      the primary path per system and the tool alone; read from the live
+      page: five links to released installers, none of the tool's
+      one-liners.)* *(Its part for the
       released installers, the Download page and the links, is delivered
       with the application's release: RBC-110 of
       `tasks/20261224-release-builds-by-commit.md`, D-70-11.)* The home page offers the
@@ -24,7 +32,12 @@ describe what exists and is verified.
       documentation.
 - [ ] **WEB-102 — Home page first-use steps.** The getting-started content
       on the home page describes the first-user path as delivered.
-- [ ] **WEB-103 — Online documentation.** *(The application's pages are
+- [x] **WEB-103 — Online documentation.** *(Done 2026-12-27: the
+      application's pages — the guide with its Install section, the
+      development pages and the release procedure — are published at
+      https://docs.crystallattice.dev/packages/crystal-lattice-manage/
+      and listed in the site's navigation under Applications; the home
+      page's installation methods link to the guide.)* *(The application's pages are
       registered and published with its release: RBC-110.)* Every page of the first-user path
       is published on the documentation site and can be reached from the home
       page and from the site's navigation.

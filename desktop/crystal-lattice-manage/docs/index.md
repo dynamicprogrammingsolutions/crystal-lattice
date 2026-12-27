@@ -4,9 +4,6 @@ Crystal Lattice Manage keeps a server running for each of your Crystal
 Lattice workspaces. The server starts when you sign in and restarts after a
 crash, whether or not the application is open.
 
-Sections marked **Not implemented** describe what is coming; the others
-describe the application as it is.
-
 ## Install
 
 Download the installer for your system from the
