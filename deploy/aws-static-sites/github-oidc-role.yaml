@@ -43,9 +43,18 @@ Parameters:
   DocsDistributionId:
     Type: String
     Description: CloudFront distribution ID for the docs website.
+  AppBucket:
+    Type: String
+    Default: ""
+    Description: S3 bucket name for web application artifacts; empty for a stack without the web application.
+  AppDistributionId:
+    Type: String
+    Default: ""
+    Description: CloudFront distribution ID for the web application; empty for a stack without it.
 
 Conditions:
   ShouldCreateOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
+  HasWebApp: !Not [!Equals [!Ref AppBucket, ""]]
 
 Resources:
   GitHubOidcProvider:
@@ -89,6 +98,10 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:s3:::${LandingBucket}"
                   - !Sub "arn:aws:s3:::${DocsBucket}"
+                  - !If
+                    - HasWebApp
+                    - !Sub "arn:aws:s3:::${AppBucket}"
+                    - !Ref "AWS::NoValue"
               - Sid: WriteDeploymentObjects
                 Effect: Allow
                 Action:
@@ -97,6 +110,10 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:s3:::${LandingBucket}/*"
                   - !Sub "arn:aws:s3:::${DocsBucket}/*"
+                  - !If
+                    - HasWebApp
+                    - !Sub "arn:aws:s3:::${AppBucket}/*"
+                    - !Ref "AWS::NoValue"
               - Sid: InvalidateCloudFrontDistributions
                 Effect: Allow
                 Action:
@@ -104,6 +121,10 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${LandingDistributionId}"
                   - !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${DocsDistributionId}"
+                  - !If
+                    - HasWebApp
+                    - !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${AppDistributionId}"
+                    - !Ref "AWS::NoValue"
       Tags:
         - Key: Project
           Value: crystal-lattice

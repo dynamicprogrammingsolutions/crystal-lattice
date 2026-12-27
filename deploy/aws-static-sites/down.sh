@@ -17,12 +17,16 @@ fi
 
 landing_bucket="$(stack_output LandingBucket)"
 docs_bucket="$(stack_output DocsBucket)"
+app_bucket="$(stack_output AppBucket)"
 
 if [ -n "$landing_bucket" ] && [ "$landing_bucket" != "None" ]; then
   aws_out s3 rm "s3://${landing_bucket}" --recursive || true
 fi
 if [ -n "$docs_bucket" ] && [ "$docs_bucket" != "None" ]; then
   aws_out s3 rm "s3://${docs_bucket}" --recursive || true
+fi
+if [ -n "$app_bucket" ] && [ "$app_bucket" != "None" ]; then
+  aws_out s3 rm "s3://${app_bucket}" --recursive || true
 fi
 
 aws_out cloudformation delete-stack --stack-name "$STACK_NAME"

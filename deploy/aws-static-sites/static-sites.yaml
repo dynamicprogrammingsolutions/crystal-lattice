@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Crystal Lattice static website and docs hosting with private S3 origins,
-  CloudFront Origin Access Control, ACM, and Route 53.
+  Crystal Lattice static website, documentation, and web app hosting with
+  private S3 origins, CloudFront Origin Access Control, ACM, and Route 53.
 
 Parameters:
   HostedZoneId:
@@ -15,6 +15,10 @@ Parameters:
     Type: String
     Default: docs.crystallattice.dev.dynamicprogrammingsolutions.com
     Description: Fully qualified domain name for the documentation website.
+  AppDomainName:
+    Type: String
+    Default: app.crystallattice.dev.dynamicprogrammingsolutions.com
+    Description: Fully qualified domain name for the web application.
   BucketNamePrefix:
     Type: String
     Default: crystal-lattice-static-test
@@ -71,6 +75,28 @@ Resources:
         - Key: Component
           Value: docs-site
 
+  AppBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${BucketNamePrefix}-app-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Project
+          Value: crystal-lattice
+        - Key: Component
+          Value: web-app
+
   LandingOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
@@ -91,17 +117,30 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  AppOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-app-s3-oac"
+        Description: !Sub "OAC for ${AppDomainName}"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
   StaticSitesCertificate:
     Type: AWS::CertificateManager::Certificate
     Properties:
       DomainName: !Ref LandingDomainName
       SubjectAlternativeNames:
         - !Ref DocsDomainName
+        - !Ref AppDomainName
       ValidationMethod: DNS
       DomainValidationOptions:
         - DomainName: !Ref LandingDomainName
           HostedZoneId: !Ref HostedZoneId
         - DomainName: !Ref DocsDomainName
+          HostedZoneId: !Ref HostedZoneId
+        - DomainName: !Ref AppDomainName
           HostedZoneId: !Ref HostedZoneId
       Tags:
         - Key: Project
@@ -331,6 +370,65 @@ Resources:
           MinimumProtocolVersion: TLSv1.2_2021
           SslSupportMethod: sni-only
 
+  AppDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Aliases:
+          - !Ref AppDomainName
+        Comment: !Sub "Crystal Lattice web app - ${AppDomainName}"
+        # The application is one page that routes its own addresses, such as
+        # /sign-in: an object that is missing answers with that page.
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ErrorCachingMinTTL: 0
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ErrorCachingMinTTL: 0
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+        DefaultRootObject: index.html
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: app-s3-origin
+            DomainName: !GetAtt AppBucket.RegionalDomainName
+            OriginAccessControlId: !Ref AppOriginAccessControl
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          CachePolicyId: !Ref HtmlCachePolicy
+          Compress: true
+          ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+          TargetOriginId: app-s3-origin
+          ViewerProtocolPolicy: redirect-to-https
+        CacheBehaviors:
+          - PathPattern: /assets/*
+            AllowedMethods:
+              - GET
+              - HEAD
+            CachedMethods:
+              - GET
+              - HEAD
+            CachePolicyId: !Ref AssetCachePolicy
+            Compress: true
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+            TargetOriginId: app-s3-origin
+            ViewerProtocolPolicy: redirect-to-https
+        ViewerCertificate:
+          AcmCertificateArn: !Ref StaticSitesCertificate
+          MinimumProtocolVersion: TLSv1.2_2021
+          SslSupportMethod: sni-only
+
   LandingBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -364,6 +462,23 @@ Resources:
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${DocsDistribution}"
+
+  AppBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AppBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${AppBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${AppDistribution}"
 
   LandingAliasRecord:
     Type: AWS::Route53::RecordSet
@@ -409,10 +524,35 @@ Resources:
         EvaluateTargetHealth: false
         HostedZoneId: !FindInMap [CloudFront, HostedZone, Id]
 
+  AppAliasRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref AppDomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt AppDistribution.DomainName
+        EvaluateTargetHealth: false
+        HostedZoneId: !FindInMap [CloudFront, HostedZone, Id]
+
+  AppAliasIpv6Record:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref AppDomainName
+      Type: AAAA
+      AliasTarget:
+        DNSName: !GetAtt AppDistribution.DomainName
+        EvaluateTargetHealth: false
+        HostedZoneId: !FindInMap [CloudFront, HostedZone, Id]
+
 Outputs:
   LandingBucket:
     Description: S3 bucket for landing website artifacts.
     Value: !Ref LandingBucket
+  AppBucket:
+    Description: S3 bucket for web application artifacts.
+    Value: !Ref AppBucket
   DocsBucket:
     Description: S3 bucket for documentation website artifacts.
     Value: !Ref DocsBucket
@@ -434,8 +574,17 @@ Outputs:
   DocsUrl:
     Description: Public documentation website URL.
     Value: !Sub "https://${DocsDomainName}"
+  AppCloudFrontDistributionId:
+    Description: CloudFront distribution ID for the web application.
+    Value: !Ref AppDistribution
+  AppCloudFrontDomainName:
+    Description: CloudFront generated domain for the web application.
+    Value: !GetAtt AppDistribution.DomainName
+  AppUrl:
+    Description: Public web application URL.
+    Value: !Sub "https://${AppDomainName}"
   CertificateArn:
-    Description: ACM certificate ARN used by both CloudFront distributions.
+    Description: ACM certificate ARN used by the three CloudFront distributions.
     Value: !Ref StaticSitesCertificate
   HostedZoneId:
     Description: Route 53 hosted zone ID used for validation and aliases.

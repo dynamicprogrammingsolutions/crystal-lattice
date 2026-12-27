@@ -354,6 +354,11 @@ The GitHub configuration script sets these repository variables:
 - `DOCS_BUCKET`
 - `LANDING_CLOUDFRONT_DISTRIBUTION_ID`
 - `DOCS_CLOUDFRONT_DISTRIBUTION_ID`
+- `APP_BUCKET` (once the stack has the web application)
+- `APP_CLOUDFRONT_DISTRIBUTION_ID` (once the stack has the web application)
+- `WEB_APP_BRIDGE_URL`: the bridge the published web application connects
+  through; `https://bridgedemo.crystallattice.dev` unless given otherwise to
+  `configure-github-actions-vars.sh` (`--web-app-bridge-url`)
 - `PUBLIC_CRYSTAL_LATTICE_SITE_URL`
 - `PUBLIC_CRYSTAL_LATTICE_DOCS_URL`
 - `PUBLIC_CRYSTAL_LATTICE_UMAMI_SCRIPT_URL` when all Umami options are supplied
@@ -628,5 +633,10 @@ Map the output to repository variables or secrets:
 - `DOCS_BUCKET`
 - `LANDING_CLOUDFRONT_DISTRIBUTION_ID`
 - `DOCS_CLOUDFRONT_DISTRIBUTION_ID`
+- `APP_BUCKET` (once the stack has the web application)
+- `APP_CLOUDFRONT_DISTRIBUTION_ID` (once the stack has the web application)
+- `WEB_APP_BRIDGE_URL`: the bridge the published web application connects
+  through; `https://bridgedemo.crystallattice.dev` unless given otherwise to
+  `configure-github-actions-vars.sh` (`--web-app-bridge-url`)
 
 The deploy role ARN will be created in the GitHub Actions AWS deploy task.

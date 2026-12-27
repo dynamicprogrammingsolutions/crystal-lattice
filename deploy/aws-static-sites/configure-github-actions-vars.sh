@@ -15,6 +15,7 @@ DOCS_URL=""
 UMAMI_SCRIPT_URL=""
 UMAMI_LANDING_ID=""
 UMAMI_DOCS_ID=""
+WEB_APP_BRIDGE_URL=""
 DRY_RUN=0
 
 usage() {
@@ -39,6 +40,8 @@ Options:
   --umami-script-url URL       Public self-hosted Umami tracker URL.
   --umami-landing-id UUID      Umami website ID for crystallattice.dev.
   --umami-docs-id UUID         Umami website ID for docs.crystallattice.dev.
+  --web-app-bridge-url URL     Bridge the published web app connects through.
+                               Default: https://bridgedemo.crystallattice.dev
   --dry-run                    Print gh commands without mutating GitHub.
   --help, -h                   Show this help.
 
@@ -68,6 +71,7 @@ while [ "$#" -gt 0 ]; do
     --umami-script-url) UMAMI_SCRIPT_URL="$2"; shift 2 ;;
     --umami-landing-id) UMAMI_LANDING_ID="$2"; shift 2 ;;
     --umami-docs-id) UMAMI_DOCS_ID="$2"; shift 2 ;;
+    --web-app-bridge-url) WEB_APP_BRIDGE_URL="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -120,6 +124,14 @@ docs_bucket="$(read_static_output DOCS_BUCKET)"
 landing_distribution_id="$(read_static_output LANDING_CLOUDFRONT_DISTRIBUTION_ID)"
 docs_distribution_id="$(read_static_output DOCS_CLOUDFRONT_DISTRIBUTION_ID)"
 aws_region="$(read_static_output AWS_REGION)"
+# The web application's outputs exist once its site is in the stack.
+app_bucket="$(read_static_output APP_BUCKET)"
+app_distribution_id="$(read_static_output APP_CLOUDFRONT_DISTRIBUTION_ID)"
+if [ "$app_bucket" = "None" ]; then app_bucket=""; fi
+if [ "$app_distribution_id" = "None" ]; then app_distribution_id=""; fi
+if [ -z "$WEB_APP_BRIDGE_URL" ]; then
+  WEB_APP_BRIDGE_URL="https://bridgedemo.crystallattice.dev"
+fi
 
 if [ -z "$landing_bucket" ] || [ -z "$docs_bucket" ] ||
   [ -z "$landing_distribution_id" ] || [ -z "$docs_distribution_id" ] ||
@@ -165,6 +177,13 @@ set_variable LANDING_CLOUDFRONT_DISTRIBUTION_ID "$landing_distribution_id"
 set_variable DOCS_CLOUDFRONT_DISTRIBUTION_ID "$docs_distribution_id"
 set_variable PUBLIC_CRYSTAL_LATTICE_SITE_URL "$SITE_URL"
 set_variable PUBLIC_CRYSTAL_LATTICE_DOCS_URL "$DOCS_URL"
+if [ -n "$app_bucket" ] && [ -n "$app_distribution_id" ]; then
+  set_variable APP_BUCKET "$app_bucket"
+  set_variable APP_CLOUDFRONT_DISTRIBUTION_ID "$app_distribution_id"
+  set_variable WEB_APP_BRIDGE_URL "$WEB_APP_BRIDGE_URL"
+else
+  echo "The static stack has no web application site; its variables are left as they are." >&2
+fi
 if [ -n "$UMAMI_SCRIPT_URL" ] || [ -n "$UMAMI_LANDING_ID" ] || [ -n "$UMAMI_DOCS_ID" ]; then
   if [ -z "$UMAMI_SCRIPT_URL" ] || [ -z "$UMAMI_LANDING_ID" ] || [ -z "$UMAMI_DOCS_ID" ]; then
     echo "All three Umami options must be provided together." >&2

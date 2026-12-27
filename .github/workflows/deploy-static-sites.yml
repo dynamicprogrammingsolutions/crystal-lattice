@@ -12,6 +12,12 @@ on:
       - "docs_site/**"
       - "deploy/aws-static-sites/**"
       - ".github/workflows/deploy-static-sites.yml"
+      # The web application is built from these.
+      - "web/**"
+      - "packages/frontend-sdk/**"
+      - "packages/frontend-sdk-react/**"
+      - "packages/frontend-web-ui/**"
+      - "packages/frontend-rn-components/**"
 
 permissions:
   contents: read
@@ -22,7 +28,7 @@ concurrency:
 
 jobs:
   deploy-production:
-    name: Build and Deploy Production + Docs
+    name: Build and Deploy Production, Docs, and App
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production-sites
@@ -36,6 +42,9 @@ jobs:
       PUBLIC_CRYSTAL_LATTICE_UMAMI_SCRIPT_URL: ${{ vars.PUBLIC_CRYSTAL_LATTICE_UMAMI_SCRIPT_URL }}
       PUBLIC_CRYSTAL_LATTICE_UMAMI_LANDING_ID: ${{ vars.PUBLIC_CRYSTAL_LATTICE_UMAMI_LANDING_ID }}
       PUBLIC_CRYSTAL_LATTICE_UMAMI_DOCS_ID: ${{ vars.PUBLIC_CRYSTAL_LATTICE_UMAMI_DOCS_ID }}
+      APP_BUCKET: ${{ vars.APP_BUCKET }}
+      APP_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.APP_CLOUDFRONT_DISTRIBUTION_ID }}
+      WEB_APP_BRIDGE_URL: ${{ vars.WEB_APP_BRIDGE_URL }}
 
     steps:
       - name: Checkout
@@ -49,6 +58,23 @@ jobs:
           node-version: "22"
           cache: yarn
           cache-dependency-path: landing_page/yarn.lock
+
+      # The web application is an npm workspace of this repository, built from
+      # the shared frontend packages.
+      - name: Set Up Node for the Web App
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Build Web App
+        env:
+          VITE_BRIDGE_URL: ${{ vars.WEB_APP_BRIDGE_URL }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run web:build
+          test -f web/crystal-lattice-web/dist/index.html
 
       - name: Build Production Landing Site
         run: |
@@ -76,8 +102,11 @@ jobs:
           AWS_REGION: ${{ vars.AWS_REGION }}
           LANDING_BUCKET: ${{ vars.LANDING_BUCKET }}
           DOCS_BUCKET: ${{ vars.DOCS_BUCKET }}
+          APP_BUCKET: ${{ vars.APP_BUCKET }}
           LANDING_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.LANDING_CLOUDFRONT_DISTRIBUTION_ID }}
           DOCS_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.DOCS_CLOUDFRONT_DISTRIBUTION_ID }}
+          APP_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.APP_CLOUDFRONT_DISTRIBUTION_ID }}
+          WEB_APP_BRIDGE_URL: ${{ vars.WEB_APP_BRIDGE_URL }}
           AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME }}
         run: |
           test -n "${AWS_REGION}"
@@ -85,6 +114,9 @@ jobs:
           test -n "${DOCS_BUCKET}"
           test -n "${LANDING_CLOUDFRONT_DISTRIBUTION_ID}"
           test -n "${DOCS_CLOUDFRONT_DISTRIBUTION_ID}"
+          test -n "${APP_BUCKET}"
+          test -n "${APP_CLOUDFRONT_DISTRIBUTION_ID}"
+          [[ "${WEB_APP_BRIDGE_URL}" =~ ^https://[a-z0-9.-]+(/.*)?$ ]]
           test -n "${PUBLIC_CRYSTAL_LATTICE_UMAMI_SCRIPT_URL}"
           test -n "${PUBLIC_CRYSTAL_LATTICE_UMAMI_LANDING_ID}"
           test -n "${PUBLIC_CRYSTAL_LATTICE_UMAMI_DOCS_ID}"
@@ -134,6 +166,35 @@ jobs:
 
           aws cloudfront create-invalidation \
             --distribution-id "${DOCS_CLOUDFRONT_DISTRIBUTION_ID}" \
+            --paths "/*"
+
+      - name: Deploy Web App
+        env:
+          APP_BUCKET: ${{ vars.APP_BUCKET }}
+          APP_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.APP_CLOUDFRONT_DISTRIBUTION_ID }}
+        run: |
+          # One page that routes its own addresses; a browser is told each
+          # file's type, the fonts especially.
+          aws s3 sync web/crystal-lattice-web/dist/ "s3://${APP_BUCKET}/" --delete
+
+          set_type() {
+            find web/crystal-lattice-web/dist -type f -name "*.$1" -print0 | while IFS= read -r -d '' file; do
+              aws s3 cp "$file" "s3://${APP_BUCKET}/${file#web/crystal-lattice-web/dist/}" \
+                --content-type "$2" \
+                --metadata-directive REPLACE >/dev/null
+            done
+          }
+          set_type html "text/html; charset=utf-8"
+          set_type js "text/javascript; charset=utf-8"
+          set_type css "text/css; charset=utf-8"
+          set_type json "application/json"
+          set_type svg "image/svg+xml"
+          set_type woff2 "font/woff2"
+          set_type woff "font/woff"
+          set_type wasm "application/wasm"
+
+          aws cloudfront create-invalidation \
+            --distribution-id "${APP_CLOUDFRONT_DISTRIBUTION_ID}" \
             --paths "/*"
 
   deploy-staging:

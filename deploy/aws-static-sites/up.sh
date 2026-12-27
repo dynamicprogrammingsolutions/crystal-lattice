@@ -20,6 +20,7 @@ aws_out cloudformation deploy \
     HostedZoneId="$HOSTED_ZONE_ID" \
     LandingDomainName="$LANDING_DOMAIN" \
     DocsDomainName="$DOCS_DOMAIN" \
+    AppDomainName="$APP_DOMAIN" \
     BucketNamePrefix="$BUCKET_NAME_PREFIX" \
   --tags \
     Project=crystal-lattice \

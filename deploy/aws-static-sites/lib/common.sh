@@ -11,6 +11,7 @@ HOSTED_ZONE_NAME="${CRYSTAL_LATTICE_STATIC_HOSTED_ZONE_NAME:-dynamicprogrammings
 HOSTED_ZONE_ID="${CRYSTAL_LATTICE_STATIC_HOSTED_ZONE_ID:-}"
 LANDING_DOMAIN="${CRYSTAL_LATTICE_STATIC_LANDING_DOMAIN:-crystallattice.dev.dynamicprogrammingsolutions.com}"
 DOCS_DOMAIN="${CRYSTAL_LATTICE_STATIC_DOCS_DOMAIN:-docs.crystallattice.dev.dynamicprogrammingsolutions.com}"
+APP_DOMAIN="${CRYSTAL_LATTICE_STATIC_APP_DOMAIN:-app.crystallattice.dev.dynamicprogrammingsolutions.com}"
 BUCKET_NAME_PREFIX="${CRYSTAL_LATTICE_STATIC_BUCKET_PREFIX:-crystal-lattice-static-test}"
 JSON_OUTPUT=0
 
@@ -23,6 +24,7 @@ Common options:
   --hosted-zone-id ID
   --landing-domain DOMAIN
   --docs-domain DOMAIN
+  --app-domain DOMAIN
   --bucket-name-prefix PREFIX
   --json
 
@@ -32,6 +34,7 @@ Defaults:
   hosted zone name:   dynamicprogrammingsolutions.com
   landing domain:     crystallattice.dev.dynamicprogrammingsolutions.com
   docs domain:        docs.crystallattice.dev.dynamicprogrammingsolutions.com
+  app domain:         app.crystallattice.dev.dynamicprogrammingsolutions.com
   bucket prefix:      crystal-lattice-static-test
 USAGE
 }
@@ -45,6 +48,7 @@ parse_common_args() {
       --hosted-zone-id) HOSTED_ZONE_ID="$2"; shift 2 ;;
       --landing-domain) LANDING_DOMAIN="$2"; shift 2 ;;
       --docs-domain) DOCS_DOMAIN="$2"; shift 2 ;;
+      --app-domain) APP_DOMAIN="$2"; shift 2 ;;
       --bucket-name-prefix) BUCKET_NAME_PREFIX="$2"; shift 2 ;;
       --json) JSON_OUTPUT=1; shift ;;
       --help|-h) usage_common; exit 0 ;;
@@ -105,6 +109,7 @@ stack_output() {
 print_stack_outputs() {
   local landing_bucket docs_bucket landing_distribution docs_distribution hosted_zone_id
   local landing_url docs_url landing_cloudfront docs_cloudfront certificate_arn
+  local app_bucket app_distribution app_url app_cloudfront
 
   landing_bucket="$(stack_output LandingBucket)"
   docs_bucket="$(stack_output DocsBucket)"
@@ -116,12 +121,26 @@ print_stack_outputs() {
   landing_cloudfront="$(stack_output LandingCloudFrontDomainName)"
   docs_cloudfront="$(stack_output DocsCloudFrontDomainName)"
   certificate_arn="$(stack_output CertificateArn)"
+  # The web application is the third site of the stack; a stack made before
+  # it has no outputs for it.
+  app_bucket="$(stack_output AppBucket)"
+  app_distribution="$(stack_output AppCloudFrontDistributionId)"
+  app_url="$(stack_output AppUrl)"
+  app_cloudfront="$(stack_output AppCloudFrontDomainName)"
+  if [ -z "$app_bucket" ] || [ "$app_bucket" = "None" ]; then
+    app_bucket=""; app_distribution=""; app_url=""; app_cloudfront=""
+  fi
 
   if [ "$JSON_OUTPUT" -eq 1 ]; then
-    printf '{"AWS_REGION":"%s","HOSTED_ZONE_ID":"%s","LANDING_BUCKET":"%s","DOCS_BUCKET":"%s","LANDING_CLOUDFRONT_DISTRIBUTION_ID":"%s","DOCS_CLOUDFRONT_DISTRIBUTION_ID":"%s","LANDING_URL":"%s","DOCS_URL":"%s","LANDING_CLOUDFRONT_DOMAIN":"%s","DOCS_CLOUDFRONT_DOMAIN":"%s","CERTIFICATE_ARN":"%s"}\n' \
+    local app_json=""
+    if [ -n "$app_bucket" ]; then
+      app_json=$(printf ',"APP_BUCKET":"%s","APP_CLOUDFRONT_DISTRIBUTION_ID":"%s","APP_URL":"%s","APP_CLOUDFRONT_DOMAIN":"%s"' \
+        "$app_bucket" "$app_distribution" "$app_url" "$app_cloudfront")
+    fi
+    printf '{"AWS_REGION":"%s","HOSTED_ZONE_ID":"%s","LANDING_BUCKET":"%s","DOCS_BUCKET":"%s","LANDING_CLOUDFRONT_DISTRIBUTION_ID":"%s","DOCS_CLOUDFRONT_DISTRIBUTION_ID":"%s","LANDING_URL":"%s","DOCS_URL":"%s","LANDING_CLOUDFRONT_DOMAIN":"%s","DOCS_CLOUDFRONT_DOMAIN":"%s","CERTIFICATE_ARN":"%s"%s}\n' \
       "$REGION" "$hosted_zone_id" "$landing_bucket" "$docs_bucket" \
       "$landing_distribution" "$docs_distribution" "$landing_url" "$docs_url" \
-      "$landing_cloudfront" "$docs_cloudfront" "$certificate_arn"
+      "$landing_cloudfront" "$docs_cloudfront" "$certificate_arn" "$app_json"
   else
     echo "AWS_REGION=$REGION"
     echo "HOSTED_ZONE_ID=$hosted_zone_id"
@@ -134,5 +153,11 @@ print_stack_outputs() {
     echo "LANDING_CLOUDFRONT_DOMAIN=$landing_cloudfront"
     echo "DOCS_CLOUDFRONT_DOMAIN=$docs_cloudfront"
     echo "CERTIFICATE_ARN=$certificate_arn"
+    if [ -n "$app_bucket" ]; then
+      echo "APP_BUCKET=$app_bucket"
+      echo "APP_CLOUDFRONT_DISTRIBUTION_ID=$app_distribution"
+      echo "APP_URL=$app_url"
+      echo "APP_CLOUDFRONT_DOMAIN=$app_cloudfront"
+    fi
   fi
 }

@@ -93,6 +93,11 @@ landing_bucket="$(read_static_output LANDING_BUCKET)"
 docs_bucket="$(read_static_output DOCS_BUCKET)"
 landing_distribution_id="$(read_static_output LANDING_CLOUDFRONT_DISTRIBUTION_ID)"
 docs_distribution_id="$(read_static_output DOCS_CLOUDFRONT_DISTRIBUTION_ID)"
+# The web application's outputs exist once its site is in the stack.
+app_bucket="$(read_static_output AppBucket)"
+app_distribution_id="$(read_static_output APP_CLOUDFRONT_DISTRIBUTION_ID)"
+if [ "$app_bucket" = "None" ]; then app_bucket=""; fi
+if [ "$app_distribution_id" = "None" ]; then app_distribution_id=""; fi
 
 if [ -z "$landing_bucket" ] || [ -z "$docs_bucket" ] ||
   [ -z "$landing_distribution_id" ] || [ -z "$docs_distribution_id" ]; then
@@ -132,6 +137,8 @@ aws --region "$REGION" cloudformation deploy \
     DocsBucket="$docs_bucket" \
     LandingDistributionId="$landing_distribution_id" \
     DocsDistributionId="$docs_distribution_id" \
+    AppBucket="${app_bucket:-}" \
+    AppDistributionId="${app_distribution_id:-}" \
   --tags \
     Project=crystal-lattice \
     Component=static-sites-github-actions \
