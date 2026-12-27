@@ -14,7 +14,7 @@ switch of its own.
     release.py plan
     release.py run
     release.py release [--sha SHA] [--dry-run]
-    release.py publish --tag crystal-lattice-manage-v0.2.5 [--draft]
+    release.py publish-from-store --tag crystal-lattice-manage-v0.2.5 [--draft]
     release.py current --version 0.2.5
 
 The build runs where the preset says (``release-presets/manage/``): on this
@@ -54,9 +54,11 @@ from release_base import (  # noqa: E402
     ReleaseError,
     git,
     read_json,
+    release_checks,
     resolve_commit,
     sha256_of,
-)  # noqa: E402
+)
+from release_base import fetch_text as probe_text  # noqa: E402
 
 PRODUCT = "crystal-lattice-manage"
 PACKAGE_NAME = "desktop/crystal-lattice-manage"
@@ -708,6 +710,110 @@ def chosen_targets(given: str | None) -> list[str] | None:
     return [name for name in given.split(",") if name] if given else None
 
 
+def missing_of(report: dict[str, Any]) -> list[str]:
+    """What the store lacks for a release: the forms that are not stored,
+    and the workflow's tests when they are not recorded."""
+
+    missing = [
+        f"{name} ({state['state']})"
+        for name, state in report["forms"].items()
+        if state["state"] != "stored"
+    ]
+    if report["tests"] is None:
+        missing.append("the workflow's tests")
+    return missing
+
+
+def looked_up_base_url(profile: str, environ: dict[str, str]) -> str | None:
+    """The domain of the profile as far as it can be told without the
+    stack: the variable of a workflow, else the domain each profile is
+    known by (the tool's command keeps the table)."""
+
+    given = environ.get("MANAGE_DOWNLOADS_BASE_URL")
+    return given or driver.DOMAIN_OF_PROFILE.get(profile)
+
+
+def current_version_at(base_url: str) -> str | None:
+    """The version the domain's `latest.json` names, or nothing."""
+
+    shown = probe_text(f"{base_url}/crystal-lattice-manage/latest.json")
+    if not shown or not shown.strip():
+        return None
+    try:
+        return str(json.loads(shown)["version"])
+    except (KeyError, ValueError):
+        return None
+
+
+def machine_for(args: argparse.Namespace, system: str) -> Any:
+    """The machine named for ``system``, by an option of this run or by the
+    environment, as the application's build names it; nothing when none is."""
+
+    def option(name: str) -> object:
+        return getattr(args, f"{system}_{name}", None) or getattr(args, name, None)
+
+    return driver.machine_for_system(system, option)
+
+
+def looks_ready(where: str, target: str, args: argparse.Namespace) -> str | None:
+    """Nothing when this machine can build ``target`` in ``where``; a
+    complaint otherwise. A quick look: the build itself says more."""
+
+    if where == "local":
+        if not shutil.which(NPM):
+            return f"{NPM} is not installed here; the {target} form needs it"
+        return None
+    if where == "container":
+        if not shutil.which("docker"):
+            return "docker is not installed here; the container form needs it"
+        running = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            capture_output=True,
+            text=True,
+            timeout=40,
+        )
+        if running.returncode != 0:
+            return "docker is installed here but not running"
+        return None
+    if where == "machine":
+        machine = machine_for(args, SYSTEM_OF[target])
+        if machine is None:
+            return (
+                f"no machine is named for {target}: give --machine user@host "
+                f"(or CRYSTAL_LATTICE_{SYSTEM_OF[target].upper()}_BUILD_HOST and _USER)"
+            )
+        return driver.machine_answers(machine)
+    return None
+
+
+def preflight(
+    args: argparse.Namespace,
+    commit: str,
+    version: str,
+    missing: list[str],
+    to_build: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """The checks before a release of ``commit``, with this command's facts."""
+
+    repo = Path(args.repo).resolve()
+    environ = dict(os.environ)
+    base = looked_up_base_url(args.profile, environ)
+    return release_checks(
+        version=version,
+        tag=tag_of(version),
+        commit=commit,
+        missing=missing,
+        tag_on_origin=lambda: driver.remote_tag(repo, tag_of(version)),
+        base_url=base,
+        # A file the version publishes, by the publisher's own naming.
+        first_file="crystal-lattice-manage/"
+        + published_name(version, "macos", "app", "disk-image"),
+        current_version=lambda: current_version_at(base) if base else None,
+        to_build=to_build,
+        probe=lambda where, target: looks_ready(where, target, args),
+    )
+
+
 def plan_of(
     repo: Path,
     commit: str,
@@ -757,13 +863,19 @@ def plan_of(
         "targets": planned,
         "matrix": {"include": matrix},
         "tests": report["tests"] if report else None,
+        "complete": report["complete"] if report else None,
+        "missing": missing_of(report) if report else None,
     }
 
 
 def plan(args: argparse.Namespace) -> dict[str, Any]:
+    """Where each target is built, whether the store has its forms, and —
+    unless the store was left out — everything a release of the commit will
+    require (``release``)."""
+
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
-    return plan_of(
+    planned = plan_of(
         repo,
         commit,
         preset=args.preset,
@@ -771,6 +883,22 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
         targets=chosen_targets(args.targets),
         force=args.force,
     )
+    planned["release"] = (
+        None
+        if planned["missing"] is None
+        else preflight(
+            args,
+            commit,
+            str(planned["version"]),
+            planned["missing"],
+            {
+                name: state["where"]
+                for name, state in planned["targets"].items()
+                if not state["stored"]
+            },
+        )
+    )
+    return planned
 
 
 def status(args: argparse.Namespace) -> dict[str, Any]:
@@ -883,22 +1011,14 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
     report = store_status(commit, bucket=bucket_for(args))
-    if not report["complete"]:
-        missing = [
-            f"{name} ({state['state']})"
-            for name, state in report["forms"].items()
-            if state["state"] != "stored"
-        ]
-        if report["tests"] is None:
-            missing.append("the workflow's tests")
-        raise ReleaseError(
-            f"the store does not hold a complete build of {commit[:12]}: "
-            + ", ".join(missing)
-        )
     declared = declared_version(repo, commit)
-    if report["version"] != declared:
+    checks = preflight(args, commit, declared, missing_of(report))
+    if not checks["ready"]:
+        raise ReleaseError(driver.cannot_release(commit, checks))
+    stored = report.get("version") or declared
+    if stored != declared:
         raise ReleaseError(
-            f"the forms of {commit[:12]} declare version {report['version']}, the commit "
+            f"the forms of {commit[:12]} declare version {stored}, the commit "
             f"declares {declared}: a release tags the commit it was built from"
         )
     tag = tag_of(declared)
@@ -906,10 +1026,6 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
     # The origin decides whether the tag exists (the tool's rule): one that is
     # only local releases nothing.
     existing = driver.remote_tag(repo, tag)
-    if existing is not None and existing != commit:
-        raise ReleaseError(
-            f"the tag {tag} already names another commit ({existing[:12]})"
-        )
     if existing is not None:
         workflow = driver.dispatch(
             RELEASE_WORKFLOW,
@@ -1772,7 +1888,7 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     release_parser.set_defaults(function=release)
 
     publish_parser = commands.add_parser(
-        "publish", help="(the workflow) release from the store"
+        "publish-from-store", help="(the workflow) release from the store"
     )
     publish_parser.add_argument("--tag", required=True, help="the version tag")
     publish_parser.add_argument(

@@ -77,6 +77,11 @@ class ManageHub(Hub):
         monkeypatch.delenv("MANAGE_BUILD_STORE_BUCKET", raising=False)
         for name in manage.DOWNLOAD_VARIABLES:
             monkeypatch.delenv(name, raising=False)
+        # The plan's look at the download domain does not leave the machine
+        # the tests run on: a loopback port nothing listens on.
+        monkeypatch.setattr(
+            manage, "looked_up_base_url", lambda profile, environ: "http://127.0.0.1:9"
+        )
         self.steps: list[tuple[list[str], Path | None, dict[str, str] | None]] = []
         self.fails_at: str | None = None
         monkeypatch.setattr(manage, "execute", self.execute)
@@ -634,6 +639,32 @@ def test_run_builds_here_and_on_the_preset_s_places_then_lets_github_build(
     assert "would build app, app-with-cli here" in out
 
 
+def test_the_plan_says_whether_the_application_can_be_released(app: ManageHub) -> None:
+    code, out, err = command(app, "plan")
+    assert code == 0, err
+    report = last_json(out)["release"]
+    assert report["ready"] is False and len(report["blocking"]) == 1
+    assert "macos/app (missing)" in report["blocking"][0]
+    assert "the workflow's tests" in report["blocking"][0]
+    # The machine of windows-arm64 is not named: said, and stopping nothing.
+    machine = next(
+        check
+        for check in report["checks"]
+        if check["name"] == "this machine can build windows-arm64 (machine)"
+    )
+    assert machine["ok"] is False
+    assert "no machine is named for windows-arm64" in machine["detail"]
+    assert report["checks"][1]["detail"] == f"{TAG} is free"
+
+    app.build_everything()
+    manage.put_tests(app.commit, {"result": "passed"}, bucket=BUCKET)
+
+    code, out, err = command(app, "plan")
+    report = last_json(out)["release"]
+    assert report["ready"] is True and report["blocking"] == []
+    assert report["tag"] == TAG and report["version"] == "0.2.5"
+
+
 def test_release_tags_only_a_complete_commit(app: ManageHub) -> None:
     with pytest.raises(manage.ReleaseError, match="does not hold a complete build"):
         manage.release(argparse_namespace(app, "release"))
@@ -705,7 +736,7 @@ def test_publish_takes_the_forms_from_the_store_and_makes_the_release(
     git(app.repo, "push", "-q", "origin", TAG)
 
     code, out, err = command(
-        app, "publish", "--tag", TAG, "--skip-downloads", "--allow-unsigned"
+        app, "publish-from-store", "--tag", TAG, "--skip-downloads", "--allow-unsigned"
     )
     assert code == 0, err
     result = last_json(out)
@@ -734,7 +765,7 @@ def test_publish_takes_the_forms_from_the_store_and_makes_the_release(
 
     # Without the domain's variables the publisher reads the profile's stack.
     code, out, err = command(
-        app, "publish", "--tag", TAG, "--dry-run", "--allow-unsigned"
+        app, "publish-from-store", "--tag", TAG, "--dry-run", "--allow-unsigned"
     )
     assert code == 0, err
     printed = [line for line in out.splitlines() if line.startswith("bash ")]
@@ -761,7 +792,7 @@ def test_the_publisher_is_told_what_the_release_was_allowed(
         monkeypatch.setenv(name, value)
 
     code, out, err = command(
-        app, "publish", "--tag", TAG, "--allow-unsigned", "--dry-run"
+        app, "publish-from-store", "--tag", TAG, "--allow-unsigned", "--dry-run"
     )
 
     assert code == 0, err
@@ -774,24 +805,28 @@ def test_the_publisher_is_told_what_the_release_was_allowed(
 
 def test_publish_refuses_what_the_store_does_not_hold(app: ManageHub) -> None:
     git(app.repo, "tag", TAG, app.commit)
-    code, out, err = command(app, "publish", "--tag", TAG)
+    code, out, err = command(app, "publish-from-store", "--tag", TAG)
     assert code == 1
     assert "does not hold a complete build" in err
     assert app.gh_calls() == []
 
 
-def test_the_workflows_build_on_main_and_release_from_the_store() -> None:
+def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     workflows = ROOT / ".github" / "workflows"
     build = (workflows / manage.BUILD_WORKFLOW).read_text()
     release = (workflows / manage.RELEASE_WORKFLOW).read_text()
 
-    # A push to main builds and stores; a tag releases and builds nothing.
-    assert "branches:\n      - main" in build and "tags:" not in build
+    # Nothing builds on a push: a build starts by hand, for a commit. A tag
+    # releases and builds nothing.
+    assert "push:" not in build and "branches:" not in build and "tags:" not in build
+    assert "workflow_dispatch:" in build
+    # The release ends with the website's release metadata.
+    assert "release.py site" in release and "deploy-static-sites.yml" in release
     assert '- "crystal-lattice-manage-v*"' in release
     assert "environment: manage-release" in release
     assert 'scripts/release.py" build' in build and "--environment github" in build
     assert "store put" in build and "store tests" in build
-    assert "release.py publish" in release and "--allow-unsigned" in release
+    assert "release.py publish-from-store" in release and "--allow-unsigned" in release
     assert "build.py" not in release and "tauri" not in release
     assert "aws-manage-downloads/smoke.sh" in release
     # The workflow that built on a tag is gone.

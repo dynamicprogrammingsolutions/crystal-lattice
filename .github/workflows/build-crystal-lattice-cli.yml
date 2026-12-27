@@ -10,11 +10,11 @@ name: Build crystal-lattice-cli
 # The command that builds and stores is this branch's, whatever commit is
 # built: the commit is given to it, and it checks the commit's sources out
 # itself.
+#
+# It starts on demand only: `npm run cli:release:build` starts it for the
+# commit, or it is started by hand. Nothing is built on a push.
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       sha:

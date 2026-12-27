@@ -62,8 +62,10 @@ from release_base import (  # noqa: E402
     Target,
     cache_dir,
     commit_of,
+    fetch_text,
     git,
     locate_archive,
+    release_checks,
     release_dir,
     resolve_commit,
     sha256_of,
@@ -688,6 +690,138 @@ def store_report(commit: str, bucket: str) -> dict[str, Any]:
     return build_store.status(commit, bucket=bucket)
 
 
+#: Where the files are served when the stack is not asked: the domain of
+#: each profile, as `deploy/aws-cli-downloads/lib/common.sh` defaults it. A
+#: workflow passes the stack's own value in `CLI_DOWNLOADS_BASE_URL`.
+DOMAIN_OF_PROFILE = {
+    "prod": "https://download.crystallattice.dev",
+    "test": "https://download.crystallattice.dev.dynamicprogrammingsolutions.com",
+}
+
+
+def download_base_url(args: argparse.Namespace) -> str:
+    environ = os.environ
+    base = environ.get("CLI_DOWNLOADS_BASE_URL") or DOMAIN_OF_PROFILE[args.profile]
+    return base.rstrip("/")
+
+
+def missing_of(report: dict[str, Any]) -> list[str]:
+    """What the store lacks for a release: the targets that are not stored,
+    and the workflow's tests when they are not recorded."""
+
+    missing = [
+        f"{name} ({state['state']})"
+        for name, state in report["targets"].items()
+        if state["state"] != "stored"
+    ]
+    if report["tests"] is None:
+        missing.append("the workflow's tests")
+    return missing
+
+
+def current_version_at(base_url: str) -> str | None:
+    """The version the domain's `latest.txt` names, or nothing."""
+
+    shown = fetch_text(f"{base_url}/crystal-lattice-cli/latest.txt")
+    if not shown or not shown.strip():
+        return None
+    return shown.strip().removeprefix(f"{TAG_PREFIX}")
+
+
+def machine_answers(machine: Machine) -> str | None:
+    """Nothing when the machine answers over SSH; a complaint when it does
+    not. The address stays out of the complaint's first words: it is named
+    by the machine's own settings."""
+
+    try:
+        answered = subprocess.run(
+            [
+                *ssh_command(machine),
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=5",
+                "true",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=40,
+        )
+    except FileNotFoundError:
+        return "ssh is not installed here"
+    except subprocess.TimeoutExpired:
+        return "the machine did not answer in time"
+    if answered.returncode != 0:
+        lines = [line for line in answered.stderr.splitlines() if line.strip()]
+        reason = lines[-1].strip() if lines else f"exit code {answered.returncode}"
+        return f"the machine does not answer ({reason})"
+    return None
+
+
+def preflight(
+    args: argparse.Namespace,
+    commit: str,
+    version: str,
+    missing: list[str],
+    to_build: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """The checks before a release of ``commit``, with this command's facts:
+    the store, the tag on the origin, the download domain of the profile,
+    and what this machine would need to build what is missing."""
+
+    repo = Path(args.repo).resolve()
+    base = download_base_url(args)
+
+    def probe(where: str, target: str) -> str | None:
+        if where == "local":
+            try:
+                uv_command()
+            except ReleaseError as error:
+                return str(error)
+            return None
+        if where == "machine":
+            named = TARGETS[target]
+            machine = machine_for_target(named, args)
+            if machine is None:
+                return (
+                    f"no machine is named for {target}: give --machine user@host "
+                    f"(or CRYSTAL_LATTICE_{named.platform.upper()}_BUILD_HOST and _USER)"
+                )
+            return machine_answers(machine)
+        return f"the {where} environment does not build the tool yet"
+
+    return release_checks(
+        version=version,
+        tag=tag_of(version),
+        commit=commit,
+        missing=missing,
+        tag_on_origin=lambda: remote_tag(repo, tag_of(version)),
+        base_url=base,
+        first_file=f"crystal-lattice-cli/{ARCHIVE_PACKAGE}-v{version}-darwin-arm64.tar.gz",
+        current_version=lambda: current_version_at(base),
+        to_build=to_build,
+        probe=probe,
+    )
+
+
+def cannot_release(commit: str, checks: dict[str, Any]) -> str:
+    """The complaint of a release that may not start, in the order of the
+    checks: the store first, with the names of what it lacks."""
+
+    parts = []
+    for check in checks["checks"]:
+        if not (check["blocking"] and check["ok"] is False):
+            continue
+        if check["name"].startswith("the store"):
+            parts.append(
+                f"the store does not hold a complete build of {commit[:12]}: "
+                + check["detail"].removeprefix("missing: ")
+            )
+        else:
+            parts.append(check["detail"])
+    return "; ".join(parts)
+
+
 def plan_of(
     repo: Path,
     commit: str,
@@ -733,6 +867,8 @@ def plan_of(
         "targets": planned,
         "matrix": {"include": matrix},
         "tests": report["tests"] if report else None,
+        "complete": report["complete"] if report else None,
+        "missing": missing_of(report) if report else None,
     }
 
 
@@ -829,9 +965,13 @@ def watch_run(slug: str, workflow: str, run_id: str) -> None:
 
 
 def plan(args: argparse.Namespace) -> dict[str, Any]:
+    """Where each target is built, whether the store has it, and — unless the
+    store was left out — everything a release of the commit will require
+    (``release``: ``ready``, what blocks, what this machine could build)."""
+
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
-    return plan_of(
+    planned = plan_of(
         repo,
         commit,
         preset=args.preset,
@@ -839,6 +979,22 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
         targets=chosen_targets(args.targets),
         force=args.force,
     )
+    planned["release"] = (
+        None
+        if planned["missing"] is None
+        else preflight(
+            args,
+            commit,
+            str(planned["version"]),
+            planned["missing"],
+            {
+                name: state["where"]
+                for name, state in planned["targets"].items()
+                if not state["stored"]
+            },
+        )
+    )
+    return planned
 
 
 def build_bucket(args: argparse.Namespace) -> str:
@@ -963,38 +1119,33 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 def release(args: argparse.Namespace) -> dict[str, Any]:
     """Release a commit that is completely in the store: by its tag, which
-    starts the release workflow (it builds nothing)."""
+    starts the release workflow (it builds nothing). The checks are those of
+    ``plan``; the ones that block stop here, with their reasons."""
 
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
     bucket = build_bucket(args)
     report = store_report(commit, bucket)
-    if not report["complete"]:
-        missing = [
-            f"{name} ({state['state']})"
-            for name, state in report["targets"].items()
-            if state["state"] != "stored"
-        ]
-        if report["tests"] is None:
-            missing.append("the workflow's tests")
-        raise ReleaseError(
-            f"the store does not hold a complete build of {commit[:12]}: "
-            + ", ".join(missing)
-        )
-    version = str(next(iter(report["targets"].values()))["version"])
     declared = declared_version(repo, commit)
-    if version != declared:
+    checks = preflight(args, commit, declared, missing_of(report))
+    if not checks["ready"]:
+        raise ReleaseError(cannot_release(commit, checks))
+    stored = next(
+        (
+            str(state["version"])
+            for state in report["targets"].values()
+            if state.get("version")
+        ),
+        declared,
+    )
+    if stored != declared:
         raise ReleaseError(
-            f"the archives of {commit[:12]} declare version {version}, the commit "
+            f"the archives of {commit[:12]} declare version {stored}, the commit "
             f"declares {declared}: a release tags the commit it was built from"
         )
-    tag = tag_of(version)
+    tag = tag_of(declared)
     slug = github_repo(repo)
     existing = remote_tag(repo, tag)
-    if existing is not None and existing != commit:
-        raise ReleaseError(
-            f"the tag {tag} already names another commit ({existing[:12]})"
-        )
     if existing is not None:
         workflow = dispatch(
             RELEASE_WORKFLOW,
@@ -1591,7 +1742,7 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     release_parser.set_defaults(handler=release)
 
     publish_parser = commands.add_parser(
-        "publish",
+        "publish-from-store",
         help="what the release workflow runs: from the store to the GitHub Release and the domain",
     )
     common(publish_parser, sha=False)

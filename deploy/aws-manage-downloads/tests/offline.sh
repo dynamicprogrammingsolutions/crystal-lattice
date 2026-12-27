@@ -19,7 +19,8 @@ export AWS_REGION="us-east-1"
 export AWS_PAGER=""
 
 # The made-up aws: the outputs of a stack that "exists", objects that exist
-# when a file says so, and a log of what would have been sent.
+# when a file says so (with the bytes a test put under $FAKE_STORE), and a
+# log of what would have been sent.
 cat >"$work/bin/aws" <<'AWS'
 #!/usr/bin/env bash
 set -uo pipefail
@@ -51,13 +52,27 @@ case "$command" in
     for ((i = 0; i < ${#args[@]}; i++)); do
       [ "${args[$i]}" = "--key" ] && object="${args[$((i + 1))]}"
     done
-    if grep -qxF "$object" "$FAKE_EXISTING" 2>/dev/null; then exit 0; fi
+    if grep -qxF "$object" "$FAKE_EXISTING" 2>/dev/null; then
+      # The size of the stored bytes, when a test put them there.
+      case " ${args[*]} " in
+        *" --query ContentLength "*)
+          [ -f "$FAKE_STORE/$object" ] && printf '%s\n' "$(wc -c <"$FAKE_STORE/$object" | tr -d '[:space:]')"
+          ;;
+      esac
+      exit 0
+    fi
     echo "An error occurred (404) when calling the HeadObject operation: Not Found" >&2
     exit 254
     ;;
   cp)
     destination="${args[*]}"
     for arg in "${args[@]}"; do case "$arg" in s3://*) destination="$arg" ;; esac; done
+    if [ "${args[$((${#args[@]} - 1))]}" = "-" ]; then
+      # A read of a stored object: its bytes, and a line of its own.
+      echo "fetch ${destination#s3://fake-bucket/}" >>"$FAKE_LOG"
+      cat "$FAKE_STORE/${destination#s3://fake-bucket/}" 2>/dev/null
+      exit 0
+    fi
     echo "cp ${destination#s3://fake-bucket/}" >>"$FAKE_LOG"
     # A copy inside the bucket says where it comes from.
     source=""
@@ -81,6 +96,8 @@ export PATH="$work/bin:$PATH"
 export FAKE_LOG="$work/aws.log"
 export FAKE_EXISTING="$work/existing"
 export FAKE_OUTPUTS="$work/outputs"
+export FAKE_STORE="$work/store"
+mkdir -p "$FAKE_STORE"
 : >"$FAKE_LOG"
 : >"$FAKE_EXISTING"
 cat >"$FAKE_OUTPUTS" <<EOF
@@ -258,6 +275,24 @@ grep -q "^crystal-lattice-cli-downloads-prod$" "$FAKE_LOG" && passed=$((passed +
 printf 'crystal-lattice-manage/crystal-lattice-manage-v0.2.5-linux-x64.deb\n' >"$FAKE_EXISTING"
 expect "a published version is never overwritten" 1 "Refusing to overwrite a published object" \
   env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+# A publication that stopped halfway can be repeated: what is published with
+# the same bytes is left as it is, and the rest is sent.
+name="crystal-lattice-manage/crystal-lattice-manage-v0.2.5-linux-x64.deb"
+mkdir -p "$FAKE_STORE/crystal-lattice-manage"
+cp "$work/s3/crystal-lattice-manage-v0.2.5-linux-x64.deb" "$FAKE_STORE/$name"
+: >"$FAKE_LOG"
+expect "a file published with the same bytes does not stop a repeated publication" 0 "Published manage 0.2.5" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+grep -q "^fetch $name$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the published bytes were not compared"; }
+grep -q "^cp $name$" "$FAKE_LOG" && { failed=$((failed + 1)); echo "FAIL: a file published with the same bytes was sent again"; } || passed=$((passed + 1))
+grep -q "^cp crystal-lattice-manage/crystal-lattice-manage-v0.2.5-windows-x64-setup.exe$" "$FAKE_LOG" \
+  && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: a file that was not published was not sent"; }
+grep -q "^cp crystal-lattice-manage/latest.json$" "$FAKE_LOG" \
+  && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes were not sent"; }
+printf 'other bytes than the release holds\n' >"$FAKE_STORE/$name"
+expect "a file published with other bytes is refused" 1 "published with other bytes" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+: >"$FAKE_EXISTING"; rm -rf "$FAKE_STORE"
 # "Current" is a switch of its own.
 printf 'crystal-lattice-manage/latest.json\ncrystal-lattice-manage/latest.txt\n' >"$FAKE_EXISTING"; : >"$FAKE_LOG"
 expect "the indexes of an earlier release do not block the next one" 0 "Published manage 0.2.5" \

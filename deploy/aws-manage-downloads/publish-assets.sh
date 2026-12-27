@@ -5,8 +5,10 @@
 #
 # The release is what build.py left in build/release/<version>/; every file
 # is checked against its manifest by plan_release.py before anything is sent.
-# A file that is already published under the same name is never overwritten:
-# a version is immutable on the download domain.
+# A version is immutable on the download domain: a file that is published
+# under its name is never replaced. One that is there with the same bytes is
+# left as it is, so that a publication which was interrupted can be repeated;
+# one that is there with other bytes stops the publication.
 #
 # Publishing from the machine that built (this script) and publishing from
 # GitHub Actions (the role deploy/aws-cli-downloads/github-oidc-role.yaml)
@@ -182,6 +184,19 @@ send() {
     --only-show-errors
 }
 
+# send_unless_published <source> <name>: send, unless this publication found
+# the same bytes published under the name already.
+send_unless_published() {
+  local name
+  for name in ${published[@]+"${published[@]}"}; do
+    if [ "$name" = "$2" ]; then
+      echo "Left as published: $2"
+      return 0
+    fi
+  done
+  send "$1" "$2"
+}
+
 invalidate() {
   if [ "$DRY_RUN" -eq 1 ]; then
     run_or_print aws --region "$REGION" cloudfront create-invalidation \
@@ -253,20 +268,25 @@ PY
 
 # Only the versioned files are checked: the indexes are meant to change with
 # every release.
-log_step "Checking that nothing of this version is published yet"
+log_step "Checking what of this version is published already"
 names=()
 while IFS=$'\t' read -r name source; do
   names+=("$name")
 done < <(plan_entries files)
+published=()
 if [ "$DRY_RUN" -eq 0 ]; then
   for name in "${names[@]}"; do
     error_file="$(mktemp)"
     if aws --region "$REGION" s3api head-object \
       --bucket "$BUCKET" --key "${PREFIX}/${name}" >/dev/null 2>"$error_file"; then
       rm -f "$error_file"
-      echo "Refusing to overwrite a published object: ${PREFIX}/${name}" >&2
-      echo "A version is immutable on the download domain; publish under another version." >&2
-      exit 1
+      if published_with_the_same_bytes "$BUCKET" "${PREFIX}/${name}" \
+        "$staging/publish/$name"; then
+        echo "Published already with the same bytes: $name"
+        published+=("$name")
+        continue
+      fi
+      refuse_other_bytes "${PREFIX}/${name}"
     elif ! grep -Eq '(404|Not Found)' "$error_file"; then
       cat "$error_file" >&2
       rm -f "$error_file"
@@ -282,7 +302,7 @@ for name in "${names[@]}"; do
   paths+=("/${PREFIX}/${name}")
 done
 while IFS=$'\t' read -r name source; do
-  send "$source" "$name"
+  send_unless_published "$source" "$name"
 done < <(plan_entries files)
 if [ "$KEEP_CURRENT" -eq 0 ]; then
   while IFS=$'\t' read -r name source; do

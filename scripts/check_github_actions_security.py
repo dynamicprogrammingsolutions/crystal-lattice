@@ -7,7 +7,6 @@ import re
 import sys
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 PUBLIC_CI = WORKFLOWS_DIR / "public-ci.yml"
@@ -16,10 +15,7 @@ STATIC_SITE_OIDC_ROLE = (
     REPO_ROOT / "deploy" / "aws-static-sites" / "github-oidc-role.yaml"
 )
 STAGING_SITE_OIDC_ROLE = (
-    REPO_ROOT
-    / "deploy"
-    / "aws-static-sites"
-    / "staging-github-oidc-role.yaml"
+    REPO_ROOT / "deploy" / "aws-static-sites" / "staging-github-oidc-role.yaml"
 )
 
 EXTERNAL_ACTION_RE = re.compile(r"^\s*uses:\s*([^#\s]+)")
@@ -47,8 +43,12 @@ ALLOWED_WRITE_PERMISSIONS = {
     # product's environment.
     ("release-crystal-lattice-cli.yml", "release", "contents"),
     ("release-crystal-lattice-cli.yml", "release", "id-token"),
+    # and to start the website's deployment once its release metadata changed
+    # (a push made with the workflow's token starts no workflow by itself)
+    ("release-crystal-lattice-cli.yml", "release", "actions"),
     ("release-crystal-lattice-manage.yml", "release", "contents"),
     ("release-crystal-lattice-manage.yml", "release", "id-token"),
+    ("release-crystal-lattice-manage.yml", "release", "actions"),
 }
 
 ALLOWED_ENVIRONMENTS = {

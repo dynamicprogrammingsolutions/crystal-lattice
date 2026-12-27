@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import subprocess
-from typing import Any
+from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[3]
 ARCHIVE_PACKAGE = "crystal-lattice-python-runtime"
@@ -195,3 +195,177 @@ def write_json(path: Path, document: dict[str, Any]) -> None:
     import json
 
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# The checks before a release
+# ---------------------------------------------------------------------------
+
+#: A domain that does not answer within this time is reported, not waited for.
+PROBE_SECONDS = 20
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """The numbers of a version, for saying which of two is the newer."""
+
+    parts = []
+    for piece in version.split("."):
+        digits = "".join(character for character in piece if character.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def http_status(url: str) -> int | None:
+    """The status of a HEAD request, or nothing when nothing answered."""
+
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, method="HEAD"), timeout=PROBE_SECONDS
+        ) as response:
+            return int(response.status)
+    except urllib.error.HTTPError as error:
+        return int(error.code)
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def fetch_text(url: str) -> str | None:
+    """The text at ``url``, or nothing when it could not be read."""
+
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url, timeout=PROBE_SECONDS) as response:
+            return response.read().decode("utf-8")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def release_checks(
+    *,
+    version: str,
+    tag: str,
+    commit: str,
+    missing: list[str],
+    tag_on_origin: Callable[[], str | None],
+    base_url: str | None,
+    first_file: str | None,
+    current_version: Callable[[], str | None] | None = None,
+    to_build: dict[str, str] | None = None,
+    probe: Callable[[str, str], str | None] | None = None,
+) -> dict[str, Any]:
+    """Everything a release of ``commit`` will require, looked at and not
+    touched. A product passes what it knows: what the store lacks, how to ask
+    the origin for the tag, where its files are published, and a probe for
+    each environment a build of this commit would still need.
+
+    The result names the checks and says which ones stop a release (the
+    store incomplete, the tag naming another commit); the rest inform: what
+    the domain holds, and whether this machine could build what is missing.
+    ``ready`` means a release may start now; ``buildable_now`` means the
+    environments of the forms still to build answered their probe."""
+
+    checks: list[dict[str, Any]] = []
+
+    def noted(
+        name: str, ok: bool | None, detail: str, *, blocking: bool = False
+    ) -> None:
+        checks.append({"name": name, "ok": ok, "blocking": blocking, "detail": detail})
+
+    noted(
+        "the store holds every form of the commit",
+        not missing,
+        "complete" if not missing else "missing: " + ", ".join(missing),
+        blocking=True,
+    )
+    try:
+        named = tag_on_origin()
+    except ReleaseError as error:
+        noted("the tag is free, or names this commit", False, str(error), blocking=True)
+    else:
+        if named is None:
+            noted("the tag is free, or names this commit", True, f"{tag} is free")
+        elif named == commit:
+            noted(
+                "the tag is free, or names this commit",
+                True,
+                f"{tag} names this commit: publishing again repeats the release "
+                "of what the store holds, and skips what is already published",
+            )
+        else:
+            noted(
+                "the tag is free, or names this commit",
+                False,
+                f"{tag} names another commit ({named[:12]}): the version {version} "
+                "is taken; bump it before building",
+                blocking=True,
+            )
+    if not base_url:
+        noted(
+            "the version on the download domain",
+            None,
+            "the download domain of the profile is not known here",
+        )
+    else:
+        status = http_status(f"{base_url}/{first_file}") if first_file else None
+        if status is None:
+            noted(
+                "the version on the download domain",
+                None,
+                f"{base_url} does not answer; the publication would say so",
+            )
+        else:
+            current = current_version() if current_version else None
+            state = "published" if status == 200 else "not published"
+            if not current:
+                noted(
+                    "the version on the download domain", True, f"{version} is {state}"
+                )
+            elif version_key(current) > version_key(version):
+                noted(
+                    "the version on the download domain",
+                    True,
+                    f"{version} is {state}; {current} is current and is newer, so "
+                    "publishing would leave the current version alone "
+                    "(--no-current)",
+                )
+            else:
+                noted(
+                    "the version on the download domain",
+                    True,
+                    f"{version} is {state}; {current} is current",
+                )
+    for where in ("machine", "local", "container"):
+        names = sorted(
+            target for target, place in (to_build or {}).items() if place == where
+        )
+        if not names:
+            continue
+        complaint = probe(where, names[0]) if probe else None
+        noted(
+            f"this machine can build {', '.join(names)} ({where})",
+            complaint is None,
+            complaint or "ready",
+        )
+    blocking = [
+        check["detail"]
+        for check in checks
+        if check["blocking"] and check["ok"] is False
+    ]
+    buildable = all(
+        check["ok"] is not False
+        for check in checks
+        if not check["blocking"] and check["name"].startswith("this machine can build")
+    )
+    return {
+        "version": version,
+        "tag": tag,
+        "ready": not blocking,
+        "blocking": blocking,
+        "buildable_now": buildable,
+        "checks": checks,
+    }

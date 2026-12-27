@@ -86,6 +86,15 @@ class Hub(Store):
         monkeypatch.setenv("FAKE_GH_STATE", str(self.state))
         monkeypatch.setenv("FAKE_GH_LOG", str(self.gh_log))
         monkeypatch.setenv("GITHUB_REPOSITORY", SLUG)
+        # The plan looks at the download domain; the tests point it at a
+        # loopback port nothing listens on, so the look reports a domain
+        # that does not answer and no test reaches the network.
+        monkeypatch.setenv("CLI_DOWNLOADS_BASE_URL", "http://127.0.0.1:9")
+        monkeypatch.setenv("MANAGE_DOWNLOADS_BASE_URL", "http://127.0.0.1:9")
+        # No machine named in the developer's shell is probed by a plan.
+        for name in list(os.environ):
+            if name.startswith("CRYSTAL_LATTICE_") and "_BUILD_" in name:
+                monkeypatch.delenv(name, raising=False)
         monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
 
         (self.repo / "application" / "python").mkdir(parents=True)
@@ -184,6 +193,41 @@ def test_the_plan_says_where_each_target_is_built_and_what_is_stored(
     code, out, err = command(hub, "plan", "--targets", "linux-amd64", "--without-store")
     assert code == 0, err
     assert sorted(last_json(out)["targets"]) == ["linux-amd64"]
+
+
+def test_the_plan_says_whether_the_commit_can_be_released(hub: Hub) -> None:
+    """``release`` in the plan: what stops a release (the store), what this
+    machine could build (a machine that is not named), and that a complete
+    store with a free tag is ready."""
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET)
+    assert code == 0, err
+    report = last_json(out)["release"]
+    assert report["ready"] is False and len(report["blocking"]) == 1
+    assert "darwin-arm64 (missing)" in report["blocking"][0]
+    assert "the workflow's tests" in report["blocking"][0]
+    # What is left to build elsewhere is looked at; it stops no release.
+    assert report["buildable_now"] is False
+    machine = next(
+        check
+        for check in report["checks"]
+        if check["name"] == "this machine can build windows-arm64 (machine)"
+    )
+    assert machine["ok"] is False
+    assert "no machine is named for windows-arm64" in machine["detail"]
+    assert report["checks"][1]["detail"] == "crystal-lattice-cli-v0.2.5 is free"
+    assert report["checks"][2]["ok"] is None  # the loopback port does not answer
+
+    hub.store_everything()
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET)
+    report = last_json(out)["release"]
+    assert report["ready"] is True and report["blocking"] == []
+    assert report["buildable_now"] is True
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET, "--without-store")
+    assert code == 0, err
+    assert last_json(out)["release"] is None
 
 
 def test_the_status_names_what_is_stored_and_what_is_built_here(hub: Hub) -> None:
@@ -446,7 +490,7 @@ def test_a_publish_dry_run_takes_the_six_from_the_store_and_prints_the_rest(
     git(hub.repo, "tag", TAG, hub.commit)
 
     code, out, err = command(
-        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--dry-run"
+        hub, "publish-from-store", "--bucket", BUCKET, "--tag", TAG, "--dry-run"
     )
 
     assert code == 0, err
@@ -505,7 +549,14 @@ def test_a_draft_publish_stops_before_the_release_and_the_domain(hub: Hub) -> No
     git(hub.repo, "tag", TAG, hub.commit)
 
     code, out, err = command(
-        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--draft", "--dry-run"
+        hub,
+        "publish-from-store",
+        "--bucket",
+        BUCKET,
+        "--tag",
+        TAG,
+        "--draft",
+        "--dry-run",
     )
 
     assert code == 0, err
@@ -526,7 +577,7 @@ def test_publish_refuses_a_tag_whose_version_the_commit_does_not_declare(
 
     code, out, err = command(
         hub,
-        "publish",
+        "publish-from-store",
         "--bucket",
         BUCKET,
         "--tag",
@@ -719,7 +770,14 @@ def test_publishing_without_making_current_and_making_current_later(
     git(hub.repo, "tag", TAG, hub.commit)
 
     code, out, err = command(
-        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--dry-run", "--no-current"
+        hub,
+        "publish-from-store",
+        "--bucket",
+        BUCKET,
+        "--tag",
+        TAG,
+        "--dry-run",
+        "--no-current",
     )
     assert code == 0, err
     publisher = next(line for line in out.splitlines() if "publish-assets.sh" in line)

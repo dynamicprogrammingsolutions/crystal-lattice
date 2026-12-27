@@ -15,11 +15,11 @@ name: Build crystal-lattice-manage
 # `.node-version`, and `scripts/linux-packages.txt`.
 #
 # No package is signed in this release (the task's D-60-2).
+#
+# It starts on demand only: `npm run manage:release:build` starts it for the
+# commit, or it is started by hand. Nothing is built on a push.
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       sha:

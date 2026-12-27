@@ -146,10 +146,16 @@
     "deploy:authentik": "bash bridge-elixir/deploy/remote-docker/deploy.sh --local-config --authentik",
     "deploy:cloud": "bash .crystal/deploy-cloud-orchestrator-ireland.sh",
     "ssh:ireland": "ssh irelandsrv@ireland-s1.dynamicprogrammingsolutions.com",
-    "release:cli": "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh --profile prod --push-tag --watch",
-    "release:cli:plan": "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh --profile prod --dry-run",
-    "release:cli:gate": "python scripts/repo_run.py bash deploy/aws-cli-downloads/release.sh --profile prod",
-    "release:cli:smoke": "python scripts/repo_run.py bash deploy/aws-cli-downloads/smoke.sh --profile prod",
-    "release:cli:version:bump-patch": "python application/python/scripts/bump_version.py"
+    "cli:release:version": "python application/python/scripts/bump_version.py",
+    "cli:release:plan": "python scripts/repo_run.py python application/python/scripts/release_cli.py plan",
+    "cli:release:build": "python scripts/repo_run.py python application/python/scripts/release_cli.py run",
+    "cli:release:publish": "python scripts/repo_run.py python application/python/scripts/release_cli.py release",
+    "cli:release:current": "python scripts/repo_run.py python application/python/scripts/release_cli.py current",
+    "cli:release:verify": "python scripts/repo_run.py bash deploy/aws-cli-downloads/smoke.sh --profile prod",
+    "manage:release:plan": "python scripts/repo_run.py python desktop/crystal-lattice-manage/scripts/release.py plan",
+    "manage:release:build": "python scripts/repo_run.py python desktop/crystal-lattice-manage/scripts/release.py run",
+    "manage:release:publish": "python scripts/repo_run.py python desktop/crystal-lattice-manage/scripts/release.py release",
+    "manage:release:current": "python scripts/repo_run.py python desktop/crystal-lattice-manage/scripts/release.py current",
+    "manage:release:verify": "python scripts/repo_run.py bash deploy/aws-manage-downloads/smoke.sh --profile prod --kind manage"
   }
 }

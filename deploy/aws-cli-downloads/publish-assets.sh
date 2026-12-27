@@ -142,6 +142,18 @@ fi
 if [ "$CURRENT_ONLY" -eq 0 ]; then
   while IFS= read -r name; do
     source="$ASSETS_DIR/$name"
+    # A version is immutable: an archive published under its name is never
+    # replaced. The same bytes are left as they are, so that a publication
+    # which was interrupted can be repeated; other bytes stop it.
+    if [ "$DRY_RUN" -eq 0 ] && aws --region "$REGION" s3api head-object \
+      --bucket "$bucket" --key "${prefix}/${name}" >/dev/null 2>&1; then
+      if published_with_the_same_bytes "$bucket" "${prefix}/${name}" "$source"; then
+        echo "Published already with the same bytes: $name"
+        paths+=("/${prefix}/${name}")
+        continue
+      fi
+      refuse_other_bytes "${prefix}/${name}"
+    fi
     run_or_print aws --region "$REGION" s3 cp "$source" "s3://${bucket}/${prefix}/${name}" \
       --content-type "$(content_type_for_path "$name")" \
       --cache-control "$(cache_control_for_path "$name")"
