@@ -353,6 +353,38 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
     assert tool_document["files"][6]["url"].startswith(tool_base)
 
 
+def test_builds_of_one_commit_starting_together_find_the_checkout_whole(
+    app: ManageHub,
+) -> None:
+    import threading
+
+    # A half-made checkout was built from once: the second of two builds
+    # starting together read it before the first had finished making it.
+    where = (
+        Path(os.environ["CRYSTAL_RELEASE_WORKTREES"]) / f"release-src-{app.commit[:12]}"
+    )
+    where.mkdir(parents=True)  # what a crashed attempt leaves: a directory, no checkout
+    sources = []
+    errors = []
+
+    def build() -> None:
+        try:
+            sources.append(manage.source_of(app.repo, app.commit))
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=build) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert sources == [where] * 4
+    assert (where / manage.PACKAGE_NAME / "package.json").is_file()
+    assert not list(where.parent.glob(f".{where.name}.making-*"))
+    assert not (where.parent / f"{where.name}.lock").exists()
+
+
 def test_the_second_form_of_a_commit_builds_in_the_same_checkout(
     app: ManageHub,
 ) -> None:

@@ -27,6 +27,7 @@ the store's calls, the preset loader.
 from __future__ import annotations
 
 import argparse
+import contextlib
 from datetime import datetime, timezone
 import json
 import os
@@ -34,6 +35,7 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import time
 import sys
 from typing import Any
 
@@ -131,11 +133,56 @@ def source_of(repo: Path, commit: str, *, fresh: bool = False, place: str = "") 
             return REPOSITORY
     parent = Path(os.environ.get("CRYSTAL_RELEASE_WORKTREES") or (repo / "tmp"))
     where = parent / f"release-src-{commit[:12]}{place}"
-    if fresh or not where.is_dir():
+    if not fresh and head_of(where) == commit:
+        return where
+    parent.mkdir(parents=True, exist_ok=True)
+    # Made under another name and renamed into place, under a lock: two
+    # builds of one commit may start together, and the second must find the
+    # checkout whole, never half made.
+    with held(parent / f"{where.name}.lock"):
+        if not fresh and head_of(where) == commit:
+            return where
         driver.remove_checkout(repo, where)
-        parent.mkdir(parents=True, exist_ok=True)
-        git(repo, "worktree", "add", "--detach", str(where), commit)
+        staging = parent / f".{where.name}.making-{os.getpid()}"
+        driver.remove_checkout(repo, staging)
+        try:
+            git(repo, "worktree", "add", "--detach", str(staging), commit)
+            staging.rename(where)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
     return where
+
+
+def head_of(where: Path) -> str | None:
+    """The commit a directory is a checkout of, or nothing."""
+
+    try:
+        return git(where, "rev-parse", "HEAD").strip()
+    except (ReleaseError, subprocess.CalledProcessError):
+        return None
+
+
+@contextlib.contextmanager
+def held(lock: Path):
+    """Hold a lock file, waiting for whoever holds it (a build's lifetime at
+    most)."""
+
+    deadline = time.monotonic() + 1800
+    while True:
+        try:
+            descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise ReleaseError(
+                    f"{lock} has been held by another build for too long"
+                )
+            time.sleep(1)
+    try:
+        yield
+    finally:
+        os.close(descriptor)
+        lock.unlink(missing_ok=True)
 
 
 def package_of(source: Path) -> Path:
