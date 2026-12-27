@@ -1060,7 +1060,12 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
     )
     downloads: list[str] | None = None
     if not args.draft and not args.skip_downloads:
-        source = source_of(repo, commit) if not args.dry_run else REPOSITORY
+        # The publisher is today's; the release directory is the commit's.
+        source = (
+            REPOSITORY
+            if args.dry_run
+            else driver.with_todays_publishers(source_of(repo, commit))
+        )
         downloads = downloads_command(
             source,
             version,
@@ -1099,7 +1104,10 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
         raise ReleaseError(
             f"{repo} has no tag {tag_of(version)}: only a released version can be made current"
         )
-    source = source_of(repo, driver.commit_of_tag(repo, tag_of(version)) or "") if not args.dry_run else REPOSITORY
+    commit = driver.commit_of_tag(repo, tag_of(version))
+    source = (
+        REPOSITORY if args.dry_run else driver.with_todays_publishers(source_of(repo, commit or ""))
+    )
     command = downloads_command(
         source,
         version,

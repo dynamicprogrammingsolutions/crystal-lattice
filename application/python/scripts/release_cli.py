@@ -592,6 +592,22 @@ def github_repo(repo: Path) -> str:
     return matched.group(1)
 
 
+#: What of today's tree is laid over a released commit's checkout before a
+#: publisher runs: the publishers belong to the mechanism, which moves on (a
+#: tag older than an option can still be published or made current); the
+#: installers they publish are the commit's own.
+PUBLISHERS = ("deploy/aws-cli-downloads", "deploy/aws-manage-downloads")
+
+
+def with_todays_publishers(source: Path) -> Path:
+    """Today's publishers over ``source`` (a commit's checkout)."""
+
+    for name in PUBLISHERS:
+        if (ROOT / name).is_dir() and (ROOT / name).resolve() != (source / name).resolve():
+            shutil.copytree(ROOT / name, source / name, dirs_exist_ok=True)
+    return source
+
+
 def declared_version(repo: Path, commit: str) -> str:
     """The version the commit declares (``application/python/pyproject.toml``)."""
 
@@ -1159,8 +1175,9 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
     )
     downloads: list[str] | None = None
     if not args.draft and not args.skip_downloads:
-        # The installers published with the archives are the commit's own.
-        source = checkout(repo, commit)
+        # The installers published with the archives are the commit's own;
+        # the publisher is today's.
+        source = with_todays_publishers(checkout(repo, commit))
         try:
             downloads = downloads_command(
                 source,
@@ -1208,9 +1225,7 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
         raise ReleaseError(
             f"{repo} has no tag {tag}: only a released version can be made current"
         )
-    where = (
-        Path("<the released commit's tree>") if args.dry_run else checkout(repo, commit)
-    )
+    where = Path("<the released commit's tree>") if args.dry_run else with_todays_publishers(checkout(repo, commit))
     try:
         command = downloads_command(
             where,
