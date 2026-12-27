@@ -412,6 +412,22 @@ The first release through the new path is the tool's 0.2.5.
       it should. They name their own system's archive now.
     - This Mac's Rust lacked the Intel target the universal bundle needs; it
       was added to the package's pinned toolchain (1.93.1).
+    - 2026-12-27. A build in a clean working tree at the commit was built in
+      place and a container build then mounted that tree. A release build
+      runs only in a checkout the job owns: a runner's own, or a scratch
+      worktree (a container's own, since it mounts volumes over its folders).
+    - 2026-12-27. Two builds of one commit that start together shared a
+      scratch checkout, and the second read it half made. It is made under
+      another name and renamed into place under a lock.
+    - 2026-12-27. The Windows machine keeps one directory per check, and its
+      script took the first installer whose name began with the product's:
+      an older 0.2.4 installer left there in December was installed and
+      checked for a 0.2.5 form, and the first form's check passed on it
+      because it asserts nothing about the tool. Every destination is cleared
+      before a check is sent, and the three scripts run the file the manifest
+      describes, at the size it records (cd814ed6e on `main`).
+    - 2026-12-27. The tests of the command depended on where they run (a
+      runner sets `GITHUB_ACTIONS`); they set what they need now.
   - *Outside the repository.* The GitHub environment `manage-release`
     (policies `main` and `crystal-lattice-manage-v*`, one required reviewer);
     both roles updated; the repository variable set.
@@ -643,7 +659,7 @@ follows the release workflow, which no longer builds).
 | RBC-104 | The command's tests: a failing scenario leaves no record; the real builds of stages 2 and 8 with their scenario results in the records |
 | RBC-105 | Done 2026-12-26: the rehearsal by hand with `draft` (run 51858292163: one job, no build, the draft release with six assets in 55 seconds); the refusal of an incomplete commit is tested with fakes (`test_release_refuses…`, `test_publish_refuses…`), not on GitHub, since the first complete commit was the release's; the real release run 51859754820, by hand for the existing tag |
 | RBC-106 | Done 2026-12-25: the workflow tests; the push to `main` (run 51854352542) built and stored its three GitHub targets with the test record and released nothing; a dispatch for the release commit (run 51854768299) did the same |
-| RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain |
+| RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain, 2026-12-27: 0.2.5 published with `--keep-current` (`latest.txt` stayed at 0.1.1), then `release_cli.py current --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke green). The run found that a tag older than the option was switched by that tag's own publisher; today's publishers are laid over the commit's checkout (4f638b03b) |
 | RBC-108 | Done 2026-12-26: the GitHub Release of `crystal-lattice-cli-v0.2.5` with six assets; all six public archives downloaded, digests equal to the store's records; `latest.txt` names 0.2.5; the workflow's download smoke passed (run 51859754820) |
 | RBC-109 | The pages and the specification rows in the review of this branch |
 | RBC-110 | Planned with its Draft after the discussion of 2026-12-26; proven by the application's 0.2.5 |
@@ -806,12 +822,28 @@ that still describe the tag building are corrected.
       them); the environment `manage-release` with the tag pattern, `main`
       and the required review; `manage-release.yml` removed and the tests
       that read it pointed at the build workflow.
-- [ ] 13.6 `main` at the release commit; the ten forms built and stored.
-- [ ] 13.7 `release`, `publish`, `current`; tests with fakes.
+- [~] 13.6 (2026-12-27) `main` at the candidate `cd814ed6e`; built and
+      stored: the Mac's two forms (checked here), the container's two
+      (checked in it), GitHub's `windows-amd64` two (checked on the runner
+      with `windows.ps1`); `linux-amd64` and the machine's two were still
+      building when this was written.
+- [x] 13.7 (2026-12-27) `release`, `publish`, `current`, `site`; 20 tests
+      with the tool's fakes.
 - [ ] 13.8 The release: the tag, the review, the publication, the smoke.
-- [ ] 13.9 The website: the Download page, the hero, "Getting started", the
-      metadata files, `release.py site`, the content tests.
-- [ ] 13.10 The documentation of the table above; the pages registered.
+- [~] 13.9 (2026-12-27) The website, on the task branch and `develop`:
+      `/download` (a `downloads` section and `Downloads.astro`), the hero's
+      primary action to it, the first step of "Getting started" on both
+      variants installing the application (five `manual` methods), the token
+      `$release:<product>:<target>:<form>[:<kind>]`, `release.py site`, 17
+      content tests, both variants build. The metadata files are written by
+      the release after the publication; the branch goes to `main` then.
+- [~] 13.10 (2026-12-27) Written: the application's install section and its
+      by-commit procedure, its README's status, the publisher's README (36
+      checks, the two switches, the workflow), the presets README, the
+      specification's "Where the truth is built", the documentation site's
+      registry and navigation (built, its 20 tests pass), the landing page's
+      content specification and content system, the tool's README and the
+      release quick reference.
 - [ ] 13.11 The evidence in this file, in 060 and in 050.
 
 ### Requirement verification
