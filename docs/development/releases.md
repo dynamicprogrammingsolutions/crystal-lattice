@@ -36,7 +36,7 @@ command is in the CLI distribution developer page,
 | 1. Merge to `main`. The build workflow tests the commit and stores the targets the preset gives to GitHub | `git push origin main` |
 | 2. Build the preset's other targets, here and on their machines | `python application/python/scripts/release_cli.py run` |
 | 3. See what the store holds for the commit | `python application/python/scripts/release_cli.py status` |
-| 4. Tag the complete commit. The tag starts the release workflow, which waits for the review of the `cli-release` environment | `python application/python/scripts/release_cli.py release` |
+| 4. Tag the complete commit. The tag starts the release workflow, which publishes from the store without a pause | `python application/python/scripts/release_cli.py release` |
 | 5. Verify the public installers and downloads | `npm run release:cli:smoke` |
 
 Where each target is built is `release-presets/cli/default.json`. A release
@@ -54,8 +54,7 @@ The same three steps, with the application's command
 `main` builds the targets the preset gives to GitHub;
 `python desktop/crystal-lattice-manage/scripts/release.py run` builds the
 others where the preset says; `release.py release` tags a complete commit,
-and the release workflow publishes after the review of the `manage-release`
-environment. "Current" (the website's `latest.json`) is
+and the release workflow publishes from the store without a pause. "Current" (the website's `latest.json`) is
 `release.py current --version <version>`.
 
 ## Desktop for macOS

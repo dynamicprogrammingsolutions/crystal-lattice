@@ -152,7 +152,7 @@ From the repository root, with `main` at the commit:
 ```bash
 python desktop/crystal-lattice-manage/scripts/release.py run      # the preset's local, machine and container targets; starts the workflow for GitHub's
 python desktop/crystal-lattice-manage/scripts/release.py status   # the ten forms and the tests record
-python desktop/crystal-lattice-manage/scripts/release.py release  # tags the commit; the release workflow waits for the review
+python desktop/crystal-lattice-manage/scripts/release.py release  # tags the commit; its push starts the publication
 python desktop/crystal-lattice-manage/scripts/release.py site     # the website's release metadata, after the publication
 ```
 
@@ -169,8 +169,7 @@ commit's `package.json`. The tag starts
 `.github/workflows/release-crystal-lattice-manage.yml`: it takes the ten
 forms from the store, verifies each against its record, lays them out under
 their published names, and publishes the GitHub Release and the download
-domain, in the `manage-release` environment, whose required review is the
-release's approval.
+domain, in the `manage-release` environment, whose branch policies admit only `main` and the version tags. Nothing pauses for a review: pushing the tag is the release's deliberate act.
 
 "Current" (`latest.json`) is a switch of its own: `release.py publish
 --no-current` leaves it, and `release.py current --version <version>` sets

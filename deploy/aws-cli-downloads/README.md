@@ -320,8 +320,7 @@ already published is made current later with `publish-assets.sh
 
 The `cli-release` environment admits the version tags and the branch the
 release command lives on (`main`), and nothing else: a tag that already exists
-is released by hand from that branch. It also has a required reviewer, so a
-release waits for that review before its job starts.
+is released by hand from that branch. It had a required reviewer until 2026-12-27; it has none now, so a release does not pause: pushing the tag is the deliberate act.
 
 Dry-run a release:
 

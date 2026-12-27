@@ -943,9 +943,7 @@ and "current" as a switch are in
    python scripts/release_cli.py release
    ```
 
-   This pushes `crystal-lattice-cli-v<version>`. The tag starts the release
-   workflow, which waits for the review of the `cli-release` environment and
-   then publishes.
+   This pushes `crystal-lattice-cli-v<version>`. The tag starts the release workflow, which publishes from the store without a pause.
 
 4. Verify the public installers and downloads:
 
@@ -1234,8 +1232,7 @@ under the commit, with the record written after its scenarios passed. The
 release workflow builds nothing: it takes the tagged commit's six archives
 from the store, verifies them against their records, uploads them to the
 GitHub Release, publishes the installers and the archives to the domain, and
-verifies the public files. It runs in the `cli-release` environment, whose
-required review it waits for. A tag that already exists is released by hand
+verifies the public files. It runs in the `cli-release` environment, whose branch policies admit only `main` and the version tags; nothing pauses for a review, so pushing the tag is the release's deliberate act. A tag that already exists is released by hand
 from `main`:
 
 ```bash

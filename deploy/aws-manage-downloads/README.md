@@ -151,8 +151,7 @@ command uses both: `release.py publish --no-current` leaves the switch, and
 
 `release-crystal-lattice-manage.yml` publishes from the build store, in the
 `manage-release` environment, through
-`desktop/crystal-lattice-manage/scripts/release.py publish`, after the
-review that environment requires. What that needs from the domain is in
+`desktop/crystal-lattice-manage/scripts/release.py publish`; the environment's branch policies admit only `main` and the version tags, and nothing pauses for a review. What that needs from the domain is in
 place:
 
 - the role of `deploy/aws-cli-downloads/github-oidc-role.yaml` may write the
