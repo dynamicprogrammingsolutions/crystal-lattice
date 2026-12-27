@@ -428,6 +428,16 @@ The first release through the new path is the tool's 0.2.5.
       describes, at the size it records (cd814ed6e on `main`).
     - 2026-12-27. The tests of the command depended on where they run (a
       runner sets `GITHUB_ACTIONS`); they set what they need now.
+    - 2026-12-27. The release's runs failed three times before publishing,
+      each on a step only the real workflow reaches: (1) the tag was not on
+      the origin (below); (2) the verification called `codesign` on a Linux
+      runner, and (3) it counted the application bundle as missing in a
+      release directory, which keeps files only. The verification names the
+      checks a system cannot make, verifies with the command's own
+      `build.py`, and takes a mode in which only files are expected. The
+      publication then ran from here in its draft mode against the
+      production store and GitHub: verified, planned, 29 assets in the
+      draft. The domain's part was rehearsed on the testing domain.
     - 2026-12-27. The first real release failed after the review: a tag made
       locally for the publication's dry run was taken as an existing tag, and
       the command dispatched a run for it without pushing it, so the
@@ -496,6 +506,14 @@ The first release through the new path is the tool's 0.2.5.
   the website and the documentation lands with the release). *User,
   2026-12-26.* The user checks the site and the downloads when they are
   up.
+- **D-71-13 — No review before a release.** The required reviewers of the
+  `cli-release` and `manage-release` environments are removed: a release
+  does not pause for an approval. The environments stay, with their branch
+  policies (`main` and the version tags): pushing the tag, or dispatching
+  for a tag that exists, is the release's deliberate act. *User,
+  2026-12-27, after approving three runs of the application's 0.2.5.* The
+  pages that promised the review say so now. RBC-105's and this plan's
+  "waits for the review" are superseded by this decision.
 
 ## Execution plan
 
@@ -733,7 +751,8 @@ one Build job per GitHub target (its forms in sequence, each through
 `release.py build`), Record. `release-crystal-lattice-manage.yml`: a tag
 `crystal-lattice-manage-v*`, or a dispatch with `tag`, `draft` and
 `current`; `Release from the build store` in the environment
-`manage-release` (that tag pattern and `main`; one required reviewer),
+`manage-release` (that tag pattern and `main`; no required reviewer since
+D-71-13),
 then `Verify published downloads` with `smoke.sh`. `manage-release.yml` is
 replaced by the two.
 
@@ -754,8 +773,8 @@ built.
 so that GitHub and this Mac build the same commit: `main` is fast-forwarded
 to it. GitHub builds its two targets on the push. The Mac, the UTM machine
 and the container build theirs for that commit. Then the tag; the workflow
-waits for the user's review; it publishes to production and checks the
-public files. The website and the pages follow in the next change, which
+publishes to production without a pause (D-71-13) and checks the public
+files. The website and the pages follow in the next change, which
 deploys them.
 
 **The website** (D-70-11). The application's download is the primary, with
