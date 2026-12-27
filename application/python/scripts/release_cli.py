@@ -1034,9 +1034,10 @@ def status(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
-    """The driver: build the preset's local targets here, have the build
-    workflow build its GitHub targets for the same commit, and say what the
-    store holds afterwards."""
+    """The driver: build the preset's local targets here and its machine
+    targets on their machines, store them, have the build workflow build its
+    GitHub targets for the same commit, and say what the store holds
+    afterwards."""
 
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
@@ -1083,6 +1084,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         machines[name] = build_on_machine(
             repo, commit, target, machine, dry_run=args.dry_run
         )
+    # What was built here and on the machines goes to the store; GitHub's
+    # targets are stored by its workflow.
+    made = [*here, *sorted(machines)]
+    if made and not args.dry_run:
+        import build_store
+
+        build_store.put(repo, commit, bucket=bucket, targets=made, log=print)
     workflow: dict[str, Any] | None = None
     if there:
         slug = github_repo(repo)
@@ -1115,6 +1123,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "commit": commit,
         "built_here": here,
         "built_on_machines": machines,
+        "stored": made,
         "workflow": workflow,
         "store": store_report(commit, bucket) if not args.no_wait else None,
     }

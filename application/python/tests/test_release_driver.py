@@ -319,6 +319,7 @@ def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
         release_cli.add_build_parser(commands)
         options = vars(commands.choices["build"].parse_args(["--target", args.target]))
         assert options.keys() <= vars(args).keys()
+        build_fake(hub.repo, hub.commit, args.target)
         return {}
 
     monkeypatch.setattr(release_cli, "build", recording)
@@ -332,6 +333,9 @@ def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
     assert code == 0, err
     result = last_json(out)
     assert built == ["darwin-arm64"]
+    assert result["stored"] == ["darwin-arm64"]
+    # What was built here is in the store, as GitHub's targets will be.
+    assert result["store"]["targets"]["darwin-arm64"]["state"] == "stored"
     assert result["workflow"] == {"dispatched": True, "run_id": "1"}
     calls = hub.gh_calls()
     # What is already stored is not built again; the run is found by what
