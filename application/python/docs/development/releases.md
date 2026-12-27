@@ -105,6 +105,7 @@ domain.
 | `no machine is named for windows-arm64` | The environment names no build machine | Start the machine and set `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or pass `--machine user@host` |
 | `the machine does not answer (…)` | The machine is off, or SSH cannot reach it | Start it; `plan` again |
 | `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |
+| `… (could not be fetched: …)` | The store holds the form but its copy failed three times; the reason is the CLI's | Run the command again; if it stays, the reason says what to fix |
 | `Published already with the same bytes: …` | Not a failure: a repeated publication leaves what it published before | Nothing |
 | `the AWS CLI failed (HeadObject … Forbidden)` | The role may not list the prefix, so a missing key answers "forbidden" (D-71-14) | Update the role from `deploy/aws-cli-downloads/github-oidc-role.yaml` |
 | A release run failed after the tag was pushed | The tag is there; the release may be repeated | Fix the cause; `npm run cli:release:publish` starts the workflow for the existing tag |

@@ -1,8 +1,10 @@
 # Manage release
 
 Status: Crystal Lattice Manage releases by commit through the three steps.
-Every requirement of this specification is `Implemented` and verified by
-its tests; the release of 0.2.5 showed the whole path.
+Every requirement is `Implemented` and verified by its tests, and the
+release of 0.2.5 — the first, and its repetition on 2026-12-27 — showed
+the whole path. The store channels and the documentation site's rule are
+not the application's.
 
 This specification records how the portable release requirements apply to
 Crystal Lattice Manage, the desktop application that keeps a workspace's
