@@ -289,6 +289,23 @@ grep -q "^cp crystal-lattice-manage/crystal-lattice-manage-v0.2.5-windows-x64-se
   && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: a file that was not published was not sent"; }
 grep -q "^cp crystal-lattice-manage/latest.json$" "$FAKE_LOG" \
   && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes were not sent"; }
+# The metadata keeps the time of the version's first publication, so a
+# repeated publication finds its own bytes there and leaves them.
+python3 "$planner" --release-dir "$release" --version 0.2.5 --kind manage --staging "$work/s9" \
+  --allow-unsigned --base-url "https://download.example/crystal-lattice-manage" --source-commit abc123 \
+  --published-at "2026-12-27T13:35:52+00:00" >/dev/null
+metadata="crystal-lattice-manage/crystal-lattice-manage-v0.2.5-metadata.json"
+cp "$work/s9/crystal-lattice-manage-v0.2.5-metadata.json" "$FAKE_STORE/$metadata"
+printf '%s\n' "$metadata" >>"$FAKE_EXISTING"
+: >"$FAKE_LOG"
+again="$(env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod --source-commit abc123 2>&1)"
+[ $? -eq 0 ] && printf '%s' "$again" | grep -q "Published manage 0.2.5" && passed=$((passed + 1)) \
+  || { failed=$((failed + 1)); echo "FAIL: a repeated publication keeps the time of the first"; printf '%s\n' "$again" | head -8 | sed 's/^/      /'; }
+grep -q "^fetch $metadata$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the published metadata was not compared"; }
+grep -q "^cp $metadata$" "$FAKE_LOG" && { failed=$((failed + 1)); echo "FAIL: the metadata was sent again"; } || passed=$((passed + 1))
+printf '%s\n' "$again" | grep -q "^Published already with the same bytes: crystal-lattice-manage-v0.2.5-metadata.json$" \
+  && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the metadata was not recognized as its own"; }
+printf '%s\n' "$metadata" >"$FAKE_EXISTING"
 printf 'other bytes than the release holds\n' >"$FAKE_STORE/$name"
 expect "a file published with other bytes is refused" 1 "published with other bytes" \
   env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod

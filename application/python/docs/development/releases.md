@@ -23,7 +23,7 @@ is built — the subcommands, the store, the workflows — is
 | `plan` and `publish` | `gh` signed in to the repository; an AWS profile or variable that can read the store bucket (`aws configure` for the profile the download stack uses; `CLI_BUILD_STORE_BUCKET` in a workflow) |
 | The Mac targets (built here) | `uv` (`python -m pip install uv`); `npm ci` at the root once |
 | Windows ARM64 (built on its machine) | The machine running, reachable over SSH, with Python, `uv` and Git for Windows; it is named by `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or by `--machine user@host` |
-| The GitHub targets | Nothing here: `build` starts the build workflow and waits for it |
+| The GitHub targets | Nothing here: `build` starts the build workflow from `main` — the role it assumes trusts `main` and the version tags only — and waits for it |
 
 The version is the commit's `application/python/pyproject.toml`. Set it
 before the commit is merged: `npm run cli:release:version` bumps the patch

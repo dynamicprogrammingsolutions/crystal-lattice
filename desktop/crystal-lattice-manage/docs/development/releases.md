@@ -155,7 +155,7 @@ the checkout's head). What a release must hold to is the
 | The maintainer's Mac (`local`) | `macos` | Node and Rust, both Mac targets |
 | The Windows ARM64 machine (`machine`) | `windows-arm64` | The machine named and answering (`--machine <user>@<host>`, or `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`); Python, `uv`, Git for Windows |
 | The Linux container on the Mac (`container`) | `linux-arm64` | Docker running |
-| GitHub's runners (`github`), started by `build` (`.github/workflows/build-crystal-lattice-manage.yml`) | `windows-amd64`, `linux-amd64` | Nothing here |
+| GitHub's runners (`github`), started by `build` from `main` (`.github/workflows/build-crystal-lattice-manage.yml`) | `windows-amd64`, `linux-amd64` | Nothing here: the role the workflow assumes trusts `main` and the version tags only |
 
 ### What each step does
 

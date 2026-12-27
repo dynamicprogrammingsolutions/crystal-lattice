@@ -237,7 +237,28 @@ fi
 
 log_set_step_total 4
 log_step "Verifying the release against its manifests"
-python3 "$SCRIPT_DIR/plan_release.py" "${planner_options[@]}" >"$plan"
+# The time of the version's first publication stays with the version: a
+# repeated publication writes the metadata it wrote before, byte for byte.
+metadata_name() {
+  if [ "$KIND" = manage ]; then
+    printf 'crystal-lattice-manage-v%s-metadata.json\n' "$VERSION"
+  else
+    printf 'crystal-lattice-cli-v%s-windows-installers.json\n' "$VERSION"
+  fi
+}
+published_at=()
+if [ "$DRY_RUN" -eq 0 ]; then
+  existing="$(aws --region "$REGION" s3 cp \
+    "s3://${BUCKET}/${PREFIX}/$(metadata_name)" - 2>/dev/null || true)"
+  if [ -n "$existing" ]; then
+    first="$(printf '%s' "$existing" \
+      | python3 -c 'import json, sys; print(json.load(sys.stdin).get("published_at", ""))' \
+      2>/dev/null || true)"
+    [ -n "$first" ] && published_at=(--published-at "$first")
+  fi
+fi
+python3 "$SCRIPT_DIR/plan_release.py" "${planner_options[@]}" \
+  ${published_at[@]+"${published_at[@]}"} >"$plan"
 
 python3 - "$plan" <<'PY'
 import json, sys

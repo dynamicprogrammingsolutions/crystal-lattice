@@ -189,6 +189,9 @@ completion state. They decide what a product must provide.
 | Linux ARM64 runs natively on ARM hardware or in an emulation container | Its environment is `container` or an ARM machine |
 | Apple's App Store Connect refuses a second upload of the same version and build number | A store product declares both numbers in its commit, and its plan asks the channel before building |
 | A push made with a workflow's own token starts no workflow | A workflow that commits to the repository starts what that commit should start by itself |
+| The role the workflows assume trusts the main branch and the version tags only | A build workflow is started from the main branch, for any commit: `build` starts it so; a person who starts it by hand does so from `main` too |
+| A copy from the store fails now and then for no reason the store gives | A fetch is tried again before a form counts as not there, and a form that cannot be fetched is named with the reason |
+| A publication time written into a file makes two publications of one release differ | The time of a version's first publication stays with the version; a repetition writes the bytes it wrote before |
 | A private bucket answers a missing key with "forbidden" to a caller that may not list its prefix | A role that asks whether something is there must be allowed to list it |
 | A domain behind a cache serves an old file for a while after it changed | A publication waits for the cache before it checks from outside |
 

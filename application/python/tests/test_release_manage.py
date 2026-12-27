@@ -773,6 +773,43 @@ def test_publish_takes_the_forms_from_the_store_and_makes_the_release(
     assert "--profile prod --dry-run" in printed[0]
 
 
+def test_a_form_that_cannot_be_fetched_is_named_with_its_reason(
+    app: ManageHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The store has a form and the copy keeps failing: it is named with the
+    reason, apart from the forms the store really lacks."""
+
+    real = manage.build_store.fetch_folder
+
+    def flaky(source: str, folder: Path) -> tuple[str, str]:
+        if source.rstrip("/").endswith("/macos/app"):
+            return (
+                "failed",
+                "An error occurred (RequestTimeout) when calling the HeadObject operation",
+            )
+        return real(source, folder)
+
+    monkeypatch.setattr(manage.build_store, "fetch_folder", flaky)
+
+    missing = manage.store_get(app.commit, tmp_path / "fetched", bucket=BUCKET)
+
+    assert missing[0] == (
+        "macos/app (could not be fetched: An error occurred (RequestTimeout) "
+        "when calling the HeadObject operation)"
+    )
+    assert missing[1:] == [
+        "macos/app-with-cli",
+        "windows-arm64/app",
+        "windows-arm64/app-with-cli",
+        "windows-amd64/app",
+        "windows-amd64/app-with-cli",
+        "linux-arm64/app",
+        "linux-arm64/app-with-cli",
+        "linux-amd64/app",
+        "linux-amd64/app-with-cli",
+    ]
+
+
 def test_the_publisher_is_told_what_the_release_was_allowed(
     app: ManageHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:

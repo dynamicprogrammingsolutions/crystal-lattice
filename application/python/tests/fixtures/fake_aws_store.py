@@ -117,7 +117,9 @@ def main(argv: list[str]) -> int:
             return 0
         if source.startswith("s3://"):
             if not local(source).exists():
-                return 254
+                # A folder that is not there: the real CLI copies nothing
+                # and says nothing; a single file that is not there fails.
+                return 0 if recursive else 254
             target = local(destination)
             if recursive:
                 shutil.copytree(local(source), target, dirs_exist_ok=True)

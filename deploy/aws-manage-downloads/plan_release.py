@@ -282,11 +282,17 @@ def write_staging(
     base_url: str | None,
     files: list[dict],
     about: dict,
+    published_at: str | None = None,
 ) -> dict:
-    """The published files, their digests, the metadata and the indexes."""
+    """The published files, their digests, the metadata and the indexes.
+    ``published_at`` is the time of the version's first publication when it
+    was published before, so that a repeated publication writes the metadata
+    it wrote before, byte for byte."""
     product = PRODUCTS[kind_of_release]
     staging.mkdir(parents=True, exist_ok=True)
-    published_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    published_at = published_at or (
+        datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    )
     for file in files:
         target = staging / file["name"]
         if target.exists():
@@ -375,6 +381,11 @@ def main(argv: list[str] | None = None) -> int:
         "--require-targets", default="", help="Comma-separated; each must be there."
     )
     parser.add_argument("--allow-unsigned", action="store_true")
+    parser.add_argument(
+        "--published-at",
+        default=None,
+        help="The time of the version's first publication, when it was published before: the metadata keeps it.",
+    )
     args = parser.parse_args(argv)
     required = [target for target in args.require_targets.split(",") if target]
     try:
@@ -389,6 +400,7 @@ def main(argv: list[str] | None = None) -> int:
             args.base_url,
             files,
             about,
+            args.published_at,
         )
     except Problem as problem:
         print(f"Cannot publish: {problem}", file=sys.stderr)

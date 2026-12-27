@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 
@@ -254,6 +255,45 @@ def test_what_is_fetched_is_verified_and_what_is_missing_is_named(
         ).write_bytes(b"something else")
         build_store.verify_fetched(fetched, COMMIT, THREE)
     assert "darwin-arm64" in str(tampered.value)
+
+
+def test_a_copy_that_fails_once_is_tried_again_and_one_that_keeps_failing_names_its_reason(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A copy from the store fails now and then for no reason the store
+    gives: it is tried again, and nothing is reported. One that keeps failing
+    is named with its reason, not as an archive the store lacks."""
+
+    build_fake(store.repo, COMMIT, "linux-amd64")
+    build_store.put(store.repo, COMMIT, bucket=BUCKET)
+    monkeypatch.setattr(build_store.time, "sleep", lambda seconds: None)
+    real = build_store.aws
+    failures = {"linux-amd64": 1}
+
+    def flaky(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        if args[:2] == ("s3", "cp") and args[3].rstrip("/").endswith("/linux-amd64"):
+            if failures["linux-amd64"] > 0:
+                failures["linux-amd64"] -= 1
+                return subprocess.CompletedProcess(
+                    args, 1, "", "download failed: … An error occurred (RequestTimeout)"
+                )
+        return real(*args, check=check)
+
+    monkeypatch.setattr(build_store, "aws", flaky)
+
+    fetched = tmp_path / "fetched"
+    assert (
+        build_store.get(COMMIT, fetched, bucket=BUCKET, targets=("linux-amd64",)) == []
+    )
+    assert (fetched / "linux-amd64" / "record.json").is_file()
+
+    failures["linux-amd64"] = build_store.FETCH_ATTEMPTS + 1
+    missing = build_store.get(
+        COMMIT, tmp_path / "again", bucket=BUCKET, targets=("linux-amd64",)
+    )
+    assert missing == [
+        "linux-amd64 (could not be fetched: download failed: … An error occurred (RequestTimeout))"
+    ]
 
 
 def test_status_is_complete_only_with_every_archive_and_the_tests(

@@ -467,16 +467,12 @@ def store_get(commit: str, destination: Path, *, bucket: str) -> list[str]:
     for target in TARGETS:
         for form in FORMS:
             folder = destination / target / form
-            folder.mkdir(parents=True, exist_ok=True)
-            shown = build_store.aws(
-                "s3",
-                "cp",
-                "--recursive",
-                f"s3://{bucket}/{key(commit, target, form)}/",
-                str(folder.resolve()) + "/",
-                check=False,
+            state, reason = build_store.fetch_folder(
+                f"s3://{bucket}/{key(commit, target, form)}/", folder
             )
-            if shown.returncode != 0 or not (folder / RECORD).is_file():
+            if state == "failed":
+                missing.append(f"{target}/{form} (could not be fetched: {reason})")
+            elif state == "empty" or not (folder / RECORD).is_file():
                 missing.append(f"{target}/{form}")
     return missing
 
