@@ -31,6 +31,12 @@ Depends On: tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delive
 - **Q2 (requirement): the app's own list of connection types.** All three,
   always visible, or shown progressively? Recommended: all three, the last
   used first.
+  **Update 2026-12-26, the user:** every shell is to support every connection
+  type eventually, but a type that would mostly confuse an ordinary user in
+  a shell is not put in their way. For the desktop app every type makes
+  sense, as this subtask's title says. The rule for the other shells is
+  `045-bridge-sign-in-levels-and-connection-types.md`'s; this question
+  stands for the desktop's own list.
 
 ## Supporting details
 

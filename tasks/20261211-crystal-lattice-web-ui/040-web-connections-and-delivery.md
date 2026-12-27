@@ -685,6 +685,89 @@ say that the suite builds the page. A build served by hand must be built
 for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
 flow script now refuses one that was not.
 
+### 2026-12-26: the delivery on the subdomain: the user's green lights, and the state found
+
+**The decisions, as the user left them.** Decision 1 of the list summarized
+to the user changes: the published build is made from `develop` or `main`,
+not from the task branch by hand. Of the rest the user "mostly" agrees:
+the demonstration bridge named at build; the hosted bridge must admit the
+`Idempotency-Key` header before the app is announced; straight to
+`app.crystallattice.dev`, one origin; the stack change is listed and applied
+on the user's go; the return address is registered in the hosted provider
+with the same go; the operational record in `internal/` is committed (the
+modifications already there included, asked about when unclear, and the user
+told of each; nothing pushed); bundle shipping stays as built. Green lights:
+`develop` may be merged into the worktree branch; `develop` and `main` are
+writable, with care for concurrent work on them; the bridge and first-run
+worktrees are watched, and what bears on this task is integrated, possibly
+by a merge, with the user's confirmation.
+
+**The state found, read only, on 2026-12-26 (after a fetch).**
+
+- The task branch is 94 commits behind `origin/develop` and 61 ahead; 85
+  behind `origin/main`. The local `develop` of the main checkout is 55
+  behind `origin/develop`; local `main` equals `origin/main`.
+- A dry run of merging `origin/develop` into the task branch
+  (`git merge-tree`, nothing written) conflicts in eight files, each changed
+  on both sides: the four bridge-connectivity specifications
+  (`authentication`, `frontend-behavior`, `requirements`,
+  `testing-strategy`), `docs_site/mkdocs.yml`, `package.json`,
+  `package-lock.json`, and
+  `packages/frontend-sdk/src/transport/httpBridgeTransport.ts`. Twenty-one
+  files changed on both sides; the other thirteen merge by themselves.
+- **The sign-in platform** (`20261213-bridge-sign-in`): 0 commits ahead of
+  `origin/develop`; its committed work has landed. 52 uncommitted paths are
+  in motion there, five of them files this task also changed:
+  `bridge-elixir/docs/authentik-deployment.md`,
+  `bridge-elixir/docs/bridge-protocol.md`,
+  `bridge-elixir/docs/remote-docker-deployment.md`,
+  `bridge-elixir/lib/bridge/http_router.ex`, and the connectivity
+  `requirements.md`. Its uncommitted router change replaces the request
+  header lists with `Bridge.RelayPolicy.application_request_headers()`:
+  when it lands, `idempotency-key` has to be in that list.
+- **The first-run work** (`20261218-first-run-install-and-start`): 0 ahead
+  of `origin/develop`, nothing uncommitted; 17 of its local commits are not
+  on its own remote branch.
+- `idempotency` is in the bridge's code on this branch only: not on
+  `origin/develop`, `origin/main`, or either watched branch. `develop`'s
+  router gained a relay policy of response headers since the fork, and
+  merges with this branch's router change without a textual conflict; its
+  tests decide.
+- **The static-site pipeline is this repository's.**
+  `.github/workflows/deploy-static-sites.yml` runs on `workflow_dispatch`
+  and on a push to `main`; its production job builds and syncs the landing
+  and documentation sites with the variables of the GitHub environment
+  `production-sites` (buckets, distributions, region, a role to assume).
+  `develop` added four lines to it since the fork (a waitlist test), which
+  merge by themselves.
+- **`internal/`:** branch `main`, 13 commits not pushed. Two uncommitted
+  notes of the user's, both complete and holding no secret: a backup row and
+  an outbound-route row in `OPERATIONS.md`, and a note on routing policy
+  rules after the upgrade of December 24 in `infrastructure/ireland/README.md`.
+  No file there names the hosted provider's redirect targets: they are
+  registered in Authentik itself. The hosted bridge is deployed by the
+  repository's own commands from a checkout that holds the ignored
+  `.crystal/bridge-deploy.env`; the main and active checkouts have it.
+
+**How it proceeds, as summarized to the user; it starts on their word.**
+
+1. Merge `origin/develop` into the task branch; settle the eight conflicts
+   by reading both sides (the lock file made anew); run every suite this
+   task touches, the bridge's tests among them.
+2. Bring the third site to the stack and the workflow: the bucket, the
+   distribution with the fallback to `index.html` that `/sign-in` needs,
+   the certificate's name, the Route 53 record; the workflow's build of the
+   app for the named bridge and its sync. Commit on the task branch.
+3. Land on `develop` by a fast-forward push, after a fetch; dispatch the
+   workflow from `develop` once the stack is up.
+4. On the user's go, with their credentials: the stack (`ALLOW_AWS_DEPLOY=1`),
+   the workflow's variables, the first sync.
+5. The return address in the hosted provider; the hosted bridge redeployed
+   from `develop` for the header; the hosted demo's suites, on the user's
+   word.
+6. The operational record in `internal/`, committed; nothing pushed.
+7. The check of the public app in a browser; the user's sign-in by hand.
+
 ### 2026-12-26: the VS Code sign-in, built
 
 **What was built.** The second half of the step, on the design recorded
@@ -758,6 +841,15 @@ so a late return would have been taken: the test caught it, and it is fixed.
   address would wake the editor the person uses, which the tests must not;
   the host side is proven with the return given as the editor gives it. A
   sign-in by hand in VS Code remains the user's checkpoint.
+
+**Left for later, by the user's word (2026-12-26).** Said after this was
+built: a bridge sign-in has two levels, as a client and on behalf of the
+server the shell is already connected to on the same computer; and every
+shell is to support every connection type eventually, with the ones that
+would confuse an ordinary user kept out of their way. Neither is in this
+subtask. Both are recorded in
+`045-bridge-sign-in-levels-and-connection-types.md`, with four questions for
+the user.
 
 ### 2026-12-26: the Electron sign-in, built and proven in the application
 
@@ -1405,16 +1497,20 @@ none of it; the sign-in core once that branch has landed and the cutover is
 done. The redirect target of the Web app (`https://app.crystallattice.dev/…`)
 is registered in Authentik by the operator.
 
-**Delivering on the subdomain** (the operations repository `internal/`, read
-on 2026-12-21 and 2026-12-23; the repository's own deployment files). Static
-sites are served from S3 behind CloudFront by the repository's stack
+**Delivering on the subdomain** (read on 2026-12-21 and 2026-12-23;
+corrected on 2026-12-26: the stack is this repository's, not the operations
+repository's). Static sites are served from S3 behind CloudFront by the stack
 `deploy/aws-static-sites/`, which also makes the certificate and the DNS
-record; `deploy-static-sites.yml` publishes them on a push to `main`. The
-landing site and the documentation site are its two; `app.crystallattice.dev`
-would be its third. The gateway with Nginx and Certbot serves the bridge, the
-provider, and the portal, none of which the Web app needs. Applying the stack
+record; `.github/workflows/deploy-static-sites.yml` publishes them on a push
+to `main`. The landing site and the documentation site are its two;
+`app.crystallattice.dev` would be its third. The stack has a staging variant
+under `crystallattice.dev.dynamicprogrammingsolutions.com`; its commands
+that create, sync, or delete AWS resources ask for `ALLOW_AWS_DEPLOY=1`. The
+gateway with Nginx and Certbot serves the bridge, the provider, and the
+portal, none of which the Web app needs. Applying the stack
 change is outward-facing: the exact changes are listed first and applied on
 the user's go, with the user's credentials. The return address of the Web app
-is registered in the hosted provider by the same go. The operational record of
-the delivery belongs in `internal/`, as a change of that repository, on the
-user's word.
+(`https://app.crystallattice.dev/sign-in`) is registered in the hosted
+provider by the same go; the repository's blueprint does not carry it. The
+operational record of the delivery belongs in `internal/`, as a change of
+that repository, on the user's word.

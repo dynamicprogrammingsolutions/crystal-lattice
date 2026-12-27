@@ -27,6 +27,13 @@ Depends On: tasks/20261211-crystal-lattice-web-ui/100-feature-inventory.md, task
 - **Q2 — The line with `040`.** `040` (web connections and delivery) owns the
   login to the bridge as a way to connect. This task owns what a plugin's
   login action shows and does. Recommended: that line, written into both.
+  **Update 2026-12-26, the user:** a bridge sign-in has two levels, as a
+  client to reach other servers through the bridge (`040`), and on behalf of
+  the server the shell is already connected to on the same computer (the
+  login action of `bridge_auth`, which this subtask owns the showing and
+  running of). Where the second level appears in VS Code and Electron is
+  `045-bridge-sign-in-levels-and-connection-types.md`'s. The line is settled
+  when `045` is planned.
 - **Q3 — A browser login on the Web shell.** A page in a browser cannot
   always open another page and come back. What the Web shell can promise is
   to be found before the first flow is chosen.

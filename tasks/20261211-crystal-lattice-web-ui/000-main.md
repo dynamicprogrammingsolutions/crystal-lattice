@@ -51,6 +51,10 @@ this file states a different order, that statement is history and this section p
    follows.
 6. **`110` to `160`**, then **`200` to `230`**.
 
+**A later follow-up, on the user's word (2026-12-26): `045`**, the two levels
+of a bridge sign-in and every connection type in every shell. It is not in
+the order above: when it comes is the user's to say.
+
 **What waits for you** is listed, with pointers to the full detail, in
 `tasks/20261211-crystal-lattice-web-ui/pending-checkpoints.md`.
 
@@ -283,6 +287,17 @@ and never edited in its own worktree.
 - **2026-12-15 — Electron plan approved:** macOS only, as a universal build.
   Secondary windows, automatic updates, tray, Markdown, and the provider
   browser-login callback receiver stay out of the first Electron delivery.
+- **2026-12-26 — The delivery's green lights:** `develop` may be merged
+  into the worktree branch to keep it current; the published build is made
+  from `develop` or `main` (the user changed decision 1 of the list of
+  2026-12-26 to this, and "mostly" agrees with the rest of its
+  recommendations); `develop` and `main` are no longer read-only for this
+  task, with care for concurrent modifications and merges on them; commits
+  may be made in `internal/`, the modifications already there included
+  (asked about when unclear, and the user is told of each); the bridge and
+  first-run worktrees are watched for modifications that bear on this task,
+  which are integrated, possibly by a merge, with the user's confirmation.
+  Applying anything to AWS still waits for the user's go on the exact change.
 
 ## Supporting details
 
@@ -490,6 +505,7 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/038-desktop-shell-connection-modes.md` - Planned on 2026-12-21: every connection type of the desktop app, from the app shell. Draft; its plan is written when its turn comes.
 - [x] `tasks/20261211-crystal-lattice-web-ui/039-vscode-connect-to-workspace-server.md` - Planned and approved on 2026-12-21: the extension connects by itself to a server that runs for the workspace. Execution started and finished the same day; the user confirmed it the same day.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/040-web-connections-and-delivery.md` Approved by the user on 2026-12-20, after a recheck; the server's cross-origin part is `037` now. 2026-12-23: the `--web` flag, the shipped bundle, and the refresh script are done and tested; the local sign-in environment, a server of the account, and the proof of the flow pass three times; the application's own sign-in and its suite follow.
+- [ ] `tasks/20261211-crystal-lattice-web-ui/045-bridge-sign-in-levels-and-connection-types.md` Recorded on the user's word on 2026-12-26: a later follow-up, first for VS Code and Electron. Requirements and open questions only; no plan yet.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/050-release-lifecycle.md` Approved in part by the user on 2026-12-20: the Electron and the VS Code parts; the Web part waits for `040`.
 - [ ] `tasks/20261211-crystal-lattice-web-ui/100-feature-inventory.md` (the inventory; it decides the order of `110` to `160`)
 - [ ] `tasks/20261211-crystal-lattice-web-ui/110-saved-state-and-cache.md`
@@ -582,8 +598,15 @@ three shells.
   credentials, deployment, Route 53 and TLS at the gateway), a repository of
   its own with its own remote. For the delivery of `040`. Read so far. The
   operational record of the delivery belongs there, and is written there on
-  the user's word, as a change of that repository.
-- The rule stays: those worktrees are read for this task, never written.
+  the user's word, as a change of that repository. 2026-12-26, the user:
+  commits may be made there, the modifications already present included;
+  nothing is pushed without their word.
+- 2026-12-26, the user: `develop` and `main` are no longer read-only for
+  this task. Care on them: fetch first, fast-forward only, never a force
+  push, and merge again when another has moved the branch. The bridge and
+  the first-run worktrees stay read-only, and are watched for modifications
+  that bear on this task; those are integrated, possibly by a merge, with
+  the user's confirmation.
 
 **Order changed by the user (2026-12-21):** the complete release pipeline
 (`050`) comes now, reusing the release workflow of the first-run work; the
