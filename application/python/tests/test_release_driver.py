@@ -86,6 +86,15 @@ class Hub(Store):
         monkeypatch.setenv("FAKE_GH_STATE", str(self.state))
         monkeypatch.setenv("FAKE_GH_LOG", str(self.gh_log))
         monkeypatch.setenv("GITHUB_REPOSITORY", SLUG)
+        # The plan looks at the download domain; the tests point it at a
+        # loopback port nothing listens on, so the look reports a domain
+        # that does not answer and no test reaches the network.
+        monkeypatch.setenv("CLI_DOWNLOADS_BASE_URL", "http://127.0.0.1:9")
+        monkeypatch.setenv("MANAGE_DOWNLOADS_BASE_URL", "http://127.0.0.1:9")
+        # No machine named in the developer's shell is probed by a plan.
+        for name in list(os.environ):
+            if name.startswith("CRYSTAL_LATTICE_") and "_BUILD_" in name:
+                monkeypatch.delenv(name, raising=False)
         monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
 
         (self.repo / "application" / "python").mkdir(parents=True)
@@ -186,6 +195,41 @@ def test_the_plan_says_where_each_target_is_built_and_what_is_stored(
     assert sorted(last_json(out)["targets"]) == ["linux-amd64"]
 
 
+def test_the_plan_says_whether_the_commit_can_be_released(hub: Hub) -> None:
+    """``release`` in the plan: what stops a release (the store), what this
+    machine could build (a machine that is not named), and that a complete
+    store with a free tag is ready."""
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET)
+    assert code == 0, err
+    report = last_json(out)["release"]
+    assert report["ready"] is False and len(report["blocking"]) == 1
+    assert "darwin-arm64 (missing)" in report["blocking"][0]
+    assert "the workflow's tests" in report["blocking"][0]
+    # What is left to build elsewhere is looked at; it stops no release.
+    assert report["buildable_now"] is False
+    machine = next(
+        check
+        for check in report["checks"]
+        if check["name"] == "this machine can build windows-arm64 (machine)"
+    )
+    assert machine["ok"] is False
+    assert "no machine is named for windows-arm64" in machine["detail"]
+    assert report["checks"][1]["detail"] == "crystal-lattice-cli-v0.2.5 is free"
+    assert report["checks"][2]["ok"] is None  # the loopback port does not answer
+
+    hub.store_everything()
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET)
+    report = last_json(out)["release"]
+    assert report["ready"] is True and report["blocking"] == []
+    assert report["buildable_now"] is True
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET, "--without-store")
+    assert code == 0, err
+    assert last_json(out)["release"] is None
+
+
 def test_the_status_names_what_is_stored_and_what_is_built_here(hub: Hub) -> None:
     hub.store_everything()
 
@@ -268,6 +312,14 @@ def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
         built.append(args.target)
         assert args.environment == "local"
         assert args.sha == hub.commit
+        # Every option of the build command is there: the driver once passed a
+        # hand-made namespace that lacked one the build reads.
+        parser = argparse.ArgumentParser()
+        commands = parser.add_subparsers(dest="command")
+        release_cli.add_build_parser(commands)
+        options = vars(commands.choices["build"].parse_args(["--target", args.target]))
+        assert options.keys() <= vars(args).keys()
+        build_fake(hub.repo, hub.commit, args.target)
         return {}
 
     monkeypatch.setattr(release_cli, "build", recording)
@@ -281,6 +333,9 @@ def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
     assert code == 0, err
     result = last_json(out)
     assert built == ["darwin-arm64"]
+    assert result["stored"] == ["darwin-arm64"]
+    # What was built here is in the store, as GitHub's targets will be.
+    assert result["store"]["targets"]["darwin-arm64"]["state"] == "stored"
     assert result["workflow"] == {"dispatched": True, "run_id": "1"}
     calls = hub.gh_calls()
     # What is already stored is not built again; the run is found by what
@@ -318,6 +373,9 @@ def test_release_refuses_a_commit_that_is_not_completely_in_the_store(
 def test_release_of_a_tag_that_exists_starts_the_release_workflow(hub: Hub) -> None:
     hub.store_everything()
     git(hub.repo, "tag", TAG, hub.commit)
+    # Existing means on the origin: that is where the workflow's checkout
+    # looks for it.
+    git(hub.repo, "push", "origin", f"refs/tags/{TAG}")
 
     code, out, err = command(hub, "release", "--bucket", BUCKET)
 
@@ -335,6 +393,50 @@ def test_release_of_a_tag_that_exists_starts_the_release_workflow(hub: Hub) -> N
     )
     assert f"run watch 1 --repo {SLUG} --exit-status" in calls
     assert len(calls) == 4
+
+
+def test_release_of_a_tag_that_is_only_local_pushes_it(hub: Hub) -> None:
+    # A tag made for a rehearsal is not on the origin; the first real release
+    # dispatched a run for it, and the workflow's checkout found no tag.
+    hub.store_everything()
+    git(hub.repo, "tag", TAG, hub.commit)
+    assert release_cli.remote_tag(hub.repo, TAG) is None
+    # The run the tag's push starts on GitHub, as it will appear.
+    hub.state.write_text(
+        json.dumps(
+            {
+                "releases": {},
+                "runs": [
+                    {
+                        "databaseId": "7",
+                        "workflow": release_cli.RELEASE_WORKFLOW,
+                        "event": "push",
+                        "commit": hub.commit,
+                        "inputs": {},
+                    }
+                ],
+            }
+        )
+    )
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET)
+
+    assert code == 0, err
+    assert release_cli.remote_tag(hub.repo, TAG) == hub.commit
+    assert last_json(out)["existed"] is False
+    assert not any(call.startswith("workflow run") for call in hub.gh_calls())
+
+
+def test_release_refuses_a_local_tag_that_names_another_commit(hub: Hub) -> None:
+    hub.store_everything()
+    git(hub.repo, "commit", "--allow-empty", "-m", "another commit")
+    git(hub.repo, "tag", TAG, "HEAD")
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET, "--sha", hub.commit)
+
+    assert code == 1
+    assert "names another commit" in err
+    assert release_cli.remote_tag(hub.repo, TAG) is None
 
 
 def test_release_of_a_commit_without_a_tag_tags_and_pushes_it(hub: Hub) -> None:
@@ -399,7 +501,7 @@ def test_a_publish_dry_run_takes_the_six_from_the_store_and_prints_the_rest(
     git(hub.repo, "tag", TAG, hub.commit)
 
     code, out, err = command(
-        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--dry-run"
+        hub, "publish-from-store", "--bucket", BUCKET, "--tag", TAG, "--dry-run"
     )
 
     assert code == 0, err
@@ -458,7 +560,14 @@ def test_a_draft_publish_stops_before_the_release_and_the_domain(hub: Hub) -> No
     git(hub.repo, "tag", TAG, hub.commit)
 
     code, out, err = command(
-        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--draft", "--dry-run"
+        hub,
+        "publish-from-store",
+        "--bucket",
+        BUCKET,
+        "--tag",
+        TAG,
+        "--draft",
+        "--dry-run",
     )
 
     assert code == 0, err
@@ -479,7 +588,7 @@ def test_publish_refuses_a_tag_whose_version_the_commit_does_not_declare(
 
     code, out, err = command(
         hub,
-        "publish",
+        "publish-from-store",
         "--bucket",
         BUCKET,
         "--tag",
@@ -490,6 +599,38 @@ def test_publish_refuses_a_tag_whose_version_the_commit_does_not_declare(
     assert code == 1
     assert "the tag names version 9.9.9, the commit declares 0.2.5" in err
     assert hub.gh_calls() == []
+
+
+def test_a_repeated_release_leaves_the_assets_it_uploaded_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub names the assets it holds with their sizes; those that are
+    there with the same size are not sent again."""
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    names = ["a.tar.gz", "b.tar.gz", "c.tar.gz"]
+    for index, name in enumerate(names):
+        (assets / name).write_bytes(b"x" * (index + 1))
+
+    def answering(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        assert args[:5] == ("release", "view", "v1", "--repo", "o/r") or args[:2] == (
+            "release",
+            "view",
+        ), args
+        held = [
+            {"name": "a.tar.gz", "size": 1},
+            {"name": "b.tar.gz", "size": 9},  # another size than the file's
+        ]
+        return subprocess.CompletedProcess(args, 0, json.dumps({"assets": held}), "")
+
+    monkeypatch.setattr(release_cli, "gh", answering)
+
+    assert release_cli.assets_to_send("v1", assets, names, "o/r", dry_run=False) == [
+        "b.tar.gz",
+        "c.tar.gz",
+    ]
+    assert release_cli.assets_to_send("v1", assets, names, "o/r", dry_run=True) == names
 
 
 def test_the_github_release_is_created_filled_checked_and_published(
@@ -672,7 +813,14 @@ def test_publishing_without_making_current_and_making_current_later(
     git(hub.repo, "tag", TAG, hub.commit)
 
     code, out, err = command(
-        hub, "publish", "--bucket", BUCKET, "--tag", TAG, "--dry-run", "--no-current"
+        hub,
+        "publish-from-store",
+        "--bucket",
+        BUCKET,
+        "--tag",
+        TAG,
+        "--dry-run",
+        "--no-current",
     )
     assert code == 0, err
     publisher = next(line for line in out.splitlines() if "publish-assets.sh" in line)

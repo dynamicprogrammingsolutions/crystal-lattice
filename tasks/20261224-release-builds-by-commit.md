@@ -2,8 +2,9 @@
 
 Related: `tasks/20261218-first-run-install-and-start/000-main.md`. This task
 completes its 060's PBL-104 (the tool's 0.2.5), COMPLETED VIA this task, and
-builds the preset mechanism that answers its 010's Q-22 (INS-110); the
-application's adoption of the presets stays in that task.
+builds the preset mechanism that answers its 010's Q-22 (INS-110). Since
+2026-12-26 (D-70-10) the application's first release goes through this
+mechanism too: 060's PBL-105 is COMPLETED VIA this task (RBC-110 below).
 
 ## Description
 
@@ -29,7 +30,7 @@ The first release through the new path is the tool's 0.2.5.
 
 ## Requirements checklist
 
-- [ ] **RBC-101 — Release presets.** A `release-presets/` directory at the
+- [x] **RBC-101 — Release presets.** A `release-presets/` directory at the
       repository root, with one JSON file per style per product (`cli/`,
       `manage/`) and a `default.json` in each. For the tool, every one of
       the six targets names exactly one environment: `github`, `local`
@@ -37,7 +38,7 @@ The first release through the new path is the tool's 0.2.5.
       `machine`. A file that leaves a target out, names an unknown
       environment, or names two is refused with a message that says which
       line. Both products read the same format.
-- [ ] **RBC-102 — One build command per target, usable anywhere.** It
+- [x] **RBC-102 — One build command per target, usable anywhere.** It
       builds one target's archive of one commit (the sources from that
       commit, the target's Python pin from one file), prepares what the
       target needs (the relocatable runtime everywhere), and runs that
@@ -45,18 +46,18 @@ The first release through the new path is the tool's 0.2.5.
       this Mac (natively and under Rosetta), the container, and a machine
       call the same command. It lives with the application's scripts
       (CLIDIST-100).
-- [ ] **RBC-103 — Builds are stored by commit.** A private build store, one
+- [x] **RBC-103 — Builds are stored by commit.** A private build store, one
       per download profile (testing, production), holds for each commit
       the archives built from it, each with a record: digest, size, which
       environment built it, when, and which smokes passed; and the result
       of the workflow's test job for that commit. What is not released is
       removed after 30 days. Nothing in the store is public.
-- [ ] **RBC-104 — An archive counts only after its smokes passed.** An
+- [x] **RBC-104 — An archive counts only after its smokes passed.** An
       archive is stored with its record only after the target's scenarios
       passed against that archive where it was built (the extracted-archive
       smoke everywhere; the Bash installer smoke where there is a Bash
       installer; the PowerShell installer smoke on Windows).
-- [ ] **RBC-105 — A tag releases, without building.** Pushing
+- [x] **RBC-105 — A tag releases, without building.** Pushing
       `crystal-lattice-cli-v<version>` starts a workflow that builds
       nothing. It requires, for the tagged commit, six archives with their
       records and the test result in the store, and refuses otherwise,
@@ -66,28 +67,81 @@ The first release through the new path is the tool's 0.2.5.
       publishes to the download domain through the existing publisher and
       its smoke. The same can be started by hand for a tag that already
       exists, and against the testing profile.
-- [ ] **RBC-106 — Builds start without a tag.** A push to the main branch
+- [x] **RBC-106 — Builds start without a tag.** A push to the main branch
       builds the preset's GitHub targets for that commit and stores them;
       a manual run does the same for any commit and any subset of targets.
       The local driver builds the preset's other targets for the same
       commit and stores them. The workflow that built on a tag is replaced
-      by these two.
-- [ ] **RBC-107 — "Current" is a separate switch.** A release can be
+      by these two. *(Amended 2026-12-27, D-72-1: nothing builds on a
+      push; a build starts on demand only.)*
+- [x] **RBC-107 — "Current" is a separate switch.** A release can be
       published without moving the domain's `latest.txt`, and be made
       current later with one command.
-- [ ] **RBC-108 — Proven by the tool's 0.2.5.** The release of 0.2.5 goes
+- [x] **RBC-108 — Proven by the tool's 0.2.5.** The release of 0.2.5 goes
       through this path end to end: the Mac targets built on this Mac,
       Windows ARM64 on the UTM machine, the other three on GitHub, stored,
       then released by the tag. What 060's PBL-104
       asks beyond the archives (the public installers replaced, the
       tool's Windows installers, the one-line installers verified on the
       three systems) is checked off in 060.
-- [ ] **RBC-109 — Documentation and specification.** The developer page
+- [x] **RBC-109 — Documentation and specification.** The developer page
       for the CLI's distribution describes the new procedure (presets,
       building by commit, the store, releasing, "current"); the preset
       format has its page for both products; the CLI distribution
       specification states the new requirements and its release
       requirements no longer say a tag builds.
+- [x] **RBC-110 — The application releases by commit, through presets.**
+      *(Added 2026-12-26, the user's decision, D-70-10; completes 060's
+      PBL-105.)* Crystal Lattice Manage's forms are built by commit with
+      the same command, where a preset of `release-presets/manage/` says;
+      a form counts once its checks passed; the forms are stored under the
+      commit, beside the tool's; the tag `crystal-lattice-manage-v*`
+      releases from the store without rebuilding, after a review, and
+      publishes to the domain, unsigned for this release; "current"
+      (`latest.json`) is a switch of its own; the release carries the
+      bundled tool's version. Proven by the application's 0.2.5 with the
+      tool's 0.2.5.
+- [ ] **RBC-111 — One release pattern, specified once.** *(Added
+      2026-12-27, D-72-3.)* A generic specification,
+      `docs/development/specifications/release/`, states what releasing any
+      Crystal Lattice product means, as portable requirements without a
+      completion state (the form of the frontend UI specification). It says
+      where a product's release scripts are added and where its release is
+      documented.
+- [ ] **RBC-112 — The tool and the application apply it.** Each has its own
+      specification, in its package, that applies every generic requirement
+      or says why it does not apply, with its state.
+- [ ] **RBC-113 — Builds start on demand only.** No workflow builds on a
+      push. A build starts through the product's `build` command (which
+      starts GitHub's part) or by a manual run. A push to `main` runs the
+      tests only.
+- [ ] **RBC-114 — Three commands per product.** At the repository root:
+      `npm run cli:release:plan|build|publish` and
+      `npm run manage:release:plan|build|publish`, with `:current` as the
+      switch; VS Code tasks `Release: CLI: …` and `Release: Manage: …` wrap
+      them; each command ends with one line of JSON. The npm scripts and
+      the tasks of the superseded path are removed from the root.
+- [ ] **RBC-115 — `plan` checks what the release will require.** Before
+      anything is tagged, the plan names what is missing: forms in the
+      store, the tests record, the tag (free, naming this commit, or naming
+      another), a version already published on the domain, a machine that
+      does not answer, a tool this machine lacks. `publish` refuses on the
+      same conditions.
+- [ ] **RBC-116 — Publishing may be repeated.** A file already published
+      under its name with the same bytes is skipped; one with other bytes is
+      refused. A repeated publish of a released version succeeds and changes
+      nothing.
+- [ ] **RBC-117 — A release updates the website's release metadata by
+      itself.** The release workflow writes the metadata files and commits
+      them to `main`; nobody runs a step by hand.
+- [ ] **RBC-118 — Documented at the agreed places.** A Release section in
+      each product's README; one release page in each product's development
+      docs; one cross-product page in the repository's development docs with
+      a row per product; a Releases paragraph in the root README.
+- [ ] **RBC-119 — Proven for real.** A `plan` for each product on a commit
+      that is not built and on the released one; a build started on demand
+      for a new commit of each product through the npm command; the repeated
+      publish of the application's 0.2.5 on the testing domain.
 
 ## Open requirement questions
 
@@ -110,7 +164,36 @@ The first release through the new path is the tool's 0.2.5.
   Linux container on this Mac instead of on GitHub): *recommendation:* in
   this task, as the stage after the release, since the application's
   container build and the driver exist by then. *Answered 2026-12-24 (the
-  user): agreed.*
+  the application's container build and the driver exist by then).
+  *Answered 2026-12-24 (the user): agreed.*
+- **Q-71-1 — Where the application's adoption is tracked.**
+  *Recommendation:* here, as the stage after the closing items (one home
+  for the mechanism; its design facts are below), with 060's stage O
+  keeping what is the release's own. The alternative is a task of its own.
+  *Answered 2026-12-26 by the user's "record and proceed with all": the
+  recommendation stands (the plan of RBC-110 below).*
+- **Q-71-2 — The website and the documentation.** Before proceeding, the
+  user asked that the website offer the installers at the right place and
+  that the documentation linked from it be updated. *Recommendation:* the
+  part that is the release's own (the released installers offered, the
+  pages that are linked) is planned with RBC-110 and lands with the
+  release; 050 keeps the rest (the first-use content, the corrections
+  across the documentation, the package managers). The findings and the
+  suggestions are in the note of 2026-12-26, and in 060's. *Answered
+  2026-12-26 by the user's "record and proceed with all": the
+  recommendation stands; the site's shape is D-70-11.*
+- **Q-72-1 — What do the automatically deployed docs follow?** The user
+  wants the documentation to stay updated automatically; whether it follows
+  a released version tag of the tool, every commit, or something else is "a
+  deliberate separate decision" (2026-12-27). Not made. Until it is, the
+  site's deployment does not change, and the deploy commands must work from
+  whatever branch or commit they are started from.
+- **Q-72-2 — May the website's production be published from a commit that
+  is not on `main`, and does its `production-sites` approval stay?** For
+  the website's stage.
+- **Q-72-3 — One source for the version and the build number of the Apple
+  products?** *Recommendation:* the Xcode project, where Xcode reads both,
+  bumped by one script. For the mobile and the desktop stage.
 
 ## Implementation Notes
 
@@ -323,6 +406,114 @@ The first release through the new path is the tool's 0.2.5.
   user's PATH has four entries, not five; the fifth was an installer's, from
   my December-22 checks, and is gone.
 
+- **2026-12-26 — D-70-10: the application through this mechanism; the
+  website and the documentation checked.** The user chose the new
+  mechanism for the application's first release (RBC-110) and asked to
+  discuss, before proceeding, the website and the documentation linked
+  from it.
+  - *Fact.* The website (`landing_page/`) offers the tool's two one-line
+    installers in the hero and in "Getting started", in both variants;
+    they follow `latest.txt`, so they deliver 0.2.5 already. A "Manual"
+    tab goes to GitHub's latest release. The tool's Windows installers and
+    the application are absent; `src/content/releases/` holds the desktop
+    application's metadata only.
+  - *Fact.* GitHub's "latest release" becomes the application's once its
+    tag is pushed after the tool's, so "latest downloads" on GitHub would
+    lead a user of the tool to the wrong release.
+  - *Fact.* The tool's installation pages do not offer the Windows
+    installer; the manual page goes to GitHub's latest release. Two
+    current pages still describe the tag building the release:
+    `docs/development/releases.md` (missed by this task's documentation
+    table) and the release section of `application/python/README.md`.
+  - *Fact.* The application's documentation is not registered in
+    `docs_site/packages.toml`, so it is not published; its install section
+    is marked "Not implemented". The website's content rule forbids
+    offering an installer before it passed its checks on its system and is
+    available from the public endpoint.
+  - *Suggestion.* Links name the product on the download domain; one
+    release-metadata file per product in the website, written by the
+    release and checked by the content tests; the application as the
+    primary download per platform; the one-line installers kept for the
+    terminal; a download list with digests in place of the GitHub link;
+    the application's pages registered and linked; the two stale pages
+    corrected now. Open: Q-71-1, Q-71-2, 050's Q-50-1, 060's Q-60-7 to
+    Q-60-9.
+- **2026-12-26, the application on the mechanism (13.1 to 13.5).**
+  - *The command.* `desktop/crystal-lattice-manage/scripts/release.py`
+    mirrors the tool's: a form of a commit is built by the commit's own
+    `build.py`, verified, checked on its system, recorded, and stored under
+    `crystal-lattice-manage/<commit>/<target>/<form>/` (the files, the
+    build's manifest and the record, the record last); `plan`, `run`,
+    `status`, `release`, `publish` and `current` as for the tool.
+  - *Found and fixed on the way.*
+    - The tree sent to a machine lacked `scripts/build_machine.py` since the
+      helpers moved there on 2026-12-25; earlier machine builds had worked
+      only because my ad hoc syncs had put the file in the machine's
+      workspace. It travels with the tree now.
+    - A target directory kept from one build to the next can hold another
+      version's files: the first container rehearsal collected a 0.0.0
+      package beside 0.2.5's. Only the built version's files are collected.
+    - The application's publisher refused every release after the first (it
+      checked that the indexes were not published yet); it checks the
+      versioned files only now, and learned `--keep-current` and
+      `--current-only` (36 offline checks).
+    - A clean working tree at the commit was built in place and a container
+      build then mounted it. A release build now runs only in a checkout the
+      job owns: a runner's own, or a scratch worktree (one per commit; a
+      container's own, since it mounts volumes over its folders).
+    - Four of the application's unit tests install an archive named for macOS
+      on whatever system runs them; on Linux the application refuses it, as
+      it should. They name their own system's archive now.
+    - This Mac's Rust lacked the Intel target the universal bundle needs; it
+      was added to the package's pinned toolchain (1.93.1).
+    - 2026-12-27. A build in a clean working tree at the commit was built in
+      place and a container build then mounted that tree. A release build
+      runs only in a checkout the job owns: a runner's own, or a scratch
+      worktree (a container's own, since it mounts volumes over its folders).
+    - 2026-12-27. Two builds of one commit that start together shared a
+      scratch checkout, and the second read it half made. It is made under
+      another name and renamed into place under a lock.
+    - 2026-12-27. The Windows machine keeps one directory per check, and its
+      script took the first installer whose name began with the product's:
+      an older 0.2.4 installer left there in December was installed and
+      checked for a 0.2.5 form, and the first form's check passed on it
+      because it asserts nothing about the tool. Every destination is cleared
+      before a check is sent, and the three scripts run the file the manifest
+      describes, at the size it records (cd814ed6e on `main`).
+    - 2026-12-27. The tests of the command depended on where they run (a
+      runner sets `GITHUB_ACTIONS`); they set what they need now.
+    - 2026-12-27. Public CI's "Repository checks" was red on every push
+      since the by-commit workflows landed, and "Run application unit
+      tests" since the release quick reference was rewritten in the
+      morning: the repository's security validator
+      (`scripts/check_github_actions_security.py`) still named the old
+      release jobs, so the new ones looked unauthorized; the quick
+      reference had lost the VS Code task column a test requires; and a
+      task file ended in a blank line. None was seen because only the
+      release workflows and the application build's own test job were
+      watched. All three fixed; the validator now knows the by-commit
+      jobs and both release environments.
+    - 2026-12-27. The release's runs failed three times before publishing,
+      each on a step only the real workflow reaches: (1) the tag was not on
+      the origin (below); (2) the verification called `codesign` on a Linux
+      runner, and (3) it counted the application bundle as missing in a
+      release directory, which keeps files only. The verification names the
+      checks a system cannot make, verifies with the command's own
+      `build.py`, and takes a mode in which only files are expected. The
+      publication then ran from here in its draft mode against the
+      production store and GitHub: verified, planned, 29 assets in the
+      draft. The domain's part was rehearsed on the testing domain.
+    - 2026-12-27. The first real release failed after the review: a tag made
+      locally for the publication's dry run was taken as an existing tag, and
+      the command dispatched a run for it without pushing it, so the
+      workflow's checkout found no tag (run 52099949005). Both commands ask
+      the origin now and push a local tag that names the commit (4a2c9bfda).
+  - *Outside the repository.* The GitHub environment `manage-release`
+    (policies `main` and `crystal-lattice-manage-v*`, one required reviewer);
+    both roles updated; the repository variable set.
+  - *The candidate release commit is `main`'s head.* Everything the release
+    needs is on `main`; the Mac, container and machine forms are built for
+    that commit, GitHub builds its two for it, and the tag names it.
 
 ## Decisions recorded
 
@@ -364,6 +555,72 @@ The first release through the new path is the tool's 0.2.5.
   nothing of the build consumes what the vcpkg step installs (the fact is
   below). The step stays in the GitHub path of the command until the first
   build there shows whether it is needed; then it goes or stays for good.
+- **D-70-10 — The application's first release goes through this
+  mechanism** (RBC-110): built by commit, stored, released by the tag
+  without rebuilding; not by the local publisher from this machine, as
+  060's plan said until now. *User, 2026-12-26.* Its plan is Draft until
+  first; the user asked to discuss the website and the documentation
+  first.
+- **D-70-11 — The application's download is the primary**, with one
+  primary install path for each OS; the tool alone is on the download
+  page. *User, 2026-12-26.* It answers 050's Q-50-1 for every system.
+- **D-70-12 — "Record and proceed with all."** The plan of RBC-110 is
+  approved on D-70-11 and on the recommendations for Q-60-7, Q-60-8,
+  Q-71-1 and Q-71-2 (GitHub builds the x64 forms; 060's M is superseded
+  and P dropped; the adoption is tracked here; the release's own part of
+  the website and the documentation lands with the release). *User,
+  2026-12-26.* The user checks the site and the downloads when they are
+  up.
+- **D-71-13 — No review before a release.** The required reviewers of the
+  `cli-release` and `manage-release` environments are removed: a release
+  does not pause for an approval. The environments stay, with their branch
+  policies (`main` and the version tags): pushing the tag, or dispatching
+  for a tag that exists, is the release's deliberate act. *User,
+  2026-12-27, after approving three runs of the application's 0.2.5.* The
+  pages that promised the review say so now. RBC-105's and this plan's
+  "waits for the review" are superseded by this decision.
+- **D-71-14 — The release role lists the application's download prefix.**
+  Without the list permission S3 answers a HeadObject for a key that is not
+  there with "Forbidden", and the publisher asking whether a version is
+  published yet stopped on it (the fifth run). The tool's prefix was
+  listed; the application's was not. The template grants it, applied to
+  both profiles. *Found by the release; an infrastructure change within
+  the task's approved scope.*
+- **D-72-1 — Builds are on demand only.** No workflow builds on a push to
+  `main`; a build starts through the product's `build` command or by a
+  manual run. Twelve pushes on 2026-12-27 started twelve builds of each
+  product; three ran at once for commits that differed in task files only.
+  *User, 2026-12-27.* Amends RBC-106.
+- **D-72-2 — Three steps per product, named `<product>:release:<step>`.**
+  `plan`, `build`, `publish`, and `current` as the switch, at the
+  repository root; the product comes first, as the existing
+  `desktop:…:release:…` and `mobile:…:release:…` scripts have it, and
+  because `release:cli:plan` already named the superseded path. The
+  application is `manage`, as its tag, preset, workflow and environment
+  are. *User, 2026-12-27.*
+- **D-72-3 — One generic specification, applied by each product.**
+  `docs/development/specifications/release/` holds portable requirements
+  without a completion state, as the frontend UI specification does; each
+  product applies them in its own specification, with its state. The user
+  approved the ownership, the scope, the file set and the overlap with
+  `distribution-and-first-run` that were proposed on 2026-12-27.
+- **D-72-4 — Where scripts are added and where a release is documented**
+  are requirements of the generic specification (RBC-111, RBC-118): a
+  product's command lives in its package, what several share at the
+  repository level; the npm scripts at the root only; a Release section in
+  the product's README, one release page in its development docs, its
+  application of the generic specification, a row on the cross-product page,
+  and a paragraph in the root README. *User, 2026-12-27.*
+- **D-72-5 — The website stays as it is in this stage.** The documentation
+  is deployed automatically, as the user prefers; what it follows is Q-72-1;
+  the deploy commands must work from any branch or commit. *User,
+  2026-12-27.*
+- **D-72-6 — Desktop, Mobile and the Website wait.** Their facts and the
+  recommendations made on 2026-12-27 are recorded below and applied in
+  their own tasks. *User, 2026-12-27.*
+- **D-72-7 — The tool and the application are finished on the model now**,
+  although the user may review the specifications and ask for changes.
+  *User, 2026-12-27.*
 
 ## Execution plan
 
@@ -502,10 +759,12 @@ follows the release workflow, which no longer builds).
       tag after the environment's review; `latest.txt` names 0.2.5, the six
       public digests equal the store's records, the public installers are
       this branch's.
-- [~] 10. "Current" as a switch (2026-12-26): written, tested, merged;
-      `publish-assets.sh --keep-current` and `--current-only`,
-      `publish --no-current`, `release_cli.py current`, the workflow's
-      `current` input. Not yet run against the testing domain.
+- [x] 10. "Current" as a switch (2026-12-26): written, tested, merged, and
+      run against the testing domain: 0.2.5 published with `--keep-current`
+      (`latest.txt` stayed at 0.1.1), then `release_cli.py current
+      --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke
+      green). The run found that the released commit's own publisher lacked
+      the option; today's publishers are laid over the commit's checkout now.
 - [ ] 11. The `container` environment (Q-70-3): the driver's way, tests
       with fakes, one real `linux-arm64` build in the container.
 - [~] 12. Documentation and specification (2026-12-25): the developer
@@ -513,6 +772,12 @@ follows the release workflow, which no longer builds).
       the technical specification, rows CLIDIST-120 to 125 and the reworded
       114, 116, 118. Their evidence cells for the release fill in when the
       release has run.
+- [ ] 13. The application on the mechanism (RBC-110). *Draft of
+      2026-12-26, to be planned after the discussion of the website and
+      the documentation:* its preset, its builds by commit on this Mac,
+      the UTM machine, GitHub and the container, the store beside the
+      tool's, its tag's release from the store, the website's and the
+      pages' part of the release; proven by the application's 0.2.5.
 
 ### Requirement verification
 
@@ -524,9 +789,10 @@ follows the release workflow, which no longer builds).
 | RBC-104 | The command's tests: a failing scenario leaves no record; the real builds of stages 2 and 8 with their scenario results in the records |
 | RBC-105 | Done 2026-12-26: the rehearsal by hand with `draft` (run 51858292163: one job, no build, the draft release with six assets in 55 seconds); the refusal of an incomplete commit is tested with fakes (`test_release_refuses…`, `test_publish_refuses…`), not on GitHub, since the first complete commit was the release's; the real release run 51859754820, by hand for the existing tag |
 | RBC-106 | Done 2026-12-25: the workflow tests; the push to `main` (run 51854352542) built and stored its three GitHub targets with the test record and released nothing; a dispatch for the release commit (run 51854768299) did the same |
-| RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain |
+| RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain, 2026-12-27: 0.2.5 published with `--keep-current` (`latest.txt` stayed at 0.1.1), then `release_cli.py current --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke green). The run found that a tag older than the option was switched by that tag's own publisher; today's publishers are laid over the commit's checkout (4f638b03b) |
 | RBC-108 | Done 2026-12-26: the GitHub Release of `crystal-lattice-cli-v0.2.5` with six assets; all six public archives downloaded, digests equal to the store's records; `latest.txt` names 0.2.5; the workflow's download smoke passed (run 51859754820) |
-| RBC-109 | The pages and the specification rows in the review of this branch |
+| RBC-109 | Written and current as of 2026-12-27: the CLI distribution developer page (the by-commit procedure, presets, the store, the switch); the tool's README (`Making A CLI Release`, `GitHub Release Workflow`) and the release quick reference, which still described a tag that builds until today; the presets README; both publishers' READMEs; the OIDC role's scripts; the distribution specification's rows |
+| RBC-110 | Proven 2026-12-27 by the application's 0.2.5: built by commit in four environments through `release-presets/manage/default.json`, stored complete, tagged, released from the store by run 52124394049 (GitHub Release with 29 assets; the production domain's `latest.json` names version 0.2.5 and `cd814ed6e`); the website's Download page and the first step of Getting started offer it from metadata the release wrote. Items 13.1 to 13.10 above |
 
 ### Additional implementation verification
 
@@ -539,6 +805,215 @@ follows the release workflow, which no longer builds).
   three systems covers the rest.
 - After the merge: the push to `main` starts the build workflow for the new
   head, and the release workflow is not started by it.
+
+## Execution plan: the application on the mechanism (RBC-110)
+
+Status: Approved on 2026-12-26 by the user's "record and proceed with all",
+given after the discussion: on D-70-11 for the website, and on the
+recommendations for what was left open (Q-60-7, Q-60-8, Q-71-1, Q-71-2).
+The user checks the site and the downloads when they are up and may ask
+for changes.
+
+### Design
+
+**The tool's three steps, with the application's own build.** A form (a
+target in one of its two forms) is built from a commit's sources by
+`desktop/crystal-lattice-manage/scripts/build.py`, checked on its system,
+and stored under the commit. The tag then releases the commit's ten forms
+from the store without building. "Current" (`latest.json`) is a switch of
+its own.
+
+**One command**, `desktop/crystal-lattice-manage/scripts/release.py`. What
+is not the product's comes from the tool's mechanism: the scratch checkout
+and the GitHub and workflow helpers of `release_cli.py`, the store's calls
+of `build_store.py` (given a prefix), the preset loader. What is the
+product's lives here: the targets and forms, the build, the checks, the
+record, and the release directory the publisher takes.
+
+| Subcommand | What it does |
+|---|---|
+| `build --target T --form F [--sha SHA]` | Checks the commit out. For `app-with-cli` on Windows it builds the tool's installer first (the form `cli`, from the tool's released version). Runs `build.py build`, then `build.py verify`, then the package check of that system. Writes the record: the manifest, the commit, the environment, the checks. Nothing is written when a check fails. |
+| `store put`, `get`, `status` | The form's files and record under `crystal-lattice-manage/<commit>/<target>/<form>/` of the store's bucket; the workflow's `tests.json`. |
+| `plan`, `run`, `status` | The targets GitHub builds and that are not stored; the dispatch of the build workflow; what the store holds. |
+| `release` | The tag of a commit whose ten forms are stored. It starts the release workflow and builds nothing. |
+| `publish` | In the workflow: fetches the ten forms, verifies each against its record and with `build.py verify`, lays out the release directory, makes the GitHub Release, and calls the local publisher (`publish-assets.sh --kind manage --allow-unsigned`). |
+| `current` | Sets, keeps or clears `latest.json`, through the publisher. |
+| `site` | Writes the website's release metadata from what the domain serves. |
+
+**Where each form is built** (`release-presets/manage/default.json`):
+`macos` on this Mac; `windows-arm64` on the UTM machine (`build.py`'s own
+machine build, the machine named by the system's environment variables);
+`linux-arm64` in the Linux container on this Mac (`build.py`'s own);
+`windows-amd64` and `linux-amd64` on GitHub, in the build workflow.
+
+**A form counts when** `build.py verify` passes and the package check of
+its system passes where the form was built: on the Mac, `package-check.py
+macos`; on the Windows machine, `package-check.py windows` from this Mac;
+in the container, `package-check.py linux`; on a runner,
+`package-checks/windows.ps1` or `linux.sh`.
+
+**The workflows.** `build-crystal-lattice-manage.yml`: a push to `main`, or
+a dispatch with `sha`, `preset`, `targets` and `cli_version`; Test, Plan,
+one Build job per GitHub target (its forms in sequence, each through
+`release.py build`), Record. `release-crystal-lattice-manage.yml`: a tag
+`crystal-lattice-manage-v*`, or a dispatch with `tag`, `draft` and
+`current`; `Release from the build store` in the environment
+`manage-release` (that tag pattern and `main`; no required reviewer since
+D-71-13),
+then `Verify published downloads` with `smoke.sh`. `manage-release.yml` is
+replaced by the two.
+
+**The store.** The tool's bucket, under the prefix
+`crystal-lattice-manage/`. The GitHub role gets that prefix: a second
+parameter of the role template, applied to the testing profile first and
+then to production.
+
+**The bundled tool.** `app-with-cli` carries the tool's released version,
+0.2.5. `build.py` pins the released archives from the public domain and
+records their digests; on Windows the installer of the tool alone is built
+from the released archive first and is not published again.
+
+**The version.** The application's package says 0.2.5 in the commit that is
+built.
+
+**The release's order.** Everything the release needs is on `main` first,
+so that GitHub and this Mac build the same commit: `main` is fast-forwarded
+to it. GitHub builds its two targets on the push. The Mac, the UTM machine
+and the container build theirs for that commit. Then the tag; the workflow
+publishes to production without a pause (D-71-13) and checks the public
+files. The website and the pages follow in the next change, which
+deploys them.
+
+**The website** (D-70-11). The application's download is the primary, with
+one primary install path for each OS: the installer with the tool, in a
+Download page reached by the hero's primary button, with every system
+listed and the one the browser names offered first. The tool alone is on
+that page: the two one-line installers, the Windows installer, and the
+archives with their digests. "Getting started" installs through the
+Download page. Links name files on the download domain; none goes to
+GitHub's latest release. One release-metadata file per product in the
+site, in the style of the desktop application's, written by `release.py
+site` after a publication and checked by the site's content tests. The
+application's installers appear when they are on the public domain, as the
+site's content rule says.
+
+**The documentation.** The application's pages lose "Not implemented"
+where the release delivers it, say that the packages are not signed, and
+are registered on the documentation site. The tool's installation pages
+offer the Windows installer and link the domain's files. The two pages
+that still describe the tag building are corrected.
+
+### Implementation decisions and open questions
+
+- The website's metadata is a file in the repository, written after the
+  publication: the site stays a static build that reads nothing at build
+  time, and the file is reviewed like any other change.
+- The Download page shows every system; it does not hide the others when
+  one is recognized.
+- The application's release keeps the checks a publication from this
+  machine had: the publisher's (every file against its manifest, both
+  forms of every target, no overwrite) and the smoke.
+- No signing in this release (D-60-2 of 060); the pages say so for this
+  release.
+- Open: nothing that blocks execution. The user's check may change the
+  site's wording and layout; that is a later change, not a reopen.
+
+### Documentation
+
+| What | Where | For |
+|---|---|---|
+| The application's release by commit, command by command | `desktop/crystal-lattice-manage/docs/development/releases.md` | Whoever releases |
+| The application's preset | `release-presets/README.md` | Maintainers |
+| The store's second prefix, the two workflows, the environment | `deploy/aws-manage-downloads/README.md`, `deploy/aws-cli-downloads/README.md` | Whoever publishes |
+| The by-commit path in the quick reference and the tool's README | `docs/development/releases.md`, `application/python/README.md` | Maintainers |
+| Installing the application; the unsigned note | `desktop/crystal-lattice-manage/docs/index.md` and its pages | Users |
+| Installing the tool with its Windows installer; the domain's files | `application/python/docs/installation*.md`, `README.md` | Users |
+| The Download page and the metadata | `landing_page/` (content, tests, content specification) | Users |
+| The requirements | the CLI distribution and the first-run specifications | Maintainers |
+
+### Task checklist
+
+- [x] 13.1 (2026-12-26) The version 0.2.5 in the application's package (it
+      was already, in all four files).
+- [x] 13.2 (2026-12-26) The preset `release-presets/manage/default.json`,
+      with its loader test.
+- [x] 13.3 (2026-12-26) The store's prefix `crystal-lattice-manage/`: the
+      application's command stores under it with the store module's calls;
+      the role's second prefix, the application's tag pattern and its
+      environment, applied to the testing and the production profile and
+      read back from both roles; the repository variable
+      `MANAGE_BUILD_STORE_BUCKET` set.
+- [x] 13.4 (2026-12-26) `release.py`: `build` in the four environments,
+      `store`, `plan`, `run`, `status`, with 18 tests using the tool's fakes.
+      Proven for real: both Mac forms (built, verified, checked on this Mac),
+      one Windows ARM64 form on the UTM machine (built there, checked there
+      through the wrapper), both Linux ARM64 forms in the container (the
+      rehearsal; checked there). GitHub's path waits for the run.
+- [x] 13.5 (2026-12-26) The two workflows (actionlint clean, a test reads
+      them); the environment `manage-release` with the tag pattern, `main`
+      and the required review; `manage-release.yml` removed and the tests
+      that read it pointed at the build workflow.
+- [x] 13.6 (2026-12-27) `main` at the release commit `cd814ed6e`; the ten
+      forms built and stored: the Mac's two (checked here), the container's
+      two (checked in it), the machine's two (checked there, with the
+      corrected check), GitHub's `windows-amd64` and `linux-amd64` two
+      (checked on the runners); the store reported complete with the tests
+      record passed (build run 52096119675).
+- [x] 13.7 (2026-12-27) `release`, `publish`, `current`, `site`; 21 tests
+      with the tool's fakes.
+- [x] 13.8 (2026-12-27) The release. The tag
+      `crystal-lattice-manage-v0.2.5` names `cd814ed6e` on the origin; the
+      release run 52124394049 passed both its jobs ("Release from the build
+      store", "Verify published downloads"). The GitHub Release is public
+      with 29 assets (the fourteen files, their digests, the metadata). The
+      production domain: `latest.txt` names the tag; `latest.json` says
+      version 0.2.5, `source_commit` `cd814ed6e`, `cli_version` 0.2.5,
+      fourteen files of both forms and five systems, and what is unsigned;
+      one file downloaded independently of the workflow matched its digest.
+      Before it passed, four runs failed (each on a step only the real
+      workflow reaches: the tag not on the origin; `codesign` on Linux; the
+      bundle counted missing in a release directory; the publisher not told
+      the release was allowed to be unsigned), and a fifth on the role's
+      missing list permission (D-71-14). Rehearsed on the testing domain
+      with the fourteen real files: the publisher's four steps, and its
+      smoke with every size and digest.
+- [x] 13.9 (2026-12-27) The website, on `main` (48ed8717b): `/download` (a
+      `downloads` section and `Downloads.astro`), the hero's primary action
+      to it, the first step of "Getting started" on both variants installing
+      the application (five `manual` methods), the token
+      `$release:<product>:<target>:<form>[:<kind>]`, `release.py site`, 17
+      content tests, both variants build. The metadata files were written
+      by `release.py site` from what the two domains serve. The staging
+      site deployed; the production site and the documentation wait for the
+      review of `production-sites` (run 52124958059), a rule of the site's
+      deployment that was not changed.
+- [x] 13.10 (2026-12-27) The documentation: the application's install
+      section and its by-commit procedure, its README's status, the
+      publisher's README (36 checks, the two switches, the workflow), the
+      presets README, the specification's "Where the truth is built", the
+      documentation site's registry and navigation (built; its 20 tests
+      pass), the landing page's content specification and content system,
+      the tool's README and the release quick reference (both corrected to
+      the release by commit), and the pages that promised a review (they
+      say a release does not pause, D-71-13).
+- [x] 13.11 (2026-12-27) The evidence in this file, in 060 (PBL-103 done;
+      PBL-105 released, left for the user's verification of the downloads)
+      and in 050 (WEB-101 and WEB-103 done).
+
+### Requirement verification
+
+| Requirement | Evidence |
+|---|---|
+| RBC-110 | The command's tests with fakes; the ten records of the release commit in the store, each with its checks; the GitHub build runs of that commit; the release run |
+| PBL-105 (060) | The GitHub Release with its files; every public file equal to its record; `latest.json`; the smoke; the tag on the commit built |
+| WEB-101 and WEB-103 (050, the release's part) | The Download page built for both variants with the metadata; the content tests; the application's pages on the documentation site |
+
+### Additional implementation verification
+
+- The whole path once against the testing profile: the forms stored, a
+  publication with `--no-current`, then `current`.
+- Each application installer installed and started once more from the
+  public domain, on the Mac, the UTM machine and a container.
 
 ## Supporting details
 
@@ -601,3 +1076,209 @@ follows the release workflow, which no longer builds).
 - **Decision of the user, 2026-12-23, still in force.** No release run
   requires a real model call (CLIDIST-118): the hosted smoke stays on
   demand.
+
+## Completion notes: the application on the mechanism (RBC-110)
+
+**Outcome.** Crystal Lattice Manage 0.2.5 is released by commit: built
+where `release-presets/manage/default.json` says (the Mac here, Windows
+ARM64 on the UTM machine, Linux ARM64 in the container, the two x64 targets
+on GitHub), each form verified and checked on its system, recorded and
+stored under `cd814ed6e`; tagged `crystal-lattice-manage-v0.2.5`; released
+from the store by run 52124394049 (GitHub Release with 29 assets; the
+production download domain, with the workflow's smoke passed); the website's
+Download page, the first step of Getting started and the documentation offer
+it from metadata the release wrote. Both release environments publish
+without a review (D-71-13).
+
+**Requirement evidence.** RBC-101 to RBC-109 were closed earlier (the
+tool's 0.2.5, 2026-12-26, and the switch on the testing domain, 2026-12-27);
+RBC-110 by the application's 0.2.5 above (items 13.1 to 13.11 and the
+verification table).
+
+**Verification performed.** 82 tests of the mechanism, 48 of the
+application's scripts and 21 of its command, the documentation site's 20,
+the website's 17 content tests, both site variants built; the real runs:
+the ten forms built and checked in four environments, the store complete,
+the publication rehearsed on the testing domain with the real files, the
+draft publication from this machine, the release run, and the production
+pages read from their public addresses.
+
+**Plan deviations and findings.** The release took six runs; each failure
+was in a step only the real workflow reaches, each is fixed with a
+regression test, and the built forms and the tag were never changed (the
+command is today's tooling): the tag decided by the origin; the
+verification portable (no Mac-only tools elsewhere) and in a mode for a
+release directory; the publisher told what the release was allowed and
+which commit it is of; the role listing the application's prefix
+(D-71-14). The candidate commit moved four times before it was built for
+the last time (the unit tests on Linux; tests independent of the runner;
+the check that ran a stale installer; the half-made checkout of two builds
+starting together).
+
+**Unresolved or deferred.** PBL-105 of the first-run task waits for the
+user's check of the published installers on their own systems (the package
+checks passed on files of equal digests when they were built). The main
+plan's stage 11 (the tool's `container` build environment) is not done. The
+rule that requires a review of the production site's deployment
+(`production-sites`) was left as it was.
+
+## Supporting details: the other products, for their own tasks
+
+Recorded 2026-12-27 from the workflows, the Fastfiles and the npm scripts as
+they are (facts), with the recommendations made in the discussion. Applied
+when each product adopts the pattern (D-72-6).
+
+**Desktop (`desktop/crystal-lattice-control-desktop-rn`).** *Facts:*
+`desktop-release.yml` starts by hand on `main` only; one job verifies,
+signs and notarizes the universal DMG with App Store Connect keys and match
+(secrets), and keeps it as a workflow artifact named by the run; a second
+run publishes that candidate by its run id. The marketing version is in
+three disagreeing places (the project says 1.0, the scripts default to
+0.9.0, `package.json` says 0.0.1) and no script bumps it. The build number
+is an environment variable, else the GitHub run number, else 1. Xcode is
+pinned to 26.1.1. *What the model is missing:* the version and the build
+number declared by the commit in one place; a build by commit in the store
+(the signed DMG, its manifest, the notarization ticket, the Xcode version)
+instead of an artifact by run; a publish job bound to an environment; a
+build dispatched for a commit from any pushed branch.
+
+**Mobile (`mobile/crystal-lattice-control-rn`).** *Facts:* `ios-testflight.yml`
+starts by hand on `main` only, in the `testflight` environment; one job
+builds the signed IPA and uploads it in the same run when asked. The
+marketing version is in the Xcode project and bumped by a one-line script;
+the build number is chosen while building — `max(GitHub run number, the
+latest TestFlight build of the version + 1)`, read from App Store Connect —
+so one commit builds twice with two numbers. Nothing is kept unless it is
+uploaded. Xcode is pinned to 26.6 (the desktop's workflow says 26.1.1).
+There is no Android workflow. *What the model is missing:* the build number
+declared by the commit (Apple refuses a second upload of the same version
+and build); build and upload as two steps; the store by commit; a publish
+that waits for Apple's processing (the only check of the destination a
+store product has); release notes from one source (the tag's annotation)
+instead of an ad-hoc input; "current" has no meaning on TestFlight, and
+the App Store submission is a step of its own or out of scope (Q-72-3).
+
+**Website (`landing_page`, `docs_site`, `deploy/aws-static-sites`).**
+*Facts:* `deploy-static-sites.yml` deploys on a push to `main` that touches
+the sites or the docs, and by hand for the head of `main`; production waits
+for the `production-sites` review. *Recommendations (not adopted; the
+website stays as it is in this stage, D-72-5):* a commit is the identity
+(no version, no tag); build once and store, so staging and production
+deploy the same bytes; two named targets instead of "current"; nothing
+deploys on a push; the commands work from any worktree for any pushed
+commit; a product's release ends with the site showing it; a commit
+marker in the built pages tells which commit each target shows.
+*Questions:* Q-72-1 (what the automatically deployed docs follow) and
+Q-72-2 (production from a commit not on `main`; whether the approval
+stays).
+
+## Execution plan: one release pattern for every product (RBC-111 to RBC-119)
+
+Status: Approved (the user, 2026-12-27: "create the specifications and the
+task changes, and resume the work previously suspended. Also finish the
+work with CLI and Manage using the agreed model … remove any redundant
+build trigger from the github actions.")
+
+### Design
+
+**The pattern.** Every product releases in three steps. `plan` looks and
+checks everything the release will require; `build` makes the commit's
+forms where a preset says and stores them (it starts GitHub's part and
+waits); `publish` is the deliberate act: the tag, then the workflow that
+releases from the store, checks the public downloads and updates the
+website's release metadata. `current` stays a switch. At the repository
+root each step is an npm script named `<product>:release:<step>` and a
+VS Code task; each command ends with one line of JSON.
+
+**The verbs people use, and the plumbing.** People use `plan`, `build`,
+`publish`, `current`. The rest is plumbing for the workflows and the
+machines and leaves the quick reference: `build` (one form), `store …`,
+`targets`, `status`, `run` (what the `build` script calls), and the step
+the release workflow runs, renamed `publish-from-store` so that "publish"
+means one thing for people. `site` (the website's metadata, for both
+products) moves from the application's command to the shared
+`release_base.py`, and both commands offer it.
+
+**`plan` as the preflight.** `release_checks` in `release_base.py` gathers
+the same facts for both products and `plan` reports them: the store
+(every form, the tests record), the tag (free, naming this commit, or
+naming another), the version on the download domain (published? current?
+a newer one current?), the machines a build would need (do they answer?),
+the tools of this machine for what is left to build, and the origin.
+`release` (the `publish` script) runs the same checks and refuses on the
+ones that block: an incomplete store, a missing test record, a tag that
+names another commit.
+
+**The workflows.** Both build workflows lose their `push` trigger; a build
+starts by the `build` script's dispatch or by hand. Both release workflows
+gain a last step: the website's release metadata, written from what the
+domains serve and committed to `main` when it changed (which starts the
+site's deployment). `main` is not protected; the job already has
+`contents: write`.
+
+**The publishers.** "A version is immutable" becomes "the same bytes are
+skipped, other bytes are refused": before uploading, each versioned file
+that is already published is compared by size and digest. The tool's
+publisher had no such check (it overwrote); it gains the same rule for the
+six archives.
+
+**Out of scope here:** Desktop, Mobile, the Website (the section above),
+the basis of the automatic docs deployment (Q-72-1), the `production-sites`
+approval.
+
+### Implementation decisions and open questions
+
+- *Decided:* the npm name is `<product>:release:publish` for the command's
+  `release`; the command's inner step is `publish-from-store` (D-72-2).
+- *Decided:* the website's metadata is written by the release workflow of
+  either product, from what the domains serve, so a release ends with the
+  site naming it without a step by hand (RBC-117).
+- *Open, not blocking:* Q-72-1, Q-72-2, Q-72-3.
+
+### Documentation
+
+- New: `docs/development/specifications/release/` (generic, no state);
+  `application/python/docs/development/specifications/release/` and
+  `desktop/crystal-lattice-manage/docs/development/specifications/release/`
+  (applications, with state); `application/python/docs/development/releases.md`
+  (the tool's release page).
+- Rewritten: `docs/development/releases.md` as the cross-product page.
+- Updated: both products' READMEs, the root README, `docs/development/index.md`,
+  the application's docs index, the presets README, both publishers'
+  READMEs, the docs site's navigation, `cli-distribution`'s requirements
+  where they name the push trigger.
+
+### Task checklist
+
+- [ ] 20.1 The generic specification (RBC-111).
+- [ ] 20.2 The tool's and the application's applications of it (RBC-112).
+- [ ] 20.3 Both build workflows without the `push` trigger (RBC-113).
+- [ ] 20.4 `release_checks`, `plan`'s report, `release` refusing; the rename
+      of the workflow's step; `site` shared (RBC-115, RBC-117).
+- [ ] 20.5 The release workflows update the website's metadata (RBC-117).
+- [ ] 20.6 The publishers skip the same bytes and refuse others (RBC-116).
+- [ ] 20.7 The npm scripts and the VS Code tasks; the superseded ones
+      removed (RBC-114).
+- [ ] 20.8 The documentation at the agreed places (RBC-118).
+- [ ] 20.9 Tests for all of the above.
+- [ ] 20.10 Proven for real (RBC-119).
+- [ ] 20.11 Merged to `develop` and `main`; the docs site deployed.
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-111, RBC-112 | The three specifications exist, are linked from the development indexes and the docs site's navigation, and the docs site builds. |
+| RBC-113 | A test reads both build workflows and asserts they have no `push` trigger; a real build of a new commit, started by `npm run <product>:release:build`, stores its forms. |
+| RBC-114 | A test maps every `<product>:release:<step>` script and task to its command verb; the real runs of the three commands below. |
+| RBC-115 | Tests with fakes for each failing check; the real `plan` of a commit that is not built and of the released one. |
+| RBC-116 | The publishers' offline tests; the repeated publish of 0.2.5 on the testing domain succeeds and changes nothing. |
+| RBC-117 | The workflow files carry the step and pass the security validator; the release workflow run for the existing tag performs it (nothing to commit when the metadata is unchanged). |
+| RBC-118 | The pages exist at the agreed places and link each other; the repository's documentation tests pass. |
+| RBC-119 | The run addresses recorded in the completion notes. |
+
+### Additional implementation verification
+
+- `scripts/check_github_actions_security.py` and `actionlint` on the four
+  workflows.
+- The application's test suite and the tool's release tests in full.

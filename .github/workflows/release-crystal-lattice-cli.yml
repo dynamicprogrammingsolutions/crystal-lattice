@@ -3,8 +3,10 @@ name: Release crystal-lattice-cli
 # A version tag releases; it builds nothing. The tagged commit's six archives
 # are taken from the build store (see build-crystal-lattice-cli.yml),
 # verified against their records and the commit's declared version, given the
-# GitHub Release, and published to the download domain. A tag that already
-# exists can be released by hand from the branch the command lives on.
+# GitHub Release, and published to the download domain; the public downloads
+# are checked, and the website's release metadata is updated. A tag that
+# already exists can be released by hand from the branch the command lives
+# on.
 
 on:
   workflow_dispatch:
@@ -49,6 +51,9 @@ jobs:
     permissions:
       # Required only to create or update the GitHub Release.
       contents: write
+      # Required only to start the website's deployment once its release
+      # metadata changed.
+      actions: write
       # Required only for AWS OIDC in this publication job.
       id-token: write
     steps:
@@ -97,7 +102,7 @@ jobs:
           if [ "${{ inputs.current }}" = "false" ]; then
             draft+=(--no-current)
           fi
-          python application/python/scripts/release_cli.py publish \
+          python application/python/scripts/release_cli.py publish-from-store \
             --tag "$RELEASE_TAG" \
             --bucket "$CLI_BUILD_STORE_BUCKET" \
             "${draft[@]}"
@@ -128,3 +133,34 @@ jobs:
           bash deploy/aws-cli-downloads/smoke.sh \
             --base-url "$CLI_DOWNLOADS_BASE_URL" \
             --version "$version"
+
+      - name: Update the website's release metadata
+        # The website names the released versions from two files. The command
+        # writes them from what the domains serve. When they changed, the
+        # commit goes to the branch the command lives on, and the website's
+        # deployment is started by hand here: a push made with this token
+        # starts no workflow by itself.
+        if: ${{ inputs.draft != true && inputs.current != false }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLI_DOWNLOADS_BASE_URL: ${{ vars.CLI_DOWNLOADS_BASE_URL }}
+          MANAGE_DOWNLOADS_BASE_URL: ${{ vars.MANAGE_DOWNLOADS_BASE_URL }}
+          STORE_BUCKET: ${{ vars.CLI_BUILD_STORE_BUCKET }}
+          TARGET_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
+        run: |
+          : "${STORE_BUCKET:?CLI_BUILD_STORE_BUCKET repository variable is required}"
+          python desktop/crystal-lattice-manage/scripts/release.py site \
+            --bucket "$STORE_BUCKET"
+          if git diff --quiet -- landing_page/src/content/releases; then
+            echo "The website already names these versions."
+            exit 0
+          fi
+          git add landing_page/src/content/releases
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Name the released versions on the website"
+          gh auth setup-git
+          git fetch origin "$TARGET_BRANCH"
+          git rebase "origin/$TARGET_BRANCH"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          gh workflow run deploy-static-sites.yml --ref "$TARGET_BRANCH"

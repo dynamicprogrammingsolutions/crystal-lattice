@@ -438,7 +438,27 @@ def build_here(
 
 
 def bundle_directory(target: Target) -> Path:
-    return PACKAGE / "src-tauri" / "target" / target.rust / "release" / "bundle"
+    # Cargo's target directory: `CARGO_TARGET_DIR` where it is set (a build by
+    # commit keeps one for all of its checkouts), as cargo itself reads it.
+    root = (
+        Path(os.environ["CARGO_TARGET_DIR"])
+        if os.environ.get("CARGO_TARGET_DIR")
+        else PACKAGE / "src-tauri" / "target"
+    )
+    return root / target.rust / "release" / "bundle"
+
+
+def bundles_of(folder: Path, suffix: str, version: str) -> list[Path]:
+    """What a build of ``version`` left in ``folder``: its files carry the
+    version in their names; the application bundle (a directory) does not.
+    A target directory that is kept from one build to the next may hold the
+    files of another version, which are not this build's."""
+
+    return sorted(
+        path
+        for path in folder.glob(f"*{suffix}")
+        if path.is_dir() or (path.is_file() and f"_{version}_" in path.name)
+    )
 
 
 def collect(
@@ -463,11 +483,7 @@ def collect(
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     for folder, suffix, kind, required in wanted:
-        matches = sorted(
-            path
-            for path in (source / folder).glob(f"*{suffix}")
-            if path.is_dir() or path.is_file()
-        )
+        matches = bundles_of(source / folder, suffix, version)
         if not matches and required:
             raise BuildError(
                 f"The build made nothing like *{suffix} in {source / folder}"
@@ -682,6 +698,7 @@ def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
 OUTSIDE_PACKAGE = (
     Path("package.json"),
     Path("package-lock.json"),
+    Path("scripts/build_machine.py"),
     Path("application/python/scripts/install.ps1"),
 )
 
@@ -1119,7 +1136,9 @@ def macos_signature(path: Path) -> str:
 def describe(
     artifact: dict[str, object], directory: Path, platform_host: str
 ) -> list[str]:
-    """What an artifact is, read from the artifact itself."""
+    """What an artifact is, read from the artifact itself. The checks that
+    need one system's tools are made only on that system, and named as
+    skipped elsewhere: a release is verified wherever it is published."""
     path = directory / str(artifact["file"])
     kind = str(artifact["kind"])
     notes: list[str] = []
@@ -1130,16 +1149,26 @@ def describe(
         notes.append(
             f"version {info.get('CFBundleShortVersionString')}, identifier {info.get('CFBundleIdentifier')}"
         )
-        notes.append(
-            f"architectures {macos_architectures(contents / 'MacOS' / BINARY)}"
-        )
-        notes.append(macos_signature(path))
+        if sys.platform == "darwin":
+            notes.append(
+                f"architectures {macos_architectures(contents / 'MacOS' / BINARY)}"
+            )
+            notes.append(macos_signature(path))
+        else:
+            notes.append(
+                "architectures and signature not checked here: they need a Mac"
+            )
     elif kind == "disk-image":
-        notes.append(macos_signature(path))
-        stapled = subprocess.run(
-            ["xcrun", "stapler", "validate", str(path)], capture_output=True, text=True
-        )
-        notes.append("stapled" if stapled.returncode == 0 else "not stapled")
+        if sys.platform == "darwin":
+            notes.append(macos_signature(path))
+            stapled = subprocess.run(
+                ["xcrun", "stapler", "validate", str(path)],
+                capture_output=True,
+                text=True,
+            )
+            notes.append("stapled" if stapled.returncode == 0 else "not stapled")
+        else:
+            notes.append("signature and stapling not checked here: they need a Mac")
     elif kind == "installer":
         machine, signed = pe_machine(path)
         if "windows" in str(artifact.get("target", "")) or "-setup.exe" in path.name:
@@ -1214,6 +1243,11 @@ def verify(args: argparse.Namespace) -> int:
         for artifact in manifest["artifacts"]:
             path = directory / artifact["file"]
             if not path.exists():
+                if args.files_only and not artifact.get("sha256"):
+                    # A release keeps the files. The bundle itself was read by
+                    # the package check of its system when it was built.
+                    say(f"    not here  {artifact['file']} (a release keeps its files)")
+                    continue
                 say(f"    MISSING  {artifact['file']}")
                 failures += 1
                 continue
@@ -1315,6 +1349,11 @@ def make_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument(
         "--directory",
         help="one release directory (default: every one under build/release)",
+    )
+    verify_parser.add_argument(
+        "--files-only",
+        action="store_true",
+        help="a release directory: only the files are expected here, not a build's bundle",
     )
     verify_parser.set_defaults(function=verify)
     return parser

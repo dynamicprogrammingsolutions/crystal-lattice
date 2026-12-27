@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import tempfile
 from typing import Any, Iterable, Sequence
 
@@ -258,6 +259,32 @@ def put(
     return {"commit": commit, "bucket": bucket, "stored": stored}
 
 
+#: A copy from the store fails now and then for no reason the store gives (a
+#: connection that drops); it is tried again before it counts as a failure.
+FETCH_ATTEMPTS = 3
+
+
+def fetch_folder(source: str, folder: Path) -> tuple[str, str]:
+    """Copy a folder of the store into ``folder``. Returns ``("fetched", "")``
+    when it is there, ``("empty", "")`` when the store holds nothing there
+    (the CLI copies nothing and says nothing), and ``("failed", reason)`` when
+    the copy could not be made after ``FETCH_ATTEMPTS`` tries."""
+
+    folder.mkdir(parents=True, exist_ok=True)
+    reason = ""
+    for attempt in range(FETCH_ATTEMPTS):
+        result = aws(
+            "s3", "cp", "--recursive", source, str(folder.resolve()) + "/", check=False
+        )
+        if result.returncode == 0:
+            return ("fetched", "") if any(folder.iterdir()) else ("empty", "")
+        lines = [line for line in (result.stderr or "").splitlines() if line.strip()]
+        reason = lines[-1].strip() if lines else f"exit code {result.returncode}"
+        if attempt + 1 < FETCH_ATTEMPTS:
+            time.sleep(2 * (attempt + 1))
+    return ("failed", reason)
+
+
 def get(
     commit: str,
     destination: Path,
@@ -266,23 +293,19 @@ def get(
     targets: Sequence[str] = tuple(TARGETS),
 ) -> list[str]:
     """Fetch the archives and records of ``commit`` into ``destination``
-    as the build wrote them. Returns the targets that are not there."""
+    as the build wrote them. Returns the targets that are not there, each
+    with the reason when the store has it but it could not be fetched."""
 
     destination.mkdir(parents=True, exist_ok=True)
     missing: list[str] = []
     for target in targets:
-        folder = destination / target
-        folder.mkdir(exist_ok=True)
-        result = aws(
-            "s3",
-            "cp",
-            "--recursive",
-            uri(bucket, commit, target) + "/",
-            str(folder.resolve()) + "/",
-            check=False,
+        state, reason = fetch_folder(
+            uri(bucket, commit, target) + "/", destination / target
         )
-        if result.returncode != 0 or not any(folder.iterdir()):
+        if state == "empty":
             missing.append(target)
+        elif state == "failed":
+            missing.append(f"{target} (could not be fetched: {reason})")
     return missing
 
 

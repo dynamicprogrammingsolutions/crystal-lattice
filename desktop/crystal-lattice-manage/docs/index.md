@@ -4,20 +4,23 @@ Crystal Lattice Manage keeps a server running for each of your Crystal
 Lattice workspaces. The server starts when you sign in and restarts after a
 crash, whether or not the application is open.
 
-Sections marked **Not implemented** describe what is coming; the others
-describe the application as it is.
-
 ## Install
 
-> **Not implemented.**
+Download the installer for your system from the
+[Download page](https://crystallattice.dev/download): macOS, Windows x64,
+Windows ARM64, Linux x64, or Linux ARM64. On Windows, run the installer. On
+macOS, open the disk image and drag Crystal Lattice Manage to Applications.
+On Linux, install the Debian package for your distribution; an AppImage is
+offered beside it.
 
-On Windows, run the installer. On macOS, open the disk image and drag Crystal
-Lattice Manage to Applications. On Linux, install the package for your
-distribution.
+Every installer on that page includes the `crystal-lattice` command-line
+tool, so nothing else is downloaded and the first run works offline. The
+application alone is offered as the smaller alternative; the tool alone is
+[installed from the same page](../../../application/python/docs/installation.md).
 
-The installer is available in three forms: the application alone, the
-`crystal-lattice` command-line tool alone, or both together. Take the one
-with both if you are not sure; it also works offline.
+The installers are not signed in this release. Windows shows a SmartScreen
+warning: choose **More info** and then **Run anyway**. On macOS, open the
+application from the context menu once.
 
 No administrator rights are needed. After installing, open Crystal Lattice
 Manage from the Start menu or from Applications. Its icon appears in the

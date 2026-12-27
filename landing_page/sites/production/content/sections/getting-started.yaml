@@ -2,57 +2,83 @@ type: gettingStarted
 id: getting-started
 title: "Getting started"
 steps:
-  - id: "install-cli"
+  - id: "install"
     kind: "install"
-    title: "Install the CLI"
+    title: "Install Crystal Lattice"
     description: >-
-      Install the local Crystal Lattice runtime for your platform. This is
-      the process that owns agents, sessions, tools, and client connections.
+      Crystal Lattice Manage keeps the server of each workspace running and
+      takes you through the first use. Every installer includes the
+      command-line tool, so nothing else is downloaded. The tool alone is on
+      the download page.
     install:
       ariaLabel: "Install Crystal Lattice"
-      defaultMethod: "macos-linux"
+      defaultMethod: "macos"
       methods:
-        - id: "macos-linux"
-          tabLabel: "macOS/Linux"
-          panelLabel: "Terminal"
-          kind: "command"
-          prompt: "$"
-          command: "curl -fsSL https://download.crystallattice.dev/crystal-lattice-cli/install.sh | bash"
-          support: "macOS Intel or Apple silicon · Linux x64 or ARM64"
-          documentation:
-            label: "Installation guide"
-            href: "$docsUrl/packages/application-python/installation/"
-        - id: "windows"
-          tabLabel: "Windows"
-          panelLabel: "Windows PowerShell"
-          kind: "command"
-          prompt: "PS>"
-          command: "irm https://download.crystallattice.dev/crystal-lattice-cli/install.ps1 | iex"
-          support: "Windows x64 or ARM64 · No admin rights, Python, Git Bash, or WSL needed"
-          documentation:
-            label: "Installation guide"
-            href: "$docsUrl/packages/application-python/installation/"
-        - id: "manual"
-          tabLabel: "Manual"
-          panelLabel: "Manual download"
+        - id: "macos"
+          tabLabel: "macOS"
+          panelLabel: "macOS"
           kind: "manual"
           description: >-
-            Download an immutable release archive to inspect it, launch it
-            directly, or install the command yourself.
-          platforms:
-            - "macOS Intel"
-            - "macOS Apple silicon"
-            - "Linux x64"
-            - "Linux ARM64"
-            - "Windows x64"
-            - "Windows ARM64"
+            Apple silicon and Intel. Open the disk image and drag Crystal Lattice Manage to Applications.
+          platforms: ["macOS Apple silicon", "macOS Intel"]
           download:
-            label: "Open latest downloads"
-            href: "https://github.com/dynamicprogrammingsolutions/crystal-lattice/releases/latest"
-            target: "_blank"
+            label: "Download Crystal Lattice Manage"
+            href: "$release:manage:macos:app-with-cli"
           documentation:
-            label: "Manual installation guide"
-            href: "$docsUrl/packages/application-python/installation/"
+            label: "Installation guide"
+            href: "$docsUrl/packages/crystal-lattice-manage/#install"
+        - id: "windows-x64"
+          tabLabel: "Windows x64"
+          panelLabel: "Windows x64"
+          kind: "manual"
+          description: >-
+            64-bit Intel and AMD processors. Run the installer; no administrator rights are needed.
+          platforms: ["Windows x64"]
+          download:
+            label: "Download Crystal Lattice Manage"
+            href: "$release:manage:windows-amd64:app-with-cli"
+          documentation:
+            label: "Installation guide"
+            href: "$docsUrl/packages/crystal-lattice-manage/#install"
+        - id: "windows-arm64"
+          tabLabel: "Windows ARM64"
+          panelLabel: "Windows ARM64"
+          kind: "manual"
+          description: >-
+            Windows on ARM. Run the installer; no administrator rights are needed.
+          platforms: ["Windows ARM64"]
+          download:
+            label: "Download Crystal Lattice Manage"
+            href: "$release:manage:windows-arm64:app-with-cli"
+          documentation:
+            label: "Installation guide"
+            href: "$docsUrl/packages/crystal-lattice-manage/#install"
+        - id: "linux-x64"
+          tabLabel: "Linux x64"
+          panelLabel: "Linux x64"
+          kind: "manual"
+          description: >-
+            A Debian package; an AppImage is on the download page.
+          platforms: ["Linux x64"]
+          download:
+            label: "Download Crystal Lattice Manage"
+            href: "$release:manage:linux-amd64:app-with-cli"
+          documentation:
+            label: "Installation guide"
+            href: "$docsUrl/packages/crystal-lattice-manage/#install"
+        - id: "linux-arm64"
+          tabLabel: "Linux ARM64"
+          panelLabel: "Linux ARM64"
+          kind: "manual"
+          description: >-
+            A Debian package; an AppImage is on the download page.
+          platforms: ["Linux ARM64"]
+          download:
+            label: "Download Crystal Lattice Manage"
+            href: "$release:manage:linux-arm64:app-with-cli"
+          documentation:
+            label: "Installation guide"
+            href: "$docsUrl/packages/crystal-lattice-manage/#install"
   - id: "start-workspace"
     kind: "command"
     title: "Start a workspace"

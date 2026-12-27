@@ -12,7 +12,8 @@ operation goes through `crystal-lattice service`.
 
 ## Status
 
-In development; not released. The application starts, lists the installed
+Released for macOS, Windows, and Linux, without signing. The application
+starts, lists the installed
 services as workspaces with their state, and starts, stops, restarts, and
 removes them through the service command. While a server prepares its
 plugins, the workspace shows which plugin and where it stands. Each
@@ -26,9 +27,10 @@ by address, by automatic discovery (experimental), and from anywhere through
 a bridge; a way that is off says why and is turned on with one button, which
 restarts the server after a question. The bridge of the computer is set up,
 changed, and signed in to from a line on the main window; its address lives
-in the user's configuration. There is no installer yet, and nothing has been
-run on Windows or Linux yet. A real download is not exercised, because the
-current release has no `service` command.
+in the user's configuration. The installers are on the
+[Download page](https://crystallattice.dev/download), each with the
+command-line tool included; the package check of each system installs the
+released tool from the shipped archive and runs a workspace service from it.
 
 ## Who should use it
 
@@ -145,12 +147,29 @@ their systems, see
 python desktop/crystal-lattice-manage/scripts/build.py build --target macos --form app-with-cli
 ```
 
+## Release
+
+A release is of a commit: its forms are built once, wherever
+`release-presets/manage/default.json` says, and stored; the version tag then
+releases them without building. Three commands, from any checkout:
+
+```bash
+npm run manage:release:plan      # looks: what the store holds, whether the commit can be released, what would stop it
+npm run manage:release:build     # builds and stores what the store lacks, where the preset says
+npm run manage:release:publish   # pushes the version tag; the release workflow publishes from the store
+```
+
+The procedure is [Releasing by commit](docs/development/releases.md#releasing-by-commit);
+what a release must hold to is the [release specification](docs/development/specifications/release/index.md).
+
 ## Where to go next
 
 - [Product specification](docs/development/specifications/management-application/product-spec.md):
   what the application does for the user.
 - [Requirements](docs/development/specifications/management-application/requirements.md):
   which outcomes exist, are verified, and are documented.
+- [Release](docs/development/specifications/release/index.md): how the
+  application applies the release requirements, with its state.
 - [User documentation](docs/index.md): sections that describe what is
   coming are marked `Not implemented`.
 - [Development](docs/development/index.md): where the specification and the

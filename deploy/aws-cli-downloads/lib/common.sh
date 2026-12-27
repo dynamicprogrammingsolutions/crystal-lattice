@@ -276,3 +276,33 @@ print_stack_outputs() {
     echo "BUILD_STORE_BUCKET=$build_store_bucket"
   fi
 }
+
+# A version is immutable on the download domain: a file that is published
+# under its name is never replaced. A publication that stopped halfway is
+# repeated by comparing what is published with what would be sent.
+
+digest_of() {
+  shasum -a 256 "$1" | cut -d' ' -f1
+}
+
+# published_with_the_same_bytes <bucket> <key> <file>: whether the object at
+# <key> holds exactly the bytes of <file>. The size is compared first; the
+# digest only when the sizes agree, so that a repeated publication reads each
+# object it already published once, at most.
+published_with_the_same_bytes() {
+  local bucket="$1" key="$2" file="$3" size published_size published_digest
+  size="$(wc -c <"$file" | tr -d '[:space:]')"
+  published_size="$(aws --region "$REGION" s3api head-object --bucket "$bucket" \
+    --key "$key" --query ContentLength --output text 2>/dev/null | tr -d '[:space:]')" || return 1
+  [ -n "$published_size" ] && [ "$published_size" = "$size" ] || return 1
+  published_digest="$(aws --region "$REGION" s3 cp "s3://${bucket}/${key}" - 2>/dev/null \
+    | shasum -a 256 | cut -d' ' -f1)"
+  [ -n "$published_digest" ] && [ "$published_digest" = "$(digest_of "$file")" ]
+}
+
+refuse_other_bytes() {
+  # refuse_other_bytes <key>: the publication stops here.
+  echo "Refusing to overwrite a published object: $1" >&2
+  echo "It is published with other bytes; a version is immutable on the download domain; publish under another version." >&2
+  exit 1
+}

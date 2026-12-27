@@ -14,14 +14,31 @@ describe what exists and is verified.
 
 ## Requirements checklist
 
-- [ ] **WEB-101 — Home page installation routes.** The home page offers the
+- [x] **WEB-101 — Home page installation routes.** *(Done 2026-12-27 with
+      the application's release, the mechanism task's RBC-110: on
+      https://crystallattice.dev the first step of Getting started offers
+      the released installer with the tool for macOS, Windows x64, Windows
+      ARM64, Linux x64 and Linux ARM64, each with its platform labels and a
+      link to the application's installation guide; the Download page has
+      the primary path per system and the tool alone; read from the live
+      page: five links to released installers, none of the tool's
+      one-liners.)* *(Its part for the
+      released installers, the Download page and the links, is delivered
+      with the application's release: RBC-110 of
+      `tasks/20261224-release-builds-by-commit.md`, D-70-11.)* The home page offers the
       installation routes that exist, with the installer that contains the
       management application and the CLI as the default download on Windows,
       accurate platform and architecture labels, and links to the matching
       documentation.
 - [ ] **WEB-102 — Home page first-use steps.** The getting-started content
       on the home page describes the first-user path as delivered.
-- [ ] **WEB-103 — Online documentation.** Every page of the first-user path
+- [x] **WEB-103 — Online documentation.** *(Done 2026-12-27: the
+      application's pages — the guide with its Install section, the
+      development pages and the release procedure — are published at
+      https://docs.crystallattice.dev/packages/crystal-lattice-manage/
+      and listed in the site's navigation under Applications; the home
+      page's installation methods link to the guide.)* *(The application's pages are
+      registered and published with its release: RBC-110.)* Every page of the first-user path
       is published on the documentation site and can be reached from the home
       page and from the site's navigation.
 - [ ] **WEB-104 — First-user path across documentation.** Other current
@@ -35,7 +52,10 @@ describe what exists and is verified.
   to close? WEB-103 is written as the minimum.
 - **Q-50-1 — Default download elsewhere.** The default Windows download is
   decided. What is the default on macOS and Linux: the combined installer,
-  the application only, or a package manager?
+  the application only, or a package manager? *Answered 2026-12-26 (the
+  user, D-70-11 of `tasks/20261224-release-builds-by-commit.md`): the
+  application's download is the primary on every system, with one primary
+  install path per OS; the tool alone is on the download page.*
 - **Q-3** (parent task) What the first successful use is, which the home page
   getting-started content must show.
 - **Q-6** (parent task) Product name used on the home page.

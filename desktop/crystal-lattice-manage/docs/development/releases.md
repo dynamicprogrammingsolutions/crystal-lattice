@@ -1,7 +1,10 @@
 # Building and checking the packages
 
 `scripts/build.py` builds every package of Crystal Lattice Manage with one
-command, on a developer's machine and in `.github/workflows/manage-release.yml`.
+command, on a developer's machine, on the machines of the release preset,
+and on GitHub's runners. `scripts/release.py` builds by commit wherever the
+preset says, stores the forms under the commit, and releases them: see
+[Releasing by commit](#releasing-by-commit).
 
 ```bash
 python desktop/crystal-lattice-manage/scripts/build.py build --target macos --form app-with-cli
@@ -128,6 +131,98 @@ machine's packages are checked. The Windows check installs silently, starts the 
 installs the tool, runs a workspace service from it, and removes the
 application: the service must still run. `--upgrade-directory` and
 `--cli-upgrade-directory` add the upgrade steps.
+
+## Releasing by commit
+
+A release is of a commit, never of a version label. The forms of the commit
+are built once, wherever `release-presets/manage/default.json` says, and
+stored under the commit; the version tag then releases them without
+building. `scripts/release.py` drives it; the forms of a target are built by
+that commit's own `build.py`. Three commands, from any checkout:
+
+```bash
+npm run manage:release:plan      # looks: what the store holds, whether the commit can be released, what would stop it
+npm run manage:release:build     # builds and stores what the store lacks, where the preset says
+npm run manage:release:publish   # pushes the version tag; the release workflow publishes from the store
+```
+
+Each ends with one line of JSON; `-- --sha <commit>` names the commit (default:
+the checkout's head). What a release must hold to is the
+[release specification](specifications/release/index.md).
+
+| Where | Targets | Needs there |
+| --- | --- | --- |
+| The maintainer's Mac (`local`) | `macos` | Node and Rust, both Mac targets |
+| The Windows ARM64 machine (`machine`) | `windows-arm64` | The machine named and answering (`--machine <user>@<host>`, or `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`); Python, `uv`, Git for Windows |
+| The Linux container on the Mac (`container`) | `linux-arm64` | Docker running |
+| GitHub's runners (`github`), started by `build` from `main` (`.github/workflows/build-crystal-lattice-manage.yml`) | `windows-amd64`, `linux-amd64` | Nothing here: the role the workflow assumes trusts `main` and the version tags only |
+
+### What each step does
+
+**`plan`** changes nothing. It says the version (`package.json` of the
+commit), each target's environment and whether both of its forms are stored,
+and `release`: `ready`, what blocks (an incomplete store, a missing tests
+record, a tag that names another commit), what the domain holds, and whether
+this machine could build what is missing (npm, Docker running, the machine
+answering). A machine that does not answer is said and stops nothing.
+
+**`build`** makes the forms the store lacks where the preset says, and
+starts the build workflow for GitHub's two targets; the workflow tests the
+commit (the application's own tests and the tests of the release mechanism),
+builds, and records that the tests passed. Add `-- --targets windows-amd64`
+for a subset, `-- --cli-version <version>` to bundle another released tool.
+
+A form counts when `build.py verify` passed and the package check of its
+system passed where the form was built: here for the Mac bundle, in the
+container for Linux ARM64, on the machine for Windows ARM64, and on the
+runner with `package-checks/windows.ps1` or `package-checks/linux.sh` for
+the two x64 targets. The record of a form (`record.json`) carries the commit,
+the environment, the builder, every file's size and digest, and, for the
+form that includes the tool, the tool's version and archives.
+
+**`publish`** tags `crystal-lattice-manage-v<version>` — the version the
+commit's `package.json` declares — and the tag starts
+`.github/workflows/release-crystal-lattice-manage.yml`: it takes the ten
+forms from the store, verifies each against its record, lays them out under
+their published names, creates the GitHub Release, publishes to the download
+domain, checks the public downloads from outside, and updates the website's
+release metadata. It runs in the `manage-release` environment, whose branch
+policies admit only `main` and the version tags. Nothing pauses for a review:
+pushing the tag is the release's deliberate act. A run that failed can be
+repeated: `npm run manage:release:publish` starts the workflow for the tag
+that exists, and a file already published with the same bytes is left as it
+is.
+
+The release is unsigned: the workflow tells the publisher so
+(`--allow-unsigned`), and the website's metadata says it.
+
+### "Current", a rehearsal, and the plumbing
+
+"Current" (`latest.json`, the website's source) is a switch of its own:
+`release.py publish-from-store --no-current` leaves it, and
+`npm run manage:release:current -- --version <version>` sets it for a
+published version, uploading nothing but the marker. `--profile test`
+addresses the testing domain, and a workflow started by hand with `draft` on
+stops after the draft GitHub Release.
+
+People use `plan`, `build` (`run` in the command) and `publish` (`release`
+in the command). The rest is plumbing: `build` (one form), `store …`,
+`targets`, `status`, `publish-from-store` (what the workflow runs), and
+`site` (the website's metadata, for both products; the release workflows
+run it, nobody needs to by hand).
+
+### Failures met, and what they mean
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `the tag … names another commit … bump it before building` | The commit's `package.json` declares a version that another commit already released | Bump the version, commit, build again |
+| `the machine does not answer (…)` or `no machine is named for windows-arm64` | The Windows machine is off or not named | Start it and set its variables, or pass `--machine user@host` |
+| `docker is installed here but not running` | The container form needs the Docker daemon | Start Docker; `plan` again |
+| `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |
+| `Published already with the same bytes: …` | Not a failure: a repeated publication leaves what it published before | Nothing |
+| `Not signed, and publishing it was not allowed` | The publisher was not told that this release is unsigned | The workflow passes `--allow-unsigned`; by hand, pass it to the publisher |
+| Two builds of one commit started together | They share one checkout, made whole under a lock; the second waits for it | Nothing; the second finds the checkout whole |
+| A check on Windows took the wrong installer | Until 2026-12-27 the check took the first match in its folder | Fixed: the checks take the file the manifest names, into cleared folders |
 
 ## Signing
 

@@ -81,7 +81,9 @@ def test_the_toolchain_is_read_from_the_same_files_by_every_environment() -> Non
     ):
         assert node not in text(name), name
         assert rust not in text(name), name
-    workflow = (REPOSITORY / ".github/workflows/manage-release.yml").read_text()
+    workflow = (
+        REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml"
+    ).read_text()
     assert node not in workflow and rust not in workflow
     # The tools only a Windows machine needs are pinned the same way.
     tools = text("scripts/windows-tools.txt")
@@ -129,7 +131,9 @@ def test_the_linux_packages_are_one_list() -> None:
     assert len(packages) == len(set(packages)), "a package is listed twice"
     assert "linux-packages.txt" in text("scripts/linux.Dockerfile")
     assert "linux-packages.txt" in text("scripts/setup-linux-build-machine.sh")
-    workflow = (REPOSITORY / ".github/workflows/manage-release.yml").read_text()
+    workflow = (
+        REPOSITORY / ".github/workflows/build-crystal-lattice-manage.yml"
+    ).read_text()
     assert "linux-packages.txt" in workflow
     assert (
         "libwebkit2gtk-4.1-dev" not in workflow
@@ -641,3 +645,143 @@ def test_a_linux_package_is_checked_on_a_named_machine_or_in_the_container(
     )
     assert package_check.check_linux(forced) == 0
     assert seen == ["container", "machine", "container"]
+
+
+def test_the_tree_sent_to_a_machine_carries_the_shared_machine_helpers() -> None:
+    # Since the helpers moved to the repository's scripts, a machine's build
+    # imports them from there: they travel with the tree.
+    assert Path("scripts/build_machine.py") in build.OUTSIDE_PACKAGE
+    assert (REPOSITORY / "scripts/build_machine.py").is_file()
+
+
+def test_only_the_version_s_bundles_are_collected(tmp_path: Path) -> None:
+    bundles = tmp_path / "deb"
+    bundles.mkdir()
+    kept = bundles / "Crystal Lattice Manage_0.2.5_arm64.deb"
+    kept.write_bytes(b"new")
+    (bundles / "Crystal Lattice Manage_0.0.0_arm64.deb").write_bytes(b"old")
+    (bundles / "crystal-lattice-manage_0.2.5_arm64.deb.sha256").write_bytes(b"digest")
+
+    assert build.bundles_of(bundles, ".deb", "0.2.5") == [kept]
+
+    # The application bundle is a directory without a version in its name.
+    (bundles / "Crystal Lattice Manage.app").mkdir()
+    (bundles / "rw.crystal-lattice-manage.dmg").write_bytes(b"leftover")
+    image = bundles / "Crystal Lattice Manage_0.2.5_universal.dmg"
+    image.write_bytes(b"image")
+    macos = build.bundles_of(bundles, ".dmg", "0.2.5")
+    app = build.bundles_of(bundles, ".app", "0.2.5")
+    assert macos == [image]
+    assert [path.name for path in app] == ["Crystal Lattice Manage.app"]
+
+
+def test_the_check_sends_into_cleared_directories(tmp_path: Path) -> None:
+    # A file left on the machine by an earlier check (an older installer of
+    # the same product) was the one checked. Every destination goes first.
+    log = tmp_path / "remote.log"
+    stand_in = [
+        sys.executable,
+        "-c",
+        "import sys; open(sys.argv[1], 'a').write(sys.argv[2] + chr(10))",
+        str(log),
+    ]
+    machine = package_check.machine(
+        check_options(
+            "windows",
+            "--host",
+            "10.0.0.5",
+            "--user",
+            "builder",
+            "--workspace",
+            "C:\\ws",
+        )
+    )
+    first_directory, second_directory = tmp_path / "a", tmp_path / "b"
+    first_directory.mkdir()
+    second_directory.mkdir()
+    package_check.send(
+        stand_in, [(first_directory, "check"), (second_directory, "app")], machine
+    )
+    first = log.read_text().splitlines()[0]
+    assert 'rmdir /s /q "C:\\ws\\check"' in first
+    assert 'rmdir /s /q "C:\\ws\\app"' in first
+    assert first.index("rmdir") < first.index("mkdir")
+
+
+def test_the_checks_run_the_files_the_manifest_names() -> None:
+    # Neither the first installer nor the first package found in a directory:
+    # the one the manifest describes.
+    windows = (SCRIPTS / "package-checks" / "windows.ps1").read_text()
+    assert '$manifest.artifacts | Where-Object { $_.kind -eq "installer" }' in windows
+    assert "$installer.Length -eq $named.bytes" in windows
+    assert '-Filter "$product*-setup.exe"' not in windows
+    linux = (SCRIPTS / "package-checks" / "linux.sh").read_text()
+    assert 'named="$(artifact_of .deb)"' in linux
+    assert 'named="$(artifact_of .AppImage)"' in linux
+    assert 'ls "$directory"/*.deb' not in linux
+    assert 'ls "$directory"/*.AppImage' not in linux
+    macos = (SCRIPTS / "package-checks" / "macos.sh").read_text()
+    assert 'a["file"].endswith(".dmg")' in macos
+    assert 'ls "$directory"/*.dmg' not in macos
+
+
+def test_the_verification_names_the_checks_a_system_cannot_make(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A release is verified where it is published, on a Linux runner too:
+    # the Mac's tools are not called there, and what they would check is
+    # named as skipped.
+    (tmp_path / "Manage.dmg").write_bytes(b"not really a disk image")
+
+    def refused(command: list[str], *args: object, **kwargs: object) -> None:
+        raise AssertionError(f"called {command}")
+
+    monkeypatch.setattr(build.subprocess, "run", refused)
+    monkeypatch.setattr(build.sys, "platform", "linux")
+    notes = build.describe(
+        {"file": "Manage.dmg", "kind": "disk-image"}, tmp_path, "linux-x64"
+    )
+    assert notes == ["signature and stapling not checked here: they need a Mac"]
+
+
+def test_the_verification_of_a_release_directory_expects_only_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+    import json
+
+    # A manifest names the bundle itself beside its files; a release keeps
+    # the files only, and the bundle was read by its system's check.
+    image = tmp_path / "Manage_0.2.5.dmg"
+    image.write_bytes(b"a disk image")
+    (tmp_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "product": "Crystal Lattice Manage",
+                "version": "0.2.5",
+                "target": "macos",
+                "form": "app",
+                "artifacts": [
+                    {"file": "Crystal Lattice Manage.app", "kind": "application"},
+                    {
+                        "file": image.name,
+                        "kind": "disk-image",
+                        "bytes": image.stat().st_size,
+                        "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+                    },
+                ],
+            }
+        )
+    )
+    monkeypatch.setattr(build, "describe", lambda *arguments: [])
+
+    of_a_build = build.make_parser().parse_args(
+        ["verify", "--directory", str(tmp_path)]
+    )
+    of_a_release = build.make_parser().parse_args(
+        ["verify", "--directory", str(tmp_path), "--files-only"]
+    )
+    assert build.verify(of_a_build) == 1
+    assert build.verify(of_a_release) == 0
+    (tmp_path / image.name).write_bytes(b"changed")
+    assert build.verify(of_a_release) == 1

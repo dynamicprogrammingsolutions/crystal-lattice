@@ -59,8 +59,18 @@ starts_and_stops() {
     sleep 2
 }
 
+# The file of a kind is the one the manifest names, never an older file of
+# the same package that happens to be in the directory.
+artifact_of() {
+    python3 -c 'import json, sys
+names = [a["file"] for a in json.load(open(sys.argv[1]))["artifacts"] if a["file"].endswith(sys.argv[2])]
+print(names[0] if names else "")' "$directory/manifest.json" "$1"
+}
+
 # 1. The Debian package.
-deb="$(ls "$directory"/*.deb 2>/dev/null | head -n 1)"
+deb=""
+named="$(artifact_of .deb)"
+[ -n "$named" ] && deb="$directory/$named"
 if [ -n "$deb" ]; then
     dpkg -i "$deb" >/tmp/clm-dpkg.log 2>&1
     code=$?
@@ -97,7 +107,9 @@ if [ -x "$binary" ]; then
 fi
 
 # 5. The AppImage.
-appimage="$(ls "$directory"/*.AppImage 2>/dev/null | head -n 1)"
+appimage=""
+named="$(artifact_of .AppImage)"
+[ -n "$named" ] && appimage="$directory/$named"
 if [ -n "$appimage" ]; then
     # The package directory may be read-only; the AppImage needs to be executable.
     cp "$appimage" /tmp/clm-check.AppImage && chmod +x /tmp/clm-check.AppImage

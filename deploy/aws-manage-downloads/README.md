@@ -131,17 +131,30 @@ What the publisher refuses:
 - a target with one form only (the application is published with and
   without the tool together), or a required target that is missing;
 - a release that is not signed, unless `--allow-unsigned` says so;
-- to overwrite a file that is published under the same name: a version
-  does not change on the download domain; publish under another version.
+- to overwrite a file that is published under the same name with other
+  bytes: a version does not change on the download domain; publish under
+  another version. A file published with the same bytes is left as it is,
+  so a publication that stopped halfway can be repeated.
 
 The files are uploaded before the indexes, so that the index never names a
 file that is not there yet. Everything published is invalidated in
 CloudFront; versioned files are cached for a year, the indexes for a minute.
 
-## Publishing from GitHub Actions (option B, prepared)
+## Leaving "current" alone
 
-The same files can be published by a workflow instead of by a machine. What
-that needs from the domain is in place:
+`latest.json` and `latest.txt` are a switch of their own. With
+`--keep-current` the publisher uploads the version's files without touching
+them. With `--current-only` it sets them for a version that is already
+published, and reads nothing from a release directory. The application's
+command uses both: `release.py publish-from-store --no-current` leaves the switch, and
+`release.py current --version <version>` sets it.
+
+## Publishing from GitHub Actions
+
+`release-crystal-lattice-manage.yml` publishes from the build store, in the
+`manage-release` environment, through
+`desktop/crystal-lattice-manage/scripts/release.py publish-from-store`; the environment's branch policies admit only `main` and the version tags, and nothing pauses for a review. What that needs from the domain is in
+place:
 
 - the role of `deploy/aws-cli-downloads/github-oidc-role.yaml` may write the
   application's prefix (the parameter `ManageDownloadsPrefix`);
@@ -151,12 +164,15 @@ that needs from the domain is in place:
   which also writes the other profiles' values: it is not run for the
   testing profile on the production repository).
 
-What is not written yet is the job itself: a workflow that gathers the
-release directory from its build jobs as an artifact and runs
-`plan_release.py`, then `publish-assets.sh` with `--bucket`,
-`--distribution-id` and `--base-url` taken from the variables, then
-`smoke.sh`. The first release is published from the machines that built
-(option C); the job comes when a release is built on GitHub's runners.
+The job is the release workflow's (`.github/workflows/release-crystal-lattice-manage.yml`):
+`desktop/crystal-lattice-manage/scripts/release.py publish-from-store` takes
+the tagged commit's forms from the build store, verifies each against its
+record, and runs `publish-assets.sh` with `--bucket`, `--distribution-id`
+and `--base-url` taken from the variables; then `smoke.sh` checks the public
+downloads, and the website's release metadata is written from what the
+domain serves. The forms are built by
+`.github/workflows/build-crystal-lattice-manage.yml`, which starts on demand
+only (`npm run manage:release:build`), never on a push.
 
 ## Files
 
@@ -165,7 +181,7 @@ release directory from its build jobs as an artifact and runs
 | `plan_release.py`   | Verifies a release directory against its manifests, checks signatures where the system can, names the files, writes the digests, the metadata and the indexes to a staging directory, and prints the plan. No AWS. |
 | `publish-assets.sh` | Runs the planner, refuses to overwrite, uploads (indexes last), invalidates. `--dry-run` prints the commands.                                                                                                      |
 | `smoke.sh`          | Reads the index or the metadata from the domain and checks every file by size, or by size and digest. No credentials.                                                                                              |
-| `tests/offline.sh`  | The publisher with a made-up release and a made-up `aws`: 23 checks, no network.                                                                                                                                   |
+| `tests/offline.sh`  | The publisher with a made-up release and a made-up `aws`: 36 checks, no network.                                                                                                                                   |
 
 ```bash
 deploy/aws-manage-downloads/tests/offline.sh

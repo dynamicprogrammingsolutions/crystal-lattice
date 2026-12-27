@@ -213,6 +213,9 @@ nothing. `application/python/scripts/release_cli.py` is one command for
 every environment; GitHub's runners, this machine, and a build machine all
 call the same subcommands.
 
+The procedure for a person — the three commands, what each prints, the
+rehearsal, and the failures met — is [Releasing the tool](releases.md).
+
 | Subcommand | What it does |
 | --- | --- |
 | `build --target T [--sha S]` | Checks the commit's sources out into a scratch worktree, fetches the target's Python runtime with `uv`, builds the archive with the package builder, runs the target's scenarios with the runtime's own interpreter, and writes `record.json` beside the archive: digest, size, environment, time, and the scenarios. A failed or skipped scenario leaves no record, so the archive cannot count. |
@@ -220,7 +223,7 @@ call the same subcommands.
 | `plan --preset P --sha S` | Where each target is built, and whether it is already stored. |
 | `run --preset P --sha S` | The driver: builds the preset's local targets here, its machine targets on their machines, starts the build workflow for its GitHub targets, and reports the store. |
 | `release --sha S` | For a commit that is complete in the store: tags it, or uses its tag, and starts the release workflow. |
-| `publish --tag T` | What the release workflow runs: fetches the commit's archives from the store, verifies them, gives them the GitHub Release, and publishes to the download domain with `publish-assets.sh`. `--draft` stops before anything is published, and
+| `publish-from-store --tag T` | What the release workflow runs: fetches the commit's archives from the store, verifies them, gives them the GitHub Release, and publishes to the download domain with `publish-assets.sh`. `--draft` stops before anything is published, and
 `--no-current` publishes without making the version the current one. |
 | `current --version V` | Makes a published version the current one: the
 one-line installers install it from now on. Nothing is built or uploaded. |
@@ -239,16 +242,17 @@ build (`--machine user@host`, or `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and
 
 Two workflows replace the one that built on a tag:
 
-- `build-crystal-lattice-cli.yml`: a push to `main`, or a manual run for any
-  commit, tests the commit and builds the preset's GitHub targets that are not
+- `build-crystal-lattice-cli.yml`: started by hand only — `npm run cli:release:build`
+  starts it for the commit — it tests the commit and builds the preset's GitHub targets that are not
   stored yet, each on the runner the target table names (Linux AMD64/ARM64,
   macOS AMD64/ARM64, Windows AMD64/ARM64, each native); then it records that
-  the commit's tests passed. It publishes nothing.
+  the commit's tests passed. It publishes nothing. Nothing builds on a push.
 - `release-crystal-lattice-cli.yml`: a version tag, or a manual run for a tag
   that already exists, requires the tagged commit's six archives and test
   record in the store, checks every digest and that the tag's version is the
   one the commit declares, creates the GitHub Release, publishes to the
-  download domain, and verifies the public downloads.
+  download domain, verifies the public downloads, and updates the website's
+  release metadata.
 
 A release tags the commit it was built from: the archive carries the version
 its commit declares, so the tag's version must equal it.

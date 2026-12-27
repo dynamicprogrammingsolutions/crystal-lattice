@@ -88,6 +88,8 @@ plugins:
           - development/specifications/bridge-connectivity/technical-spec.md: Bridge-connectivity technical contract.
           - development/specifications/bridge-connectivity/protocol.md: Bridge-connectivity wire protocol.
           - development/specifications/bridge-account-authentication/index.md: Bridge account authentication.
+          - development/specifications/release/index.md: Release specification.
+          - development/specifications/release/requirements.md: Portable release requirements.
           - packages/bridge-elixir/development/specifications/bridge-deployment/index.md: Bridge deployment specification.
           - packages/bridge-admin/development/specifications/administration/index.md: Hosted administration target.
         Guides:
@@ -162,6 +164,10 @@ nav:
         - Terminal and HTTP Application: packages/application-python/index.md
         - Quickstart: packages/application-python/quickstart.md
         - Development: packages/application-python/development/index.md
+        - Releasing: packages/application-python/development/releases.md
+        - Release Specification:
+            - Overview: packages/application-python/development/specifications/release/index.md
+            - Requirements: packages/application-python/development/specifications/release/requirements.md
     - Frontend SDKs and components:
       - Frontend SDK:
         - Frontend SDK: packages/frontend-sdk/index.md
@@ -172,6 +178,17 @@ nav:
         - Development: packages/frontend-rn-components/development/index.md
       - React Native macOS Text View: packages/react-native-mac-text-view/index.md
     - Applications:
+      - Crystal Lattice Manage:
+        - Crystal Lattice Manage: packages/crystal-lattice-manage/index.md
+        - Development: packages/crystal-lattice-manage/development/index.md
+        - Releasing: packages/crystal-lattice-manage/development/releases.md
+        - Specification:
+            - Overview: packages/crystal-lattice-manage/development/specifications/management-application/index.md
+            - Product: packages/crystal-lattice-manage/development/specifications/management-application/product-spec.md
+            - Requirements: packages/crystal-lattice-manage/development/specifications/management-application/requirements.md
+        - Release Specification:
+            - Overview: packages/crystal-lattice-manage/development/specifications/release/index.md
+            - Requirements: packages/crystal-lattice-manage/development/specifications/release/requirements.md
       - Crystal Lattice Control Mobile:
         - Crystal Lattice Control Mobile: packages/crystal-lattice-control-mobile/index.md
         - Development: packages/crystal-lattice-control-mobile/development/index.md
@@ -232,7 +249,7 @@ nav:
     - Tool Host Protocol: reference/tool-host-protocol.md
   - Development:
     - Start Here: development/index.md
-    - Release Quick Reference: development/releases.md
+    - Releases: development/releases.md
     - Standards:
       - Reusable Standards: development/standards/index.md
       - Documentation Structure: development/standards/documentation.md
@@ -282,4 +299,7 @@ nav:
         - Authentik: development/specifications/bridge-account-authentication/authentik-integration.md
         - Requirements: development/specifications/bridge-account-authentication/requirements.md
         - Testing: development/specifications/bridge-account-authentication/testing-strategy.md
+      - Release:
+        - Overview: development/specifications/release/index.md
+        - Requirements: development/specifications/release/requirements.md
   - Website: !ENV [PUBLIC_CRYSTAL_LATTICE_SITE_URL, "https://crystallattice.dev"]

@@ -62,8 +62,10 @@ from release_base import (  # noqa: E402
     Target,
     cache_dir,
     commit_of,
+    fetch_text,
     git,
     locate_archive,
+    release_checks,
     release_dir,
     resolve_commit,
     sha256_of,
@@ -415,6 +417,19 @@ def add_build_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF
     build_parser.set_defaults(handler=build)
 
 
+def build_arguments(**given: Any) -> argparse.Namespace:
+    """The ``build`` command's options, with their defaults, for a call from
+    the driver. Taken from the command's own parser, so that an option the
+    build reads is never missing (a hand-made namespace lacked ``source``)."""
+
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command")
+    add_build_parser(commands)
+    arguments = vars(commands.choices["build"].parse_args(["--target", "darwin-arm64"]))
+    arguments.update(given)
+    return argparse.Namespace(**arguments)
+
+
 def chosen_targets(given: str | None) -> list[str] | None:
     if not given:
         return None
@@ -592,6 +607,24 @@ def github_repo(repo: Path) -> str:
     return matched.group(1)
 
 
+#: What of today's tree is laid over a released commit's checkout before a
+#: publisher runs: the publishers belong to the mechanism, which moves on (a
+#: tag older than an option can still be published or made current); the
+#: installers they publish are the commit's own.
+PUBLISHERS = ("deploy/aws-cli-downloads", "deploy/aws-manage-downloads")
+
+
+def with_todays_publishers(source: Path) -> Path:
+    """Today's publishers over ``source`` (a commit's checkout)."""
+
+    for name in PUBLISHERS:
+        if (ROOT / name).is_dir() and (ROOT / name).resolve() != (
+            source / name
+        ).resolve():
+            shutil.copytree(ROOT / name, source / name, dirs_exist_ok=True)
+    return source
+
+
 def declared_version(repo: Path, commit: str) -> str:
     """The version the commit declares (``application/python/pyproject.toml``)."""
 
@@ -612,6 +645,33 @@ def declared_version(repo: Path, commit: str) -> str:
 
 def tag_of(version: str) -> str:
     return f"{TAG_PREFIX}{version}"
+
+
+def remote_tag(repo: Path, tag: str) -> str | None:
+    """The commit the origin's tag names, or nothing when the origin has no
+    such tag. The origin decides whether a tag exists for a release: one that
+    is only local releases nothing, and the workflow's checkout would not
+    find it."""
+
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "ls-remote", "--tags", "origin", f"refs/tags/{tag}"],
+        capture_output=True,
+        text=True,
+    )
+    if shown.returncode != 0:
+        raise ReleaseError(
+            f"the origin of {repo} could not be asked for the tag {tag}: "
+            f"{shown.stderr.strip()}"
+        )
+    named = None
+    for line in shown.stdout.splitlines():
+        commit, _, name = line.partition("\t")
+        name = name.strip()
+        if name == f"refs/tags/{tag}^{{}}":  # an annotated tag: the commit it points to
+            return commit
+        if name == f"refs/tags/{tag}":
+            named = commit
+    return named
 
 
 def commit_of_tag(repo: Path, tag: str) -> str | None:
@@ -641,6 +701,138 @@ def store_report(commit: str, bucket: str) -> dict[str, Any]:
     import build_store
 
     return build_store.status(commit, bucket=bucket)
+
+
+#: Where the files are served when the stack is not asked: the domain of
+#: each profile, as `deploy/aws-cli-downloads/lib/common.sh` defaults it. A
+#: workflow passes the stack's own value in `CLI_DOWNLOADS_BASE_URL`.
+DOMAIN_OF_PROFILE = {
+    "prod": "https://download.crystallattice.dev",
+    "test": "https://download.crystallattice.dev.dynamicprogrammingsolutions.com",
+}
+
+
+def download_base_url(args: argparse.Namespace) -> str:
+    environ = os.environ
+    base = environ.get("CLI_DOWNLOADS_BASE_URL") or DOMAIN_OF_PROFILE[args.profile]
+    return base.rstrip("/")
+
+
+def missing_of(report: dict[str, Any]) -> list[str]:
+    """What the store lacks for a release: the targets that are not stored,
+    and the workflow's tests when they are not recorded."""
+
+    missing = [
+        f"{name} ({state['state']})"
+        for name, state in report["targets"].items()
+        if state["state"] != "stored"
+    ]
+    if report["tests"] is None:
+        missing.append("the workflow's tests")
+    return missing
+
+
+def current_version_at(base_url: str) -> str | None:
+    """The version the domain's `latest.txt` names, or nothing."""
+
+    shown = fetch_text(f"{base_url}/crystal-lattice-cli/latest.txt")
+    if not shown or not shown.strip():
+        return None
+    return shown.strip().removeprefix(f"{TAG_PREFIX}")
+
+
+def machine_answers(machine: Machine) -> str | None:
+    """Nothing when the machine answers over SSH; a complaint when it does
+    not. The address stays out of the complaint's first words: it is named
+    by the machine's own settings."""
+
+    try:
+        answered = subprocess.run(
+            [
+                *ssh_command(machine),
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=5",
+                "true",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=40,
+        )
+    except FileNotFoundError:
+        return "ssh is not installed here"
+    except subprocess.TimeoutExpired:
+        return "the machine did not answer in time"
+    if answered.returncode != 0:
+        lines = [line for line in answered.stderr.splitlines() if line.strip()]
+        reason = lines[-1].strip() if lines else f"exit code {answered.returncode}"
+        return f"the machine does not answer ({reason})"
+    return None
+
+
+def preflight(
+    args: argparse.Namespace,
+    commit: str,
+    version: str,
+    missing: list[str],
+    to_build: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """The checks before a release of ``commit``, with this command's facts:
+    the store, the tag on the origin, the download domain of the profile,
+    and what this machine would need to build what is missing."""
+
+    repo = Path(args.repo).resolve()
+    base = download_base_url(args)
+
+    def probe(where: str, target: str) -> str | None:
+        if where == "local":
+            try:
+                uv_command()
+            except ReleaseError as error:
+                return str(error)
+            return None
+        if where == "machine":
+            named = TARGETS[target]
+            machine = machine_for_target(named, args)
+            if machine is None:
+                return (
+                    f"no machine is named for {target}: give --machine user@host "
+                    f"(or CRYSTAL_LATTICE_{named.platform.upper()}_BUILD_HOST and _USER)"
+                )
+            return machine_answers(machine)
+        return f"the {where} environment does not build the tool yet"
+
+    return release_checks(
+        version=version,
+        tag=tag_of(version),
+        commit=commit,
+        missing=missing,
+        tag_on_origin=lambda: remote_tag(repo, tag_of(version)),
+        base_url=base,
+        first_file=f"crystal-lattice-cli/{ARCHIVE_PACKAGE}-v{version}-darwin-arm64.tar.gz",
+        current_version=lambda: current_version_at(base),
+        to_build=to_build,
+        probe=probe,
+    )
+
+
+def cannot_release(commit: str, checks: dict[str, Any]) -> str:
+    """The complaint of a release that may not start, in the order of the
+    checks: the store first, with the names of what it lacks."""
+
+    parts = []
+    for check in checks["checks"]:
+        if not (check["blocking"] and check["ok"] is False):
+            continue
+        if check["name"].startswith("the store"):
+            parts.append(
+                f"the store does not hold a complete build of {commit[:12]}: "
+                + check["detail"].removeprefix("missing: ")
+            )
+        else:
+            parts.append(check["detail"])
+    return "; ".join(parts)
 
 
 def plan_of(
@@ -688,6 +880,8 @@ def plan_of(
         "targets": planned,
         "matrix": {"include": matrix},
         "tests": report["tests"] if report else None,
+        "complete": report["complete"] if report else None,
+        "missing": missing_of(report) if report else None,
     }
 
 
@@ -784,9 +978,13 @@ def watch_run(slug: str, workflow: str, run_id: str) -> None:
 
 
 def plan(args: argparse.Namespace) -> dict[str, Any]:
+    """Where each target is built, whether the store has it, and — unless the
+    store was left out — everything a release of the commit will require
+    (``release``: ``ready``, what blocks, what this machine could build)."""
+
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
-    return plan_of(
+    planned = plan_of(
         repo,
         commit,
         preset=args.preset,
@@ -794,6 +992,22 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
         targets=chosen_targets(args.targets),
         force=args.force,
     )
+    planned["release"] = (
+        None
+        if planned["missing"] is None
+        else preflight(
+            args,
+            commit,
+            str(planned["version"]),
+            planned["missing"],
+            {
+                name: state["where"]
+                for name, state in planned["targets"].items()
+                if not state["stored"]
+            },
+        )
+    )
+    return planned
 
 
 def build_bucket(args: argparse.Namespace) -> str:
@@ -820,9 +1034,10 @@ def status(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
-    """The driver: build the preset's local targets here, have the build
-    workflow build its GitHub targets for the same commit, and say what the
-    store holds afterwards."""
+    """The driver: build the preset's local targets here and its machine
+    targets on their machines, store them, have the build workflow build its
+    GitHub targets for the same commit, and say what the store holds
+    afterwards."""
 
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
@@ -856,17 +1071,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if args.dry_run:
             print(f"{name}: would build here from {commit[:12]}")
             continue
-        build(
-            argparse.Namespace(
-                target=name,
-                sha=commit,
-                repo=repo,
-                output=None,
-                environment="local",
-                skip_scenarios=False,
-                keep_source=False,
-            )
-        )
+        build(build_arguments(target=name, sha=commit, repo=repo, environment="local"))
     machines: dict[str, Any] = {}
     for name in elsewhere:
         target = TARGETS[name]
@@ -879,6 +1084,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         machines[name] = build_on_machine(
             repo, commit, target, machine, dry_run=args.dry_run
         )
+    # What was built here and on the machines goes to the store; GitHub's
+    # targets are stored by its workflow.
+    made = [*here, *sorted(machines)]
+    if made and not args.dry_run:
+        import build_store
+
+        build_store.put(repo, commit, bucket=bucket, targets=made, log=print)
     workflow: dict[str, Any] | None = None
     if there:
         slug = github_repo(repo)
@@ -911,6 +1123,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "commit": commit,
         "built_here": here,
         "built_on_machines": machines,
+        "stored": made,
         "workflow": workflow,
         "store": store_report(commit, bucket) if not args.no_wait else None,
     }
@@ -918,38 +1131,33 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 def release(args: argparse.Namespace) -> dict[str, Any]:
     """Release a commit that is completely in the store: by its tag, which
-    starts the release workflow (it builds nothing)."""
+    starts the release workflow (it builds nothing). The checks are those of
+    ``plan``; the ones that block stop here, with their reasons."""
 
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
     bucket = build_bucket(args)
     report = store_report(commit, bucket)
-    if not report["complete"]:
-        missing = [
-            f"{name} ({state['state']})"
-            for name, state in report["targets"].items()
-            if state["state"] != "stored"
-        ]
-        if report["tests"] is None:
-            missing.append("the workflow's tests")
-        raise ReleaseError(
-            f"the store does not hold a complete build of {commit[:12]}: "
-            + ", ".join(missing)
-        )
-    version = str(next(iter(report["targets"].values()))["version"])
     declared = declared_version(repo, commit)
-    if version != declared:
+    checks = preflight(args, commit, declared, missing_of(report))
+    if not checks["ready"]:
+        raise ReleaseError(cannot_release(commit, checks))
+    stored = next(
+        (
+            str(state["version"])
+            for state in report["targets"].values()
+            if state.get("version")
+        ),
+        declared,
+    )
+    if stored != declared:
         raise ReleaseError(
-            f"the archives of {commit[:12]} declare version {version}, the commit "
+            f"the archives of {commit[:12]} declare version {stored}, the commit "
             f"declares {declared}: a release tags the commit it was built from"
         )
-    tag = tag_of(version)
+    tag = tag_of(declared)
     slug = github_repo(repo)
-    existing = commit_of_tag(repo, tag)
-    if existing is not None and existing != commit:
-        raise ReleaseError(
-            f"the tag {tag} already names another commit ({existing[:12]})"
-        )
+    existing = remote_tag(repo, tag)
     if existing is not None:
         workflow = dispatch(
             RELEASE_WORKFLOW,
@@ -968,11 +1176,21 @@ def release(args: argparse.Namespace) -> dict[str, Any]:
         return {"commit": commit, "tag": tag, "existed": True, "workflow": workflow}
     if args.dry_run:
         print(f"git tag {tag} {commit}")
-        print(f"git push origin {tag}")
+        print(f"git push origin refs/tags/{tag}")
         return {"commit": commit, "tag": tag, "existed": False, "workflow": None}
-    git(repo, "tag", tag, commit)
+    # A tag of this name may already be here, made for a rehearsal: it is
+    # pushed when it names this commit, and refused when it names another.
+    local = commit_of_tag(repo, tag)
+    if local is None:
+        git(repo, "tag", tag, commit)
+    elif local != commit:
+        raise ReleaseError(
+            f"the local tag {tag} names another commit ({local[:12]}); remove it first"
+        )
     pushed = subprocess.run(
-        ["git", "-C", str(repo), "push", "origin", tag], capture_output=True, text=True
+        ["git", "-C", str(repo), "push", "origin", f"refs/tags/{tag}"],
+        capture_output=True,
+        text=True,
     )
     if pushed.returncode != 0:
         raise ReleaseError(f"the tag could not be pushed: {pushed.stderr.strip()}")
@@ -992,6 +1210,28 @@ def expected_archives(version: str) -> list[str]:
         f"{ARCHIVE_PACKAGE}-v{version}-{name}{target.suffix}"
         for name, target in TARGETS.items()
     )
+
+
+def assets_to_send(
+    tag: str, assets: Path, names: list[str], slug: str, *, dry_run: bool
+) -> list[str]:
+    """The files the GitHub Release does not hold with the same size yet. A
+    repeated release leaves the assets it uploaded before as they are. What
+    cannot be read is sent."""
+
+    if dry_run:
+        return list(names)
+    shown = gh("release", "view", tag, "--repo", slug, "--json", "assets", check=False)
+    if shown.returncode != 0:
+        return list(names)
+    try:
+        held = {
+            str(item["name"]): item.get("size")
+            for item in json.loads(shown.stdout).get("assets", [])
+        }
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return list(names)
+    return [name for name in names if held.get(name) != (assets / name).stat().st_size]
 
 
 def release_on_github(
@@ -1025,15 +1265,21 @@ def release_on_github(
             "--draft",
             "--generate-notes",
         )
-    call(
-        "release",
-        "upload",
-        tag,
-        *[str(assets / name) for name in expected],
-        "--repo",
-        slug,
-        "--clobber",
+    to_send = (
+        expected
+        if not exists
+        else assets_to_send(tag, assets, expected, slug, dry_run=dry_run)
     )
+    if to_send:
+        call(
+            "release",
+            "upload",
+            tag,
+            *[str(assets / name) for name in to_send],
+            "--repo",
+            slug,
+            "--clobber",
+        )
     if not dry_run:
         published = sorted(
             line
@@ -1159,8 +1405,9 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
     )
     downloads: list[str] | None = None
     if not args.draft and not args.skip_downloads:
-        # The installers published with the archives are the commit's own.
-        source = checkout(repo, commit)
+        # The installers published with the archives are the commit's own;
+        # the publisher is today's.
+        source = with_todays_publishers(checkout(repo, commit))
         try:
             downloads = downloads_command(
                 source,
@@ -1209,7 +1456,9 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
             f"{repo} has no tag {tag}: only a released version can be made current"
         )
     where = (
-        Path("<the released commit's tree>") if args.dry_run else checkout(repo, commit)
+        Path("<the released commit's tree>")
+        if args.dry_run
+        else with_todays_publishers(checkout(repo, commit))
     )
     try:
         command = downloads_command(
@@ -1533,7 +1782,7 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     release_parser.set_defaults(handler=release)
 
     publish_parser = commands.add_parser(
-        "publish",
+        "publish-from-store",
         help="what the release workflow runs: from the store to the GitHub Release and the domain",
     )
     common(publish_parser, sha=False)

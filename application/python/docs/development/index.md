@@ -1,6 +1,11 @@
 # Application runtime development
 
-- [Cross-package release quick reference](../../../../docs/development/releases.md)
+- [Releasing the tool](releases.md): the three commands, what each prints, the
+  rehearsal on the testing domain, and the failures met.
+- [Release specification](specifications/release/index.md): how the tool
+  applies the [portable release requirements](../../../../docs/development/specifications/release/index.md).
+- [Releases of every product](../../../../docs/development/releases.md): the
+  pattern, each product's commands, and what starts what.
 - [CLI distribution implementation and verification](cli-distribution.md)
 - [CLI distribution verification specification](specifications/cli-distribution/index.md)
 - [Local headless agent runs specification](specifications/headless-agent-runs/index.md)

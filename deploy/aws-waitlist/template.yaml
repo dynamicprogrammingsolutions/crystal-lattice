@@ -1,0 +1,333 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Crystal Lattice mobile waitlist; references an existing SES sender.
+Parameters:
+  SenderIdentityArn:
+    Type: String
+    Description: Existing authorized SES identity ARN, discovered privately.
+    AllowedPattern: "^arn:aws:ses:us-west-2:[0-9]{12}:identity/.+$"
+  SiteUrl:
+    Type: String
+    Default: https://staging.crystallattice.dev
+    AllowedValues: [https://crystallattice.dev, https://staging.crystallattice.dev]
+    Description: Receipt/privacy origin; start on staging, promote only after approval.
+  PreviewOrigin:
+    Type: String
+    Default: ""
+    Description: Temporary approved browser-test origin; remove after acceptance.
+    AllowedPattern: "^$|^https://(staging\\.)?crystallattice\\.dev$|^http://(localhost|127\\.0\\.0\\.1):[0-9]{1,5}$"
+  DailySendLimit:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    MaxValue: 1000
+  RouteRate:
+    Type: Number
+    Default: 1
+    MinValue: 1
+    MaxValue: 10
+  RouteBurst:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 20
+  LaunchWithdrawAt:
+    Type: String
+    Default: "0"
+    AllowedPattern: "^[0-9]{1,11}$"
+    Description: Automatic withdrawal UTC epoch, 30 days after launch; never a deletion deadline.
+Conditions:
+  HasPreviewOrigin: !And
+    - !Not [!Equals [!Ref PreviewOrigin, ""]]
+    - !Not [!Equals [!Ref PreviewOrigin, !Ref SiteUrl]]
+Mappings:
+  RuntimeSource:
+    Python:
+      Code: "BUILD_REQUIRED"
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+  ConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: !Sub "${AWS::StackName}-receipt"
+  SuppressionTopic:
+    Type: AWS::SNS::Topic
+  TopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref SuppressionTopic]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref SuppressionTopic
+            Condition:
+              StringEquals:
+                AWS:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${ConfigurationSet}"
+  EventDestination:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    DependsOn: TopicPolicy
+    Properties:
+      ConfigurationSetName: !Ref ConfigurationSet
+      EventDestination:
+        Name: waitlist-suppression
+        Enabled: true
+        MatchingEventTypes: [bounce, complaint]
+        SnsDestination:
+          TopicARN: !Ref SuppressionTopic
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-api"
+      RetentionInDays: 14
+  SuppressionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-suppression"
+      RetentionInDays: 14
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: waitlist-api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt Table.Arn
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource:
+                  - !Ref SenderIdentityArn
+                  - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${ConfigurationSet}"
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: support@dynamicprogrammingsolutions.com
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ApiLogGroup.Arn
+  SuppressionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: waitlist-suppression
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem, dynamodb:Scan]
+                Resource: !GetAtt Table.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt SuppressionLogGroup.Arn
+  ApiFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-api"
+      Runtime: python3.12
+      Handler: index.api_handler
+      Role: !GetAtt ApiRole.Arn
+      MemorySize: 128
+      Timeout: 15
+      ReservedConcurrentExecutions: 2
+      Code:
+        ZipFile: !FindInMap [RuntimeSource, Python, Code]
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          CONFIGURATION_SET: !Ref ConfigurationSet
+          SENDER: support@dynamicprogrammingsolutions.com
+          SITE_URL: !Ref SiteUrl
+          DAILY_SEND_LIMIT: !Ref DailySendLimit
+          LAUNCH_WITHDRAW_AT: !Ref LaunchWithdrawAt
+          ALLOWED_ORIGINS: !If
+            - HasPreviewOrigin
+            - !Sub "${SiteUrl},${PreviewOrigin}"
+            - !Ref SiteUrl
+  SuppressionFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-suppression"
+      Runtime: python3.12
+      Handler: index.suppression_handler
+      Role: !GetAtt SuppressionRole.Arn
+      MemorySize: 128
+      Timeout: 900
+      Code:
+        ZipFile: !FindInMap [RuntimeSource, Python, Code]
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          CONFIGURATION_SET: !Ref ConfigurationSet
+          SUPPRESSION_TOPIC_ARN: !Ref SuppressionTopic
+          LAUNCH_WITHDRAW_AT: !Ref LaunchWithdrawAt
+          WITHDRAWAL_RULE_ARN: !Sub "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/${AWS::StackName}-withdrawal"
+  AutomaticWithdrawals:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "${AWS::StackName}-withdrawal"
+      ScheduleExpression: rate(1 day)
+      State: ENABLED
+      Targets:
+        - Id: withdrawal
+          Arn: !GetAtt SuppressionFunction.Arn
+  AutomaticWithdrawalInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SuppressionFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt AutomaticWithdrawals.Arn
+      SourceAccount: !Ref AWS::AccountId
+  SuppressionInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SuppressionFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref SuppressionTopic
+      SourceAccount: !Ref AWS::AccountId
+  SuppressionSubscription:
+    Type: AWS::SNS::Subscription
+    DependsOn: SuppressionInvoke
+    Properties:
+      Protocol: lambda
+      Endpoint: !GetAtt SuppressionFunction.Arn
+      TopicArn: !Ref SuppressionTopic
+  SuppressionRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref SuppressionFunction
+      Qualifier: "$LATEST"
+      MaximumRetryAttempts: 2
+      MaximumEventAgeInSeconds: 21600
+  SuppressionErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Investigate suppression handler or SNS delivery failures privately.
+      Metrics:
+        - Id: errors
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref SuppressionFunction
+            Stat: Sum
+            Period: 300
+        - Id: failures
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/SNS
+              MetricName: NumberOfNotificationsFailed
+              Dimensions:
+                - Name: TopicName
+                  Value: !GetAtt SuppressionTopic.TopicName
+            Stat: Sum
+            Period: 300
+        - Id: combined
+          Expression: "errors + failures"
+          Label: Suppression processing or delivery failures
+          ReturnData: true
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: !If
+          - HasPreviewOrigin
+          - [!Ref SiteUrl, !Ref PreviewOrigin]
+          - [!Ref SiteUrl]
+        AllowMethods: [POST]
+        AllowHeaders: [content-type]
+        MaxAge: 300
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ApiFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 15000
+  SignupRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /waitlist"
+      Target: !Sub "integrations/${Integration}"
+  WithdrawRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /waitlist/unsubscribe"
+      Target: !Sub "integrations/${Integration}"
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: "$default"
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref RouteRate
+        ThrottlingBurstLimit: !Ref RouteBurst
+  ApiInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/POST/waitlist*"
+Outputs:
+  ApiUrl:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  TableName:
+    Value: !Ref Table
+  ConfigurationSetName:
+    Value: !Ref ConfigurationSet
+  ApiFunctionName:
+    Value: !Ref ApiFunction
+  SuppressionFunctionName:
+    Value: !Ref SuppressionFunction
+  SuppressionAlarmName:
+    Value: !Ref SuppressionErrors
