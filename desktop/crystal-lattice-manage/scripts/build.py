@@ -1243,6 +1243,11 @@ def verify(args: argparse.Namespace) -> int:
         for artifact in manifest["artifacts"]:
             path = directory / artifact["file"]
             if not path.exists():
+                if args.files_only and not artifact.get("sha256"):
+                    # A release keeps the files. The bundle itself was read by
+                    # the package check of its system when it was built.
+                    say(f"    not here  {artifact['file']} (a release keeps its files)")
+                    continue
                 say(f"    MISSING  {artifact['file']}")
                 failures += 1
                 continue
@@ -1344,6 +1349,11 @@ def make_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument(
         "--directory",
         help="one release directory (default: every one under build/release)",
+    )
+    verify_parser.add_argument(
+        "--files-only",
+        action="store_true",
+        help="a release directory: only the files are expected here, not a build's bundle",
     )
     verify_parser.set_defaults(function=verify)
     return parser
