@@ -384,6 +384,40 @@ The first release through the new path is the tool's 0.2.5.
     the application's pages registered and linked; the two stale pages
     corrected now. Open: Q-71-1, Q-71-2, 050's Q-50-1, 060's Q-60-7 to
     Q-60-9.
+- **2026-12-26, the application on the mechanism (13.1 to 13.5).**
+  - *The command.* `desktop/crystal-lattice-manage/scripts/release.py`
+    mirrors the tool's: a form of a commit is built by the commit's own
+    `build.py`, verified, checked on its system, recorded, and stored under
+    `crystal-lattice-manage/<commit>/<target>/<form>/` (the files, the
+    build's manifest and the record, the record last); `plan`, `run`,
+    `status`, `release`, `publish` and `current` as for the tool.
+  - *Found and fixed on the way.*
+    - The tree sent to a machine lacked `scripts/build_machine.py` since the
+      helpers moved there on 2026-12-25; earlier machine builds had worked
+      only because my ad hoc syncs had put the file in the machine's
+      workspace. It travels with the tree now.
+    - A target directory kept from one build to the next can hold another
+      version's files: the first container rehearsal collected a 0.0.0
+      package beside 0.2.5's. Only the built version's files are collected.
+    - The application's publisher refused every release after the first (it
+      checked that the indexes were not published yet); it checks the
+      versioned files only now, and learned `--keep-current` and
+      `--current-only` (36 offline checks).
+    - A clean working tree at the commit was built in place and a container
+      build then mounted it. A release build now runs only in a checkout the
+      job owns: a runner's own, or a scratch worktree (one per commit; a
+      container's own, since it mounts volumes over its folders).
+    - Four of the application's unit tests install an archive named for macOS
+      on whatever system runs them; on Linux the application refuses it, as
+      it should. They name their own system's archive now.
+    - This Mac's Rust lacked the Intel target the universal bundle needs; it
+      was added to the package's pinned toolchain (1.93.1).
+  - *Outside the repository.* The GitHub environment `manage-release`
+    (policies `main` and `crystal-lattice-manage-v*`, one required reviewer);
+    both roles updated; the repository variable set.
+  - *The candidate release commit is `main`'s head.* Everything the release
+    needs is on `main`; the Mac, container and machine forms are built for
+    that commit, GitHub builds its two for it, and the tag names it.
 
 ## Decisions recorded
 
@@ -579,10 +613,12 @@ follows the release workflow, which no longer builds).
       tag after the environment's review; `latest.txt` names 0.2.5, the six
       public digests equal the store's records, the public installers are
       this branch's.
-- [~] 10. "Current" as a switch (2026-12-26): written, tested, merged;
-      `publish-assets.sh --keep-current` and `--current-only`,
-      `publish --no-current`, `release_cli.py current`, the workflow's
-      `current` input. Not yet run against the testing domain.
+- [x] 10. "Current" as a switch (2026-12-26): written, tested, merged, and
+      run against the testing domain: 0.2.5 published with `--keep-current`
+      (`latest.txt` stayed at 0.1.1), then `release_cli.py current
+      --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke
+      green). The run found that the released commit's own publisher lacked
+      the option; today's publishers are laid over the commit's checkout now.
 - [ ] 11. The `container` environment (Q-70-3): the driver's way, tests
       with fakes, one real `linux-arm64` build in the container.
 - [~] 12. Documentation and specification (2026-12-25): the developer
@@ -750,14 +786,26 @@ that still describe the tag building are corrected.
 
 ### Task checklist
 
-- [ ] 13.1 The version 0.2.5 in the application's package.
-- [ ] 13.2 The preset `release-presets/manage/default.json`.
-- [ ] 13.3 The store's prefix: generic file calls in `build_store.py`; the
-      role's second prefix, testing then production.
-- [ ] 13.4 `release.py`: `build` in the four environments, `store`, `plan`,
-      `run`, `status`; tests with fakes and without a machine.
-- [ ] 13.5 The two workflows; the environment `manage-release`;
-      `manage-release.yml` removed; tests.
+- [x] 13.1 (2026-12-26) The version 0.2.5 in the application's package (it
+      was already, in all four files).
+- [x] 13.2 (2026-12-26) The preset `release-presets/manage/default.json`,
+      with its loader test.
+- [x] 13.3 (2026-12-26) The store's prefix `crystal-lattice-manage/`: the
+      application's command stores under it with the store module's calls;
+      the role's second prefix, the application's tag pattern and its
+      environment, applied to the testing and the production profile and
+      read back from both roles; the repository variable
+      `MANAGE_BUILD_STORE_BUCKET` set.
+- [x] 13.4 (2026-12-26) `release.py`: `build` in the four environments,
+      `store`, `plan`, `run`, `status`, with 18 tests using the tool's fakes.
+      Proven for real: both Mac forms (built, verified, checked on this Mac),
+      one Windows ARM64 form on the UTM machine (built there, checked there
+      through the wrapper), both Linux ARM64 forms in the container (the
+      rehearsal; checked there). GitHub's path waits for the run.
+- [x] 13.5 (2026-12-26) The two workflows (actionlint clean, a test reads
+      them); the environment `manage-release` with the tag pattern, `main`
+      and the required review; `manage-release.yml` removed and the tests
+      that read it pointed at the build workflow.
 - [ ] 13.6 `main` at the release commit; the ten forms built and stored.
 - [ ] 13.7 `release`, `publish`, `current`; tests with fakes.
 - [ ] 13.8 The release: the tag, the review, the publication, the smoke.
