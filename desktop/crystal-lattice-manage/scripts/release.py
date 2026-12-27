@@ -1162,17 +1162,19 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
             shutil.copy2(folder / "manifest.json", out / "manifest.json")
             for item in record["files"]:
                 shutil.copy2(folder / item["name"], out / item["name"])
-    verify_in = source_of(repo, commit) if not args.dry_run else None
-    if verify_in is not None:
+    # Verified with the command's own build.py, which is today's tooling:
+    # the released commit's own may lack a fix to the verification itself
+    # (the first release's called a Mac-only tool on a Linux runner).
+    if not args.dry_run:
         execute(
             [
                 sys.executable,
-                str(package_of(verify_in) / "scripts" / "build.py"),
+                str(PACKAGE / "scripts" / "build.py"),
                 "verify",
                 "--directory",
                 str(release_dir),
             ],
-            cwd=package_of(verify_in),
+            cwd=PACKAGE,
         )
     # The publisher's planner names the files, writes their digests and the
     # metadata, and stages everything (the indexes included).

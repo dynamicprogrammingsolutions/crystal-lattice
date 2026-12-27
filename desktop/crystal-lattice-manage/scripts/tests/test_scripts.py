@@ -723,3 +723,22 @@ def test_the_checks_run_the_files_the_manifest_names() -> None:
     macos = (SCRIPTS / "package-checks" / "macos.sh").read_text()
     assert 'a["file"].endswith(".dmg")' in macos
     assert 'ls "$directory"/*.dmg' not in macos
+
+
+def test_the_verification_names_the_checks_a_system_cannot_make(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A release is verified where it is published, on a Linux runner too:
+    # the Mac's tools are not called there, and what they would check is
+    # named as skipped.
+    (tmp_path / "Manage.dmg").write_bytes(b"not really a disk image")
+
+    def refused(command: list[str], *args: object, **kwargs: object) -> None:
+        raise AssertionError(f"called {command}")
+
+    monkeypatch.setattr(build.subprocess, "run", refused)
+    monkeypatch.setattr(build.sys, "platform", "linux")
+    notes = build.describe(
+        {"file": "Manage.dmg", "kind": "disk-image"}, tmp_path, "linux-x64"
+    )
+    assert notes == ["signature and stapling not checked here: they need a Mac"]

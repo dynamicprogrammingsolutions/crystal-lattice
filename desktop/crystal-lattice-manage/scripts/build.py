@@ -1136,7 +1136,9 @@ def macos_signature(path: Path) -> str:
 def describe(
     artifact: dict[str, object], directory: Path, platform_host: str
 ) -> list[str]:
-    """What an artifact is, read from the artifact itself."""
+    """What an artifact is, read from the artifact itself. The checks that
+    need one system's tools are made only on that system, and named as
+    skipped elsewhere: a release is verified wherever it is published."""
     path = directory / str(artifact["file"])
     kind = str(artifact["kind"])
     notes: list[str] = []
@@ -1147,16 +1149,26 @@ def describe(
         notes.append(
             f"version {info.get('CFBundleShortVersionString')}, identifier {info.get('CFBundleIdentifier')}"
         )
-        notes.append(
-            f"architectures {macos_architectures(contents / 'MacOS' / BINARY)}"
-        )
-        notes.append(macos_signature(path))
+        if sys.platform == "darwin":
+            notes.append(
+                f"architectures {macos_architectures(contents / 'MacOS' / BINARY)}"
+            )
+            notes.append(macos_signature(path))
+        else:
+            notes.append(
+                "architectures and signature not checked here: they need a Mac"
+            )
     elif kind == "disk-image":
-        notes.append(macos_signature(path))
-        stapled = subprocess.run(
-            ["xcrun", "stapler", "validate", str(path)], capture_output=True, text=True
-        )
-        notes.append("stapled" if stapled.returncode == 0 else "not stapled")
+        if sys.platform == "darwin":
+            notes.append(macos_signature(path))
+            stapled = subprocess.run(
+                ["xcrun", "stapler", "validate", str(path)],
+                capture_output=True,
+                text=True,
+            )
+            notes.append("stapled" if stapled.returncode == 0 else "not stapled")
+        else:
+            notes.append("signature and stapling not checked here: they need a Mac")
     elif kind == "installer":
         machine, signed = pe_machine(path)
         if "windows" in str(artifact.get("target", "")) or "-setup.exe" in path.name:
