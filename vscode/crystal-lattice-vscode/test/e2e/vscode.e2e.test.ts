@@ -441,9 +441,14 @@ async function pageHasTheView(running: RunningVSCode): Promise<Frame[]> {
   return found;
 }
 
-/** Waits until the webview of the extension shows the shared UI. */
-async function waitForTheView(running: RunningVSCode): Promise<boolean> {
-  const deadline = Date.now() + 20000;
+/**
+ * Waits until the webview of the extension shows the shared UI. The built
+ * page is there well within the default; a page a development server
+ * transforms as it is asked for is not, the first time, on a machine that
+ * is busy.
+ */
+async function waitForTheView(running: RunningVSCode, timeoutMs = 20000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if ((await pageHasTheView(running)).length > 0) {
       return true;
@@ -458,8 +463,11 @@ async function waitForTheView(running: RunningVSCode): Promise<boolean> {
  * or, when the Command Palette does not offer it, by pressing its entry in
  * the Activity Bar.
  */
-async function openCrystalLattice(running: RunningVSCode): Promise<void> {
-  if ((await runCommand(running, 'Crystal Lattice: Open')) && (await waitForTheView(running))) {
+async function openCrystalLattice(running: RunningVSCode, viewTimeoutMs = 20000): Promise<void> {
+  if (
+    (await runCommand(running, 'Crystal Lattice: Open')) &&
+    (await waitForTheView(running, viewTimeoutMs))
+  ) {
     return;
   }
   // The entry has no text of its own: the workbench names it by its label.
@@ -468,7 +476,7 @@ async function openCrystalLattice(running: RunningVSCode): Promise<void> {
   // The pointer moves away, so that the entry's tooltip does not stay over the view.
   const away = await running.page.evaluate(() => [innerWidth / 2, innerHeight * 0.6]);
   await running.page.mouse.move(away[0], away[1]);
-  if (await waitForTheView(running)) {
+  if (await waitForTheView(running, viewTimeoutMs)) {
     return;
   }
   throw new Error(
@@ -1151,7 +1159,7 @@ describe('the extension in real VS Code', () => {
         running = await launchVSCode(createProfile('live'), {
           CRYSTAL_LATTICE_WEBVIEW_DEV_SERVER: server.address,
         });
-        await openCrystalLattice(running);
+        await openCrystalLattice(running, 120_000);
         const view = await findWebview(running);
         // The first time, the page is transformed by the server as it is asked
         // for: a little longer than the built page takes.
