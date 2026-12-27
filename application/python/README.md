@@ -909,60 +909,57 @@ crystal-lattice --help
 
 ### Making A CLI Release
 
-The repository root `package.json` provides release scripts for the production
-download domain:
+A release is of a commit, never of a version label. The commit's archives
+are built once, wherever the release preset says (`release-presets/cli/`),
+and stored under the commit; the version tag then releases them without
+building. The procedure command by command, the preset format, the store
+and "current" as a switch are in
+[Building and releasing by commit](docs/development/cli-distribution.md#building-and-releasing-by-commit).
 
-1. Bump the CLI version:
+1. Set the version and merge to `main`:
 
    ```bash
    npm run release:cli:version:bump-patch
    ```
 
    This updates `application/python/pyproject.toml` and the documentation
-   version references. Review the diff, then commit to `main` and push. For
-   minor or major bumps, edit the version manually. The release tag must match
-   `crystal-lattice-cli-v<version>`.
+   version references. Review the diff, commit, merge to `main` and push.
+   For minor or major bumps, edit the version manually. The release tag is
+   `crystal-lattice-cli-v<version>`, where the version is the commit's
+   `project.version`. The push starts the build workflow, which tests the
+   commit and stores the targets the preset gives to GitHub.
 
-2. Optional preflight:
-
-   ```bash
-   npm run release:cli:plan
-   npm run release:cli:gate
-   ```
-
-   `release:cli:plan` is a dry run: it prints every command without
-   executing anything. `release:cli:gate` performs the full local
-   validation for real — release state, release commit, download
-   configuration, and the local gate (pip install and both pytest
-   suites) — without creating or pushing the release tag.
-
-3. Create the release:
+2. Build the preset's other targets, here and on their machines, and see
+   what the store holds:
 
    ```bash
-   npm run release:cli
+   python scripts/release_cli.py run
+   python scripts/release_cli.py status
    ```
 
-   This validates the local release state and download configuration, runs the
-   fast test suites, pushes the release tag, and watches the GitHub Actions
-   run through the platform build matrix, GitHub Release publishing, and
-   download-domain publication. The command prints each phase as a numbered
-   step with the executed commands and validation results.
+3. Tag the complete commit:
 
-4. Verify the public download endpoint:
+   ```bash
+   python scripts/release_cli.py release
+   ```
+
+   This pushes `crystal-lattice-cli-v<version>`. The tag starts the release
+   workflow, which waits for the review of the `cli-release` environment and
+   then publishes.
+
+4. Verify the public installers and downloads:
 
    ```bash
    npm run release:cli:smoke
    ```
 
-These commands wrap `deploy/aws-cli-downloads/release.sh` and
-`deploy/aws-cli-downloads/smoke.sh` with `--profile prod`, and run them through
-the repository `.venv` via `scripts/repo_run.py`, so the release local gate —
-its pip install and both pytest suites — executes in the isolated environment
-(the same applies after activating the `.venv` manually). They require a clean
-`main` worktree whose `HEAD` matches `origin/main`, an authenticated `gh`, and
-AWS credentials for read-only stack validation. For testing-domain releases,
-manual republishing, promotion, and release recovery, see
-`deploy/aws-cli-downloads/README.md`.
+   This runs `deploy/aws-cli-downloads/smoke.sh --profile prod` through the
+   repository `.venv` via `scripts/repo_run.py`. The other `release:cli`
+   tasks wrap `deploy/aws-cli-downloads/release.sh`, which pushes a tag and
+   expects the workflow to build on it; they are not the release path. For
+   the testing domain, making a version current later
+   (`release_cli.py current`), and release recovery, see
+   `deploy/aws-cli-downloads/README.md`.
 
 ### Release Versioning
 
@@ -1221,73 +1218,35 @@ publishing configuration together.
 
 ### GitHub Release Workflow
 
-GitHub Releases are the canonical CI build output for binary archives. Public
-Bash and PowerShell installers consume copies published to the
+GitHub Releases are the canonical record of a version: its six archives.
+The public Bash and PowerShell installers consume copies published to the
 CloudFront-backed download domain.
 
-The release workflow lives at:
+Two workflows, both driven by one command (`scripts/release_cli.py`):
 
 ```text
-.github/workflows/release-crystal-lattice-cli.yml
+.github/workflows/build-crystal-lattice-cli.yml     a push to main: test, build the preset's GitHub targets, store
+.github/workflows/release-crystal-lattice-cli.yml   a version tag: release from the build store
 ```
 
-Manual dry run:
+A build is of a commit. The build workflow stores each target's archive
+under the commit, with the record written after its scenarios passed. The
+release workflow builds nothing: it takes the tagged commit's six archives
+from the store, verifies them against their records, uploads them to the
+GitHub Release, publishes the installers and the archives to the domain, and
+verifies the public files. It runs in the `cli-release` environment, whose
+required review it waits for. A tag that already exists is released by hand
+from `main`:
 
 ```bash
-gh workflow run release-crystal-lattice-cli.yml
+gh workflow run release-crystal-lattice-cli.yml -f tag=crystal-lattice-cli-v0.2.5
 ```
-
-Manual runs execute tests, build every platform archive, and smoke-test the
-archives. They do not store Actions artifacts or publish a GitHub Release. On a
-release tag, each read-only matrix job stores its archive as a one-day Actions
-artifact. One protected publish job downloads and verifies all six archives,
-uploads them to the GitHub Release, publishes both installers, and makes the
-release public.
 
 Local workflow validation:
 
 ```bash
-actionlint .github/workflows/release-crystal-lattice-cli.yml
-
-act workflow_dispatch \
-  -W .github/workflows/release-crystal-lattice-cli.yml \
-  -j test \
-  --container-architecture linux/amd64 \
-  --container-daemon-socket - \
-  -P ubuntu-latest=catthehacker/ubuntu:act-latest
-
-act workflow_dispatch \
-  -W .github/workflows/release-crystal-lattice-cli.yml \
-  -j build \
-  --matrix target:linux-amd64 \
-  --container-architecture linux/amd64 \
-  --container-daemon-socket - \
-  -P ubuntu-latest=catthehacker/ubuntu:act-latest
+actionlint .github/workflows/build-crystal-lattice-cli.yml .github/workflows/release-crystal-lattice-cli.yml
 ```
-
-`act` can validate the Linux-shaped workflow path locally. It cannot prove the
-native macOS or Windows runners or the GitHub Release upload path.
-
-Official releases are created by pushing a tag that matches the CLI package
-version:
-
-```bash
-git tag crystal-lattice-cli-v0.2.5
-git push origin crystal-lattice-cli-v0.2.5
-```
-
-The tag must match `application/python/pyproject.toml`'s `project.version`.
-
-Maintainer checklist:
-
-1. Update `application/python/pyproject.toml` if the CLI version is changing.
-2. Update release notes or user-facing docs that should ship with the tag.
-3. Run local tests or a manual GitHub Actions dry run.
-4. Commit and push the release commit.
-5. Create and push `crystal-lattice-cli-v<version>`.
-6. Verify the GitHub Release contains all six archives.
-7. Verify both download-domain installers and `latest.txt` point at the
-   expected release.
 
 ### Docker Linux Bundle Test
 

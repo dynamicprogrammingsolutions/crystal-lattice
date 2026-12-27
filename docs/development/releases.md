@@ -17,30 +17,46 @@ are deliberately separate from verification and candidate-build tasks.
 
 | Package | Official release path | Published result |
 | --- | --- | --- |
-| Crystal Lattice CLI | Root release script and tag-triggered GitHub Actions matrix | GitHub Release and public CLI download CDN |
+| Crystal Lattice CLI | Builds by commit, stored under the commit; a version tag releases from the store | GitHub Release and public CLI download CDN |
+| Crystal Lattice Manage | The same, with the application's command (unsigned for this release) | GitHub Release and public download CDN |
 | Desktop for macOS | GitHub candidate build followed by a separate candidate-publication dispatch | Signed and notarized universal DMG on the public download CDN |
 | Mobile for iOS | Local Fastlane or manually dispatched GitHub Actions workflow | Internal TestFlight build |
 | Mobile for Android | No production release path is currently implemented | No Google Play release |
 
-## CLI
+## Crystal Lattice CLI
 
-The CLI release command requires a clean `main` worktree whose `HEAD` matches
-`origin/main`. It validates the release state, creates and pushes the version
-tag, watches the complete platform matrix, publishes the GitHub Release, and
-publishes the download CDN.
+A release is of a commit, never of a version label. Its archives are built
+once, wherever the release preset says, and stored under the commit; the
+version tag then releases them without building. The procedure command by
+command is in the CLI distribution developer page,
+[Building and releasing by commit](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/application/python/docs/development/cli-distribution.md#building-and-releasing-by-commit).
 
-| Sequence | Command | VS Code task |
-| --- | --- | --- |
-| 1. Bump the patch version | `npm run release:cli:version:bump-patch` | `Release: CLI: Bump Patch Version` |
-| 2. Review, commit, and push the version change | Use the normal reviewed Git workflow | — |
-| 3. Preview the release without changing Git or GitHub | `npm run release:cli:plan` | `Release: CLI: Plan` |
-| 4. Run the complete local gate without creating a tag | `npm run release:cli:gate` | `Release: CLI: Gate` |
-| 5. Create and publish the release | `npm run release:cli` | `Release: CLI: Publish` |
-| 6. Verify the public installers and downloads | `npm run release:cli:smoke` | `Release: CLI: Smoke Test` |
+| Sequence | Command |
+| --- | --- |
+| 1. Merge to `main`. The build workflow tests the commit and stores the targets the preset gives to GitHub | `git push origin main` |
+| 2. Build the preset's other targets, here and on their machines | `python application/python/scripts/release_cli.py run` |
+| 3. See what the store holds for the commit | `python application/python/scripts/release_cli.py status` |
+| 4. Tag the complete commit. The tag starts the release workflow, which waits for the review of the `cli-release` environment | `python application/python/scripts/release_cli.py release` |
+| 5. Verify the public installers and downloads | `npm run release:cli:smoke` |
 
-Minor and major version changes are currently edited deliberately instead of
-being exposed as one-click release tasks. The final tag must be
-`crystal-lattice-cli-v<version>`.
+Where each target is built is `release-presets/cli/default.json`. A release
+may leave the current version alone (the workflow's `current` input, or
+`release_cli.py publish --no-current`) and be made current later with
+`release_cli.py current --version <version>`. The `release:cli` npm tasks
+other than the smoke test still wrap `deploy/aws-cli-downloads/release.sh`,
+which pushes a tag and expects the workflow to build; they are not the
+release path.
+
+## Crystal Lattice Manage
+
+The same three steps, with the application's command
+(`desktop/crystal-lattice-manage/docs/development/releases.md`): a push to
+`main` builds the targets the preset gives to GitHub;
+`python desktop/crystal-lattice-manage/scripts/release.py run` builds the
+others where the preset says; `release.py release` tags a complete commit,
+and the release workflow publishes after the review of the `manage-release`
+environment. "Current" (the website's `latest.json`) is
+`release.py current --version <version>`.
 
 ## Desktop for macOS
 
@@ -120,5 +136,6 @@ release build as a Google Play release sequence.
 - [Desktop macOS direct-download release](../packages/crystal-lattice-control-desktop/development/macos-release.md)
 - [Mobile iOS TestFlight with Fastlane](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/mobile/crystal-lattice-control-rn/README.md#testflight-with-fastlane)
 - [CLI download infrastructure and release recovery](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/deploy/aws-cli-downloads/README.md#release-orchestration)
+- [Crystal Lattice Manage: building, checking and releasing the packages](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/desktop/crystal-lattice-manage/docs/development/releases.md)
 - [VS Code task definitions](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/.vscode/tasks.json)
 - [Root command definitions](https://github.com/dynamicprogrammingsolutions/crystal-lattice/blob/main/package.json)
