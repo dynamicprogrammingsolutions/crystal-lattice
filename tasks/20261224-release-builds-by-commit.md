@@ -30,7 +30,7 @@ The first release through the new path is the tool's 0.2.5.
 
 ## Requirements checklist
 
-- [ ] **RBC-101 — Release presets.** A `release-presets/` directory at the
+- [x] **RBC-101 — Release presets.** A `release-presets/` directory at the
       repository root, with one JSON file per style per product (`cli/`,
       `manage/`) and a `default.json` in each. For the tool, every one of
       the six targets names exactly one environment: `github`, `local`
@@ -38,7 +38,7 @@ The first release through the new path is the tool's 0.2.5.
       `machine`. A file that leaves a target out, names an unknown
       environment, or names two is refused with a message that says which
       line. Both products read the same format.
-- [ ] **RBC-102 — One build command per target, usable anywhere.** It
+- [x] **RBC-102 — One build command per target, usable anywhere.** It
       builds one target's archive of one commit (the sources from that
       commit, the target's Python pin from one file), prepares what the
       target needs (the relocatable runtime everywhere), and runs that
@@ -46,18 +46,18 @@ The first release through the new path is the tool's 0.2.5.
       this Mac (natively and under Rosetta), the container, and a machine
       call the same command. It lives with the application's scripts
       (CLIDIST-100).
-- [ ] **RBC-103 — Builds are stored by commit.** A private build store, one
+- [x] **RBC-103 — Builds are stored by commit.** A private build store, one
       per download profile (testing, production), holds for each commit
       the archives built from it, each with a record: digest, size, which
       environment built it, when, and which smokes passed; and the result
       of the workflow's test job for that commit. What is not released is
       removed after 30 days. Nothing in the store is public.
-- [ ] **RBC-104 — An archive counts only after its smokes passed.** An
+- [x] **RBC-104 — An archive counts only after its smokes passed.** An
       archive is stored with its record only after the target's scenarios
       passed against that archive where it was built (the extracted-archive
       smoke everywhere; the Bash installer smoke where there is a Bash
       installer; the PowerShell installer smoke on Windows).
-- [ ] **RBC-105 — A tag releases, without building.** Pushing
+- [x] **RBC-105 — A tag releases, without building.** Pushing
       `crystal-lattice-cli-v<version>` starts a workflow that builds
       nothing. It requires, for the tagged commit, six archives with their
       records and the test result in the store, and refuses otherwise,
@@ -67,23 +67,23 @@ The first release through the new path is the tool's 0.2.5.
       publishes to the download domain through the existing publisher and
       its smoke. The same can be started by hand for a tag that already
       exists, and against the testing profile.
-- [ ] **RBC-106 — Builds start without a tag.** A push to the main branch
+- [x] **RBC-106 — Builds start without a tag.** A push to the main branch
       builds the preset's GitHub targets for that commit and stores them;
       a manual run does the same for any commit and any subset of targets.
       The local driver builds the preset's other targets for the same
       commit and stores them. The workflow that built on a tag is replaced
       by these two.
-- [ ] **RBC-107 — "Current" is a separate switch.** A release can be
+- [x] **RBC-107 — "Current" is a separate switch.** A release can be
       published without moving the domain's `latest.txt`, and be made
       current later with one command.
-- [ ] **RBC-108 — Proven by the tool's 0.2.5.** The release of 0.2.5 goes
+- [x] **RBC-108 — Proven by the tool's 0.2.5.** The release of 0.2.5 goes
       through this path end to end: the Mac targets built on this Mac,
       Windows ARM64 on the UTM machine, the other three on GitHub, stored,
       then released by the tag. What 060's PBL-104
       asks beyond the archives (the public installers replaced, the
       tool's Windows installers, the one-line installers verified on the
       three systems) is checked off in 060.
-- [ ] **RBC-109 — Documentation and specification.** The developer page
+- [x] **RBC-109 — Documentation and specification.** The developer page
       for the CLI's distribution describes the new procedure (presets,
       building by commit, the store, releasing, "current"); the preset
       format has its page for both products; the CLI distribution
@@ -661,7 +661,7 @@ follows the release workflow, which no longer builds).
 | RBC-106 | Done 2026-12-25: the workflow tests; the push to `main` (run 51854352542) built and stored its three GitHub targets with the test record and released nothing; a dispatch for the release commit (run 51854768299) did the same |
 | RBC-107 | The publisher's tests for the option that keeps `latest.txt` and for the command that sets current; one run of each against the testing domain, 2026-12-27: 0.2.5 published with `--keep-current` (`latest.txt` stayed at 0.1.1), then `release_cli.py current --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke green). The run found that a tag older than the option was switched by that tag's own publisher; today's publishers are laid over the commit's checkout (4f638b03b) |
 | RBC-108 | Done 2026-12-26: the GitHub Release of `crystal-lattice-cli-v0.2.5` with six assets; all six public archives downloaded, digests equal to the store's records; `latest.txt` names 0.2.5; the workflow's download smoke passed (run 51859754820) |
-| RBC-109 | The pages and the specification rows in the review of this branch |
+| RBC-109 | Written and current as of 2026-12-27: the CLI distribution developer page (the by-commit procedure, presets, the store, the switch); the tool's README (`Making A CLI Release`, `GitHub Release Workflow`) and the release quick reference, which still described a tag that builds until today; the presets README; both publishers' READMEs; the OIDC role's scripts; the distribution specification's rows |
 | RBC-110 | Planned with its Draft after the discussion of 2026-12-26; proven by the application's 0.2.5 |
 
 ### Additional implementation verification
