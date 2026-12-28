@@ -634,6 +634,14 @@ The first release through the new path is the tool's 0.2.5.
     `src-tauri` — so the pointer would have failed the build
     (`tauri-utils` 2.10.4, `config.rs`, `PackageVersionVisitor`). The
     bundle's configuration carries the number instead.
+- **2026-12-28 — The releases of 0.2.6, and what the real runs found.**
+  - **The probe of a Windows machine** (`machine_answers`, shared by both
+    products through the driver): the first plan with a Windows target to
+    build called the machine "not answering (`true` is not an operable
+    program)": the probe ran `true`, which cmd.exe does not have. A login
+    with no command asks only whether SSH admits the account; the machine
+    answers now. Regression: `test_the_probe_of_a_machine_runs_no_command`
+    (fails against the old probe).
 
 ## Decisions recorded
 

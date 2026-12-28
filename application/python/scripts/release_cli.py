@@ -749,7 +749,11 @@ def current_version_at(base_url: str) -> str | None:
 def machine_answers(machine: Machine) -> str | None:
     """Nothing when the machine answers over SSH; a complaint when it does
     not. The address stays out of the complaint's first words: it is named
-    by the machine's own settings."""
+    by the machine's own settings.
+
+    The login runs no command: whether SSH admits the account is the whole
+    question, and no command is the same on every shell (``true`` is not a
+    command on Windows, whose machines this probe called "not answering")."""
 
     try:
         answered = subprocess.run(
@@ -759,8 +763,8 @@ def machine_answers(machine: Machine) -> str | None:
                 "BatchMode=yes",
                 "-o",
                 "ConnectTimeout=5",
-                "true",
             ],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=40,

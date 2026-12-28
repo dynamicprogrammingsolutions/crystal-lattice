@@ -739,6 +739,39 @@ def test_a_machine_is_named_by_an_option_or_by_the_environment(
         )
 
 
+def test_the_probe_of_a_machine_runs_no_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first real plan with a Windows machine to build on called it "not
+    answering": the probe ran `true`, which cmd.exe does not have. A login
+    with no command asks only whether SSH admits the account."""
+
+    log = tmp_path / "ssh.log"
+    (tmp_path / "bin").mkdir()
+    ssh = tmp_path / "bin" / "ssh"
+    ssh.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$@" >> "{log}"\n'
+        'if [ -n "$FAKE_SSH_REFUSES" ]; then echo "Permission denied." >&2; exit 255; fi\n'
+        "exit 0\n"
+    )
+    ssh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("FAKE_SSH_REFUSES", raising=False)
+    machine = release_cli.Machine(user="builder", host="vm.example", port=2222)
+
+    assert release_cli.machine_answers(machine) is None
+    asked = log.read_text().splitlines()
+    assert asked[-1] in ("ConnectTimeout=5", "BatchMode=yes"), asked
+    assert not any(word in asked for word in ("true", "echo", "exit")), asked
+
+    monkeypatch.setenv("FAKE_SSH_REFUSES", "1")
+    complaint = release_cli.machine_answers(machine)
+    assert complaint is not None
+    assert "does not answer (Permission denied.)" in complaint
+    assert "vm.example" not in complaint, "the address is not in the complaint"
+
+
 def test_what_a_machine_streams_lands_where_builds_are_kept_and_is_checked(
     tmp_path: Path,
 ) -> None:
