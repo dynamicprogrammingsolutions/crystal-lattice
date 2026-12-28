@@ -105,7 +105,7 @@ where the table is wide.
 | ID | Requirement | Implementation | Verification | Documentation | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | MANAGEREL-035 | Applies REL-035. The release workflow writes the website's two release documents from what the domains serve and commits them when they changed; it starts the website's deployment itself. | Implemented | Automated | Documented | [`test_the_site_metadata_comes_from_what_the_domain_serves`](../../../../../../application/python/tests/test_release_manage.py); the step ran in [run 52177153111](https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52177153111) and found the website naming the version already; the commit and the deployment it starts are covered by the workflow's test, not yet by a run that had something to commit |
-| MANAGEREL-036 | Applies REL-036. The documentation site's rule is not the application's; it is Q-72-1 of the task. | Deferred | Not applicable | Not applicable | — |
+| MANAGEREL-036 | Does not apply to the application: the site's and the documentation's deployment is their own. | Deferred | Not applicable | Not applicable | — |
 
 ## The application's own
 

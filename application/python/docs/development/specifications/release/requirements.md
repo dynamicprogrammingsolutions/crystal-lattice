@@ -101,7 +101,7 @@ its forms were built in three environments and stored on 2026-12-25 and
 | ID | Requirement | Implementation | Verification | Documentation | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | CLIREL-035 | Applies REL-035. The release workflow writes `cli.yaml` from what the domain serves and commits it when it changed; it starts the website's deployment itself. | Implemented | Automated | Documented | The step ran in [run 52177493415](https://github.com/dynamicprogrammingsolutions/crystal-lattice/actions/runs/52177493415) and found the website naming the version already; the commit and the deployment it starts are covered by the workflow's test, not yet by a run that had something to commit |
-| CLIREL-036 | Applies REL-036. The documentation site's rule is not the tool's; it is Q-72-1 of the task. | Deferred | Not applicable | Not applicable | — |
+| CLIREL-036 | Does not apply to the tool: the site's and the documentation's deployment is their own. | Deferred | Not applicable | Not applicable | — |
 
 ## The tool's own
 
