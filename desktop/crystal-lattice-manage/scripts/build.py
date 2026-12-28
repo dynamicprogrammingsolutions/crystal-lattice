@@ -619,16 +619,22 @@ def collect(
                 shutil.copytree(path, destination, symlinks=True)
             else:
                 shutil.copy2(path, destination)
-            copied.append(
-                {
-                    "file": path.name,
-                    "kind": kind,
-                    "bytes": (
-                        destination.stat().st_size if destination.is_file() else None
-                    ),
-                    "sha256": sha256(destination) if destination.is_file() else None,
-                }
-            )
+            entry = {
+                "file": path.name,
+                "kind": kind,
+                "bytes": destination.stat().st_size if destination.is_file() else None,
+                "sha256": sha256(destination) if destination.is_file() else None,
+            }
+            if (
+                target.host == "darwin"
+                and sys.platform == "darwin"
+                and kind in ("application", "disk-image")
+            ):
+                # Stated where it can be checked: the publisher reads it where
+                # it cannot (its runner is Linux), instead of saying "not
+                # checked" of a notarized image (the index of 0.2.6 did).
+                entry["signature"] = macos_signature(destination)
+            copied.append(entry)
     manifest = {
         "product": PRODUCT,
         "version": version,

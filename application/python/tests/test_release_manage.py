@@ -1096,15 +1096,3 @@ def test_what_the_website_says_is_unsigned_is_read_from_the_built_files(
 
     monkeypatch.setattr(manage, "signature_of", lambda path, kind: "signed")
     assert written() == []
-
-
-def test_the_release_runs_on_a_mac_so_the_image_s_signature_is_really_checked() -> None:
-    """The publisher reads a Mac image's signature with `codesign` and
-    Gatekeeper, which exist only on a Mac: on a Linux runner it could only
-    say "not checked, which only a Mac can" — and the index of 0.2.6
-    declared a notarized image unsigned (2026-12-28)."""
-
-    workflow = (ROOT / ".github" / "workflows" / manage.RELEASE_WORKFLOW).read_text()
-    release = workflow[workflow.index("\n  release:\n") :]
-    job = release[: release.index("\n  ", release.index("steps:"))]
-    assert "runs-on: macos-latest" in job, job[:400]

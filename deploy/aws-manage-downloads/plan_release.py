@@ -129,13 +129,18 @@ def macos_signature(path: Path) -> str:
     return "signed" if verified.returncode == 0 else "unsigned: signature not valid"
 
 
-def signature_of(path: Path, kind: str) -> str:
-    """The signature state of a file, with its reason when it is not signed."""
+def signature_of(path: Path, kind: str, stated: str | None = None) -> str:
+    """The signature state of a file, with its reason when it is not signed.
+    A Mac image is read with ``codesign`` and Gatekeeper, which exist only
+    on a Mac; elsewhere the statement its manifest carries, written by the
+    build on the Mac that made it, stands in for the check."""
     if kind == "installer":
         return windows_signature(path)
     if kind == "disk-image":
         if platform.system() == "Darwin":
             return macos_signature(path)
+        if stated:
+            return stated if stated.startswith("signed") else f"unsigned: {stated}"
         return "unsigned: not checked, which only a Mac can"
     if kind in UNSIGNED_BY_DESIGN:
         return f"none by design: {UNSIGNED_BY_DESIGN[kind]}"
@@ -230,7 +235,7 @@ def plan(
                 digest = sha256_of(path)
                 if digest != artifact["sha256"]:
                     raise Problem(f"{path} does not match the digest in its manifest")
-                state = signature_of(path, kind)
+                state = signature_of(path, kind, artifact.get("signature"))
                 if not state.startswith(("signed", "none by design")):
                     unsigned.append(f"{path.name}: {state}")
                 files.append(

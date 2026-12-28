@@ -121,8 +121,10 @@ deploy/aws-manage-downloads/smoke.sh --profile test --version 0.2.5
 The same with `--profile prod` publishes. `--allow-unsigned` is needed only
 while the installers are not signed; the metadata and the index say so. The
 Mac image's signature is read with `codesign` and Gatekeeper, which exist
-only on a Mac: the release workflow runs on one. From another system the
-planner says "not checked, which only a Mac can", and names it unsigned.
+only on a Mac: the planner checks it there, and elsewhere takes the
+statement its manifest carries, written by the build on the Mac that made
+the image; a manifest without one is "not checked, which only a Mac can",
+and is named unsigned.
 
 The tool's Windows installers are published from the same directory with
 `--kind cli`, which reads the form `cli` of `windows-arm64` and
