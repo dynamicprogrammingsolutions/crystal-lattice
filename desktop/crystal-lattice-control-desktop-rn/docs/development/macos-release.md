@@ -55,6 +55,16 @@ not needed while the current ones remain valid:
 | `DEVELOPER_ID_APPLICATION_IDENTITY` | Exact Developer ID Application identity name or SHA-1 fingerprint used to sign the DMG |
 | `MACOS_MARKETING_VERSION`, `MACOS_BUILD_NUMBER` | Deliberately selected version and positive integer build number |
 
+**On a Mac that holds the Developer ID certificate in its keychain, no signing
+repository is needed.** Name the release's key by the three variables both macOS
+applications share — `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID`,
+`CRYSTAL_APPLE_KEY_PATH` (locally, `source ~/.config/crystal-lattice/apple-release.env`) —
+and the lane takes them in place of the three `DESKTOP_APP_STORE_CONNECT_*`
+variables, takes the `DEVELOPER_ID_APPLICATION_IDENTITY` from the keychain when it is
+not named, and does not ask `match` for anything. A value named for the desktop
+application itself always wins; the table above is what a runner without the
+certificate needs.
+
 Keep the desktop bundle ID from the example; do not copy the mobile bundle ID.
 The signing repository also requires working SSH access. A configured
 `MATCH_GIT_PRIVATE_KEY` may refer to the existing read-only deploy key; otherwise
