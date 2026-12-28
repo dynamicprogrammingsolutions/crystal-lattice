@@ -642,6 +642,18 @@ The first release through the new path is the tool's 0.2.5.
     with no command asks only whether SSH admits the account; the machine
     answers now. Regression: `test_the_probe_of_a_machine_runs_no_command`
     (fails against the old probe).
+  - **The fetch from the machine** (`build_on_machine`): the real build of
+    `windows-arm64` built and recorded the archive on the machine, and the
+    fetch then asked the machine's `tar` for a folder that had the machine's
+    default workspace in front of the finished one twice
+    (`C:\crystal-lattice-build\C:\crystal-lattice-build\cli-…`) — the
+    dry run printed the right folder, the real run passed the finished
+    workspace back through `Machine.path`, which prefixes its own. December
+    25's log shows the same failure at the same step; the archive reached
+    the store then because it was copied across by hand, which left the
+    defect in the command. The folder is built in one call now.
+    Regression: `test_the_machine_way_brings_the_result_back_from_the_commit_s_own_folder`,
+    over `fixtures/fake_ssh.py` (fails against the old fetch path).
 
 ## Decisions recorded
 

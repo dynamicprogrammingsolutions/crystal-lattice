@@ -1660,6 +1660,11 @@ def build_on_machine(
         )
     ssh = ssh_command(machine)
     workspace = machine_workspace(machine, commit)
+    # Where the machine keeps the results, under the commit's own folder.
+    # Built in one call from the commit's folder: folding the finished
+    # ``workspace`` back into ``machine.path`` put the machine's default
+    # workspace in front of it a second time, and the fetch found nothing.
+    results = machine.path(f"cli-{commit[:12]}", "build", "release")
     snapshot = machine.path(f"cli-{commit[:12]}", PATH_SNAPSHOT)
     script = filled(
         MACHINE_BUILD, WORKSPACE=workspace, TARGET=target.name, COMMIT=commit
@@ -1673,7 +1678,7 @@ def build_on_machine(
         print(f'the command\'s files | ssh {machine.name} tar -xf - -C "{workspace}"')
         print(f"ssh {machine.name} powershell: {script.splitlines()[-2].strip()}")
         print(
-            f'ssh {machine.name}: tar -C "{workspace}\\build\\release" -cf - {commit[:12]}/{target.name}'
+            f'ssh {machine.name}: tar -C "{results}" -cf - {commit[:12]}/{target.name}'
         )
         return {"machine": machine.name, "workspace": workspace}
     say = print
@@ -1714,11 +1719,7 @@ def build_on_machine(
         )
     say("== fetching the archive and its record")
     streamed = subprocess.Popen(
-        [
-            *ssh,
-            f'tar -C "{machine.path(workspace, "build", "release")}" '
-            f"-cf - {commit[:12]}/{target.name}",
-        ],
+        [*ssh, f'tar -C "{results}" -cf - {commit[:12]}/{target.name}'],
         stdout=subprocess.PIPE,
     )
     assert streamed.stdout is not None

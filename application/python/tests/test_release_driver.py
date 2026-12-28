@@ -839,6 +839,96 @@ def test_what_a_machine_streams_lands_where_builds_are_kept_and_is_checked(
         )
 
 
+def test_the_machine_way_brings_the_result_back_from_the_commit_s_own_folder(
+    hub: Hub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real machine builds of 2026-12-25 and 2026-12-28 built the archive
+    on the machine and then asked for it under the machine's default
+    workspace twice (`Machine.path` put it in front of the finished
+    workspace), so the fetch found nothing."""
+
+    import hashlib
+    import io
+    import tarfile
+
+    for member in release_cli.TOOLING:
+        destination = hub.repo / member
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / member, destination)
+    log = tmp_path / "ssh.log"
+    received = tmp_path / "ssh-received.txt"
+    asked = tmp_path / "ssh-asked-from.txt"
+    result = tmp_path / "machine-result.tar"
+    fake_executable(tmp_path / "bin", "ssh", "fake_ssh")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    for name, value in (
+        ("FAKE_SSH_LOG", str(log)),
+        ("FAKE_SSH_RECEIVED", str(received)),
+        ("FAKE_SSH_FETCHED_FROM", str(asked)),
+        ("FAKE_SSH_RESULT", str(result)),
+        ("FAKE_SSH_EXIT", "0"),
+    ):
+        monkeypatch.setenv(name, value)
+
+    # What the machine built, as its tar names it from the results' root.
+    inside = tmp_path / "inside-the-machine"
+    shutil.rmtree(inside, ignore_errors=True)
+    content = b"built on the machine"
+    name = "crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip"
+    folder = build_fake(inside, hub.commit, "windows-arm64", content).parent
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        tar.add(folder, arcname=f"{hub.commit[:12]}/{folder.name}")
+    result.write_bytes(buffer.getvalue())
+
+    built = release_cli.build_on_machine(
+        hub.repo,
+        hub.commit,
+        release_base.TARGETS["windows-arm64"],
+        release_cli.Machine(
+            user="builder",
+            host="vm.example",
+            workspace=r"C:\crystal-lattice-build",
+            system="windows",
+        ),
+    )
+
+    workspace = f"C:\\crystal-lattice-build\\cli-{hub.commit[:12]}"
+    assert asked.read_text() == workspace + "\\build\\release"
+    assert asked.read_text().count("crystal-lattice-build") == 1, "not twice"
+    assert Path(built["archive"]).read_bytes() == content
+    assert built["record"]["archive"]["sha256"] == hashlib.sha256(content).hexdigest()
+
+    calls = [json.loads(line)[-1] for line in log.read_text().splitlines()]
+    assert calls[0].startswith(f'if exist "{workspace}" rmdir /s /q')
+    assert calls[1].startswith(f'if not exist "{workspace}" mkdir')
+    assert [call for call in calls if call.startswith("tar -xf - -C ")] == [
+        f'tar -xf - -C "{workspace}"'
+    ] * 2
+    assert calls[-1] == (
+        f'tar -C "{workspace}\\build\\release" -cf - {hub.commit[:12]}/windows-arm64'
+    )
+    # The build itself, and the two PATH scripts, go through PowerShell.
+    argvs = [json.loads(line) for line in log.read_text().splitlines()]
+    through_powershell = [
+        argv for argv in argvs if any("powershell" in part.lower() for part in argv)
+    ]
+    assert len(through_powershell) == 3
+    the_build = [argv for argv in through_powershell if "-EncodedCommand" in argv]
+    assert len(the_build) == 3
+    import base64
+
+    decoded = [base64.b64decode(argv[-1]).decode("utf-16-le") for argv in the_build]
+    assert any(
+        "release_cli.py build --target windows-arm64 "
+        f"--sha {hub.commit} --source . --environment machine" in script
+        for script in decoded
+    )
+    tree, tooling = [line.split(" ") for line in received.read_text().splitlines()]
+    assert "application/python/pyproject.toml" in tree
+    assert sorted(tooling) == sorted(release_cli.TOOLING)
+
+
 def test_publishing_without_making_current_and_making_current_later(
     hub: Hub,
 ) -> None:
