@@ -113,7 +113,12 @@ jobs:
             "${switches[@]}"
 
       - name: Verify published downloads
-        if: ${{ inputs.draft != true && inputs.current != false }}
+        # A release started by a tag has no inputs: it publishes, verifies and
+        # updates the website. The two options mean something only when the
+        # workflow is started by hand (`inputs` is empty on a push, and an empty
+        # input compared with `!=` skipped these two steps on the first such
+        # release).
+        if: ${{ github.event_name != 'workflow_dispatch' || (inputs.draft != true && inputs.current != false) }}
         env:
           MANAGE_DOWNLOADS_BASE_URL: ${{ vars.MANAGE_DOWNLOADS_BASE_URL }}
         run: |
@@ -144,7 +149,12 @@ jobs:
         # commit goes to the branch the command lives on, and the website's
         # deployment is started by hand here: a push made with this token
         # starts no workflow by itself.
-        if: ${{ inputs.draft != true && inputs.current != false }}
+        # A release started by a tag has no inputs: it publishes, verifies and
+        # updates the website. The two options mean something only when the
+        # workflow is started by hand (`inputs` is empty on a push, and an empty
+        # input compared with `!=` skipped these two steps on the first such
+        # release).
+        if: ${{ github.event_name != 'workflow_dispatch' || (inputs.draft != true && inputs.current != false) }}
         env:
           GH_TOKEN: ${{ github.token }}
           CLI_DOWNLOADS_BASE_URL: ${{ vars.CLI_DOWNLOADS_BASE_URL }}

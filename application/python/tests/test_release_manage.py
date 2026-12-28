@@ -870,6 +870,27 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     assert not (workflows / "manage-release.yml").exists()
 
 
+def test_a_release_started_by_a_tag_verifies_and_updates_the_website() -> None:
+    """The first release started by a tag (the tool's 0.2.6, run 52337859595)
+    skipped "Verify published downloads" and "Update the website's release
+    metadata": both steps were conditioned on the workflow's inputs alone, and
+    a push has none. The two options mean something only by hand."""
+
+    workflows = ROOT / ".github" / "workflows"
+    for name in (manage.RELEASE_WORKFLOW, "release-crystal-lattice-cli.yml"):
+        text = (workflows / name).read_text()
+        conditions = [
+            line.strip()
+            for line in text.splitlines()
+            if line.strip().startswith("if:") and "inputs." in line
+        ]
+        assert len(conditions) == 2, name
+        for condition in conditions:
+            assert "github.event_name != 'workflow_dispatch'" in condition, condition
+            assert "inputs.draft != true" in condition, condition
+            assert "inputs.current != false" in condition, condition
+
+
 def test_forms_without_a_file_are_named() -> None:
     names = [PUBLISHED["macos/app"], PUBLISHED["windows-arm64/app-with-cli"]]
     missing = manage.forms_without_a_file(names, "0.2.5")

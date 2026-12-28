@@ -589,8 +589,14 @@ def test_the_build_command_runs_the_scenarios_and_the_model_access_one_is_on_dem
     assert "RUN_CRYSTAL_LATTICE_OPENROUTER_ACCESS_E2E" in build_workflow
     assert "OPENROUTER_API_KEY" not in release_workflow
     # A manual run can rehearse: the draft release from the store, no domain.
+    # A release started by a tag has no inputs, and still verifies and
+    # updates the website: the options condition the steps only by hand.
     assert (
-        "if: ${{ inputs.draft != true && inputs.current != false }}" in release_workflow
+        "if: ${{ github.event_name != 'workflow_dispatch' || "
+        "(inputs.draft != true && inputs.current != false) }}" in release_workflow
+    )
+    assert "if: ${{ inputs.draft != true && inputs.current != false }}" not in (
+        release_workflow
     )
     # "Current" is its own switch: a manual run can publish without it.
     assert 'if [ "${{ inputs.current }}" = "false" ]' in release_workflow

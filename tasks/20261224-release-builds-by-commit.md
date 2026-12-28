@@ -654,6 +654,21 @@ The first release through the new path is the tool's 0.2.5.
     defect in the command. The folder is built in one call now.
     Regression: `test_the_machine_way_brings_the_result_back_from_the_commit_s_own_folder`,
     over `fixtures/fake_ssh.py` (fails against the old fetch path).
+  - **A release started by a tag skipped two steps.** The tool's 0.2.6 was
+    the first release that reached the release workflow through its tag
+    (run 52337859595, event `push`); the repetitions of 0.2.5 were started
+    by hand. On a push the `inputs` context is empty, and "Verify published
+    downloads" and "Update the website's release metadata" were conditioned
+    on `inputs.draft != true && inputs.current != false` alone: both were
+    skipped. The publication itself ran (the GitHub Release, the domain,
+    `latest.txt`), and the public smoke was run from here and passed; the
+    website kept naming 0.2.5. Both release workflows condition those steps
+    on the event now: a tag always verifies and updates the website; the
+    two options mean something only by hand. Regression:
+    `test_a_release_started_by_a_tag_verifies_and_updates_the_website` (fails
+    against the old condition). The release is repeated by hand for the same
+    tag, which is the documented way of finishing a release whose run fell
+    short: the website step then runs.
 
 ## Decisions recorded
 
