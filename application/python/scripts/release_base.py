@@ -118,6 +118,29 @@ def git(repo: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
+def commit_on_origin(repo: Path, commit: str) -> bool:
+    """Whether the origin holds ``commit`` under one of its branches. GitHub
+    fetches a build's commit there, so a commit that was never pushed fails
+    the build's checkout with "not our ref" (2026-12-28: a commit built
+    before it was pushed). The origin's branches are fetched first: this
+    looks, and changes nothing but what this repository knows of them."""
+
+    try:
+        subprocess.run(
+            ["git", "-C", str(repo), "fetch", "--quiet", "origin"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        listed = git(repo, "branch", "-r", "--contains", commit)
+    except subprocess.CalledProcessError as error:
+        raise ReleaseError(
+            "the origin's branches could not be read: "
+            + (error.stderr or "").strip()[-200:]
+        ) from error
+    return bool(listed)
+
+
 def resolve_commit(repo: Path, sha: str | None) -> str:
     try:
         return git(repo, "rev-parse", "--verify", f"{sha or 'HEAD'}^{{commit}}")
@@ -257,6 +280,7 @@ def release_checks(
     current_version: Callable[[], str | None] | None = None,
     to_build: dict[str, str] | None = None,
     probe: Callable[[str, str], str | None] | None = None,
+    commit_on_origin: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Everything a release of ``commit`` will require, looked at and not
     touched. A product passes what it knows: what the store lacks, how to ask
@@ -339,6 +363,26 @@ def release_checks(
                     True,
                     f"{version} is {state}; {current} is current",
                 )
+    if commit_on_origin and any(
+        place == "github" for place in (to_build or {}).values()
+    ):
+        # GitHub fetches the commit from the origin: one that was never
+        # pushed fails the build's checkout ("not our ref").
+        try:
+            pushed = commit_on_origin()
+        except ReleaseError as error:
+            noted("the commit is on the origin", False, str(error), blocking=True)
+        else:
+            noted(
+                "the commit is on the origin (GitHub builds it there)",
+                pushed,
+                (
+                    "on the origin"
+                    if pushed
+                    else f"{commit[:12]} is not on the origin: push it before building"
+                ),
+                blocking=True,
+            )
     for where in ("machine", "local", "container"):
         names = sorted(
             target for target, place in (to_build or {}).items() if place == where

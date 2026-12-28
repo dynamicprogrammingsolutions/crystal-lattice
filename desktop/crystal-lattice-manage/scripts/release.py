@@ -52,6 +52,7 @@ import release_cli as driver  # noqa: E402
 import release_presets  # noqa: E402
 from release_base import (  # noqa: E402
     ReleaseError,
+    commit_on_origin as commit_is_on_origin,
     git,
     read_json,
     release_checks,
@@ -807,6 +808,7 @@ def preflight(
         current_version=lambda: current_version_at(base) if base else None,
         to_build=to_build,
         probe=lambda where, target: looks_ready(where, target, args),
+        commit_on_origin=lambda: commit_is_on_origin(repo, commit),
     )
 
 
@@ -931,6 +933,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if not state["stored"]
     }
     built: list[dict[str, Any]] = []
+    on_github = [name for name in todo if planned["targets"][name]["where"] == "github"]
+    if on_github and not args.dry_run and not commit_is_on_origin(repo, commit):
+        raise ReleaseError(
+            f"{commit[:12]} is not on the origin, and GitHub builds "
+            + ", ".join(on_github)
+            + " from there: push the commit before building"
+        )
     for name, forms in todo.items():
         where = planned["targets"][name]["where"]
         if where == "github":

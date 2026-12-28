@@ -413,6 +413,12 @@ def test_without_the_key_named_nothing_is_signed_and_a_half_named_key_stops_the_
     assert boundaries["signing_identity"] is None
 
     monkeypatch.setenv("CRYSTAL_APPLE_KEY_ID", "TESTKEY")
+    if sys.platform != "darwin":
+        # Not a Mac: the key is not asked for at all (GitHub's runners build
+        # the Mac archives unsigned), so a half-named one changes nothing.
+        assert build(repo, "darwin-arm64", "--environment", "local") == 0
+        assert boundaries["signing_identity"] is None
+        return
     assert build(repo, "darwin-arm64", "--environment", "local") == 1
     assert (
         "missing: CRYSTAL_APPLE_ISSUER_ID, CRYSTAL_APPLE_KEY_PATH"

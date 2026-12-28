@@ -80,6 +80,11 @@ class Hub(Store):
         # The command's default repository is this one, never the checkout
         # the tests run in: nothing a test does may touch its build directory.
         monkeypatch.setattr(release_cli, "ROOT", self.repo)
+        # This repository has no origin to ask: its commit counts as pushed
+        # (GitHub builds it there); a test of the guard says otherwise.
+        monkeypatch.setattr(
+            release_cli, "commit_is_on_origin", lambda repo, commit: True
+        )
         self.state = tmp_path / "gh-state.json"
         self.gh_log = tmp_path / "gh.log"
         fake_executable(tmp_path / "bin", "gh", "fake_gh_release")
@@ -927,6 +932,47 @@ def test_the_machine_way_brings_the_result_back_from_the_commit_s_own_folder(
     tree, tooling = [line.split(" ") for line in received.read_text().splitlines()]
     assert "application/python/pyproject.toml" in tree
     assert sorted(tooling) == sorted(release_cli.TOOLING)
+
+
+def test_the_driver_refuses_to_let_github_build_a_commit_that_is_not_on_the_origin(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub fetches the commit from the origin: one that was built before
+    it was pushed failed the build's checkout with "not our ref" (run
+    52362856511, 2026-12-28). The plan says it, and the driver stops."""
+
+    monkeypatch.setattr(release_cli, "commit_is_on_origin", lambda repo, commit: False)
+    plan = last_json(
+        command(hub, "plan", "--bucket", BUCKET, "--targets", "linux-amd64")[1]
+    )["release"]
+    assert plan["ready"] is False
+    # The store comes first in what blocks; the origin is named with it.
+    assert plan["blocking"][-1] == (
+        f"{hub.commit[:12]} is not on the origin: push it before building"
+    )
+    with pytest.raises(
+        release_cli.ReleaseError, match="push the commit before building"
+    ):
+        with contextlib.redirect_stdout(io.StringIO()):
+            release_cli.run(
+                release_cli.argparse.Namespace(
+                    repo=hub.repo,
+                    sha=None,
+                    bucket=BUCKET,
+                    profile=None,
+                    preset="default",
+                    targets="linux-amd64",
+                    dry_run=False,
+                    no_wait=True,
+                    machine=None,
+                    known_hosts=None,
+                )
+            )
+    # A dry run only says what it would do: the dispatch it would start.
+    code, out, _ = command(
+        hub, "run", "--dry-run", "--bucket", BUCKET, "--targets", "linux-amd64"
+    )
+    assert code == 0 and "build-crystal-lattice-cli.yml" in out
 
 
 def test_publishing_without_making_current_and_making_current_later(

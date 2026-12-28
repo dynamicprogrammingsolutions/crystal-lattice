@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import http.server
 from pathlib import Path
+import subprocess
 import sys
 import threading
 from typing import Any
@@ -81,6 +82,79 @@ def test_what_the_store_lacks_is_named_and_stops_the_release() -> None:
     assert error == (
         "the store does not hold a complete build of 0123456789ab: "
         "linux-amd64 (missing), the workflow's tests"
+    )
+
+
+def test_a_commit_that_is_not_on_the_origin_stops_what_github_would_build() -> None:
+    # GitHub fetches the commit from the origin: one that was never pushed
+    # fails the build's checkout ("not our ref", run 52362856511).
+    report = checks(to_build={"linux-amd64": "github"}, commit_on_origin=lambda: False)
+    assert report["ready"] is False
+    assert report["blocking"] == [
+        f"{COMMIT[:12]} is not on the origin: push it before building"
+    ]
+
+    pushed = checks(to_build={"linux-amd64": "github"}, commit_on_origin=lambda: True)
+    assert pushed["ready"] is True
+    assert detail_of(
+        pushed, "the commit is on the origin (GitHub builds it there)"
+    ) == ("on the origin")
+
+    # Nothing for GitHub to build, or nobody to ask: the origin is not mentioned.
+    for facts in (
+        {"to_build": {"linux-arm64": "container"}},
+        {"commit_on_origin": None},
+    ):
+        names = [check["name"] for check in checks(**facts)["checks"]]
+        assert not any(
+            "origin" in name for name in names if "branch" not in name
+        ), names
+
+
+def test_whether_the_origin_holds_the_commit_is_read_from_its_branches(
+    tmp_path: Path,
+) -> None:
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "file").write_text("one\n")
+    release_base.git(work, "-c", "init.defaultBranch=main", "init", "-q")
+    release_base.git(work, "add", "-A")
+    release_base.git(
+        work,
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example",
+        "commit",
+        "-q",
+        "-m",
+        "One",
+    )
+    first = release_base.git(work, "rev-parse", "HEAD")
+    release_base.git(work, "remote", "add", "origin", str(origin))
+
+    assert release_base.commit_on_origin(work, first) is False
+    release_base.git(work, "push", "-q", "origin", "HEAD:refs/heads/main")
+    assert release_base.commit_on_origin(work, first) is True
+
+    (work / "file").write_text("two\n")
+    release_base.git(work, "add", "-A")
+    release_base.git(
+        work,
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example",
+        "commit",
+        "-q",
+        "-m",
+        "Two",
+    )
+    assert (
+        release_base.commit_on_origin(work, release_base.git(work, "rev-parse", "HEAD"))
+        is False
     )
 
 

@@ -68,6 +68,7 @@ from release_base import (  # noqa: E402
     Target,
     cache_dir,
     commit_of,
+    commit_on_origin as commit_is_on_origin,
     fetch_text,
     git,
     locate_archive,
@@ -847,6 +848,7 @@ def preflight(
         current_version=lambda: current_version_at(base),
         to_build=to_build,
         probe=probe,
+        commit_on_origin=lambda: commit_is_on_origin(repo, commit),
     )
 
 
@@ -1098,6 +1100,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     here = [name for name in todo if planned["targets"][name]["where"] == "local"]
     there = [name for name in todo if planned["targets"][name]["where"] == "github"]
     inside = [name for name in todo if planned["targets"][name]["where"] == "container"]
+    if there and not args.dry_run and not commit_is_on_origin(repo, commit):
+        raise ReleaseError(
+            f"{commit[:12]} is not on the origin, and GitHub builds "
+            + ", ".join(there)
+            + " from there: push the commit before building"
+        )
     elsewhere = [
         name for name in todo if planned["targets"][name]["where"] == "machine"
     ]

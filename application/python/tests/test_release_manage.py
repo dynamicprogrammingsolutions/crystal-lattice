@@ -70,6 +70,8 @@ class ManageHub(Hub):
         self.commit = git(self.repo, "rev-parse", "HEAD")
         monkeypatch.setattr(manage, "PACKAGE", package)
         monkeypatch.setattr(manage, "REPOSITORY", self.repo)
+        # This repository has no origin to ask: its commit counts as pushed.
+        monkeypatch.setattr(manage, "commit_is_on_origin", lambda repo, commit: True)
         monkeypatch.setenv("CRYSTAL_RELEASE_WORKTREES", str(tmp_path / "worktrees"))
         # Where the tests run must not say how the command chooses its
         # checkout; one test sets it on purpose.
@@ -617,6 +619,16 @@ def test_the_plan_says_where_each_target_is_built_and_what_github_builds(
     assert last_json(command(app, "plan", "--without-store")[1])["tests"] is None
 
 
+def test_run_refuses_to_let_github_build_a_commit_that_is_not_on_the_origin(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(manage, "commit_is_on_origin", lambda repo, commit: False)
+    code, out, err = command(app, "run", "--targets", "windows-amd64")
+    assert code == 1
+    assert "is not on the origin, and GitHub builds windows-amd64" in err
+    assert "push the commit before building" in err
+
+
 def test_run_builds_here_and_on_the_preset_s_places_then_lets_github_build(
     app: ManageHub,
 ) -> None:
@@ -892,7 +904,9 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     assert not (workflows / "manage-release.yml").exists()
 
 
-def test_a_release_started_by_a_tag_verifies_and_publishes_the_website_documents() -> None:
+def test_a_release_started_by_a_tag_verifies_and_publishes_the_website_documents() -> (
+    None
+):
     """The first release started by a tag (the tool's 0.2.6, run 52337859595)
     skipped "Verify published downloads" and "Update the website's release
     metadata": both steps were conditioned on the workflow's inputs alone, and

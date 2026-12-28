@@ -122,6 +122,7 @@ domain.
 | `the origin of … could not be asked for the tag` | `git ls-remote` failed: no network, or no right to read the origin | Fix the connection or the credential; `plan` again |
 | `no machine is named for windows-arm64` | The environment names no build machine | Start the machine and set `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or pass `--machine user@host` |
 | `the machine does not answer (…)` | The machine is off, or SSH cannot reach it | Start it; `plan` again |
+| `… is not on the origin, and GitHub builds … from there: push the commit before building` | GitHub fetches the commit from the origin, and it was built before it was pushed (run 52362856511 failed its checkout: "not our ref") | Push the commit, then build again; `plan` says it beforehand |
 | `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |
 | `… (could not be fetched: …)` | The store holds the form but its copy failed three times; the reason is the CLI's | Run the command again; if it stays, the reason says what to fix |
 | `Published already with the same bytes: …` | Not a failure: a repeated publication leaves what it published before | Nothing |
