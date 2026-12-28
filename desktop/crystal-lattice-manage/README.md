@@ -138,7 +138,9 @@ CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE="$PWD/dist/crystal-lattice-python-runtime/<a
 npm run manage:build
 ```
 
-The result is under `src-tauri/target/release/bundle/`, unsigned. To build
+The result is under `src-tauri/target/release/bundle/`, unsigned unless
+the release's key and a "Developer ID Application" certificate are present
+(`docs/development/releases.md`, Signing). To build
 the installers of every system and form, verify them, and check them on
 their systems, see
 [Building and checking the packages](docs/development/releases.md):

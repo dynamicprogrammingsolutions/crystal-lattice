@@ -51,7 +51,6 @@ import json
 import os
 import platform
 import plistlib
-import re
 import shutil
 import struct
 import subprocess
@@ -84,6 +83,15 @@ from build_machine import (  # noqa: E402
     machine_for_system,
     powershell,
     ssh_command,
+)
+from code_signing import (  # noqa: E402
+    SigningError,
+    is_stapled,
+    notarize,
+    release_key,
+    sign,
+    signing_identity,
+    staple,
 )
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -380,81 +388,37 @@ def config_for(target: Target, form: str, version: str) -> str:
     return json.dumps(config)
 
 
-#: The three variables that name the App Store Connect key both macOS
-#: applications notarize with. Locally, a file such as
-#: `~/.config/crystal-lattice/apple-release.env` exports them.
-APPLE_KEY_VARIABLES = (
-    "CRYSTAL_APPLE_KEY_ID",
-    "CRYSTAL_APPLE_ISSUER_ID",
-    "CRYSTAL_APPLE_KEY_PATH",
-)
-
-
-def developer_id_identity() -> str | None:
-    """The SHA-1 of the first "Developer ID Application" identity in the
-    keychain, or None when there is none."""
-
-    listed = subprocess.run(
-        ["security", "find-identity", "-v", "-p", "codesigning"],
-        capture_output=True,
-        text=True,
-    )
-    for line in listed.stdout.splitlines():
-        found = re.match(r'\s*\d+\) ([0-9A-F]{40}) "Developer ID Application:', line)
-        if found:
-            return found.group(1)
-    return None
-
-
 def signing_environment(
     target: Target, environ: Mapping[str, str] | None = None
 ) -> dict[str, str]:
     """What Tauri needs to sign and notarize a macOS bundle, from the
-    release's three variables; empty for any other target, and when the key
-    is not named — the bundle is then unsigned, and the release says so.
+    release's key (`scripts/code_signing.py` names the variables); empty
+    for any other target, and when the key is not named — the bundle is
+    then unsigned, and the release says so.
 
-    The key is the same for both macOS applications (and for the iOS
-    application's upload): `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID`
-    and `CRYSTAL_APPLE_KEY_PATH`. The identity is `APPLE_SIGNING_IDENTITY`
-    when it is given, else the keychain's "Developer ID Application"
-    identity. A runner whose keychain has no such certificate also needs
-    `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD`; those pass through
-    as they are.
+    The identity is `APPLE_SIGNING_IDENTITY` when it is given, else the
+    keychain's "Developer ID Application" identity. A runner whose keychain
+    has no such certificate also needs `APPLE_CERTIFICATE` and
+    `APPLE_CERTIFICATE_PASSWORD`; those pass through as they are.
     """
 
     if target.host != "darwin":
         return {}
     environ = os.environ if environ is None else environ
-    given = {name: environ.get(name, "").strip() for name in APPLE_KEY_VARIABLES}
-    if not any(given.values()):
-        return {}
-    missing = [name for name, value in given.items() if not value]
-    if missing:
-        raise BuildError(
-            "signing needs all three of "
-            + ", ".join(APPLE_KEY_VARIABLES)
-            + "; missing: "
-            + ", ".join(missing)
-        )
-    key = Path(given["CRYSTAL_APPLE_KEY_PATH"]).expanduser()
-    if not key.is_file():
-        raise BuildError(f"CRYSTAL_APPLE_KEY_PATH names no file: {key}")
-    env = {
-        "APPLE_API_KEY": given["CRYSTAL_APPLE_KEY_ID"],
-        "APPLE_API_ISSUER": given["CRYSTAL_APPLE_ISSUER_ID"],
-        "APPLE_API_KEY_PATH": str(key),
+    try:
+        key = release_key(environ)
+        if not key:
+            return {}
+        identity = signing_identity(environ)
+    except SigningError as error:
+        raise BuildError(str(error)) from error
+    assert identity is not None
+    return {
+        "APPLE_API_KEY": key["key_id"],
+        "APPLE_API_ISSUER": key["issuer_id"],
+        "APPLE_API_KEY_PATH": key["key_path"],
+        "APPLE_SIGNING_IDENTITY": identity,
     }
-    if environ.get("APPLE_SIGNING_IDENTITY", "").strip():
-        return env
-    identity = developer_id_identity()
-    if identity is None:
-        raise BuildError(
-            'the keychain has no "Developer ID Application" identity: install the '
-            "certificate, or give APPLE_SIGNING_IDENTITY (and, on a runner without "
-            "a keychain that holds it, APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD)"
-        )
-    env["APPLE_SIGNING_IDENTITY"] = identity
-    return env
 
 
 def build_here(
@@ -475,11 +439,15 @@ def build_here(
         # The AppImage tools mount images otherwise, which a container cannot.
         env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
     env.update(signing_environment(target))
-    if env.get("APPLE_SIGNING_IDENTITY"):
+    signing = env.get("APPLE_SIGNING_IDENTITY")
+    if signing:
         say(
-            "    The bundle is signed with the keychain's Developer ID identity and "
-            "notarized with the release key; notarization waits for Apple (several minutes)."
+            "    The bundle is signed with the Developer ID identity and notarized "
+            "with the release key; notarization waits for Apple (several minutes)."
         )
+        # The disk image is made below from the stapled application, not by
+        # the bundler, which staples nothing and does not notarize an image.
+        disk_image = False
     run([NPM, "run", "build"], cwd=PACKAGE, env=env)
     command = [
         *tauri_command(),
@@ -525,8 +493,72 @@ def build_here(
             say(
                 "    The application bundle is built; the disk image is missing from this build."
             )
+    if signing:
+        finish_macos_release(
+            target,
+            version,
+            identity=str(signing),
+            key={
+                "key_id": env["APPLE_API_KEY"],
+                "issuer_id": env["APPLE_API_ISSUER"],
+                "key_path": env["APPLE_API_KEY_PATH"],
+            },
+        )
     for leftover in (bundle_directory(target) / "macos").glob("rw.*.dmg"):
         leftover.unlink()
+
+
+def finish_macos_release(
+    target: Target, version: str, *, identity: str, key: Mapping[str, str]
+) -> Path:
+    """What the bundler leaves out on macOS (it notarizes the application
+    it signed, but staples nothing and does not notarize a disk image): the
+    application's staple, and the disk image — made here from the stapled
+    application, signed, notarized and stapled itself. Returns the image."""
+
+    application = bundle_directory(target) / "macos" / f"{PRODUCT}.app"
+    try:
+        if not is_stapled(application):
+            staple(application)
+        image = disk_image_of(application, f"{PRODUCT}_{version}_universal.dmg")
+        sign(image, identity, executable=False)
+        notarize(image, key)
+        staple(image)
+    except SigningError as error:
+        raise BuildError(str(error)) from error
+    say(f"    notarized and stapled: {application.name}; {image.name}")
+    return image
+
+
+def disk_image_of(application: Path, name: str) -> Path:
+    """A compressed disk image holding the application and a link to
+    `/Applications`, made without Finder: a layout written through Finder
+    needs a session macOS lets control it."""
+
+    staging = application.parent / "image-staging"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir()
+    shutil.copytree(application, staging / application.name, symlinks=True)
+    (staging / "Applications").symlink_to("/Applications")
+    image = application.parent.parent / "dmg" / name
+    image.parent.mkdir(parents=True, exist_ok=True)
+    run(
+        [
+            "hdiutil",
+            "create",
+            "-quiet",
+            "-volname",
+            PRODUCT,
+            "-srcfolder",
+            str(staging),
+            "-ov",
+            "-format",
+            "UDZO",
+            str(image),
+        ]
+    )
+    shutil.rmtree(staging, ignore_errors=True)
+    return image
 
 
 def bundle_directory(target: Target) -> Path:
@@ -770,6 +802,7 @@ OUTSIDE_PACKAGE = (
     Path("package-lock.json"),
     Path("scripts/build_machine.py"),
     Path("scripts/build_container.py"),
+    Path("scripts/code_signing.py"),
     Path("application/python/scripts/install.ps1"),
 )
 

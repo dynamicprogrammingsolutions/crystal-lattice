@@ -204,8 +204,9 @@ repeated: `npm run manage:release:publish` starts the workflow for the tag
 that exists, and a file already published with the same bytes is left as it
 is.
 
-The release is unsigned: the workflow tells the publisher so
-(`--allow-unsigned`), and the website's metadata says it.
+A release with a form that is not signed: the workflow tells the
+publisher so (`--allow-unsigned`), and the website's metadata names what is
+not signed.
 
 ### "Current", a rehearsal, and the plumbing
 
@@ -239,6 +240,27 @@ needs to by hand).
 
 ## Signing
 
-No package is signed yet. With the signing variables in the environment of
-the release workflow, Tauri signs and notarizes the Mac packages; Windows
-signing waits for the Azure Artifact Signing account.
+The macOS application is signed and notarized when it is built on a Mac
+where the release's key is named — `CRYSTAL_APPLE_KEY_ID`,
+`CRYSTAL_APPLE_ISSUER_ID` and `CRYSTAL_APPLE_KEY_PATH` (locally, `source
+~/.config/crystal-lattice/apple-release.env`), the key both macOS
+applications notarize with — and the keychain holds the "Developer ID
+Application" certificate (`security find-identity -v -p codesigning`). A
+runner whose keychain has no such certificate also needs
+`APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD`, as Tauri reads them.
+
+Tauri signs the bundle with the hardened runtime and notarizes it. The
+build then finishes what the bundler leaves out (it staples nothing and
+does not notarize an image): it staples the application, makes the disk
+image from the stapled application, and signs, notarizes and staples the
+image. The record of the form says for each artifact whether it is signed
+and whether Gatekeeper accepts it.
+
+An application that carries the tool (`app-with-cli`) is notarized as a
+whole, and Apple's service unpacks the tool's archive to look inside: the
+archive must hold code signed for distribution, which the tool's own build
+sees to on a Mac with the same key (the tool from 0.2.7). A refusal names
+the files it is about, and stops the build.
+
+The Windows and Linux packages are not signed; Windows signing waits for
+the Azure Artifact Signing account.

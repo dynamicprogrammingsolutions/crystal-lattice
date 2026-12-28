@@ -97,3 +97,4 @@ the names of the commands and the places of the documentation.
 | REL-035 | A product's release ends with the website naming the released version, without a step by hand. |
 | REL-036 | The site and the documentation deploy automatically from the main branch, to staging and to production, without an approval. They can also be published from any branch, to production or to staging alone. |
 | REL-037 | A product declares its version in one place in its commit and bumps it with one script; whatever else carries the number follows that place. |
+| REL-038 | Code a product ships inside a bundle or an archive for macOS is signed for distribution where it is built — a Developer ID identity, a secure timestamp, the hardened runtime for executables — so that what carries it can be notarized; what is not signed, the release says. |

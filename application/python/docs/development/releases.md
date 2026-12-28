@@ -22,9 +22,22 @@ is built — the subcommands, the store, the workflows — is
 | --- | --- |
 | `plan` and `publish` | `gh` signed in to the repository; an AWS profile or variable that can read the store bucket (`aws configure` for the profile the download stack uses; `CLI_BUILD_STORE_BUCKET` in a workflow) |
 | The Mac targets (built here) | `uv` (`python -m pip install uv`); `npm ci` at the root once |
+| The Mac targets, signed (so that an application that carries them can be notarized) | The release key named by `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID` and `CRYSTAL_APPLE_KEY_PATH` (locally, `source ~/.config/crystal-lattice/apple-release.env`), and the "Developer ID Application" certificate in the keychain. Without them the archives are unsigned, and an application that carries them cannot be notarized |
 | Windows ARM64 (built on its machine) | The machine running, reachable over SSH, with Python, `uv` and Git for Windows; it is named by `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or by `--machine user@host` |
 | The GitHub targets | Nothing here: `build` starts the build workflow from `main` — the role it assumes trusts `main` and the version tags only — and waits for it |
 | The Linux targets in the container (`-- --preset container`) | Docker running. The image is built from `application/python/scripts/linux.Dockerfile` when it is missing or older than that file; what runs inside is this same command, with the commit's tree copied to it |
+
+**Signed archives for macOS.** Apple's notarization service unpacks an
+archive an application carries and refuses the application for one unsigned
+library in it (found on 2026-12-28: three Tcl libraries in the amd64
+archive refused Crystal Lattice Manage's application with the tool). On a
+Mac where the release's key is named, the code in the package that is not
+signed for distribution is signed with the keychain's "Developer ID
+Application" identity before the archive is made — libraries with a secure
+timestamp, executables also with the hardened runtime (`scripts/code_signing.py`);
+the record names the identity (`builder.runtime_signing_identity`). Code
+that the runtime's publisher signed properly is left as it is. On GitHub
+the Mac archives are not signed.
 
 The version is the commit's `application/python/pyproject.toml`. Set it
 before the commit is merged: `npm run cli:release:version` bumps the patch

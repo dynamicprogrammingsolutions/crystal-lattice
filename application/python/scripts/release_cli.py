@@ -48,6 +48,7 @@ from build_container import (  # noqa: E402  # after the repository's scripts
     docker_command,
     ensure_image,
 )
+from code_signing import SigningError, signing_identity  # noqa: E402
 from build_machine import (  # noqa: E402  # after the repository's scripts
     Machine,
     MachineError,
@@ -306,6 +307,22 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
         )
         builder = describe_builder(runtime, args.environment)
 
+        # On a Mac with the release key named, the code in the package is
+        # signed before it is archived: an application that carries the
+        # archive can then be notarized (Apple's service looks inside it).
+        identity = None
+        if target.name.startswith("darwin") and sys.platform == "darwin":
+            try:
+                identity = signing_identity()
+            except SigningError as error:
+                raise ReleaseError(str(error)) from error
+            if identity:
+                builder["runtime_signing_identity"] = identity
+                progress.detail(
+                    "the code in the package is signed with the release identity "
+                    "before it is archived"
+                )
+
         progress.step(f"Building the archive of {target.name} from {commit[:12]}")
         with tempfile.TemporaryDirectory(prefix="crystal-release-build-") as temporary:
             build_with_runtime(
@@ -320,6 +337,7 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
                 progress=progress,
                 root=source,
                 pip_cache=cache_dir(repo, "pip-cache"),
+                signing_identity=identity,
             )
         archive = locate_archive(output, target)
         # The unpacked package stays in the scratch checkout; the scenarios
@@ -1514,6 +1532,7 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
 #: The command's own files, laid over the commit's tree on a machine: the
 #: command is today's, whatever commit it builds.
 TOOLING = (
+    "scripts/code_signing.py",
     "application/python/scripts/release_cli.py",
     "application/python/scripts/release_base.py",
     "application/python/scripts/build_store.py",

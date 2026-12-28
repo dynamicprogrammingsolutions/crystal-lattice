@@ -706,6 +706,57 @@ The first release through the new path is the tool's 0.2.5.
     what travels to a machine did not carry it. The list carries it now, and
     the test checks every module the build takes from the repository's
     scripts, not the one that was missing once.
+- **2026-12-28, the afternoon — the website through the domain (Q-74-1,
+  D-74-1), and signing both macOS applications (the user's decision)**
+  - **The website** (option 1, chosen by the user): the release workflows
+    publish the website's two release documents to the download domain
+    (`deploy/aws-cli-downloads/publish-website-release.sh`, under each
+    product's prefix as `website-release.yaml`, mutable, cached for a
+    minute, "changed"/"same" on the last line) and start the website's
+    deployment when either changed; the landing page's build fetches both
+    strictly before Astro (`landing_page/scripts/fetch-releases.mjs`), and
+    keeps the committed files only as the fallback for a domain that does
+    not answer. The interim pull-request step is gone; the job's permission
+    is `actions: write` again. The role both workflows assume may write all
+    three download prefixes: no AWS change. The two documents were first
+    published from here with the release's own commands, before the commit
+    was pushed — the push touches `landing_page/`, and the site's build
+    would have failed on a domain holding nothing. Proven: the site's
+    deployment run 52354125609 succeeded, and the live download page names
+    the tool's 0.2.6 read from the domain. (A test's synchronous child
+    process cannot be answered by the test's own HTTP server — the test's
+    child runs asynchronously.)
+  - **The keys.** The user named the Issuer ID and the key
+    ("Crystal Lattice Fastlane", the `.p8` already in
+    `~/.config/crystal-lattice/apple/`); `notarytool history` proved it.
+    The three values are in `~/.config/crystal-lattice/apple-release.env`
+    (mode 600, outside the repository), following the user's convention
+    there. `codesign` uses the keychain's Developer ID key without a
+    dialog.
+  - **Manage's signing (`signing_environment`)**: the three variables name
+    the key; `APPLE_SIGNING_IDENTITY` or the keychain's identity; Tauri
+    gets `APPLE_API_*` and the identity. First real run (commit
+    `d31b25e29`): the `app` form was signed and **accepted by Apple**, but
+    Tauri 2.13 staples nothing and does not notarize the image — Gatekeeper
+    still said "Unnotarized Developer ID"; the `app-with-cli` form was
+    **refused**: Apple's service unpacks the tool's archive the
+    application carries, and found three Tcl libraries in the amd64
+    archive unsigned or without a secure timestamp. Consequences, both
+    implemented: (1) `scripts/code_signing.py`, shared by both products —
+    recognizes code by its bytes, signs what is not signed for
+    distribution (libraries with a timestamp, executables with the
+    hardened runtime and an interpreter's entitlements), notarizes and
+    staples; the tool's build signs the package's code before archiving on
+    a Mac with the key (the record names the identity), so **the tool needs
+    0.2.7** before Manage's `app-with-cli` can be notarized — 0.2.6 is
+    published and immutable; (2) Manage's build finishes the release after
+    the bundler: staples the application, makes the image from the stapled
+    application without Finder, signs, notarizes and staples it.
+  - **Found while making it work**: the packager runs with an isolated
+    `HOME`, under which `codesign` finds no keychain ("no identity found")
+    — the build names the login keychain (`CRYSTAL_SIGNING_KEYCHAIN`).
+    The unsigned application build started before the decision was stopped
+    (nothing published), and its Linux container stopped with it.
 
 ## Decisions recorded
 
