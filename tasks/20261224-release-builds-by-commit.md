@@ -819,6 +819,49 @@ The first release through the new path is the tool's 0.2.5.
     under its title; a failure does not stop the other lanes and the
     failures are raised together; each lane stores what it built;
     `-- --sequential` restores one environment at a time (`REL-039`).
+- **2026-12-28, the night — the releases on the lanes, and what they found**
+  - **The tool's 0.2.7** (commit `be300d0bc180`): built with 64 code files
+    signed in each Mac archive; released by its tag (run 52378278308): the
+    website's documents were published by the workflow's own step ("the
+    website's cli document: changed") and the site's deployment started by
+    it (52378639617) — the first release that needed no hand for the
+    website. Two earlier attempts of its build failed on GitHub for
+    reasons of mine (the commit not pushed; my test asserting a Mac's
+    behavior on Linux), and one driver lost the network when this Mac fell
+    asleep: `caffeinate` wraps every long build now, and the watch asks
+    the run's state before it says "failed".
+  - **Manage's build of `d3878ef70`**, all four environments at once:
+    GitHub 21 min, this Mac 27 (both Mac forms signed, notarized, stapled
+    and stored), the container 15, the Windows machine 22 — 27 minutes in
+    all, where the lanes one after another took about 85. Apple accepted
+    the `app-with-cli` form (submission `8b31111b`) with the tool's signed
+    archive in it. Found on the way: `disk_image_of` called the build's
+    `run()` without `cwd` (the test's fake now demands the real
+    signature); a notarization upload stalled with no connection for half
+    an hour (`notarize` bounds the wait and makes a stalled attempt again);
+    the lanes' reported durations were measured to the last lane's end.
+  - **Manage's 0.2.6 released** (run 52393953351, 29 assets). Two things
+    wrong in the details: (1) the index declared the macOS image "unsigned:
+    not checked, which only a Mac can" — the publisher's planner runs on a
+    Linux runner. Moving the release job to a macOS runner was the quick
+    answer and the wrong one (the runner was never acquired: capacity), so
+    it is back on Linux and the build states each Mac file's signature in
+    its manifest, which the planner reads where it cannot check. 0.2.6's
+    manifests predate that, and its metadata is immutable on the domain
+    (the publisher refused a repetition with other bytes, by its rule), so
+    **Manage 0.2.7** is built and released for a correct index. (2) The
+    tool's Windows installers were not published: they are a separate
+    publication (`--kind cli`) of a `cli` form that no release builds
+    any more — for 0.2.5 they were published by hand on 2026-12-27. The
+    website's tool document lists six archives and no installers now
+    (Q-75-1).
+  - **The desktop app** built on this Mac from its own lane with the
+    release key and no match repository: signed, notarized, stapled —
+    "Ready for review: Crystal Lattice Desktop 0.9.0 (1)", DMG
+    `Crystal-Lattice-Desktop-v0.9.0-universal.dmg`; Gatekeeper: "accepted,
+    Notarized Developer ID" for the image and the universal application
+    inside it. The application inside is not stapled on its own (the lane
+    staples the image only): for the desktop app's task.
 
 ## Decisions recorded
 
