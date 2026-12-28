@@ -13,9 +13,9 @@ Run every command from the repository root.
 
 | Step      | What it does                                                                                                                                                                                                                                                                                                                                                                             | What can go wrong                                                                            |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `plan`    | Looks, and changes nothing. For a commit: the version it declares, every form its release needs and where each is built, what the store holds, and whether the commit can be released now. It names what is missing and what would stop the release: a form or the tests not in the store, a tag that names another commit, a version already published, a machine that does not answer. | Nothing: it is safe to run at any time.                                                      |
-| `build`   | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for). Each form is checked on the system it was built for and stored with its record.                                                                                                                                    | A machine that is off, a tool this machine lacks. `plan` says so before.                     |
-| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's release metadata is updated. Nothing is built.                                                                                      | A failed run can be repeated: a file already published with the same bytes is left as it is. |
+| `plan`    | Looks, and changes nothing. For a commit: the version it declares, every form its release needs and where each is built, what the store holds, and whether the commit can be released now. It names what is missing and what would stop the release: a form or the tests not in the store, a tag that names another commit, a version already published, a machine that does not answer, a commit that is not on the origin when GitHub is to build part of it. | Nothing: it is safe to run at any time.                                                      |
+| `build`   | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for) — one after another, or together when the preset says `parallel` (GitHub first and last). Each form is checked on the system it was built for and stored with its record.                                                                                                                                    | A machine that is off, a tool this machine lacks. `plan` says so before.                     |
+| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's two release documents are published to the download domain. Nothing is built.                                                                                      | A failed run can be repeated: a file already published with the same bytes is left as it is. |
 
 `current` is a switch of its own: a release normally makes its version the
 current one; it can leave the current version alone, and a published
@@ -62,9 +62,21 @@ the application.
   production, with no review. Publishing them from another branch, or to
   staging alone, is the website's next step (`REL-036` of the release
   specification).
-- **A release updates the website by itself**: its workflow writes the
-  website's release metadata from what the domains serve and, when it
-  changed, commits it and starts the website's deployment.
+- **A release updates the website by itself, through the download domain**:
+  its workflow writes the website's two release documents from what the
+  domains serve and publishes them as
+  `<base-url>/crystal-lattice-cli/website-release.yaml` and
+  `<base-url>/crystal-lattice-manage/website-release.yaml`
+  (`deploy/aws-cli-downloads/publish-website-release.sh`). The website's
+  build fetches both before Astro runs (`yarn fetch:releases`, strict in a
+  build), so the website can only show what the domains serve; the two files
+  in the repository are the fallback for a site built where the domain does
+  not answer. When either document changed, the release starts the website's
+  deployment. Nothing is committed: the rules of the `main` branch want a
+  pull request with an approval, which a workflow cannot give itself
+  (`Q-74-1`, decided 2026-12-28). Release the tool first: the application
+  carries the tool's released archives, and its release also publishes the
+  tool's Windows installers, which appear on the website when it does.
 
 ## What the products share
 

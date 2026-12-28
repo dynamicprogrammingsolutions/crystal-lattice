@@ -25,6 +25,8 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import release_cli  # type: ignore[import-not-found]  # noqa: E402
 
+import code_signing  # type: ignore[import-not-found]  # noqa: E402  # the repository's scripts, on the path after release_cli
+
 NATIVE_TARGETS = (
     "darwin-amd64",
     "darwin-arm64",
@@ -115,9 +117,11 @@ def boundaries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
         progress: Any,
         root: Path,
         pip_cache: Path,
+        signing_identity: str | None = None,
     ) -> None:
         seen["root"] = root
         seen["pip_cache"] = pip_cache
+        seen["signing_identity"] = signing_identity
         name = f"crystal-lattice-python-runtime-v9.9.9-{args.platform_name}-{args.arch}"
         archive = args.output / (
             name + (".zip" if args.platform_name == "windows" else ".tar.gz")
@@ -339,6 +343,86 @@ def test_the_runtime_is_installed_once_and_reused(
             "cpython-3.11-test-aarch64", cache, release_cli.StepLogger(total_steps=1)
         )
         == first
+    )
+
+
+def test_the_package_s_code_is_signed_before_it_is_archived_on_a_mac_with_the_key_named(
+    repo: Path,
+    tmp_path: Path,
+    boundaries: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An application that carries the tool's archive is notarized as a
+    whole, and Apple's service looks inside the archive (2026-12-28: three
+    unsigned Tcl libraries in the amd64 archive refused the application).
+    On a Mac where the release's key is named, the code in the package is
+    signed with the keychain's identity before the archive is made; the
+    record names the identity."""
+
+    import code_signing
+
+    monkeypatch.setenv("SCENARIO_LOG", str(tmp_path / "scenarios.log"))
+    monkeypatch.setenv("INTERPRETER_LOG", str(tmp_path / "interpreters.log"))
+    monkeypatch.setenv("FAILING_SCENARIO", "")
+    key = tmp_path / "AuthKey_TESTKEY.p8"
+    key.write_bytes(b"-----BEGIN PRIVATE KEY-----\n")
+    for name, value in (
+        ("CRYSTAL_APPLE_KEY_ID", "TESTKEY"),
+        ("CRYSTAL_APPLE_ISSUER_ID", "00000000-0000-0000-0000-000000000000"),
+        ("CRYSTAL_APPLE_KEY_PATH", str(key)),
+    ):
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(code_signing, "developer_id_identity", lambda: "A" * 40)
+
+    if sys.platform != "darwin":
+        # Not a Mac: nothing is signed, whatever the key says.
+        assert build(repo, "darwin-arm64", "--environment", "local") == 0
+        assert boundaries["signing_identity"] is None
+        assert (
+            "runtime_signing_identity"
+            not in json.loads(
+                (output_dir(repo, "darwin-arm64") / "record.json").read_text()
+            )["builder"]
+        )
+        return
+
+    assert build(repo, "darwin-arm64", "--environment", "local") == 0
+    assert boundaries["signing_identity"] == "A" * 40
+    record = json.loads((output_dir(repo, "darwin-arm64") / "record.json").read_text())
+    assert record["builder"]["runtime_signing_identity"] == "A" * 40
+
+    # Only the tool's Mac archives: another target takes no identity along.
+    boundaries["signing_identity"] = "unset"
+    assert build(repo, "linux-arm64", "--skip-scenarios") == 0
+    assert boundaries["signing_identity"] is None
+
+
+def test_without_the_key_named_nothing_is_signed_and_a_half_named_key_stops_the_build(
+    repo: Path,
+    tmp_path: Path,
+    boundaries: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("SCENARIO_LOG", str(tmp_path / "scenarios.log"))
+    monkeypatch.setenv("INTERPRETER_LOG", str(tmp_path / "interpreters.log"))
+    monkeypatch.setenv("FAILING_SCENARIO", "")
+    for name in code_signing.APPLE_KEY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    assert build(repo, "darwin-arm64", "--environment", "local") == 0
+    assert boundaries["signing_identity"] is None
+
+    monkeypatch.setenv("CRYSTAL_APPLE_KEY_ID", "TESTKEY")
+    if sys.platform != "darwin":
+        # Not a Mac: the key is not asked for at all (GitHub's runners build
+        # the Mac archives unsigned), so a half-named one changes nothing.
+        assert build(repo, "darwin-arm64", "--environment", "local") == 0
+        assert boundaries["signing_identity"] is None
+        return
+    assert build(repo, "darwin-arm64", "--environment", "local") == 1
+    assert (
+        "missing: CRYSTAL_APPLE_ISSUER_ID, CRYSTAL_APPLE_KEY_PATH"
+        in capsys.readouterr().err
     )
 
 

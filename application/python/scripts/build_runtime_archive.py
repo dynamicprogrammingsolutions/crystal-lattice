@@ -119,11 +119,14 @@ def build_with_runtime(
     progress: StepLogger,
     root: Path = ROOT,
     pip_cache: Path | None = None,
+    signing_identity: str | None = None,
 ) -> None:
     """Build the archive of the sources under ``root`` with ``runtime``.
 
     ``root`` is this checkout by default; the release command passes the
-    scratch checkout of the commit it builds.
+    scratch checkout of the commit it builds. ``signing_identity`` names the
+    identity the package's code is signed with on macOS before it is
+    archived; None signs nothing.
     """
 
     progress.step("Creating an isolated archive-build environment")
@@ -147,7 +150,15 @@ def build_with_runtime(
     )
 
     progress.step("Building the bundled-Python runtime archive")
-    build_archive(runtime, args, python=python, env=env, progress=progress, root=root)
+    build_archive(
+        runtime,
+        args,
+        python=python,
+        env=env,
+        progress=progress,
+        root=root,
+        signing_identity=signing_identity,
+    )
 
 
 def create_build_python(
@@ -165,6 +176,10 @@ def create_build_python(
     env = dict(os.environ)
     for name in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
         env.pop(name, None)
+    # Before the home changes: the user's own home, where the keychain with
+    # the signing identities is, for a package whose code is signed before
+    # it is archived (codesign finds no identity under another home).
+    env["CRYSTAL_SIGNING_HOME"] = str(Path.home().resolve())
     home = str(home_dir.resolve())
     env["HOME"] = home
     env["USERPROFILE"] = home
@@ -181,6 +196,7 @@ def build_archive(
     env: dict[str, str],
     progress: StepLogger,
     root: Path = ROOT,
+    signing_identity: str | None = None,
 ) -> None:
     command = [
         str(python),
@@ -188,6 +204,8 @@ def build_archive(
         "--python-runtime",
         str(runtime),
     ]
+    if signing_identity:
+        command.extend(["--signing-identity", signing_identity])
     if args.version:
         command.extend(["--version", args.version])
     if args.platform_name:

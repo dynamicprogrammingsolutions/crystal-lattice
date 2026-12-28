@@ -174,6 +174,54 @@ def app_store_connect_key
   app_store_connect_api_key(**options)
 end
 
+# The App Store Connect key both macOS applications notarize with: named
+# for this application (DESKTOP_...), or by the release's own three
+# variables (CRYSTAL_APPLE_...; locally, ~/.config/crystal-lattice/
+# apple-release.env exports them). An explicitly named value wins.
+def adopt_release_key
+  {
+    "DESKTOP_APP_STORE_CONNECT_KEY_ID" => "CRYSTAL_APPLE_KEY_ID",
+    "DESKTOP_APP_STORE_CONNECT_ISSUER_ID" => "CRYSTAL_APPLE_ISSUER_ID",
+    "DESKTOP_APP_STORE_CONNECT_KEY_PATH" => "CRYSTAL_APPLE_KEY_PATH",
+  }.each do |name, shared|
+    next if ENV[name] && !ENV[name].strip.empty?
+
+    value = ENV[shared]
+    ENV[name] = value if value && !value.strip.empty?
+  end
+end
+
+# The first "Developer ID Application" identity of the keychain, as
+# `security` lists it: a release on a Mac that holds the certificate
+# signs with it, and needs no match repository.
+def keychain_developer_id_identity
+  stdout, _stderr, status = Open3.capture3(
+    "security", "find-identity", "-v", "-p", "codesigning"
+  )
+  return nil unless status.success?
+
+  stdout.each_line do |line|
+    found = line.match(/\s*\d+\) ([0-9A-F]{40}) "Developer ID Application:/)
+    return found[1] if found
+  end
+  nil
+end
+
+def signing_identity
+  identity = ENV["DEVELOPER_ID_APPLICATION_IDENTITY"]
+  return identity if identity && !identity.strip.empty?
+
+  found = keychain_developer_id_identity
+  unless found
+    UI.user_error!(
+      "Missing required environment variable: DEVELOPER_ID_APPLICATION_IDENTITY, " \
+      "and the keychain holds no \"Developer ID Application\" identity",
+    )
+  end
+  ENV["DEVELOPER_ID_APPLICATION_IDENTITY"] = found
+  found
+end
+
 def sync_developer_id_signing(api_key:, readonly:)
   require_environment!("DESKTOP_MATCH_GIT_URL", "MATCH_PASSWORD")
 
@@ -336,6 +384,7 @@ platform :mac do
       sh("bundle", "exec", "ruby", "fastlane/spec/build_number_test.rb")
       sh("bundle", "exec", "ruby", "fastlane/spec/notary_key_test.rb")
       sh("bundle", "exec", "ruby", "fastlane/spec/release_output_test.rb")
+      sh("bundle", "exec", "ruby", "fastlane/spec/release_key_test.rb")
       sh("npm", "run", "tsc")
       sh("npm", "test", "--", "--runInBand")
       sh(
@@ -368,13 +417,14 @@ platform :mac do
 
   desc "Build, sign, notarize, staple, and validate the universal DMG"
   lane :release do
-    require_environment!(
-      "DESKTOP_MATCH_GIT_URL",
-      "MATCH_PASSWORD",
-      "DEVELOPER_ID_APPLICATION_IDENTITY",
-    )
+    adopt_release_key
+    # A match repository brings the certificate to a machine that has none;
+    # a Mac that holds it in its keychain signs with it directly.
+    match_repository = ENV["DESKTOP_MATCH_GIT_URL"]
+    with_match = match_repository && !match_repository.strip.empty?
+    require_environment!("MATCH_PASSWORD") if with_match
+    signing_identity
     release_build_number
-    api_key = app_store_connect_key
     # Check the notarization key before verification or moving previous output.
     with_notary_key { |path| File.read(path) }
     source_state = capture_release_source_state!
@@ -384,10 +434,16 @@ platform :mac do
       keychain_name: "crystal_lattice_desktop_release",
       timeout: 0,
     ) if ENV["CI"]
-    sync_developer_id_signing(
-      api_key: api_key,
-      readonly: true_env?("DESKTOP_MATCH_READONLY", default: true),
-    )
+    if with_match
+      sync_developer_id_signing(
+        api_key: app_store_connect_key,
+        readonly: true_env?("DESKTOP_MATCH_READONLY", default: true),
+      )
+    else
+      UI.message(
+        "Signing with the keychain's \"Developer ID Application\" identity; no match repository is named.",
+      )
+    end
 
     app_path = build_archive!(signed: true)
     dmg_path = package_and_notarize!(app_path, source_state: source_state)

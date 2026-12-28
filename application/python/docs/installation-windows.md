@@ -27,7 +27,7 @@ The versioned runtime is installed under:
 ```
 
 Each version has a directory of its own there, named `v<version>-<target>`
-(for example `v0.2.6-windows-arm64`): the archive's name without the
+(for example `v0.2.7-windows-arm64`): the archive's name without the
 package's prefix.
 
 Windows limits a path to 260 characters unless long paths are switched on
@@ -81,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 ## Install a specific version
 
 ```powershell
-$env:VERSION = "0.2.6"
+$env:VERSION = "0.2.7"
 try {
   irm https://download.crystallattice.dev/crystal-lattice-cli/install.ps1 | iex
 } finally {

@@ -80,6 +80,11 @@ class Hub(Store):
         # The command's default repository is this one, never the checkout
         # the tests run in: nothing a test does may touch its build directory.
         monkeypatch.setattr(release_cli, "ROOT", self.repo)
+        # This repository has no origin to ask: its commit counts as pushed
+        # (GitHub builds it there); a test of the guard says otherwise.
+        monkeypatch.setattr(
+            release_cli, "commit_is_on_origin", lambda repo, commit: True
+        )
         self.state = tmp_path / "gh-state.json"
         self.gh_log = tmp_path / "gh.log"
         fake_executable(tmp_path / "bin", "gh", "fake_gh_release")
@@ -739,6 +744,39 @@ def test_a_machine_is_named_by_an_option_or_by_the_environment(
         )
 
 
+def test_the_probe_of_a_machine_runs_no_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first real plan with a Windows machine to build on called it "not
+    answering": the probe ran `true`, which cmd.exe does not have. A login
+    with no command asks only whether SSH admits the account."""
+
+    log = tmp_path / "ssh.log"
+    (tmp_path / "bin").mkdir()
+    ssh = tmp_path / "bin" / "ssh"
+    ssh.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$@" >> "{log}"\n'
+        'if [ -n "$FAKE_SSH_REFUSES" ]; then echo "Permission denied." >&2; exit 255; fi\n'
+        "exit 0\n"
+    )
+    ssh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("FAKE_SSH_REFUSES", raising=False)
+    machine = release_cli.Machine(user="builder", host="vm.example", port=2222)
+
+    assert release_cli.machine_answers(machine) is None
+    asked = log.read_text().splitlines()
+    assert asked[-1] in ("ConnectTimeout=5", "BatchMode=yes"), asked
+    assert not any(word in asked for word in ("true", "echo", "exit")), asked
+
+    monkeypatch.setenv("FAKE_SSH_REFUSES", "1")
+    complaint = release_cli.machine_answers(machine)
+    assert complaint is not None
+    assert "does not answer (Permission denied.)" in complaint
+    assert "vm.example" not in complaint, "the address is not in the complaint"
+
+
 def test_what_a_machine_streams_lands_where_builds_are_kept_and_is_checked(
     tmp_path: Path,
 ) -> None:
@@ -806,6 +844,137 @@ def test_what_a_machine_streams_lands_where_builds_are_kept_and_is_checked(
         )
 
 
+def test_the_machine_way_brings_the_result_back_from_the_commit_s_own_folder(
+    hub: Hub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real machine builds of 2026-12-25 and 2026-12-28 built the archive
+    on the machine and then asked for it under the machine's default
+    workspace twice (`Machine.path` put it in front of the finished
+    workspace), so the fetch found nothing."""
+
+    import hashlib
+    import io
+    import tarfile
+
+    for member in release_cli.TOOLING:
+        destination = hub.repo / member
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / member, destination)
+    log = tmp_path / "ssh.log"
+    received = tmp_path / "ssh-received.txt"
+    asked = tmp_path / "ssh-asked-from.txt"
+    result = tmp_path / "machine-result.tar"
+    fake_executable(tmp_path / "bin", "ssh", "fake_ssh")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    for name, value in (
+        ("FAKE_SSH_LOG", str(log)),
+        ("FAKE_SSH_RECEIVED", str(received)),
+        ("FAKE_SSH_FETCHED_FROM", str(asked)),
+        ("FAKE_SSH_RESULT", str(result)),
+        ("FAKE_SSH_EXIT", "0"),
+    ):
+        monkeypatch.setenv(name, value)
+
+    # What the machine built, as its tar names it from the results' root.
+    inside = tmp_path / "inside-the-machine"
+    shutil.rmtree(inside, ignore_errors=True)
+    content = b"built on the machine"
+    name = "crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip"
+    folder = build_fake(inside, hub.commit, "windows-arm64", content).parent
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        tar.add(folder, arcname=f"{hub.commit[:12]}/{folder.name}")
+    result.write_bytes(buffer.getvalue())
+
+    built = release_cli.build_on_machine(
+        hub.repo,
+        hub.commit,
+        release_base.TARGETS["windows-arm64"],
+        release_cli.Machine(
+            user="builder",
+            host="vm.example",
+            workspace=r"C:\crystal-lattice-build",
+            system="windows",
+        ),
+    )
+
+    workspace = f"C:\\crystal-lattice-build\\cli-{hub.commit[:12]}"
+    assert asked.read_text() == workspace + "\\build\\release"
+    assert asked.read_text().count("crystal-lattice-build") == 1, "not twice"
+    assert Path(built["archive"]).read_bytes() == content
+    assert built["record"]["archive"]["sha256"] == hashlib.sha256(content).hexdigest()
+
+    calls = [json.loads(line)[-1] for line in log.read_text().splitlines()]
+    assert calls[0].startswith(f'if exist "{workspace}" rmdir /s /q')
+    assert calls[1].startswith(f'if not exist "{workspace}" mkdir')
+    assert [call for call in calls if call.startswith("tar -xf - -C ")] == [
+        f'tar -xf - -C "{workspace}"'
+    ] * 2
+    assert calls[-1] == (
+        f'tar -C "{workspace}\\build\\release" -cf - {hub.commit[:12]}/windows-arm64'
+    )
+    # The build itself, and the two PATH scripts, go through PowerShell.
+    argvs = [json.loads(line) for line in log.read_text().splitlines()]
+    through_powershell = [
+        argv for argv in argvs if any("powershell" in part.lower() for part in argv)
+    ]
+    assert len(through_powershell) == 3
+    the_build = [argv for argv in through_powershell if "-EncodedCommand" in argv]
+    assert len(the_build) == 3
+    import base64
+
+    decoded = [base64.b64decode(argv[-1]).decode("utf-16-le") for argv in the_build]
+    assert any(
+        "release_cli.py build --target windows-arm64 "
+        f"--sha {hub.commit} --source . --environment machine" in script
+        for script in decoded
+    )
+    tree, tooling = [line.split(" ") for line in received.read_text().splitlines()]
+    assert "application/python/pyproject.toml" in tree
+    assert sorted(tooling) == sorted(release_cli.TOOLING)
+
+
+def test_the_driver_refuses_to_let_github_build_a_commit_that_is_not_on_the_origin(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub fetches the commit from the origin: one that was built before
+    it was pushed failed the build's checkout with "not our ref" (run
+    52362856511, 2026-12-28). The plan says it, and the driver stops."""
+
+    monkeypatch.setattr(release_cli, "commit_is_on_origin", lambda repo, commit: False)
+    plan = last_json(
+        command(hub, "plan", "--bucket", BUCKET, "--targets", "linux-amd64")[1]
+    )["release"]
+    assert plan["ready"] is False
+    # The store comes first in what blocks; the origin is named with it.
+    assert plan["blocking"][-1] == (
+        f"{hub.commit[:12]} is not on the origin: push it before building"
+    )
+    with pytest.raises(
+        release_cli.ReleaseError, match="push the commit before building"
+    ):
+        with contextlib.redirect_stdout(io.StringIO()):
+            release_cli.run(
+                release_cli.argparse.Namespace(
+                    repo=hub.repo,
+                    sha=None,
+                    bucket=BUCKET,
+                    profile=None,
+                    preset="default",
+                    targets="linux-amd64",
+                    dry_run=False,
+                    no_wait=True,
+                    machine=None,
+                    known_hosts=None,
+                )
+            )
+    # A dry run only says what it would do: the dispatch it would start.
+    code, out, _ = command(
+        hub, "run", "--dry-run", "--bucket", BUCKET, "--targets", "linux-amd64"
+    )
+    assert code == 0 and "build-crystal-lattice-cli.yml" in out
+
+
 def test_publishing_without_making_current_and_making_current_later(
     hub: Hub,
 ) -> None:
@@ -844,3 +1013,39 @@ def test_publishing_without_making_current_and_making_current_later(
     code, out, err = command(hub, "current", "--version", "9.9.9", "--dry-run")
     assert code == 1
     assert "has no tag crystal-lattice-cli-v9.9.9" in err
+
+
+def test_a_run_that_could_not_be_followed_is_not_said_to_have_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On 2026-12-28 this Mac lost its network while it followed a build's
+    run; the run went on to succeed, and the driver said it had failed. The
+    run is asked now, and the answer or its absence is reported as what it
+    is."""
+
+    def watch(argv: list[str], **kwargs: object) -> object:
+        return type("Watched", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(release_cli.subprocess, "run", watch)
+
+    def answer(stdout: str, returncode: int = 0) -> object:
+        return type(
+            "Asked", (), {"stdout": stdout, "stderr": "", "returncode": returncode}
+        )()
+
+    monkeypatch.setattr(release_cli, "gh", lambda *a, **k: answer("", 1))
+    with pytest.raises(
+        release_cli.ReleaseError, match="could not be followed.*build again"
+    ):
+        release_cli.watch_run("example/crystal-lattice", "w.yml", "123")
+
+    monkeypatch.setattr(
+        release_cli, "gh", lambda *a, **k: answer('{"conclusion": "success"}')
+    )
+    release_cli.watch_run("example/crystal-lattice", "w.yml", "123")
+
+    monkeypatch.setattr(
+        release_cli, "gh", lambda *a, **k: answer('{"conclusion": "failure"}')
+    )
+    with pytest.raises(release_cli.ReleaseError, match="ended with a failure"):
+        release_cli.watch_run("example/crystal-lattice", "w.yml", "123")

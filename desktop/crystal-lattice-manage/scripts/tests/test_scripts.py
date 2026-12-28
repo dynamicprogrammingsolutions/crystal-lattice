@@ -12,6 +12,7 @@ import argparse
 import importlib
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,6 +23,8 @@ PACKAGE = SCRIPTS.parent
 REPOSITORY = PACKAGE.parents[1]
 sys.path.insert(0, str(SCRIPTS))
 build = importlib.import_module("build")
+import code_signing  # noqa: E402  # the repository's scripts, on the path after build
+
 spec = importlib.util.spec_from_file_location(
     "package_check", SCRIPTS / "package-check.py"
 )
@@ -649,9 +652,21 @@ def test_a_linux_package_is_checked_on_a_named_machine_or_in_the_container(
 
 def test_the_tree_sent_to_a_machine_carries_the_shared_machine_helpers() -> None:
     # Since the helpers moved to the repository's scripts, a machine's build
-    # imports them from there: they travel with the tree.
-    assert Path("scripts/build_machine.py") in build.OUTSIDE_PACKAGE
-    assert (REPOSITORY / "scripts/build_machine.py").is_file()
+    # imports them from there: they travel with the tree. The first real
+    # application build after `build.py` began importing `build_container`
+    # failed on the Windows machine with "No module named 'build_container'"
+    # (2026-12-28): every module the build takes from the repository's
+    # scripts is checked here, not only the one that was missing once.
+    imported = re.findall(r"^from (\w+) import", text("scripts/build.py"), re.M)
+    shared = [
+        Path("scripts") / f"{name}.py"
+        for name in imported
+        if (REPOSITORY / "scripts" / f"{name}.py").is_file()
+    ]
+    assert Path("scripts/build_machine.py") in shared
+    assert Path("scripts/build_container.py") in shared
+    for member in shared:
+        assert member in build.OUTSIDE_PACKAGE, member
 
 
 def test_only_the_version_s_bundles_are_collected(tmp_path: Path) -> None:
@@ -901,3 +916,252 @@ def test_carriers_that_disagree_stop_the_bump_before_anything_changes(
     with pytest.raises(SystemExit, match=r"tauri.conf.json says \['0.2.7'\]"):
         bump_version.main([])
     assert bump_version.current() == "0.2.5"
+
+
+# ---------------------------------------------------------------------------
+# Signing and notarization of the macOS bundle (the user's decision of
+# 2026-12-28: both macOS applications notarize, with one key)
+# ---------------------------------------------------------------------------
+
+
+def signing_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
+    key = tmp_path / "AuthKey_TESTKEYID.p8"
+    key.write_bytes(b"-----BEGIN PRIVATE KEY-----\n")
+    environ = {
+        "CRYSTAL_APPLE_KEY_ID": "TESTKEYID",
+        "CRYSTAL_APPLE_ISSUER_ID": "00000000-0000-0000-0000-000000000000",
+        "CRYSTAL_APPLE_KEY_PATH": str(key),
+    }
+    environ.update(overrides)
+    return {name: value for name, value in environ.items() if value != ""}
+
+
+def test_without_the_release_key_the_macos_bundle_is_unsigned() -> None:
+    assert build.signing_environment(build.TARGETS["macos"], {}) == {}
+
+
+def test_the_release_key_is_mapped_to_what_tauri_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(code_signing, "developer_id_identity", lambda: "A" * 40)
+    env = build.signing_environment(build.TARGETS["macos"], signing_env(tmp_path))
+    assert env == {
+        "APPLE_API_KEY": "TESTKEYID",
+        "APPLE_API_ISSUER": "00000000-0000-0000-0000-000000000000",
+        "APPLE_API_KEY_PATH": str(tmp_path / "AuthKey_TESTKEYID.p8"),
+        "APPLE_SIGNING_IDENTITY": "A" * 40,
+    }
+    # An identity that is named is kept; the keychain is not asked.
+    named = build.signing_environment(
+        build.TARGETS["macos"], signing_env(tmp_path, APPLE_SIGNING_IDENTITY="Named")
+    )
+    assert named["APPLE_SIGNING_IDENTITY"] == "Named"
+
+
+def test_a_half_named_key_or_a_missing_key_file_stops_the_build(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(build.BuildError, match="missing: CRYSTAL_APPLE_ISSUER_ID"):
+        build.signing_environment(
+            build.TARGETS["macos"], signing_env(tmp_path, CRYSTAL_APPLE_ISSUER_ID="")
+        )
+    with pytest.raises(build.BuildError, match="names no file"):
+        build.signing_environment(
+            build.TARGETS["macos"],
+            signing_env(tmp_path, CRYSTAL_APPLE_KEY_PATH="/nowhere.p8"),
+        )
+
+
+def test_without_a_developer_id_identity_the_build_says_how_to_give_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(code_signing, "developer_id_identity", lambda: None)
+    with pytest.raises(build.BuildError, match="APPLE_SIGNING_IDENTITY"):
+        build.signing_environment(build.TARGETS["macos"], signing_env(tmp_path))
+
+
+def test_only_the_macos_bundle_signs(tmp_path: Path) -> None:
+    for name in ("windows-arm64", "linux-arm64"):
+        assert (
+            build.signing_environment(build.TARGETS[name], signing_env(tmp_path)) == {}
+        )
+
+
+def test_the_macos_release_is_finished_after_the_bundler(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bundler notarizes the application it signed but staples nothing
+    and does not notarize the disk image (found on 2026-12-28: Gatekeeper
+    still said "Unnotarized Developer ID" after an accepted submission).
+    The build staples the application, makes the image from it, signs,
+    notarizes and staples the image."""
+
+    target = build.TARGETS["macos"]
+    bundle = tmp_path / "bundle"
+    application = bundle / "macos" / "Crystal Lattice Manage.app"
+    application.mkdir(parents=True)
+    image = bundle / "dmg" / "Crystal Lattice Manage_0.2.6_universal.dmg"
+    calls: list[str] = []
+
+    def fake_disk_image_of(app: Path, name: str) -> Path:
+        calls.append(f"image {app.name} -> {name}")
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_bytes(b"image")
+        return image
+
+    monkeypatch.setattr(build, "bundle_directory", lambda target: bundle)
+    monkeypatch.setattr(
+        build,
+        "is_stapled",
+        lambda path, **kw: calls.append(f"check {path.name}") or False,
+    )
+    monkeypatch.setattr(
+        build, "staple", lambda path, **kw: calls.append(f"staple {path.name}")
+    )
+    monkeypatch.setattr(build, "disk_image_of", fake_disk_image_of)
+    monkeypatch.setattr(
+        build,
+        "sign",
+        lambda path, identity, **kw: calls.append(
+            f"sign {path.name} with {identity} ({kw})"
+        ),
+    )
+    monkeypatch.setattr(
+        build,
+        "notarize",
+        lambda path, key, **kw: calls.append(
+            f"notarize {path.name} with {key['key_id']}"
+        ),
+    )
+
+    made = build.finish_macos_release(
+        target,
+        "0.2.6",
+        identity="A" * 40,
+        key={"key_id": "K", "issuer_id": "I", "key_path": "/k.p8"},
+    )
+    assert made == image
+    assert calls == [
+        "check Crystal Lattice Manage.app",
+        "staple Crystal Lattice Manage.app",
+        "image Crystal Lattice Manage.app -> Crystal Lattice Manage_0.2.6_universal.dmg",
+        "sign Crystal Lattice Manage_0.2.6_universal.dmg with "
+        + "A" * 40
+        + " ({'executable': False})",
+        "notarize Crystal Lattice Manage_0.2.6_universal.dmg with K",
+        "staple Crystal Lattice Manage_0.2.6_universal.dmg",
+    ]
+
+
+def test_a_refusal_by_apple_stops_the_macos_build_naming_the_issues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = build.TARGETS["macos"]
+    bundle = tmp_path / "bundle"
+    (bundle / "macos" / "Crystal Lattice Manage.app").mkdir(parents=True)
+    monkeypatch.setattr(build, "bundle_directory", lambda target: bundle)
+    monkeypatch.setattr(build, "is_stapled", lambda path, **kw: True)
+
+    def refused(path: Path, name: str) -> Path:
+        raise code_signing.SigningError(
+            "Apple did not notarize x.dmg: Invalid — The binary is not signed.: …/libtcl.dylib"
+        )
+
+    monkeypatch.setattr(build, "disk_image_of", refused)
+    with pytest.raises(build.BuildError, match="Invalid — The binary is not signed."):
+        build.finish_macos_release(target, "0.2.6", identity="A" * 40, key={})
+
+
+def test_the_disk_image_is_made_from_the_application_without_finder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    application = tmp_path / "bundle" / "macos" / "Crystal Lattice Manage.app"
+    (application / "Contents").mkdir(parents=True)
+    (application / "Contents" / "Info.plist").write_text("plist")
+    made: list[list[str]] = []
+
+    def fake_run(
+        argv: list[str], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> str:
+        # The build's own signature: a call that leaves out what it requires
+        # fails here first (2026-12-28: `cwd` was missing in the real build).
+        assert cwd == build.PACKAGE
+        made.append(list(argv))
+        # What hdiutil is given: a folder with the application and the link.
+        staging = Path(argv[argv.index("-srcfolder") + 1])
+        made.append([str(p) for p in staging.iterdir()])
+        # What hdiutil would leave: the image where it was told to.
+        Path(argv[-1]).write_bytes(b"image")
+        return ""
+
+    monkeypatch.setattr(build, "run", fake_run)
+    image = build.disk_image_of(
+        application, "Crystal Lattice Manage_0.2.6_universal.dmg"
+    )
+    assert (
+        image
+        == tmp_path / "bundle" / "dmg" / "Crystal Lattice Manage_0.2.6_universal.dmg"
+    )
+    assert image.read_bytes() == b"image"
+    command, held = made
+    assert command[:3] == ["hdiutil", "create", "-quiet"]
+    assert sorted(Path(name).name for name in held) == [
+        "Applications",
+        "Crystal Lattice Manage.app",
+    ]
+    for flag, value in (
+        ("-volname", build.PRODUCT),
+        ("-format", "UDZO"),
+        ("-ov", None),
+    ):
+        if value is None:
+            assert flag in command
+        else:
+            assert command[command.index(flag) + 1] == value
+    staging = Path(command[command.index("-srcfolder") + 1])
+    assert not staging.exists(), "the staging folder is removed"
+
+
+def test_gatekeeper_is_asked_about_an_image_as_something_to_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Asked about a disk image as about a program (`--type execute`),
+    Gatekeeper rejects every image, signed or not; a notarized and stapled
+    image was reported "not notarized" beside its own "stapled" note
+    (2026-12-28). An image is assessed as something to open."""
+
+    asked: list[list[str]] = []
+
+    def answering(argv: list[str], **kwargs: object) -> object:
+        asked.append(list(argv))
+        if argv[0] == "codesign" and "-dv" in argv:
+            return type(
+                "Shown",
+                (),
+                {
+                    "stderr": "Authority=Developer ID Application: X\nTimestamp=t\n",
+                    "returncode": 0,
+                },
+            )()
+        return type("Done", (), {"stderr": "", "stdout": "", "returncode": 0})()
+
+    monkeypatch.setattr(build.subprocess, "run", answering)
+    image = build.macos_signature(Path("/ nowhere /X.dmg".replace(" ", "")))
+    app = build.macos_signature(Path("/nowhere/X.app"))
+    assert image == "signed by Developer ID Application: X; Gatekeeper accepts it"
+    assert app == "signed by Developer ID Application: X; Gatekeeper accepts it"
+    (image_ask,) = [
+        argv for argv in asked if argv[0] == "spctl" and argv[-1].endswith(".dmg")
+    ]
+    (app_ask,) = [
+        argv for argv in asked if argv[0] == "spctl" and argv[-1].endswith(".app")
+    ]
+    assert image_ask[1:7] == [
+        "--assess",
+        "-t",
+        "open",
+        "--context",
+        "context:primary-signature",
+        "-v",
+    ]
+    assert app_ask[1:5] == ["--assess", "--type", "execute", "-v"]

@@ -45,7 +45,7 @@ testing domain to production does not require rewriting release scripts.
 - DNS validation records for the ACM certificate.
 - One CloudFront distribution for the download domain.
 - Route 53 `A` and `AAAA` alias records for the download domain.
-- Short cache policy for `install.sh`, `install.ps1`, and `latest.txt`.
+- Short cache policy for `install.sh`, `install.ps1`, `latest.txt`, and `website-release.yaml`.
 - Long cache policy for immutable versioned `.tar.gz` and `.zip` archives.
 - Long cache behavior for versioned desktop `.dmg`, `.sha256`, and `.json`
   files under the desktop prefix.
@@ -63,7 +63,15 @@ The public URL layout is:
 <base-url>/crystal-lattice-python-runtime-v<version>-darwin-arm64.tar.gz
 <base-url>/crystal-lattice-python-runtime-v<version>-windows-amd64.zip
 <base-url>/crystal-lattice-python-runtime-v<version>-windows-arm64.zip
+<base-url>/website-release.yaml
 ```
+
+`website-release.yaml` is the website's document of the tool's current
+release, written by the release workflows from what the domains serve and
+fetched by the website's build (`landing_page/scripts/fetch-releases.mjs`),
+so that no release commits to the repository. Unlike a released file it is
+overwritten by every release, and cached for a minute.
+`publish-website-release.sh` publishes it and says whether it changed.
 
 Crystal Lattice Manage uses:
 
@@ -146,7 +154,7 @@ Optionally bootstrap `latest.txt` while testing:
 ```bash
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/upload-installer.sh \
   --profile test \
-  --latest-version 0.2.6
+  --latest-version 0.2.7
 ```
 
 Inspect the generated installers without uploading:
@@ -254,7 +262,7 @@ Publish already-built local release assets to the testing domain:
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/publish-assets.sh \
   --profile test \
   --assets-dir dist/crystal-lattice-python-runtime \
-  --version 0.2.6
+  --version 0.2.7
 ```
 
 This validates all six expected archives, uploads both generated installers,
@@ -328,7 +336,7 @@ Dry-run a release:
 ```bash
 deploy/aws-cli-downloads/release.sh \
   --profile test \
-  --version 0.2.6 \
+  --version 0.2.7 \
   --dry-run
 ```
 
@@ -337,7 +345,7 @@ Create and push the release tag, then watch GitHub Actions:
 ```bash
 deploy/aws-cli-downloads/release.sh \
   --profile test \
-  --version 0.2.6 \
+  --version 0.2.7 \
   --push-tag \
   --watch
 ```
@@ -380,7 +388,7 @@ Promote an existing GitHub Release to the testing domain:
 ```bash
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/promote-github-release.sh \
   --profile test \
-  --version 0.2.6 \
+  --version 0.2.7 \
   --repo dynamicprogrammingsolutions/crystal-lattice
 ```
 
@@ -389,7 +397,7 @@ Promote the same GitHub Release to production:
 ```bash
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/promote-github-release.sh \
   --profile prod \
-  --version 0.2.6 \
+  --version 0.2.7 \
   --repo dynamicprogrammingsolutions/crystal-lattice
 ```
 
@@ -413,7 +421,7 @@ Preview promotion without downloading assets or mutating AWS:
 ```bash
 deploy/aws-cli-downloads/promote-github-release.sh \
   --profile test \
-  --version 0.2.6 \
+  --version 0.2.7 \
   --repo dynamicprogrammingsolutions/crystal-lattice \
   --dry-run
 ```
@@ -435,7 +443,7 @@ Smoke-test a specific URL/version:
 ```bash
 deploy/aws-cli-downloads/smoke.sh \
   --base-url https://download.crystallattice.dev.dynamicprogrammingsolutions.com/crystal-lattice-cli \
-  --version 0.2.6
+  --version 0.2.7
 ```
 
 On macOS and Linux, the smoke script also runs the installer into temporary
@@ -498,7 +506,7 @@ Pinned install examples should set `VERSION` for the `bash` process:
 
 ```bash
 curl -fsSL https://download.crystallattice.dev/crystal-lattice-cli/install.sh | \
-  VERSION=0.2.6 \
+  VERSION=0.2.7 \
   bash
 ```
 
@@ -514,7 +522,7 @@ PowerShell accepts the same release and download-base overrides through the
 process environment:
 
 ```powershell
-$env:VERSION = "0.2.6"
+$env:VERSION = "0.2.7"
 $env:CRYSTAL_LATTICE_DOWNLOAD_BASE_URL = "https://download.crystallattice.dev/crystal-lattice-cli"
 try {
   irm "$env:CRYSTAL_LATTICE_DOWNLOAD_BASE_URL/install.ps1" | iex

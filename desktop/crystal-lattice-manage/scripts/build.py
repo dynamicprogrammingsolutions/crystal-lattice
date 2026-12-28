@@ -60,6 +60,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
 
 # One way to reach a build machine and one way to reach a Linux container,
 # shared with the tool's release command.
@@ -82,6 +83,15 @@ from build_machine import (  # noqa: E402
     machine_for_system,
     powershell,
     ssh_command,
+)
+from code_signing import (  # noqa: E402
+    SigningError,
+    is_stapled,
+    notarize,
+    release_key,
+    sign,
+    signing_identity,
+    staple,
 )
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -378,6 +388,39 @@ def config_for(target: Target, form: str, version: str) -> str:
     return json.dumps(config)
 
 
+def signing_environment(
+    target: Target, environ: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """What Tauri needs to sign and notarize a macOS bundle, from the
+    release's key (`scripts/code_signing.py` names the variables); empty
+    for any other target, and when the key is not named — the bundle is
+    then unsigned, and the release says so.
+
+    The identity is `APPLE_SIGNING_IDENTITY` when it is given, else the
+    keychain's "Developer ID Application" identity. A runner whose keychain
+    has no such certificate also needs `APPLE_CERTIFICATE` and
+    `APPLE_CERTIFICATE_PASSWORD`; those pass through as they are.
+    """
+
+    if target.host != "darwin":
+        return {}
+    environ = os.environ if environ is None else environ
+    try:
+        key = release_key(environ)
+        if not key:
+            return {}
+        identity = signing_identity(environ)
+    except SigningError as error:
+        raise BuildError(str(error)) from error
+    assert identity is not None
+    return {
+        "APPLE_API_KEY": key["key_id"],
+        "APPLE_API_ISSUER": key["issuer_id"],
+        "APPLE_API_KEY_PATH": key["key_path"],
+        "APPLE_SIGNING_IDENTITY": identity,
+    }
+
+
 def build_here(
     target: Target, form: str, version: str, *, disk_image: bool = True
 ) -> None:
@@ -395,6 +438,16 @@ def build_here(
     if target.host == "linux":
         # The AppImage tools mount images otherwise, which a container cannot.
         env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+    env.update(signing_environment(target))
+    signing = env.get("APPLE_SIGNING_IDENTITY")
+    if signing:
+        say(
+            "    The bundle is signed with the Developer ID identity and notarized "
+            "with the release key; notarization waits for Apple (several minutes)."
+        )
+        # The disk image is made below from the stapled application, not by
+        # the bundler, which staples nothing and does not notarize an image.
+        disk_image = False
     run([NPM, "run", "build"], cwd=PACKAGE, env=env)
     command = [
         *tauri_command(),
@@ -440,8 +493,73 @@ def build_here(
             say(
                 "    The application bundle is built; the disk image is missing from this build."
             )
+    if signing:
+        finish_macos_release(
+            target,
+            version,
+            identity=str(signing),
+            key={
+                "key_id": env["APPLE_API_KEY"],
+                "issuer_id": env["APPLE_API_ISSUER"],
+                "key_path": env["APPLE_API_KEY_PATH"],
+            },
+        )
     for leftover in (bundle_directory(target) / "macos").glob("rw.*.dmg"):
         leftover.unlink()
+
+
+def finish_macos_release(
+    target: Target, version: str, *, identity: str, key: Mapping[str, str]
+) -> Path:
+    """What the bundler leaves out on macOS (it notarizes the application
+    it signed, but staples nothing and does not notarize a disk image): the
+    application's staple, and the disk image — made here from the stapled
+    application, signed, notarized and stapled itself. Returns the image."""
+
+    application = bundle_directory(target) / "macos" / f"{PRODUCT}.app"
+    try:
+        if not is_stapled(application):
+            staple(application)
+        image = disk_image_of(application, f"{PRODUCT}_{version}_universal.dmg")
+        sign(image, identity, executable=False)
+        notarize(image, key)
+        staple(image)
+    except SigningError as error:
+        raise BuildError(str(error)) from error
+    say(f"    notarized and stapled: {application.name}; {image.name}")
+    return image
+
+
+def disk_image_of(application: Path, name: str) -> Path:
+    """A compressed disk image holding the application and a link to
+    `/Applications`, made without Finder: a layout written through Finder
+    needs a session macOS lets control it."""
+
+    staging = application.parent / "image-staging"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir()
+    shutil.copytree(application, staging / application.name, symlinks=True)
+    (staging / "Applications").symlink_to("/Applications")
+    image = application.parent.parent / "dmg" / name
+    image.parent.mkdir(parents=True, exist_ok=True)
+    run(
+        [
+            "hdiutil",
+            "create",
+            "-quiet",
+            "-volname",
+            PRODUCT,
+            "-srcfolder",
+            str(staging),
+            "-ov",
+            "-format",
+            "UDZO",
+            str(image),
+        ],
+        cwd=PACKAGE,
+    )
+    shutil.rmtree(staging, ignore_errors=True)
+    return image
 
 
 def bundle_directory(target: Target) -> Path:
@@ -677,12 +795,15 @@ def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
 
 
 #: What a build needs from outside the package: the workspace's manifest and
-#: lock file (npm reads them), and the tool's script installer, which the
-#: tool's installer of the `cli` form wraps.
+#: lock file (npm reads them), the shared helpers of the repository's scripts
+#: (reaching a machine, reaching a container), and the tool's script
+#: installer, which the tool's installer of the `cli` form wraps.
 OUTSIDE_PACKAGE = (
     Path("package.json"),
     Path("package-lock.json"),
     Path("scripts/build_machine.py"),
+    Path("scripts/build_container.py"),
+    Path("scripts/code_signing.py"),
     Path("application/python/scripts/install.ps1"),
 )
 
@@ -1104,11 +1225,14 @@ def macos_signature(path: Path) -> str:
         (line for line in detail.stderr.splitlines() if line.startswith("Authority=")),
         "",
     )
-    assessed = subprocess.run(
-        ["spctl", "--assess", "--type", "execute", "-v", str(path)],
-        capture_output=True,
-        text=True,
-    )
+    # A disk image is assessed as something to open, not as a program
+    # (asked as a program, Gatekeeper rejects every image, signed or not).
+    command = ["spctl", "--assess", "-v"]
+    if path.suffix == ".dmg":
+        command[2:2] = ["-t", "open", "--context", "context:primary-signature"]
+    else:
+        command[2:2] = ["--type", "execute"]
+    assessed = subprocess.run([*command, str(path)], capture_output=True, text=True)
     gatekeeper = (
         "Gatekeeper accepts it"
         if assessed.returncode == 0
