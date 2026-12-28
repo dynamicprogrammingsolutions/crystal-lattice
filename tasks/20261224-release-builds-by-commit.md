@@ -757,6 +757,29 @@ The first release through the new path is the tool's 0.2.5.
     — the build names the login keychain (`CRYSTAL_SIGNING_KEYCHAIN`).
     The unsigned application build started before the decision was stopped
     (nothing published), and its Linux container stopped with it.
+  - **The sequence that follows from it**: the tool's 0.2.7 first (its Mac
+    archives built here with the key named — 64 code files in each signed,
+    both scenarios passed on the signed runtime, the record names the
+    identity; the version bumped with its script), then Manage's 0.2.6
+    from a commit after it, built with the key, so that both its macOS
+    forms are notarized. The desktop control app's lane takes the same
+    three variables and signs with the keychain's certificate when no
+    match repository is named (`release_key_test.rb`).
+  - **GitHub could not find the commit** (run 52362856511, "not our ref"):
+    the commit was built before it was pushed. `plan` now says so
+    beforehand ("the commit is on the origin (GitHub builds it there)",
+    blocking) and both drivers stop before starting GitHub
+    (`commit_on_origin` in `release_base.py`; tests in
+    `test_release_checks.py`, `test_release_driver.py`,
+    `test_release_manage.py`). A second run (52363665690) failed on my own
+    new test, which asserted a Mac's behavior on GitHub's Linux runner;
+    it says now what happens off a Mac. Both cost a rebuild: a release is
+    keyed by its commit.
+  - **The builds run one after another today** (local, machines,
+    containers, GitHub last). The user asked whether they must; they need
+    not — only the local builds share what forbids overlap — and agreed to
+    make the independent environments run together right after today's
+    releases (next change of this task).
 
 ## Decisions recorded
 
