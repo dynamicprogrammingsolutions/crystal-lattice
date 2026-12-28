@@ -1080,13 +1080,19 @@ def test_the_disk_image_is_made_from_the_application_without_finder(
     (application / "Contents" / "Info.plist").write_text("plist")
     made: list[list[str]] = []
 
-    def fake_run(argv: list[str], **kwargs: object) -> None:
+    def fake_run(
+        argv: list[str], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> str:
+        # The build's own signature: a call that leaves out what it requires
+        # fails here first (2026-12-28: `cwd` was missing in the real build).
+        assert cwd == build.PACKAGE
         made.append(list(argv))
         # What hdiutil is given: a folder with the application and the link.
         staging = Path(argv[argv.index("-srcfolder") + 1])
         made.append([str(p) for p in staging.iterdir()])
         # What hdiutil would leave: the image where it was told to.
         Path(argv[-1]).write_bytes(b"image")
+        return ""
 
     monkeypatch.setattr(build, "run", fake_run)
     image = build.disk_image_of(

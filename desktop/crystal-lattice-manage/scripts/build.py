@@ -555,7 +555,8 @@ def disk_image_of(application: Path, name: str) -> Path:
             "-format",
             "UDZO",
             str(image),
-        ]
+        ],
+        cwd=PACKAGE,
     )
     shutil.rmtree(staging, ignore_errors=True)
     return image
