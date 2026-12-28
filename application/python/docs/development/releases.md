@@ -70,7 +70,8 @@ complete and the tag is free or names this commit.
 and follows the release workflow: the six archives are taken from the store
 and verified, the GitHub Release is created with them, the archives, the two
 one-line installers and `latest.txt` are published, the public downloads are
-checked from outside, and the website's release metadata is updated. The
+checked from outside, and the released versions are named for the website
+in a pull request, whose merge is the one step by hand. The
 result names the tag and the run. Add `-- --no-wait` to return as soon as
 the run started.
 

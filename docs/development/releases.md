@@ -15,7 +15,7 @@ Run every command from the repository root.
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `plan`    | Looks, and changes nothing. For a commit: the version it declares, every form its release needs and where each is built, what the store holds, and whether the commit can be released now. It names what is missing and what would stop the release: a form or the tests not in the store, a tag that names another commit, a version already published, a machine that does not answer. | Nothing: it is safe to run at any time.                                                      |
 | `build`   | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for). Each form is checked on the system it was built for and stored with its record.                                                                                                                                    | A machine that is off, a tool this machine lacks. `plan` says so before.                     |
-| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's release metadata is updated. Nothing is built.                                                                                      | A failed run can be repeated: a file already published with the same bytes is left as it is. |
+| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the released versions are named for the website in a pull request. Nothing is built.                                                                                      | A failed run can be repeated: a file already published with the same bytes is left as it is. |
 
 `current` is a switch of its own: a release normally makes its version the
 current one; it can leave the current version alone, and a published
@@ -62,9 +62,15 @@ the application.
   production, with no review. Publishing them from another branch, or to
   staging alone, is the website's next step (`REL-036` of the release
   specification).
-- **A release updates the website by itself**: its workflow writes the
-  website's release metadata from what the domains serve and, when it
-  changed, commits it and starts the website's deployment.
+- **A release names the released versions for the website**: its workflow
+  writes the website's release metadata from what the domains serve and,
+  when it changed, opens the pull request that carries it. The rules of the
+  `main` branch want a pull request with an approval, which a workflow cannot
+  give itself: merging that pull request is the one step by hand (`Q-74-1`),
+  and its merge starts the website's deployment. Release the tool first: the
+  application carries the tool's released archives, and its release also
+  publishes the tool's Windows installers, which appear on the website when
+  it does.
 
 ## What the products share
 

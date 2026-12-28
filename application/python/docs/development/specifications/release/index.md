@@ -51,7 +51,7 @@ This specification has three layers:
 | The presets | `release-presets/cli/default.json` (Mac first) and `release-presets/cli/github.json` (everything on GitHub) |
 | The store | The download stack's bucket (its `BuildStoreBucket` output; the variable `CLI_BUILD_STORE_BUCKET` in a workflow), prefix `crystal-lattice-cli/`; objects go after 30 days |
 | The build workflow | `.github/workflows/build-crystal-lattice-cli.yml`: Test, Plan, Build (a matrix of the GitHub targets not stored yet), Record. Started by hand only. |
-| The release workflow | `.github/workflows/release-crystal-lattice-cli.yml`: "Release from the build store" in the `cli-release` environment; `publish-from-store`, the smoke, the website's metadata |
+| The release workflow | `.github/workflows/release-crystal-lattice-cli.yml`: "Release from the build store" in the `cli-release` environment; `publish-from-store`, the smoke, the website's pull request |
 | The domain | `https://download.crystallattice.dev/crystal-lattice-cli/`; the testing profile: `https://download.crystallattice.dev.dynamicprogrammingsolutions.com/crystal-lattice-cli/` |
 | The scripts | `cli:release:version`, `:plan`, `:build`, `:publish`, `:current`, `:verify` at the repository root; tasks `Release: CLI: Bump Patch Version`, `Plan`, `Build`, `Publish`, `Make Current`, `Smoke Test` |
 

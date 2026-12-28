@@ -170,7 +170,8 @@ the tagged commit's forms from the build store, verifies each against its
 record, and runs `publish-assets.sh` with `--bucket`, `--distribution-id`
 and `--base-url` taken from the variables; then `smoke.sh` checks the public
 downloads, and the website's release metadata is written from what the
-domain serves. The forms are built by
+domain serves and carried by a pull request (its merge is the one step by
+hand). The forms are built by
 `.github/workflows/build-crystal-lattice-manage.yml`, which starts on demand
 only (`npm run manage:release:build`), never on a push.
 

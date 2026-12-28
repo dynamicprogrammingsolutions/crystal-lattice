@@ -52,11 +52,12 @@ jobs:
     timeout-minutes: 40
     environment: manage-release
     permissions:
-      # Required only to create or update the GitHub Release.
+      # Required only to create or update the GitHub Release, and to push the
+      # branch the website's pull request is opened from.
       contents: write
-      # Required only to start the website's deployment once its release
-      # metadata changed.
-      actions: write
+      # Required only to open the pull request that names the released
+      # versions on the website.
+      pull-requests: write
       # Required only for AWS OIDC in this publication job.
       id-token: write
     steps:
@@ -143,17 +144,20 @@ jobs:
             --base-url "$MANAGE_DOWNLOADS_BASE_URL" \
             --version "$version"
 
-      - name: Update the website's release metadata
+      - name: Name the released versions on the website
         # The website names the released versions from two files. The command
-        # writes them from what the domains serve. When they changed, the
-        # commit goes to the branch the command lives on, and the website's
-        # deployment is started by hand here: a push made with this token
-        # starts no workflow by itself.
+        # writes them from what the domains serve. When they changed, they go
+        # to a branch and a pull request carries them: the rules of the main
+        # branch want every change through a pull request with an approval,
+        # which a workflow cannot give itself, so merging that pull request is
+        # the one step by hand (Q-74-1). The merge touches the website, and a
+        # push that touches the website starts its deployment; nothing is
+        # started here.
         # A release started by a tag has no inputs: it publishes, verifies and
-        # updates the website. The two options mean something only when the
-        # workflow is started by hand (`inputs` is empty on a push, and an empty
-        # input compared with `!=` skipped these two steps on the first such
-        # release).
+        # names the versions for the website. The two options mean something
+        # only when the workflow is started by hand (`inputs` is empty on a
+        # push, and an empty input compared with `!=` skipped these two steps
+        # on the first such release).
         if: ${{ github.event_name != 'workflow_dispatch' || (inputs.draft != true && inputs.current != false) }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,6 +165,7 @@ jobs:
           MANAGE_DOWNLOADS_BASE_URL: ${{ vars.MANAGE_DOWNLOADS_BASE_URL }}
           STORE_BUCKET: ${{ vars.MANAGE_BUILD_STORE_BUCKET }}
           TARGET_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           : "${STORE_BUCKET:?MANAGE_BUILD_STORE_BUCKET repository variable is required}"
           python desktop/crystal-lattice-manage/scripts/release.py site \
@@ -169,12 +174,16 @@ jobs:
             echo "The website already names these versions."
             exit 0
           fi
+          branch="release-metadata/$RELEASE_TAG"
+          git checkout -b "$branch"
           git add landing_page/src/content/releases
           git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Name the released versions on the website"
           gh auth setup-git
-          git fetch origin "$TARGET_BRANCH"
-          git rebase "origin/$TARGET_BRANCH"
-          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
-          gh workflow run deploy-static-sites.yml --ref "$TARGET_BRANCH"
+          # One pull request per tag: a release that is repeated renews it.
+          git push --force origin "HEAD:refs/heads/$branch"
+          gh pr create --base "$TARGET_BRANCH" --head "$branch" \
+            --title "Name the released versions on the website ($RELEASE_TAG)" \
+            --body "Written by the release of $RELEASE_TAG (run $GITHUB_RUN_ID) from what the download domains serve. Merging it deploys the website." \
+            || gh pr edit "$branch" --body "Renewed by the release of $RELEASE_TAG (run $GITHUB_RUN_ID) from what the download domains serve. Merging it deploys the website."

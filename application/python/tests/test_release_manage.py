@@ -871,8 +871,11 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     # releases and builds nothing.
     assert "push:" not in build and "branches:" not in build and "tags:" not in build
     assert "workflow_dispatch:" in build
-    # The release ends with the website's release metadata.
-    assert "release.py site" in release and "deploy-static-sites.yml" in release
+    # The release ends by naming the released versions for the website, in a
+    # pull request: the main branch takes changes through one only.
+    assert "release.py site" in release and "gh pr create" in release
+    assert "HEAD:refs/heads/$TARGET_BRANCH" not in release
+    assert "pull-requests: write" in release
     assert '- "crystal-lattice-manage-v*"' in release
     assert "environment: manage-release" in release
     assert 'scripts/release.py" build' in build and "--environment github" in build

@@ -680,6 +680,24 @@ The first release through the new path is the tool's 0.2.5.
     (`fetch_json_when_there`: a missing key is "not there", any other
     failure is the failure). Tests: the `site` test's second half, and
     `test_a_missing_index_on_the_domain_is_none_and_other_failures_are_not`.
+  - **The website's commit cannot go to `main` by the workflow** (run
+    52341780277: "GH013: Repository rule violations found … Changes must be
+    made through a pull request … 4 of 4 required status checks"). The rules
+    of `main` are: a pull request with **one approving review**, four status
+    checks, the branch up to date; a workflow cannot approve its own pull
+    request. The step had never reached its push before (no release had
+    anything to commit). The step now pushes a branch
+    `release-metadata/<tag>` and opens one pull request per tag (a repeated
+    release renews it); the merge is the one step by hand, and it starts the
+    website's deployment. The job gives back `actions: write` and takes
+    `pull-requests: write`. `REL-035` ("without a step by hand") is
+    therefore **in progress** for both products until Q-74-1 is decided.
+  - **The application's build on a machine** fell over
+    (`ModuleNotFoundError: No module named 'build_container'`): `build.py`
+    imports the shared container module since this morning, and the list of
+    what travels to a machine did not carry it. The list carries it now, and
+    the test checks every module the build takes from the repository's
+    scripts, not the one that was missing once.
 
 ## Decisions recorded
 

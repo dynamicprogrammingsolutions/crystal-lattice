@@ -54,7 +54,7 @@ This specification has three layers:
 | The presets | `release-presets/manage/default.json` |
 | The store | The download stack's bucket (its `BuildStoreBucket` output; the variable `MANAGE_BUILD_STORE_BUCKET` in a workflow), prefix `crystal-lattice-manage/`; objects go after 30 days |
 | The build workflow | `.github/workflows/build-crystal-lattice-manage.yml`: Test (the application's own tests and the tests of the release mechanism), Plan, Build (a matrix of the GitHub targets not stored yet), Record. Started by hand only. |
-| The release workflow | `.github/workflows/release-crystal-lattice-manage.yml`: "Release from the build store" in the `manage-release` environment; `publish-from-store`, the smoke, the website's metadata |
+| The release workflow | `.github/workflows/release-crystal-lattice-manage.yml`: "Release from the build store" in the `manage-release` environment; `publish-from-store`, the smoke, the website's pull request |
 | The domain | `https://download.crystallattice.dev/crystal-lattice-manage/`; the testing profile is on `download.crystallattice.dev.dynamicprogrammingsolutions.com` |
 | The scripts | `manage:release:plan`, `:build`, `:publish`, `:current`, `:verify` at the repository root; tasks `Release: Manage: Plan`, `Build`, `Publish`, `Make Current`, `Smoke Test` |
 

@@ -193,8 +193,10 @@ commit's `package.json` declares — and the tag starts
 `.github/workflows/release-crystal-lattice-manage.yml`: it takes the ten
 forms from the store, verifies each against its record, lays them out under
 their published names, creates the GitHub Release, publishes to the download
-domain, checks the public downloads from outside, and updates the website's
-release metadata. It runs in the `manage-release` environment, whose branch
+domain, checks the public downloads from outside, and names the released
+versions for the website in a pull request (its merge is the one step by
+hand: the `main` branch takes changes through a pull request with an
+approval). It runs in the `manage-release` environment, whose branch
 policies admit only `main` and the version tags. Nothing pauses for a review:
 pushing the tag is the release's deliberate act. A run that failed can be
 repeated: `npm run manage:release:publish` starts the workflow for the tag

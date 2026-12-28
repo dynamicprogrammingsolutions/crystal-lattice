@@ -677,12 +677,14 @@ def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
 
 
 #: What a build needs from outside the package: the workspace's manifest and
-#: lock file (npm reads them), and the tool's script installer, which the
-#: tool's installer of the `cli` form wraps.
+#: lock file (npm reads them), the shared helpers of the repository's scripts
+#: (reaching a machine, reaching a container), and the tool's script
+#: installer, which the tool's installer of the `cli` form wraps.
 OUTSIDE_PACKAGE = (
     Path("package.json"),
     Path("package-lock.json"),
     Path("scripts/build_machine.py"),
+    Path("scripts/build_container.py"),
     Path("application/python/scripts/install.ps1"),
 )
 

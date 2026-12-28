@@ -546,9 +546,14 @@ def test_the_builds_reach_the_release_through_the_store_not_artifacts() -> None:
     assert "push:" not in build_workflow and "branches:" not in build_workflow
     assert "workflow_dispatch:" in build_workflow
     assert "tags:" not in build_workflow
-    # The release ends with the website's release metadata.
+    # The release ends by naming the released versions for the website, in a
+    # pull request: the main branch takes changes through one only.
     assert "release.py site" in release_workflow
-    assert "deploy-static-sites.yml" in release_workflow
+    assert "gh pr create" in release_workflow
+    assert '"HEAD:refs/heads/$branch"' in release_workflow
+    assert "HEAD:refs/heads/$TARGET_BRANCH" not in release_workflow
+    assert "deploy-static-sites.yml" not in release_workflow
+    assert "pull-requests: write" in release_workflow
     assert "crystal-lattice-cli-v*" not in build_workflow
     assert 'tags:\n      - "crystal-lattice-cli-v*"' in release_workflow
     assert "workflow_dispatch" in release_workflow

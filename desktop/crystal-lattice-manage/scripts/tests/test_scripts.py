@@ -12,6 +12,7 @@ import argparse
 import importlib
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -649,9 +650,21 @@ def test_a_linux_package_is_checked_on_a_named_machine_or_in_the_container(
 
 def test_the_tree_sent_to_a_machine_carries_the_shared_machine_helpers() -> None:
     # Since the helpers moved to the repository's scripts, a machine's build
-    # imports them from there: they travel with the tree.
-    assert Path("scripts/build_machine.py") in build.OUTSIDE_PACKAGE
-    assert (REPOSITORY / "scripts/build_machine.py").is_file()
+    # imports them from there: they travel with the tree. The first real
+    # application build after `build.py` began importing `build_container`
+    # failed on the Windows machine with "No module named 'build_container'"
+    # (2026-12-28): every module the build takes from the repository's
+    # scripts is checked here, not only the one that was missing once.
+    imported = re.findall(r"^from (\w+) import", text("scripts/build.py"), re.M)
+    shared = [
+        Path("scripts") / f"{name}.py"
+        for name in imported
+        if (REPOSITORY / "scripts" / f"{name}.py").is_file()
+    ]
+    assert Path("scripts/build_machine.py") in shared
+    assert Path("scripts/build_container.py") in shared
+    for member in shared:
+        assert member in build.OUTSIDE_PACKAGE, member
 
 
 def test_only_the_version_s_bundles_are_collected(tmp_path: Path) -> None:
