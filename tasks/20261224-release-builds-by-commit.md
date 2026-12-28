@@ -586,6 +586,55 @@ The first release through the new path is the tool's 0.2.5.
   production deployment of this stage's pages waits for the approval of
   `production-sites`.
 
+- **2026-12-28 — The tool's `container` environment (stage 11, Q-70-3, D-73-5),
+  and the application's version in one place (D-73-3).**
+  - **One module for every product's container**, as `build_machine.py` is
+    for machines: `scripts/build_container.py` (`docker_command`,
+    `source_digest`, `image_label`, `image_built_from`, `ensure_image`). The
+    application's build calls it for its image now (its three image
+    functions became one call; its 31 script tests pass).
+  - **The tool's image:** `application/python/scripts/linux.Dockerfile`
+    (`python:3.11-slim-bookworm`, uv, curl; 205 MB for arm64, 185 MB for
+    amd64). It holds only what the command needs: the runtime an archive is
+    built from is fetched by uv for the target, as everywhere else.
+  - **The way** (`release_cli.py build_in_container`), the machine way's
+    three steps: `docker create` (the caches as named volumes, one per
+    architecture) → the tree and the command's files as two `docker cp -`
+    streams (`stream_tree`, which the machine way uses too) → `docker start
+    --attach` and the exit code from `docker inspect` → `docker cp` of the
+    commit's result folder as one stream, unpacked and checked by
+    `receive_result`, the machine way's check → `docker rm --force`, always.
+    A dry run touches nothing — its test found that the first version
+    called Docker and built the image before printing.
+  - **Real builds** of `acb2e01c75c4` through `run --profile test --preset
+    container` (the testing store, an unreleased commit): `linux-arm64`
+    (both Linux scenarios passed there, 12.1 s and 10.1 s) and `linux-amd64`
+    under emulation on this Mac (7 min 12 s in all; 20.9 s and 19.7 s). Both
+    records name what GitHub's record of the same target names: CPython
+    3.11.18 and uv 0.14.0.
+  - **Tests:** `test_build_container.py` (11) over `fixtures/fake_docker.py`,
+    which answers the calls the way makes and records the streams it
+    receives; a preset test for `release-presets/cli/container.json`.
+  - **The presets:** `default.json` unchanged — the Linux targets stay on
+    GitHub (the user's choice); `container.json` builds them in the
+    container and leaves Windows x64 to GitHub.
+  - **The application's version:** `package.json` is the place (it is what
+    `plan` reads); `src-tauri/tauri.conf.json`, `Cargo.toml` and
+    `Cargo.lock` carry the number (their tools need it there) and are moved
+    with it by `scripts/bump_version.py` (`npm run manage:release:version`),
+    which refuses when the carriers disagree and touches no other entry
+    that carries the number (four other crates in `Cargo.lock` share
+    0.2.5). The tool already had its script. `REL-037` states the rule for
+    every product.
+  - **Found before a build, by reading Tauri's code:** the first version
+    made `tauri.conf.json` point at `../package.json` (Tauri accepts a path
+    to a package.json). Tauri resolves that path against the working
+    directory of the process that reads the configuration — Tauri's command
+    line, started here from the package folder, and cargo, started from
+    `src-tauri` — so the pointer would have failed the build
+    (`tauri-utils` 2.10.4, `config.rs`, `PackageVersionVisitor`). The
+    bundle's configuration carries the number instead.
+
 ## Decisions recorded
 
 - **D-70-1 — Presets at the root** (`release-presets/cli/`,
@@ -836,8 +885,13 @@ follows the release workflow, which no longer builds).
       --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke
       green). The run found that the released commit's own publisher lacked
       the option; today's publishers are laid over the commit's checkout now.
-- [ ] 11. The `container` environment (Q-70-3): the driver's way, tests
-      with fakes, one real `linux-arm64` build in the container.
+- [x] 11. The `container` environment (Q-70-3; 2026-12-28): the shared
+      helpers (`scripts/build_container.py`, used by the application's
+      build too), `linux.Dockerfile`, the driver's way
+      (`build_in_container`), eleven tests with a fake `docker`, one real
+      `linux-arm64` build of `acb2e01c75c4` in the container (both Linux
+      scenarios passed there; stored to the testing store) — and the
+      `linux-amd64` one under emulation, below.
 - [~] 12. Documentation and specification (2026-12-25): the developer
       page, the domain's README, the presets' README, the scripts' README,
       the technical specification, rows CLIDIST-120 to 125 and the reworded
@@ -1261,6 +1315,13 @@ stays).
 - **D-73-4 — The specifications are reviewed.** The user read the three
   release specifications on 2026-12-27 and asked for no change. *User,
   2026-12-27.*
+- **D-73-5 — The tool's `container` environment is built, as the template
+  for the other products; the active preset stays on GitHub.** "Build the
+  tool's container environment to make it complete and used as a template
+  for other products, but in the active preset, use github." So:
+  `release-presets/cli/default.json` keeps the Linux targets on GitHub;
+  `release-presets/cli/container.json` builds them in the container. This
+  closes Q-70-3. *User, 2026-12-28.*
 
 ## Execution plan: one release pattern for every product (RBC-111 to RBC-119)
 

@@ -358,6 +358,10 @@ def test_environment_independent_scripts_stay_unwrapped():
         scripts["cli:release:version"]
         == "python application/python/scripts/bump_version.py"
     )
+    assert (
+        scripts["manage:release:version"]
+        == "python desktop/crystal-lattice-manage/scripts/bump_version.py"
+    )
     assert scripts["roadmap:release:generate"] == "python roadmaps/generate.py release"
     assert (
         scripts["roadmap:release:check"]
@@ -396,6 +400,7 @@ def test_vscode_tasks_cover_release_entry_points():
         "cli:release:publish",
         "cli:release:current",
         "cli:release:verify",
+        "manage:release:version",
         "manage:release:plan",
         "manage:release:build",
         "manage:release:publish",

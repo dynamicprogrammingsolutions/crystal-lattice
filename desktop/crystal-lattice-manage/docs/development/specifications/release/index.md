@@ -48,7 +48,7 @@ This specification has three layers:
 | What | Where it is |
 | --- | --- |
 | The command | `desktop/crystal-lattice-manage/scripts/release.py`, over the tool's command (`application/python/scripts/release_cli.py`) and what both share |
-| The version | `desktop/crystal-lattice-manage/package.json`, `version` |
+| The version | `desktop/crystal-lattice-manage/package.json`, `version`; `src-tauri/tauri.conf.json`, `Cargo.toml` and `Cargo.lock` carry the same number; bumped by `scripts/bump_version.py` (`npm run manage:release:version`) |
 | The tag | `crystal-lattice-manage-v<version>` |
 | The forms | Five targets (`macos`, `windows-arm64`, `windows-amd64`, `linux-arm64`, `linux-amd64`), each as `app` and `app-with-cli`: a disk image for macOS, an installer for Windows, a package and an AppImage for Linux |
 | The presets | `release-presets/manage/default.json` |

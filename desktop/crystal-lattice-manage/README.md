@@ -159,7 +159,8 @@ npm run manage:release:build     # builds and stores what the store lacks, where
 npm run manage:release:publish   # pushes the version tag; the release workflow publishes from the store
 ```
 
-The procedure is [Releasing by commit](docs/development/releases.md#releasing-by-commit);
+The version is the commit's `package.json`; `npm run manage:release:version`
+bumps it. The procedure is [Releasing by commit](docs/development/releases.md#releasing-by-commit);
 what a release must hold to is the [release specification](docs/development/specifications/release/index.md).
 
 ## Where to go next

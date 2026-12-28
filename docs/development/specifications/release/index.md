@@ -120,7 +120,9 @@ built, and what a product adopting the pattern is advised to follow.
 
 ### The three steps
 
-A product releases with three commands (`REL-001`). `plan` looks and checks
+A commit declares the version it would be released as, in one place, and
+one script bumps it (`REL-037`). A product releases with three commands
+(`REL-001`). `plan` looks and checks
 (`REL-002`): for a commit, the version it declares, every form its release
 needs and where each is built, what the store holds, and whether the commit
 can be released now — naming what is missing, a tag that is taken, a version
@@ -189,6 +191,7 @@ completion state. They decide what a product must provide.
 | GitHub's macOS runners were unavailable for the tool's macOS builds three times on 2026-12-23, and building macOS on GitHub is redundant while a release is driven from a Mac | A product's preset builds its macOS forms on a Mac |
 | Windows installers are checked on Windows | Their check runs on the machine or runner that built them |
 | Linux ARM64 runs natively on ARM hardware or in an emulation container | Its environment is `container` or an ARM machine |
+| A container has no repository of its own, and its image changes for reasons of its own | The commit's tree is copied in as the build starts; the image is rebuilt when its Dockerfile changes, and holds only what the build command needs to run |
 | Apple's App Store Connect refuses a second upload of the same version and build number | A store product declares both numbers in its commit, and its plan asks the channel before building |
 | A push made with a workflow's own token starts no workflow | A workflow that commits to the repository starts what that commit should start by itself |
 | The role the workflows assume trusts the main branch and the version tags only | A build workflow is started from the main branch, for any commit: `build` starts it so; a person who starts it by hand does so from `main` too |

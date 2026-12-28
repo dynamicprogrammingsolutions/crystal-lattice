@@ -1127,6 +1127,12 @@ def test_root_package_json_exposes_the_release_commands_of_both_products() -> No
         scripts["cli:release:version"]
         == "python application/python/scripts/bump_version.py"
     )
+    # A product declares its version in one place and bumps it with one
+    # script (D-73-3).
+    assert (
+        scripts["manage:release:version"]
+        == "python desktop/crystal-lattice-manage/scripts/bump_version.py"
+    )
     for gone in (
         "release:cli",
         "release:cli:plan",
@@ -1141,6 +1147,9 @@ def test_root_package_json_exposes_the_release_commands_of_both_products() -> No
         task["label"]: task
         for task in json.loads(TASKS_JSON.read_text(encoding="utf-8"))["tasks"]
     }
+    assert tasks["Release: Manage: Bump Patch Version"]["script"] == (
+        "manage:release:version"
+    )
     for product, title in (("cli", "CLI"), ("manage", "Manage")):
         for step, name in (
             ("plan", "Plan"),
