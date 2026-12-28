@@ -196,8 +196,10 @@ their published names, creates the GitHub Release, publishes to the download
 domain, checks the public downloads from outside, and publishes the
 website's two release documents to the download domain, where the
 website's build fetches them; when they changed, the website's deployment
-is started. Nothing is committed to the repository (Q-74-1). It runs in the
-`manage-release` environment, whose branch
+is started. Nothing is committed to the repository (Q-74-1). It runs on a
+macOS runner, where the publisher can check the Mac image's signature
+(`codesign`, Gatekeeper): on Linux it could only say "not checked". It runs
+in the `manage-release` environment, whose branch
 policies admit only `main` and the version tags. Nothing pauses for a review:
 pushing the tag is the release's deliberate act. A run that failed can be
 repeated: `npm run manage:release:publish` starts the workflow for the tag

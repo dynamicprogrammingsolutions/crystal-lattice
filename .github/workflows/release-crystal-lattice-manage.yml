@@ -48,7 +48,11 @@ env:
 jobs:
   release:
     name: Release from the build store
-    runs-on: ubuntu-latest
+    # A Mac: the publisher checks the Mac image's signature where the check
+    # exists (`codesign`, Gatekeeper). On a Linux runner it could only say
+    # "not checked, which only a Mac can", and the index of 0.2.6 declared a
+    # notarized image unsigned.
+    runs-on: macos-latest
     timeout-minutes: 40
     environment: manage-release
     permissions:
