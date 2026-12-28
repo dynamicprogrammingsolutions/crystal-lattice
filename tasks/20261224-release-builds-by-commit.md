@@ -198,6 +198,14 @@ The first release through the new path is the tool's 0.2.5.
   bumped by one script. *Answered 2026-12-27 (the user): agreed — the
   version is in one place and bumped with one script; which place is each
   product's choice* (D-73-3).
+- **Q-74-1 — How does the website learn of a release, when the rules of the
+  `main` branch take every change through a pull request with an approval
+  (which a workflow cannot give itself), and GitHub Actions cannot open
+  pull requests there?** *Options:* (1) the release publishes the website's
+  release documents to the download domain, and the website's build fetches
+  them — no commit, no pull request; (2) one pull request per release,
+  merged by a person; (3) a ruleset bypass for the workflow's account.
+  *Recommendation:* (1). *Answered 2026-12-28 (the user): option 1* (D-74-1).
 
 ## Implementation Notes
 

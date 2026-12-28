@@ -871,11 +871,16 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     # releases and builds nothing.
     assert "push:" not in build and "branches:" not in build and "tags:" not in build
     assert "workflow_dispatch:" in build
-    # The release ends by naming the released versions for the website, in a
-    # pull request: the main branch takes changes through one only.
-    assert "release.py site" in release and "gh pr create" in release
-    assert "HEAD:refs/heads/$TARGET_BRANCH" not in release
-    assert "pull-requests: write" in release
+    # The release ends by publishing the website's release documents to the
+    # download domain and starting the website's deployment when they
+    # changed (Q-74-1); nothing is committed, and no pull request is opened.
+    assert "release.py site" in release
+    assert "deploy/aws-cli-downloads/publish-website-release.sh" in release
+    assert "gh workflow run deploy-static-sites.yml --ref" in release
+    assert "gh pr create" not in release
+    assert "HEAD:refs/heads/" not in release
+    assert "pull-requests: write" not in release
+    assert "actions: write" in release
     assert '- "crystal-lattice-manage-v*"' in release
     assert "environment: manage-release" in release
     assert 'scripts/release.py" build' in build and "--environment github" in build
@@ -887,7 +892,7 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     assert not (workflows / "manage-release.yml").exists()
 
 
-def test_a_release_started_by_a_tag_verifies_and_updates_the_website() -> None:
+def test_a_release_started_by_a_tag_verifies_and_publishes_the_website_documents() -> None:
     """The first release started by a tag (the tool's 0.2.6, run 52337859595)
     skipped "Verify published downloads" and "Update the website's release
     metadata": both steps were conditioned on the workflow's inputs alone, and

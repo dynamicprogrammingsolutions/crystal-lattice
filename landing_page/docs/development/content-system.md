@@ -34,7 +34,10 @@ retarget the hero primary action to `/download`, the Download page. The historic
 **Computer to phone** section and all other baseline content remain unchanged.
 
 Accepted public release metadata used by shared website controls lives
-under:
+under (the CLI and Manage documents are replaced at build time from the
+download domain by `scripts/fetch-releases.mjs`; the committed copies are
+the fallback for a site built where the domain does not answer, and no
+release writes to them — see `docs/development/releases.md` at the root):
 
 ```text
 src/content/releases/

@@ -193,10 +193,11 @@ commit's `package.json` declares — and the tag starts
 `.github/workflows/release-crystal-lattice-manage.yml`: it takes the ten
 forms from the store, verifies each against its record, lays them out under
 their published names, creates the GitHub Release, publishes to the download
-domain, checks the public downloads from outside, and names the released
-versions for the website in a pull request (its merge is the one step by
-hand: the `main` branch takes changes through a pull request with an
-approval). It runs in the `manage-release` environment, whose branch
+domain, checks the public downloads from outside, and publishes the
+website's two release documents to the download domain, where the
+website's build fetches them; when they changed, the website's deployment
+is started. Nothing is committed to the repository (Q-74-1). It runs in the
+`manage-release` environment, whose branch
 policies admit only `main` and the version tags. Nothing pauses for a review:
 pushing the tag is the release's deliberate act. A run that failed can be
 repeated: `npm run manage:release:publish` starts the workflow for the tag
@@ -218,8 +219,9 @@ stops after the draft GitHub Release.
 People use `plan`, `build` (`run` in the command) and `publish` (`release`
 in the command). The rest is plumbing: `build` (one form), `store …`,
 `targets`, `status`, `publish-from-store` (what the workflow runs), and
-`site` (the website's metadata, for both products; the release workflows
-run it, nobody needs to by hand).
+`site` (the website's two release documents, for both products, from what
+the domains serve; the release workflows write and publish them, nobody
+needs to by hand).
 
 ### Failures met, and what they mean
 

@@ -169,9 +169,11 @@ The job is the release workflow's (`.github/workflows/release-crystal-lattice-ma
 the tagged commit's forms from the build store, verifies each against its
 record, and runs `publish-assets.sh` with `--bucket`, `--distribution-id`
 and `--base-url` taken from the variables; then `smoke.sh` checks the public
-downloads, and the website's release metadata is written from what the
-domain serves and carried by a pull request (its merge is the one step by
-hand). The forms are built by
+downloads, and the website's two release documents are written from what
+the domains serve and published to the download domain as
+`website-release.yaml` under each product's prefix, where the website's
+build fetches them (`deploy/aws-cli-downloads/publish-website-release.sh`).
+The forms are built by
 `.github/workflows/build-crystal-lattice-manage.yml`, which starts on demand
 only (`npm run manage:release:build`), never on a push.
 

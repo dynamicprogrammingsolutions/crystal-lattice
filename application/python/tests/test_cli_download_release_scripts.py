@@ -546,14 +546,25 @@ def test_the_builds_reach_the_release_through_the_store_not_artifacts() -> None:
     assert "push:" not in build_workflow and "branches:" not in build_workflow
     assert "workflow_dispatch:" in build_workflow
     assert "tags:" not in build_workflow
-    # The release ends by naming the released versions for the website, in a
-    # pull request: the main branch takes changes through one only.
+    # The release ends by publishing the website's release documents to the
+    # download domain and starting the website's deployment when they
+    # changed: the website names what the domain serves, and nothing is
+    # committed (the main branch takes changes through a pull request with an
+    # approval, which a workflow cannot give itself; Q-74-1).
     assert "release.py site" in release_workflow
-    assert "gh pr create" in release_workflow
-    assert '"HEAD:refs/heads/$branch"' in release_workflow
-    assert "HEAD:refs/heads/$TARGET_BRANCH" not in release_workflow
-    assert "deploy-static-sites.yml" not in release_workflow
-    assert "pull-requests: write" in release_workflow
+    assert "deploy/aws-cli-downloads/publish-website-release.sh" in release_workflow
+    # Both documents: the tool's own, and the application's (which names the
+    # tool's Windows installers once the application's release published them).
+    assert "landing_page/src/content/releases/$product.yaml" in release_workflow
+    assert (
+        '"cli:$CLI_DOWNLOADS_BASE_URL" "manage:$MANAGE_DOWNLOADS_BASE_URL"'
+        in release_workflow
+    )
+    assert "gh workflow run deploy-static-sites.yml --ref" in release_workflow
+    assert "gh pr create" not in release_workflow
+    assert "HEAD:refs/heads/" not in release_workflow
+    assert "pull-requests: write" not in release_workflow
+    assert "actions: write" in release_workflow
     assert "crystal-lattice-cli-v*" not in build_workflow
     assert 'tags:\n      - "crystal-lattice-cli-v*"' in release_workflow
     assert "workflow_dispatch" in release_workflow
@@ -1302,3 +1313,105 @@ def test_the_publisher_repeats_a_publication_and_refuses_other_bytes(
     assert "Refusing to overwrite a published object" in refused.stderr
     assert "published with other bytes" in refused.stderr
     assert "cp " not in log.read_text(encoding="utf-8")
+
+
+WEBSITE_RELEASE_SCRIPT = (
+    ROOT / "deploy" / "aws-cli-downloads" / "publish-website-release.sh"
+)
+
+
+def test_the_website_s_release_document_is_published_to_the_domain(
+    tmp_path: Path,
+) -> None:
+    """The website names what the download domain serves: the release
+    publishes its document there, and the website's build fetches it. Nothing
+    goes to the repository, whose main branch takes changes through a pull
+    request with an approval (Q-74-1: the user chose the domain, 2026-12-28)."""
+
+    import http.server
+    import threading
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    aws = fake_bin / "aws"
+    aws.write_text(FAKE_AWS, encoding="utf-8")
+    aws.chmod(0o755)
+    log = tmp_path / "aws.log"
+    document = tmp_path / "cli.yaml"
+    document.write_text(
+        'product: "Crystal Lattice CLI"\nversion: "9.8.7"\n', encoding="utf-8"
+    )
+    env = {
+        **os.environ,
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+        "USERPROFILE": str(tmp_path / "home"),
+        "AWS_REGION": "us-east-1",
+        "AWS_PAGER": "",
+        "FAKE_LOG": str(log),
+        "FAKE_EXISTING": str(tmp_path / "none"),
+        "FAKE_STORE": str(tmp_path / "store"),
+    }
+
+    def publish(
+        base_url: str, allowed: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        log.write_text("", encoding="utf-8")
+        return subprocess.run(
+            [
+                "bash",
+                str(WEBSITE_RELEASE_SCRIPT),
+                "--bucket",
+                "example-bucket",
+                "--distribution-id",
+                "DISTEXAMPLE",
+                "--base-url",
+                base_url,
+                str(document),
+            ],
+            env={**env, **({"ALLOW_AWS_DEPLOY": "1"} if allowed else {})},
+            text=True,
+            capture_output=True,
+            timeout=120,
+        )
+
+    refused = publish("https://download.example/crystal-lattice-cli", allowed=False)
+    assert refused.returncode == 2, "publishing is gated like every deployment"
+    assert log.read_text() == "", "nothing was sent"
+
+    # Nothing answers at this port: the domain served nothing before.
+    first = publish("http://127.0.0.1:9/crystal-lattice-cli")
+    assert first.returncode == 0, first.stderr
+    assert first.stdout.strip().splitlines()[-1] == "changed"
+    sent = log.read_text().splitlines()
+    assert "cp crystal-lattice-cli/website-release.yaml" in sent, sent
+    assert any(
+        line.startswith("invalidation ")
+        and "/crystal-lattice-cli/website-release.yaml" in line
+        for line in sent
+    ), sent
+
+    # A domain that already serves these bytes: "same", and still published.
+    served: dict[str, bytes] = {}
+
+    class Domain(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802  # the name is http.server's
+            body = served[self.path]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/yaml")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Domain)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        served["/crystal-lattice-cli/website-release.yaml"] = document.read_bytes()
+        again = publish(f"http://127.0.0.1:{server.server_port}/crystal-lattice-cli")
+    finally:
+        server.shutdown()
+    assert again.returncode == 0, again.stderr
+    assert again.stdout.strip().splitlines()[-1] == "same"

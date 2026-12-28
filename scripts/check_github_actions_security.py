@@ -43,13 +43,13 @@ ALLOWED_WRITE_PERMISSIONS = {
     # product's environment.
     ("release-crystal-lattice-cli.yml", "release", "contents"),
     ("release-crystal-lattice-cli.yml", "release", "id-token"),
-    # and to open the pull request that names the released versions on the
-    # website.
+    # and to start the website's deployment once its release documents
+    # changed.
     # (a push made with the workflow's token starts no workflow by itself)
-    ("release-crystal-lattice-cli.yml", "release", "pull-requests"),
+    ("release-crystal-lattice-cli.yml", "release", "actions"),
     ("release-crystal-lattice-manage.yml", "release", "contents"),
     ("release-crystal-lattice-manage.yml", "release", "id-token"),
-    ("release-crystal-lattice-manage.yml", "release", "pull-requests"),
+    ("release-crystal-lattice-manage.yml", "release", "actions"),
 }
 
 ALLOWED_ENVIRONMENTS = {
