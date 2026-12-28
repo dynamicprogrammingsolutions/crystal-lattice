@@ -972,12 +972,12 @@ dist/crystal-lattice-python-runtime/
 Bundled-Python archive names look like:
 
 ```text
-crystal-lattice-python-runtime-v0.2.6-linux-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-linux-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-darwin-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-darwin-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-windows-amd64.zip
-crystal-lattice-python-runtime-v0.2.6-windows-arm64.zip
+crystal-lattice-python-runtime-v0.2.7-linux-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-linux-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-darwin-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-darwin-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-windows-amd64.zip
+crystal-lattice-python-runtime-v0.2.7-windows-arm64.zip
 ```
 
 From that full package, users can create optimized config-specific PyInstaller
@@ -1011,12 +1011,12 @@ dist/crystal-lattice/
 Bundled-Python runtime archive names look like:
 
 ```text
-crystal-lattice-python-runtime-v0.2.6-linux-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-linux-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-darwin-amd64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-darwin-arm64.tar.gz
-crystal-lattice-python-runtime-v0.2.6-windows-amd64.zip
-crystal-lattice-python-runtime-v0.2.6-windows-arm64.zip
+crystal-lattice-python-runtime-v0.2.7-linux-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-linux-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-darwin-amd64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-darwin-arm64.tar.gz
+crystal-lattice-python-runtime-v0.2.7-windows-amd64.zip
+crystal-lattice-python-runtime-v0.2.7-windows-arm64.zip
 ```
 
 PyInstaller does not cross-compile. Build Linux, macOS, and Windows optimized
@@ -1182,7 +1182,7 @@ Manual republish:
 ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/publish-assets.sh \
   --profile prod \
   --assets-dir dist/crystal-lattice-python-runtime \
-  --version 0.2.6
+  --version 0.2.7
 ```
 
 To change or retire the public download endpoint, use the deployment scripts in
@@ -1214,7 +1214,7 @@ runs in the `cli-release` environment, whose branch policies admit only `main` a
 from `main`:
 
 ```bash
-gh workflow run release-crystal-lattice-cli.yml -f tag=crystal-lattice-cli-v0.2.6
+gh workflow run release-crystal-lattice-cli.yml -f tag=crystal-lattice-cli-v0.2.7
 ```
 
 Local workflow validation:
